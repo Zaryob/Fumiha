@@ -1,0 +1,5 @@
+<resources>
+    <string name="catalog_access_error">Could not read this folder. Check its access in Android and try again.</string>
+    <string name="catalog_write_error">Could not update the library.</string>
+    <string name="document_open_error">This document could not be opened.</string>
+</resources>

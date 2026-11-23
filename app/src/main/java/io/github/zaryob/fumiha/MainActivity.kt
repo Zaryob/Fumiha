@@ -145,7 +145,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 }
 
-private fun openBook(
+internal fun openBook(
     activity: Activity,
     book: Book,
     source: String?,
@@ -183,7 +183,7 @@ private fun openBook(
     }
 }
 
-private fun shareBook(activity: Activity, book: Book, source: String?, folder: String?): String? {
+internal fun shareBook(activity: Activity, book: Book, source: String?, folder: String?): String? {
     val uri = bookUri(activity, book, source, folder) ?: return "Folder access expired. Add the folder again."
     val share = Intent(Intent.ACTION_SEND).apply {
         type = book.format.mime
@@ -201,8 +201,8 @@ private fun shareBook(activity: Activity, book: Book, source: String?, folder: S
     }
 }
 
-private fun bookUri(activity: Activity, book: Book, source: String?, folder: String?): Uri? {
-    val grants = activity.contentResolver.persistedUriPermissions
+internal fun bookUri(context: Context, book: Book, source: String?, folder: String?): Uri? {
+    val grants = context.contentResolver.persistedUriPermissions
         .filter { it.isReadPermission }.mapTo(mutableSetOf()) { it.uri.toString() }
     val preferred = book.location(source, folder)
     return (listOfNotNull(preferred) + book.locations)

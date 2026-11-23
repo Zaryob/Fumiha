@@ -1,0 +1,5 @@
+<resources>
+    <string name="catalog_access_error">Klasör okunamadı. Android’de erişimini kontrol edip tekrar dene.</string>
+    <string name="catalog_write_error">Kütüphane güncellenemedi.</string>
+    <string name="document_open_error">Bu belge açılamadı.</string>
+</resources>
