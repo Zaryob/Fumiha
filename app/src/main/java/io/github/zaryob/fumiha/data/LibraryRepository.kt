@@ -127,6 +127,14 @@ class LibraryRepository private constructor(context: Context) {
 
     suspend fun resetReadingPosition(book: Book) = change { database.resetReadingPosition(book.id) }
 
+    suspend fun readerAttachments(book: Book, kind: String): Map<String, String> = withContext(Dispatchers.IO) {
+        mutex.withLock { database.readerAttachments(book.id, kind) }
+    }
+
+    suspend fun saveReaderAttachment(book: Book, kind: String, slot: String, payload: String?) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.saveReaderAttachment(book.id, kind, slot, payload) }
+    }
+
     suspend fun hide(books: Set<String>) = change {
         database.updateBooks(books, ContentValues().apply { put("hidden", 1) })
     }

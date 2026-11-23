@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.util.Locale
 
-internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fumiha.db", null, 2) {
+internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fumiha.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -47,11 +47,36 @@ internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fu
             )
         """.trimIndent())
         createReadingPositions(db)
+        createReaderAttachments(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion == 1 && newVersion == 2)
-        createReadingPositions(db)
+        check(oldVersion in 1..2 && newVersion == 3)
+        if (oldVersion == 1) createReadingPositions(db)
+        createReaderAttachments(db)
+    }
+
+    private fun createReaderAttachments(db: SQLiteDatabase) = db.execSQL("""
+        CREATE TABLE reader_attachments (
+            book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL, slot TEXT NOT NULL, payload TEXT NOT NULL,
+            PRIMARY KEY (book, kind, slot)
+        )
+    """.trimIndent())
+
+    fun readerAttachments(id: String, kind: String): Map<String, String> = readableDatabase.run {
+        rows("SELECT slot, payload FROM reader_attachments WHERE book = ? AND kind = ? ORDER BY slot", arrayOf(id, kind)) {
+            getString(0) to getString(1)
+        }.toMap()
+    }
+
+    fun saveReaderAttachment(id: String, kind: String, slot: String, payload: String?) {
+        val db = writableDatabase
+        if (payload == null) {
+            db.delete("reader_attachments", "book = ? AND kind = ? AND slot = ?", arrayOf(id, kind, slot))
+            return
+        }
+        db.execSQL("INSERT OR REPLACE INTO reader_attachments VALUES (?, ?, ?, ?)", arrayOf(id, kind, slot, payload))
     }
 
     private fun createReadingPositions(db: SQLiteDatabase) = db.execSQL("""
@@ -188,8 +213,8 @@ internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fu
         )
     }
 
-    private inline fun <T> SQLiteDatabase.rows(sql: String, read: Cursor.() -> T): List<T> =
-        rawQuery(sql, null).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.read()) } }
+    private inline fun <T> SQLiteDatabase.rows(sql: String, arguments: Array<String>? = null, read: Cursor.() -> T): List<T> =
+        rawQuery(sql, arguments).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.read()) } }
 
     private inline fun SQLiteDatabase.transaction(block: SQLiteDatabase.() -> Unit) {
         beginTransaction()
