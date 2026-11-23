@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_reader_menu_hint">Tap the center for the menu</string>
     <string name="tools_quick_earlier">Move earlier</string>
     <string name="tools_quick_later">Move later</string>
     <string name="tools_pdf_direction">Orientation</string>

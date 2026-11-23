@@ -204,7 +204,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "menu", "goto", "toc" -> reduce("zact:$zone")
                 }
             }
-            "turn", "jump", "ch", "backpos", "bookmarkGo" -> navigate(action)
+            "turn", "jump", "ch", "backpos", "bookmarkGo", "epubSeek" -> navigate(action)
             "quick" -> quickTool(payload)
             "qbt", "qbm" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
             "find" -> if (state.b("r.searchSupported")) reduce(action)
@@ -495,10 +495,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 else -> {
                     val previous = epub.current
-                    val page = if (command == "bookmarkGo") delta else state.reduce(action).i("r.page")
-                    if (page == state.i("r.page") && command != "bookmarkGo") return
-                    val target = if (command == "bookmarkGo") epub.restore(bookmarks[page])
-                    else epub.locator(page, chapter = command == "ch" || command == "jump")
+                    val target = when (command) {
+                        "bookmarkGo" -> epub.restore(bookmarks[delta])
+                        "epubSeek" -> epub.locatorForProgress(delta)
+                        else -> {
+                            val page = state.reduce(action).i("r.page")
+                            if (page == state.i("r.page")) return
+                            epub.locator(page, chapter = command == "ch" || command == "jump")
+                        }
+                    }
                     if (target != null && navigator.go(target, false)) {
                         epub.previous = previous
                         state = state.update("r.canReturn" to (previous != null))
@@ -864,6 +869,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun reduce(action: String) {
         val before = state
         state = state.reduce(action)
+        if (before.b("r.menuHint") && state.b("r.menu")) {
+            preferences.edit { putBoolean("readerMenuSeen", true) }
+            state = state.update("r.menuHint" to false)
+        }
         updatePinnedFilters(before)
         if (before.s("screen") != state.s("screen")) {
             updateReadingSession()
@@ -965,6 +974,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
             "r.status" to preferences.getBoolean("r.status", true),
+            "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),
             "r.quick" to preferences.getBoolean("r.quick", false),
             "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),

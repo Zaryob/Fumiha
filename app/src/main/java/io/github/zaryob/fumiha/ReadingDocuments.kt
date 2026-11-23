@@ -289,6 +289,16 @@ internal class EpubDocument private constructor(
     fun locator(position: Int, chapter: Boolean = false): Locator? =
         (if (chapter) chapters[position] else null) ?: positions.getOrNull(position - 1)
 
+    fun locatorForProgress(percent: Int): Locator {
+        val fraction = percent.coerceIn(0, 100) / 100.0
+        val offset = fraction * positions.size
+        val locator = positions[offset.toInt().coerceAtMost(positions.lastIndex)]
+        val resource = resourcePositions.getValue(locator.href)
+        if (locator.href in fixedResources) return locator
+        val size = resource.last - resource.first + 1
+        return locator.copyWithLocations(progression = ((offset - resource.first) / size).coerceIn(0.0, 1.0), totalProgression = fraction)
+    }
+
     fun restore(location: String?): Locator? =
         location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
 

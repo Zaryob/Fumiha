@@ -178,6 +178,11 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
             }
             if (state.b("r.quick") && !menu && selection.isEmpty() && !tts)
                 QuickBar(state, bottom = if (pen) 176.dp else 44.dp)
+            if (live && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
+                !menu && !pen && !tts && split.isEmpty()) {
+                T(stringResource(R.string.tools_reader_menu_hint), "zact:menu",
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 50.dp), icon = "more")
+            }
             if (menu) {
                 ReaderHeading(book.t, Modifier.align(Alignment.TopCenter), "Kütüphane", "lib",
                     detail = chapterLabel(state, page), right = tr(state.s("msg")))

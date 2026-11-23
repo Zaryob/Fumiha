@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_reader_menu_hint">Menü için ortaya dokun</string>
     <string name="tools_quick_earlier">Öne al</string>
     <string name="tools_quick_later">Arkaya al</string>
     <string name="tools_pdf_direction">Ekran yönü</string>

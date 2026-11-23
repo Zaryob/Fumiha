@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,7 +121,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
     val progress = if (epub) state.i("r.progress") else (page * 100f / count).roundToInt()
     val dispatch = LocalDispatch.current
     val recent = state.recent.filter { it.id != book.id }.take(3)
-    var livePage by remember(page) { mutableDoubleStateOf(page.toDouble()) }
+    val position = if (epub) progress.toDouble() else page.toDouble()
+    var preview by remember(position) { mutableStateOf<Double?>(null) }
     if (!live || recent.isNotEmpty()) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Strong("Son okunanlar")
         recent.forEach { b ->
@@ -130,10 +131,14 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         B("prevch", "Önceki bölüm", "ch:-1", io = true, disabled = live && state.document.chapters.isEmpty())
-        BlackSlider(livePage, 1.0, count.toDouble(), 1.0, "İlerleme", Modifier.weight(1f),
-            ticks = state.document.chapters.map { it.page.toDouble() },
-            onValueChange = { livePage = it },
-            onValueCommit = { new -> if (new != null) dispatch("set:r.page:${new.roundToInt()}") else livePage = page.toDouble() })
+        BlackSlider(preview ?: position, if (epub) 0.0 else 1.0, if (epub) 100.0 else count.toDouble(), 1.0,
+            "İlerleme", Modifier.weight(1f),
+            ticks = state.document.chapters.map { if (epub) (it.page - 1) * 100.0 / count else it.page.toDouble() },
+            onValueChange = { preview = it },
+            onValueCommit = { new ->
+                preview = null
+                if (new != null) dispatch(if (epub) "epubSeek:${new.roundToInt()}" else "set:r.page:${new.roundToInt()}")
+            })
         B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = live && state.document.chapters.isEmpty())
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +146,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             Strong("Sayfaya git")
             PageNumber(page, count)
         }
-        Text(if (epub) "%$progress" else "/ $count · %$progress", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(if (epub) "%${(preview ?: position).roundToInt()}" else "/ $count · %$progress",
+            Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         if (live) T("Geri dön", "backpos", disabled = !state.b("r.canReturn"))
         else T(stringResource(R.string.reader_return_position, state.i("r.prev")), "backpos")
     }
