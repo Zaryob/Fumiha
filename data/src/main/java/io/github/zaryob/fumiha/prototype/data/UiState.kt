@@ -32,6 +32,8 @@ data class DemoBook(
 
 data class DemoShelf(val n: String, val ids: List<Int>, val catalogId: Long? = null)
 data class CatalogFolder(val id: String, val name: String, val parent: String?, val bookCount: Int)
+data class ReaderResult(val id: String, val text: String, val page: Int)
+data class InkProjection(val left: Float, val top: Float, val width: Float, val height: Float)
 data class CatalogView(
     val folders: List<CatalogFolder> = emptyList(),
     val shelves: List<DemoShelf> = emptyList(),

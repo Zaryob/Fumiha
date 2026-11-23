@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -179,9 +181,15 @@ internal fun ReaderField(
     val localLabel = tr(label)
     val focus = LocalFocusManager.current
     val style = TextStyle(color = Color.Black, fontSize = 16.sp, lineHeight = 22.sp)
+    var input by remember { mutableStateOf(TextFieldValue(value)) }
+    if (input.text != value) SideEffect { input = input.copy(text = value) }
     BasicTextField(
-        value,
-        onChange,
+        input,
+        { next ->
+            val changed = next.text != input.text
+            input = next
+            if (changed) onChange(next.text)
+        },
         modifier.heightIn(min = 48.dp).background(Color.White).border(2.dp, Color.Black)
             .semantics { contentDescription = localLabel },
         textStyle = style,

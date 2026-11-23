@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
+import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
@@ -88,6 +89,7 @@ internal fun InkLayer(
     val touch = state.b("r.touch")
     val tool = state.s("r.pen.tool")
     val raw = state.ink(split)
+    val projection = if (split) null else state.value("r.inkProjection") as? InkProjection
     val strokes = remember(raw) {
         raw.map { stroke ->
             StrokeData(stroke.w, stroke.c, stroke.pts.trim().split(' ').mapNotNull { pair ->
@@ -100,10 +102,11 @@ internal fun InkLayer(
     val gesture = remember(book, if (split) 0 else page, enabled, tool) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
-    fun paperPoint(x: Float, y: Float) = Offset(
-        x / canvasSize.width.coerceAtLeast(1) * InkWidth,
-        y / canvasSize.height.coerceAtLeast(1) * InkHeight,
-    )
+    fun paperPoint(x: Float, y: Float): Offset {
+        val px = (x - (projection?.left ?: 0f)) / (projection?.width ?: canvasSize.width.coerceAtLeast(1).toFloat())
+        val py = (y - (projection?.top ?: 0f)) / (projection?.height ?: canvasSize.height.coerceAtLeast(1).toFloat())
+        return Offset(px.coerceIn(0f, 1f) * InkWidth, py.coerceIn(0f, 1f) * InkHeight)
+    }
 
     fun visit(point: Offset) {
         if (gesture.erasing) {
@@ -153,8 +156,12 @@ internal fun InkLayer(
                 if (gesture.penTool) {
                     visit(paperPoint(event.x, event.y))
                     if (gesture.erasing) {
-                        val key = if (split) "erasesplit" else "eraseink"
-                        gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
+                        if (state.catalog != null) {
+                            dispatch("eraseInkBatch:${if (split) "split" else "page"}:${gesture.erased.joinToString(",")}")
+                        } else {
+                            val key = if (split) "erasesplit" else "eraseink"
+                            gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
+                        }
                     } else if (gesture.points.distinct().size > 1) {
                         val key = if (split) "inksplit" else "ink"
                         val points = gesture.points.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
@@ -180,21 +187,24 @@ internal fun InkLayer(
     } else Modifier
 
     Canvas(modifier.onSizeChanged { canvasSize = it }.then(pointerInput).testTag(if (split) "reader-split-ink" else "reader-ink")) {
+        fun displayPoint(paper: Offset) = Offset(
+            (projection?.left ?: 0f) + paper.x / InkWidth * (projection?.width ?: size.width),
+            (projection?.top ?: 0f) + paper.y / InkHeight * (projection?.height ?: size.height),
+        )
         val entries = strokes.filterIndexed { index, _ -> index !in gesture.erased } +
             if (gesture.points.isNotEmpty()) listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points)) else emptyList()
         entries.forEach { entry ->
             if (entry.points.isEmpty()) return@forEach
             val line = Path().apply {
                 entry.points.forEachIndexed { idx, p ->
-                    val x = p.x / InkWidth * size.width
-                    val y = p.y / InkHeight * size.height
-                    if (idx == 0) moveTo(x, y) else lineTo(x, y)
+                    val point = displayPoint(p)
+                    if (idx == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
                 }
             }
             val color = if (state.color || entry.color in listOf("#000", "#777")) swatch(entry.color) else Color.Black
             if (entry.points.size == 1) {
                 val p = entry.points.first()
-                drawCircle(color, entry.width.dp.toPx() / 2f, Offset(p.x / InkWidth * size.width, p.y / InkHeight * size.height))
+                drawCircle(color, entry.width.dp.toPx() / 2f, displayPoint(p))
             } else {
                 drawPath(line, color, style = Stroke(width = entry.width.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
@@ -217,7 +227,7 @@ private fun onStroke(stroke: StrokeData, point: Offset, radius: Float): Boolean 
 
 @Composable
 internal fun PenBar(state: UiState, modifier: Modifier) {
-    val hasInk = state.ink().isNotEmpty()
+    val hasInk = state.ink(split = state.catalog != null && state.s("r.split") == "ink").isNotEmpty()
     val tool = state.s("r.pen.tool")
     val colors = listOf("#000" to "Siyah", "#777" to "Gri", "#c0392b" to "Kırmızı",
         "#1f5fbf" to "Mavi", "#1e8449" to "Yeşil", "#d4a017" to "Sarı")

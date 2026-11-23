@@ -121,16 +121,19 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 splitHorizontal -> Modifier.fillMaxWidth(.5f).fillMaxHeight()
                 else -> Modifier.fillMaxHeight(.5f).fillMaxWidth()
             }
-            if (pageContent != null) pageContent(pageSurface.then(if (live && status) Modifier.padding(bottom = 32.dp) else Modifier))
+            val documentSurface = if (live && status) pageSurface.padding(bottom = 32.dp) else pageSurface
+            if (pageContent != null) pageContent(documentSurface)
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
             if (status) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             if (zoneEnabled && !pen && (!live || book.fixed || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
-                val zones = Modifier.fillMaxSize().pointerInput(flow, menu, touch) {
+                val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
-                        onLongPress = if (!live && flow && !menu) ({ onLongPress() }) else null,
+                        onLongPress = if (!menu && live && book.fixed && state.b("r.searchSupported")) {
+                            { at -> dispatch("reader:select:${at.x}:${at.y}") }
+                        } else if (!live && flow && !menu) ({ onLongPress() }) else null,
                     )
                 }.then(if (canPan && !live) Modifier.pointerInput(savedPan, page, state.zoom()) {
                     val dx = viewportWidth.value * (state.zoom() - 1f)
@@ -141,20 +144,24 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                         val next = livePan + delta / density.density
                         livePan = Offset(next.x.coerceIn(-dx, 0f), next.y.coerceIn(-dy, 0f))
                     }
-                } else if (live && !menu && book.fixed) Modifier.pointerInput(page, state.s("r.pdf.zoom")) {
+                } else if (live && !menu && book.fixed) Modifier.pointerInput(page, state.s("r.pdf.zoom"), state.s("r.pdf.layout"), state.b("r.pdf.select")) {
                     var delta = Offset.Zero
-                    detectDragGestures(onDragStart = { delta = Offset.Zero }, onDragEnd = {
-                        if (state.zoom() > 1f || state.s("r.pdf.zoom") == "width") {
+                    var start = Offset.Zero
+                    var end = Offset.Zero
+                    detectDragGestures(onDragStart = { delta = Offset.Zero; start = it; end = it }, onDragEnd = {
+                        if (state.b("r.pdf.select")) {
+                            dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
+                        } else if (state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") == "columns") {
                             dispatch("reader:pan:${delta.x}:${delta.y}")
                         } else if (kotlin.math.abs(delta.x) > size.width * .12f) {
                             dispatch("turn:${if (delta.x < 0) 1 else -1}")
                         }
-                    }) { change, amount -> change.consume(); delta += amount }
+                    }) { change, amount -> change.consume(); delta += amount; end = change.position }
                 } else Modifier)
                 ZoneSemantics(state, zones)
             }
-            if (pen || state.ink().isNotEmpty()) {
-                InkLayer(state, Modifier.fillMaxSize(), onFingerTap = onTap)
+            if ((pen || state.ink().isNotEmpty()) && (!live || (book.fixed && state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+                InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
             if (split.isNotEmpty()) {
                 val panelBounds = if (splitHorizontal) {
@@ -334,7 +341,12 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
             Modifier.widthIn(min = 56.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
         B("plus", "Hızlandır", "step:r.speed:0.1:0.5:3", Modifier.weight(1f), io = true)
         B("stop", "Durdur", "tts", Modifier.weight(1f), io = true)
-        B("sleep", "Uyku", "stub:Uyku zamanlayıcısı: 15 dk", Modifier.weight(1f), io = true, sub = tr("15 dk"))
-        B("speak", "Ses", "stub:Android TTS ses listesi açılır", Modifier.weight(1f), io = true, sub = tr("Türkçe"))
+        if (state.catalog == null) {
+            B("sleep", "Uyku", "stub:Uyku zamanlayıcısı: 15 dk", Modifier.weight(1f), io = true, sub = tr("15 dk"))
+            B("speak", "Ses", "stub:Android TTS ses listesi açılır", Modifier.weight(1f), io = true, sub = tr("Türkçe"))
+        } else {
+            val minutes = state.i("r.sleep")
+            B("sleep", "Uyku", "ttsSleep", Modifier.weight(1f), sub = if (minutes == 0) tr("Kapalı") else stringResource(R.string.tools_sleep_minutes, minutes))
+        }
     }
 }

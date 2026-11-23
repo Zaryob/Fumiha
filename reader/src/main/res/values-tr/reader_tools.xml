@@ -1,0 +1,9 @@
+<resources>
+    <string name="tools_searching">Kitapta aranıyor…</string>
+    <string name="tools_no_results">Metinde eşleşme bulunamadı.</string>
+    <string name="tools_search_error">Bu kitapta arama yapılamadı.</string>
+    <string name="tools_select_text">Metin seç</string>
+    <string name="tools_annotations">Vurgu ve notlar</string>
+    <string name="tools_sleep_minutes">%1$d dk</string>
+    <string name="tools_device_default">Cihaz</string>
+</resources>

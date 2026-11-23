@@ -1,0 +1,9 @@
+<resources>
+    <string name="tools_searching">Searching this book…</string>
+    <string name="tools_no_results">No matches were found in the text.</string>
+    <string name="tools_search_error">Could not search this book.</string>
+    <string name="tools_select_text">Select text</string>
+    <string name="tools_annotations">Highlights and notes</string>
+    <string name="tools_sleep_minutes">%1$d min</string>
+    <string name="tools_device_default">Device</string>
+</resources>

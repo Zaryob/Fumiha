@@ -1,0 +1,21 @@
+<resources>
+    <string name="tools_preview_range">Sayfa %1$d–%2$d / %3$d</string>
+    <string name="tools_mark_selection">Seçimi işaretle</string>
+    <string name="tools_dictionary">Sözlük</string>
+    <string name="tools_note_hint">Not (isteğe bağlı)</string>
+    <string name="tools_highlight">Vurgula</string>
+    <string name="tools_underline">Altını çiz</string>
+    <string name="tools_dictionary_file">TSV sözlük seç</string>
+    <string name="tools_dictionary_importing">Sözlük içe aktarılıyor…</string>
+    <string name="tools_dictionary_import_error">Sözlük içe aktarılamadı. Terim ile tanımı sekmeyle ayır.</string>
+    <string name="tools_dictionary_missing">Tanım bulunamadı. UTF-8 TSV sözlük içe aktarabilirsin.</string>
+    <string name="tools_footnote">Dipnot</string>
+    <string name="tools_voice_unavailable">Android sesli okuma ayarlarından çevrimdışı bir %1$s sesi yükle.</string>
+    <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
+    <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
+    <string name="tools_display_unavailable">Bu cihazda ekran ayarı değiştirilemedi.</string>
+    <string name="tools_pdf_drag_select">Metni seçmek için üzerinde sürükle.</string>
+    <string name="tools_saved_annotation">Kayıtlı işaret</string>
+    <string name="tools_save_note">Notu kaydet</string>
+    <string name="tools_open_annotation">İşarete git</string>
+</resources>

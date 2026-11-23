@@ -2,6 +2,9 @@ package io.github.zaryob.fumiha
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Point
+import android.text.Html
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,16 +14,23 @@ import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.LibrarySnapshot
+import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
+import io.github.zaryob.fumiha.prototype.data.ReaderResult
+import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.util.concurrent.TimeUnit
+import java.util.UUID
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -29,6 +39,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.services.content.Content
 
 internal class ReadingModel(application: Application) : AndroidViewModel(application) {
     private val repository = LibraryRepository.get(application)
@@ -41,12 +53,27 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private var lastWrite: Job? = null
     private var savedLocation: String? = null
     private var frame: PdfFrame? = null
+    private var pdfHeight = 0
+    private var searchJob: Job? = null
+    private var searchHits = emptyList<TextTarget>()
+    private val dictionary by lazy { LocalDictionary(application) }
+    private var draftSelection: TextTarget? = null
+    private var dictionaryImport: Job? = null
+    private var narration: Job? = null
+    private var sleepTimer: Job? = null
+    private var narrationRun = 0
+    private var notebookTimer: Job? = null
+    private var pendingNotebook: Pair<Book, String>? = null
     private val bookmarks = mutableMapOf<Int, String>()
     private var folderWork: Job? = null
 
     var state by mutableStateOf(restoreSettings())
         private set
     var document by mutableStateOf<ReadingDocument?>(null)
+        private set
+    var annotations by mutableStateOf(emptyList<ReaderAnnotation>())
+        private set
+    var textFocus by mutableStateOf<TextTarget?>(null)
         private set
     var epubNavigator: EpubNavigatorFragment? = null
     val coverChanges = repository.coverUpdates
@@ -60,6 +87,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     }
 
     fun book(id: Int): Book? = books[id]
+    fun setDisplayCapabilities(refresh: Boolean, light: Boolean) {
+        state = state.update("r.epd" to refresh, "r.frontLight" to light)
+    }
     suspend fun cover(id: Int): Bitmap? = books[id]?.let { repository.cover(it) }
     fun openedExternally(book: Book) = write { repository.markOpened(book.id) }
 
@@ -103,8 +133,43 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                 }
             }
             "turn", "jump", "ch", "backpos", "bookmarkGo" -> navigate(action)
+            "find" -> if (state.b("r.searchSupported")) reduce(action)
+            "searchBook" -> searchBook()
+            "searchHit" -> searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
+            "pdfPreview" -> if (document is PdfDocument) {
+                state = state.update("r.pdf.grid" to (payload.toIntOrNull()?.takeIf { it == 4 || it == 9 } ?: 1),
+                    "r.pdf.previewPage" to state.i("r.page"), "r.menu" to false)
+            }
+            "previewJump" -> {
+                state = state.update("r.pdf.grid" to 1)
+                navigate("jump:$payload")
+            }
+            "pdfSelect" -> if (document is PdfDocument && Build.VERSION.SDK_INT >= 35) {
+                state = state.update("r.pdf.select" to true, "r.menu" to false,
+                    "msg" to getApplication<Application>().getString(R.string.tools_pdf_drag_select))
+            }
+            "back" -> if (state.b("r.pdf.select")) state = state.update("r.pdf.select" to false, "msg" to "") else reduce(action)
             "bm" -> toggleBookmark()
-            "reader" -> movePdf(payload)
+            "reader" -> when (payload.substringBefore(':')) {
+                "pan" -> movePdf(payload)
+                "select" -> selectPdf(payload.substringAfter(':'))
+            }
+            "saveMark", "saveUnderline" -> saveMark(payload, command == "saveUnderline")
+            "annotationInspect" -> inspectMark(payload)
+            "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openSearchResult(it.target) }
+            "annotationEdit" -> editMark(payload)
+            "annotationDelete" -> deleteMark(payload)
+            "dictionary" -> lookupDefinition()
+            "dismissTool" -> dismissTool()
+            "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
+            "ttsSleep" -> updateSleepTimer()
+            "split" -> {
+                val mode = payload.takeIf { it == "ink" || it == "text" } ?: return
+                val next = if (mode == state.s("r.split")) null else mode
+                state = state.update("r.split" to next, "r.pen.on" to (next == "ink"), "r.menu" to false)
+            }
+            "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "undo", "clearink" -> changeInk(command, payload)
+            "splittext" -> changeNotebook(action, payload)
             "stub" -> Unit
             else -> {
                 if (command == "set" && payload.startsWith("r.page:")) navigate(action)
@@ -116,6 +181,11 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame) {
         if (this.document !== document || viewport.page != state.i("r.page")) return
         frame = rendered
+        pdfHeight = viewport.height
+        val projection = InkProjection(rendered.offsetX, rendered.offsetY, rendered.pageWidth * rendered.scale, rendered.pageHeight * rendered.scale)
+        if (projection != state.value("r.inkProjection") || state.i("r.inkPage") != rendered.page) {
+            state = state.update("r.inkProjection" to projection, "r.inkPage" to rendered.page)
+        }
         val total = document.timeline.pages
         val progress = (viewport.page * 100.0 / total).roundToInt().coerceIn(1, if (viewport.page == total) 100 else 99)
         savePosition(viewport.page.toString(), progress)
@@ -141,6 +211,35 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun selectEpub(locator: Locator) {
+        val text = locator.text.highlight?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        beginSelection(TextTarget(locator.locations.position ?: state.i("r.page"), text, locator.toJSON().toString()))
+    }
+
+    fun showFootnote(html: String) {
+        if (document !is EpubDocument) return
+        val text = Html.fromHtml(html.take(16_000), Html.FROM_HTML_MODE_COMPACT).toString().trim()
+        if (text.isNotBlank()) state = state.update("r.tool.mode" to "footnote", "r.tool.text" to text)
+    }
+
+    fun importDictionary(uri: android.net.Uri) {
+        if (dictionaryImport?.isActive == true) return
+        dictionaryImport = viewModelScope.launch {
+            val app = getApplication<Application>()
+            state = state.update("r.tool.definition" to app.getString(R.string.tools_dictionary_importing))
+            try {
+                withContext(Dispatchers.IO) { dictionary.replaceFrom(uri) }
+                lookupDefinition()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (state.s("r.tool.mode") == "dictionary") {
+                    state = state.update("r.tool.definition" to app.getString(R.string.tools_dictionary_import_error))
+                }
+            }
+        }
+    }
+
     private fun open(book: Book, id: Int) {
         if (readingBook?.id == book.id && document != null) {
             state = state.reduce("open:$id")
@@ -152,6 +251,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
             "r.epub" to (book.format == BookFormat.EPUB), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
+            "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
+            "r.split" to null, "r.pen.on" to false, "r.pen.tool" to "pen", "r.inkProjection" to null,
+            "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
         if (book.format == BookFormat.EPUB) loadTypography(book)
         loadBookmarks(book)
@@ -163,6 +265,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                     ?: throw SecurityException("Folder access unavailable")
                 lastWrite?.join()
                 val location = repository.readingPosition(book)
+                val savedMarks = repository.readerAttachments(book, "annotation")
+                val ink = repository.readerAttachments(book, "ink")
+                val notebook = repository.readerAttachments(book, "notebook")["text"].orEmpty()
                 withContext(Dispatchers.IO) {
                     created = when (book.format) {
                         BookFormat.PDF -> PdfDocument.open(getApplication(), uri)
@@ -175,11 +280,15 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                     is EpubDocument -> opened.restore(location).also { opened.current = it }?.locations?.position ?: 1
                 }
                 savedLocation = location
+                updateAnnotations(savedMarks.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) })
+                restoreInk(id, ink)
+                state = state.update("r.splitText.$id" to notebook)
                 document = opened
                 created = null
                 state = state.withDocument(opened.timeline).update(
                     "r.page" to page.coerceIn(1, opened.timeline.pages),
                     "r.loading" to false,
+                    "r.searchSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
                 )
                 write { repository.markOpened(book.id) }
             } catch (error: CancellationException) {
@@ -222,6 +331,15 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                 }
             }
         } else if (document is PdfDocument) {
+            if (command == "turn" && state.i("r.pdf.grid") > 1) {
+                val grid = state.i("r.pdf.grid")
+                val current = (state.i("r.pdf.previewPage", 1) - 1) / grid
+                val last = (state.document.pages - 1) / grid
+                state = state.update("r.pdf.previewPage" to ((current + delta).coerceIn(0, last) * grid + 1))
+                return
+            }
+            val columns = state.s("r.pdf.layout") == "columns"
+            if (command == "turn" && columns && moveColumn(delta)) return
             val page = state.i("r.page")
             val next = state.reduce(if (command == "bookmarkGo") "jump:$delta" else action)
             if (next.i("r.page") == page) return
@@ -229,9 +347,300 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
             state = next.update(
                 "r.canReturn" to canReturn,
                 "r.prev" to if (command == "turn") state.i("r.prev") else page,
-                "r.pdf.panX" to 0, "r.pdf.panY" to 0,
+                "r.pdf.panX" to 0, "r.pdf.panY" to if (columns && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
+                "r.pdf.column" to if (columns && command == "turn" && delta < 0) 1 else 0,
             )
         }
+    }
+
+    private fun moveColumn(direction: Int): Boolean {
+        val shown = frame ?: return false
+        val column = state.i("r.pdf.column")
+        val pan = state.i("r.pdf.panY").coerceIn(0, shown.maxPanY)
+        val step = (pdfHeight * .9f).roundToInt().coerceAtLeast(1)
+        when {
+            direction > 0 && pan < shown.maxPanY -> state = state.update("r.pdf.panY" to (pan + step).coerceAtMost(shown.maxPanY))
+            direction < 0 && pan > 0 -> state = state.update("r.pdf.panY" to (pan - step).coerceAtLeast(0))
+            direction > 0 && column == 0 -> state = state.update("r.pdf.column" to 1, "r.pdf.panY" to 0)
+            direction < 0 && column == 1 -> state = state.update("r.pdf.column" to 0, "r.pdf.panY" to shown.maxPanY)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun searchBook() {
+        val book = document ?: return
+        val query = state.s("r.find").trim().take(240)
+        if (query.isEmpty() || !state.b("r.searchSupported")) return
+        searchJob?.cancel()
+        state = state.update("r.search.status" to "busy", "r.search.results" to emptyList<ReaderResult>(), "r.tocPage" to 0)
+        searchJob = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    when (book) {
+                        is PdfDocument -> book.search(query)
+                        is EpubDocument -> book.search(query)
+                    }
+                }
+                if (document !== book) return@launch
+                searchHits = result
+                state = state.update(
+                    "r.search.status" to if (result.isEmpty()) "empty" else "ready",
+                    "r.search.results" to result.mapIndexed { index, hit -> ReaderResult(index.toString(), hit.text, hit.page) },
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                state = state.update("r.search.status" to "error")
+            }
+        }
+    }
+
+    private fun openSearchResult(target: TextTarget) {
+        val epub = document as? EpubDocument
+        if (epub != null) {
+            val location = epub.restore(target.locator) ?: return
+            val previous = epub.current
+            if (epubNavigator?.go(location, false) != true) return
+            epub.previous = previous
+            state = state.update("r.canReturn" to (previous != null))
+        } else {
+            navigate("jump:${target.page}")
+            if (state.s("r.pdf.layout") == "columns" && target.boxes.isNotEmpty()) {
+                state = state.update("r.pdf.layout" to "crop")
+            }
+        }
+        textFocus = target
+        state = state.update("r.menu" to false, "r.panel" to null)
+    }
+
+    private fun selectPdf(coordinates: String) {
+        if (Build.VERSION.SDK_INT < 35) return
+        val pdf = document as? PdfDocument ?: return
+        val shown = frame ?: return
+        val page = state.i("r.page")
+        if (shown.page != page) return
+        val values = coordinates.split(':').mapNotNull { it.toFloatOrNull() }
+        if (values.size !in listOf(2, 4)) return
+        fun point(x: Float, y: Float) = Point(
+            ((x - shown.offsetX) / shown.scale).coerceIn(shown.region.left, shown.region.right).roundToInt(),
+            ((y - shown.offsetY) / shown.scale).coerceIn(shown.region.top, shown.region.bottom).roundToInt(),
+        )
+        val from = point(values[0], values[1])
+        val to = if (values.size == 4) point(values[2], values[3]) else from
+        viewModelScope.launch {
+            val selection = withContext(Dispatchers.IO) { runCatching { pdf.select(page, from, to) }.getOrNull() }
+            if (document === pdf && state.i("r.page") == page && selection != null) beginSelection(selection)
+        }
+    }
+
+    private fun beginSelection(target: TextTarget) {
+        draftSelection = target
+        textFocus = target
+        state = state.update("r.tool.mode" to "selection", "r.tool.text" to target.text.take(2_000), "r.pdf.select" to false, "msg" to "")
+    }
+
+    private fun dismissTool() {
+        if (state.s("r.tool.mode") in listOf("selection", "dictionary")) textFocus = null
+        draftSelection = null
+        state = state.update("r.tool.mode" to null)
+    }
+
+    private fun saveMark(note: String, underline: Boolean) {
+        val book = readingBook ?: return
+        val selected = draftSelection ?: return
+        val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)), note.trim().take(4_000), underline)
+        updateAnnotations(annotations + mark)
+        dismissTool()
+        write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
+    }
+
+    private fun deleteMark(id: String) {
+        val book = readingBook ?: return
+        updateAnnotations(annotations.filterNot { it.id == id })
+        write { repository.saveReaderAttachment(book, "annotation", id, null) }
+    }
+
+    private fun inspectMark(id: String) {
+        val mark = annotations.firstOrNull { it.id == id } ?: return
+        state = state.update("r.tool.mode" to "annotation", "r.tool.id" to id,
+            "r.tool.text" to mark.target.text, "r.tool.note" to mark.note)
+    }
+
+    private fun editMark(note: String) {
+        val book = readingBook ?: return
+        val id = state.s("r.tool.id")
+        val before = annotations.firstOrNull { it.id == id } ?: return
+        val mark = before.copy(note = note.trim().take(4_000))
+        updateAnnotations(annotations.map { if (it.id == id) mark else it })
+        dismissTool()
+        if (mark != before) write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
+    }
+
+    private fun updateAnnotations(items: List<ReaderAnnotation>) {
+        annotations = items
+        state = state.update("r.annotations" to items.map {
+            ReaderResult(it.id, listOf(it.note, it.target.text).filter(String::isNotBlank).joinToString(" · "), it.target.page)
+        })
+    }
+
+    private fun lookupDefinition() {
+        val selection = draftSelection ?: return
+        val term = selection.text.splitToSequence(Regex("\\s+")).firstOrNull { it.any(Char::isLetter) }.orEmpty()
+        if (term.isEmpty()) return
+        state = state.update("r.tool.mode" to "dictionary", "r.tool.text" to term, "r.tool.definition" to "")
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { dictionary.definition(term) }.getOrNull() }
+            if (draftSelection !== selection || state.s("r.tool.mode") != "dictionary") return@launch
+            state = state.update("r.tool.definition" to (found ?: getApplication<Application>().getString(R.string.tools_dictionary_missing)))
+        }
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun startSpeech() {
+        val active = document ?: return
+        if (active is PdfDocument && Build.VERSION.SDK_INT < 35) return
+        val app = getApplication<Application>()
+        val locale = (active as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
+            ?.let(Locale::forLanguageTag) ?: app.resources.configuration.locales[0]
+        val run = ++narrationRun
+        val firstPage = state.i("r.page")
+        state = state.update("r.tts" to true, "r.menu" to false, "r.speed" to state.n("r.speed", 1.0), "r.sleep" to 0)
+        narration = viewModelScope.launch {
+            var spoke = false
+            try {
+                OfflineSpeech(app).use { speech ->
+                    if (!speech.prepare(locale)) {
+                        report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
+                        return@launch
+                    }
+                    suspend fun speak(text: String) {
+                        for (sentence in speechSentences(text, locale)) {
+                            if (sentence.isBlank()) continue
+                            val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
+                            if (!speech.speak(sentence, speed)) throw IllegalStateException("Speech engine rejected the text")
+                            spoke = true
+                        }
+                    }
+                    when (active) {
+                        is PdfDocument -> if (Build.VERSION.SDK_INT >= 35) {
+                            for (page in firstPage..active.timeline.pages) {
+                                val text = withContext(Dispatchers.IO) { active.pageText(page) }
+                                if (text.isBlank()) continue
+                                if (page != state.i("r.page")) navigate("jump:$page")
+                                speak(text)
+                            }
+                        }
+                        is EpubDocument -> {
+                            val iterator = active.speechIterator() ?: return@use
+                            var href = active.current?.href
+                            while (true) {
+                                val element = withContext(Dispatchers.IO) { iterator.nextOrNull() } ?: break
+                                if (element.locator.href != href) {
+                                    epubNavigator?.go(element.locator, false)
+                                    href = element.locator.href
+                                }
+                                (element as? Content.TextualElement)?.text?.let { speak(it) }
+                            }
+                        }
+                    }
+                    if (!spoke) report(app.getString(R.string.tools_no_readable_text))
+                }
+            } catch (_: TimeoutCancellationException) {
+                report(app.getString(R.string.tools_speech_error))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_speech_error))
+            } finally {
+                if (run == narrationRun) {
+                    sleepTimer?.cancel()
+                    state = state.update("r.tts" to false, "r.sleep" to 0)
+                }
+            }
+        }
+    }
+
+    private fun updateSleepTimer() {
+        if (narration?.isActive != true) return
+        val minutes = when (state.i("r.sleep")) { 0 -> 15; 15 -> 30; else -> 0 }
+        sleepTimer?.cancel()
+        state = state.update("r.sleep" to minutes)
+        if (minutes > 0) sleepTimer = viewModelScope.launch {
+            delay(minutes * 60_000L)
+            stopSpeech()
+        }
+    }
+
+    private fun stopSpeech() {
+        narrationRun++
+        narration?.cancel()
+        narration = null
+        sleepTimer?.cancel()
+        sleepTimer = null
+        if (state.b("r.tts")) state = state.update("r.tts" to false, "r.sleep" to 0)
+    }
+
+    private fun restoreInk(id: Int, saved: Map<String, String>) {
+        val paths = saved.mapNotNull { (slot, raw) ->
+            val page = slot.toIntOrNull()
+            if (page == null && slot != "notebook") return@mapNotNull null
+            val path = if (page == null) "r.splitInk.$id" else "r.ink.$id:$page"
+            val strokes = runCatching {
+                val items = JSONArray(raw)
+                List(items.length()) { index ->
+                    val row = items.getJSONObject(index)
+                    mapOf("w" to row.getDouble("w"), "c" to row.getString("c"), "pts" to row.getString("pts"))
+                }
+            }.getOrDefault(emptyList())
+            path to strokes
+        }
+        state = state.update(*paths.toTypedArray())
+    }
+
+    private fun changeInk(command: String, payload: String) {
+        val book = readingBook ?: return
+        val split = command in listOf("inksplit", "erasesplit") ||
+            (command == "eraseInkBatch" && payload.startsWith("split:")) ||
+            (command in listOf("undo", "clearink") && state.s("r.split") == "ink")
+        if (!split && document !is PdfDocument) return
+        val id = state.i("r.book")
+        val page = state.i("r.page")
+        val slot = if (split) "notebook" else page.toString()
+        val path = if (split) "r.splitInk.$id" else "r.ink.$id:$page"
+        val before = state.list(path)
+        val next = when (command) {
+            "undo" -> before.dropLast(1)
+            "clearink" -> emptyList()
+            "eraseInkBatch" -> {
+                val removed = payload.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }.toSet()
+                before.filterIndexed { index, _ -> index !in removed }
+            }
+            else -> state.reduce("$command:$payload").list(path)
+        }
+        if (next == before) return
+        state = state.update(path to next)
+        write {
+            val encoded = withContext(Dispatchers.IO) { next.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
+            repository.saveReaderAttachment(book, "ink", slot, encoded)
+        }
+    }
+
+    private fun changeNotebook(action: String, text: String) {
+        val book = readingBook ?: return
+        state = state.reduce(action)
+        pendingNotebook = book to text
+        notebookTimer?.cancel()
+        notebookTimer = viewModelScope.launch {
+            delay(600)
+            flushNotebook()
+        }
+    }
+
+    fun flushNotebook() {
+        val (book, text) = pendingNotebook ?: return
+        pendingNotebook = null
+        write { repository.saveReaderAttachment(book, "notebook", "text", text.takeUnless(String::isEmpty)) }
     }
 
     private fun movePdf(payload: String) {
@@ -241,13 +650,27 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         val y = delta.getOrNull(1)?.toFloatOrNull() ?: return
         state = state.update(
             "r.pdf.panX" to (state.i("r.pdf.panX") - x.roundToInt()).coerceIn(0, rendered.maxPanX),
-            "r.pdf.panY" to (state.i("r.pdf.panY") - y.roundToInt()).coerceIn(0, rendered.maxPanY),
+            "r.pdf.panY" to (state.i("r.pdf.panY").coerceIn(0, rendered.maxPanY) - y.roundToInt()).coerceIn(0, rendered.maxPanY),
         )
     }
 
     private fun reduce(action: String) {
         val before = state
         state = state.reduce(action)
+        if (before.s("r.search.status") == "busy" &&
+            (!state.b("r.menu") || state.s("r.panel") != "toc" || state.s("r.toc") != "find" ||
+                state.s("r.find") != before.s("r.find"))) {
+            searchJob?.cancel()
+            state = state.update("r.search.status" to "")
+        }
+        if (before.b("r.tts") && !state.b("r.tts")) stopSpeech()
+        if (before.s("r.split").isNotEmpty() && state.s("r.split").isEmpty()) {
+            state = state.update("r.pen.on" to false)
+            flushNotebook()
+        }
+        if (before.s("r.pdf.layout") != state.s("r.pdf.layout")) {
+            state = state.update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+        }
         if (before.s("screen") != state.s("screen") && state.s("screen") == "library" && readingBook != null) {
             closeDocument()
             write { repository.load() }
@@ -258,12 +681,13 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc")
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc", "r.pdf.layout", "r.rf.every")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
                 is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
+                is Int -> putInt(key, value)
                 is List<*> -> putString(key, JSONArray(value).toString())
             }
         }.apply()
@@ -303,6 +727,8 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
             "r.status" to preferences.getBoolean("r.status", true),
+            "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"),
+            "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
             "lib.asc" to preferences.getBoolean("lib.asc", false),
@@ -425,6 +851,14 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun closeDocument() {
+        stopSpeech()
+        flushNotebook()
+        searchJob?.cancel()
+        searchHits = emptyList()
+        annotations = emptyList()
+        textFocus = null
+        draftSelection = null
+        state = state.update("r.tool.mode" to null, "r.annotations" to emptyList<ReaderResult>(), "r.pdf.select" to false)
         opening?.cancel()
         opening = null
         val old = document

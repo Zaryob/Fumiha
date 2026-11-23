@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
+import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.BlackSlider
@@ -65,7 +66,7 @@ internal fun ReadingPanel(
     }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .64f))
     Column(modifier.fillMaxWidth().height(height).background(Color.White).topRule().padding(top = 2.dp)
         .clipToBounds()) {
-        val scroll = if (live && panel == "look") Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val scroll = if (live && panel in listOf("look", "layout", "more")) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (panel) {
@@ -74,6 +75,23 @@ internal fun ReadingPanel(
                 "layout" -> LayoutPanel(state)
                 "more" -> if (live) {
                     T("Dokunma bölgeleri", "go:zones", icon = "touch")
+                    if (book.fixed && state.b("r.searchSupported")) T(stringResource(R.string.tools_select_text), "pdfSelect", icon = "select")
+                    if (state.b("r.searchSupported")) T(if (state.b("r.tts")) "Durdur" else "Sesli oku", "tts", icon = "speak")
+                    if (book.fixed) T("El yazısı", "zact:pen", icon = "pen")
+                    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T("El yazısı notu", "split:ink", selected = state.s("r.split") == "ink")
+                        T("Metin notu", "split:text", selected = state.s("r.split") == "text")
+                    }
+                    LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
+                    if (state.b("r.epd")) {
+                        T("Şimdi tam yenile", "boox:refresh", icon = "refresh")
+                        LabeledSegment(state, "Tam yenileme (sayfada bir)", "r.rf.every",
+                            "0" to stringResource(R.string.tools_device_default), "5" to "5", "10" to "10", "20" to "20", "50" to "50")
+                    }
+                    if (state.b("r.frontLight")) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T("Işık azalt", "boox:light:-1", icon = "dim")
+                        T("Işık artır", "boox:light:1", icon = "light")
+                    }
                     T("Durum çubuğu", "tog:r.status", selected = state.b("r.status"))
                     T("Tüm ayarlar", "go:settings", icon = "settings")
                 } else MorePanel(state)
@@ -82,7 +100,7 @@ internal fun ReadingPanel(
         }
         MirroredRow(Modifier.fillMaxWidth().height(70.dp).topRule().padding(top = 2.dp)) {
             val tabs = listOf(Tool("toc", "toc", "İçindekiler"), Tool("look", "aa", "Görünüm")) +
-                (if (book.fixed && !live) listOf(Tool("layout", "layout", "Yerleşim")) else emptyList()) +
+                (if (book.fixed) listOf(Tool("layout", "layout", "Yerleşim")) else emptyList()) +
                 Tool("more", "more", "Daha fazla")
             tabs.forEach { tab ->
                 B(tab.icon, tab.label, "panel:${tab.key}", Modifier.weight(1f).fillMaxHeight(),
@@ -138,6 +156,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
             B("left", "Önceki sayfa", "turn:-1", Modifier.weight(1f))
             B("right", "Sonraki sayfa", "turn:1", Modifier.weight(1f))
+            if (state.b("r.searchSupported")) B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
         } else {
             B("dim", "Işık azalt", "step:r.light:-10:0:100", Modifier.weight(1f), io = true)
             B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = "%${state.i("r.light")}")
@@ -154,6 +173,10 @@ private data class Entry(
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, height: Dp) {
     val toc = state.s("r.toc")
+    if (state.catalog != null && toc == "find") {
+        LiveSearch(state, height)
+        return
+    }
     val p = state.i("r.page")
     val chapters = state.document.chapters
     val bookmarks = state.ints("r.bms")
@@ -166,7 +189,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     }.sortedBy { it.first }
     val notes = bookNotes(book.id, state.s("r.hl"), p)
     if (state.catalog != null) StateSegment(
-        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
+        state, "r.toc", *(listOf("toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
+            "notes" to stringResource(R.string.tools_annotations)) +
+            listOfNotNull(("find" to "Arama").takeIf { state.b("r.searchSupported") })).toTypedArray(),
         modifier = Modifier.fillMaxWidth(),
     ) else StateSegment(
         state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
@@ -174,12 +199,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         "ink" to stringResource(R.string.reader_handwriting, inkForBook.size), "find" to "Arama",
         modifier = Modifier.fillMaxWidth(),
     )
+    val annotations = state.list("r.annotations").filterIsInstance<ReaderResult>()
     val entries = when (toc) {
         "ink" -> inkForBook.map { (page, count) ->
             Entry(page, chapterLabel(state, page), pluralStringResource(R.plurals.reader_strokes, count, count, page), "pen")
         }
         "bm" -> bookmarks.map { page -> Entry(page, chapterLabel(state, page), stringResource(R.string.reader_page_short, page), "bookmark") }
-        "notes" -> notes
+        "notes" -> if (state.catalog == null) notes else annotations.map {
+            Entry(it.page, it.text, stringResource(R.string.reader_page_short, it.page), "note")
+        }
         "find" -> stringArrayResource(R.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
             Entry(page, hit, stringResource(R.string.reader_page_short, page))
         }
@@ -198,9 +226,17 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
             }
         }
-        entries.drop(page * per).take(per).forEach { e ->
-            val action = if (state.catalog != null && toc == "bm") "bookmarkGo:${e.page}" else "jump:${e.page}"
-            EntryRow(e.label, e.detail, action, e.icon, e.selected)
+        entries.drop(page * per).take(per).forEachIndexed { index, e ->
+            if (state.catalog != null && toc == "notes") {
+                val item = annotations[page * per + index]
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    T(item.text.take(90), "annotationInspect:${item.id}", Modifier.weight(1f), icon = "note")
+                    B("trash", "Sil", "annotationDelete:${item.id}", io = true)
+                }
+            } else {
+                val action = if (state.catalog != null && toc == "bm") "bookmarkGo:${e.page}" else "jump:${e.page}"
+                EntryRow(e.label, e.detail, action, e.icon, e.selected)
+            }
         }
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -210,11 +246,37 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 ReaderField(state.s("r.find"), { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f))
             }
             "ink" -> T("PNG / PDF olarak dışa aktar", "stub:El yazısı PNG veya PDF olarak kaydedildi")
-            "notes" -> T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
+            "notes" -> if (state.catalog == null) T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
         }
         if (toc != "find") Spacer(Modifier.weight(1f))
         Pager("tpage", page, pages)
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiState, height: Dp) {
+    val dispatch = LocalDispatch.current
+    val query = state.s("r.find")
+    val items = state.list("r.search.results").filterIsInstance<ReaderResult>()
+    val perPage = ((height.value * .4f - 196f) / 50).toInt().coerceAtLeast(1)
+    val pages = ceil(items.size.toDouble() / perPage).toInt()
+    val current = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        T("İçindekiler", "set:r.toc:toc")
+        ReaderField(query, { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f), onDone = { dispatch("searchBook") })
+        T("Ara", "searchBook", disabled = query.isBlank())
+    }
+    Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        when (state.s("r.search.status")) {
+            "busy" -> Caption(stringResource(R.string.tools_searching))
+            "empty" -> Caption(stringResource(R.string.tools_no_results))
+            "error" -> Caption(stringResource(R.string.tools_search_error))
+            else -> items.drop(current * perPage).take(perPage).forEach { result ->
+                EntryRow(result.text, if (result.page > 0) stringResource(R.string.reader_page_short, result.page) else "EPUB", "searchHit:${result.id}")
+            }
+        }
+    }
+    if (pages > 1) Pager("tpage", current, pages)
 }
 
 @Composable
@@ -364,6 +426,15 @@ private fun LookFixed(state: UiState) {
 
 @Composable
 private fun LayoutPanel(state: UiState) {
+    if (state.catalog != null) {
+        LabeledSegment(state, "Yerleşim", "r.pdf.layout", "page" to "Orijinal", "crop" to "Kenar kırpma", "columns" to "Sütun")
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Strong("Önizleme ızgarası", Modifier.weight(1f))
+            T("4 sayfa", "pdfPreview:4")
+            T("9 sayfa", "pdfPreview:9")
+        }
+        return
+    }
     val mode = state.s("r.pdf.layout")
     val layouts = listOf(Tool("orig", "page", "Orijinal"), Tool("crop", "crop", "Kenar kırpma"),
         Tool("cols", "columns", "Sütun"), Tool("comic", "comic", "Çizgi roman"),

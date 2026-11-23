@@ -1,13 +1,17 @@
 package io.github.zaryob.fumiha
 
 import android.os.Bundle
+import android.view.ActionMode
 import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,11 +28,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -51,6 +58,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.Decoration
+import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
@@ -58,11 +67,20 @@ import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.util.AbsoluteUrl
 
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
+    private val booxDisplay by lazy { BooxDisplay.detect(this) }
+    private var lastDisplayDocument: ReadingDocument? = null
+    private var lastDisplayPage: String? = null
+    private var pagesSinceRefresh = 0
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.addFolder(uri)
+    }
+    private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.importDictionary(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +89,7 @@ class ReadingActivity : FragmentActivity() {
         val obsolete = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
         if (obsolete.isNotEmpty()) supportFragmentManager.commitNow { obsolete.forEach { remove(it) } }
         enableEdgeToEdge()
+        model.setDisplayCapabilities(booxDisplay != null, booxDisplay?.hasLight == true)
         hideSystemBars()
         setContent {
             val state = model.state
@@ -84,12 +103,15 @@ class ReadingActivity : FragmentActivity() {
                             PrototypeReader(state, pageContent = { modifier ->
                                 key(document) {
                                     when (document) {
-                                        is PdfDocument -> PdfPage(document, state, modifier)
+                                        is PdfDocument -> if (state.i("r.pdf.grid") > 1) {
+                                            PdfPreview(document, state, modifier, ::dispatch)
+                                        } else PdfPage(document, state, modifier)
                                         is EpubDocument -> EpubPage(document, state, modifier)
                                         null -> Box(modifier)
                                     }
                                 }
                             })
+                            ReaderToolDialog(state, ::dispatch)
                         }
                         else -> {
                             val revision by model.coverChanges.collectAsStateWithLifecycle()
@@ -107,6 +129,11 @@ class ReadingActivity : FragmentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
+    }
+
+    override fun onStop() {
+        model.flushNotebook()
+        super.onStop()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -133,6 +160,12 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatch(action: String) {
         when {
             action == "catalog:import" -> folderPicker.launch(null)
+            action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
+            action == "boox:refresh" -> refreshDisplay()
+            action.startsWith("boox:light:") -> {
+                val delta = action.substringAfterLast(':').toIntOrNull() ?: return
+                if (booxDisplay?.changeLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
+            }
             action.startsWith("catalog:external:") || action.startsWith("catalog:share:") -> {
                 val book = action.substringAfterLast(':').toIntOrNull()?.let(model::book) ?: return
                 val (source, folder) = model.scopeLocation(book)
@@ -144,6 +177,31 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
+    private fun refreshDisplay() {
+        if (booxDisplay?.refresh(window.decorView) == true) pagesSinceRefresh = 0
+        else model.report(getString(R.string.tools_display_unavailable))
+    }
+
+    private fun onDisplayPage(document: ReadingDocument, key: String) {
+        if (booxDisplay == null) return
+        if (lastDisplayDocument !== document) {
+            lastDisplayDocument = document
+            lastDisplayPage = key
+            pagesSinceRefresh = 0
+            return
+        }
+        if (lastDisplayPage == key) return
+        lastDisplayPage = key
+        val every = model.state.i("r.rf.every")
+        if (every <= 0 || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (++pagesSinceRefresh >= every) {
+            pagesSinceRefresh = 0
+            window.decorView.postOnAnimation {
+                if (model.document === document && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) refreshDisplay()
+            }
+        }
+    }
+
     @Composable
     private fun PdfPage(document: PdfDocument, state: UiState, modifier: Modifier) {
         var size by remember { mutableStateOf(IntSize.Zero) }
@@ -151,6 +209,7 @@ class ReadingActivity : FragmentActivity() {
             state.i("r.page"), size.width, size.height, state.s("r.pdf.zoom"),
             (state.n("r.pdf.manual") / 100).toFloat().coerceIn(1f, 2.5f),
             state.i("r.pdf.panX"), state.i("r.pdf.panY"),
+            state.s("r.pdf.layout", "page"), state.i("r.pdf.column"),
         )
         val image by produceState<PdfFrame?>(null, document, viewport) {
             if (size.width == 0 || size.height == 0) return@produceState
@@ -159,6 +218,7 @@ class ReadingActivity : FragmentActivity() {
                 if (frame != null) {
                     value = frame
                     model.onPdfPageRendered(document, viewport, frame)
+                    onDisplayPage(document, viewport.page.toString())
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -171,6 +231,26 @@ class ReadingActivity : FragmentActivity() {
             image?.let { frame ->
                 val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
                 Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                if (frame.page == state.i("r.page")) {
+                    val marks = model.annotations.filter { it.target.page == frame.page }
+                    val focus = model.textFocus?.takeIf { it.page == frame.page }
+                    if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {
+                        fun drawMark(target: TextTarget, underline: Boolean, tint: Color) {
+                            for (box in target.boxes) {
+                                val rect = android.graphics.RectF(box)
+                                if (!rect.intersect(frame.region)) continue
+                                val left = rect.left * frame.scale + frame.offsetX
+                                val top = rect.top * frame.scale + frame.offsetY
+                                val width = rect.width() * frame.scale
+                                val height = rect.height() * frame.scale
+                                if (underline) drawLine(tint, Offset(left, top + height), Offset(left + width, top + height), 2.dp.toPx())
+                                else drawRect(tint, Offset(left, top), Size(width, height))
+                            }
+                        }
+                        for (mark in marks) drawMark(mark.target, mark.underline, Color.Black.copy(alpha = if (mark.underline) 1f else .18f))
+                        focus?.let { drawMark(it, false, Color.Black.copy(alpha = .26f)) }
+                    }
+                }
             }
         }
     }
@@ -196,7 +276,19 @@ class ReadingActivity : FragmentActivity() {
                     val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
                         initialLocator = document.current,
                         initialPreferences = preferences,
-                        configuration = EpubNavigatorFragment.Configuration(shouldApplyInsetsPadding = false),
+                        listener = object : EpubNavigatorFragment.Listener {
+                            override fun onExternalLinkActivated(url: AbsoluteUrl) = Unit
+
+                            override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
+                                if (context !is HyperlinkNavigator.FootnoteContext) return true
+                                model.showFootnote(context.noteContent)
+                                return false
+                            }
+                        },
+                        configuration = EpubNavigatorFragment.Configuration(
+                            shouldApplyInsetsPadding = false,
+                            selectionActionModeCallback = epubSelectionMenu(),
+                        ),
                     )
                     (factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment).also {
                         supportFragmentManager.commitNow(allowStateLoss = true) { add(host.id, it) }
@@ -217,7 +309,10 @@ class ReadingActivity : FragmentActivity() {
                 model.epubNavigator = fragment
                 navigator = fragment
                 observe = lifecycleScope.launch {
-                    fragment.currentLocator.collect { model.onEpubPosition(document, it) }
+                    fragment.currentLocator.collect {
+                        model.onEpubPosition(document, it)
+                        onDisplayPage(document, "${it.href}:${it.locations.progression}")
+                    }
                 }
             }
             host.post(attach)
@@ -233,8 +328,46 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         LaunchedEffect(navigator, preferences) { navigator?.submitPreferences(preferences) }
+        val marks = model.annotations
+        val focus = model.textFocus
+        LaunchedEffect(navigator, marks, focus) {
+            val decorations = marks.mapNotNull { mark ->
+                val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
+                val style = if (mark.underline) Decoration.Style.Underline(android.graphics.Color.BLACK)
+                else Decoration.Style.Highlight(0xFFB6B6B6.toInt())
+                Decoration(mark.id, locator, style)
+            }
+            navigator?.applyDecorations(decorations, "marks")
+            val selected = document.restore(focus?.locator)?.let {
+                Decoration("focus", it, Decoration.Style.Underline(android.graphics.Color.BLACK, isActive = true))
+            }
+            navigator?.applyDecorations(listOfNotNull(selected), "focus")
+        }
+    }
+
+    private fun epubSelectionMenu() = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            menu.add(0, MARK_EPUB_SELECTION, 0, getString(R.string.tools_mark_selection))
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+        override fun onDestroyActionMode(mode: ActionMode) = Unit
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            if (item.itemId != MARK_EPUB_SELECTION) return false
+            lifecycleScope.launch {
+                val navigator = model.epubNavigator ?: return@launch
+                navigator.currentSelection()?.let { model.selectEpub(it.locator) }
+                mode.finish()
+                navigator.clearSelection()
+            }
+            return true
+        }
     }
 }
+
+private const val MARK_EPUB_SELECTION = 0x4B616E73
 
 @OptIn(ExperimentalReadiumApi::class)
 private fun typography(state: UiState) = EpubPreferences(
