@@ -32,6 +32,16 @@ class ReducerTest {
         assertEquals("0042", reduce(state, "set:q.text:0042").s("q.text"))
     }
 
+    @Test fun liveReaderReturnsToItsSearch() {
+        val reading = initialCatalogState().reduce("go:search").reduce("set:q.tab:notes")
+            .reduce("set:q.text:Field notes").reduce("open:42")
+        val search = reading.reduce("back")
+        assertEquals("search", search.s("screen"))
+        assertEquals("notes", search.s("q.tab"))
+        assertEquals("Field notes", search.s("q.text"))
+        assertEquals("library", search.reduce("back").s("screen"))
+    }
+
     @Test fun inkIsScopedToBookAndPage() {
         val first = reduce(reader(mapOf("book" to 0, "page" to 8)), "ink:3:#000:1,2 3,4")
         val second = reduce(first, "turn:1")

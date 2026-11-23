@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -129,6 +130,18 @@ class LibraryRepository private constructor(context: Context) {
 
     suspend fun readerAttachments(book: Book, kind: String): Map<String, String> = withContext(Dispatchers.IO) {
         mutex.withLock { database.readerAttachments(book.id, kind) }
+    }
+
+    internal suspend fun <T> findNoteAttachments(
+        limit: Int,
+        match: (book: String, kind: String, slot: String, payload: String) -> T?,
+    ): List<T> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            database.findNoteAttachments(limit) { book, kind, slot, payload ->
+                coroutineContext.ensureActive()
+                match(book, kind, slot, payload)
+            }
+        }
     }
 
     internal suspend fun readerNotes(bookId: String): ReaderNotes = withContext(Dispatchers.IO) {

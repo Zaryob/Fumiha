@@ -29,6 +29,12 @@
         <item quantity="other">%1$d sayfa</item>
     </plurals>
     <string name="lib_note_meta">%1$s · s. %2$d · %3$s</string>
+    <string name="lib_note_epub_meta">%1$s · konum %2$d · %3$s</string>
+    <string name="lib_note_searching">Kayıtlı notlar aranıyor…</string>
+    <string name="lib_note_search_error">Kayıtlı notlar aranamadı.</string>
+    <string name="lib_note_highlight">Vurgu</string>
+    <string name="lib_note_underline">Alt çizgi</string>
+    <string name="lib_note_notebook">Metin not defteri</string>
     <string name="lib_quote">“%1$s”</string>
     <string name="lib_note">Not: %1$s</string>
     <string name="lib_minutes">%1$d dk</string>

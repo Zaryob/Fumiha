@@ -29,6 +29,12 @@
         <item quantity="other">%1$d pages</item>
     </plurals>
     <string name="lib_note_meta">%1$s · p. %2$d · %3$s</string>
+    <string name="lib_note_epub_meta">%1$s · position %2$d · %3$s</string>
+    <string name="lib_note_searching">Searching saved notes…</string>
+    <string name="lib_note_search_error">Could not search saved notes.</string>
+    <string name="lib_note_highlight">Highlight</string>
+    <string name="lib_note_underline">Underline</string>
+    <string name="lib_note_notebook">Text notebook</string>
     <string name="lib_quote">“%1$s”</string>
     <string name="lib_note">Note: %1$s</string>
     <string name="lib_minutes">%1$d min</string>

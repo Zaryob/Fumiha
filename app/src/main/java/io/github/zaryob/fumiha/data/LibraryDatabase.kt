@@ -70,6 +70,21 @@ internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fu
         }.toMap()
     }
 
+    fun <T> findNoteAttachments(limit: Int, match: (book: String, kind: String, slot: String, payload: String) -> T?): List<T> =
+        readableDatabase.rawQuery("""
+            SELECT a.book, a.kind, a.slot, a.payload
+            FROM books b JOIN reader_attachments a ON a.book = b.id
+            WHERE b.hidden = 0 AND a.kind IN ('annotation', 'notebook')
+                AND EXISTS (SELECT 1 FROM locations WHERE book = b.id)
+            ORDER BY b.opened DESC, b.id, a.kind, a.slot
+        """.trimIndent(), null).use { cursor ->
+            buildList {
+                while (size < limit && cursor.moveToNext()) {
+                    match(cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3))?.let(::add)
+                }
+            }
+        }
+
     fun saveReaderAttachment(id: String, kind: String, slot: String, payload: String?) {
         val db = writableDatabase
         if (payload == null) {

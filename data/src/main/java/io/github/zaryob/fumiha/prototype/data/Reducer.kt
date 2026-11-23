@@ -167,6 +167,10 @@ internal class Reducer(private var state: UiState) {
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
                 flag("r.menu") -> save("r.menu", false)
                 flag("r.tts") -> save("r.tts", false)
+                state.catalog != null && list("stack").lastOrNull() == "search" -> {
+                    save("screen", "search")
+                    save("stack", list("stack").dropLast(1))
+                }
                 else -> library()
             }
             lib -> when {

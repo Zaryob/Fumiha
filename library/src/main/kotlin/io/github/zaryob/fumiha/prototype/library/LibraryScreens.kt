@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
+import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
@@ -83,6 +85,8 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                 if (state.catalog != null) LazyColumn {
                     items(found, key = { it.id }) { BookListRow(it, state.color, search = true) }
                 } else found.take(11).forEach { BookListRow(it, state.color, search = true) }
+            } else if (state.catalog != null) {
+                CatalogNoteResults(state)
             } else {
                 val found = notes.filter { text in "${it.quote}${it.note}".lowercase(turkish) }
                 if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
@@ -101,7 +105,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
             }
         }
         BottomFields {
-            if (state.catalog == null) SettingOptions(
+            SettingOptions(
                 "q.tab",
                 tab,
                 listOf(
@@ -111,6 +115,41 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                 Modifier.fillMaxWidth(),
             )
             QueryField("q.text", query, "Aranacak metni yaz")
+        }
+    }
+}
+
+@Composable
+private fun CatalogNoteResults(state: UiState) {
+    val results = state.list("q.notes").filterIsInstance<CatalogNoteResult>()
+    when (state.s("q.notesStatus")) {
+        "busy" -> LibraryEmpty(stringResource(R.string.lib_note_searching))
+        "error" -> LibraryEmpty(stringResource(R.string.lib_note_search_error))
+        else -> if (results.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
+    }
+    val books = remember(state.books) { state.books.associateBy { it.id } }
+    LazyColumn {
+        items(results, key = { it.id }) { result ->
+            val book = books[result.book] ?: return@items
+            val kind = stringResource(when (result.kind) {
+                CatalogNoteKind.HIGHLIGHT -> R.string.lib_note_highlight
+                CatalogNoteKind.UNDERLINE -> R.string.lib_note_underline
+                CatalogNoteKind.NOTEBOOK -> R.string.lib_note_notebook
+            })
+            val page = result.page
+            val location = if (page == null) "${book.t} · $kind" else stringResource(
+                if (book.fixed) R.string.lib_note_meta else R.string.lib_note_epub_meta, book.t, page, kind,
+            )
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 88.dp).bottomLine(1.dp).action("openNote:${result.id}")
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                LibraryText(location, maxLines = 2)
+                if (result.quote.isNotBlank()) LibraryText(stringResource(R.string.lib_quote, result.quote),
+                    size = 16, bold = true, serif = true, maxLines = 2)
+                if (result.note.isNotBlank()) LibraryText(result.note, maxLines = 3)
+            }
         }
     }
 }
