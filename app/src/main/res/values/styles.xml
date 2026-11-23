@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Fumiha</string>
+    <string name="app_name" translatable="false">Fumiha</string>
     <style name="Theme.Fumiha" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowBackground">#FAF9F6</item>

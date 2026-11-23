@@ -117,6 +117,16 @@ class LibraryRepository private constructor(context: Context) {
         database.updateBook(book.id, ContentValues().apply { put("progress", percent?.coerceIn(0, 100)) })
     }
 
+    suspend fun readingPosition(book: Book): String? = withContext(Dispatchers.IO) {
+        mutex.withLock { database.readingPosition(book.id) }
+    }
+
+    suspend fun saveReadingPosition(book: Book, location: String, progress: Int) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.saveReadingPosition(book.id, location, progress.coerceIn(0, 100)) }
+    }
+
+    suspend fun resetReadingPosition(book: Book) = change { database.resetReadingPosition(book.id) }
+
     suspend fun hide(books: Set<String>) = change {
         database.updateBooks(books, ContentValues().apply { put("hidden", 1) })
     }

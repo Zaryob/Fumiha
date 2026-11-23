@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.ensureActive
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -65,34 +66,47 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
         ).also { if (it != bitmap) bitmap.recycle() }
     }
 
-    private suspend fun <T> withPdf(uri: Uri, block: (PdfRenderer) -> T): T {
+    private suspend fun <T> withPdf(uri: Uri, block: (PdfRenderer) -> T): T =
+        openPdf(uri).use { block(it.renderer) }
+
+    suspend fun openPdf(uri: Uri): OpenPdf {
         val descriptor = resolver.openFileDescriptor(uri, "r") ?: throw IOException("PDF unavailable")
-        val renderer = try {
-            PdfRenderer(descriptor)
+        return try {
+            OpenPdf(PdfRenderer(descriptor))
         } catch (_: IllegalArgumentException) {
-            // Some document providers return a pipe. PdfRenderer requires seekable input.
             descriptor.close()
-            return withLocalCopy(uri) { file ->
+            val file = localCopy(uri)
+            try {
                 val local = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                val copied = try {
-                    PdfRenderer(local)
+                try {
+                    OpenPdf(PdfRenderer(local), file)
                 } catch (error: Exception) {
                     local.close()
                     throw error
                 }
-                copied.use(block)
+            } catch (error: Exception) {
+                file.delete()
+                throw error
             }
         } catch (error: Exception) {
             descriptor.close()
             throw error
         }
-        return renderer.use(block)
     }
 
     private suspend fun <T> withEpub(uri: Uri, block: (ZipFile) -> T): T =
         withLocalCopy(uri) { file -> ZipFile(file).use(block) }
 
     private suspend fun <T> withLocalCopy(uri: Uri, block: (File) -> T): T {
+        val file = localCopy(uri)
+        try {
+            return block(file)
+        } finally {
+            file.delete()
+        }
+    }
+
+    private suspend fun localCopy(uri: Uri): File {
         val file = File.createTempFile("document-", ".tmp", cache)
         try {
             val input = resolver.openInputStream(uri) ?: throw IOException("Document unavailable")
@@ -110,9 +124,20 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
                     }
                 }
             }
-            return block(file)
-        } finally {
+            return file
+        } catch (error: Exception) {
             file.delete()
+            throw error
+        }
+    }
+}
+
+internal class OpenPdf(val renderer: PdfRenderer, private val copy: File? = null) : Closeable {
+    override fun close() {
+        try {
+            renderer.close()
+        } finally {
+            copy?.delete()
         }
     }
 }

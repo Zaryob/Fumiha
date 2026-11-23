@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.util.Locale
 
-internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fumiha.db", null, 1) {
+internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fumiha.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -46,10 +46,34 @@ internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fu
                 opened INTEGER NOT NULL
             )
         """.trimIndent())
+        createReadingPositions(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("No migration from ${oldVersion} to ${newVersion}")
+        check(oldVersion == 1 && newVersion == 2)
+        createReadingPositions(db)
+    }
+
+    private fun createReadingPositions(db: SQLiteDatabase) = db.execSQL("""
+        CREATE TABLE reading_positions (
+            book TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            location TEXT NOT NULL
+        )
+    """.trimIndent())
+
+    fun readingPosition(id: String): String? = readableDatabase.rawQuery(
+        "SELECT location FROM reading_positions WHERE book = ?", arrayOf(id),
+    ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
+    fun saveReadingPosition(id: String, location: String, progress: Int) = writableDatabase.transaction {
+        val values = ContentValues().apply { put("book", id); put("location", location) }
+        insertWithOnConflict("reading_positions", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        update("books", ContentValues().apply { put("progress", progress) }, "id = ?", arrayOf(id))
+    }
+
+    fun resetReadingPosition(id: String) = writableDatabase.transaction {
+        delete("reading_positions", "book = ?", arrayOf(id))
+        update("books", ContentValues().apply { putNull("progress") }, "id = ?", arrayOf(id))
     }
 
     fun snapshot(): LibrarySnapshot = readableDatabase.run {
