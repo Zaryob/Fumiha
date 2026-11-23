@@ -1,0 +1,238 @@
+package io.github.zaryob.fumiha.prototype.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.DecimalFormatSymbols
+import kotlin.math.round
+
+@Composable
+fun Control(
+    path: String,
+    label: String,
+    value: Double,
+    min: Double,
+    max: Double,
+    step: Double,
+    modifier: Modifier = Modifier,
+    unit: String = "",
+    ticks: List<Double> = emptyList(),
+    accessibilityLabel: String = label,
+) {
+    val change = LocalDispatch.current
+    val focusManager = LocalFocusManager.current
+    val title = tr(label)
+    val description = tr(accessibilityLabel)
+    val locale = LocalConfiguration.current.locales[0]
+    val decimalSeparator = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator }
+    var preview by remember(path) { mutableStateOf<Double?>(null) }
+    var field by remember(path) { mutableStateOf<String?>(null) }
+    var fieldFocused by remember(path) { mutableStateOf(false) }
+    val live = preview ?: value
+    fun commit(next: Double) {
+        preview = null
+        field = null
+        change("set:$path:${displayNumber(quantize(next, min, max, step))}")
+    }
+    fun applyField() {
+        val next = field?.replace(',', '.')?.toDoubleOrNull()
+        if (next != null && next.isFinite()) commit(next)
+        field = null
+    }
+
+    Row(
+        modifier.fillMaxWidth().height(52.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, modifier = Modifier.width(128.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        T(
+            "−",
+            "step:$path:${displayNumber(-step)}:${displayNumber(min)}:${displayNumber(max)}",
+            Modifier.width(52.dp),
+            horizontalPadding = 0.dp,
+        )
+        BlackSlider(
+            value = live,
+            min = min,
+            max = max,
+            step = step,
+            label = description,
+            modifier = Modifier.weight(1f).widthIn(min = 40.dp),
+            ticks = ticks,
+            onValueChange = { preview = it },
+            onValueCommit = { if (it == null) preview = null else commit(it) },
+        )
+        BasicTextField(
+            value = field ?: displayNumber(live).replace('.', decimalSeparator),
+            onValueChange = { next -> field = next },
+            modifier = Modifier
+                .width(76.dp)
+                .height(48.dp)
+                .background(Paper)
+                .border(2.dp, Ink)
+                .onFocusChanged {
+                    if (fieldFocused && !it.isFocused) applyField()
+                    fieldFocused = it.isFocused
+                }
+                .semantics { contentDescription = if (unit.isEmpty()) description else "$description ${unit.trim()}" },
+            textStyle = LocalTextStyle.current.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                color = Ink,
+            ),
+            cursorBrush = SolidColor(Ink),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                applyField()
+                focusManager.clearFocus()
+            }),
+            decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { inner() } },
+        )
+        T(
+            "+",
+            "step:$path:${displayNumber(step)}:${displayNumber(min)}:${displayNumber(max)}",
+            Modifier.width(52.dp),
+            horizontalPadding = 0.dp,
+        )
+    }
+}
+
+@Composable
+fun BlackSlider(
+    value: Double,
+    min: Double,
+    max: Double,
+    step: Double,
+    label: String,
+    modifier: Modifier = Modifier,
+    ticks: List<Double> = emptyList(),
+    onValueChange: (Double) -> Unit,
+    onValueCommit: (Double?) -> Unit,
+) {
+    val update by rememberUpdatedState(onValueChange)
+    val commit by rememberUpdatedState(onValueCommit)
+    val description = tr(label)
+    val span = max - min
+    val clamped = value.coerceIn(min, max)
+    val fraction = if (span > 0) ((clamped - min) / span).toFloat() else 0f
+    Canvas(
+        modifier
+            .height(48.dp)
+            .semantics {
+                contentDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = clamped.toFloat(),
+                    range = min.toFloat()..max.toFloat(),
+                    steps = if (step > 0) (round(span / step).toInt() - 1).coerceAtLeast(0) else 0,
+                )
+                setProgress {
+                    if (it.isFinite()) {
+                        commit(quantize(it.toDouble(), min, max, step))
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            .pointerInput(min, max, step) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val halfThumb = 11.dp.toPx()
+                    val travel = (size.width - 2 * halfThumb).coerceAtLeast(1f)
+                    fun at(position: Float): Double {
+                        val progress = ((position - halfThumb) / travel).coerceIn(0f, 1f)
+                        return quantize(min + progress * span, min, max, step)
+                    }
+                    var next = at(down.position.x)
+                    var finished = false
+                    down.consume()
+                    update(next)
+                    try {
+                        do {
+                            val pointer = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (pointer.isConsumed) break
+                            next = at(pointer.position.x)
+                            pointer.consume()
+                            if (!pointer.pressed) {
+                                finished = true
+                                break
+                            }
+                            update(next)
+                        } while (true)
+                    } finally {
+                        commit(next.takeIf { finished })
+                    }
+                }
+            },
+    ) {
+        val halfThumb = 11.dp.toPx()
+        val travel = (size.width - 2 * halfThumb).coerceAtLeast(0f)
+        val height = 34.dp.toPx()
+        val centerX = halfThumb + travel * fraction
+        drawRect(Ink, Offset(0f, center.y - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+        if (span > 0) {
+            ticks.forEach { tick ->
+                val x = ((tick - min) / span).coerceIn(0.0, 1.0).toFloat() * size.width
+                drawRect(Ink, Offset(x, 8.dp.toPx()), Size(2.dp.toPx(), 10.dp.toPx()))
+            }
+        }
+        drawRect(
+            Ink,
+            Offset(centerX - halfThumb, center.y - height / 2),
+            Size(2 * halfThumb, height),
+        )
+    }
+}
+
+private fun quantize(value: Double, min: Double, max: Double, step: Double): Double {
+    val clamped = value.coerceIn(min, max)
+    if (step <= 0) return clamped
+    val steps = round((clamped - min) / step).toLong()
+    val result = min.toBigDecimal() + step.toBigDecimal() * steps.toBigDecimal()
+    return result.toDouble().coerceIn(min, max)
+}
+
+private fun displayNumber(value: Double) = value.toBigDecimal().stripTrailingZeros().toPlainString()

@@ -1,0 +1,402 @@
+package io.github.zaryob.fumiha.prototype.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextGeometricTransform
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import java.util.Locale
+
+// Match the browser system font's control-label widths with the device's sans serif.
+private val ControlTextMetrics = TextGeometricTransform(scaleX = 1.08f)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun B(
+    icon: String?,
+    label: String,
+    action: String,
+    modifier: Modifier = Modifier,
+    io: Boolean = false,
+    selected: Boolean = false,
+    disabled: Boolean = false,
+    sub: String? = null,
+    boxed: Boolean = false,
+) {
+    val dispatch = LocalDispatch.current
+    val display = tr(label)
+    val textStyle = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics)
+    val iconOnly = io && icon != null && !LocalLabels.current
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    var showLabel by remember(display, action) { mutableStateOf(false) }
+    val inverted = (selected || pressed) && !disabled
+    val foreground = when {
+        disabled -> DisabledInk
+        inverted -> Paper
+        else -> Ink
+    }
+    Column(
+        modifier = modifier
+            .widthIn(min = if (iconOnly) 56.dp else 64.dp)
+            .heightIn(min = 56.dp)
+            .background(if (inverted) Ink else Paper)
+            .then(if (boxed) Modifier.border(2.dp, if (disabled) DisabledInk else Ink) else Modifier)
+            .combinedClickable(
+                enabled = !disabled,
+                role = Role.Button,
+                interactionSource = interactions,
+                indication = null,
+                onLongClick = if (iconOnly) ({ showLabel = true }) else null,
+                onClick = { dispatch(action) },
+            )
+            .semantics {
+                contentDescription = display
+                if (selected) this.selected = true
+            }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        icon?.let { Icon(it, Modifier.size(if (iconOnly) 28.dp else 24.dp), foreground) }
+        if (!iconOnly) {
+            Text(
+                display,
+                color = foreground,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                fontSize = 14.sp,
+                lineHeight = 16.sp,
+                style = textStyle,
+            )
+        }
+        sub?.let {
+            Text(
+                it,
+                Modifier.widthIn(max = 150.dp),
+                color = foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 14.sp,
+                lineHeight = 16.sp,
+                style = textStyle,
+            )
+        }
+        if (iconOnly && showLabel) ButtonLabel(display) { showLabel = false }
+    }
+}
+
+private object LabelPosition : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
+            .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+        val above = anchorBounds.top - popupContentSize.height
+        val y = if (above >= 0) above else anchorBounds.bottom
+        return IntOffset(x, y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
+    }
+}
+
+@Composable
+private fun ButtonLabel(label: String, dismiss: () -> Unit) {
+    Popup(
+        popupPositionProvider = LabelPosition,
+        onDismissRequest = dismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = 48.dp)
+                .background(Paper)
+                .border(2.dp, Ink)
+                .clickable(interactionSource = null, indication = null, onClick = dismiss)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = Ink, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun T(
+    label: String,
+    action: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    disabled: Boolean = false,
+    icon: String? = null,
+    horizontalPadding: Dp = 14.dp,
+    fontSize: Int = 15,
+) {
+    TextControl(
+        label = label,
+        action = action,
+        modifier = modifier,
+        selected = selected,
+        disabled = disabled,
+        icon = icon,
+        horizontalPadding = horizontalPadding,
+        fontSize = fontSize,
+        outerBorder = true,
+    )
+}
+
+@Composable
+private fun TextControl(
+    label: String,
+    action: String,
+    modifier: Modifier,
+    selected: Boolean,
+    disabled: Boolean,
+    icon: String?,
+    horizontalPadding: Dp,
+    fontSize: Int,
+    outerBorder: Boolean,
+) {
+    val dispatch = LocalDispatch.current
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val inverted = (selected || pressed) && !disabled
+    val foreground = when {
+        disabled -> DisabledInk
+        inverted -> Paper
+        else -> Ink
+    }
+    Row(
+        modifier
+            .widthIn(min = if (icon == null) 48.dp else 56.dp)
+            .heightIn(min = if (icon == null) 48.dp else 56.dp)
+            .background(if (inverted) Ink else Paper)
+            .then(if (outerBorder) Modifier.border(2.dp, if (disabled) DisabledInk else Ink) else Modifier)
+            .clickable(
+                enabled = !disabled,
+                role = Role.Button,
+                interactionSource = interactions,
+                indication = null,
+                onClick = { dispatch(action) },
+            )
+            .semantics { if (selected) this.selected = true }
+            .padding(horizontal = horizontalPadding + if (outerBorder) 2.dp else 0.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val display = tr(label)
+        icon?.let {
+            Box(Modifier.semantics { contentDescription = display }) { Icon(it, color = foreground) }
+        }
+        Text(
+            display,
+            color = foreground,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics),
+        )
+    }
+}
+
+data class Choice(
+    val label: String,
+    val action: String,
+    val selected: Boolean = false,
+    val disabled: Boolean = false,
+)
+
+@Composable
+fun Segment(options: List<Choice>, modifier: Modifier = Modifier, equalWidths: Boolean = true) {
+    SegmentButtons(options, modifier, equalWidths)
+}
+
+@Composable
+private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidths: Boolean) {
+    Row(modifier.border(2.dp, Ink)) {
+        options.forEachIndexed { index, choice ->
+            TextControl(
+                label = choice.label,
+                action = choice.action,
+                modifier = if (equalWidths) Modifier.weight(1f) else Modifier,
+                selected = choice.selected,
+                disabled = choice.disabled,
+                icon = null,
+                horizontalPadding = if (equalWidths) 8.dp else 16.dp,
+                fontSize = 15,
+                outerBorder = false,
+            )
+            if (index < options.lastIndex) {
+                Box(
+                    Modifier
+                        .width(2.dp)
+                        .height(48.dp)
+                        .background(if (choice.disabled) DisabledInk else Ink),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun Toggle(path: String, value: Boolean, modifier: Modifier = Modifier) {
+    SegmentButtons(
+        listOf(
+            Choice("Açık", "set:$path:true", selected = value),
+            Choice("Kapalı", "set:$path:false", selected = !value),
+        ),
+        modifier,
+        equalWidths = false,
+    )
+}
+
+@Composable
+fun Pager(action: String, page: Int, pages: Int, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        B("left", "Önceki", "$action:-1", io = true, disabled = page <= 0)
+        Text(
+            "${page + 1} / ${pages.coerceAtLeast(1)}",
+            modifier = Modifier.widthIn(min = 72.dp),
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 16.sp,
+        )
+        B("right", "Sonraki", "$action:1", io = true, disabled = page >= pages - 1)
+    }
+}
+
+@Composable
+fun Sheet(
+    title: String,
+    closeAction: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Paper)
+            .topRule()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (title.isNotEmpty()) {
+            MirroredRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UpperLabel(title, Modifier.weight(1f))
+                T("Kapat", closeAction)
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+fun Chip(
+    label: String,
+    action: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    removeAction: String? = null,
+) {
+    val dispatch = LocalDispatch.current
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val background = if (selected || pressed) Ink else Paper
+    val foreground = if (selected || pressed) Paper else Ink
+    val display = tr(label)
+    Row(
+        modifier
+            .height(48.dp)
+            .border(2.dp, Ink)
+            .background(background),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .height(48.dp)
+                .widthIn(min = 48.dp)
+                .clickable(role = Role.Button, interactionSource = interactions, indication = null) { dispatch(action) }
+                .semantics { if (selected) this.selected = true }
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(display, color = foreground, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        if (removeAction != null) {
+            val remove = tr("Kaldır")
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .drawBehind { drawRect(foreground, Offset.Zero, Size(2.dp.toPx(), size.height)) }
+                    .action(removeAction)
+                    .semantics { contentDescription = "$remove $display" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("×", color = foreground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun UpperLabel(text: String, modifier: Modifier = Modifier) {
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    Text(
+        tr(text).uppercase(locale),
+        modifier,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.7.sp,
+    )
+}
