@@ -53,6 +53,7 @@ internal const val PageCount = 312
 @Composable
 internal fun chapterLabel(state: UiState, page: Int): String {
     val chapters = state.document.chapters
+    if (chapters.isEmpty()) return ""
     val chapter = chapters.indexOfLast { it.page <= page }.coerceAtLeast(0)
     return stringResource(R.string.reader_chapter, chapter + 1, chapters[chapter].title)
 }
@@ -202,11 +203,11 @@ internal fun ReaderField(
 }
 
 @Composable
-internal fun PageNumber(page: Int) {
+internal fun PageNumber(page: Int, maxPage: Int = PageCount) {
     val dispatch = LocalDispatch.current
     var value by remember(page) { mutableStateOf(page.toString()) }
-    ReaderField(value, { value = it.filter(Char::isDigit).take(3) }, "Sayfa", Modifier.width(76.dp), number = true) {
-        value.toIntOrNull()?.let { dispatch("set:r.page:${it.coerceIn(1, PageCount)}") }
+    ReaderField(value, { value = it.filter(Char::isDigit).take(maxPage.toString().length) }, "Sayfa", Modifier.width(76.dp), number = true) {
+        value.toIntOrNull()?.let { dispatch("set:r.page:${it.coerceIn(1, maxPage)}") }
     }
 }
 

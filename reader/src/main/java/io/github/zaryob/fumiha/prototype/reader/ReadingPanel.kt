@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha.prototype.reader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,7 @@ internal fun ReadingPanel(
     state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier,
 ) {
     val panel = state.s("r.panel")
+    val live = state.catalog != null
     val fixed = viewportHeight * .4f
     val height = when {
         panel.isEmpty() -> 338.dp
@@ -62,19 +65,24 @@ internal fun ReadingPanel(
     }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .64f))
     Column(modifier.fillMaxWidth().height(height).background(Color.White).topRule().padding(top = 2.dp)
         .clipToBounds()) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds(),
+        val scroll = if (live && panel == "look") Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (panel) {
                 "toc" -> Contents(state, book, viewportHeight)
                 "look" -> if (flow) LookFlow(state) else LookFixed(state)
                 "layout" -> LayoutPanel(state)
-                "more" -> MorePanel(state)
+                "more" -> if (live) {
+                    T("Dokunma bölgeleri", "go:zones", icon = "touch")
+                    T("Durum çubuğu", "tog:r.status", selected = state.b("r.status"))
+                    T("Tüm ayarlar", "go:settings", icon = "settings")
+                } else MorePanel(state)
                 else -> ReadingControls(state, book, flow)
             }
         }
         MirroredRow(Modifier.fillMaxWidth().height(70.dp).topRule().padding(top = 2.dp)) {
             val tabs = listOf(Tool("toc", "toc", "İçindekiler"), Tool("look", "aa", "Görünüm")) +
-                (if (book.fixed) listOf(Tool("layout", "layout", "Yerleşim")) else emptyList()) +
+                (if (book.fixed && !live) listOf(Tool("layout", "layout", "Yerleşim")) else emptyList()) +
                 Tool("more", "more", "Daha fazla")
             tabs.forEach { tab ->
                 B(tab.icon, tab.label, "panel:${tab.key}", Modifier.weight(1f).fillMaxHeight(),
@@ -88,42 +96,54 @@ internal fun ReadingPanel(
 private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
     val page = state.i("r.page")
     val count = state.document.pages
-    val progress = (page * 100f / count).roundToInt()
+    val live = state.catalog != null
+    val epub = live && state.b("r.epub")
+    val progress = if (epub) state.i("r.progress") else (page * 100f / count).roundToInt()
     val dispatch = LocalDispatch.current
     val recent = state.recent.filter { it.id != book.id }.take(3)
     var livePage by remember(page) { mutableDoubleStateOf(page.toDouble()) }
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (!live || recent.isNotEmpty()) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Strong("Son okunanlar")
         recent.forEach { b ->
             T("${b.t} · %${b.p}", "open:${b.id}", Modifier.weight(1f))
         }
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        B("prevch", "Önceki bölüm", "ch:-1", io = true)
+        B("prevch", "Önceki bölüm", "ch:-1", io = true, disabled = live && state.document.chapters.isEmpty())
         BlackSlider(livePage, 1.0, count.toDouble(), 1.0, "İlerleme", Modifier.weight(1f),
             ticks = state.document.chapters.map { it.page.toDouble() },
             onValueChange = { livePage = it },
             onValueCommit = { new -> if (new != null) dispatch("set:r.page:${new.roundToInt()}") else livePage = page.toDouble() })
-        B("nextch", "Sonraki bölüm", "ch:1", io = true)
+        B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = live && state.document.chapters.isEmpty())
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Strong("Sayfaya git")
-        PageNumber(page)
-        Text("/ $count · %$progress", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        T(stringResource(R.string.reader_return_position, state.i("r.prev")), "backpos")
+        if (!epub) {
+            Strong("Sayfaya git")
+            PageNumber(page, count)
+        }
+        Text(if (epub) "%$progress" else "/ $count · %$progress", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (live) T("Geri dön", "backpos", disabled = !state.b("r.canReturn"))
+        else T(stringResource(R.string.reader_return_position, state.i("r.prev")), "backpos")
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (flow) {
             B("fminus", "Yazı küçült", "step:r.f.size:-1:12:36", Modifier.weight(1f), io = true)
             B("fplus", "Yazı büyüt", "step:r.f.size:1:12:36", Modifier.weight(1f), io = true, sub = "${state.i("r.f.size")} pt")
         } else {
-            B("zout", "Uzaklaştır", "step:r.pdf.manual:-10:50:400", Modifier.weight(1f), io = true)
-            B("zin", "Yakınlaştır", "step:r.pdf.manual:10:50:400", Modifier.weight(1f), io = true, sub = "%${(state.zoom() * 100).roundToInt()}")
+            val zoomBounds = if (live) "100:250" else "50:400"
+            B("zout", "Uzaklaştır", "step:r.pdf.manual:-10:$zoomBounds", Modifier.weight(1f), io = true)
+            B("zin", "Yakınlaştır", "step:r.pdf.manual:10:$zoomBounds", Modifier.weight(1f), io = true, sub = "%${(state.zoom() * 100).roundToInt()}")
         }
-        B("dim", "Işık azalt", "step:r.light:-10:0:100", Modifier.weight(1f), io = true)
-        B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = "%${state.i("r.light")}")
-        B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
-        B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
+        if (live) {
+            B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
+            B("left", "Önceki sayfa", "turn:-1", Modifier.weight(1f))
+            B("right", "Sonraki sayfa", "turn:1", Modifier.weight(1f))
+        } else {
+            B("dim", "Işık azalt", "step:r.light:-10:0:100", Modifier.weight(1f), io = true)
+            B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = "%${state.i("r.light")}")
+            B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
+            B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
+        }
     }
 }
 
@@ -145,7 +165,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         if (strokes.isEmpty()) null else page to strokes.size
     }.sortedBy { it.first }
     val notes = bookNotes(book.id, state.s("r.hl"), p)
-    StateSegment(
+    if (state.catalog != null) StateSegment(
+        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
+        modifier = Modifier.fillMaxWidth(),
+    ) else StateSegment(
         state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
         "notes" to stringResource(R.string.reader_notes, notes.size),
         "ink" to stringResource(R.string.reader_handwriting, inkForBook.size), "find" to "Arama",
@@ -176,7 +199,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
         }
         entries.drop(page * per).take(per).forEach { e ->
-            EntryRow(e.label, e.detail, "jump:${e.page}", e.icon, e.selected)
+            val action = if (state.catalog != null && toc == "bm") "bookmarkGo:${e.page}" else "jump:${e.page}"
+            EntryRow(e.label, e.detail, action, e.icon, e.selected)
         }
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,6 +263,15 @@ internal fun Strong(label: String, modifier: Modifier = Modifier) =
 
 @Composable
 private fun LookFlow(state: UiState) {
+    if (state.catalog != null) {
+        LabeledSegment(state, "Yazı tipi", "r.f.family", "serif" to "Serif", "sans" to "Sans", "mono" to "Mono")
+        ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
+        ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+        ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+        LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
+        Scope(state)
+        return
+    }
     val advanced = state.b("r.adv")
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Strong("Tema", Modifier.width(128.dp))
@@ -314,6 +347,11 @@ internal fun LabeledSegment(state: UiState, label: String, path: String, vararg 
 
 @Composable
 private fun LookFixed(state: UiState) {
+    if (state.catalog != null) {
+        LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
+        ReaderControl(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, "%")
+        return
+    }
     LabeledSegment(state, "Okuma teması", "r.pdf.theme", "orig" to "Orijinal", "net" to "Net görünüm",
         "scroll" to "Kaydırmalı", "two" to "Çift sayfa", "custom" to "Özel")
     LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır",

@@ -60,17 +60,28 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun PrototypeReader(state: UiState, modifier: Modifier = Modifier) {
+fun PrototypeReader(
+    state: UiState,
+    modifier: Modifier = Modifier,
+    pageContent: (@Composable (Modifier) -> Unit)? = null,
+) {
     when (state.s("screen")) {
         "zones" -> ZonesScreen(state, modifier)
         "qbset" -> QuickSettings(state, modifier)
-        else -> if (state.b("r.err")) ReaderError(modifier) else ReadingScreen(state, modifier)
+        else -> when {
+            state.b("r.err") -> ReaderError(state, modifier)
+            state.b("r.loading") -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.reader_opening))
+            }
+            else -> ReadingScreen(state, modifier, pageContent)
+        }
     }
 }
 
 @Composable
-private fun ReadingScreen(state: UiState, modifier: Modifier) {
-    val book = state.books.first { it.id == state.i("r.book") }
+private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Composable (Modifier) -> Unit)?) {
+    val book = state.books.firstOrNull { it.id == state.i("r.book") } ?: return
+    val live = state.catalog != null
     val page = state.i("r.page")
     val flow = state.flow(book)
     val menu = state.b("r.menu")
@@ -110,17 +121,18 @@ private fun ReadingScreen(state: UiState, modifier: Modifier) {
                 splitHorizontal -> Modifier.fillMaxWidth(.5f).fillMaxHeight()
                 else -> Modifier.fillMaxHeight(.5f).fillMaxWidth()
             }
-            if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
+            if (pageContent != null) pageContent(pageSurface.then(if (live && status) Modifier.padding(bottom = 32.dp) else Modifier))
+            else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
             if (status) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
-            if (zoneEnabled && !pen) {
+            if (zoneEnabled && !pen && (!live || book.fixed || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
                 val zones = Modifier.fillMaxSize().pointerInput(flow, menu, touch) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
-                        onLongPress = if (flow && !menu) ({ onLongPress() }) else null,
+                        onLongPress = if (!live && flow && !menu) ({ onLongPress() }) else null,
                     )
-                }.then(if (canPan) Modifier.pointerInput(savedPan, page, state.zoom()) {
+                }.then(if (canPan && !live) Modifier.pointerInput(savedPan, page, state.zoom()) {
                     val dx = viewportWidth.value * (state.zoom() - 1f)
                     val dy = viewportHeight.value * (state.zoom() - 1f)
                     detectDragGestures(onDragEnd = { dispatch("pan:${livePan.x}:${livePan.y}") },
@@ -129,6 +141,15 @@ private fun ReadingScreen(state: UiState, modifier: Modifier) {
                         val next = livePan + delta / density.density
                         livePan = Offset(next.x.coerceIn(-dx, 0f), next.y.coerceIn(-dy, 0f))
                     }
+                } else if (live && !menu && book.fixed) Modifier.pointerInput(page, state.s("r.pdf.zoom")) {
+                    var delta = Offset.Zero
+                    detectDragGestures(onDragStart = { delta = Offset.Zero }, onDragEnd = {
+                        if (state.zoom() > 1f || state.s("r.pdf.zoom") == "width") {
+                            dispatch("reader:pan:${delta.x}:${delta.y}")
+                        } else if (kotlin.math.abs(delta.x) > size.width * .12f) {
+                            dispatch("turn:${if (delta.x < 0) 1 else -1}")
+                        }
+                    }) { change, amount -> change.consume(); delta += amount }
                 } else Modifier)
                 ZoneSemantics(state, zones)
             }
@@ -209,11 +230,13 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        StatusText("14:32")
+        if (state.catalog == null) StatusText("14:32")
         StatusText(chapterLabel(state, page), Modifier.widthIn(max = 250.dp))
-        StatusText("$page / $count · %$progress")
-        StatusText(stringResource(R.string.reader_reading_time))
-        StatusText(stringResource(R.string.reader_battery))
+        StatusText(if (state.catalog != null && state.b("r.epub")) "%${state.i("r.progress")}" else "$page / $count · %$progress")
+        if (state.catalog == null) {
+            StatusText(stringResource(R.string.reader_reading_time))
+            StatusText(stringResource(R.string.reader_battery))
+        }
     }
 }
 
@@ -283,16 +306,17 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
 }
 
 @Composable
-private fun ReaderError(modifier: Modifier) {
+private fun ReaderError(state: UiState, modifier: Modifier) {
+    val live = state.catalog != null
     Column(modifier.fillMaxSize().background(Color.White).testTag("reader-error")) {
-        ReaderHeading("bozuk-dosya.epub")
+        ReaderHeading(if (live) state.s("r.filename") else "bozuk-dosya.epub")
         Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(tr("Bu dosya açılamadı."), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.reader_broken_message), fontSize = 17.sp, textAlign = TextAlign.Center)
+            Text(state.s("msg").ifEmpty { stringResource(R.string.reader_broken_message) }, fontSize = 17.sp, textAlign = TextAlign.Center)
             MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T("Kütüphaneye dön", "back")
-                T("Birlikte aç", "stub:Yüklü okuyucular listelenir")
+                T("Birlikte aç", if (live) "catalog:external:${state.i("r.book")}" else "stub:Yüklü okuyucular listelenir")
             }
         }
     }
