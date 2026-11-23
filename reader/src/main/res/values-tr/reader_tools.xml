@@ -8,4 +8,8 @@
     <string name="tools_sleep_minutes">%1$d dk</string>
     <string name="tools_device_default">Cihaz</string>
     <string name="tools_reset_book_appearance">Kitap görünümünü sıfırla</string>
+    <plurals name="tools_ink_strokes">
+        <item quantity="one">%1$d çizgi</item>
+        <item quantity="other">%1$d çizgi</item>
+    </plurals>
 </resources>

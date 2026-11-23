@@ -8,4 +8,8 @@
     <string name="tools_sleep_minutes">%1$d min</string>
     <string name="tools_device_default">Device</string>
     <string name="tools_reset_book_appearance">Reset book appearance</string>
+    <plurals name="tools_ink_strokes">
+        <item quantity="one">%1$d stroke</item>
+        <item quantity="other">%1$d strokes</item>
+    </plurals>
 </resources>

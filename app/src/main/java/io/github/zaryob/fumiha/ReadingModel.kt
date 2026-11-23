@@ -179,6 +179,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openSearchResult(it.target) }
             "annotationEdit" -> editMark(payload)
             "annotationDelete" -> deleteMark(payload)
+            "inkGo" -> openInk(payload)
             "dictionary" -> lookupDefinition()
             "dismissTool" -> dismissTool()
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
@@ -718,6 +719,22 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val encoded = withContext(Dispatchers.IO) { next.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
             repository.saveReaderAttachment(book, "ink", slot, encoded)
         }
+    }
+
+    private fun openInk(slot: String) {
+        if (document == null) return
+        if (slot == "notebook") {
+            state = state.update("r.split" to "ink", "r.pen.on" to true, "r.menu" to false, "r.panel" to null)
+            return
+        }
+        val pdf = document as? PdfDocument ?: return
+        val page = slot.toIntOrNull()?.takeIf { it in 1..pdf.timeline.pages } ?: return
+        navigate("jump:$page")
+        textFocus = null
+        state = state.update(
+            "r.pdf.layout" to "page", "r.pdf.zoom" to "fit", "r.pdf.column" to 0, "r.pdf.grid" to 1,
+            "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.menu" to false, "r.panel" to null,
+        )
     }
 
     private fun changeNotebook(action: String, text: String) {

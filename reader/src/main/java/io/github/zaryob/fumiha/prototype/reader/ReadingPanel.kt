@@ -181,18 +181,26 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     val p = state.i("r.page")
     val chapters = state.document.chapters
     val bookmarks = state.ints("r.bms")
+    val live = state.catalog != null
     val allInk = state.value("r.ink") as? Map<*, *> ?: emptyMap<Any, Any>()
-    val inkForBook = allInk.entries.mapNotNull { (key, contents) ->
-        if (!key.toString().startsWith("${book.id}:")) return@mapNotNull null
-        val page = key.toString().substringAfter(':').toIntOrNull() ?: return@mapNotNull null
-        val strokes = contents as? List<*> ?: return@mapNotNull null
-        if (strokes.isEmpty()) null else page to strokes.size
-    }.sortedBy { it.first }
-    val notes = bookNotes(book.id, state.s("r.hl"), p)
-    if (state.catalog != null) StateSegment(
+    val inkForBook = remember(allInk, book.id) {
+        allInk.entries.mapNotNull { (key, contents) ->
+            if (!key.toString().startsWith("${book.id}:")) return@mapNotNull null
+            val page = key.toString().substringAfter(':').toIntOrNull() ?: return@mapNotNull null
+            val strokes = contents as? List<*> ?: return@mapNotNull null
+            if (strokes.isEmpty()) null else page to strokes.size
+        }.sortedBy { it.first }
+    }
+    val notebookStrokes = if (live) state.list("r.splitInk.${book.id}").size else 0
+    val inkEntries = inkForBook.size + if (notebookStrokes > 0) 1 else 0
+    val notes = if (live) emptyList() else bookNotes(book.id, state.s("r.hl"), p)
+    if (live) StateSegment(
         state, "r.toc", *(listOf("toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
             "notes" to stringResource(R.string.tools_annotations)) +
-            listOfNotNull(("find" to "Arama").takeIf { state.b("r.searchSupported") })).toTypedArray(),
+            listOfNotNull(
+                ("ink" to stringResource(R.string.reader_handwriting, inkEntries)).takeIf { book.fixed || notebookStrokes > 0 },
+                ("find" to "Arama").takeIf { state.b("r.searchSupported") },
+            )).toTypedArray(),
         modifier = Modifier.fillMaxWidth(),
     ) else StateSegment(
         state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
@@ -203,8 +211,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     val annotations = state.list("r.annotations").filterIsInstance<ReaderResult>()
     val entries = when (toc) {
         "ink" -> inkForBook.map { (page, count) ->
-            Entry(page, chapterLabel(state, page), pluralStringResource(R.plurals.reader_strokes, count, count, page), "pen")
-        }
+            if (live) Entry(page, stringResource(R.string.reader_page_short, page), pluralStringResource(R.plurals.tools_ink_strokes, count, count), "pen")
+            else Entry(page, chapterLabel(state, page), pluralStringResource(R.plurals.reader_strokes, count, count, page), "pen")
+        } + if (notebookStrokes > 0) listOf(Entry(
+            0, tr("El yazısı notu"), pluralStringResource(R.plurals.tools_ink_strokes, notebookStrokes, notebookStrokes), "pen",
+        )) else emptyList()
         "bm" -> bookmarks.map { page -> Entry(page, chapterLabel(state, page), stringResource(R.string.reader_page_short, page), "bookmark") }
         "notes" -> if (state.catalog == null) notes else annotations.map {
             Entry(it.page, it.text, stringResource(R.string.reader_page_short, it.page), "note")
@@ -228,14 +239,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
         }
         entries.drop(page * per).take(per).forEachIndexed { index, e ->
-            if (state.catalog != null && toc == "notes") {
+            if (live && toc == "notes") {
                 val item = annotations[page * per + index]
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     T(item.text.take(90), "annotationInspect:${item.id}", Modifier.weight(1f), icon = "note")
                     B("trash", "Sil", "annotationDelete:${item.id}", io = true)
                 }
             } else {
-                val action = if (state.catalog != null && toc == "bm") "bookmarkGo:${e.page}" else "jump:${e.page}"
+                val action = when {
+                    live && toc == "bm" -> "bookmarkGo:${e.page}"
+                    live && toc == "ink" -> if (e.page == 0) "inkGo:notebook" else "inkGo:${e.page}"
+                    else -> "jump:${e.page}"
+                }
                 EntryRow(e.label, e.detail, action, e.icon, e.selected)
             }
         }
@@ -246,8 +261,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 val dispatch = LocalDispatch.current
                 ReaderField(state.s("r.find"), { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f))
             }
-            "ink" -> T("PNG / PDF olarak dışa aktar", "stub:El yazısı PNG veya PDF olarak kaydedildi")
-            "notes" -> if (state.catalog == null) T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
+            "ink" -> if (live) T(stringResource(R.string.tools_notes_export), "exportNotes")
+                else T("PNG / PDF olarak dışa aktar", "stub:El yazısı PNG veya PDF olarak kaydedildi")
+            "notes" -> if (live) T(stringResource(R.string.tools_notes_export), "exportNotes")
+                else T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
         }
         if (toc != "find") Spacer(Modifier.weight(1f))
         Pager("tpage", page, pages)
