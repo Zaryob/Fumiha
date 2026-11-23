@@ -210,20 +210,14 @@ class ReadingActivity : FragmentActivity() {
     @Composable
     private fun PdfPage(document: PdfDocument, state: UiState, modifier: Modifier) {
         var size by remember { mutableStateOf(IntSize.Zero) }
-        val viewport = PdfViewport(
-            state.i("r.page"), size.width, size.height, state.s("r.pdf.zoom"),
-            (state.n("r.pdf.manual") / 100).toFloat().coerceIn(1f, 2.5f),
-            state.i("r.pdf.panX"), state.i("r.pdf.panY"),
-            state.s("r.pdf.layout", "page"), state.i("r.pdf.column"),
-        )
+        val viewport = state.pdfViewport(size.width, size.height)
         val image by produceState<PdfFrame?>(null, document, viewport) {
             if (size.width == 0 || size.height == 0) return@produceState
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
                     val frame = withContext(Dispatchers.IO) { document.render(viewport) }
-                    if (frame != null) {
+                    if (frame != null && model.onPdfPageRendered(document, viewport, frame)) {
                         value = frame
-                        model.onPdfPageRendered(document, viewport, frame)
                         onDisplayPage(document, viewport.page.toString())
                     }
                 } catch (error: CancellationException) {

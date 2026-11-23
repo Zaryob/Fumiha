@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.data.LocalDictionary
+import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.io.IOException
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
@@ -59,6 +60,12 @@ class ReaderToolsTest {
             assertTrue(cropped.region.width() < whole.region.width())
             assertEquals(cropped.region.centerX(), left.region.right, .01f)
             assertEquals(left.region.right, right.region.left, .01f)
+            val panned = viewport.copy(layout = "columns", column = 1, height = 100, panY = Int.MAX_VALUE)
+            val pannedFrame = checkNotNull(pdf.render(panned))
+            val anchor = PdfReadingPosition.from(panned, pannedFrame)
+            assertTrue(anchor.panY > 0)
+            val restored = checkNotNull(PdfReadingPosition.decode(anchor.encode())).restore(initialCatalogState())
+            assertEquals(panned.copy(panY = pannedFrame.maxPanY), restored.pdfViewport(panned.width, panned.height))
             val hit = pdf.search("Rain").single()
             assertEquals(1, hit.page)
             assertTrue(hit.text.contains("Rain"))

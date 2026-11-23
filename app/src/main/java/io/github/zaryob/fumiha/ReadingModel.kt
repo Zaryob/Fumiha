@@ -57,8 +57,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private var lastPositionWriteAt = 0L
     private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
-    private var frame: PdfFrame? = null
-    private var pdfHeight = 0
+    private var shownPdf: ShownPdf? = null
     private var searchJob: Job? = null
     private var searchHits = emptyList<TextTarget>()
     private val dictionary by lazy { LocalDictionary(application) }
@@ -183,17 +182,17 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame) {
-        if (this.document !== document || viewport.page != state.i("r.page")) return
-        frame = rendered
-        pdfHeight = viewport.height
+    fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame): Boolean {
+        if (this.document !== document || viewport != state.pdfViewport(viewport.width, viewport.height)) return false
+        shownPdf = ShownPdf(viewport, rendered)
         val projection = InkProjection(rendered.offsetX, rendered.offsetY, rendered.pageWidth * rendered.scale, rendered.pageHeight * rendered.scale)
         if (projection != state.value("r.inkProjection") || state.i("r.inkPage") != rendered.page) {
             state = state.update("r.inkProjection" to projection, "r.inkPage" to rendered.page)
         }
         val total = document.timeline.pages
         val progress = (viewport.page * 100.0 / total).roundToInt().coerceIn(1, if (viewport.page == total) 100 else 99)
-        savePosition(viewport.page.toString(), progress)
+        savePosition(PdfReadingPosition.from(viewport, rendered).encode(), progress)
+        return true
     }
 
     fun onEpubPosition(document: EpubDocument, locator: Locator) {
@@ -260,6 +259,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to "pen", "r.inkProjection" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
+        if (book.format == BookFormat.PDF) state = state.update(
+            "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"), "r.pdf.zoom" to "fit", "r.pdf.manual" to 100,
+        )
         if (book.format == BookFormat.EPUB) loadTypography(book)
         loadBookmarks(book)
         opening = viewModelScope.launch {
@@ -280,8 +282,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                     }
                 }
                 val opened = checkNotNull(created)
+                val pdfPosition = if (opened is PdfDocument) PdfReadingPosition.decode(location) else null
                 val page = when (opened) {
-                    is PdfDocument -> location?.toIntOrNull() ?: 1
+                    is PdfDocument -> pdfPosition?.page ?: location?.toIntOrNull() ?: 1
                     is EpubDocument -> opened.restore(location).also { opened.current = it }?.locations?.position ?: 1
                 }
                 currentLocation = location
@@ -291,7 +294,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                 state = state.update("r.splitText.$id" to notebook)
                 document = opened
                 created = null
-                state = state.withDocument(opened.timeline).update(
+                state = (pdfPosition?.restore(state) ?: state).withDocument(opened.timeline).update(
                     "r.page" to page.coerceIn(1, opened.timeline.pages),
                     "r.progress" to ((opened as? EpubDocument)?.let { epub -> epub.current?.let(epub::progress) } ?: book.progress ?: 0),
                     "r.loading" to false,
@@ -361,10 +364,10 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun moveColumn(direction: Int): Boolean {
-        val shown = frame ?: return false
+        val (viewport, shown) = currentPdf() ?: return true
         val column = state.i("r.pdf.column")
         val pan = state.i("r.pdf.panY").coerceIn(0, shown.maxPanY)
-        val step = (pdfHeight * .9f).roundToInt().coerceAtLeast(1)
+        val step = (viewport.height * .9f).roundToInt().coerceAtLeast(1)
         when {
             direction > 0 && pan < shown.maxPanY -> state = state.update("r.pdf.panY" to (pan + step).coerceAtMost(shown.maxPanY))
             direction < 0 && pan > 0 -> state = state.update("r.pdf.panY" to (pan - step).coerceAtLeast(0))
@@ -424,9 +427,8 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private fun selectPdf(coordinates: String) {
         if (Build.VERSION.SDK_INT < 35) return
         val pdf = document as? PdfDocument ?: return
-        val shown = frame ?: return
-        val page = state.i("r.page")
-        if (shown.page != page) return
+        val (viewport, shown) = currentPdf(includePan = true) ?: return
+        val page = viewport.page
         val values = coordinates.split(':').mapNotNull { it.toFloatOrNull() }
         if (values.size !in listOf(2, 4)) return
         fun point(x: Float, y: Float) = Point(
@@ -658,14 +660,22 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun movePdf(payload: String) {
-        val rendered = frame ?: return
+        val rendered = currentPdf()?.frame ?: return
         val delta = payload.removePrefix("pan:").split(':')
         val x = delta.getOrNull(0)?.toFloatOrNull() ?: return
         val y = delta.getOrNull(1)?.toFloatOrNull() ?: return
         state = state.update(
-            "r.pdf.panX" to (state.i("r.pdf.panX") - x.roundToInt()).coerceIn(0, rendered.maxPanX),
+            "r.pdf.panX" to (state.i("r.pdf.panX").coerceIn(0, rendered.maxPanX) - x.roundToInt()).coerceIn(0, rendered.maxPanX),
             "r.pdf.panY" to (state.i("r.pdf.panY").coerceIn(0, rendered.maxPanY) - y.roundToInt()).coerceIn(0, rendered.maxPanY),
         )
+    }
+
+    private fun currentPdf(includePan: Boolean = false): ShownPdf? {
+        val shown = shownPdf ?: return null
+        val viewport = shown.viewport
+        val requested = state.pdfViewport(viewport.width, viewport.height)
+        val target = if (includePan) requested else requested.copy(panX = viewport.panX, panY = viewport.panY)
+        return shown.takeIf { viewport == target }
     }
 
     private fun reduce(action: String) {
@@ -906,7 +916,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         currentLocation = null
         queuedPosition = null
         lastPositionWriteAt = 0L
-        frame = null
+        shownPdf = null
         state = state.withDocument(null)
         if (old != null) viewModelScope.launch(Dispatchers.IO) { old.close() }
     }
@@ -916,6 +926,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     }
 
     private data class ReadingPosition(val location: String, val progress: Int)
+    private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
