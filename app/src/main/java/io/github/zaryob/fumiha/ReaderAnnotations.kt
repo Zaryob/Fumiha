@@ -1,0 +1,38 @@
+package io.github.zaryob.fumiha
+
+import android.graphics.RectF
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class ReaderAnnotation(
+    val id: String,
+    val target: TextTarget,
+    val note: String,
+    val underline: Boolean,
+) {
+    fun encode(): String = JSONObject().apply {
+        put("page", target.page)
+        put("text", target.text)
+        put("locator", target.locator)
+        put("note", note)
+        put("underline", underline)
+        put("boxes", JSONArray(target.boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
+    }.toString()
+
+    companion object {
+        fun decode(id: String, raw: String): ReaderAnnotation? = runCatching {
+            val json = JSONObject(raw)
+            val bounds = json.optJSONArray("boxes")
+            val boxes = List(bounds?.length() ?: 0) { index ->
+                val array = checkNotNull(bounds).getJSONArray(index)
+                RectF(array.getDouble(0).toFloat(), array.getDouble(1).toFloat(),
+                    array.getDouble(2).toFloat(), array.getDouble(3).toFloat())
+            }
+            ReaderAnnotation(
+                id,
+                TextTarget(json.getInt("page"), json.getString("text"), json.optString("locator").ifEmpty { null }, boxes),
+                json.optString("note"), json.optBoolean("underline"),
+            )
+        }.getOrNull()
+    }
+}

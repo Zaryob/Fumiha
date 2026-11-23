@@ -4,23 +4,37 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Point
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.models.selection.SelectionBoundary
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
+import androidx.annotation.RequiresApi
 import io.github.zaryob.fumiha.data.DocumentMetadata
 import io.github.zaryob.fumiha.data.OpenPdf
 import io.github.zaryob.fumiha.prototype.engine.DemoChapter
 import io.github.zaryob.fumiha.prototype.engine.DemoDocument
 import java.io.Closeable
 import java.io.IOException
+import kotlin.coroutines.coroutineContext
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import org.json.JSONObject
+import kotlinx.coroutines.ensureActive
+import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
+import org.readium.r2.shared.publication.services.content.content
+import org.readium.r2.shared.publication.services.content.Content
 import org.readium.r2.shared.publication.services.positions
+import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.util.Try
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
@@ -42,13 +56,26 @@ internal data class PdfViewport(
     val zoom: Float,
     val panX: Int,
     val panY: Int,
+    val layout: String = "page",
+    val column: Int = 0,
 )
 
 internal data class PdfFrame(
+    val page: Int,
     val bitmap: Bitmap,
     val maxPanX: Int,
     val maxPanY: Int,
+    val scale: Float,
+    val offsetX: Float,
+    val offsetY: Float,
+    val region: RectF,
+    val pageWidth: Float,
+    val pageHeight: Float,
 )
+
+internal data class TextTarget(val page: Int, val text: String, val locator: String? = null, val boxes: List<RectF> = emptyList())
+
+internal const val READER_SEARCH_LIMIT = 120
 
 internal class PdfDocument private constructor(private val source: OpenPdf) : ReadingDocument {
     override val timeline = DemoDocument(source.renderer.pageCount, emptyList(), emptyList())
@@ -56,23 +83,30 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.bitmap.allocationByteCount
     }
+    private val pageBounds = LruCache<Int, RectF>(128)
 
     @Synchronized
     fun render(viewport: PdfViewport): PdfFrame? {
         if (closed) return null
         frames.get(viewport)?.let { return it }
         return source.renderer.openPage(viewport.page - 1).use { page ->
+            val region = if (viewport.layout == "page") RectF(0f, 0f, page.width.toFloat(), page.height.toFloat())
+            else RectF(pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
+            if (viewport.layout == "columns") {
+                val center = region.centerX()
+                if (viewport.column == 0) region.right = center else region.left = center
+            }
             val width = viewport.width.toFloat()
             val height = viewport.height.toFloat()
-            val widthScale = width / page.width
-            val fit = min(widthScale, height / page.height)
+            val widthScale = width / region.width()
+            val fit = min(widthScale, height / region.height())
             val scale = when (viewport.mode) {
                 "width" -> widthScale
                 "manual" -> fit * viewport.zoom
-                else -> fit
+                else -> if (viewport.layout == "columns") widthScale else fit
             }
-            val contentWidth = page.width * scale
-            val contentHeight = page.height * scale
+            val contentWidth = region.width() * scale
+            val contentHeight = region.height() * scale
             val maxX = (contentWidth - width).roundToInt().coerceAtLeast(0)
             val maxY = (contentHeight - height).roundToInt().coerceAtLeast(0)
             val x = if (maxX == 0) (width - contentWidth) / 2 else -viewport.panX.coerceIn(0, maxX).toFloat()
@@ -84,13 +118,73 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
                 Bitmap.Config.ARGB_8888,
             )
             bitmap.eraseColor(Color.WHITE)
+            val offsetX = x - region.left * scale
+            val offsetY = y - region.top * scale
             val matrix = Matrix().apply {
                 setScale(scale * density, scale * density)
-                postTranslate(x * density, y * density)
+                postTranslate(offsetX * density, offsetY * density)
             }
-            page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            PdfFrame(bitmap, maxX, maxY)
+            val clip = Rect(
+                floor(x * density).toInt().coerceIn(0, bitmap.width - 1),
+                floor(y * density).toInt().coerceIn(0, bitmap.height - 1),
+                ceil((x + contentWidth) * density).toInt().coerceIn(1, bitmap.width),
+                ceil((y + contentHeight) * density).toInt().coerceIn(1, bitmap.height),
+            )
+            page.render(bitmap, clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            PdfFrame(viewport.page, bitmap, maxX, maxY, scale, offsetX, offsetY, region, page.width.toFloat(), page.height.toFloat())
         }.also { frames.put(viewport, it) }
+    }
+
+    suspend fun search(query: String): List<TextTarget> {
+        if (Build.VERSION.SDK_INT < 35) return emptyList()
+        val results = mutableListOf<TextTarget>()
+        for (page in 1..timeline.pages) {
+            coroutineContext.ensureActive()
+            results += searchPage(page, query, READER_SEARCH_LIMIT - results.size)
+            if (results.size == READER_SEARCH_LIMIT) break
+        }
+        return results
+    }
+
+    @RequiresApi(35)
+    @Synchronized
+    private fun searchPage(index: Int, query: String, limit: Int): List<TextTarget> {
+        if (closed) return emptyList()
+        return source.renderer.openPage(index - 1).use { page ->
+            val matches = page.searchText(query).take(limit)
+            if (matches.isEmpty()) return@use emptyList()
+            val text = page.textContents.joinToString(" ") { it.text }
+            matches.map { match ->
+                val offset = match.textStartIndex.coerceIn(0, text.length)
+                val context = text.substring((offset - 42).coerceAtLeast(0), (offset + query.length + 48).coerceAtMost(text.length))
+                TextTarget(index, context.ifBlank { query }, boxes = match.bounds.map(::RectF))
+            }
+        }
+    }
+
+    @RequiresApi(35)
+    @Synchronized
+    fun select(index: Int, from: Point, to: Point): TextTarget? {
+        if (closed) return null
+        return source.renderer.openPage(index - 1).use { page ->
+            val selected = runCatching { page.selectContent(SelectionBoundary(from), SelectionBoundary(to)) }
+                .getOrNull()?.selectedTextContents.orEmpty()
+            val content = selected.filter { it.text.isNotBlank() }.ifEmpty {
+                val bounds = RectF(minOf(from.x, to.x) - 6f, minOf(from.y, to.y) - 6f,
+                    maxOf(from.x, to.x) + 6f, maxOf(from.y, to.y) + 6f)
+                page.textContents.filter { item -> item.text.isNotBlank() && item.bounds.any { RectF.intersects(it, bounds) } }
+            }
+            val text = content.joinToString(" ") { it.text }.trim()
+            if (text.isBlank()) return@use null
+            TextTarget(index, text, boxes = content.flatMap { item -> item.bounds.map(::RectF) })
+        }
+    }
+
+    @RequiresApi(35)
+    @Synchronized
+    fun pageText(index: Int): String {
+        if (closed) return ""
+        return source.renderer.openPage(index - 1).use { page -> page.textContents.joinToString("\n") { it.text } }
     }
 
     @Synchronized
@@ -98,6 +192,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         if (closed) return
         closed = true
         frames.evictAll()
+        pageBounds.evictAll()
         source.close()
     }
 
@@ -109,6 +204,41 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
             throw IOException("PDF has no pages")
         }
     }
+}
+
+private fun PdfRenderer.Page.contentBounds(): RectF {
+    val full = RectF(0f, 0f, width.toFloat(), height.toFloat())
+    val factor = 192f / maxOf(width, height)
+    val sampleWidth = (width * factor).roundToInt().coerceAtLeast(1)
+    val sampleHeight = (height * factor).roundToInt().coerceAtLeast(1)
+    val sample = Bitmap.createBitmap(sampleWidth, sampleHeight, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(sampleWidth * sampleHeight)
+    try {
+        sample.eraseColor(Color.WHITE)
+        render(sample, null, Matrix().apply { setScale(factor, factor) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        sample.getPixels(pixels, 0, sampleWidth, 0, 0, sampleWidth, sampleHeight)
+    } finally {
+        sample.recycle()
+    }
+    val rows = IntArray(sampleHeight)
+    val columns = IntArray(sampleWidth)
+    for (y in 0 until sampleHeight) for (x in 0 until sampleWidth) {
+        val pixel = pixels[y * sampleWidth + x]
+        if (Color.red(pixel) < 225 || Color.green(pixel) < 225 || Color.blue(pixel) < 225) {
+            rows[y]++
+            columns[x]++
+        }
+    }
+    val left = columns.indexOfFirst { it >= 2 }
+    val top = rows.indexOfFirst { it >= 2 }
+    if (left == -1 || top == -1) return full
+    val right = columns.indexOfLast { it >= 2 }
+    val bottom = rows.indexOfLast { it >= 2 }
+    if (right - left < 4 || bottom - top < 4) return full
+    return RectF(
+        ((left - 3) / factor).coerceAtLeast(0f), ((top - 3) / factor).coerceAtLeast(0f),
+        ((right + 4) / factor).coerceAtMost(full.right), ((bottom + 4) / factor).coerceAtMost(full.bottom),
+    )
 }
 
 internal class EpubDocument private constructor(
@@ -125,6 +255,29 @@ internal class EpubDocument private constructor(
 
     fun restore(location: String?): Locator? =
         location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    fun speechIterator(): Content.Iterator? = publication.content(current)?.iterator()
+
+    @OptIn(ExperimentalReadiumApi::class)
+    suspend fun search(query: String): List<TextTarget> {
+        val iterator = publication.search(query) ?: return emptyList()
+        try {
+            val results = mutableListOf<TextTarget>()
+            while (results.size < READER_SEARCH_LIMIT) {
+                coroutineContext.ensureActive()
+                val batch = iterator.next().getOrElse { throw IOException(it.message) } ?: break
+                results += batch.locators.take(READER_SEARCH_LIMIT - results.size).map { locator ->
+                    val context = listOfNotNull(locator.text.before?.takeLast(42), locator.text.highlight, locator.text.after?.take(42))
+                        .joinToString("").trim().ifBlank { locator.title ?: query }
+                    TextTarget(locator.locations.position ?: 0, context, locator.toJSON().toString())
+                }
+            }
+            return results
+        } finally {
+            iterator.close()
+        }
+    }
 
     override fun close() = publication.close()
 

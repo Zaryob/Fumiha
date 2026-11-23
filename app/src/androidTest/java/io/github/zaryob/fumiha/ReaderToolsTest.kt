@@ -1,0 +1,120 @@
+package io.github.zaryob.fumiha
+
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.pdf.PdfDocument as AndroidPdfDocument
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zaryob.fumiha.data.LocalDictionary
+import java.io.IOException
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.services.content.Content
+
+@RunWith(AndroidJUnit4::class)
+class ReaderToolsTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    @get:Rule val files = TemporaryFolder(context.cacheDir)
+
+    @SdkSuppress(minSdkVersion = 35)
+    @Test fun pdfLayoutSearchAndTextAnchorsUseTheSamePageCoordinates() = runBlocking {
+        val fixture = files.newFile("columns.pdf")
+        val output = AndroidPdfDocument()
+        try {
+            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 32f
+            }
+            page.canvas.drawText("Rain in the west", 90f, 250f, paint)
+            page.canvas.drawText("Wind in the east", 340f, 380f, paint)
+            output.finishPage(page)
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+        }
+
+        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            val viewport = PdfViewport(1, 480, 640, "fit", 1f, 0, 0)
+            val whole = checkNotNull(pdf.render(viewport))
+            val cropped = checkNotNull(pdf.render(viewport.copy(layout = "crop")))
+            val left = checkNotNull(pdf.render(viewport.copy(layout = "columns", column = 0)))
+            val right = checkNotNull(pdf.render(viewport.copy(layout = "columns", column = 1)))
+            assertTrue(cropped.region.width() < whole.region.width())
+            assertEquals(cropped.region.centerX(), left.region.right, .01f)
+            assertEquals(left.region.right, right.region.left, .01f)
+            val hit = pdf.search("Rain").single()
+            assertEquals(1, hit.page)
+            assertTrue(hit.text.contains("Rain"))
+            val location = hit.boxes.first()
+            val selected = pdf.select(1, Point(location.left.toInt(), location.centerY().toInt()),
+                Point(location.right.toInt(), location.centerY().toInt()))
+            assertNotNull(selected)
+            val mark = ReaderAnnotation("example", checkNotNull(selected), "Weather note", false)
+            assertEquals(mark, ReaderAnnotation.decode(mark.id, mark.encode()))
+        }
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    @Test fun epubSearchAndSpeechReadLocalText() = runBlocking {
+        val file = files.newFile("tools.epub")
+        ZipOutputStream(file.outputStream()).use { output ->
+            fun add(path: String, text: String) {
+                output.putNextEntry(ZipEntry(path))
+                output.write(text.toByteArray())
+                output.closeEntry()
+            }
+            add("mimetype", "application/epub+zip")
+            add("META-INF/container.xml", """
+                <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+                    <rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>
+            """.trimIndent())
+            add("content.opf", """
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+                    <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                        <dc:identifier id="id">urn:fumiha:tools</dc:identifier>
+                        <dc:title>Reader tool test</dc:title><dc:language>en</dc:language>
+                    </metadata>
+                    <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
+                    <spine><itemref idref="chapter"/></spine>
+                </package>
+            """.trimIndent())
+            add("chapter.xhtml", """
+                <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Book</title></head>
+                    <body><p>A lantern stood on the quiet shore.</p></body>
+                </html>
+            """.trimIndent())
+        }
+        EpubDocument.open(context, Uri.fromFile(file)).use { book ->
+            val hit = book.search("lantern").single()
+            assertTrue(hit.text.contains("lantern"))
+            assertEquals("chapter.xhtml", book.restore(hit.locator)?.href?.toString())
+            val speech = checkNotNull(book.speechIterator()).nextOrNull() as? Content.TextualElement
+            assertTrue(speech?.text.orEmpty().contains("quiet shore"))
+        }
+    }
+
+    @Test fun invalidDictionaryImportKeepsIndexedDefinitions() = runBlocking {
+        LocalDictionary(context, files.root.resolve("dictionary.db").absolutePath).use { dictionary ->
+            val valid = files.newFile("valid.tsv").apply { writeText("INDEX\tAn ordered list of entries.\n") }
+            dictionary.replaceFrom(Uri.fromFile(valid))
+            assertEquals("An ordered list of entries.", dictionary.definition("Index?"))
+            val invalid = files.newFile("invalid.tsv").apply { writeText("invalid dictionary") }
+            assertTrue(runCatching { dictionary.replaceFrom(Uri.fromFile(invalid)) }.exceptionOrNull() is IOException)
+            assertEquals("An ordered list of entries.", dictionary.definition("index"))
+        }
+    }
+}
