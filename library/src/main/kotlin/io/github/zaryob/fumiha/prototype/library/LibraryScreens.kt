@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,9 +72,17 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
         LibraryHeader("Ara")
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             if (tab == "books") {
-                val found = state.books.filter { text in "${it.t}${it.a}${it.f}".lowercase(turkish) }.take(11)
+                val found = remember(state.books, text) {
+                    val tokens = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    state.books.filter { book ->
+                        val searchable = "${book.t} ${book.a} ${book.filename} ${book.f}".lowercase(turkish)
+                        tokens.all { it in searchable }
+                    }
+                }
                 if (found.isEmpty()) LibraryEmpty("Eşleşen kitap yok.")
-                found.forEach { BookListRow(it, state.color, search = true) }
+                if (state.catalog != null) LazyColumn {
+                    items(found, key = { it.id }) { BookListRow(it, state.color, search = true) }
+                } else found.take(11).forEach { BookListRow(it, state.color, search = true) }
             } else {
                 val found = notes.filter { text in "${it.quote}${it.note}".lowercase(turkish) }
                 if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
@@ -90,7 +101,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
             }
         }
         BottomFields {
-            SettingOptions(
+            if (state.catalog == null) SettingOptions(
                 "q.tab",
                 tab,
                 listOf(
@@ -204,7 +215,19 @@ private fun options(path: String, vararg choices: Pair<String, String>) = Settin
 private fun number(path: String, min: Double, max: Double, step: Double) = SettingControl.Number(path, min, max, step)
 
 @Composable
-private fun settingsCategories(state: UiState): List<SettingsCategory> = listOf(
+private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
+    SettingsCategory("Kütüphane", listOf(
+        SettingEntry("Tarama yolları", control = button(stringResource(R.string.catalog_add_folder), "catalog:import")),
+        SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")),
+        SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
+        SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")),
+    )),
+    SettingsCategory("Dokunma ve tuşlar", listOf(
+        SettingEntry("El tercihi", control = options("hand", "left" to "Sol el", "right" to "Sağ el")),
+        SettingEntry("Dokunma bölgeleri", control = button("Düzenle", "go:zones")),
+        SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
+    )),
+) else listOf(
     SettingsCategory(
         "Kütüphane",
         listOf(
@@ -394,9 +417,14 @@ private fun QueryField(path: String, value: String, placeholder: String) {
     val dispatch = LocalDispatch.current
     val description = tr(placeholder)
     var focused by remember { mutableStateOf(false) }
+    var input by remember(path) { mutableStateOf(TextFieldValue(value)) }
     BasicTextField(
-        value = value,
-        onValueChange = { dispatch("set:$path:$it") },
+        value = input,
+        onValueChange = {
+            val changed = it.text != input.text
+            input = it
+            if (changed) dispatch("set:$path:${it.text}")
+        },
         modifier = Modifier.fillMaxWidth().height(56.dp).onFocusChanged { focused = it.isFocused }
             .border(if (focused) 4.dp else 2.dp, Color.Black)
             .semantics { contentDescription = description },
@@ -405,7 +433,7 @@ private fun QueryField(path: String, value: String, placeholder: String) {
         cursorBrush = SolidColor(Color.Black),
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) LibraryText(description, size = 17, bold = true)
+                if (input.text.isEmpty()) LibraryText(description, size = 17, bold = true)
                 inner()
             }
         },

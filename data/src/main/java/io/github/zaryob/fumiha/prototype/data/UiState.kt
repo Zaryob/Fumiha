@@ -23,9 +23,22 @@ data class DemoBook(
     val added: Int,
     val pages: Int,
     val fixed: Boolean,
+    val filename: String = "",
+    val favorite: Boolean = false,
+    val folderIds: Set<String> = emptySet(),
+    val openedAt: Long = -last.toLong(),
+    val addedAt: Long = added.toLong(),
 )
 
-data class DemoShelf(val n: String, val ids: List<Int>)
+data class DemoShelf(val n: String, val ids: List<Int>, val catalogId: Long? = null)
+data class CatalogFolder(val id: String, val name: String, val parent: String?, val bookCount: Int)
+data class CatalogView(
+    val folders: List<CatalogFolder> = emptyList(),
+    val shelves: List<DemoShelf> = emptyList(),
+    val recent: List<DemoBook> = emptyList(),
+    val loading: Boolean = false,
+    val hasSources: Boolean = false,
+)
 data class DemoStroke(val w: Float, val c: String, val pts: String)
 
 internal data class Fixture(
@@ -33,7 +46,7 @@ internal data class Fixture(
     val tours: List<Map<String, Any?>>,
     val books: List<DemoBook>,
     val shelves: List<DemoShelf>,
-    val engine: DocumentEngine,
+    val engine: DocumentEngine?,
 )
 
 @ConsistentCopyVisibility
@@ -41,6 +54,8 @@ data class UiState internal constructor(
     internal val fields: Map<String, Any?>,
     internal val fixture: Fixture,
     val books: List<DemoBook>,
+    val catalog: CatalogView? = null,
+    private val openDocument: DemoDocument? = null,
 ) {
     fun value(path: String): Any? = path.split('.').fold(fields as Any?) { node, key ->
         (node as? Map<*, *>)?.get(key)
@@ -53,11 +68,16 @@ data class UiState internal constructor(
     fun strings(path: String) = list(path).filterIsInstance<String>()
     fun ints(path: String) = list(path).filterIsInstance<Number>().map(Number::toInt)
 
-    val shelves get() = fixture.shelves
-    val recent get() = books.filter { it.p in 1..99 }.sortedBy { it.last }.take(12)
+    val shelves get() = catalog?.shelves ?: fixture.shelves
+    val recent get() = catalog?.recent ?: books.filter { it.p in 1..99 }.sortedBy { it.last }.take(12)
     val leftHand get() = s("hand") == "left"
     val color get() = b("color")
-    val document get() = fixture.engine.document(i("r.book"))
+    val document get() = openDocument ?: fixture.engine?.document(i("r.book")) ?: emptyDocument
+
+    fun withCatalog(books: List<DemoBook>, catalog: CatalogView) = copy(books = books, catalog = catalog)
+    fun withDocument(document: DemoDocument?) = copy(openDocument = document)
+    fun reduce(action: String) = Reducer(this).dispatch(action)
+    fun update(vararg values: Pair<String, Any?>) = Reducer(this).update(values)
 
     internal fun inkKey(split: Boolean = false) = if (split) {
         "r.splitInk.${i("r.book")}"
@@ -74,15 +94,40 @@ data class UiState internal constructor(
     fun libraryBooks(): List<DemoBook> {
         val shelf = (value("lib.shelf") as? Number)?.toInt()?.let(shelves::getOrNull)
         fun matches(group: String, value: String) = strings("lib.f.$group").let { it.isEmpty() || value in it }
-        return books.filter { book ->
+        val candidates = if (s("lib.source") == "recent" && catalog != null) catalog.recent else books
+        return candidates.filter { book ->
             val status = when (book.p) { 0 -> "new"; 100 -> "done"; else -> "reading" }
-            (s("lib.source") != "folders" || s("lib.dir").let { it.isEmpty() || it == book.dir }) &&
+            (s("lib.source") != "folders" || s("lib.dir").let {
+                it.isEmpty() || if (catalog == null) it == book.dir else it in book.folderIds
+            }) &&
                 (s("lib.source") != "shelves" || shelf == null || book.id in shelf.ids) &&
+                (!b("lib.favorites") || book.favorite) &&
                 matches("status", status) && matches("fmt", book.f) && matches("series", book.series) &&
                 matches("author", book.a) &&
                 strings("lib.f.tag").let { it.isEmpty() || it.any(book.tags::contains) }
         }
     }
+}
+
+private val emptyDocument = DemoDocument(1, emptyList(), emptyList())
+
+fun initialCatalogState(): UiState {
+    val defaults = mapOf(
+        "screen" to "library",
+        "hand" to "right",
+        "lib" to mapOf("source" to "all", "view" to "cover", "sort" to "recent", "page" to 0),
+        "opt" to mapOf("autoScan" to false, "volKeys" to false),
+        "zp" to "classic",
+        "zones" to touchZonePreset("classic", false),
+        "r" to mapOf(
+            "page" to 1, "prev" to 1, "toc" to "toc", "touch" to true,
+            "gest" to true, "status" to true, "scope" to "all", "theme" to "Varsayılan",
+            "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
+            "a" to mapOf("align" to "justify"),
+            "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
+        ),
+    )
+    return UiState(defaults, Fixture(defaults, emptyList(), emptyList(), emptyList(), null), emptyList(), CatalogView(loading = true))
 }
 
 interface PrototypeRepository {

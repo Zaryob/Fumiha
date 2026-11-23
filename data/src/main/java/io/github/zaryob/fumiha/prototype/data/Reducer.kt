@@ -10,7 +10,12 @@ internal class Reducer(private var state: UiState) {
     private val lib get() = text("screen") == "library"
     private val page get() = int("r.page")
     private val left get() = text("hand") == "left"
-    private val flow get() = state.books.getOrNull(int("r.book"))?.fixed != true || text("r.pdf.layout") == "reflow"
+    private val flow get() = state.books.firstOrNull { it.id == int("r.book") }?.fixed != true || text("r.pdf.layout") == "reflow"
+
+    fun update(values: Array<out Pair<String, Any?>>): UiState {
+        values.forEach { (path, value) -> save(path, value) }
+        return state.copy(fields = fields)
+    }
 
     fun dispatch(action: String): UiState {
         val command = action.substringBefore(':')
@@ -78,6 +83,7 @@ internal class Reducer(private var state: UiState) {
             "turn" -> turn(delta)
             "ch" -> chapter(delta)
             "jump" -> {
+                if (state.catalog != null && delta != page) save("r.prev", page)
                 put("r.page", delta)
                 save("r.pdf.grid", 1)
                 save("r.sel", null)
@@ -166,6 +172,7 @@ internal class Reducer(private var state: UiState) {
             lib -> when {
                 text("sheet").isNotEmpty() -> save("sheet", null)
                 flag("lib.select") -> selectBooks()
+                state.catalog != null && text("lib.dir").isEmpty() && value("lib.shelf") == null -> put("lib.source", "all")
                 else -> up()
             }
             text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
@@ -193,7 +200,8 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun up() {
-        save("lib.dir", null)
+        val folder = text("lib.dir")
+        save("lib.dir", state.catalog?.folders?.firstOrNull { it.id == folder }?.parent)
         save("lib.shelf", null)
         save("lib.page", 0)
     }
@@ -249,6 +257,7 @@ internal class Reducer(private var state: UiState) {
 
     private fun chapter(delta: Int) {
         val doc = state.document
+        if (doc.chapters.isEmpty()) return
         val index = (doc.chapterAt(page) + delta).coerceIn(doc.chapters.indices)
         put("r.page", doc.chapters[index].page)
     }
@@ -302,7 +311,9 @@ internal class Reducer(private var state: UiState) {
         if (path.startsWith("lib.") && path != "lib.page") save("lib.page", 0)
         when (path) {
             "lib.source" -> {
-                up()
+                save("lib.dir", null)
+                save("lib.shelf", null)
+                save("lib.page", 0)
                 save("sheet", null)
             }
             "hand", "zp" -> {

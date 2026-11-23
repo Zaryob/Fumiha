@@ -14,13 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
@@ -38,6 +45,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
     val sheet = state.s("sheet")
     val close = "sheet:$sheet"
     val book = state.books.firstOrNull { it.id == state.i("lib.book") }
+    val live = state.catalog != null
     when (sheet) {
         "source" -> Sheet("Kaynak", close, modifier) {
             val options = listOf(
@@ -57,6 +65,10 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                         boxed = true,
                     )
                 }
+            }
+            if (live) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
+                T(stringResource(R.string.catalog_favorites), "tog:lib.favorites", selected = state.b("lib.favorites"))
             }
         }
         "sort" -> Sheet("Sırala", close, modifier) {
@@ -80,16 +92,24 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             }
         }
         "filter" -> FilterSheet(state, itemCount, close, modifier)
-        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier)
+        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live)
+        "newShelf" -> Sheet("Yeni raf", close, modifier) {
+            var name by remember { mutableStateOf("") }
+            val label = stringResource(R.string.catalog_shelf_name)
+            LibraryText(label)
+            BasicTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth().border(1.dp, Color.Black).padding(12.dp),
+                textStyle = TextStyle(color = Color.Black, fontSize = 18.sp), singleLine = true)
+            T(stringResource(R.string.catalog_save), "catalog:newShelf:$name", disabled = name.isBlank())
+        }
         "shelfpick" -> Sheet("Rafa ekle", close, modifier) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 state.shelves.forEach { shelf ->
-                    T("${shelf.n} · ${shelf.ids.size}", "stub:“${shelf.n}” rafına eklendi")
+                    T("${shelf.n} · ${shelf.ids.size}", if (live) "catalog:move:${shelf.catalogId}" else "stub:“${shelf.n}” rafına eklendi")
                 }
-                T("+ Yeni raf", "stub:Yeni raf: ad girişi alt kartta açılır")
+                if (live) T("+ Yeni raf", "sheet:newShelf") else T("+ Yeni raf", "stub:Yeni raf: ad girişi alt kartta açılır")
             }
         }
         "del" -> {
@@ -99,10 +119,10 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 stringResource(R.string.lib_delete_one, book?.t.orEmpty())
             }
             Sheet(title, close, modifier) {
-                LibraryText(tr("Kütüphaneden kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
+                if (!live) LibraryText(tr("Kütüphaneden kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
                 MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Kütüphaneden kaldır", "stub:Kitap kütüphaneden kaldırıldı", icon = "books")
-                    T("Dosyayı sil", "stub:Dosya silindi", icon = "trash")
+                    T("Kütüphaneden kaldır", if (live) "catalog:hide" else "stub:Kitap kütüphaneden kaldırıldı", icon = "books")
+                    if (!live) T("Dosyayı sil", "stub:Dosya silindi", icon = "trash")
                     T("Vazgeç", close)
                 }
             }
@@ -154,7 +174,7 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
 }
 
 @Composable
-private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modifier: Modifier) {
+private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modifier: Modifier, live: Boolean) {
     Sheet("", close, modifier) {
         MirroredRow(
             Modifier.fillMaxWidth().height(150.dp),
@@ -174,7 +194,7 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                 LibraryText(
                     "${book.f} · ${book.fileSize()} · ${pluralStringResource(R.plurals.lib_page_count, book.pages, book.pages)} · ${book.tags.joinToString(", ")}",
                 )
-                LibraryText("/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}", maxLines = 1)
+                LibraryText(if (live) book.filename else "/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}", maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 Row(
                     Modifier.fillMaxWidth(),
@@ -188,7 +208,15 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                 }
             }
         }
-        val actions = listOf(
+        val actions = if (live) listOf(
+            InfoAction("open", "Aç", "open:${book.id}"),
+            InfoAction("share", "Birlikte aç", "catalog:external:${book.id}"),
+            InfoAction("shelf", "Rafa ekle", "sheet:shelfpick"),
+            InfoAction("done", stringResource(if (book.favorite) R.string.catalog_remove_favorite else R.string.catalog_favorite), "catalog:favorite:${book.id}"),
+            InfoAction("done", if (book.p == 100) "Okunmadı yap" else "Bitti işaretle", "finish:${book.id}"),
+            InfoAction("share", "Paylaş", "catalog:share:${book.id}"),
+            InfoAction("trash", "Kütüphaneden kaldır", "sheet:del"),
+        ) else listOf(
             InfoAction("open", "Aç", "open:${book.id}"),
             InfoAction("share", "Birlikte aç", "stub:Birlikte aç: yüklü okuyucular listelenir"),
             InfoAction("shelf", "Rafa ekle", "sheet:shelfpick"),

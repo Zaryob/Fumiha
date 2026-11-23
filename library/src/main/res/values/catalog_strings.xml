@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_add_folder">Add folder</string>
+    <string name="catalog_empty">Add a folder to see your books here.</string>
+    <string name="catalog_loading">Loading library…</string>
+    <string name="catalog_favorites">Favorites</string>
+    <string name="catalog_favorite">Add to favorites</string>
+    <string name="catalog_remove_favorite">Remove from favorites</string>
+    <string name="catalog_shelf_name">Shelf name</string>
+    <string name="catalog_save">Save</string>
+</resources>

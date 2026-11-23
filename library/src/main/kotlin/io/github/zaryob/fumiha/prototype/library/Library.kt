@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -20,7 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -28,8 +34,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,6 +81,9 @@ fun PrototypeLibrary(state: UiState, modifier: Modifier = Modifier) {
     }
 }
 
+data class CatalogCovers(val revision: Long, val load: suspend (Int) -> Bitmap?)
+val LocalCatalogCovers = staticCompositionLocalOf<CatalogCovers?> { null }
+
 internal val turkish = Locale.forLanguageTag("tr")
 internal val statuses = linkedMapOf("new" to "Okunmamış", "reading" to "Okunuyor", "done" to "Bitti")
 internal val sortLabels = linkedMapOf(
@@ -95,8 +106,8 @@ internal fun UiState.filteredBooks(): List<DemoBook> {
     val direction = if (b("lib.asc")) 1 else -1
     return libraryBooks().sortedWith { x, y ->
         val comparison = when (sort) {
-            "recent" -> y.last.compareTo(x.last)
-            "added" -> y.added.compareTo(x.added)
+            "recent" -> x.openedAt.compareTo(y.openedAt)
+            "added" -> x.addedAt.compareTo(y.addedAt)
             "title" -> collator.compare(x.t, y.t)
             "author" -> collator.compare(x.a, y.a)
             "size" -> x.mb.compareTo(y.mb)
@@ -111,13 +122,24 @@ private fun DemoBook.seriesKey(): String = series.ifEmpty { "\uFFFF" } + sn.toSt
 
 private data class LibraryTile(val title: String, val count: Int?, val icon: String, val action: String)
 
-private fun UiState.libraryTiles(): List<LibraryTile>? = when {
+private fun UiState.libraryTiles(items: List<DemoBook>): List<LibraryTile>? {
+    val live = catalog
+    return when {
+    s("lib.source") == "folders" && live != null -> {
+        val parent = s("lib.dir").ifEmpty { null }
+        live.folders.filter { it.parent == parent }.map {
+            LibraryTile(it.name, it.bookCount, "folder", "dir:${it.id}")
+        }.takeIf { it.isNotEmpty() || parent == null }?.plus(
+            if (parent == null) emptyList() else items.map { LibraryTile(it.t, null, "books", "book:${it.id}") },
+        )
+    }
     s("lib.source") == "folders" && s("lib.dir").isEmpty() ->
         books.groupBy { it.dir }.map { (dir, books) -> LibraryTile(dir, books.size, "folder", "dir:$dir") }
     s("lib.source") == "shelves" && i("lib.shelf", -1) < 0 ->
         shelves.mapIndexed { index, shelf -> LibraryTile(shelf.n, shelf.ids.size, "shelf", "shelf:$index") } +
-            LibraryTile("Yeni raf", null, "plus", "stub:Yeni raf: ad girişi alt kartta açılır")
+            LibraryTile("Yeni raf", null, "plus", if (catalog == null) "stub:Yeni raf: ad girişi alt kartta açılır" else "sheet:newShelf")
     else -> null
+    }
 }
 
 private data class LibraryDimensions(
@@ -160,6 +182,7 @@ private fun libraryDimensions(width: Dp, height: Dp, recent: Boolean, covers: Bo
 private fun LibraryHome(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val source = state.s("lib.source", "all")
+        val catalog = state.catalog
         val folder = state.s("lib.dir")
         val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
         val selection = state.b("lib.select")
@@ -168,8 +191,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val recent = state.recent
         val showRecent = source == "all" && !selection && recent.isNotEmpty()
         val dimensions = libraryDimensions(maxWidth, maxHeight, showRecent, covers)
-        val tiles = state.libraryTiles()
         val items = remember(state) { state.filteredBooks() }
+        val tiles = remember(state, items) { state.libraryTiles(items) }
         val pageCount = ceil((tiles?.size ?: items.size).toDouble() / dimensions.pageSize).toInt()
         val requestedPage = state.i("lib.page")
         val page = requestedPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
@@ -179,10 +202,11 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         }
         val shown = items.drop(page * dimensions.pageSize).take(dimensions.pageSize)
         val title = when {
-            folder.isNotEmpty() -> folder
+            folder.isNotEmpty() -> catalog?.folders?.firstOrNull { it.id == folder }?.name ?: folder
             shelf != null -> shelf.n
             source == "folders" -> "Klasörler"
             source == "shelves" -> "Raflar"
+            source == "recent" -> "Son okunanlar"
             else -> "Kütüphane"
         }
         val sheet = state.s("sheet")
@@ -192,12 +216,18 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val message = state.s("msg")
         val tally = when {
             message.isNotEmpty() -> tr(message)
+            catalog?.loading == true -> stringResource(R.string.catalog_loading)
             state.b("scan") -> tr("Taranıyor · 132 / 500 dosya")
             tiles != null -> ""
             else -> bookCount(items.size)
         }
         Column(Modifier.fillMaxSize()) {
-            LibraryHeader(title, if (folder.isNotEmpty() || shelf != null) "up" else null, tally) {
+            val back = when {
+                source == "recent" -> "set:lib.source:all"
+                folder.isNotEmpty() || shelf != null -> "up"
+                else -> null
+            }
+            LibraryHeader(title, back, tally) {
                 Row(Modifier.weight(1f).clipToBounds(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     filters.forEach { (group, label, value) ->
                         val valueLabel = if (group == "status") statuses.getValue(value) else value
@@ -205,10 +235,17 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     }
                 }
             }
-            if (showRecent) RecentStrip(recent, state.color, dimensions)
+            if (showRecent) RecentStrip(recent, state.color, dimensions, catalog != null)
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 when {
-                    tiles != null -> TileGrid(tiles, dimensions)
+                    catalog != null && !catalog.hasSources -> Column(
+                        Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                    ) {
+                        LibraryText(stringResource(if (catalog.loading) R.string.catalog_loading else R.string.catalog_empty))
+                        if (!catalog.loading) T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
+                    }
+                    tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
                     items.isEmpty() -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = true)
                     covers -> BookGrid(shown, selected, selection, state.color, dimensions)
                     else -> Column { shown.forEach { BookListRow(it, state.color, it.id in selected) } }
@@ -218,7 +255,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 if (selection) {
                     LibraryText(pluralStringResource(R.plurals.lib_selected_count, selected.size, selected.size), Modifier.padding(horizontal = 12.dp), size = 16, bold = true)
                     B("shelf", "Rafa ekle", "sheet:shelfpick", Modifier.weight(1f), disabled = selected.isEmpty())
-                    B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", Modifier.weight(1f), disabled = selected.isEmpty())
+                    if (catalog == null) B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", Modifier.weight(1f), disabled = selected.isEmpty())
                     B("trash", "Sil", "sheet:del", Modifier.weight(1f), disabled = selected.isEmpty())
                     B("select", "Tümünü seç", "selall", Modifier.weight(1f))
                     B("close", "Vazgeç", "select", Modifier.weight(1f))
@@ -226,6 +263,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     val sourceLabel = when (source) {
                         "folders" -> "Klasörler"
                         "shelves" -> "Raflar"
+                        "recent" -> "Son okunanlar"
                         else -> "Tüm kitaplar"
                     }
                     val sort = tr(sortLabels[state.s("lib.sort")] ?: "Son okunan")
@@ -244,7 +282,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 val button = Modifier.weight(1f).height(70.dp)
                 B("search", "Ara", "go:search", button, io = true)
                 B("select", "Seç", "select", button, io = true, selected = selection)
-                B("stats", "İstatistik", "go:stats", button, io = true)
+                if (catalog == null) B("stats", "İstatistik", "go:stats", button, io = true)
+                else B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", button, io = true)
                 B("settings", "Ayarlar", "go:settings", button, io = true)
                 Pager("lpage", page, pageCount)
             }
@@ -286,7 +325,7 @@ internal fun LibraryBar(
 }
 
 @Composable
-private fun RecentStrip(recent: List<DemoBook>, color: Boolean, dimensions: LibraryDimensions) {
+private fun RecentStrip(recent: List<DemoBook>, color: Boolean, dimensions: LibraryDimensions, live: Boolean) {
     val now = recent.first()
     MirroredRow(
         Modifier.fillMaxWidth().height(dimensions.recentHeight).bottomLine(1.dp)
@@ -306,7 +345,7 @@ private fun RecentStrip(recent: List<DemoBook>, color: Boolean, dimensions: Libr
                 Column(Modifier.weight(1f)) {
                     LibraryText(tr("Okumaya devam et"), maxLines = 1)
                     LibraryText(now.t, size = 19, bold = true, serif = true, maxLines = 1)
-                    LibraryText(stringResource(R.string.lib_continue_meta, now.a, now.p), maxLines = 2)
+                    LibraryText(if (live) "${now.a} · ${bookProgress(now)}" else stringResource(R.string.lib_continue_meta, now.a, now.p), maxLines = 2)
                 }
             }
         }
@@ -339,7 +378,7 @@ private fun RecentStrip(recent: List<DemoBook>, color: Boolean, dimensions: Libr
             }
         }
         B(
-            "clock", "Son okunanlar", "stub:Son okunan 12 kitap sayfalı listede açılır",
+            "clock", "Son okunanlar", if (live) "set:lib.source:recent" else "stub:Son okunan 12 kitap sayfalı listede açılır",
             io = true, sub = bookCount(recent.size),
         )
     }
@@ -472,6 +511,17 @@ private val coverColors = listOf(
 
 @Composable
 internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
+    val covers = LocalCatalogCovers.current
+    val bitmap = if (covers == null) null else key(book.id) {
+        val cover by produceState<Bitmap?>(null, covers.revision, book.filename) { value = covers.load(book.id) }
+        cover
+    }
+    bitmap?.let { cover ->
+        val image = remember(cover) { cover.asImageBitmap() }
+        Image(image, contentDescription = null,
+            modifier.background(Color.White).border(2.dp, Color.Black).clipToBounds(), contentScale = ContentScale.Fit)
+        return
+    }
     val inverted = !color && book.id % 3 == 1
     val paper = when {
         color -> coverColors[book.id % coverColors.size]
@@ -481,10 +531,11 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
     val ink = if (inverted) Color.White else Color.Black
     Column(
         modifier.background(paper).border(2.dp, Color.Black).clipToBounds()
-            .padding(padding + 2.dp).clearAndSetSemantics { },
+            .padding(if (covers == null) padding + 2.dp else minOf(8.dp, padding)).clearAndSetSemantics { },
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        LibraryText(book.t, size = if (tiny) 9 else 15, bold = true, serif = true, color = ink, overflow = TextOverflow.Clip)
+        LibraryText(book.t, size = if (tiny) 9 else 15, bold = true, serif = true, color = ink,
+            maxLines = if (covers != null && tiny) 3 else Int.MAX_VALUE, overflow = if (covers == null) TextOverflow.Clip else TextOverflow.Ellipsis)
         if (!tiny) LibraryText(book.a, size = 11, bold = true, maxLines = 1, color = ink)
     }
 }

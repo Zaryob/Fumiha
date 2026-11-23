@@ -1,0 +1,10 @@
+<resources>
+    <string name="catalog_add_folder">Klasör ekle</string>
+    <string name="catalog_empty">Kitaplarını görmek için bir klasör ekle.</string>
+    <string name="catalog_loading">Kütüphane yükleniyor…</string>
+    <string name="catalog_favorites">Favoriler</string>
+    <string name="catalog_favorite">Favorilere ekle</string>
+    <string name="catalog_remove_favorite">Favorilerden çıkar</string>
+    <string name="catalog_shelf_name">Raf adı</string>
+    <string name="catalog_save">Kaydet</string>
+</resources>
