@@ -45,6 +45,7 @@ import androidx.fragment.app.commitNow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
@@ -213,18 +214,20 @@ class ReadingActivity : FragmentActivity() {
         )
         val image by produceState<PdfFrame?>(null, document, viewport) {
             if (size.width == 0 || size.height == 0) return@produceState
-            try {
-                val frame = withContext(Dispatchers.IO) { document.render(viewport) }
-                if (frame != null) {
-                    value = frame
-                    model.onPdfPageRendered(document, viewport, frame)
-                    onDisplayPage(document, viewport.page.toString())
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    val frame = withContext(Dispatchers.IO) { document.render(viewport) }
+                    if (frame != null) {
+                        value = frame
+                        model.onPdfPageRendered(document, viewport, frame)
+                        onDisplayPage(document, viewport.page.toString())
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    android.util.Log.w("Fumiha", "Could not render PDF page", error)
+                    model.documentError(document)
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                android.util.Log.w("Fumiha", "Could not render PDF page", error)
-                model.documentError(document)
             }
         }
         Box(modifier.onSizeChanged { size = it }) {

@@ -12,6 +12,10 @@ import io.github.zaryob.fumiha.data.LocalDictionary
 import java.io.IOException
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -64,6 +68,13 @@ class ReaderToolsTest {
             assertNotNull(selected)
             val mark = ReaderAnnotation("example", checkNotNull(selected), "Weather note", false)
             assertEquals(mark, ReaderAnnotation.decode(mark.id, mark.encode()))
+
+            val cancelledRender = CompletableDeferred<Throwable?>()
+            launch {
+                cancel()
+                cancelledRender.complete(runCatching { pdf.render(viewport.copy(width = 320)) }.exceptionOrNull())
+            }
+            assertTrue(cancelledRender.await() is CancellationException)
         }
     }
 

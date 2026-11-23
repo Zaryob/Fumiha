@@ -24,10 +24,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.T
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -39,15 +42,25 @@ internal fun PdfPreview(document: PdfDocument, state: UiState, modifier: Modifie
     val first = batch * grid + 1
     val last = minOf(first + grid - 1, total)
     val pages = remember(first, last) { (first..last).toList() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Each visible thumbnail is rendered on demand with a small, bounded bitmap.
-    val images by produceState(emptyMap<Int, PdfFrame>(), document, first, grid) {
+    val images by produceState(emptyMap<Int, PdfFrame>(), lifecycle, document, first, grid) {
         value = emptyMap()
-        value = withContext(Dispatchers.IO) {
-            pages.mapNotNull { page ->
-                ensureActive()
-                val frame = runCatching { document.render(PdfViewport(page, 230, 306, "fit", 1f, 0, 0)) }.getOrNull()
-                frame?.let { page to it }
-            }.toMap()
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            value = withContext(Dispatchers.IO) {
+                buildMap {
+                    for (page in pages) {
+                        val frame = try {
+                            document.render(PdfViewport(page, 230, 306, "fit", 1f, 0, 0))
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (frame != null) put(page, frame)
+                    }
+                }
+            }
         }
     }
     Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

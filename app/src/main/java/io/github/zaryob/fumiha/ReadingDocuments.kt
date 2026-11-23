@@ -85,11 +85,10 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
     }
     private val pageBounds = LruCache<Int, RectF>(128)
 
-    @Synchronized
-    fun render(viewport: PdfViewport): PdfFrame? {
-        if (closed) return null
-        frames.get(viewport)?.let { return it }
-        return source.renderer.openPage(viewport.page - 1).use { page ->
+    suspend fun render(viewport: PdfViewport): PdfFrame? = withActiveRenderer {
+        if (closed) return@withActiveRenderer null
+        frames.get(viewport)?.let { return@withActiveRenderer it }
+        source.renderer.openPage(viewport.page - 1).use { page ->
             val region = if (viewport.layout == "page") RectF(0f, 0f, page.width.toFloat(), page.height.toFloat())
             else RectF(pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
             if (viewport.layout == "columns") {
@@ -139,7 +138,6 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         if (Build.VERSION.SDK_INT < 35) return emptyList()
         val results = mutableListOf<TextTarget>()
         for (page in 1..timeline.pages) {
-            coroutineContext.ensureActive()
             results += searchPage(page, query, READER_SEARCH_LIMIT - results.size)
             if (results.size == READER_SEARCH_LIMIT) break
         }
@@ -147,10 +145,9 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
     }
 
     @RequiresApi(35)
-    @Synchronized
-    private fun searchPage(index: Int, query: String, limit: Int): List<TextTarget> {
-        if (closed) return emptyList()
-        return source.renderer.openPage(index - 1).use { page ->
+    private suspend fun searchPage(index: Int, query: String, limit: Int): List<TextTarget> = withActiveRenderer {
+        if (closed) return@withActiveRenderer emptyList()
+        source.renderer.openPage(index - 1).use { page ->
             val matches = page.searchText(query).take(limit)
             if (matches.isEmpty()) return@use emptyList()
             val text = page.textContents.joinToString(" ") { it.text }
@@ -159,6 +156,15 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
                 val context = text.substring((offset - 42).coerceAtLeast(0), (offset + query.length + 48).coerceAtMost(text.length))
                 TextTarget(index, context.ifBlank { query }, boxes = match.bounds.map(::RectF))
             }
+        }
+    }
+
+    private suspend inline fun <T> withActiveRenderer(action: () -> T): T {
+        val context = coroutineContext
+        return synchronized(this) {
+            // A viewport or search can be cancelled while waiting for another page operation.
+            context.ensureActive()
+            action()
         }
     }
 
