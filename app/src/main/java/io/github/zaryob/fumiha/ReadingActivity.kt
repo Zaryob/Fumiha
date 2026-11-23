@@ -107,7 +107,7 @@ class ReadingActivity : FragmentActivity() {
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
                 Box(Modifier.fillMaxSize().background(Color.White)) {
                     when (state.s("screen")) {
-                        "reader", "zones" -> {
+                        "reader", "zones", "qbset" -> {
                             val document = model.document
                             PrototypeReader(state, pageContent = { modifier ->
                                 key(document) {
@@ -194,7 +194,7 @@ class ReadingActivity : FragmentActivity() {
                     model.report(getString(R.string.tools_notes_export_error))
                 }
             }
-            action == "boox:refresh" -> refreshDisplay()
+            action == "boox:refresh" || action == "quick:refresh" -> if (booxDisplay != null) refreshDisplay()
             action.startsWith("boox:light:") -> {
                 val delta = action.substringAfterLast(':').toIntOrNull() ?: return
                 if (booxDisplay?.changeLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))

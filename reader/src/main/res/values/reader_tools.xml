@@ -1,4 +1,6 @@
 <resources>
+    <string name="tools_quick_earlier">Move earlier</string>
+    <string name="tools_quick_later">Move later</string>
     <string name="tools_searching">Searching this book…</string>
     <string name="tools_no_results">No matches were found in the text.</string>
     <string name="tools_search_error">Could not search this book.</string>

@@ -3,6 +3,9 @@ package io.github.zaryob.fumiha.prototype.reader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -275,10 +278,21 @@ private fun ZoneSemantics(state: UiState, modifier: Modifier) {
 
 @Composable
 private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
+    val live = state.catalog != null
     val open = state.b("r.quickOpen")
     val wide = state.s("r.qbStyle") == "h"
     val scale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
-    val tools = state.strings("r.qb").mapNotNull { id -> quickTools.firstOrNull { it.key == id } }
+    val tools = state.strings("r.qb").filter { key ->
+        !live || when (key) {
+            "pen", "eraser", "zoomreset" -> !state.b("r.epub")
+            "fminus", "fplus" -> state.b("r.epub")
+            "find", "tts" -> state.b("r.searchSupported")
+            "prevch", "nextch" -> state.document.chapters.isNotEmpty()
+            "backpos" -> state.b("r.canReturn")
+            "refresh" -> state.b("r.epd")
+            else -> true
+        }
+    }.mapNotNull { id -> quickTools.firstOrNull { it.key == id } }
     val selected = setOfNotNull(
         "pen".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") != "eraser" },
         "eraser".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") == "eraser" },
@@ -297,11 +311,31 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
     val fold = Tool("fold", "fold", if (open) "Daralt" else "Hızlı çubuğu aç")
     val ordered = if (wide && state.leftHand) (visible + fold).asReversed() else visible + fold
     val item: @Composable (Tool) -> Unit = { t ->
-        B(t.icon, t.label, if (t.key == "fold") "tog:r.quickOpen" else "zact:${t.key}",
+        B(t.icon, t.label, when {
+            t.key == "fold" -> "tog:r.quickOpen"
+            live -> "quick:${t.key}"
+            else -> "zact:${t.key}"
+        },
             Modifier.heightIn(min = (56 * scale).dp).widthIn(min = (56 * scale).dp),
             io = true, selected = t.key in selected)
     }
-    if (wide) {
+    if (live && wide) {
+        Row(wrap, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (state.leftHand) item(fold)
+            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
+                val items = if (state.leftHand) visible.asReversed() else visible
+                items.forEach { item(it) }
+            }
+            if (!state.leftHand) item(fold)
+        }
+    } else if (live) {
+        Column(wrap) {
+            if (visible.isNotEmpty()) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                visible.forEach { Box(Modifier.bottomRule(1.dp)) { item(it) } }
+            }
+            item(fold)
+        }
+    } else if (wide) {
         Row(wrap, horizontalArrangement = Arrangement.spacedBy(1.dp)) { ordered.forEach { item(it) } }
     } else {
         Column(wrap) {

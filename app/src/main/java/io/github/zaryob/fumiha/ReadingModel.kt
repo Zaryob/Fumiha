@@ -32,6 +32,7 @@ import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
@@ -153,6 +154,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "turn", "jump", "ch", "backpos", "bookmarkGo" -> navigate(action)
+            "quick" -> quickTool(payload)
+            "qbt", "qbm" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
             "find" -> if (state.b("r.searchSupported")) reduce(action)
             "searchBook" -> searchBook()
             "searchHit" -> searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
@@ -214,6 +217,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val progress = (viewport.page * 100.0 / total).roundToInt().coerceIn(1, if (viewport.page == total) 100 else 99)
         savePosition(PdfReadingPosition.from(viewport, rendered).encode(), progress)
         return true
+    }
+
+    private fun quickTool(tool: String) {
+        if (document == null) return
+        when (tool) {
+            "prev" -> navigate("turn:-1")
+            "next" -> navigate("turn:1")
+            "prevch" -> navigate("ch:-1")
+            "nextch" -> navigate("ch:1")
+            "bm", "find", "backpos", "tts" -> dispatch(tool)
+            "zoomreset", "pen", "eraser" -> if (document is PdfDocument) reduce("zact:$tool")
+            "fminus", "fplus" -> if (document is EpubDocument) reduce("zact:$tool")
+            "menu", "toc", "touchx" -> reduce("zact:$tool")
+        }
     }
 
     fun onEpubPosition(document: EpubDocument, locator: Locator) {
@@ -823,7 +840,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc", "r.pdf.layout", "r.rf.every", "r.adv")
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc", "r.pdf.layout", "r.rf.every", "r.adv",
+            "r.quick", "r.qb", "r.qbStyle", "r.qbSize")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -872,12 +890,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val zones = preferences.getString("zones", null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.getString(it) } } }.getOrNull()
         }
+        val tools = preferences.getString("r.qb", null)?.let { raw ->
+            runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
+        }
         return restorePinnedFilters(defaults.update(
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
             "r.status" to preferences.getBoolean("r.status", true),
             "r.adv" to preferences.getBoolean("r.adv", false),
+            "r.quick" to preferences.getBoolean("r.quick", false),
+            "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),
+            "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
+            "r.qbSize" to preferences.getInt("r.qbSize", 100),
             "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "lib.view" to preferences.getString("lib.view", "cover"),

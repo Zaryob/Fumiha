@@ -3,6 +3,8 @@ package io.github.zaryob.fumiha.prototype.reader
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.T
@@ -228,14 +231,26 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
 @Composable
 internal fun QuickSettings(state: UiState, modifier: Modifier) {
     val selected = state.strings("r.qb")
+    val live = state.catalog != null
     val byId = remember { quickTools.associateBy { it.key } }
     val rows = when (state.s("dev")) { "6" -> 4; "7.8" -> 5; "13.3" -> 7; else -> 6 }
     Column(modifier.fillMaxSize().background(Color.White).testTag("reader-quick-settings")) {
         ReaderHeading(tr("Hızlı çubuk"), right = stringResource(R.string.reader_quick_buttons, selected.size))
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)
+        Column(if (live) body.verticalScroll(rememberScrollState()) else body,
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            QuickToolSet("Çubuktakiler · çıkarmak için dokun", selected.mapNotNull(byId::get), rows, false)
-            QuickToolSet("Eklenebilecekler · eklemek için dokun", quickTools.filter { it.key !in selected }, rows, selected.size >= 10)
+            if (live) {
+                SmallHeading("Çubuktakiler · çıkarmak için dokun")
+                selected.mapNotNull(byId::get).forEachIndexed { index, tool ->
+                    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T(tool.label, "qbt:${tool.key}", Modifier.weight(1f), icon = tool.icon)
+                        T(stringResource(R.string.tools_quick_earlier), "qbm:${tool.key}:-1", disabled = index == 0)
+                        T(stringResource(R.string.tools_quick_later), "qbm:${tool.key}:1", disabled = index == selected.lastIndex)
+                    }
+                }
+            } else QuickToolSet("Çubuktakiler · çıkarmak için dokun", selected.mapNotNull(byId::get), rows, false)
+            val available = quickTools.filter { it.key !in selected && (!live || it.key in liveReaderQuickTools) }
+            QuickToolSet("Eklenebilecekler · eklemek için dokun", available, rows, selected.size >= 10)
         }
         Column(Modifier.fillMaxWidth().topRule().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {

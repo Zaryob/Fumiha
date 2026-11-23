@@ -1,4 +1,6 @@
 <resources>
+    <string name="tools_quick_earlier">Öne al</string>
+    <string name="tools_quick_later">Arkaya al</string>
     <string name="tools_searching">Kitapta aranıyor…</string>
     <string name="tools_no_results">Metinde eşleşme bulunamadı.</string>
     <string name="tools_search_error">Bu kitapta arama yapılamadı.</string>

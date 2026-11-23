@@ -119,6 +119,7 @@ internal class Reducer(private var state: UiState) {
                 save("r.pdf.panY", second.toDoubleOrNull() ?: 0.0)
             }
             "qbt" -> if (first in list("r.qb") || list("r.qb").size < 10) toggleList("r.qb", first)
+            "qbm" -> moveQuickTool(first, second.toIntOrNull() ?: 0)
             "qbreset" -> save("r.qb", state.fixture.initial.valueAt("r.qb"))
             "theme" -> theme(payload)
             "tts" -> tts()
@@ -201,6 +202,15 @@ internal class Reducer(private var state: UiState) {
         save("r.err", false)
         save("r.sel", null)
         menu(false)
+    }
+
+    private fun moveQuickTool(tool: String, delta: Int) {
+        val tools = list("r.qb").toMutableList()
+        val index = tools.indexOf(tool)
+        if (index < 0 || delta !in listOf(-1, 1) || index + delta !in tools.indices) return
+        tools.removeAt(index)
+        tools.add(index + delta, tool)
+        save("r.qb", tools)
     }
 
     private fun up() {

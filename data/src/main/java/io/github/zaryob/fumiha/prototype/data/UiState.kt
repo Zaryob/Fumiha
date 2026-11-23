@@ -117,6 +117,9 @@ data class UiState internal constructor(
 
 private val emptyDocument = DemoDocument(1, emptyList(), emptyList())
 
+val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
+    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch")
+
 fun initialCatalogState(): UiState {
     val defaults = mapOf(
         "screen" to "library",
@@ -128,6 +131,7 @@ fun initialCatalogState(): UiState {
         "r" to mapOf(
             "page" to 1, "prev" to 1, "toc" to "toc", "touch" to true,
             "gest" to true, "status" to true, "scope" to "all", "theme" to "Varsayılan",
+            "qb" to listOf("bm", "find", "pen", "eraser", "zoomreset"), "quickOpen" to true,
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),

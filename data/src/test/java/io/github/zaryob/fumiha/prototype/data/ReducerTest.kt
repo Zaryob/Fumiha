@@ -42,6 +42,14 @@ class ReducerTest {
         assertEquals("library", search.reduce("back").s("screen"))
     }
 
+    @Test fun readerQuickToolsMoveInOrderAndReset() {
+        val start = initialCatalogState()
+        val changed = start.reduce("qbt:next").reduce("qbm:find:-1")
+        assertEquals(listOf("find", "bm", "pen", "eraser", "zoomreset", "next"), changed.strings("r.qb"))
+        assertEquals(changed.strings("r.qb"), changed.reduce("qbm:find:-1").strings("r.qb"))
+        assertEquals(start.strings("r.qb"), changed.reduce("qbreset").strings("r.qb"))
+    }
+
     @Test fun inkIsScopedToBookAndPage() {
         val first = reduce(reader(mapOf("book" to 0, "page" to 8)), "ink:3:#000:1,2 3,4")
         val second = reduce(first, "turn:1")
