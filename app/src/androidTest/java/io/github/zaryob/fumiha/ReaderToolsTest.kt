@@ -110,6 +110,10 @@ class ReaderToolsTest {
             """.trimIndent())
         }
         EpubDocument.open(context, Uri.fromFile(file)).use { book ->
+            val start = checkNotNull(book.locator(1))
+            assertEquals(0, book.progress(start))
+            assertEquals(30, book.progress(start.copyWithLocations(progression = .30)))
+            assertEquals(100, book.progress(start.copyWithLocations(progression = 1.0)))
             val hit = book.search("lantern").single()
             assertTrue(hit.text.contains("lantern"))
             assertEquals("chapter.xhtml", book.restore(hit.locator)?.href?.toString())

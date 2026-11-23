@@ -31,6 +31,9 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.isRestricted
+import org.readium.r2.shared.publication.epub.EpubLayout
+import org.readium.r2.shared.publication.epub.layoutOf
+import org.readium.r2.shared.publication.presentation.presentation
 import org.readium.r2.shared.publication.services.content.content
 import org.readium.r2.shared.publication.services.content.Content
 import org.readium.r2.shared.publication.services.positions
@@ -253,8 +256,32 @@ internal class EpubDocument private constructor(
     private val chapters: Map<Int, Locator>,
     override val timeline: DemoDocument,
 ) : ReadingDocument {
+    private val resourcePositions = buildMap {
+        var start = 0
+        for ((href, count) in positions.groupingBy { it.href }.eachCount()) {
+            put(href, start until start + count)
+            start += count
+        }
+    }
+    private val fixedResources = publication.readingOrder.filter { publication.metadata.presentation.layoutOf(it) == EpubLayout.FIXED }
+        .mapTo(hashSetOf()) { it.url() }
     var current: Locator? = null
     var previous: Locator? = null
+
+    fun progress(locator: Locator): Int {
+        val locations = locator.locations
+        val resource = resourcePositions[locator.href]
+        val withinResource = if (locator.href in fixedResources) 1.0
+        else locations.progression?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+        val fraction = if (resource != null && withinResource != null) {
+            val count = resource.last - resource.first + 1
+            (resource.first + count * withinResource) / positions.size
+        } else {
+            locations.totalProgression?.takeIf { it.isFinite() }
+                ?: locations.position?.let { (it - 1).toDouble() / positions.size } ?: 0.0
+        }
+        return (fraction.coerceIn(0.0, 1.0) * 100).roundToInt().coerceAtMost(if (fraction >= 1.0) 100 else 99)
+    }
 
     fun locator(position: Int, chapter: Boolean = false): Locator? =
         (if (chapter) chapters[position] else null) ?: positions.getOrNull(position - 1)

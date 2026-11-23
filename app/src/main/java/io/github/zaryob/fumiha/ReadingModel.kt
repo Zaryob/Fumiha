@@ -53,9 +53,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private var opening: Job? = null
     private var lastWrite: Job? = null
     private var currentLocation: String? = null
-    private var queuedLocation: String? = null
+    private var queuedPosition: ReadingPosition? = null
     private var lastPositionWriteAt = 0L
-    private var pendingPosition: PendingPosition? = null
+    private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
     private var frame: PdfFrame? = null
     private var pdfHeight = 0
@@ -200,7 +200,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         if (this.document !== document) return
         document.current = locator
         val page = locator.locations.position ?: state.i("r.page")
-        val progress = ((locator.locations.totalProgression ?: 0.0) * 100).roundToInt().coerceIn(0, 100)
+        val progress = document.progress(locator)
         state = state.update(
             "r.page" to page.coerceIn(1, document.timeline.pages),
             "r.progress" to progress,
@@ -285,7 +285,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                     is EpubDocument -> opened.restore(location).also { opened.current = it }?.locations?.position ?: 1
                 }
                 currentLocation = location
-                queuedLocation = location
+                queuedPosition = book.progress?.let { progress -> location?.let { ReadingPosition(it, progress) } }
                 updateAnnotations(savedMarks.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) })
                 restoreInk(id, ink)
                 state = state.update("r.splitText.$id" to notebook)
@@ -293,6 +293,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                 created = null
                 state = state.withDocument(opened.timeline).update(
                     "r.page" to page.coerceIn(1, opened.timeline.pages),
+                    "r.progress" to ((opened as? EpubDocument)?.let { epub -> epub.current?.let(epub::progress) } ?: book.progress ?: 0),
                     "r.loading" to false,
                     "r.searchSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
                 )
@@ -843,10 +844,10 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     }
 
     private fun savePosition(location: String, progress: Int) {
-        val book = readingBook ?: return
-        if (location == currentLocation) return
         currentLocation = location
-        pendingPosition = if (location == queuedLocation) null else PendingPosition(book, location, progress)
+        val position = ReadingPosition(location, progress)
+        if (position == pendingPosition || (pendingPosition == null && position == queuedPosition)) return
+        pendingPosition = position.takeUnless { it == queuedPosition }
         if (pendingPosition == null) {
             positionTimer?.cancel()
             positionTimer = null
@@ -865,11 +866,12 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private fun flushPosition() {
         positionTimer?.cancel()
         positionTimer = null
-        val (book, location, progress) = pendingPosition ?: return
+        val position = pendingPosition ?: return
+        val book = checkNotNull(readingBook)
         pendingPosition = null
-        queuedLocation = location
+        queuedPosition = position
         lastPositionWriteAt = SystemClock.elapsedRealtime()
-        write { repository.saveReadingPosition(book, location, progress) }
+        write { repository.saveReadingPosition(book, position.location, position.progress) }
     }
 
     private fun write(action: suspend () -> Unit) {
@@ -902,7 +904,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         epubNavigator = null
         readingBook = null
         currentLocation = null
-        queuedLocation = null
+        queuedPosition = null
         lastPositionWriteAt = 0L
         frame = null
         state = state.withDocument(null)
@@ -913,7 +915,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         document?.close()
     }
 
-    private data class PendingPosition(val book: Book, val location: String, val progress: Int)
+    private data class ReadingPosition(val location: String, val progress: Int)
 }
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L

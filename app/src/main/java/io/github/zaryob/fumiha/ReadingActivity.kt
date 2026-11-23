@@ -137,21 +137,25 @@ class ReadingActivity : FragmentActivity() {
         super.onStop()
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val state = model.state
-        val reader = state.s("screen") == "reader"
-        val direction = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> -1
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
-            KeyEvent.KEYCODE_VOLUME_UP -> if (reader && state.b("opt.volKeys")) -1 else 0
-            KeyEvent.KEYCODE_VOLUME_DOWN -> if (reader && state.b("opt.volKeys")) 1 else 0
+        val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
+            state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select")
+        val browseLibrary = state.s("screen") == "library" && state.s("sheet").isEmpty()
+        val arrowPaging = (reading && state.s("r.split") != "text") || browseLibrary
+        val volumePaging = reading && state.b("opt.volKeys")
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (arrowPaging) -1 else 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (arrowPaging) 1 else 0
+            KeyEvent.KEYCODE_VOLUME_UP -> if (volumePaging) -1 else 0
+            KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumePaging) 1 else 0
             else -> 0
         }
-        if (direction != 0 && (reader || state.s("screen") == "library")) {
-            model.dispatch("${if (reader) "turn" else "lpage"}:$direction")
-            return true
+        if (direction == 0 || !event.hasNoModifiers()) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            model.dispatch("${if (reading) "turn" else "lpage"}:$direction")
         }
-        return super.onKeyDown(keyCode, event)
+        return true
     }
 
     private fun hideSystemBars() {
