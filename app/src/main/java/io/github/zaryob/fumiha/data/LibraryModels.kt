@@ -59,6 +59,8 @@ data class LibrarySnapshot(
     val books: List<Book> = emptyList(),
 )
 
+internal data class ReaderNotes(val annotations: Map<String, String>, val ink: Map<String, String>, val text: String)
+
 data class LibraryPreferences(
     val mode: LibraryMode = LibraryMode.SCAN,
     val layout: BookLayout = BookLayout.COVERS,

@@ -131,6 +131,16 @@ class LibraryRepository private constructor(context: Context) {
         mutex.withLock { database.readerAttachments(book.id, kind) }
     }
 
+    internal suspend fun readerNotes(bookId: String): ReaderNotes = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            ReaderNotes(
+                database.readerAttachments(bookId, "annotation"),
+                database.readerAttachments(bookId, "ink"),
+                database.readerAttachments(bookId, "notebook")["text"].orEmpty(),
+            )
+        }
+    }
+
     suspend fun saveReaderAttachment(book: Book, kind: String, slot: String, payload: String?) = withContext(Dispatchers.IO) {
         mutex.withLock { database.saveReaderAttachment(book.id, kind, slot, payload) }
     }

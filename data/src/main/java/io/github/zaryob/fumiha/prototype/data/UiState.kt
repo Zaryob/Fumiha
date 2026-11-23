@@ -42,6 +42,8 @@ data class CatalogView(
     val hasSources: Boolean = false,
 )
 data class DemoStroke(val w: Float, val c: String, val pts: String)
+const val READER_INK_WIDTH = 1000
+const val READER_INK_HEIGHT = 1333
 
 internal data class Fixture(
     val initial: Map<String, Any?>,

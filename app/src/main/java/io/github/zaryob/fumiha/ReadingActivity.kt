@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import android.content.ActivityNotFoundException
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.KeyEvent
@@ -84,6 +85,9 @@ class ReadingActivity : FragmentActivity() {
     }
     private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importDictionary(uri)
+    }
+    private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+        model.finishNotesExport(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -185,6 +189,14 @@ class ReadingActivity : FragmentActivity() {
         when {
             action == "catalog:import" -> folderPicker.launch(null)
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
+            action == "exportNotes" -> model.beginNotesExport()?.let { filename ->
+                try {
+                    notesPicker.launch(filename)
+                } catch (_: ActivityNotFoundException) {
+                    model.finishNotesExport(null)
+                    model.report(getString(R.string.tools_notes_export_error))
+                }
+            }
             action == "boox:refresh" -> refreshDisplay()
             action.startsWith("boox:light:") -> {
                 val delta = action.substringAfterLast(':').toIntOrNull() ?: return

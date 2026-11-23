@@ -82,6 +82,7 @@ internal fun ReadingPanel(
                         T("El yazısı notu", "split:ink", selected = state.s("r.split") == "ink")
                         T("Metin notu", "split:text", selected = state.s("r.split") == "text")
                     }
+                    T(stringResource(R.string.tools_notes_export), "exportNotes", icon = "note")
                     LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
                     if (state.b("r.epd")) {
                         T("Şimdi tam yenile", "boox:refresh", icon = "refresh")

@@ -18,4 +18,13 @@
     <string name="tools_saved_annotation">Saved annotation</string>
     <string name="tools_save_note">Save note</string>
     <string name="tools_open_annotation">Go to annotation</string>
+    <string name="tools_notes_export_filename">%1$s - Notes.html</string>
+    <string name="tools_notes_export_empty">There are no saved notes in this book.</string>
+    <string name="tools_notes_export_saved">Notes exported.</string>
+    <string name="tools_notes_export_error">Could not export notes.</string>
+    <string name="tools_notes_export_notebook">Text notebook</string>
+    <string name="tools_notes_export_ink">Handwriting</string>
+    <string name="tools_notes_export_ink_notebook">Handwritten notebook</string>
+    <string name="tools_notes_export_page">Page %1$d</string>
+    <string name="tools_notes_export_position">Reading position %1$d</string>
 </resources>

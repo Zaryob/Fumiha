@@ -8,7 +8,10 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.LocalDictionary
+import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.io.IOException
 import java.util.zip.ZipOutputStream
@@ -19,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -138,5 +142,24 @@ class ReaderToolsTest {
             assertTrue(runCatching { dictionary.replaceFrom(Uri.fromFile(invalid)) }.exceptionOrNull() is IOException)
             assertEquals("An ordered list of entries.", dictionary.definition("index"))
         }
+    }
+
+    @Test fun exportedNotesRetainPageLabelsAndRenderInkWithoutExternalAssets() {
+        val book = Book("id", "notes.pdf", BookFormat.PDF, "Wind & Rain", "<author>")
+        val mark = ReaderAnnotation("mark", TextTarget(2, "<script>test</script>"), "Write again\nTomorrow", true)
+        val ink = """[{"w":3,"c":"#777","pts":"6,10 13,45"}]"""
+        val notes = ReaderNotes(mapOf(mark.id to mark.encode()), mapOf("5" to ink, "notebook" to ink), "Book <note>")
+        val html = buildString { writeReaderNotes(context, book, notes) }
+
+        assertTrue(html.contains("Wind &amp; Rain"))
+        assertTrue(html.contains("&lt;author&gt;"))
+        assertTrue(html.contains("&lt;script&gt;test&lt;/script&gt;"))
+        assertTrue(html.contains("Write again\nTomorrow"))
+        assertTrue(html.contains("Book &lt;note&gt;"))
+        assertTrue(html.contains(context.getString(R.string.tools_notes_export_page, 2)))
+        assertTrue(html.contains(context.getString(R.string.tools_notes_export_page, 5)))
+        assertEquals(2, Regex("<polyline points=\"6,10 13,45\"").findAll(html).count())
+        assertFalse(html.contains("<script>"))
+        assertFalse(html.contains("src="))
     }
 }

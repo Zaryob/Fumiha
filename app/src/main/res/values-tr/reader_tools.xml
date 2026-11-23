@@ -18,4 +18,13 @@
     <string name="tools_saved_annotation">Kayıtlı işaret</string>
     <string name="tools_save_note">Notu kaydet</string>
     <string name="tools_open_annotation">İşarete git</string>
+    <string name="tools_notes_export_filename">%1$s - Notlar.html</string>
+    <string name="tools_notes_export_empty">Bu kitapta kayıtlı not yok.</string>
+    <string name="tools_notes_export_saved">Notlar dışa aktarıldı.</string>
+    <string name="tools_notes_export_error">Notlar dışa aktarılamadı.</string>
+    <string name="tools_notes_export_notebook">Metin not defteri</string>
+    <string name="tools_notes_export_ink">El yazısı</string>
+    <string name="tools_notes_export_ink_notebook">El yazısı not defteri</string>
+    <string name="tools_notes_export_page">Sayfa %1$d</string>
+    <string name="tools_notes_export_position">Okuma konumu %1$d</string>
 </resources>

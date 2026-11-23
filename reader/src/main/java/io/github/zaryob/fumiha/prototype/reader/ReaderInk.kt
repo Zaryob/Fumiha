@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
@@ -54,9 +56,6 @@ import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.roundToInt
-
-private const val InkWidth = 1000f
-private const val InkHeight = 1333f
 
 private data class StrokeData(val width: Float, val color: String, val points: List<Offset>)
 
@@ -105,7 +104,7 @@ internal fun InkLayer(
     fun paperPoint(x: Float, y: Float): Offset {
         val px = (x - (projection?.left ?: 0f)) / (projection?.width ?: canvasSize.width.coerceAtLeast(1).toFloat())
         val py = (y - (projection?.top ?: 0f)) / (projection?.height ?: canvasSize.height.coerceAtLeast(1).toFloat())
-        return Offset(px.coerceIn(0f, 1f) * InkWidth, py.coerceIn(0f, 1f) * InkHeight)
+        return Offset(px.coerceIn(0f, 1f) * READER_INK_WIDTH, py.coerceIn(0f, 1f) * READER_INK_HEIGHT)
     }
 
     fun visit(point: Offset) {
@@ -188,8 +187,8 @@ internal fun InkLayer(
 
     Canvas(modifier.onSizeChanged { canvasSize = it }.then(pointerInput).testTag(if (split) "reader-split-ink" else "reader-ink")) {
         fun displayPoint(paper: Offset) = Offset(
-            (projection?.left ?: 0f) + paper.x / InkWidth * (projection?.width ?: size.width),
-            (projection?.top ?: 0f) + paper.y / InkHeight * (projection?.height ?: size.height),
+            (projection?.left ?: 0f) + paper.x / READER_INK_WIDTH * (projection?.width ?: size.width),
+            (projection?.top ?: 0f) + paper.y / READER_INK_HEIGHT * (projection?.height ?: size.height),
         )
         val entries = strokes.filterIndexed { index, _ -> index !in gesture.erased } +
             if (gesture.points.isNotEmpty()) listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points)) else emptyList()

@@ -1,0 +1,106 @@
+package io.github.zaryob.fumiha
+
+import android.content.Context
+import android.text.TextUtils.htmlEncode
+import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.data.ReaderNotes
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderResources
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun decodeInk(raw: String): List<DemoStroke> {
+    val strokes = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+    return (0 until strokes.length()).mapNotNull { index ->
+        val stroke = strokes.optJSONObject(index) ?: return@mapNotNull null
+        val width = stroke.optDouble("w").toFloat().takeIf { it.isFinite() && it > 0 } ?: return@mapNotNull null
+        val points = stroke.optString("pts").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        DemoStroke(width, stroke.optString("c", "#000"), points)
+    }
+}
+
+internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: ReaderNotes) {
+    val language = context.resources.configuration.locales[0].toLanguageTag()
+    val title = book.title.ifBlank { book.filename }
+    append("<!doctype html>\n<html lang=\"", htmlEncode(language), "\"><meta charset=\"utf-8\">\n")
+    append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>", htmlEncode(title), "</title>\n")
+    append("""
+        <style>
+        body { margin: 2rem auto; max-width: 44rem; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+        blockquote { margin: 0.5rem 0; padding-inline-start: 1rem; border-inline-start: 2px solid; }
+        .note, blockquote { white-space: pre-wrap; overflow-wrap: anywhere; }
+        svg { display: block; max-width: 100%; height: auto; border: 1px solid #999; background: white; }
+        </style>
+        <body>
+    """.trimIndent())
+    append("<h1>", htmlEncode(title), "</h1><p>")
+    append(htmlEncode(listOf(book.author, book.filename).filter { it.isNotBlank() }.joinToString(" · ")), "</p>\n")
+
+    val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }.sortedBy { it.target.page }
+    if (marks.isNotEmpty()) {
+        append("<h2>", htmlEncode(context.getString(ReaderResources.string.tools_annotations)), "</h2>\n")
+        for (mark in marks) {
+            val label = context.getString(if (mark.underline) R.string.tools_underline else R.string.tools_highlight)
+            val location = noteLocation(context, book.format, mark.target)
+            val heading = listOfNotNull(label, location).joinToString(" · ")
+            append("<section><h3>", htmlEncode(heading), "</h3><blockquote>", htmlEncode(mark.target.text), "</blockquote>\n")
+            if (mark.note.isNotBlank()) append("<p class=\"note\">", htmlEncode(mark.note), "</p>\n")
+            append("</section>\n")
+        }
+    }
+
+    if (notes.text.isNotBlank()) {
+        append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_notebook)), "</h2>\n")
+        append("<p class=\"note\">", htmlEncode(notes.text), "</p>\n")
+    }
+
+    val inkPages = notes.ink.mapNotNull { (slot, raw) ->
+        slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to raw }
+    }.sortedBy { it.first }
+    if (inkPages.isNotEmpty() || "notebook" in notes.ink) {
+        append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_ink)), "</h2>\n")
+        for ((page, raw) in inkPages) {
+            val label = context.getString(R.string.tools_notes_export_page, page)
+            appendInk(label, decodeInk(raw))
+        }
+        notes.ink["notebook"]?.let {
+            appendInk(context.getString(R.string.tools_notes_export_ink_notebook), decodeInk(it))
+        }
+    }
+    append("</body></html>\n")
+}
+
+private fun noteLocation(context: Context, format: BookFormat, target: TextTarget): String? {
+    val page = target.page.takeIf { it > 0 }
+    if (format == BookFormat.PDF) return page?.let { context.getString(R.string.tools_notes_export_page, it) }
+    val locator = target.locator?.let { runCatching { JSONObject(it) }.getOrNull() }
+    val resource = locator?.optString("title")?.takeIf { it.isNotBlank() }
+        ?: locator?.optString("href")?.takeIf { it.isNotBlank() }
+    val position = page?.let { context.getString(R.string.tools_notes_export_position, it) }
+    return listOfNotNull(resource, position).joinToString(" · ").ifEmpty { null }
+}
+
+private fun Appendable.appendInk(label: String, strokes: List<DemoStroke>) {
+    if (strokes.isEmpty()) return
+    val escapedLabel = htmlEncode(label)
+    append("<h3>", escapedLabel, "</h3>\n")
+    append("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"$escapedLabel\" ")
+    append("viewBox=\"0 0 $READER_INK_WIDTH $READER_INK_HEIGHT\" width=\"$READER_INK_WIDTH\" height=\"$READER_INK_HEIGHT\">\n")
+    for (stroke in strokes) {
+        val points = stroke.pts.splitToSequence(' ').mapNotNull { point ->
+            val x = point.substringBefore(',').toIntOrNull()?.takeIf { it in 0..READER_INK_WIDTH }
+            val y = point.substringAfter(',', "").toIntOrNull()?.takeIf { it in 0..READER_INK_HEIGHT }
+            if (x != null && y != null) "$x,$y" else null
+        }.joinToString(" ")
+        if (points.isEmpty()) continue
+        val color = stroke.c.takeIf(inkColor::matches) ?: "#000"
+        append("<polyline points=\"$points\" stroke=\"$color\" stroke-width=\"${stroke.w}\" ")
+        append("stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
+    }
+    append("</svg>\n")
+}
+
+private val inkColor = Regex("#[\\da-fA-F]{3}(?:[\\da-fA-F]{3})?")

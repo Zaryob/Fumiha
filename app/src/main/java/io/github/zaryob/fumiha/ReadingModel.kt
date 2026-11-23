@@ -5,11 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.Point
 import android.text.Html
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.os.bundleOf
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.BookFormat
@@ -27,6 +31,7 @@ import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
+import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +48,7 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.services.content.Content
 
-internal class ReadingModel(application: Application) : AndroidViewModel(application) {
+internal class ReadingModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = LibraryRepository.get(application)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
     private val uiIds = mutableMapOf<String, Int>()
@@ -240,6 +245,54 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                 if (state.s("r.tool.mode") == "dictionary") {
                     state = state.update("r.tool.definition" to app.getString(R.string.tools_dictionary_import_error))
                 }
+            }
+        }
+    }
+
+    fun beginNotesExport(): String? {
+        val book = readingBook ?: return null
+        if (document == null || savedState.contains(NOTES_EXPORT_BOOK)) return null
+        val app = getApplication<Application>()
+        val ink = state.value("r.ink") as? Map<*, *>
+        val hasInk = state.ink(split = true).isNotEmpty() || ink?.values?.any { (it as? List<*>)?.isNotEmpty() == true } == true
+        val hasText = state.s("r.splitText.${state.i("r.book")}").isNotBlank()
+        if (annotations.isEmpty() && !hasText && !hasInk) {
+            report(app.getString(R.string.tools_notes_export_empty))
+            return null
+        }
+        flushNotebook()
+        savedState[NOTES_EXPORT_BOOK] = bundleOf(
+            "id" to book.id, "title" to book.title, "file" to book.filename, "author" to book.author,
+            "epub" to (book.format == BookFormat.EPUB),
+        )
+        val name = book.title.ifBlank { book.filename.substringBeforeLast('.') }.take(100)
+            .replace(Regex("""[/\\\p{Cntrl}]"""), "_")
+        return app.getString(R.string.tools_notes_export_filename, name)
+    }
+
+    fun finishNotesExport(uri: Uri?) {
+        val pending = savedState.remove<Bundle>(NOTES_EXPORT_BOOK) ?: return
+        if (uri == null) return
+        val book = Book(
+            id = pending.getString("id") ?: return,
+            filename = pending.getString("file").orEmpty(),
+            format = if (pending.getBoolean("epub")) BookFormat.EPUB else BookFormat.PDF,
+            title = pending.getString("title").orEmpty(),
+            author = pending.getString("author").orEmpty(),
+        )
+        val app = getApplication<Application>()
+        write {
+            try {
+                val notes = repository.readerNotes(book.id)
+                withContext(Dispatchers.IO) {
+                    val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open notes output")
+                    output.bufferedWriter(Charsets.UTF_8).use { it.writeReaderNotes(app, book, notes) }
+                }
+                report(app.getString(R.string.tools_notes_export_saved))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_notes_export_error))
             }
         }
     }
@@ -595,13 +648,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
             val page = slot.toIntOrNull()
             if (page == null && slot != "notebook") return@mapNotNull null
             val path = if (page == null) "r.splitInk.$id" else "r.ink.$id:$page"
-            val strokes = runCatching {
-                val items = JSONArray(raw)
-                List(items.length()) { index ->
-                    val row = items.getJSONObject(index)
-                    mapOf("w" to row.getDouble("w"), "c" to row.getString("c"), "pts" to row.getString("pts"))
-                }
-            }.getOrDefault(emptyList())
+            val strokes = decodeInk(raw).map { mapOf("w" to it.w, "c" to it.c, "pts" to it.pts) }
             path to strokes
         }
         state = state.update(*paths.toTypedArray())
@@ -930,5 +977,6 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
 }
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
+private const val NOTES_EXPORT_BOOK = "notesExportBook"
 
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"
