@@ -1,0 +1,7475 @@
+{
+  "initial": {
+    "screen": "library",
+    "sheet": null,
+    "hand": "right",
+    "dev": "10.3",
+    "guide": false,
+    "color": false,
+    "labels": "auto",
+    "scan": false,
+    "lib": {
+      "source": "all",
+      "view": "cover",
+      "sort": "recent",
+      "asc": false,
+      "page": 0,
+      "dir": null,
+      "shelf": null,
+      "pinned": false,
+      "select": false,
+      "sel": [],
+      "book": 0,
+      "f": {
+        "status": [],
+        "fmt": [],
+        "tag": [],
+        "series": [],
+        "author": []
+      }
+    },
+    "q": {
+      "text": "",
+      "tab": "books"
+    },
+    "stats": "week",
+    "set": {
+      "cat": 0,
+      "q": ""
+    },
+    "opt": {
+      "freeScroll": false,
+      "autoScan": true,
+      "volKeys": true,
+      "invKeys": false,
+      "edgeLight": true,
+      "sentence": true,
+      "exp": "md"
+    },
+    "zp": "classic",
+    "zones": [
+      "prev",
+      "menu",
+      "next",
+      "prev",
+      "menu",
+      "next",
+      "prev",
+      "menu",
+      "next"
+    ],
+    "zsel": null,
+    "r": {
+      "book": 0,
+      "page": 132,
+      "prev": 97,
+      "menu": false,
+      "panel": null,
+      "toc": "toc",
+      "tocPage": 0,
+      "light": 40,
+      "bms": [
+        28,
+        104
+      ],
+      "sel": null,
+      "hl": null,
+      "tts": false,
+      "err": false,
+      "quick": true,
+      "quickOpen": true,
+      "status": true,
+      "scope": "all",
+      "theme": "Varsayılan",
+      "adv": false,
+      "find": "mektup",
+      "f": {
+        "size": 19,
+        "family": "serif",
+        "weight": 400,
+        "line": 1.55,
+        "margin": 56
+      },
+      "a": {
+        "head": "serif",
+        "para": 0,
+        "letter": 0,
+        "indent": true,
+        "align": "justify",
+        "hyph": true,
+        "dir": "ltr",
+        "cols": 1,
+        "mode": "page",
+        "dark": 20,
+        "light": 0,
+        "enc": "UTF-8",
+        "nopub": false
+      },
+      "pdf": {
+        "theme": "orig",
+        "zoom": "fit",
+        "manual": 150,
+        "enh": 0,
+        "layout": "orig",
+        "crop": "auto",
+        "odd": false,
+        "grid": 1,
+        "reflowKind": "text",
+        "panX": 0,
+        "panY": 0
+      },
+      "rf": {
+        "mode": "regal",
+        "depth": "normal",
+        "every": 5,
+        "smooth": false
+      },
+      "speed": 1,
+      "qb": [
+        "pen",
+        "eraser",
+        "gest",
+        "touchx",
+        "menu",
+        "bm",
+        "toc",
+        "prev",
+        "next"
+      ],
+      "qbStyle": "v",
+      "qbSize": 100,
+      "gest": true,
+      "touch": true,
+      "more": null,
+      "split": null,
+      "splitStyle": "h",
+      "hlc": 0,
+      "pen": {
+        "on": false,
+        "tool": "pen",
+        "w": 3,
+        "color": "#000",
+        "erase": "stroke"
+      },
+      "ink": {},
+      "scr": {
+        "contrast": 30,
+        "sat": 40,
+        "bright": 0,
+        "simplify": true
+      }
+    },
+    "stack": []
+  },
+  "tours": [
+    {
+      "title": "Kütüphane · kapak ızgarası",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 0
+      }
+    },
+    {
+      "title": "Kütüphane · liste",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "list",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 1
+      }
+    },
+    {
+      "title": "Kaynak seçimi",
+      "state": {
+        "screen": "library",
+        "sheet": "source",
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 2
+      }
+    },
+    {
+      "title": "Klasörler",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "folders",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 3
+      }
+    },
+    {
+      "title": "Raflar",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "shelves",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 4
+      }
+    },
+    {
+      "title": "Sırala",
+      "state": {
+        "screen": "library",
+        "sheet": "sort",
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "series",
+          "asc": true,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 5
+      }
+    },
+    {
+      "title": "Filtre çipleri",
+      "state": {
+        "screen": "library",
+        "sheet": "filter",
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [
+              "reading"
+            ],
+            "fmt": [
+              "EPUB"
+            ],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 6
+      }
+    },
+    {
+      "title": "Kitap bilgisi (uzun basma)",
+      "state": {
+        "screen": "library",
+        "sheet": "book",
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 3,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 7
+      }
+    },
+    {
+      "title": "Toplu seçim",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": true,
+          "sel": [
+            0,
+            3,
+            9
+          ],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 8
+      }
+    },
+    {
+      "title": "Arama · vurgu ve notlar",
+      "state": {
+        "screen": "search",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "notes"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 9
+      }
+    },
+    {
+      "title": "Okuma istatistiği",
+      "state": {
+        "screen": "stats",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 10
+      }
+    },
+    {
+      "title": "Ayarlar (tek ağaç + arama)",
+      "state": {
+        "screen": "settings",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 2,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 11
+      }
+    },
+    {
+      "title": "İlk tarama",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": true,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 12
+      }
+    },
+    {
+      "title": "Okuma · tam sayfa",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 13
+      }
+    },
+    {
+      "title": "Okuma · ana menü",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 14
+      }
+    },
+    {
+      "title": "İçindekiler paneli",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": "toc",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 15
+      }
+    },
+    {
+      "title": "Görünüm · temel",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": "look",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 16
+      }
+    },
+    {
+      "title": "Görünüm · gelişmiş",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": "look",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": true,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 17
+      }
+    },
+    {
+      "title": "Daha fazla",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": "more",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 18
+      }
+    },
+    {
+      "title": "Metin seçimi ve vurgu",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": "style",
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 19
+      }
+    },
+    {
+      "title": "Sözlük kartı",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": "dict",
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 20
+      }
+    },
+    {
+      "title": "Dipnot kartı",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": "foot",
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 21
+      }
+    },
+    {
+      "title": "Sesli okuma",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": true,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 22
+      }
+    },
+    {
+      "title": "Dokunma bölgeleri",
+      "state": {
+        "screen": "zones",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": 4,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library",
+          "reader"
+        ],
+        "tour": 23
+      }
+    },
+    {
+      "title": "PDF · ana menü",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 17,
+          "page": 3,
+          "prev": 97,
+          "menu": true,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 24
+      }
+    },
+    {
+      "title": "PDF · Görünüm",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 17,
+          "page": 3,
+          "prev": 97,
+          "menu": true,
+          "panel": "look",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 25
+      }
+    },
+    {
+      "title": "PDF · Yerleşim (sütun)",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 17,
+          "page": 3,
+          "prev": 97,
+          "menu": true,
+          "panel": "layout",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "cols",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 26
+      }
+    },
+    {
+      "title": "PDF · yakınlaştırılmış",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 17,
+          "page": 3,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "manual",
+            "manual": 170,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": -180,
+            "panY": -120
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 27
+      }
+    },
+    {
+      "title": "PDF · 9 sayfa önizleme",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 17,
+          "page": 3,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 9,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 28
+      }
+    },
+    {
+      "title": "Bozuk dosya",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": true,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 29
+      }
+    },
+    {
+      "title": "El yazısı · kalem çubuğu",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": true,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {
+            "0:132": [
+              {
+                "pts": "110,262 300,270 520,258 760,268",
+                "w": 3,
+                "c": "#000"
+              },
+              {
+                "pts": "52,330 38,372 52,416",
+                "w": 3,
+                "c": "#000"
+              },
+              {
+                "pts": "820,470 870,455 905,480 870,505 825,492 820,470",
+                "w": 3,
+                "c": "#000"
+              }
+            ]
+          },
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 30
+      }
+    },
+    {
+      "title": "El yazısı · silgi",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": true,
+            "tool": "eraser",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {
+            "0:132": [
+              {
+                "pts": "110,262 300,270 520,258 760,268",
+                "w": 3,
+                "c": "#000"
+              },
+              {
+                "pts": "52,330 38,372 52,416",
+                "w": 3,
+                "c": "#000"
+              },
+              {
+                "pts": "820,470 870,455 905,480 870,505 825,492 820,470",
+                "w": 3,
+                "c": "#000"
+              }
+            ]
+          },
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 31
+      }
+    },
+    {
+      "title": "Bölünmüş görünüm · el yazısı notu",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": "ink",
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 32
+      }
+    },
+    {
+      "title": "Bölünmüş görünüm seçimi",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": "more",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": "split",
+          "split": "text",
+          "splitStyle": "v",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 33
+      }
+    },
+    {
+      "title": "Ekran ayarı",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": true,
+          "panel": "more",
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": "screen",
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 34
+      }
+    },
+    {
+      "title": "Hızlı çubuk ayarları",
+      "state": {
+        "screen": "qbset",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": false,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library",
+          "reader"
+        ],
+        "tour": 35
+      }
+    },
+    {
+      "title": "Renkli e-ink · kütüphane",
+      "state": {
+        "screen": "library",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": true,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": null,
+          "hl": null,
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [],
+        "tour": 36
+      }
+    },
+    {
+      "title": "Renkli e-ink · vurgu renkleri",
+      "state": {
+        "screen": "reader",
+        "sheet": null,
+        "hand": "right",
+        "dev": "10.3",
+        "guide": false,
+        "color": true,
+        "labels": "auto",
+        "scan": false,
+        "lib": {
+          "source": "all",
+          "view": "cover",
+          "sort": "recent",
+          "asc": false,
+          "page": 0,
+          "dir": null,
+          "shelf": null,
+          "pinned": false,
+          "select": false,
+          "sel": [],
+          "book": 0,
+          "f": {
+            "status": [],
+            "fmt": [],
+            "tag": [],
+            "series": [],
+            "author": []
+          }
+        },
+        "q": {
+          "text": "",
+          "tab": "books"
+        },
+        "stats": "week",
+        "set": {
+          "cat": 0,
+          "q": ""
+        },
+        "opt": {
+          "freeScroll": false,
+          "autoScan": true,
+          "volKeys": true,
+          "invKeys": false,
+          "edgeLight": true,
+          "sentence": true,
+          "exp": "md"
+        },
+        "zp": "classic",
+        "zones": [
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next",
+          "prev",
+          "menu",
+          "next"
+        ],
+        "zsel": null,
+        "r": {
+          "book": 0,
+          "page": 132,
+          "prev": 97,
+          "menu": false,
+          "panel": null,
+          "toc": "toc",
+          "tocPage": 0,
+          "light": 40,
+          "bms": [
+            28,
+            104
+          ],
+          "sel": "style",
+          "hl": "fill",
+          "tts": false,
+          "err": false,
+          "quick": true,
+          "quickOpen": true,
+          "status": true,
+          "scope": "all",
+          "theme": "Varsayılan",
+          "adv": false,
+          "find": "mektup",
+          "f": {
+            "size": 19,
+            "family": "serif",
+            "weight": 400,
+            "line": 1.55,
+            "margin": 56
+          },
+          "a": {
+            "head": "serif",
+            "para": 0,
+            "letter": 0,
+            "indent": true,
+            "align": "justify",
+            "hyph": true,
+            "dir": "ltr",
+            "cols": 1,
+            "mode": "page",
+            "dark": 20,
+            "light": 0,
+            "enc": "UTF-8",
+            "nopub": false
+          },
+          "pdf": {
+            "theme": "orig",
+            "zoom": "fit",
+            "manual": 150,
+            "enh": 0,
+            "layout": "orig",
+            "crop": "auto",
+            "odd": false,
+            "grid": 1,
+            "reflowKind": "text",
+            "panX": 0,
+            "panY": 0
+          },
+          "rf": {
+            "mode": "regal",
+            "depth": "normal",
+            "every": 5,
+            "smooth": false
+          },
+          "speed": 1,
+          "qb": [
+            "pen",
+            "eraser",
+            "gest",
+            "touchx",
+            "menu",
+            "bm",
+            "toc",
+            "prev",
+            "next"
+          ],
+          "qbStyle": "v",
+          "qbSize": 100,
+          "gest": true,
+          "touch": true,
+          "more": null,
+          "split": null,
+          "splitStyle": "h",
+          "hlc": 0,
+          "pen": {
+            "on": false,
+            "tool": "pen",
+            "w": 3,
+            "color": "#000",
+            "erase": "stroke"
+          },
+          "ink": {},
+          "scr": {
+            "contrast": 30,
+            "sat": 40,
+            "bright": 0,
+            "simplify": true
+          }
+        },
+        "stack": [
+          "library"
+        ],
+        "tour": 37
+      }
+    }
+  ],
+  "books": [
+    {
+      "id": 0,
+      "t": "Suç ve Ceza",
+      "a": "Fyodor Dostoyevski",
+      "f": "EPUB",
+      "p": 42,
+      "series": "Rus Klasikleri",
+      "sn": 1,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 1.8,
+      "dir": "Roman",
+      "last": 0,
+      "added": 0,
+      "pages": 180,
+      "fixed": false
+    },
+    {
+      "id": 1,
+      "t": "Türlerin Kökeni",
+      "a": "Charles Darwin",
+      "f": "PDF",
+      "p": 17,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "bilim"
+      ],
+      "mb": 24.6,
+      "dir": "Bilim",
+      "last": 7,
+      "added": 11,
+      "pages": 217,
+      "fixed": true
+    },
+    {
+      "id": 2,
+      "t": "Kızıl Dosya",
+      "a": "Arthur Conan Doyle",
+      "f": "EPUB",
+      "p": 100,
+      "series": "Sherlock Holmes",
+      "sn": 1,
+      "tags": [
+        "polisiye"
+      ],
+      "mb": 0.6,
+      "dir": "Roman",
+      "last": 14,
+      "added": 22,
+      "pages": 254,
+      "fixed": false
+    },
+    {
+      "id": 3,
+      "t": "Dörtlerin İmzası",
+      "a": "Arthur Conan Doyle",
+      "f": "EPUB",
+      "p": 63,
+      "series": "Sherlock Holmes",
+      "sn": 2,
+      "tags": [
+        "polisiye"
+      ],
+      "mb": 0.7,
+      "dir": "Roman",
+      "last": 21,
+      "added": 33,
+      "pages": 291,
+      "fixed": false
+    },
+    {
+      "id": 4,
+      "t": "Baskerville’lerin Köpeği",
+      "a": "Arthur Conan Doyle",
+      "f": "EPUB",
+      "p": 0,
+      "series": "Sherlock Holmes",
+      "sn": 3,
+      "tags": [
+        "polisiye"
+      ],
+      "mb": 0.9,
+      "dir": "Roman",
+      "last": 999,
+      "added": 44,
+      "pages": 328,
+      "fixed": false
+    },
+    {
+      "id": 5,
+      "t": "Korku Vadisi",
+      "a": "Arthur Conan Doyle",
+      "f": "EPUB",
+      "p": 0,
+      "series": "Sherlock Holmes",
+      "sn": 4,
+      "tags": [
+        "polisiye"
+      ],
+      "mb": 0.8,
+      "dir": "Roman",
+      "last": 999,
+      "added": 55,
+      "pages": 365,
+      "fixed": false
+    },
+    {
+      "id": 6,
+      "t": "Anna Karenina",
+      "a": "Lev Tolstoy",
+      "f": "EPUB",
+      "p": 8,
+      "series": "Rus Klasikleri",
+      "sn": 2,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 2.9,
+      "dir": "Roman",
+      "last": 19,
+      "added": 6,
+      "pages": 402,
+      "fixed": false
+    },
+    {
+      "id": 7,
+      "t": "Savaş ve Barış",
+      "a": "Lev Tolstoy",
+      "f": "EPUB",
+      "p": 0,
+      "series": "Rus Klasikleri",
+      "sn": 3,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 4.1,
+      "dir": "Roman",
+      "last": 999,
+      "added": 17,
+      "pages": 439,
+      "fixed": false
+    },
+    {
+      "id": 8,
+      "t": "Araba Sevdası",
+      "a": "Recaizade Mahmut Ekrem",
+      "f": "EPUB",
+      "p": 100,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "türkçe"
+      ],
+      "mb": 0.5,
+      "dir": "Roman",
+      "last": 10,
+      "added": 28,
+      "pages": 476,
+      "fixed": false
+    },
+    {
+      "id": 9,
+      "t": "Mai ve Siyah",
+      "a": "Halid Ziya Uşaklıgil",
+      "f": "EPUB",
+      "p": 55,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "türkçe"
+      ],
+      "mb": 0.7,
+      "dir": "Roman",
+      "last": 17,
+      "added": 39,
+      "pages": 513,
+      "fixed": false
+    },
+    {
+      "id": 10,
+      "t": "Aşk-ı Memnu",
+      "a": "Halid Ziya Uşaklıgil",
+      "f": "MOBI",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "türkçe"
+      ],
+      "mb": 0.9,
+      "dir": "Roman",
+      "last": 999,
+      "added": 50,
+      "pages": 550,
+      "fixed": false
+    },
+    {
+      "id": 11,
+      "t": "İntibah",
+      "a": "Namık Kemal",
+      "f": "FB2",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "türkçe"
+      ],
+      "mb": 0.4,
+      "dir": "Roman",
+      "last": 999,
+      "added": 1,
+      "pages": 587,
+      "fixed": false
+    },
+    {
+      "id": 12,
+      "t": "Sefiller",
+      "a": "Victor Hugo",
+      "f": "EPUB",
+      "p": 31,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 3.8,
+      "dir": "Roman",
+      "last": 15,
+      "added": 12,
+      "pages": 204,
+      "fixed": false
+    },
+    {
+      "id": 13,
+      "t": "Notre Dame’ın Kamburu",
+      "a": "Victor Hugo",
+      "f": "EPUB",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 1.6,
+      "dir": "Roman",
+      "last": 999,
+      "added": 23,
+      "pages": 241,
+      "fixed": false
+    },
+    {
+      "id": 14,
+      "t": "Principia",
+      "a": "Isaac Newton",
+      "f": "PDF",
+      "p": 4,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "bilim"
+      ],
+      "mb": 58.2,
+      "dir": "Bilim",
+      "last": 6,
+      "added": 34,
+      "pages": 278,
+      "fixed": true
+    },
+    {
+      "id": 15,
+      "t": "Görelilik Üzerine",
+      "a": "Albert Einstein",
+      "f": "PDF",
+      "p": 100,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "bilim"
+      ],
+      "mb": 3.2,
+      "dir": "Bilim",
+      "last": 13,
+      "added": 45,
+      "pages": 315,
+      "fixed": true
+    },
+    {
+      "id": 16,
+      "t": "Elektriğin Deneysel Araştırmaları",
+      "a": "Michael Faraday",
+      "f": "DJVU",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "bilim"
+      ],
+      "mb": 41,
+      "dir": "Bilim",
+      "last": 999,
+      "added": 56,
+      "pages": 352,
+      "fixed": true
+    },
+    {
+      "id": 17,
+      "t": "Akışkanlarda Cisimlerin Hareketi",
+      "a": "G. G. Stokes",
+      "f": "PDF",
+      "p": 72,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "makale"
+      ],
+      "mb": 1.1,
+      "dir": "Makaleler",
+      "last": 4,
+      "added": 7,
+      "pages": 389,
+      "fixed": true
+    },
+    {
+      "id": 18,
+      "t": "Hesaplanabilir Sayılar Üzerine",
+      "a": "Alan Turing",
+      "f": "PDF",
+      "p": 36,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "makale"
+      ],
+      "mb": 0.9,
+      "dir": "Makaleler",
+      "last": 11,
+      "added": 18,
+      "pages": 426,
+      "fixed": true
+    },
+    {
+      "id": 19,
+      "t": "İletişimin Matematiksel Kuramı",
+      "a": "Claude Shannon",
+      "f": "PDF",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "makale"
+      ],
+      "mb": 1.4,
+      "dir": "Makaleler",
+      "last": 999,
+      "added": 29,
+      "pages": 463,
+      "fixed": true
+    },
+    {
+      "id": 20,
+      "t": "Küçük Nemo 1905",
+      "a": "Winsor McCay",
+      "f": "CBZ",
+      "p": 22,
+      "series": "Küçük Nemo",
+      "sn": 1,
+      "tags": [
+        "çizgi roman"
+      ],
+      "mb": 96.3,
+      "dir": "Çizgi roman",
+      "last": 2,
+      "added": 40,
+      "pages": 500,
+      "fixed": true
+    },
+    {
+      "id": 21,
+      "t": "Küçük Nemo 1906",
+      "a": "Winsor McCay",
+      "f": "CBZ",
+      "p": 0,
+      "series": "Küçük Nemo",
+      "sn": 2,
+      "tags": [
+        "çizgi roman"
+      ],
+      "mb": 101.7,
+      "dir": "Çizgi roman",
+      "last": 999,
+      "added": 51,
+      "pages": 537,
+      "fixed": true
+    },
+    {
+      "id": 22,
+      "t": "Krazy Kat",
+      "a": "George Herriman",
+      "f": "CBZ",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "çizgi roman"
+      ],
+      "mb": 64,
+      "dir": "Çizgi roman",
+      "last": 999,
+      "added": 2,
+      "pages": 574,
+      "fixed": true
+    },
+    {
+      "id": 23,
+      "t": "Denemeler",
+      "a": "Michel de Montaigne",
+      "f": "EPUB",
+      "p": 12,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "deneme"
+      ],
+      "mb": 2.2,
+      "dir": "Deneme",
+      "last": 0,
+      "added": 13,
+      "pages": 191,
+      "fixed": false
+    },
+    {
+      "id": 24,
+      "t": "Kendime Düşünceler",
+      "a": "Marcus Aurelius",
+      "f": "EPUB",
+      "p": 88,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "deneme",
+        "felsefe"
+      ],
+      "mb": 0.4,
+      "dir": "Deneme",
+      "last": 7,
+      "added": 24,
+      "pages": 228,
+      "fixed": false
+    },
+    {
+      "id": 25,
+      "t": "Devlet",
+      "a": "Platon",
+      "f": "EPUB",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "felsefe"
+      ],
+      "mb": 1.2,
+      "dir": "Deneme",
+      "last": 999,
+      "added": 35,
+      "pages": 265,
+      "fixed": false
+    },
+    {
+      "id": 26,
+      "t": "Böyle Buyurdu Zerdüşt",
+      "a": "Friedrich Nietzsche",
+      "f": "EPUB",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "felsefe"
+      ],
+      "mb": 0.9,
+      "dir": "Deneme",
+      "last": 999,
+      "added": 46,
+      "pages": 302,
+      "fixed": false
+    },
+    {
+      "id": 27,
+      "t": "Moby Dick",
+      "a": "Herman Melville",
+      "f": "EPUB",
+      "p": 5,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 2.4,
+      "dir": "Roman",
+      "last": 5,
+      "added": 57,
+      "pages": 339,
+      "fixed": false
+    },
+    {
+      "id": 28,
+      "t": "Gurur ve Önyargı",
+      "a": "Jane Austen",
+      "f": "EPUB",
+      "p": 100,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 0.8,
+      "dir": "Roman",
+      "last": 12,
+      "added": 8,
+      "pages": 376,
+      "fixed": false
+    },
+    {
+      "id": 29,
+      "t": "Emma",
+      "a": "Jane Austen",
+      "f": "EPUB",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "klasik"
+      ],
+      "mb": 1,
+      "dir": "Roman",
+      "last": 999,
+      "added": 19,
+      "pages": 413,
+      "fixed": false
+    },
+    {
+      "id": 30,
+      "t": "Robinson Crusoe",
+      "a": "Daniel Defoe",
+      "f": "TXT",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman"
+      ],
+      "mb": 0.6,
+      "dir": "Roman",
+      "last": 999,
+      "added": 30,
+      "pages": 450,
+      "fixed": false
+    },
+    {
+      "id": 31,
+      "t": "Seksen Günde Devriâlem",
+      "a": "Jules Verne",
+      "f": "EPUB",
+      "p": 47,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "macera"
+      ],
+      "mb": 0.7,
+      "dir": "Roman",
+      "last": 10,
+      "added": 41,
+      "pages": 487,
+      "fixed": false
+    },
+    {
+      "id": 32,
+      "t": "Denizler Altında Yirmi Bin Fersah",
+      "a": "Jules Verne",
+      "f": "EPUB",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "macera"
+      ],
+      "mb": 1.1,
+      "dir": "Roman",
+      "last": 999,
+      "added": 52,
+      "pages": 524,
+      "fixed": false
+    },
+    {
+      "id": 33,
+      "t": "Dünyanın Merkezine Yolculuk",
+      "a": "Jules Verne",
+      "f": "EPUB",
+      "p": 0,
+      "series": "",
+      "sn": 0,
+      "tags": [
+        "roman",
+        "macera"
+      ],
+      "mb": 0.8,
+      "dir": "Roman",
+      "last": 999,
+      "added": 3,
+      "pages": 561,
+      "fixed": false
+    }
+  ],
+  "recent": [
+    0,
+    23,
+    20,
+    17,
+    27,
+    14,
+    1,
+    24,
+    31,
+    18,
+    12,
+    9
+  ],
+  "shelves": [
+    {
+      "n": "Bu yaz",
+      "ids": [
+        0,
+        6,
+        12,
+        27
+      ]
+    },
+    {
+      "n": "Tez okumaları",
+      "ids": [
+        17,
+        18,
+        19,
+        1
+      ]
+    },
+    {
+      "n": "Yeniden okunacak",
+      "ids": [
+        2,
+        28
+      ]
+    }
+  ],
+  "chapters": [
+    [
+      "Liman",
+      1
+    ],
+    [
+      "Mektup",
+      28
+    ],
+    [
+      "Eski Ev",
+      51
+    ],
+    [
+      "Yabancı",
+      77
+    ],
+    [
+      "Pazar Yeri",
+      104
+    ],
+    [
+      "Fırtına",
+      119
+    ],
+    [
+      "Dönüş",
+      131
+    ],
+    [
+      "Defter",
+      158
+    ],
+    [
+      "Kış",
+      186
+    ],
+    [
+      "Köprü",
+      221
+    ],
+    [
+      "İtiraf",
+      259
+    ],
+    [
+      "Sabah",
+      290
+    ]
+  ],
+  "passages": [
+    "Vapur iskeleye yanaştığında akşam çoktan inmişti. Rıhtımın taşları yağmurdan kararmış, fenerlerin soluk ışığı suyun üstünde titrek çizgiler bırakıyordu. Yolcular birer ikişer karaya çıkarken o, güvertenin en ucunda, elinde eski bir bavulla öylece bekledi.",
+    "Yıllar önce bu limandan ayrıldığı sabahı hatırladı. O zaman her şey daha büyük, daha gürültülü görünmüştü gözüne. <span id=\"sent\">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi.</span><sup data-a=\"foot\">1</sup> Hamalların bağırışları bile sanki uzaktan, bir perdenin ardından geliyordu.",
+    "Cebindeki mektubu bir kez daha yokladı. Kâğıt, defalarca açılıp katlanmaktan yumuşamış, köşeleri aşınmıştı. İçinde yazanları ezbere biliyordu; yine de her okuyuşunda satırların arasında gözünden kaçmış bir şey bulacağını umardı.",
+    "— Beyefendi, araba ister misiniz? diye seslendi biri. Başını çevirdi. Karşısında, kasketini kaşlarına kadar indirmiş genç bir adam duruyordu. Atın nefesi soğuk havada buğulanıyor, tekerleklerin altındaki su birikintisi fenerin ışığını ikiye bölüyordu.",
+    "“Yokuşun başındaki eve,” dedi yalnızca. Arabacı bir an duraksadı, sonra hiçbir şey sormadan dizginleri eline aldı. Şehrin dar sokakları, kapalı kepenkleri ve ıslak saçakları birer birer geride kalırken, o hâlâ limanın kokusunu üzerinde taşıyordu.",
+    "Ev, bıraktığı gibi değildi. Bahçe duvarı yer yer yıkılmış, sarmaşık pencerelerin yarısını örtmüştü. Ama kapının üstündeki pirinç tokmak yerindeydi; eli, kendiliğinden, çocukluğundaki gibi üç kez vurdu.",
+    "İçeriden ayak sesleri geldi. Önce uzak, sonra yakın; tahta döşemenin her gıcırtısını tanıyordu. Kapı aralandığında, lambanın ışığı yüzüne vurdu ve bir an için ikisi de konuşmadı."
+  ],
+  "pages": 312,
+  "zoneActions": {
+    "next": "Sonraki sayfa",
+    "prev": "Önceki sayfa",
+    "nextch": "Sonraki bölüm",
+    "prevch": "Önceki bölüm",
+    "menu": "Menü",
+    "bm": "Yer imi",
+    "toc": "İçindekiler",
+    "goto": "Sayfaya git",
+    "backpos": "Önceki konum",
+    "fplus": "Yazı büyüt",
+    "fminus": "Yazı küçült",
+    "tts": "Sesli okuma",
+    "refresh": "Tam yenileme",
+    "none": "Hiçbiri"
+  },
+  "quickActions": {
+    "pen": [
+      "pen",
+      "El yazısı"
+    ],
+    "eraser": [
+      "eraser",
+      "Silgi"
+    ],
+    "gest": [
+      "hand",
+      "Hareketler"
+    ],
+    "touchx": [
+      "nohand",
+      "Dokunma"
+    ],
+    "menu": [
+      "more",
+      "Menü"
+    ],
+    "bm": [
+      "bookmark",
+      "Yer imi"
+    ],
+    "toc": [
+      "toc",
+      "İçindekiler"
+    ],
+    "prev": [
+      "left",
+      "Önceki sayfa"
+    ],
+    "next": [
+      "right",
+      "Sonraki sayfa"
+    ],
+    "zoomsel": [
+      "zin",
+      "Seçimi yakınlaştır"
+    ],
+    "zoomreset": [
+      "layout",
+      "Sığdır"
+    ],
+    "refresh": [
+      "refresh",
+      "Tam yenile"
+    ],
+    "tts": [
+      "speak",
+      "Sesli oku"
+    ],
+    "rotate": [
+      "rotate",
+      "Döndür"
+    ],
+    "backpos": [
+      "undo",
+      "Geri dön"
+    ],
+    "find": [
+      "search",
+      "Kitapta ara"
+    ],
+    "fminus": [
+      "fminus",
+      "Yazı küçült"
+    ],
+    "fplus": [
+      "fplus",
+      "Yazı büyüt"
+    ],
+    "split": [
+      "columns",
+      "Bölünmüş görünüm"
+    ],
+    "auto": [
+      "auto",
+      "Otomatik çevir"
+    ],
+    "blank": [
+      "addpage",
+      "Boş sayfa"
+    ],
+    "shot": [
+      "crop",
+      "Ekran görüntüsü"
+    ],
+    "prevch": [
+      "prevch",
+      "Önceki bölüm"
+    ],
+    "nextch": [
+      "nextch",
+      "Sonraki bölüm"
+    ]
+  },
+  "penColors": [
+    [
+      "#000",
+      "Siyah"
+    ],
+    [
+      "#777",
+      "Gri"
+    ],
+    [
+      "#c0392b",
+      "Kırmızı"
+    ],
+    [
+      "#1f5fbf",
+      "Mavi"
+    ],
+    [
+      "#1e8449",
+      "Yeşil"
+    ],
+    [
+      "#d4a017",
+      "Sarı"
+    ]
+  ],
+  "highlightColors": [
+    [
+      "Sarı",
+      "#ffe066",
+      "#b8860b"
+    ],
+    [
+      "Yeşil",
+      "#a8e6a1",
+      "#1e8449"
+    ],
+    [
+      "Mavi",
+      "#a9d3ff",
+      "#1f5fbf"
+    ],
+    [
+      "Pembe",
+      "#ffb3c7",
+      "#c0392b"
+    ]
+  ],
+  "coverColors": [
+    "#ead7b7",
+    "#bcd6ea",
+    "#cbe4c3",
+    "#f2c9c9",
+    "#ddd1ee",
+    "#f3e4a3"
+  ]
+}
