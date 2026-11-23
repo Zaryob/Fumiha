@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_chapter">Chapter %1$d · %2$s</string>
+    <string name="reader_page_number">Page %1$d</string>
+    <string name="reader_page_short">p. %1$d</string>
+    <string name="reader_figure">Figure %1$d</string>
+    <string name="reader_crop_auto">Auto crop</string>
+    <string name="reader_crop_manual">Manual crop</string>
+    <string name="reader_crop_manual_odd">Manual crop · odd page</string>
+    <string name="reader_reading_time">12 min in chapter · 3 h 20 min in book</string>
+    <string name="reader_battery" formatted="false">Battery 78%</string>
+    <string name="reader_broken_message">The file is corrupted, DRM-protected, or in an unsupported format.\nThe other books in your library are unaffected.</string>
+    <string name="reader_return_position">Return to last position (p. %1$d)</string>
+    <string name="reader_bookmarks">Bookmarks (%1$d)</string>
+    <string name="reader_notes">Notes (%1$d)</string>
+    <string name="reader_handwriting">Handwriting (%1$d)</string>
+    <plurals name="reader_strokes">
+        <item quantity="one">%1$d stroke · p. %2$d</item>
+        <item quantity="other">%1$d strokes · p. %2$d</item>
+    </plurals>
+    <string name="reader_you_are_here">you are here · p. %1$d</string>
+    <string name="reader_sample_mark">Now the city was silent, like a weary old man…</string>
+    <string name="reader_sample_sentence">Now the city was silent, like a weary old man struggling to wake from a long sleep.</string>
+    <string name="reader_note_title">Add note · p. %1$d</string>
+    <string name="reader_dictionary_definition">1. A state of rest in which awareness of external stimuli is mostly suspended.\n2. figurative Lack of awareness of what is happening around oneself.</string>
+    <string name="reader_dictionary_source">Source: offline StarDict dictionary (%1$d / %2$d)</string>
+    <string name="reader_footnote">The author alludes to the years when the city stood still. The same simile returns in chapter eleven, with its meaning reversed.</string>
+    <string name="reader_zone_action">Action for cell %1$d</string>
+    <string name="reader_quick_buttons">%1$d / 10 buttons</string>
+    <string name="reader_split_text">%1$s · text note</string>
+    <string name="reader_split_handwriting">%1$s · handwritten note</string>
+    <string-array name="reader_body">
+        <item>Night had already fallen when the ferry reached the pier. Rain had darkened the quay stones, and the pale lantern light drew trembling lines across the water. While passengers went ashore in twos and threes, he stood at the end of the bow with an old suitcase in his hand.</item>
+        <item>He remembered the morning he had left this port years before. Back then, everything had seemed larger and louder to him. |Now the city was silent, like a weary old man struggling to wake from a long sleep.| Even the porters\' cries seemed to come from far away, through a curtain.</item>
+        <item>He checked again for the letter in his pocket. The paper had softened from being opened and folded so often, and its corners had worn away. He knew every word by heart, yet each time he read it he hoped to find something he had missed between the lines.</item>
+        <item>“Would you like a carriage, sir?” a voice called. He turned to find a young man whose cap was pulled down to his eyebrows. The horse\'s breath misted in the cold air, and a puddle beneath the wheels split the lantern light in two.</item>
+        <item>“To the house at the top of the hill,” he said. The driver paused for a moment, then took up the reins without asking anything. As the city\'s narrow streets, shuttered shops and dripping eaves passed one by one, he still carried the smell of the harbor.</item>
+        <item>The house was different from how he had left it. The garden wall had crumbled in places, and ivy covered half the windows. But the brass knocker was there on the door, and without thinking he knocked three times, as he had when he was a child.</item>
+        <item>Footsteps came from inside, distant at first and then close. He recognized every creak of the floorboards. When the door opened, the lamplight fell on his face and, for a moment, neither of them spoke.</item>
+    </string-array>
+    <string-array name="reader_hits">
+        <item>He checked again for the letter in his pocket.</item>
+        <item>The letter he knew by heart was on the table.</item>
+        <item>“Did this letter come for you?” the stranger asked.</item>
+        <item>He found a second letter tucked into the notebook.</item>
+        <item>“I wrote everything in that letter,” he said.</item>
+    </string-array>
+    <string-array name="reader_demo_notes">
+        <item>The paper had softened from being opened and folded so often, and its corners had worn away.</item>
+        <item>The city was silent, like a weary old man struggling to wake from a long sleep.</item>
+        <item>He stood where a blue night turned into a black morning.</item>
+        <item>When you get up in the morning, tell yourself that today you will meet people again.</item>
+        <item>The coefficient of friction is proportional to the velocity itself, rather than its square.</item>
+    </string-array>
+</resources>

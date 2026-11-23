@@ -1,0 +1,413 @@
+package io.github.zaryob.fumiha.prototype.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.Control
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.Toggle
+import io.github.zaryob.fumiha.prototype.ui.UpperLabel
+import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.tr
+
+private data class SampleNote(val book: Int, val page: Int, val style: String, val quote: String, val note: String = "")
+
+private val notes = listOf(
+    SampleNote(0, 28, "Gri dolgu", "Kâğıt, defalarca açılıp katlanmaktan yumuşamış, köşeleri aşınmıştı.", "Mektup motifi ilk kez burada."),
+    SampleNote(0, 104, "Düz çizgi", "Şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi."),
+    SampleNote(9, 61, "Çerçeve", "Mai bir gecenin siyah bir sabaha döndüğü yerde durdu.", "Başlığın açıklaması."),
+    SampleNote(24, 12, "Dalgalı çizgi", "Sabah kalktığında kendine şunu söyle: bugün de insanlarla karşılaşacağım."),
+    SampleNote(17, 3, "Düz çizgi", "Sürtünme katsayısı hızın karesiyle değil, kendisiyle orantılıdır.", "Tezde alıntıla (denklem 12)."),
+)
+
+@Composable
+internal fun SearchScreen(state: UiState, modifier: Modifier) {
+    val query = state.s("q.text")
+    val text = query.lowercase(turkish)
+    val tab = state.s("q.tab", "books")
+    Column(modifier.fillMaxSize().imePadding()) {
+        LibraryHeader("Ara")
+        Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            if (tab == "books") {
+                val found = state.books.filter { text in "${it.t}${it.a}${it.f}".lowercase(turkish) }.take(11)
+                if (found.isEmpty()) LibraryEmpty("Eşleşen kitap yok.")
+                found.forEach { BookListRow(it, state.color, search = true) }
+            } else {
+                val found = notes.filter { text in "${it.quote}${it.note}".lowercase(turkish) }
+                if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
+                found.forEach { note ->
+                    val bookTitle = state.books.firstOrNull { it.id == note.book }?.t.orEmpty()
+                    Column(
+                        Modifier.fillMaxWidth().height(104.dp).bottomLine(1.dp).action("open:${note.book}")
+                            .padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        LibraryText(stringResource(R.string.lib_note_meta, bookTitle, note.page, tr(note.style)))
+                        LibraryText(stringResource(R.string.lib_quote, note.quote), size = 16, bold = true, serif = true)
+                        if (note.note.isNotEmpty()) LibraryText(stringResource(R.string.lib_note, note.note))
+                    }
+                }
+            }
+        }
+        BottomFields {
+            SettingOptions(
+                "q.tab",
+                tab,
+                listOf(
+                    "books" to "Kitaplar (başlık, yazar, dosya adı)",
+                    "notes" to "Vurgular ve notlar (tüm kitaplar)",
+                ),
+                Modifier.fillMaxWidth(),
+            )
+            QueryField("q.text", query, "Aranacak metni yaz")
+        }
+    }
+}
+
+@Composable
+internal fun StatsScreen(state: UiState, modifier: Modifier) {
+    val days = listOf("Pzt" to 35, "Sal" to 62, "Çar" to 0, "Per" to 48, "Cum" to 20, "Cmt" to 95, "Paz" to 42)
+    val totals = listOf(
+        "Bugün" to stringResource(R.string.lib_minutes, 42),
+        "Bu hafta" to stringResource(R.string.lib_hours_minutes, 5, 2),
+        "Toplam" to stringResource(R.string.lib_hours, 128),
+        "Bitirilen" to bookCount(state.books.count { it.p == 100 }),
+    )
+    Column(modifier.fillMaxSize()) {
+        LibraryHeader("Okuma istatistiği")
+        Column(
+            Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                totals.forEach { (label, value) ->
+                    Column(Modifier.weight(1f).border(2.dp, Color.Black).padding(16.dp)) {
+                        LibraryText(tr(label))
+                        Spacer(Modifier.height(6.dp))
+                        LibraryText(value, size = 28, bold = true, serif = true)
+                    }
+                }
+            }
+            Column {
+                UpperLabel("Günlük okuma süresi (dakika)")
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(200.dp).bottomLine(2.dp)
+                        .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    days.forEach { (day, minutes) ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            LibraryText(minutes.toString(), bold = true)
+                            if (minutes != 0) {
+                                Box(Modifier.height((minutes * 1.7f).coerceAtMost(154f).dp).fillMaxWidth().background(Color.Black))
+                            } else {
+                                Spacer(Modifier.height(0.dp))
+                            }
+                            LibraryText(tr(day), bold = true)
+                        }
+                    }
+                }
+            }
+            Column {
+                UpperLabel("Kitap başına süre")
+                state.recent.take(6).forEachIndexed { index, book ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 6.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            LibraryText(book.t, bold = true)
+                            LibraryText("${book.a} · ${stringResource(R.string.lib_percent, book.p)}")
+                        }
+                        LibraryText(stringResource(R.string.lib_hours_minutes, 12 - index * 2, (index * 17) % 60), bold = true)
+                    }
+                }
+            }
+        }
+        LibraryBar {
+            SettingOptions(
+                "stats",
+                state.s("stats"),
+                listOf("week" to "Hafta", "month" to "Ay", "year" to "Yıl", "all" to "Tümü"),
+                Modifier.weight(1f).padding(horizontal = 12.dp),
+            )
+        }
+    }
+}
+
+private data class SettingsCategory(val label: String, val entries: List<SettingEntry>)
+
+private data class SettingEntry(
+    val label: String,
+    val help: String = "",
+    val control: SettingControl? = null,
+    val scoped: Boolean = false,
+)
+
+private sealed interface SettingControl {
+    data class Button(val label: String, val action: String) : SettingControl
+    data class Switch(val path: String) : SettingControl
+    data class Options(val path: String, val values: List<Pair<String, String>>) : SettingControl
+    data class Number(val path: String, val min: Double, val max: Double, val step: Double) : SettingControl
+}
+
+private fun button(label: String, action: String) = SettingControl.Button(label, action)
+private fun toggle(path: String) = SettingControl.Switch(path)
+private fun options(path: String, vararg choices: Pair<String, String>) = SettingControl.Options(path, choices.toList())
+private fun number(path: String, min: Double, max: Double, step: Double) = SettingControl.Number(path, min, max, step)
+
+@Composable
+private fun settingsCategories(state: UiState): List<SettingsCategory> = listOf(
+    SettingsCategory(
+        "Kütüphane",
+        listOf(
+            SettingEntry("Tarama yolları", tr("/Kitaplar, /İndirilenler"), button("Değiştir", "stub:Klasör seçici açılır")),
+            SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
+            SettingEntry("Kütüphaneyi yenile", tr("Son tarama: bugün 09:14"), button("Yenile", "stub:Tarama arka planda başladı")),
+            SettingEntry("Kapakları yeniden oluştur", control = button("Oluştur", "stub:Kapaklar yeniden oluşturuluyor")),
+            SettingEntry("Serbest kaydırma", tr("Kapalıyken liste ve ızgaralar sayfalıdır"), toggle("opt.freeScroll")),
+            SettingEntry("Kaldırılan kitaplar", tr("3 kitap gizli"), button("Geri getir", "stub:Gizli kitaplar geri getirildi")),
+        ),
+    ),
+    SettingsCategory(
+        "Okuma görünümü",
+        listOf(
+            SettingEntry("Yazı boyutu", tr("Okuma panelindeki ayarla aynıdır"), number("r.f.size", 12.0, 36.0, 1.0), scoped = true),
+            SettingEntry("Satır aralığı", control = number("r.f.line", 1.0, 2.2, 0.05), scoped = true),
+            SettingEntry("Heceleme", control = toggle("r.a.hyph"), scoped = true),
+            SettingEntry("Yayıncı stilini yok say", control = toggle("r.a.nopub"), scoped = true),
+            SettingEntry("Yazı tipi klasörü", tr("/Fonts · 3 yazı tipi (TTF/OTF)"), button("Seç", "stub:Klasör seçici açılır")),
+        ),
+    ),
+    SettingsCategory(
+        "Dokunma ve tuşlar",
+        listOf(
+            SettingEntry("El tercihi", tr("Tüm yerleşimi ve dokunma bölgelerini aynalar"), options("hand", "left" to "Sol el", "right" to "Sağ el")),
+            SettingEntry(
+                "Dokunma bölgeleri",
+                stringResource(R.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
+                button("Düzenle", "go:zones"),
+            ),
+            SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
+            SettingEntry("Tuş yönünü ters çevir", control = toggle("opt.invKeys")),
+            SettingEntry("Sol kenarda kaydırarak ışık", control = toggle("opt.edgeLight")),
+        ),
+    ),
+    SettingsCategory(
+        "Ekran ve yenileme",
+        listOf(
+            SettingEntry(
+                "Düğme etiketleri",
+                tr("Kapalıyken bilinen eylemler yalnız ikonla gösterilir; uzun basınca adı görünür"),
+                options("labels", "auto" to "Yalnız ikon", "all" to "İkon + etiket"),
+            ),
+            SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")),
+            SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "regal" to "Kalite (Regal)", "fast" to "Hızlı"), scoped = true),
+            SettingEntry(
+                "Tam yenileme sıklığı",
+                tr("Kaç sayfada bir"),
+                options("r.rf.every", "1" to "1", "3" to "3", "5" to "5", "10" to "10", "30" to "30", "50" to "50", "0" to "Kapalı"),
+                scoped = true,
+            ),
+            SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")),
+            SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),
+            SettingEntry(
+                "Hızlı çubuk düğmeleri",
+                pluralStringResource(R.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
+                button("Düzenle", "go:qbset"),
+            ),
+        ),
+    ),
+    SettingsCategory(
+        "Sesli okuma",
+        listOf(
+            SettingEntry("Hız", control = number("r.speed", 0.5, 3.0, 0.1)),
+            SettingEntry("Okunan cümleyi işaretle", control = toggle("opt.sentence")),
+            SettingEntry("Ses", tr("Türkçe · çevrimdışı"), button("Değiştir", "stub:Android TTS ses listesi açılır")),
+        ),
+    ),
+    SettingsCategory(
+        "Sözlük ve notlar",
+        listOf(
+            SettingEntry("StarDict klasörü", tr("/Dictionaries · 2 sözlük"), button("Seç", "stub:Klasör seçici açılır")),
+            SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "md" to "Markdown", "txt" to "Düz metin")),
+        ),
+    ),
+    SettingsCategory(
+        "Hakkında",
+        listOf(
+            SettingEntry("Sürüm", tr("Fumiha 0.2 · GUI prototipi")),
+            SettingEntry("Lisanslar", tr("Açık kaynak bildirimleri"), button("Göster", "stub:Lisans listesi açılır")),
+        ),
+    ),
+)
+
+private val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SettingsScreen(state: UiState, modifier: Modifier) {
+    val query = state.s("set.q")
+    val text = query.lowercase(turkish)
+    val categories = settingsCategories(state)
+    val index = state.i("set.cat").coerceIn(categories.indices)
+    Column(modifier.fillMaxSize().imePadding()) {
+        LibraryHeader("Ayarlar", meta = tr(state.s("msg")))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 24.dp, vertical = 8.dp),
+        ) {
+            if (query.isEmpty()) {
+                categories[index].entries.forEach { SettingRow(state, it) }
+            } else {
+                val matches = categories.flatMap { category ->
+                    category.entries.map { category.label to it }
+                }.filter { (_, entry) ->
+                    val localized = tr(entry.label) + entry.help
+                    text in localized.lowercase(turkish) || text in entry.label.lowercase(turkish)
+                }
+                if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
+                matches.forEach { (category, entry) -> SettingRow(state, entry, category) }
+            }
+        }
+        BottomFields {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                categories.forEachIndexed { position, category ->
+                    T(category.label, "set:set.cat:$position", selected = query.isEmpty() && index == position)
+                }
+            }
+            QueryField("set.q", query, "Ayarlarda ara")
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "") {
+    val control = entry.control
+    MirroredRow(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 6.dp, bottom = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.fillMaxWidth(if (control is SettingControl.Number) 0.25f else 0.375f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                LibraryText(tr(entry.label), bold = true)
+                if (entry.scoped) {
+                    LibraryText(
+                        tr(if (state.s("r.scope") == "all") "Tüm kitaplar" else "Bu kitap"),
+                        Modifier.border(2.dp, Color.Black).padding(horizontal = 6.dp, vertical = 1.dp),
+                        bold = true,
+                    )
+                }
+            }
+            if (category.isNotEmpty() || entry.help.isNotEmpty()) {
+                val help = if (category.isEmpty()) entry.help else "${tr(category)} · ${entry.help}"
+                LibraryText(help)
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            when (control) {
+                is SettingControl.Button -> T(control.label, control.action)
+                is SettingControl.Switch -> Toggle(control.path, state.b(control.path))
+                is SettingControl.Options -> SettingOptions(
+                    control.path,
+                    state.s(control.path),
+                    control.values,
+                    Modifier.fillMaxWidth(),
+                )
+                is SettingControl.Number -> Control(
+                    control.path, "", state.n(control.path), control.min, control.max, control.step,
+                    modifier = Modifier.fillMaxWidth(),
+                    accessibilityLabel = entry.label,
+                )
+                null -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingOptions(path: String, value: String, values: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    Segment(values.map { (key, label) -> Choice(label, "set:$path:$key", key == value) }, modifier)
+}
+
+@Composable
+private fun BottomFields(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().topLine(2.dp).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun QueryField(path: String, value: String, placeholder: String) {
+    val dispatch = LocalDispatch.current
+    val description = tr(placeholder)
+    var focused by remember { mutableStateOf(false) }
+    BasicTextField(
+        value = value,
+        onValueChange = { dispatch("set:$path:$it") },
+        modifier = Modifier.fillMaxWidth().height(56.dp).onFocusChanged { focused = it.isFocused }
+            .border(if (focused) 4.dp else 2.dp, Color.Black)
+            .semantics { contentDescription = description },
+        singleLine = true,
+        textStyle = TextStyle(color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
+        cursorBrush = SolidColor(Color.Black),
+        decorationBox = { inner ->
+            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) LibraryText(description, size = 17, bold = true)
+                inner()
+            }
+        },
+    )
+}

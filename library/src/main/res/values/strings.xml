@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="lib_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="lib_filter_count">
+        <item quantity="one">%1$d filter</item>
+        <item quantity="other">%1$d filters</item>
+    </plurals>
+    <string name="lib_pinned_count">%1$s · pinned</string>
+    <string name="lib_continue_meta">%1$s · %2$d%% · Chapter 7 · 3 h 20 min left</string>
+    <string name="lib_percent">%1$d%%</string>
+    <plurals name="lib_book_count">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
+    <plurals name="lib_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <plurals name="lib_delete_books">
+        <item quantity="one">Delete %1$d book</item>
+        <item quantity="other">Delete %1$d books</item>
+    </plurals>
+    <string name="lib_delete_one">Delete “%1$s”?</string>
+    <plurals name="lib_page_count">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="lib_note_meta">%1$s · p. %2$d · %3$s</string>
+    <string name="lib_quote">“%1$s”</string>
+    <string name="lib_note">Note: %1$s</string>
+    <string name="lib_minutes">%1$d min</string>
+    <string name="lib_hours">%1$d h</string>
+    <string name="lib_hours_minutes">%1$d h %2$d min</string>
+    <string name="lib_zones_help">3×3 map · %1$s</string>
+    <plurals name="lib_shortcut_count">
+        <item quantity="one">%1$d button selected</item>
+        <item quantity="other">%1$d buttons selected</item>
+    </plurals>
+</resources>

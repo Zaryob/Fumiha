@@ -1,0 +1,211 @@
+package io.github.zaryob.fumiha.prototype.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.prototype.data.DemoBook
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.B
+import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.Sheet
+import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.tr
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
+    val sheet = state.s("sheet")
+    val close = "sheet:$sheet"
+    val book = state.books.firstOrNull { it.id == state.i("lib.book") }
+    when (sheet) {
+        "source" -> Sheet("Kaynak", close, modifier) {
+            val options = listOf(
+                SourceOption("all", "books", "Tüm kitaplar", "Tarama yollarındaki her şey"),
+                SourceOption("folders", "folder", "Klasörler", "Dosya sistemi yapısı"),
+                SourceOption("shelves", "shelf", "Raflar", "Senin oluşturdukların"),
+            )
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { option ->
+                    B(
+                        option.icon,
+                        option.label,
+                        "set:lib.source:${option.source}",
+                        Modifier.weight(1f).height(74.dp),
+                        selected = option.source == state.s("lib.source"),
+                        sub = tr(option.detail),
+                        boxed = true,
+                    )
+                }
+            }
+        }
+        "sort" -> Sheet("Sırala", close, modifier) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                sortLabels.forEach { (value, label) ->
+                    T(label, "sort:$value", selected = value == state.s("lib.sort"))
+                }
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibraryText(tr("Yön"), bold = true)
+                Segment(
+                    listOf(
+                        Choice("Artan ↑", "set:lib.asc:true", state.b("lib.asc")),
+                        Choice("Azalan ↓", "set:lib.asc:false", !state.b("lib.asc")),
+                    ),
+                    Modifier.weight(1f),
+                )
+            }
+        }
+        "filter" -> FilterSheet(state, itemCount, close, modifier)
+        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier)
+        "shelfpick" -> Sheet("Rafa ekle", close, modifier) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.shelves.forEach { shelf ->
+                    T("${shelf.n} · ${shelf.ids.size}", "stub:“${shelf.n}” rafına eklendi")
+                }
+                T("+ Yeni raf", "stub:Yeni raf: ad girişi alt kartta açılır")
+            }
+        }
+        "del" -> {
+            val title = if (state.b("lib.select")) {
+                pluralStringResource(R.plurals.lib_delete_books, state.ints("lib.sel").size, state.ints("lib.sel").size)
+            } else {
+                stringResource(R.string.lib_delete_one, book?.t.orEmpty())
+            }
+            Sheet(title, close, modifier) {
+                LibraryText(tr("Kütüphaneden kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
+                MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    T("Kütüphaneden kaldır", "stub:Kitap kütüphaneden kaldırıldı", icon = "books")
+                    T("Dosyayı sil", "stub:Dosya silindi", icon = "trash")
+                    T("Vazgeç", close)
+                }
+            }
+        }
+    }
+}
+
+private data class SourceOption(val source: String, val icon: String, val label: String, val detail: String)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier: Modifier) {
+    val books = state.books
+    val values = mapOf(
+        "status" to statuses.keys.toList(),
+        "fmt" to books.map { it.f }.distinct(),
+        "tag" to books.flatMap { it.tags }.distinct(),
+        "series" to books.map { it.series }.filter { it.isNotEmpty() }.distinct(),
+        "author" to books.map { it.a }.distinct().take(7),
+    )
+    Sheet("Filtrele · ölçütler birleşir", close, modifier) {
+        filterGroups.forEach { (group, label) ->
+            val active = state.strings("lib.f.$group")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LibraryText(tr(label), Modifier.width(60.dp).padding(top = 14.dp), bold = true)
+                FlowRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    values.getValue(group).forEach { value ->
+                        T(
+                            if (group == "status") statuses.getValue(value) else value,
+                            "filt:$group:$value",
+                            selected = value in active,
+                        )
+                    }
+                    if (group == "author") T("Tüm yazarlar…", "stub:Yazar listesi sayfalı seçicide açılır")
+                }
+            }
+        }
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("Bu görünüme sabitle", "tog:lib.pinned", selected = state.b("lib.pinned"))
+            T("Temizle", "clearf")
+            Spacer(Modifier.weight(1f))
+            LibraryText(bookCount(itemCount), bold = true)
+        }
+    }
+}
+
+@Composable
+private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modifier: Modifier) {
+    Sheet("", close, modifier) {
+        MirroredRow(
+            Modifier.fillMaxWidth().height(150.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            BookCover(book, colored, Modifier.fillMaxHeight().width(108.dp), padding = 10.dp)
+            Column(
+                Modifier.fillMaxHeight().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LibraryText(book.t, Modifier.weight(1f), size = 21, bold = true, serif = true, maxLines = 1)
+                    T("Kapat", close)
+                }
+                LibraryText(if (book.series.isEmpty()) book.a else "${book.a} · ${book.series} #${book.sn}")
+                LibraryText(
+                    "${book.f} · ${book.fileSize()} · ${pluralStringResource(R.plurals.lib_page_count, book.pages, book.pages)} · ${book.tags.joinToString(", ")}",
+                )
+                LibraryText("/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}", maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f).height(10.dp).border(2.dp, Color.Black).padding(2.dp)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(Color.Black))
+                    }
+                    LibraryText("${stringResource(R.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
+                }
+            }
+        }
+        val actions = listOf(
+            InfoAction("open", "Aç", "open:${book.id}"),
+            InfoAction("share", "Birlikte aç", "stub:Birlikte aç: yüklü okuyucular listelenir"),
+            InfoAction("shelf", "Rafa ekle", "sheet:shelfpick"),
+            InfoAction("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır"),
+            InfoAction("edit", "Yeniden adlandır", "stub:Yeniden adlandır: ad alanı alt kartta açılır"),
+            InfoAction("done", if (book.p == 100) "Okunmadı yap" else "Bitti işaretle", "finish:${book.id}"),
+            InfoAction("share", "Paylaş", "stub:Paylaş: Android paylaşım sayfası açılır"),
+            InfoAction("trash", "Sil", "sheet:del"),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { item -> B(item.icon, item.label, item.action, Modifier.weight(1f), boxed = true) }
+                }
+            }
+        }
+    }
+}
+
+private data class InfoAction(val icon: String, val label: String, val action: String)

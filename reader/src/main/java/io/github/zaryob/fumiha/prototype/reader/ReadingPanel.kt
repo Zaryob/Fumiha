@@ -1,0 +1,452 @@
+package io.github.zaryob.fumiha.prototype.reader
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.DemoBook
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.B
+import io.github.zaryob.fumiha.prototype.ui.BlackSlider
+import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.Icon
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Pager
+import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.Toggle
+import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.tr
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+@Composable
+internal fun ReadingPanel(
+    state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier,
+) {
+    val panel = state.s("r.panel")
+    val fixed = viewportHeight * .4f
+    val height = when {
+        panel.isEmpty() -> 338.dp
+        panel == "look" && flow && state.b("r.adv") -> maxOf(728.dp, fixed)
+        panel == "look" && flow -> maxOf(512.dp, fixed)
+        else -> fixed
+    }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .64f))
+    Column(modifier.fillMaxWidth().height(height).background(Color.White).topRule().padding(top = 2.dp)
+        .clipToBounds()) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (panel) {
+                "toc" -> Contents(state, book, viewportHeight)
+                "look" -> if (flow) LookFlow(state) else LookFixed(state)
+                "layout" -> LayoutPanel(state)
+                "more" -> MorePanel(state)
+                else -> ReadingControls(state, book, flow)
+            }
+        }
+        MirroredRow(Modifier.fillMaxWidth().height(70.dp).topRule().padding(top = 2.dp)) {
+            val tabs = listOf(Tool("toc", "toc", "İçindekiler"), Tool("look", "aa", "Görünüm")) +
+                (if (book.fixed) listOf(Tool("layout", "layout", "Yerleşim")) else emptyList()) +
+                Tool("more", "more", "Daha fazla")
+            tabs.forEach { tab ->
+                B(tab.icon, tab.label, "panel:${tab.key}", Modifier.weight(1f).fillMaxHeight(),
+                    selected = tab.key == panel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
+    val page = state.i("r.page")
+    val count = state.document.pages
+    val progress = (page * 100f / count).roundToInt()
+    val dispatch = LocalDispatch.current
+    val recent = state.recent.filter { it.id != book.id }.take(3)
+    var livePage by remember(page) { mutableDoubleStateOf(page.toDouble()) }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Strong("Son okunanlar")
+        recent.forEach { b ->
+            T("${b.t} · %${b.p}", "open:${b.id}", Modifier.weight(1f))
+        }
+    }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        B("prevch", "Önceki bölüm", "ch:-1", io = true)
+        BlackSlider(livePage, 1.0, count.toDouble(), 1.0, "İlerleme", Modifier.weight(1f),
+            ticks = state.document.chapters.map { it.page.toDouble() },
+            onValueChange = { livePage = it },
+            onValueCommit = { new -> if (new != null) dispatch("set:r.page:${new.roundToInt()}") else livePage = page.toDouble() })
+        B("nextch", "Sonraki bölüm", "ch:1", io = true)
+    }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Strong("Sayfaya git")
+        PageNumber(page)
+        Text("/ $count · %$progress", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        T(stringResource(R.string.reader_return_position, state.i("r.prev")), "backpos")
+    }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (flow) {
+            B("fminus", "Yazı küçült", "step:r.f.size:-1:12:36", Modifier.weight(1f), io = true)
+            B("fplus", "Yazı büyüt", "step:r.f.size:1:12:36", Modifier.weight(1f), io = true, sub = "${state.i("r.f.size")} pt")
+        } else {
+            B("zout", "Uzaklaştır", "step:r.pdf.manual:-10:50:400", Modifier.weight(1f), io = true)
+            B("zin", "Yakınlaştır", "step:r.pdf.manual:10:50:400", Modifier.weight(1f), io = true, sub = "%${(state.zoom() * 100).roundToInt()}")
+        }
+        B("dim", "Işık azalt", "step:r.light:-10:0:100", Modifier.weight(1f), io = true)
+        B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = "%${state.i("r.light")}")
+        B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
+        B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
+    }
+}
+
+private data class Entry(
+    val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
+)
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, height: Dp) {
+    val toc = state.s("r.toc")
+    val p = state.i("r.page")
+    val chapters = state.document.chapters
+    val bookmarks = state.ints("r.bms")
+    val allInk = state.value("r.ink") as? Map<*, *> ?: emptyMap<Any, Any>()
+    val inkForBook = allInk.entries.mapNotNull { (key, contents) ->
+        if (!key.toString().startsWith("${book.id}:")) return@mapNotNull null
+        val page = key.toString().substringAfter(':').toIntOrNull() ?: return@mapNotNull null
+        val strokes = contents as? List<*> ?: return@mapNotNull null
+        if (strokes.isEmpty()) null else page to strokes.size
+    }.sortedBy { it.first }
+    val notes = bookNotes(book.id, state.s("r.hl"), p)
+    StateSegment(
+        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
+        "notes" to stringResource(R.string.reader_notes, notes.size),
+        "ink" to stringResource(R.string.reader_handwriting, inkForBook.size), "find" to "Arama",
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val entries = when (toc) {
+        "ink" -> inkForBook.map { (page, count) ->
+            Entry(page, chapterLabel(state, page), pluralStringResource(R.plurals.reader_strokes, count, count, page), "pen")
+        }
+        "bm" -> bookmarks.map { page -> Entry(page, chapterLabel(state, page), stringResource(R.string.reader_page_short, page), "bookmark") }
+        "notes" -> notes
+        "find" -> stringArrayResource(R.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
+            Entry(page, hit, stringResource(R.string.reader_page_short, page))
+        }
+        else -> chapters.mapIndexed { i, chapter ->
+            val selected = i == chapters.indexOfLast { it.page <= p }
+            val detail = stringResource(if (selected) R.string.reader_you_are_here else R.string.reader_page_short, chapter.page)
+            Entry(chapter.page, chapterLabel(state, chapter.page), detail, selected = selected)
+        }
+    }
+    val per = ((height.value * .4f - 230f) / 50f).toInt().coerceAtLeast(2)
+    val pages = ceil(entries.size.toDouble() / per).toInt()
+    val page = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
+    Column(Modifier.weight(1f).fillMaxWidth()) {
+        if (entries.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
+                Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
+            }
+        }
+        entries.drop(page * per).take(per).forEach { e ->
+            EntryRow(e.label, e.detail, "jump:${e.page}", e.icon, e.selected)
+        }
+    }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (toc) {
+            "find" -> {
+                val dispatch = LocalDispatch.current
+                ReaderField(state.s("r.find"), { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f))
+            }
+            "ink" -> T("PNG / PDF olarak dışa aktar", "stub:El yazısı PNG veya PDF olarak kaydedildi")
+            "notes" -> T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
+        }
+        if (toc != "find") Spacer(Modifier.weight(1f))
+        Pager("tpage", page, pages)
+    }
+}
+
+@Composable
+private fun bookNotes(id: Int, hl: String, page: Int): List<Entry> {
+    val catalog = stringArrayResource(R.array.reader_demo_notes)
+    val items = listOf(
+        Triple(0, 28, "Gri dolgu" to true),
+        Triple(0, 104, "Düz çizgi" to false),
+        Triple(9, 61, "Çerçeve" to true),
+        Triple(24, 12, "Dalgalı çizgi" to false),
+        Triple(17, 3, "Düz çizgi" to true),
+    ).mapIndexedNotNull { i, (book, atPage, style) ->
+        if (book != id) return@mapIndexedNotNull null
+        val details = tr(style.first) + if (style.second) " · " + tr("notlu") else ""
+        Entry(atPage, "“${catalog[i]}”", "$details · " + stringResource(R.string.reader_page_short, atPage))
+    }
+    if (hl.isEmpty()) return items
+    val style = when (hl) {
+        "fill" -> "Gri dolgu"
+        "wave" -> "Dalgalı çizgi"
+        "box" -> "Çerçeve"
+        else -> "Düz çizgi"
+    }
+    return items + Entry(page, "“${stringResource(R.string.reader_sample_mark)}”",
+        tr(style) + " · " + stringResource(R.string.reader_page_short, page))
+}
+
+@Composable
+internal fun EntryRow(label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false) {
+    val fg = if (selected) Color.White else Color.Black
+    MirroredRow(
+        Modifier.fillMaxWidth().height(50.dp).background(if (selected) Color.Black else Color.White)
+            .bottomRule(1.dp).action(action).padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (icon != null) Icon(icon, color = fg)
+        Text(label, Modifier.weight(1f), color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+internal fun Strong(label: String, modifier: Modifier = Modifier) =
+    Text(tr(label), modifier, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+
+@Composable
+private fun LookFlow(state: UiState) {
+    val advanced = state.b("r.adv")
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Strong("Tema", Modifier.width(128.dp))
+        val themes = listOf("Varsayılan", "Sıkı", "Ferah", "Büyük punto")
+        Segment(themes.map { Choice(it, "theme:$it", state.s("r.theme") == it) }, Modifier.weight(1f))
+        T("Kopyala", "stub:Tema kopyalandı: “${state.s("r.theme")} 2”")
+    }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StateSegment(state, "r.scope", "all" to "Tüm kitaplar", "book" to "Bu kitap", modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        StateSegment(state, "r.adv", "false" to "Temel", "true" to "Gelişmiş", modifier = Modifier.weight(1f))
+    }
+    if (advanced) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Option("Başlık yazı tipi", Modifier.weight(1f)) { StateSegment(state, "r.a.head", "serif" to "Serif", "sans" to "Sans") }
+                Option("Hizalama", Modifier.weight(1f)) { StateSegment(state, "r.a.align", "left" to "Sola", "justify" to "İki yana") }
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Option("Heceleme", Modifier.weight(1f)) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
+                Option("Paragraf girintisi", Modifier.weight(1f)) { Toggle("r.a.indent", state.b("r.a.indent")) }
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Option("Sütun", Modifier.weight(1f)) { StateSegment(state, "r.a.cols", "1" to "Tek", "2" to "Çift") }
+                Option("Akış", Modifier.weight(1f)) { StateSegment(state, "r.a.mode", "page" to "Sayfa", "scroll" to "Kaydırma") }
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Option("Metin yönü", Modifier.weight(1f)) { StateSegment(state, "r.a.dir", "ltr" to "Soldan", "rtl" to "Sağdan") }
+                Option("Yayıncı stilini yok say", Modifier.weight(1f)) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
+            }
+        }
+        ReaderControl(state, "r.a.para", "Paragraf aralığı", 0.0, 24.0, 2.0, "dp")
+        ReaderControl(state, "r.a.letter", "Karakter aralığı", 0.0, 3.0, .5, "dp")
+        ReaderControl(state, "r.a.dark", "Koyu güçlendirme", 0.0, 100.0, 5.0)
+        ReaderControl(state, "r.a.light", "Açık renk ağartma", 0.0, 100.0, 5.0)
+        Option("Karakter kodlaması", Modifier.fillMaxWidth()) {
+            StateSegment(state, "r.a.enc", "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
+        }
+    } else {
+        ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
+        MirroredRow(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Strong("Yazı tipi", Modifier.width(128.dp))
+            StateSegment(state, "r.f.family", "serif" to "Serif", "sans" to "Sans", "mono" to "Mono", equalWidths = false)
+            Spacer(Modifier.weight(1f))
+            T("Yükle…", "stub:Klasörden TTF/OTF seçilir")
+        }
+        ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
+        ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+        ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+    }
+}
+
+@Composable
+private fun Option(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    MirroredRow(modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Strong(label, Modifier.padding(end = 8.dp))
+        content()
+    }
+}
+
+@Composable
+private fun Scope(state: UiState) = LabeledSegment(
+    state, "Geçerli olduğu yer", "r.scope", "all" to "Tüm kitaplar", "book" to "Bu kitap",
+)
+
+@Composable
+internal fun LabeledSegment(state: UiState, label: String, path: String, vararg options: Pair<String, String>) {
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Strong(label, Modifier.width(128.dp))
+        StateSegment(state, path, *options, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun LookFixed(state: UiState) {
+    LabeledSegment(state, "Okuma teması", "r.pdf.theme", "orig" to "Orijinal", "net" to "Net görünüm",
+        "scroll" to "Kaydırmalı", "two" to "Çift sayfa", "custom" to "Özel")
+    LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır",
+        "orig" to "Orijinal", "manual" to "Elle")
+    ReaderControl(state, "r.pdf.manual", "Elle (%)", 50.0, 400.0, 10.0, "%")
+    ReaderControl(state, "r.pdf.enh", "Güçlendirme", 0.0, 100.0, 25.0)
+    Scope(state)
+    Caption(tr("Yakınlaştırılmışken sürükleme sayfayı kaydırır, kenar dokunuşu sayfa çevirir. Ayrı kaydırma modu yoktur."))
+}
+
+@Composable
+private fun LayoutPanel(state: UiState) {
+    val mode = state.s("r.pdf.layout")
+    val layouts = listOf(Tool("orig", "page", "Orijinal"), Tool("crop", "crop", "Kenar kırpma"),
+        Tool("cols", "columns", "Sütun"), Tool("comic", "comic", "Çizgi roman"),
+        Tool("custom", "custom", "Özel bölgeler"), Tool("reflow", "reflow", "Yeniden akıt"))
+    ToolGrid(layouts, 6) { tool, m ->
+        B(tool.icon, tool.label, "set:r.pdf.layout:${tool.key}", m, selected = mode == tool.key, boxed = true)
+    }
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (mode) {
+            "crop" -> {
+                StateSegment(state, "r.pdf.crop", "auto" to "Otomatik", "manual" to "Elle", modifier = Modifier.weight(1f))
+                T("Tek ve çift sayfa ayrı", "tog:r.pdf.odd", selected = state.b("r.pdf.odd"))
+            }
+            "cols" -> {
+                Caption(tr("2×2 bölge · sayfa çevirme bölgeleri sırayla izler"), Modifier.weight(1f))
+                T("Bölgeleri düzenle", "stub:Bölge sayısı ve okuma sırası seçilir")
+            }
+            "comic" -> Caption(tr("Paneller ve sayfa çevirme sağdan sola sıralanır."))
+            "custom" -> {
+                Caption(tr("3 bölge tanımlı"), Modifier.weight(1f))
+                T("Bölge çiz", "stub:Sayfa üstünde dikdörtgen çizilir")
+                T("Sırala", "stub:Bölgelere dokunarak sıra verilir")
+            }
+            "reflow" -> {
+                StateSegment(state, "r.pdf.reflowKind", "text" to "Metin tabanlı PDF", modifier = Modifier.weight(1f))
+                T("Taranmış (sonraki sürüm)", "", disabled = true)
+            }
+            else -> Caption(tr("Dosyadaki düzen olduğu gibi gösterilir."))
+        }
+    }
+    LabeledSegment(state, "Önizleme ızgarası", "r.pdf.grid", "1" to "1 sayfa", "4" to "4 sayfa", "9" to "9 sayfa")
+    Scope(state)
+}
+
+@Composable
+private fun MorePanel(state: UiState) {
+    val more = state.s("r.more")
+    when (more) {
+        "split" -> {
+            SubHeading("Bölünmüş görünüm")
+            val modes = listOf(Tool("doc", "columns", "Aynı belge"), Tool("other", "books", "Başka belge"),
+                Tool("ink", "pen", "El yazısı notu"), Tool("text", "note", "Metin notu"))
+            ToolGrid(modes, 4) { tool, m ->
+                B(tool.icon, tool.label, "split:${tool.key}", m, selected = state.s("r.split") == tool.key, boxed = true)
+            }
+            LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Caption(tr("Not belgeye bağlanır ve onun adını alır."), Modifier.weight(1f))
+                T("Bölmeyi kapat", "set:r.split:null", disabled = state.s("r.split").isEmpty())
+            }
+        }
+        "screen" -> {
+            SubHeading("Ekran")
+            ReaderControl(state, "r.scr.contrast", "Kontrast", 0.0, 100.0, 5.0)
+            if (state.color) {
+                ReaderControl(state, "r.scr.sat", "Doygunluk", 0.0, 100.0, 5.0)
+                ReaderControl(state, "r.scr.bright", "Renk parlaklığı", 0.0, 100.0, 5.0)
+                Option("Resim sadeleştirme", Modifier.fillMaxWidth()) { Toggle("r.scr.simplify", state.b("r.scr.simplify")) }
+            } else {
+                Caption(tr("Doygunluk, renk parlaklığı ve resim sadeleştirme yalnız renkli e-ink ekranda görünür."))
+            }
+            Scope(state)
+        }
+        else -> {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Strong("Yenileme modu", Modifier.width(128.dp))
+                StateSegment(state, "r.rf.mode", "regal" to "Kalite (Regal)", "fast" to "Hızlı", modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                StateSegment(state, "r.rf.depth", "normal" to "Normal", "deep" to "Yoğun", modifier = Modifier.weight(1f))
+            }
+            LabeledSegment(state, "Tam yenileme (sayfada bir)", "r.rf.every",
+                "1" to "1", "3" to "3", "5" to "5", "10" to "10", "30" to "30", "50" to "50", "0" to "Kapalı")
+            val tools = listOf(
+                Tool("zact:pen", "pen", "El yazısı"), Tool("set:r.more:split", "columns", "Bölünmüş görünüm"),
+                Tool("set:r.more:screen", "screen", "Ekran"), Tool("tts", "speak", "Sesli okuma"),
+                Tool("stub:Tam yenileme yapıldı", "refresh", "Şimdi tam yenile"),
+                Tool("stub:Ekran yönü: yatay", "rotate", "Döndür"), Tool("go:zones", "touch", "Dokunma bölgeleri"),
+                Tool("go:qbset", "quick", "Hızlı çubuk"), Tool("tog:r.status", "status", "Durum çubuğu"),
+                Tool("stub:Not için boş sayfa eklendi", "addpage", "Boş sayfa ekle"),
+                Tool("stub:Vurgu ve notlar Markdown olarak kaydedildi", "share", "Notları dışa aktar"),
+                Tool("go:settings", "settings", "Tüm ayarlar"),
+            )
+            ToolGrid(tools, 4) { tool, m ->
+                val selected = when (tool.icon) {
+                    "pen" -> state.b("r.pen.on")
+                    "columns" -> state.s("r.split").isNotEmpty()
+                    "speak" -> state.b("r.tts")
+                    "status" -> state.b("r.status")
+                    else -> false
+                }
+                val sub = when (tool.icon) {
+                    "quick" -> tr(if (state.b("r.quick")) "Açık" else "Kapalı")
+                    "status" -> tr(if (state.b("r.status")) "Açık" else "Kapalı")
+                    else -> null
+                }
+                B(tool.icon, tool.label, tool.key, m, selected = selected, boxed = true, sub = sub)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubHeading(label: String) {
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        SmallHeading(label)
+        T("Geri", "set:r.more:null")
+    }
+}
+
+@Composable
+internal fun ToolGrid(
+    tools: List<Tool>,
+    columns: Int,
+    content: @Composable (Tool, Modifier) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { content(it, Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}

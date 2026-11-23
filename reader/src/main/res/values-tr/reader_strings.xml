@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="reader_chapter">Bölüm %1$d · %2$s</string>
+    <string name="reader_page_number">Sayfa %1$d</string>
+    <string name="reader_page_short">s. %1$d</string>
+    <string name="reader_figure">Şekil %1$d</string>
+    <string name="reader_crop_auto">Otomatik kırpma</string>
+    <string name="reader_crop_manual">Elle kırpma</string>
+    <string name="reader_crop_manual_odd">Elle kırpma · tek sayfa</string>
+    <string name="reader_reading_time">bölümde 12 dk · kitapta 3 sa 20 dk</string>
+    <string name="reader_battery" formatted="false">Pil %78</string>
+    <string name="reader_broken_message">Dosya bozuk, DRM korumalı veya desteklenmeyen bir biçimde.\nKütüphanedeki diğer kitapların etkilenmedi.</string>
+    <string name="reader_return_position">Geldiğim yere dön (s. %1$d)</string>
+    <string name="reader_bookmarks">Yer imleri (%1$d)</string>
+    <string name="reader_notes">Notlar (%1$d)</string>
+    <string name="reader_handwriting">El yazısı (%1$d)</string>
+    <plurals name="reader_strokes">
+        <item quantity="one">%1$d çizgi · s. %2$d</item>
+        <item quantity="other">%1$d çizgi · s. %2$d</item>
+    </plurals>
+    <string name="reader_you_are_here">buradasın · s. %1$d</string>
+    <string name="reader_sample_mark">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan…</string>
+    <string name="reader_sample_sentence">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi.</string>
+    <string name="reader_note_title">Not ekle · s. %1$d</string>
+    <string name="reader_dictionary_definition">1. Dış uyaranlara karşı bilincin büyük ölçüde kapandığı dinlenme durumu.\n2. mecaz Çevresinde olup bitenden habersiz olma, gaflet.</string>
+    <string name="reader_dictionary_source">Kaynak: çevrimdışı StarDict sözlüğü (%1$d / %2$d)</string>
+    <string name="reader_footnote">Yazar burada şehrin durgunluk yıllarına gönderme yapar; aynı benzetme on birinci bölümde tersine çevrilerek yinelenir.</string>
+    <string name="reader_zone_action">Hücre %1$d eylemi</string>
+    <string name="reader_quick_buttons">%1$d / 10 düğme</string>
+    <string name="reader_split_text">%1$s · metin notu</string>
+    <string name="reader_split_handwriting">%1$s · el yazısı notu</string>
+    <string-array name="reader_body">
+        <item>Vapur iskeleye yanaştığında akşam çoktan inmişti. Rıhtımın taşları yağmurdan kararmış, fenerlerin soluk ışığı suyun üstünde titrek çizgiler bırakıyordu. Yolcular birer ikişer karaya çıkarken o, güvertenin en ucunda, elinde eski bir bavulla öylece bekledi.</item>
+        <item>Yıllar önce bu limandan ayrıldığı sabahı hatırladı. O zaman her şey daha büyük, daha gürültülü görünmüştü gözüne. |Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi.|Hamalların bağırışları bile sanki uzaktan, bir perdenin ardından geliyordu.</item>
+        <item>Cebindeki mektubu bir kez daha yokladı. Kâğıt, defalarca açılıp katlanmaktan yumuşamış, köşeleri aşınmıştı. İçinde yazanları ezbere biliyordu; yine de her okuyuşunda satırların arasında gözünden kaçmış bir şey bulacağını umardı.</item>
+        <item>— Beyefendi, araba ister misiniz? diye seslendi biri. Başını çevirdi. Karşısında, kasketini kaşlarına kadar indirmiş genç bir adam duruyordu. Atın nefesi soğuk havada buğulanıyor, tekerleklerin altındaki su birikintisi fenerin ışığını ikiye bölüyordu.</item>
+        <item tools:ignore="Typos">“Yokuşun başındaki eve,” dedi yalnızca. Arabacı bir an duraksadı, sonra hiçbir şey sormadan dizginleri eline aldı. Şehrin dar sokakları, kapalı kepenkleri ve ıslak saçakları birer birer geride kalırken, o hâlâ limanın kokusunu üzerinde taşıyordu.</item>
+        <item tools:ignore="Typos">Ev, bıraktığı gibi değildi. Bahçe duvarı yer yer yıkılmış, sarmaşık pencerelerin yarısını örtmüştü. Ama kapının üstündeki pirinç tokmak yerindeydi; eli, kendiliğinden, çocukluğundaki gibi üç kez vurdu.</item>
+        <item>İçeriden ayak sesleri geldi. Önce uzak, sonra yakın; tahta döşemenin her gıcırtısını tanıyordu. Kapı aralandığında, lambanın ışığı yüzüne vurdu ve bir an için ikisi de konuşmadı.</item>
+    </string-array>
+    <string-array name="reader_hits">
+        <item>Cebindeki mektubu bir kez daha yokladı.</item>
+        <item>İçinde yazanları ezbere bildiği mektup, masanın üstündeydi.</item>
+        <item>— Bu mektup size mi geldi? diye sordu yabancı.</item>
+        <item>Defterin arasında ikinci bir mektup buldu.</item>
+        <item>Her şeyi o mektupta yazmıştım, dedi.</item>
+    </string-array>
+    <string-array name="reader_demo_notes">
+        <item>Kâğıt, defalarca açılıp katlanmaktan yumuşamış, köşeleri aşınmıştı.</item>
+        <item>Şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi.</item>
+        <item>Mai bir gecenin siyah bir sabaha döndüğü yerde durdu.</item>
+        <item>Sabah kalktığında kendine şunu söyle: bugün de insanlarla karşılaşacağım.</item>
+        <item>Sürtünme katsayısı hızın karesiyle değil, kendisiyle orantılıdır.</item>
+    </string-array>
+</resources>
