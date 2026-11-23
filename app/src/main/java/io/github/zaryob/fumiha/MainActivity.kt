@@ -1,0 +1,230 @@
+package io.github.zaryob.fumiha
+
+import android.app.Activity
+import android.app.Application
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.data.LibraryPreferences
+import io.github.zaryob.fumiha.data.LibraryRepository
+import io.github.zaryob.fumiha.data.Source
+import io.github.zaryob.fumiha.ui.BooxTheme
+import io.github.zaryob.fumiha.ui.LibraryScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val status = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        val navigation = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
+        setContent {
+            BooxTheme {
+                val model: LibraryViewModel = viewModel()
+                LibraryScreen(
+                    model,
+                    openBook = { book, source, folder, choose ->
+                        model.report(openBook(this, book, source, folder, choose) { model.opened(book) })
+                    },
+                    shareBook = { book, source, folder -> model.report(shareBook(this, book, source, folder)) },
+                )
+            }
+        }
+    }
+}
+
+class LibraryViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = LibraryRepository.get(application)
+    val library = repository.library
+    val coverUpdates = repository.coverUpdates
+    private val settings = MutableStateFlow(repository.preferences())
+    val preferences = settings.asStateFlow()
+    private val running = MutableStateFlow(false)
+    val busy = running.asStateFlow()
+    private val notice = MutableStateFlow<String?>(null)
+    val message = notice.asStateFlow()
+
+    init {
+        scan {
+            repository.load()
+            if (settings.value.autoScanFolders && library.value.sources.isNotEmpty()) {
+                refreshFolders(announceSuccess = false)
+            }
+        }
+    }
+
+    fun report(message: String?) { notice.value = message }
+
+    fun settings(change: (LibraryPreferences) -> LibraryPreferences) {
+        val next = change(settings.value)
+        settings.value = next
+        repository.savePreferences(next)
+    }
+
+    fun addFolder(uri: Uri) = scan {
+        repository.addFolder(uri)
+        report("Folder added.")
+    }
+
+    fun refresh() = scan { refreshFolders(announceSuccess = true) }
+
+    private suspend fun refreshFolders(announceSuccess: Boolean) {
+        val failures = repository.refresh()
+        when {
+            failures.isNotEmpty() -> report("Could not refresh ${failures.joinToString()}. Check folder access.")
+            announceSuccess -> report("Library refreshed.")
+        }
+    }
+
+    fun removeFolder(source: Source) = scan {
+        repository.removeFolder(source)
+        report("Folder disconnected.")
+    }
+
+    suspend fun saveShelf(id: Long?, name: String) = repository.saveShelf(id, name)
+    fun deleteShelf(id: Long) = write { repository.deleteShelf(id) }
+    fun favorite(book: Book) = write { repository.favorite(book) }
+    fun move(books: Set<String>, shelf: Long?) = write { repository.move(books, shelf) }
+    fun progress(book: Book, percent: Int?) = write { repository.progress(book, percent) }
+    fun hide(books: Set<String>) = write { repository.hide(books) }
+    fun opened(book: Book) = write { repository.markOpened(book.id) }
+    fun clearHistory(id: String?) = write { repository.clearHistory(id) }
+    fun restoreHidden() = write {
+        val count = repository.restoreHidden()
+        report(if (count == 0) "There are no hidden books." else "Hidden books restored.")
+    }
+
+    suspend fun cover(book: Book) = repository.cover(book)
+
+    private fun scan(action: suspend () -> Unit) {
+        if (running.value) return
+        running.value = true
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report("Could not access the library folder. Check access and try again.")
+            } finally {
+                running.value = false
+            }
+        }
+    }
+
+    private fun write(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report("Could not save the library change.")
+            }
+        }
+    }
+}
+
+private fun openBook(
+    activity: Activity,
+    book: Book,
+    source: String?,
+    folder: String?,
+    alwaysChoose: Boolean,
+    onDirectLaunch: () -> Unit,
+): String? {
+    val uri = bookUri(activity, book, source, folder) ?: return "Folder access expired. Add the folder again."
+    val view = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, book.format.mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        clipData = ClipData.newRawUri(book.filename, uri)
+    }
+    val manager = activity.packageManager
+    val handlers = manager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)
+    if (handlers.isEmpty()) return "Install a reader that supports ${book.format.label} files."
+    val default = manager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+    val hasDefault = handlers.any { it.activityInfo.packageName == default?.packageName && it.activityInfo.name == default.name }
+    return try {
+        if (!alwaysChoose && (handlers.size == 1 || hasDefault)) {
+            activity.startActivity(view)
+            onDirectLaunch()
+        } else {
+            val callback = Intent(activity, ReaderChosenReceiver::class.java)
+                .setData(Uri.parse("fumiha:reader/${UUID.randomUUID()}"))
+                .putExtra(ReaderChosenReceiver.BOOK_ID, book.id)
+            val result = PendingIntent.getBroadcast(activity, 0, callback, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+            activity.startActivity(Intent.createChooser(view, "Open with", result.intentSender))
+        }
+        null
+    } catch (_: ActivityNotFoundException) {
+        "No compatible reader could open the file."
+    } catch (_: SecurityException) {
+        "The reader could not access this file. Check folder access or try another reader."
+    }
+}
+
+private fun shareBook(activity: Activity, book: Book, source: String?, folder: String?): String? {
+    val uri = bookUri(activity, book, source, folder) ?: return "Folder access expired. Add the folder again."
+    val share = Intent(Intent.ACTION_SEND).apply {
+        type = book.format.mime
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newRawUri(book.filename, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        activity.startActivity(Intent.createChooser(share, "Share book"))
+        null
+    } catch (_: ActivityNotFoundException) {
+        "No app is available to share this file."
+    } catch (_: SecurityException) {
+        "Could not share this file. Check folder access and try again."
+    }
+}
+
+private fun bookUri(activity: Activity, book: Book, source: String?, folder: String?): Uri? {
+    val grants = activity.contentResolver.persistedUriPermissions
+        .filter { it.isReadPermission }.mapTo(mutableSetOf()) { it.uri.toString() }
+    val preferred = book.location(source, folder)
+    return (listOfNotNull(preferred) + book.locations)
+        .firstOrNull { it.source in grants }?.let { Uri.parse(it.uri) }
+}
+
+class ReaderChosenReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(BOOK_ID) ?: return
+        val result = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                LibraryRepository.get(context).markOpened(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Could not record the reader handoff", error)
+            } finally {
+                result.finish()
+            }
+        }
+    }
+
+    companion object { const val BOOK_ID = "io.github.zaryob.fumiha.BOOK_ID" }
+}

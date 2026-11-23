@@ -1,0 +1,164 @@
+package io.github.zaryob.fumiha.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+class LibraryRepository private constructor(context: Context) {
+    private val database = LibraryDatabase(context)
+    private val resolver = context.contentResolver
+    private val metadata = DocumentMetadata(resolver, context.cacheDir)
+    private val documents = DocumentSource(resolver, metadata)
+    private val covers = CoverCache(context.cacheDir.resolve("covers"), metadata::cover)
+    private val preferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+    private val mutex = Mutex()
+    private val scanMutex = Mutex()
+    private val snapshot = MutableStateFlow(LibrarySnapshot())
+    val library = snapshot.asStateFlow()
+    val coverUpdates = covers.updates
+
+    init {
+        // Private temporary files from an interrupted process cannot be reused.
+        Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {
+            context.cacheDir.listFiles()?.filter {
+                it.name.startsWith("document-") && it.extension == "tmp" &&
+                    it.lastModified() < System.currentTimeMillis() - 24 * 60 * 60 * 1000
+            }?.forEach { it.delete() }
+        }
+    }
+
+    fun preferences() = LibraryPreferences(
+        enumValue(preferences.getString("mode", null), LibraryMode.SCAN),
+        enumValue(preferences.getString("layout", null), BookLayout.COVERS),
+        enumValue(preferences.getString("sort", null), SortOrder.TITLE),
+        preferences.getBoolean("covers", true),
+        preferences.getBoolean("recent", true),
+        preferences.getBoolean("always_choose_reader", false),
+        enumValue(preferences.getString("recent_sort", null), SortOrder.OPENED),
+        preferences.getBoolean("scan_on_start", false),
+    )
+
+    fun savePreferences(value: LibraryPreferences) {
+        preferences.edit()
+            .putString("mode", value.mode.name)
+            .putString("layout", value.layout.name)
+            .putString("sort", value.sort.name)
+            .putBoolean("covers", value.showCovers)
+            .putBoolean("recent", value.showRecent)
+            .putBoolean("always_choose_reader", value.alwaysChooseReader)
+            .putString("recent_sort", value.recentSort.name)
+            .putBoolean("scan_on_start", value.autoScanFolders)
+            .apply()
+    }
+
+    suspend fun load() = change {}
+
+    suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            require(DocumentsContract.isTreeUri(uri)) { "Select a folder in Android’s file picker." }
+            val alreadyGranted = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                scan(documents.describe(uri))
+            } finally {
+                if (!alreadyGranted && snapshot.value.sources.none { it.uri == uri.toString() }) release(uri)
+            }
+        }
+    }
+
+    suspend fun refresh(): List<String> = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val failures = mutableListOf<String>()
+            for (source in snapshot.value.sources) {
+                try {
+                    scan(documents.describe(Uri.parse(source.uri)))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failures.add(source.name)
+                }
+            }
+            covers.refresh()
+            failures
+        }
+    }
+
+    suspend fun removeFolder(source: Source) = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            change { database.removeSource(source.uri) }
+            release(Uri.parse(source.uri))
+        }
+    }
+
+    suspend fun saveShelf(id: Long?, name: String) = change {
+        database.saveShelf(id, name.trim().also { require(it.isNotEmpty() && it.length <= 80) })
+    }
+
+    suspend fun deleteShelf(id: Long) = change { database.deleteShelf(id) }
+
+    suspend fun favorite(book: Book) = change {
+        database.updateBook(book.id, ContentValues().apply { put("favorite", if (book.favorite) 0 else 1) })
+    }
+
+    suspend fun move(books: Set<String>, shelf: Long?) = change {
+        database.updateBooks(books, ContentValues().apply { put("shelf_id", shelf) })
+    }
+
+    suspend fun progress(book: Book, percent: Int?) = change {
+        database.updateBook(book.id, ContentValues().apply { put("progress", percent?.coerceIn(0, 100)) })
+    }
+
+    suspend fun hide(books: Set<String>) = change {
+        database.updateBooks(books, ContentValues().apply { put("hidden", 1) })
+    }
+
+    suspend fun restoreHidden() = change { database.restoreHidden() }
+
+    suspend fun markOpened(id: String) = change { database.markOpened(id, System.currentTimeMillis()) }
+
+    suspend fun clearHistory(id: String?) = change { database.clearHistory(id) }
+
+    suspend fun cover(book: Book) = covers.get(book)
+
+    private suspend fun scan(source: Source) {
+        val known = mutex.withLock { database.knownBooks() }
+        val result = documents.scan(source, known)
+        change { database.replaceSource(source, result, System.currentTimeMillis()) }
+    }
+
+    private suspend fun <T> change(action: () -> T): T = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val result = action()
+            snapshot.value = database.snapshot()
+            result
+        }
+    }
+
+    private fun release(uri: Uri) {
+        try {
+            resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Android or the provider already revoked the grant.
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> enumValue(name: String?, default: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: default
+
+    companion object {
+        @Volatile private var instance: LibraryRepository? = null
+
+        fun get(context: Context): LibraryRepository = instance ?: synchronized(this) {
+            instance ?: LibraryRepository(context.applicationContext).also { instance = it }
+        }
+    }
+}

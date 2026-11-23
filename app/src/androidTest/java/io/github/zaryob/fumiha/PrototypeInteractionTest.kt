@@ -1,0 +1,119 @@
+package io.github.zaryob.fumiha
+
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class PrototypeInteractionTest {
+    @get:Rule val compose = createAndroidComposeRule<PrototypeActivity>()
+
+    @Test fun keyboardPageTurnsStayAtLibraryBounds() {
+        showTour(1)
+        val pageNumber = compose.onNode(hasText("1 / ", substring = true))
+            .fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        val pages = pageNumber.substringAfter(" / ").toInt()
+        repeat(pages + 2) { pressKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        compose.onNode(hasText("$pages / $pages")).assertIsDisplayed()
+        pressKey(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNode(hasText("${(pages - 1).coerceAtLeast(1)} / $pages")).assertIsDisplayed()
+    }
+
+    @Test fun leftHandMirrorsLibraryToolbarAndKeepsPagerDirection() {
+        showTour(1)
+        val search = button("Ara", "Search")
+        val settings = button("Ayarlar", "Settings")
+        assertTrue(search.centerX() < settings.centerX())
+
+        settings.performClick()
+        text("Dokunma ve tuşlar", "Touch and buttons").performClick()
+        text("Sol el", "Left hand").performClick()
+        back()
+
+        compose.onNodeWithTag("prototype:library").assertIsDisplayed()
+        assertTrue(search.centerX() > settings.centerX())
+        val previous = button("Önceki", "Previous")
+        val next = button("Sonraki", "Next")
+        assertTrue(previous.centerX() < next.centerX())
+        previous.assertIsNotEnabled()
+        next.performClick()
+        compose.onNode(hasText("2 / ", substring = true)).assertIsDisplayed()
+        previous.performClick()
+        compose.onNode(hasText("1 / ", substring = true)).assertIsDisplayed()
+    }
+
+    @Test fun buttonLabelSettingShowsExistingIconActionText() {
+        showTour(1)
+        button("Ara", "Search").assertIsDisplayed()
+        text("Ara", "Search").assertDoesNotExist()
+
+        button("Ayarlar", "Settings").performClick()
+        text("Ekran ve yenileme", "Display and refresh").performClick()
+        text("İkon + etiket", "Icon + label").performClick()
+        back()
+
+        text("Ara", "Search").assertIsDisplayed()
+        button("Ara", "Search").performClick()
+        compose.onNodeWithTag("prototype:search").assertIsDisplayed()
+    }
+
+    @Test fun switchingHandMirrorsTheTouchMap() {
+        showTour(12)
+        text("Düzenle", "Edit").performClick()
+        assertTouchActions(first = "Önceki sayfa" to "Previous page", last = "Sonraki sayfa" to "Next page")
+        back()
+
+        text("Sol el", "Left hand").performClick()
+        text("Düzenle", "Edit").performClick()
+        assertTouchActions(first = "Sonraki sayfa" to "Next page", last = "Önceki sayfa" to "Previous page")
+    }
+
+    @Test fun backClosesReaderLayersOneAtATime() {
+        showTour(35)
+        text("Kontrast", "Contrast").assertIsDisplayed()
+        back()
+        text("Kontrast", "Contrast").assertDoesNotExist()
+        text("Yenileme modu", "Refresh mode").assertIsDisplayed()
+        back()
+        text("Sayfaya git", "Go to page").assertIsDisplayed()
+        back()
+        button("Daralt", "Collapse").assertIsDisplayed()
+        back()
+        compose.onNodeWithTag("prototype:library").assertIsDisplayed()
+    }
+
+    private fun showTour(number: Int) {
+        compose.runOnIdle { compose.activity.selectTour(number) }
+    }
+
+    private fun assertTouchActions(first: Pair<String, String>, last: Pair<String, String>) {
+        compose.onNodeWithTag("zone-map-0").assert(hasText(first.first) or hasText(first.second))
+        compose.onNodeWithTag("zone-map-2").assert(hasText(last.first) or hasText(last.second))
+    }
+
+    private fun back() {
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    private fun pressKey(code: Int) {
+        compose.runOnIdle { compose.activity.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code)) }
+    }
+
+    private fun text(turkish: String, english: String): SemanticsNodeInteraction =
+        compose.onNode(hasText(turkish) or hasText(english))
+
+    private fun button(turkish: String, english: String): SemanticsNodeInteraction =
+        compose.onNode(hasContentDescription(turkish) or hasContentDescription(english))
+
+    private fun SemanticsNodeInteraction.centerX(): Float = fetchSemanticsNode().boundsInRoot.center.x
+}

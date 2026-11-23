@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Fumiha</string>
+    <style name="Theme.Fumiha" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#FAF9F6</item>
+        <item name="android:colorAccent">#303833</item>
+    </style>
+    <style name="Theme.Fumiha.Prototype">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#000000</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

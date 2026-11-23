@@ -1,0 +1,115 @@
+package io.github.zaryob.fumiha
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.zaryob.fumiha.prototype.data.FakePrototypeRepository
+import io.github.zaryob.fumiha.prototype.data.PrototypeRepository
+import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
+import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+
+class PrototypeActivity : ComponentActivity() {
+    private val model by viewModels<PrototypeModel> {
+        viewModelFactory {
+            initializer { PrototypeModel(FakePrototypeRepository(applicationContext)) }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        hideSystemBars()
+        if (savedInstanceState == null) loadDebugTour(intent)
+        setContent {
+            val state = model.state
+            val screen = state.s("screen")
+            BackHandler { model.dispatch("back") }
+            PrototypeTheme(state.s("labels") == "all", state.leftHand, model::dispatch) {
+                Box(Modifier.fillMaxSize().background(Color.White).testTag("prototype:$screen")) {
+                    when (screen) {
+                        "reader", "zones", "qbset" -> PrototypeReader(state)
+                        else -> PrototypeLibrary(state)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        loadDebugTour(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val state = model.state
+        val right = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> true
+            KeyEvent.KEYCODE_DPAD_LEFT -> false
+            KeyEvent.KEYCODE_VOLUME_DOWN -> if (state.b("opt.volKeys")) !state.b("opt.invKeys") else null
+            KeyEvent.KEYCODE_VOLUME_UP -> if (state.b("opt.volKeys")) state.b("opt.invKeys") else null
+            else -> null
+        }
+        val command = when (state.s("screen")) {
+            "reader" -> "turn"
+            "library" -> if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) "lpage" else null
+            else -> null
+        }
+        if (right != null && command != null) {
+            model.dispatch("$command:${if (right) 1 else -1}")
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    internal fun selectTour(number: Int) = model.selectTour(number)
+
+    private fun loadDebugTour(intent: Intent) {
+        if (!BuildConfig.DEBUG) return
+        model.selectTour(intent.getIntExtra("tour", 0))
+        if (intent.getBooleanExtra("leftHand", false)) model.dispatch("set:hand:left")
+        if (intent.getBooleanExtra("labels", false)) model.dispatch("set:labels:all")
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, window.decorView)
+            .hide(WindowInsetsCompat.Type.systemBars())
+    }
+}
+
+private class PrototypeModel(private val repository: PrototypeRepository) : ViewModel() {
+    var state by mutableStateOf(repository.initial())
+        private set
+
+    fun dispatch(action: String) {
+        state = repository.dispatch(state, action)
+    }
+
+    fun selectTour(number: Int) {
+        if (number in 1..repository.tourCount) state = repository.tour(number)
+    }
+}

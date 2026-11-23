@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Fumiha"
-include(":core-ui", ":library", ":reader", ":engine", ":data")
+include(":app", ":core-ui", ":library", ":reader", ":engine", ":data")

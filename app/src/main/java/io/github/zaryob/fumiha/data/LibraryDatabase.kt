@@ -1,0 +1,179 @@
+package io.github.zaryob.fumiha.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.util.Locale
+
+internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fumiha.db", null, 1) {
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE sources (uri TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL)")
+        db.execSQL("""
+            CREATE TABLE folders (
+                source TEXT NOT NULL REFERENCES sources(uri) ON DELETE CASCADE,
+                id TEXT NOT NULL, parent TEXT, name TEXT NOT NULL, PRIMARY KEY (source, id)
+            )
+        """.trimIndent())
+        db.execSQL("CREATE TABLE shelves (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT UNIQUE NOT NULL)")
+        db.execSQL("""
+            CREATE TABLE books (
+                id TEXT PRIMARY KEY NOT NULL, filename TEXT NOT NULL, format TEXT NOT NULL,
+                title TEXT NOT NULL, author TEXT NOT NULL, pages INTEGER, size INTEGER NOT NULL,
+                modified INTEGER NOT NULL, added INTEGER NOT NULL, opened INTEGER,
+                favorite INTEGER NOT NULL DEFAULT 0, progress INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
+                shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL
+            )
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE locations (
+                book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                source TEXT NOT NULL, folder TEXT NOT NULL, uri TEXT NOT NULL,
+                PRIMARY KEY (book, source, folder),
+                FOREIGN KEY (source, folder) REFERENCES folders(source, id) ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX locations_by_folder ON locations(source, folder)")
+        db.execSQL("CREATE INDEX books_by_shelf ON books(shelf_id)")
+        db.execSQL("""
+            CREATE TABLE reading_history (
+                id INTEGER PRIMARY KEY, book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                opened INTEGER NOT NULL
+            )
+        """.trimIndent())
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        error("No migration from ${oldVersion} to ${newVersion}")
+    }
+
+    fun snapshot(): LibrarySnapshot = readableDatabase.run {
+        val locations = rows("SELECT book, source, folder, uri FROM locations ORDER BY source, folder") {
+            getString(0) to BookLocation(getString(1), getString(2), getString(3))
+        }.groupBy({ it.first }, { it.second })
+        val books = readBooks("WHERE hidden = 0 AND EXISTS (SELECT 1 FROM locations WHERE book = books.id)")
+            .map { it.copy(locations = locations.getValue(it.id)) }
+        LibrarySnapshot(
+            rows("SELECT uri, name FROM sources ORDER BY name COLLATE NOCASE, uri") { Source(getString(0), getString(1)) },
+            rows("SELECT source, id, parent, name FROM folders ORDER BY name COLLATE NOCASE, id") {
+                Folder(getString(0), getString(1), getString(2), getString(3))
+            },
+            rows("SELECT id, name FROM shelves ORDER BY name COLLATE NOCASE, id") {
+                Bookshelf(getLong(0), getString(1))
+            },
+            books,
+        )
+    }
+
+    fun knownBooks(): Map<String, Book> = readableDatabase.readBooks().associateBy(Book::id)
+
+    fun replaceSource(source: Source, scan: ScannedSource, added: Long) = writableDatabase.transaction {
+        val sourceValues = ContentValues().apply { put("uri", source.uri); put("name", source.name) }
+        insertWithOnConflict("sources", null, sourceValues, SQLiteDatabase.CONFLICT_IGNORE)
+        update("sources", sourceValues, "uri = ?", arrayOf(source.uri))
+        delete("folders", "source = ?", arrayOf(source.uri))
+        for (folder in scan.folders) {
+            insertOrThrow("folders", null, ContentValues().apply {
+                put("source", folder.source)
+                put("id", folder.id)
+                put("parent", folder.parent)
+                put("name", folder.name)
+            })
+        }
+        for ((book, location) in scan.books) {
+            val fields = ContentValues().apply {
+                put("filename", book.filename)
+                put("format", book.format.name)
+                put("title", book.title)
+                put("author", book.author)
+                put("pages", book.pages)
+                put("size", book.size)
+                put("modified", book.modified)
+            }
+            if (update("books", fields, "id = ?", arrayOf(book.id)) == 0) {
+                fields.put("id", book.id)
+                fields.put("added", added)
+                insertOrThrow("books", null, fields)
+            }
+            insertWithOnConflict("locations", null, ContentValues().apply {
+                put("book", book.id)
+                put("source", location.source)
+                put("folder", location.folder)
+                put("uri", location.uri)
+            }, SQLiteDatabase.CONFLICT_IGNORE)
+        }
+    }
+
+    fun removeSource(uri: String) {
+        writableDatabase.delete("sources", "uri = ?", arrayOf(uri))
+    }
+
+    fun saveShelf(id: Long?, name: String) {
+        val values = ContentValues().apply {
+            put("name", name)
+            put("name_key", name.lowercase(Locale.ROOT))
+        }
+        if (id == null) writableDatabase.insertOrThrow("shelves", null, values)
+        else writableDatabase.update("shelves", values, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteShelf(id: Long) {
+        writableDatabase.delete("shelves", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun updateBook(id: String, fields: ContentValues) {
+        writableDatabase.update("books", fields, "id = ?", arrayOf(id))
+    }
+
+    fun updateBooks(ids: Set<String>, fields: ContentValues) = writableDatabase.transaction {
+        ids.forEach { id -> update("books", fields, "id = ?", arrayOf(id)) }
+    }
+
+    fun restoreHidden(): Int = writableDatabase.update(
+        "books", ContentValues().apply { put("hidden", 0) }, "hidden = 1", null,
+    )
+
+    fun markOpened(id: String, timestamp: Long) = writableDatabase.transaction {
+        if (update("books", ContentValues().apply { put("opened", timestamp) }, "id = ?", arrayOf(id)) > 0) {
+            insertOrThrow("reading_history", null, ContentValues().apply {
+                put("book", id)
+                put("opened", timestamp)
+            })
+        }
+    }
+
+    fun clearHistory(id: String?) = writableDatabase.transaction {
+        val args = id?.let { arrayOf(it) }
+        delete("reading_history", id?.let { "book = ?" }, args)
+        update("books", ContentValues().apply { putNull("opened") }, id?.let { "id = ?" }, args)
+    }
+
+    private fun SQLiteDatabase.readBooks(where: String = "") = rows(
+        "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id FROM books $where",
+    ) {
+        Book(
+            getString(0), getString(1), BookFormat.valueOf(getString(2)), getString(3), getString(4),
+            if (isNull(5)) null else getInt(5), getLong(6), getLong(7), getLong(8),
+            if (isNull(9)) null else getLong(9), getInt(10) != 0,
+            if (isNull(11)) null else getInt(11), if (isNull(12)) null else getLong(12),
+        )
+    }
+
+    private inline fun <T> SQLiteDatabase.rows(sql: String, read: Cursor.() -> T): List<T> =
+        rawQuery(sql, null).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.read()) } }
+
+    private inline fun SQLiteDatabase.transaction(block: SQLiteDatabase.() -> Unit) {
+        beginTransaction()
+        try {
+            block()
+            setTransactionSuccessful()
+        } finally {
+            endTransaction()
+        }
+    }
+}
