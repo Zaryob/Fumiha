@@ -6,6 +6,8 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -92,6 +94,11 @@ class ReadingActivity : FragmentActivity() {
         enableEdgeToEdge()
         model.setDisplayCapabilities(booxDisplay != null, booxDisplay?.hasLight == true)
         hideSystemBars()
+        val callback = window.callback
+        window.callback = object : Window.Callback by callback {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
+        }
         setContent {
             val state = model.state
             BackHandler(enabled = state.s("screen") != "library" || state.s("lib.source") != "all" ||
@@ -137,13 +144,13 @@ class ReadingActivity : FragmentActivity() {
         super.onStop()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    private fun dispatchReaderKey(event: KeyEvent): Boolean {
         val state = model.state
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
             state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select")
-        val browseLibrary = state.s("screen") == "library" && state.s("sheet").isEmpty()
-        val arrowPaging = (reading && state.s("r.split") != "text") || browseLibrary
-        val volumePaging = reading && state.b("opt.volKeys")
+        if (!reading || !event.hasNoModifiers()) return false
+        val arrowPaging = state.s("r.split") != "text"
+        val volumePaging = state.b("opt.volKeys")
         val direction = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (arrowPaging) -1 else 0
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (arrowPaging) 1 else 0
@@ -151,11 +158,23 @@ class ReadingActivity : FragmentActivity() {
             KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumePaging) 1 else 0
             else -> 0
         }
-        if (direction == 0 || !event.hasNoModifiers()) return super.dispatchKeyEvent(event)
+        if (direction == 0) return false
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            model.dispatch("${if (reading) "turn" else "lpage"}:$direction")
+            model.dispatch("turn:$direction")
         }
         return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (model.state.s("screen") == "library") {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> model.dispatch("lpage:-1")
+                KeyEvent.KEYCODE_DPAD_RIGHT -> model.dispatch("lpage:1")
+                else -> return super.onKeyDown(keyCode, event)
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun hideSystemBars() {
@@ -265,7 +284,13 @@ class ReadingActivity : FragmentActivity() {
         var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
         val preferences = typography(state)
         AndroidView(
-            factory = { context -> FragmentContainerView(context).apply { id = View.generateViewId() }.also { container = it } },
+            factory = { context ->
+                FragmentContainerView(context).apply {
+                    id = View.generateViewId()
+                    isFocusableInTouchMode = true
+                    descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                }.also { container = it }
+            },
             modifier = modifier,
         )
         val host = container ?: return
@@ -303,10 +328,13 @@ class ReadingActivity : FragmentActivity() {
                     override fun onTap(event: TapEvent): Boolean {
                         val view = fragment.view ?: return false
                         if (view.width == 0 || view.height == 0) return false
+                        if (model.state.s("r.split") != "text") host.requestFocus()
                         dispatch("zone:${touchZoneIndex(event.point.x / view.width, event.point.y / view.height)}")
                         return true
                     }
                 })
+                // Retain focus when switching from touch to directional keys.
+                if (model.state.s("r.split") != "text") host.requestFocus()
                 model.epubNavigator = fragment
                 navigator = fragment
                 observe = lifecycleScope.launch {
