@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="lib_find_author">Find author</string>
+    <string name="lib_no_matching_authors">No matching authors.</string>
     <plurals name="lib_selected_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>

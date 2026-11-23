@@ -168,7 +168,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = state.update("r.pdf.select" to true, "r.menu" to false,
                     "msg" to getApplication<Application>().getString(R.string.tools_pdf_drag_select))
             }
-            "back" -> if (state.b("r.pdf.select")) state = state.update("r.pdf.select" to false, "msg" to "") else reduce(action)
+            "back" -> when {
+                state.b("r.pdf.select") -> state = state.update("r.pdf.select" to false, "msg" to "")
+                state.s("sheet") == "authors" -> reduce("sheet:filter")
+                else -> reduce(action)
+            }
             "bm" -> toggleBookmark()
             "reader" -> when (payload.substringBefore(':')) {
                 "pan" -> movePdf(payload)
@@ -783,6 +787,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun reduce(action: String) {
         val before = state
         state = state.reduce(action)
+        updatePinnedFilters(before)
         if (before.s("r.search.status") == "busy" &&
             (!state.b("r.menu") || state.s("r.panel") != "toc" || state.s("r.toc") != "find" ||
                 state.s("r.find") != before.s("r.find"))) {
@@ -867,7 +872,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val zones = preferences.getString("zones", null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.getString(it) } } }.getOrNull()
         }
-        return defaults.update(
+        return restorePinnedFilters(defaults.update(
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
@@ -878,7 +883,40 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
             "lib.asc" to preferences.getBoolean("lib.asc", false),
-        )
+        ))
+    }
+
+    private fun filterScope(view: UiState): String {
+        val source = view.s("lib.source", "all")
+        val scope = when (source) {
+            "folders" -> view.s("lib.dir")
+            "shelves" -> view.shelves.getOrNull(view.i("lib.shelf", -1))?.catalogId?.toString().orEmpty()
+            else -> ""
+        }
+        return "filters:$source:$scope"
+    }
+
+    private fun restorePinnedFilters(view: UiState): UiState {
+        val saved = preferences.getString(filterScope(view), null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        return view.update("lib.pinned" to (saved != null), *LIBRARY_FILTER_GROUPS.map { group ->
+            val values = saved?.optJSONArray(group)
+            "lib.f.$group" to (values?.let { list -> List(list.length()) { list.optString(it) } } ?: emptyList<String>())
+        }.toTypedArray())
+    }
+
+    private fun updatePinnedFilters(before: UiState) {
+        val key = filterScope(state)
+        val pinned = state.b("lib.pinned")
+        if (filterScope(before) != key) {
+            state = restorePinnedFilters(state)
+        } else if (pinned != before.b("lib.pinned") || (pinned && before.value("lib.f") != state.value("lib.f"))) {
+            preferences.edit {
+                if (!pinned) remove(key)
+                else putString(key, JSONObject().apply {
+                    for (group in LIBRARY_FILTER_GROUPS) put(group, JSONArray(state.strings("lib.f.$group")))
+                }.toString())
+            }
+        }
     }
 
     private fun catalogAction(action: String) {
@@ -1106,5 +1144,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 private const val POSITION_WRITE_INTERVAL_MS = 500L
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
 private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.weight")
+private val LIBRARY_FILTER_GROUPS = listOf("status", "fmt", "tag", "series", "author")
 
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"

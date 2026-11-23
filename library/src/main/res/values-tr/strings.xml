@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="lib_find_author">Yazar ara</string>
+    <string name="lib_no_matching_authors">Eşleşen yazar yok.</string>
     <plurals name="lib_selected_count">
         <item quantity="one">%1$d seçili</item>
         <item quantity="other">%1$d seçili</item>

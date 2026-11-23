@@ -12,9 +12,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,6 +98,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             }
         }
         "filter" -> FilterSheet(state, itemCount, close, modifier)
+        "authors" -> AuthorsSheet(state, modifier)
         "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live)
         "newShelf" -> Sheet("Yeni raf", close, modifier) {
             var name by remember { mutableStateOf("") }
@@ -141,7 +148,7 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
         "fmt" to books.map { it.f }.distinct(),
         "tag" to books.flatMap { it.tags }.distinct(),
         "series" to books.map { it.series }.filter { it.isNotEmpty() }.distinct(),
-        "author" to books.map { it.a }.distinct().take(7),
+        "author" to (books.map { it.a }.filter(String::isNotBlank).distinct().take(7) + state.strings("lib.f.author")).distinct(),
     )
     Sheet("Filtrele · ölçütler birleşir", close, modifier) {
         filterGroups.forEach { (group, label) ->
@@ -160,7 +167,7 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
                             selected = value in active,
                         )
                     }
-                    if (group == "author") T("Tüm yazarlar…", "stub:Yazar listesi sayfalı seçicide açılır")
+                    if (group == "author") T("Tüm yazarlar…", if (state.catalog != null) "sheet:authors" else "stub:Yazar listesi sayfalı seçicide açılır")
                 }
             }
         }
@@ -169,6 +176,27 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
             T("Temizle", "clearf")
             Spacer(Modifier.weight(1f))
             LibraryText(bookCount(itemCount), bold = true)
+        }
+    }
+}
+
+@Composable
+private fun AuthorsSheet(state: UiState, modifier: Modifier) {
+    var query by remember { mutableStateOf("") }
+    val label = stringResource(R.string.lib_find_author)
+    val active = state.strings("lib.f.author")
+    val authors = remember(state.books) {
+        val collator = java.text.Collator.getInstance(turkish)
+        state.books.map { it.a }.filter(String::isNotBlank).distinct().sortedWith(collator)
+    }
+    val matches = remember(query, authors) { authors.filter { it.contains(query.trim(), ignoreCase = true) } }
+    Sheet(tr("Tüm yazarlar…"), "sheet:filter", modifier.imePadding()) {
+        BasicTextField(query, { query = it }, Modifier.fillMaxWidth().border(1.dp, Color.Black).padding(12.dp)
+            .semantics { contentDescription = label }, textStyle = TextStyle(color = Color.Black, fontSize = 17.sp), singleLine = true,
+            decorationBox = { field -> Box { if (query.isEmpty()) LibraryText(label); field() } })
+        if (matches.isEmpty()) LibraryText(stringResource(R.string.lib_no_matching_authors))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(matches, key = { it }) { author -> T(author, "filt:author:$author", Modifier.fillMaxWidth(), selected = author in active) }
         }
     }
 }
