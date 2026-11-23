@@ -65,11 +65,8 @@ import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
-import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
-import org.readium.r2.navigator.preferences.FontFamily
-import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.util.AbsoluteUrl
@@ -294,7 +291,7 @@ class ReadingActivity : FragmentActivity() {
         if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return
         var container by remember { mutableStateOf<FragmentContainerView?>(null) }
         var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
-        val preferences = typography(state)
+        val preferences = epubPreferences(state)
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
@@ -409,18 +406,3 @@ class ReadingActivity : FragmentActivity() {
 }
 
 private const val MARK_EPUB_SELECTION = 0x4B616E73
-
-@OptIn(ExperimentalReadiumApi::class)
-private fun typography(state: UiState) = EpubPreferences(
-    fontFamily = when (state.s("r.f.family")) {
-        "sans" -> FontFamily.SANS_SERIF
-        "mono" -> FontFamily.MONOSPACE
-        else -> FontFamily.SERIF
-    },
-    fontSize = state.n("r.f.size") / 19,
-    lineHeight = state.n("r.f.line"),
-    pageMargins = state.n("r.f.margin") / 56,
-    textAlign = if (state.s("r.a.align") == "left") TextAlign.START else TextAlign.JUSTIFY,
-    publisherStyles = false,
-    scroll = false,
-)

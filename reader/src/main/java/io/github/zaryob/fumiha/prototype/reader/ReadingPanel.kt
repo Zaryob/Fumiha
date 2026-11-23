@@ -327,12 +327,32 @@ internal fun Strong(label: String, modifier: Modifier = Modifier) =
 @Composable
 private fun LookFlow(state: UiState) {
     if (state.catalog != null) {
-        LabeledSegment(state, "Yazı tipi", "r.f.family", "serif" to "Serif", "sans" to "Sans", "mono" to "Mono")
-        ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
-        ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
-        ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
-        LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
         Scope(state)
+        if (state.s("r.scope") == "book") {
+            T(stringResource(R.string.tools_reset_book_appearance), "resetBookAppearance")
+        }
+        StateSegment(state, "r.adv", "false" to "Temel", "true" to "Gelişmiş", modifier = Modifier.fillMaxWidth())
+        if (state.b("r.adv")) {
+            LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
+            LabeledSegment(state, "Sütun", "r.a.cols", "auto" to "Otomatik", "1" to "Tek", "2" to "Çift")
+            Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
+            Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
+            Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
+            ReaderControl(state, "r.a.para", "Paragraf aralığı", 0.0, 1.5, .1, "rem")
+            ReaderControl(state, "r.a.letter", "Karakter aralığı", 0.0, .15, .01, "rem")
+        } else {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Strong("Tema", Modifier.width(128.dp))
+                val themes = listOf("Varsayılan", "Sıkı", "Ferah", "Büyük punto")
+                Segment(themes.map { Choice(it, "theme:$it", state.s("r.theme") == it) }, Modifier.weight(1f))
+            }
+            LabeledSegment(state, "Yazı tipi", "r.f.family", "serif" to "Serif", "sans" to "Sans", "mono" to "Mono",
+                "dyslexic" to "OpenDyslexic")
+            ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
+            ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
+            ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+            ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+        }
         return
     }
     val advanced = state.b("r.adv")

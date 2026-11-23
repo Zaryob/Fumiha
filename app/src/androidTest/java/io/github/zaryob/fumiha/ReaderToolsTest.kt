@@ -30,6 +30,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.navigator.preferences.ColumnCount
+import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.shared.publication.services.content.Content
 
 @RunWith(AndroidJUnit4::class)
@@ -161,5 +163,26 @@ class ReaderToolsTest {
         assertEquals(2, Regex("<polyline points=\"6,10 13,45\"").findAll(html).count())
         assertFalse(html.contains("<script>"))
         assertFalse(html.contains("src="))
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    @Test fun advancedEpubAppearanceMapsToNavigatorUnits() {
+        val defaults = initialCatalogState()
+        val original = epubPreferences(defaults)
+        assertEquals(false, original.publisherStyles)
+        assertEquals(ColumnCount.AUTO, original.columnCount)
+        val customized = epubPreferences(defaults.update(
+            "r.f.family" to "dyslexic", "r.f.weight" to 600.0, "r.a.cols" to 2,
+            "r.a.hyph" to true, "r.a.indent" to true, "r.a.para" to .4,
+            "r.a.letter" to .05, "r.a.nopub" to false,
+        ))
+        assertEquals(FontFamily.OPEN_DYSLEXIC, customized.fontFamily)
+        assertEquals(ColumnCount.TWO, customized.columnCount)
+        assertEquals(1.5, customized.fontWeight)
+        assertEquals(1.0, customized.paragraphIndent)
+        assertEquals(.4, customized.paragraphSpacing)
+        assertEquals(.1, customized.letterSpacing)
+        assertEquals(true, customized.hyphens)
+        assertEquals(true, customized.publisherStyles)
     }
 }

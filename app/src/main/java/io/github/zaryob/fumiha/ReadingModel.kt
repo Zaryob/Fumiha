@@ -11,6 +11,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.core.os.bundleOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -128,6 +129,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val id = uiIds[result.bookId] ?: return
                 book(id)?.let { open(it, id, result) }
             }
+            "resetBookAppearance" -> resetBookAppearance()
             "open", "book" -> {
                 val id = payload.toIntOrNull() ?: return
                 if (command == "book" && state.b("lib.select")) reduce(action)
@@ -325,7 +327,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (book.format == BookFormat.PDF) state = state.update(
             "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"), "r.pdf.zoom" to "fit", "r.pdf.manual" to 100,
         )
-        if (book.format == BookFormat.EPUB) loadTypography(book)
+        if (book.format == BookFormat.EPUB) {
+            val prefix = typographyPrefix(book)
+            val custom = epubAppearanceDefaults.keys.any { preferences.contains(prefix + it) }
+            state = state.update("r.scope" to if (custom) "book" else "all")
+            loadTypography(book.takeIf { custom })
+        }
         loadBookmarks(book)
         opening = viewModelScope.launch {
             var created: ReadingDocument? = null
@@ -778,13 +785,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             write { repository.load() }
         }
         updateCatalogNotes(before)
-        val visualKeys = listOf("r.f.size", "r.f.family", "r.f.line", "r.f.margin", "r.a.align")
-        val typographyChanges = visualKeys.filter { before.value(it) != state.value(it) }
-        if (typographyChanges.isNotEmpty()) saveTypography(typographyChanges)
+        val epub = readingBook?.takeIf { it.format == BookFormat.EPUB }
+        if (epub != null) {
+            if (before.s("r.scope") != state.s("r.scope")) loadTypography(epub.takeIf { state.s("r.scope") == "book" })
+            else if (action.startsWith("theme:")) saveTypography(epub, EPUB_PRESET_KEYS + "r.theme")
+            else {
+                val changes = epubAppearanceDefaults.keys.filter { before.value(it) != state.value(it) }.toMutableList()
+                if (changes.any { it in EPUB_PRESET_KEYS } && state.s("r.theme").isNotEmpty()) {
+                    state = state.update("r.theme" to "")
+                    changes += "r.theme"
+                }
+                if (changes.isNotEmpty()) saveTypography(epub, changes)
+            }
+        }
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc", "r.pdf.layout", "r.rf.every")
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc", "r.pdf.layout", "r.rf.every", "r.adv")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -796,27 +813,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }.apply()
     }
 
-    private fun typographyDefaults(book: Book? = null): Map<String, String> =
-        mapOf("r.f.size" to "19", "r.f.family" to "serif", "r.f.line" to "1.55", "r.f.margin" to "56", "r.a.align" to "justify")
-            .mapValues { (key, default) ->
-                val global = preferences.getString(key, default) ?: default
-                book?.let { preferences.getString("${it.id.digest()}:$key", global) } ?: global
+    private fun loadTypography(book: Book?) {
+        val prefix = book?.let(::typographyPrefix)
+        state = state.update(*epubAppearanceDefaults.map { (key, default) ->
+            val global = preferences.getString(key, null)
+            val raw = prefix?.let { preferences.getString(it + key, global) } ?: global
+            key to when (default) {
+                is Double -> raw?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: default
+                is Boolean -> raw?.toBooleanStrictOrNull() ?: default
+                else -> raw ?: default
             }
-
-    private fun loadTypography(book: Book) {
-        val settings = typographyDefaults(book)
-        state = state.update(*settings.map { (key, value) ->
-            key to (value.toDoubleOrNull() ?: value)
         }.toTypedArray())
     }
 
-    private fun saveTypography(keys: List<String>) {
-        val book = readingBook
-        val prefix = if (state.s("r.scope") == "book" && book != null) "${book.id.digest()}:" else ""
-        preferences.edit().apply {
+    private fun saveTypography(book: Book, keys: Collection<String>) {
+        val prefix = if (state.s("r.scope") == "book") typographyPrefix(book) else ""
+        preferences.edit {
             for (key in keys) putString(prefix + key, state.value(key).toString())
-        }.apply()
+        }
     }
+
+    private fun resetBookAppearance() {
+        val book = readingBook?.takeIf { it.format == BookFormat.EPUB } ?: return
+        val prefix = typographyPrefix(book)
+        preferences.edit { epubAppearanceDefaults.keys.forEach { remove(prefix + it) } }
+        state = state.update("r.scope" to "all")
+        loadTypography(null)
+    }
+
+    private fun typographyPrefix(book: Book) = "${book.id.digest()}:"
 
     private fun restoreSettings(): io.github.zaryob.fumiha.prototype.data.UiState {
         val defaults = initialCatalogState()
@@ -830,6 +855,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
             "r.status" to preferences.getBoolean("r.status", true),
+            "r.adv" to preferences.getBoolean("r.adv", false),
             "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "lib.view" to preferences.getString("lib.view", "cover"),
@@ -1062,5 +1088,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
+private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.weight")
 
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"

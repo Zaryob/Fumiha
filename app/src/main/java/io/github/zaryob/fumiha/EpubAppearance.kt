@@ -1,0 +1,51 @@
+package io.github.zaryob.fumiha
+
+import io.github.zaryob.fumiha.prototype.data.UiState
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.preferences.ColumnCount
+import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.navigator.preferences.TextAlign
+import org.readium.r2.shared.ExperimentalReadiumApi
+
+internal val epubAppearanceDefaults = mapOf(
+    "r.theme" to "Varsayılan",
+    "r.f.size" to 19.0,
+    "r.f.family" to "serif",
+    "r.f.weight" to 400.0,
+    "r.f.line" to 1.55,
+    "r.f.margin" to 56.0,
+    "r.a.align" to "justify",
+    "r.a.cols" to "auto",
+    "r.a.hyph" to false,
+    "r.a.indent" to false,
+    "r.a.para" to 0.0,
+    "r.a.letter" to 0.0,
+    "r.a.nopub" to true,
+)
+
+@OptIn(ExperimentalReadiumApi::class)
+internal fun epubPreferences(state: UiState) = EpubPreferences(
+    fontFamily = when (state.s("r.f.family")) {
+        "sans" -> FontFamily.SANS_SERIF
+        "mono" -> FontFamily.MONOSPACE
+        "dyslexic" -> FontFamily.OPEN_DYSLEXIC
+        else -> FontFamily.SERIF
+    },
+    fontSize = state.n("r.f.size", 19.0) / 19,
+    fontWeight = state.n("r.f.weight", 400.0).takeUnless { it == 400.0 }?.div(400.0),
+    lineHeight = state.n("r.f.line", 1.55),
+    pageMargins = state.n("r.f.margin", 56.0) / 56,
+    textAlign = if (state.s("r.a.align") == "left") TextAlign.LEFT else TextAlign.JUSTIFY,
+    columnCount = when (state.s("r.a.cols")) {
+        "1" -> ColumnCount.ONE
+        "2" -> ColumnCount.TWO
+        else -> ColumnCount.AUTO
+    },
+    hyphens = state.b("r.a.hyph"),
+    paragraphIndent = 1.0.takeIf { state.b("r.a.indent") },
+    paragraphSpacing = state.n("r.a.para").takeIf { it > 0 },
+    // Readium halves the preference when converting it to CSS rem units.
+    letterSpacing = state.n("r.a.letter").takeIf { it > 0 }?.times(2),
+    publisherStyles = !state.b("r.a.nopub", true),
+    scroll = false,
+)

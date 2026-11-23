@@ -7,4 +7,5 @@
     <string name="tools_notes_export">Export notes</string>
     <string name="tools_sleep_minutes">%1$d min</string>
     <string name="tools_device_default">Device</string>
+    <string name="tools_reset_book_appearance">Reset book appearance</string>
 </resources>
