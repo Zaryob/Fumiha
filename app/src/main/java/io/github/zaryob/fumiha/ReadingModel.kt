@@ -25,6 +25,7 @@ import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
+import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
@@ -38,6 +39,10 @@ import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
 import java.io.IOException
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +66,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var books = emptyMap<Int, Book>()
     private var lastSnapshot: LibrarySnapshot? = null
     private var readingBook: Book? = null
+    private var readerForeground = false
+    private var readingSession: ReadingSession? = null
+    private var statsLoad: Job? = null
     private var opening: Job? = null
     private var lastWrite: Job? = null
     private var currentLocation: String? = null
@@ -111,6 +119,44 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
     }
 
+    fun setReaderForeground(foreground: Boolean) {
+        readerForeground = foreground
+        updateReadingSession()
+    }
+
+    private fun updateReadingSession() {
+        val book = readingBook.takeIf { readerForeground && document != null && state.s("screen") == "reader" }
+        if (book?.id == readingSession?.book) return
+        finishReadingSession()
+        if (book != null) readingSession = ReadingSession(book.id, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+    }
+
+    private fun finishReadingSession() {
+        val session = readingSession ?: return
+        readingSession = null
+        val duration = SystemClock.elapsedRealtime() - session.elapsedStarted
+        if (duration > 0) repository.recordReadingSession(session.book, session.started, duration)
+    }
+
+    private fun loadReadingStats() {
+        state = state.update("readingStats" to null, "readingStatsError" to false)
+        statsLoad = viewModelScope.launch {
+            try {
+                val zone = ZoneId.systemDefault()
+                val today = LocalDate.now(zone)
+                val firstDay = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val week = (0L..7L).map { firstDay.plusDays(it).atStartOfDay(zone).toInstant().toEpochMilli() }
+                val totals = repository.readingSessions(week)
+                val books = totals.booksMillis.mapNotNull { (book, duration) -> uiIds[book]?.let { it to duration } }.toMap()
+                val stats = CatalogReadingStats(totals.daysMillis[today.dayOfWeek.value - 1], totals.daysMillis, totals.booksMillis.values.sum(), books)
+                state = state.update("readingStats" to stats)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                state = state.update("readingStatsError" to true)
+            }
+        }
+    }
     suspend fun cover(id: Int): Bitmap? = books[id]?.let { repository.cover(it) }
     fun openedExternally(book: Book) = write { repository.markOpened(book.id) }
 
@@ -418,6 +464,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.searchSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
                 )
                 textFocus = mark?.target
+                updateReadingSession()
                 write { repository.markOpened(book.id) }
             } catch (error: CancellationException) {
                 throw error
@@ -818,6 +865,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val before = state
         state = state.reduce(action)
         updatePinnedFilters(before)
+        if (before.s("screen") != state.s("screen")) {
+            updateReadingSession()
+            if (state.s("screen") == "stats") loadReadingStats()
+            else if (before.s("screen") == "stats") statsLoad?.cancel()
+        }
         if (before.s("r.search.status") == "busy" &&
             (!state.b("r.menu") || state.s("r.panel") != "toc" || state.s("r.toc") != "find" ||
                 state.s("r.find") != before.s("r.find"))) {
@@ -1153,6 +1205,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun closeDocument() {
+        finishReadingSession()
         stopSpeech()
         flushReaderEdits()
         searchJob?.cancel()
@@ -1176,10 +1229,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     override fun onCleared() {
+        finishReadingSession()
         document?.close()
     }
 
     private data class ReadingPosition(val location: String, val progress: Int)
+    private data class ReadingSession(val book: String, val started: Long, val elapsedStarted: Long)
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }

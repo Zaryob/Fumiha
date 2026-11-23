@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha.prototype.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
+import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
@@ -156,17 +159,35 @@ private fun CatalogNoteResults(state: UiState) {
 
 @Composable
 internal fun StatsScreen(state: UiState, modifier: Modifier) {
-    val days = listOf("Pzt" to 35, "Sal" to 62, "Çar" to 0, "Per" to 48, "Cum" to 20, "Cmt" to 95, "Paz" to 42)
+    val live = state.catalog != null
+    val stats = state.value("readingStats") as? CatalogReadingStats
+    if (live && stats == null) {
+        Column(modifier.fillMaxSize()) {
+            LibraryHeader("Okuma istatistiği")
+            LibraryEmpty(stringResource(if (state.b("readingStatsError")) R.string.lib_stats_error else R.string.lib_stats_loading))
+        }
+        return
+    }
+    val labels = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+    val dailyMinutes = stats?.daysMillis?.map { it / 60_000 } ?: listOf(35L, 62L, 0L, 48L, 20L, 95L, 42L)
+    val days = labels.zip(dailyMinutes)
     val totals = listOf(
-        "Bugün" to stringResource(R.string.lib_minutes, 42),
-        "Bu hafta" to stringResource(R.string.lib_hours_minutes, 5, 2),
-        "Toplam" to stringResource(R.string.lib_hours, 128),
+        "Bugün" to durationText(stats?.todayMillis ?: 42 * 60_000L),
+        "Bu hafta" to durationText(stats?.daysMillis?.sum() ?: 302 * 60_000L),
+        "Toplam" to durationText(stats?.totalMillis ?: 128 * 3_600_000L),
         "Bitirilen" to bookCount(state.books.count { it.p == 100 }),
     )
+    val perBook = if (stats == null) state.recent.take(6).mapIndexed { index, book ->
+        book to ((12 - index * 2) * 60L + (index * 17) % 60) * 60_000L
+    } else {
+        val books = state.books.associateBy { it.id }
+        stats.booksMillis.mapNotNull { (id, duration) -> books[id]?.let { it to duration } }.take(6)
+    }
     Column(modifier.fillMaxSize()) {
         LibraryHeader("Okuma istatistiği")
+        val content = Modifier.weight(1f).fillMaxWidth().clipToBounds()
         Column(
-            Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(20.dp),
+            (if (live) content.verticalScroll(rememberScrollState()) else content).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -194,7 +215,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             LibraryText(minutes.toString(), bold = true)
-                            if (minutes != 0) {
+                            if (minutes > 0) {
                                 Box(Modifier.height((minutes * 1.7f).coerceAtMost(154f).dp).fillMaxWidth().background(Color.Black))
                             } else {
                                 Spacer(Modifier.height(0.dp))
@@ -206,7 +227,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
             }
             Column {
                 UpperLabel("Kitap başına süre")
-                state.recent.take(6).forEachIndexed { index, book ->
+                perBook.forEach { (book, duration) ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 6.dp, bottom = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -216,12 +237,12 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                             LibraryText(book.t, bold = true)
                             LibraryText("${book.a} · ${stringResource(R.string.lib_percent, book.p)}")
                         }
-                        LibraryText(stringResource(R.string.lib_hours_minutes, 12 - index * 2, (index * 17) % 60), bold = true)
+                        LibraryText(durationText(duration), bold = true)
                     }
                 }
             }
         }
-        LibraryBar {
+        if (!live) LibraryBar {
             SettingOptions(
                 "stats",
                 state.s("stats"),
@@ -229,6 +250,17 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 Modifier.weight(1f).padding(horizontal = 12.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun durationText(millis: Long): String {
+    val minutes = millis / 60_000L
+    return when {
+        millis in 1L..<60_000L -> stringResource(R.string.lib_stats_seconds, (millis / 1000L).coerceAtLeast(1))
+        minutes < 60 -> stringResource(R.string.lib_minutes, minutes)
+        minutes % 60 == 0L -> stringResource(R.string.lib_hours, minutes / 60)
+        else -> stringResource(R.string.lib_hours_minutes, minutes / 60, minutes % 60)
     }
 }
 

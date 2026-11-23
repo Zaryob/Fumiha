@@ -2,6 +2,9 @@
 <resources>
     <string name="lib_find_author">Find author</string>
     <string name="lib_no_matching_authors">No matching authors.</string>
+    <string name="lib_stats_loading">Loading reading statistics…</string>
+    <string name="lib_stats_error">Could not load reading statistics.</string>
+    <string name="lib_stats_seconds">%1$d sec</string>
     <plurals name="lib_selected_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>

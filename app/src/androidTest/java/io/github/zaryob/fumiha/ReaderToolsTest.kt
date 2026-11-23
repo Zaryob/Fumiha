@@ -12,6 +12,7 @@ import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.ReaderNotes
+import io.github.zaryob.fumiha.data.LibraryDatabase
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.io.IOException
 import java.util.zip.ZipOutputStream
@@ -184,5 +185,24 @@ class ReaderToolsTest {
         assertEquals(.1, customized.letterSpacing)
         assertEquals(true, customized.hyphens)
         assertEquals(true, customized.publisherStyles)
+    }
+
+    @Test fun readingSessionMigrationKeepsNotesAndSplitsTimeAtDayBoundaries() {
+        val databasePath = files.root.resolve("reading-sessions.db").absolutePath
+        LibraryDatabase(context, databasePath).use { library ->
+            val db = library.writableDatabase
+            db.execSQL("INSERT INTO books (id, filename, format, title, author, size, modified, added) VALUES ('id', 'A.pdf', 'PDF', 'A', '', 1, 0, 0)")
+            library.saveReaderAttachment("id", "notebook", "text", "Kept note")
+            db.execSQL("DROP TABLE reading_sessions")
+            db.version = 3
+        }
+        LibraryDatabase(context, databasePath).use { library ->
+            assertEquals("Kept note", library.readerAttachments("id", "notebook")["text"])
+            library.recordReadingSession("id", 5, 15)
+            library.recordReadingSession("id", 25, 10)
+            val stats = library.readingSessions(listOf(10, 15, 30))
+            assertEquals(listOf(5L, 10L), stats.daysMillis)
+            assertEquals(mapOf("id" to 25L), stats.booksMillis)
+        }
     }
 }

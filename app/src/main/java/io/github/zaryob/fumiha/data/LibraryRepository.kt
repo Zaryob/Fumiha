@@ -6,10 +6,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,6 +27,8 @@ class LibraryRepository private constructor(context: Context) {
     private val preferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
     private val mutex = Mutex()
     private val scanMutex = Mutex()
+    private val readingSessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var lastReadingSession: Job? = null
     private val snapshot = MutableStateFlow(LibrarySnapshot())
     val library = snapshot.asStateFlow()
     val coverUpdates = covers.updates
@@ -167,6 +173,26 @@ class LibraryRepository private constructor(context: Context) {
     suspend fun markOpened(id: String) = change { database.markOpened(id, System.currentTimeMillis()) }
 
     suspend fun clearHistory(id: String?) = change { database.clearHistory(id) }
+
+    @Synchronized
+    internal fun recordReadingSession(book: String, started: Long, duration: Long) {
+        val previous = lastReadingSession
+        lastReadingSession = readingSessionScope.launch {
+            previous?.join()
+            try {
+                mutex.withLock { database.recordReadingSession(book, started, duration) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Could not save reading duration", error)
+            }
+        }
+    }
+
+    internal suspend fun readingSessions(dayBoundaries: List<Long>): ReadingSessionTotals {
+        synchronized(this) { lastReadingSession }?.join()
+        return withContext(Dispatchers.IO) { mutex.withLock { database.readingSessions(dayBoundaries) } }
+    }
 
     suspend fun cover(book: Book) = covers.get(book)
 

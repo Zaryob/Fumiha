@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.util.Locale
 
-internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fumiha.db", null, 3) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 4) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -48,12 +48,47 @@ internal class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, "fu
         """.trimIndent())
         createReadingPositions(db)
         createReaderAttachments(db)
+        createReadingSessions(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..2 && newVersion == 3)
-        if (oldVersion == 1) createReadingPositions(db)
-        createReaderAttachments(db)
+        check(oldVersion in 1..3 && newVersion == 4)
+        if (oldVersion < 2) createReadingPositions(db)
+        if (oldVersion < 3) createReaderAttachments(db)
+        createReadingSessions(db)
+    }
+
+    private fun createReadingSessions(db: SQLiteDatabase) = db.execSQL("""
+        CREATE TABLE reading_sessions (
+            id INTEGER PRIMARY KEY,
+            book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            started INTEGER NOT NULL,
+            duration INTEGER NOT NULL CHECK (duration > 0)
+        )
+    """.trimIndent())
+
+    fun recordReadingSession(book: String, started: Long, duration: Long) {
+        writableDatabase.execSQL("""
+            INSERT INTO reading_sessions (book, started, duration) SELECT id, ?, ? FROM books WHERE id = ?
+        """.trimIndent(), arrayOf(started, duration, book))
+    }
+
+    fun readingSessions(dayBoundaries: List<Long>): ReadingSessionTotals = readableDatabase.run {
+        val byBook = rows("SELECT book, SUM(duration) FROM reading_sessions GROUP BY book ORDER BY SUM(duration) DESC, book") {
+            getString(0) to getLong(1)
+        }.toMap()
+        val days = LongArray(dayBoundaries.size - 1)
+        rawQuery("SELECT started, duration FROM reading_sessions WHERE started < ? AND started + duration > CAST(? AS INTEGER)",
+            arrayOf(dayBoundaries.last().toString(), dayBoundaries.first().toString())).use { cursor ->
+            while (cursor.moveToNext()) {
+                val start = cursor.getLong(0)
+                val end = start + cursor.getLong(1)
+                for (index in days.indices) {
+                    days[index] += (minOf(end, dayBoundaries[index + 1]) - maxOf(start, dayBoundaries[index])).coerceAtLeast(0)
+                }
+            }
+        }
+        ReadingSessionTotals(days.toList(), byBook)
     }
 
     private fun createReaderAttachments(db: SQLiteDatabase) = db.execSQL("""

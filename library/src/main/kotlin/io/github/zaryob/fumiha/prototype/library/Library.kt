@@ -282,8 +282,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 val button = Modifier.weight(1f).height(70.dp)
                 B("search", "Ara", "go:search", button, io = true)
                 B("select", "Seç", "select", button, io = true, selected = selection)
-                if (catalog == null) B("stats", "İstatistik", "go:stats", button, io = true)
-                else B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", button, io = true)
+                B("stats", "İstatistik", "go:stats", button, io = true)
+                if (catalog != null) B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", button, io = true)
                 B("settings", "Ayarlar", "go:settings", button, io = true)
                 Pager("lpage", page, pageCount)
             }

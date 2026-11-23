@@ -60,6 +60,7 @@ data class LibrarySnapshot(
 )
 
 internal data class ReaderNotes(val annotations: Map<String, String>, val ink: Map<String, String>, val text: String)
+internal data class ReadingSessionTotals(val daysMillis: List<Long>, val booksMillis: Map<String, Long>)
 
 data class LibraryPreferences(
     val mode: LibraryMode = LibraryMode.SCAN,

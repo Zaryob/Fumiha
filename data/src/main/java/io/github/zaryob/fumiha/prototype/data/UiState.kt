@@ -35,6 +35,7 @@ data class CatalogFolder(val id: String, val name: String, val parent: String?, 
 data class ReaderResult(val id: String, val text: String, val page: Int)
 enum class CatalogNoteKind { HIGHLIGHT, UNDERLINE, NOTEBOOK }
 data class CatalogNoteResult(val id: String, val book: Int, val page: Int?, val quote: String, val note: String, val kind: CatalogNoteKind)
+data class CatalogReadingStats(val todayMillis: Long, val daysMillis: List<Long>, val totalMillis: Long, val booksMillis: Map<Int, Long>)
 data class InkProjection(val left: Float, val top: Float, val width: Float, val height: Float)
 data class CatalogView(
     val folders: List<CatalogFolder> = emptyList(),

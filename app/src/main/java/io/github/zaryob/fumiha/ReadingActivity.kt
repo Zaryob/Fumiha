@@ -168,6 +168,16 @@ class ReadingActivity : FragmentActivity() {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        model.setReaderForeground(true)
+    }
+
+    override fun onPause() {
+        model.setReaderForeground(false)
+        super.onPause()
+    }
+
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
         val state = model.state
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
