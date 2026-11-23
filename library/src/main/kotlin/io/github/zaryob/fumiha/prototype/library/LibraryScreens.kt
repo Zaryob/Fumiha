@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
@@ -71,17 +73,16 @@ private val notes = listOf(
 @Composable
 internal fun SearchScreen(state: UiState, modifier: Modifier) {
     val query = state.s("q.text")
-    val text = query.lowercase(turkish)
+    val terms = remember(query) { query.trim().split(Regex("\\s+")).filter(String::isNotEmpty) }
     val tab = state.s("q.tab", "books")
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader("Ara")
         Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             if (tab == "books") {
-                val found = remember(state.books, text) {
-                    val tokens = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val found = remember(state.books, terms) {
                     state.books.filter { book ->
-                        val searchable = "${book.t} ${book.a} ${book.filename} ${book.f}".lowercase(turkish)
-                        tokens.all { it in searchable }
+                        val searchable = "${book.t} ${book.a} ${book.filename} ${book.f}"
+                        terms.all { searchable.contains(it, ignoreCase = true) }
                     }
                 }
                 if (found.isEmpty()) LibraryEmpty("Eşleşen kitap yok.")
@@ -91,7 +92,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
             } else if (state.catalog != null) {
                 CatalogNoteResults(state)
             } else {
-                val found = notes.filter { text in "${it.quote}${it.note}".lowercase(turkish) }
+                val found = notes.filter { note -> terms.all { "${note.quote} ${note.note}".contains(it, ignoreCase = true) } }
                 if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
                 found.forEach { note ->
                     val bookTitle = state.books.firstOrNull { it.id == note.book }?.t.orEmpty()
@@ -389,29 +390,28 @@ private val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "
 @Composable
 internal fun SettingsScreen(state: UiState, modifier: Modifier) {
     val query = state.s("set.q")
-    val text = query.lowercase(turkish)
+    val text = query.trim()
     val categories = settingsCategories(state)
     val index = state.i("set.cat").coerceIn(categories.indices)
+    val live = state.catalog != null
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader("Ayarlar", meta = tr(state.s("msg")))
-        Column(
-            Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 24.dp, vertical = 8.dp),
-        ) {
-            if (query.isEmpty()) {
-                categories[index].entries.forEach { SettingRow(state, it) }
-            } else {
-                val matches = categories.flatMap { category ->
-                    category.entries.map { category.label to it }
-                }.filter { (_, entry) ->
-                    val localized = tr(entry.label) + entry.help
-                    text in localized.lowercase(turkish) || text in entry.label.lowercase(turkish)
+        val matches = if (text.isEmpty()) categories[index].entries.map { "" to it }
+        else categories.flatMap { category -> category.entries.map { category.label to it } }.filter { (category, entry) ->
+            "${tr(entry.label)} ${entry.help} ${tr(category)}".contains(text, ignoreCase = true) ||
+                entry.label.contains(text, ignoreCase = true)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            val stackControls = live && (maxWidth < 460.dp || LocalDensity.current.fontScale > 1.3f)
+            if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
+            else if (live) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
                 }
-                if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
-                matches.forEach { (category, entry) -> SettingRow(state, entry, category) }
-            }
+            } else Column { matches.forEach { (category, entry) -> SettingRow(state, entry, category) } }
         }
         BottomFields {
-            FlowRow(
+            if (!live || text.isEmpty()) FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -424,15 +424,13 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "") {
+private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "", stackControls: Boolean = false) {
     val control = entry.control
-    MirroredRow(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 6.dp, bottom = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.fillMaxWidth(if (control is SettingControl.Number) 0.25f else 0.375f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    val label: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 LibraryText(tr(entry.label), bold = true)
                 if (entry.scoped) {
                     LibraryText(
@@ -447,7 +445,9 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                 LibraryText(help)
             }
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+    }
+    val input: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier, contentAlignment = Alignment.CenterEnd) {
             when (control) {
                 is SettingControl.Button -> T(control.label, control.action)
                 is SettingControl.Switch -> Toggle(control.path, state.b(control.path))
@@ -465,6 +465,14 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                 null -> Unit
             }
         }
+    }
+    val row = Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 8.dp, bottom = 8.dp)
+    if (stackControls) Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        label(Modifier.fillMaxWidth())
+        input(Modifier.fillMaxWidth())
+    } else MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        label(Modifier.fillMaxWidth(if (control is SettingControl.Number) 0.25f else 0.375f))
+        input(Modifier.weight(1f))
     }
 }
 
@@ -496,14 +504,14 @@ private fun QueryField(path: String, value: String, placeholder: String) {
             input = it
             if (changed) dispatch("set:$path:${it.text}")
         },
-        modifier = Modifier.fillMaxWidth().height(56.dp).onFocusChanged { focused = it.isFocused }
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).onFocusChanged { focused = it.isFocused }
             .border(if (focused) 4.dp else 2.dp, Color.Black)
             .semantics { contentDescription = description },
         singleLine = true,
         textStyle = TextStyle(color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
         cursorBrush = SolidColor(Color.Black),
         decorationBox = { inner ->
-            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
                 if (input.text.isEmpty()) LibraryText(description, size = 17, bold = true)
                 inner()
             }

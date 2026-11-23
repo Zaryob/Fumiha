@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
@@ -24,8 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -151,7 +155,7 @@ private data class LibraryDimensions(
     val pageSize: Int,
 )
 
-private fun libraryDimensions(width: Dp, height: Dp, recent: Boolean, covers: Boolean): LibraryDimensions {
+private fun libraryDimensions(width: Dp, height: Dp, recent: Boolean, covers: Boolean, footerHeight: Dp): LibraryDimensions {
     val columns = when {
         width < 660.dp -> 3
         width < 800.dp -> 4
@@ -166,7 +170,7 @@ private fun libraryDimensions(width: Dp, height: Dp, recent: Boolean, covers: Bo
         compact -> 80.dp
         else -> 128.dp
     }
-    val bodyHeight = height - 64.dp - strip - 144.dp - 16.dp
+    val bodyHeight = height - 64.dp - strip - footerHeight - 16.dp
     val cellWidth = (width - pad * 2 - gap * (columns - 1)) / columns
     var coverHeight = cellWidth / 0.72f
     var rows = floor((bodyHeight + gap) / (coverHeight + 54.dp + gap)).toInt()
@@ -183,6 +187,12 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val source = state.s("lib.source", "all")
         val catalog = state.catalog
+        val live = catalog != null
+        val hasBooks = !live || state.books.isNotEmpty()
+        val firstRun = catalog != null && !catalog.hasSources && !hasBooks
+        val separatePager = live && maxWidth < 670.dp
+        var measuredFooterHeight by remember { mutableIntStateOf(0) }
+        val footerHeight = if (live && measuredFooterHeight > 0) with(LocalDensity.current) { measuredFooterHeight.toDp() } else 144.dp
         val folder = state.s("lib.dir")
         val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
         val selection = state.b("lib.select")
@@ -190,7 +200,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val selected = state.ints("lib.sel")
         val recent = state.recent
         val showRecent = source == "all" && !selection && recent.isNotEmpty()
-        val dimensions = libraryDimensions(maxWidth, maxHeight, showRecent, covers)
+        val dimensions = libraryDimensions(maxWidth, maxHeight, showRecent, covers, footerHeight)
         val items = remember(state) { state.filteredBooks() }
         val tiles = remember(state, items) { state.libraryTiles(items) }
         val pageCount = ceil((tiles?.size ?: items.size).toDouble() / dimensions.pageSize).toInt()
@@ -217,6 +227,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val tally = when {
             message.isNotEmpty() -> tr(message)
             catalog?.loading == true -> stringResource(R.string.catalog_loading)
+            firstRun -> ""
             state.b("scan") -> tr("Taranıyor · 132 / 500 dosya")
             tiles != null -> ""
             else -> bookCount(items.size)
@@ -238,12 +249,13 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
             if (showRecent) RecentStrip(recent, state.color, dimensions, catalog != null)
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 when {
-                    catalog != null && !catalog.hasSources -> Column(
+                    firstRun -> Column(
                         Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                     ) {
-                        LibraryText(stringResource(if (catalog.loading) R.string.catalog_loading else R.string.catalog_empty))
-                        if (!catalog.loading) T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
+                        LibraryText(stringResource(if (catalog?.loading == true) R.string.catalog_loading else R.string.catalog_empty),
+                            Modifier.padding(horizontal = 24.dp), align = TextAlign.Center)
+                        if (catalog?.loading == false) T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
                     }
                     tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
                     items.isEmpty() -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = true)
@@ -251,44 +263,56 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     else -> Column { shown.forEach { BookListRow(it, state.color, it.id in selected) } }
                 }
             }
-            LibraryBar {
-                if (selection) {
-                    LibraryText(pluralStringResource(R.plurals.lib_selected_count, selected.size, selected.size), Modifier.padding(horizontal = 12.dp), size = 16, bold = true)
-                    B("shelf", "Rafa ekle", "sheet:shelfpick", Modifier.weight(1f), disabled = selected.isEmpty())
-                    if (catalog == null) B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", Modifier.weight(1f), disabled = selected.isEmpty())
-                    B("trash", "Sil", "sheet:del", Modifier.weight(1f), disabled = selected.isEmpty())
-                    B("select", "Tümünü seç", "selall", Modifier.weight(1f))
-                    B("close", "Vazgeç", "select", Modifier.weight(1f))
-                } else {
-                    val sourceLabel = when (source) {
-                        "folders" -> "Klasörler"
-                        "shelves" -> "Raflar"
-                        "recent" -> "Son okunanlar"
-                        else -> "Tüm kitaplar"
+            Column(Modifier.onSizeChanged { if (live) measuredFooterHeight = it.height }) {
+                if (!firstRun) LibraryBar(adaptive = live) {
+                    if (selection) {
+                        LibraryText(pluralStringResource(R.plurals.lib_selected_count, selected.size, selected.size), Modifier.padding(horizontal = 12.dp), size = 16, bold = true)
+                        B("shelf", "Rafa ekle", "sheet:shelfpick", Modifier.weight(1f), disabled = selected.isEmpty())
+                        if (catalog == null) B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", Modifier.weight(1f), disabled = selected.isEmpty())
+                        B("trash", "Sil", "sheet:del", Modifier.weight(1f), disabled = selected.isEmpty())
+                        B("select", "Tümünü seç", "selall", Modifier.weight(1f))
+                        B("close", "Vazgeç", "select", Modifier.weight(1f))
+                    } else {
+                        val sourceLabel = when (source) {
+                            "folders" -> "Klasörler"
+                            "shelves" -> "Raflar"
+                            "recent" -> "Son okunanlar"
+                            else -> "Tüm kitaplar"
+                        }
+                        val sort = tr(sortLabels[state.s("lib.sort")] ?: "Son okunan")
+                        val filterLabel = if (filters.isEmpty()) tr("Filtre yok") else {
+                            val count = pluralStringResource(R.plurals.lib_filter_count, filters.size, filters.size)
+                            if (state.b("lib.pinned")) stringResource(R.string.lib_pinned_count, count) else count
+                        }
+                        val button = Modifier.weight(1f).heightIn(min = 70.dp)
+                        B("books", "Kaynak", "sheet:source", button, io = true, selected = sheet == "source", sub = tr(sourceLabel))
+                        if (hasBooks) {
+                            if (live) B(if (covers) "list" else "grid", stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view", button)
+                            else B(if (covers) "grid" else "list", "Görünüm", "view", button, io = true, sub = tr(if (covers) "Kapak" else "Liste"))
+                            B("sort", "Sırala", "sheet:sort", button, io = true, selected = sheet == "sort", sub = "$sort ${if (state.b("lib.asc")) "↑" else "↓"}")
+                            B("filter", "Filtrele", "sheet:filter", button, io = true, selected = sheet == "filter", sub = filterLabel)
+                        }
                     }
-                    val sort = tr(sortLabels[state.s("lib.sort")] ?: "Son okunan")
-                    val filterLabel = if (filters.isEmpty()) tr("Filtre yok") else {
-                        val count = pluralStringResource(R.plurals.lib_filter_count, filters.size, filters.size)
-                        if (state.b("lib.pinned")) stringResource(R.string.lib_pinned_count, count) else count
+                }
+                LibraryBar(border = 1.dp, adaptive = live) {
+                    val button = Modifier.weight(1f).heightIn(min = 70.dp)
+                    if (hasBooks) {
+                        B("search", "Ara", "go:search", button, io = true)
+                        B("select", "Seç", "select", button, io = !live, selected = selection, disabled = items.isEmpty())
+                        B("stats", "İstatistik", "go:stats", button, io = !live)
                     }
-                    val button = Modifier.weight(1f).height(70.dp)
-                    B("books", "Kaynak", "sheet:source", button, io = true, selected = sheet == "source", sub = tr(sourceLabel))
-                    B(if (covers) "grid" else "list", "Görünüm", "view", button, io = true, sub = tr(if (covers) "Kapak" else "Liste"))
-                    B("sort", "Sırala", "sheet:sort", button, io = true, selected = sheet == "sort", sub = "$sort ${if (state.b("lib.asc")) "↑" else "↓"}")
-                    B("filter", "Filtrele", "sheet:filter", button, io = true, selected = sheet == "filter", sub = filterLabel)
+                    if (live && !firstRun) B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", button)
+                    B("settings", "Ayarlar", "go:settings", button, io = !firstRun)
+                    if (!live || (pageCount > 1 && !separatePager)) Pager("lpage", page, pageCount)
+                }
+                if (separatePager && pageCount > 1) LibraryBar(border = 1.dp, adaptive = true) {
+                    Spacer(Modifier.weight(1f))
+                    Pager("lpage", page, pageCount)
+                    Spacer(Modifier.weight(1f))
                 }
             }
-            LibraryBar(border = 1.dp) {
-                val button = Modifier.weight(1f).height(70.dp)
-                B("search", "Ara", "go:search", button, io = true)
-                B("select", "Seç", "select", button, io = true, selected = selection)
-                B("stats", "İstatistik", "go:stats", button, io = true)
-                if (catalog != null) B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", button, io = true)
-                B("settings", "Ayarlar", "go:settings", button, io = true)
-                Pager("lpage", page, pageCount)
-            }
         }
-        LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp))
+        LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight))
     }
 }
 
@@ -315,10 +339,12 @@ internal fun LibraryHeader(
 @Composable
 internal fun LibraryBar(
     border: Dp = 2.dp,
+    adaptive: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     MirroredRow(
-        Modifier.fillMaxWidth().height(72.dp).topLine(border).padding(start = 8.dp, end = 8.dp, top = border),
+        Modifier.fillMaxWidth().then(if (adaptive) Modifier.heightIn(min = 72.dp) else Modifier.height(72.dp))
+            .topLine(border).padding(start = 8.dp, end = 8.dp, top = border),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )

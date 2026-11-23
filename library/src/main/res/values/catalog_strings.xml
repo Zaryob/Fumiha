@@ -1,6 +1,8 @@
 <resources>
     <string name="catalog_add_folder">Add folder</string>
-    <string name="catalog_empty">Add a folder to see your books here.</string>
+    <string name="catalog_empty">Add a folder with PDF or EPUB books.</string>
+    <string name="lib_switch_to_list">List view</string>
+    <string name="lib_switch_to_covers">Cover view</string>
     <string name="catalog_loading">Loading library…</string>
     <string name="catalog_favorites">Favorites</string>
     <string name="catalog_favorite">Add to favorites</string>

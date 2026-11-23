@@ -1,6 +1,8 @@
 <resources>
     <string name="catalog_add_folder">Klasör ekle</string>
-    <string name="catalog_empty">Kitaplarını görmek için bir klasör ekle.</string>
+    <string name="catalog_empty">PDF veya EPUB kitaplarının bulunduğu bir klasör ekle.</string>
+    <string name="lib_switch_to_list">Liste görünümü</string>
+    <string name="lib_switch_to_covers">Kapak görünümü</string>
     <string name="catalog_loading">Kütüphane yükleniyor…</string>
     <string name="catalog_favorites">Favoriler</string>
     <string name="catalog_favorite">Favorilere ekle</string>
