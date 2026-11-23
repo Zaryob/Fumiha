@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
+import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
@@ -102,6 +103,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     var livePan by remember(savedPan, page) { mutableStateOf(savedPan) }
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
+    val spread = state.pdfSpread() && page < state.document.pages
     val touch by rememberUpdatedState(state.b("r.touch"))
     val onTap: (Offset, Int) -> Unit = { at, zone ->
         val footnoteCenter = marks?.footnote?.center
@@ -131,10 +133,10 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
             if (status) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             if (zoneEnabled && !pen && (!live || book.fixed || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
-                val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch) {
+                val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
-                        onLongPress = if (!menu && live && book.fixed && state.b("r.searchSupported")) {
+                        onLongPress = if (!menu && live && book.fixed && !spread && state.b("r.searchSupported")) {
                             { at -> dispatch("reader:select:${at.x}:${at.y}") }
                         } else if (!live && flow && !menu) ({ onLongPress() }) else null,
                     )
@@ -163,7 +165,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 } else Modifier)
                 ZoneSemantics(state, zones)
             }
-            if ((pen || state.ink().isNotEmpty()) && (!live || (book.fixed && state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+            if (!spread && (pen || state.ink().isNotEmpty()) && (!live || (book.fixed && state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
             if (split.isNotEmpty()) {
@@ -234,7 +236,9 @@ private fun ReaderPageLayout(
 private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val page = state.i("r.page")
     val count = state.document.pages
-    val progress = (page * 100f / count).roundToInt()
+    val last = if (state.pdfSpread()) minOf(page + 1, count) else page
+    val displayed = if (page == last) "$page" else "$page–$last"
+    val progress = (last * 100f / count).roundToInt()
     MirroredRow(
         modifier.fillMaxWidth().height(32.dp).background(Color.White).topRule(1.dp)
             .padding(horizontal = 16.dp),
@@ -242,7 +246,7 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     ) {
         if (state.catalog == null) StatusText("14:32")
         StatusText(chapterLabel(state, page), Modifier.widthIn(max = 250.dp))
-        StatusText(if (state.catalog != null && state.b("r.epub")) "%${state.i("r.progress")}" else "$page / $count · %$progress")
+        StatusText(if (state.catalog != null && state.b("r.epub")) "%${state.i("r.progress")}" else "$displayed / $count · %$progress")
         if (state.catalog == null) {
             StatusText(stringResource(R.string.reader_reading_time))
             StatusText(stringResource(R.string.reader_battery))

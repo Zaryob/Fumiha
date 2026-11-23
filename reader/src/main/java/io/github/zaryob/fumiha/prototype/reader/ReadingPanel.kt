@@ -451,6 +451,7 @@ private fun LookFixed(state: UiState) {
     if (state.catalog != null) {
         LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
         ReaderControl(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, "%")
+        ReaderControl(state, "r.pdf.contrast", "Kontrast", 0.0, 100.0, 5.0, "%")
         return
     }
     LabeledSegment(state, "Okuma teması", "r.pdf.theme", "orig" to "Orijinal", "net" to "Net görünüm",
@@ -467,6 +468,10 @@ private fun LookFixed(state: UiState) {
 private fun LayoutPanel(state: UiState) {
     if (state.catalog != null) {
         LabeledSegment(state, "Yerleşim", "r.pdf.layout", "page" to "Orijinal", "crop" to "Kenar kırpma", "columns" to "Sütun")
+        LabeledSegment(state, stringResource(R.string.tools_pdf_direction), "r.pdf.direction",
+            "system" to stringResource(R.string.tools_device_default), "portrait" to stringResource(R.string.tools_pdf_portrait),
+            "landscape" to stringResource(R.string.tools_pdf_landscape))
+        Option(stringResource(R.string.tools_pdf_facing), Modifier.fillMaxWidth()) { Toggle("r.pdf.spread", state.b("r.pdf.spread")) }
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong("Önizleme ızgarası", Modifier.weight(1f))
             T("4 sayfa", "pdfPreview:4")

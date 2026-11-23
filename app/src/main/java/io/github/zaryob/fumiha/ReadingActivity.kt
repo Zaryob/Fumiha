@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha
 
 import android.content.ActivityNotFoundException
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.KeyEvent
@@ -18,6 +20,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,9 +37,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -50,11 +57,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.reader.ReaderSpreadInk
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +112,19 @@ class ReadingActivity : FragmentActivity() {
         }
         setContent {
             val state = model.state
+            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            LaunchedEffect(landscape) { model.setLandscape(landscape) }
+            val direction = state.s("r.pdf.direction").takeIf {
+                model.document is PdfDocument && state.s("screen") in listOf("reader", "zones", "qbset")
+            }
+            LaunchedEffect(direction) {
+                val orientation = when (direction) {
+                    "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                if (requestedOrientation != orientation) requestedOrientation = orientation
+            }
             BackHandler(enabled = state.s("screen") != "library" || state.s("lib.source") != "all" ||
                 state.s("sheet").isNotEmpty() || state.b("lib.select")) { dispatch("back") }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
@@ -238,15 +261,21 @@ class ReadingActivity : FragmentActivity() {
     @Composable
     private fun PdfPage(document: PdfDocument, state: UiState, modifier: Modifier) {
         var size by remember { mutableStateOf(IntSize.Zero) }
-        val viewport = state.pdfViewport(size.width, size.height)
-        val image by produceState<PdfFrame?>(null, document, viewport) {
-            if (size.width == 0 || size.height == 0) return@produceState
+        val spread = state.pdfSpread() && state.i("r.page") < document.timeline.pages
+        val viewport = state.pdfViewport(if (spread) size.width / 2 else size.width, size.height)
+        val image by produceState<PdfPages?>(null, document, viewport, spread) {
+            if (viewport.width == 0 || viewport.height == 0) return@produceState
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
-                    val frame = withContext(Dispatchers.IO) { document.render(viewport) }
-                    if (frame != null && model.onPdfPageRendered(document, viewport, frame)) {
-                        value = frame
-                        onDisplayPage(document, viewport.page.toString())
+                    val pages = withContext(Dispatchers.IO) {
+                        val first = document.render(viewport) ?: return@withContext null
+                        val facing = if (spread) document.render(viewport.copy(page = viewport.page + 1)) else null
+                        PdfPages(first, facing)
+                    }
+                    val last = pages?.facing?.page ?: viewport.page
+                    if (pages != null && model.onPdfPageRendered(document, viewport, pages.first, last)) {
+                        value = pages
+                        onDisplayPage(document, "${viewport.page}:$last")
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -256,33 +285,63 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         }
+        val contrast = state.i("r.pdf.contrast").coerceIn(0, 100)
+        val filter = remember(contrast) {
+            if (contrast == 0) null else {
+                val scale = 1 + contrast / 100f
+                val offset = (1 - scale) * 127.5f
+                ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+                    scale, 0f, 0f, 0f, offset, 0f, scale, 0f, 0f, offset,
+                    0f, 0f, scale, 0f, offset, 0f, 0f, 0f, 1f, 0f,
+                )))
+            }
+        }
         Box(modifier.onSizeChanged { size = it }) {
-            image?.let { frame ->
-                val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
-                Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                if (frame.page == state.i("r.page")) {
-                    val marks = model.annotations.filter { it.target.page == frame.page }
-                    val focus = model.textFocus?.takeIf { it.page == frame.page }
-                    if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {
-                        fun drawMark(target: TextTarget, underline: Boolean, tint: Color) {
-                            for (box in target.boxes) {
-                                val rect = android.graphics.RectF(box)
-                                if (!rect.intersect(frame.region)) continue
-                                val left = rect.left * frame.scale + frame.offsetX
-                                val top = rect.top * frame.scale + frame.offsetY
-                                val width = rect.width() * frame.scale
-                                val height = rect.height() * frame.scale
-                                if (underline) drawLine(tint, Offset(left, top + height), Offset(left + width, top + height), 2.dp.toPx())
-                                else drawRect(tint, Offset(left, top), Size(width, height))
-                            }
-                        }
-                        for (mark in marks) drawMark(mark.target, mark.underline, Color.Black.copy(alpha = if (mark.underline) 1f else .18f))
-                        focus?.let { drawMark(it, false, Color.Black.copy(alpha = .26f)) }
+            image?.let { pages ->
+                val facing = pages.facing
+                if (spread && facing != null) {
+                    Row(Modifier.fillMaxSize()) {
+                        PdfSurface(state, pages.first, filter, true, Modifier.weight(1f).fillMaxSize())
+                        PdfSurface(state, facing, filter, true, Modifier.weight(1f).fillMaxSize())
                     }
+                } else if (!spread && facing == null) {
+                    PdfSurface(state, pages.first, filter, false, Modifier.fillMaxSize())
                 }
             }
         }
     }
+
+    @Composable
+    private fun PdfSurface(state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier) {
+        Box(modifier) {
+            val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
+            Image(bitmap, stringResource(R.string.tools_notes_export_page, frame.page), Modifier.fillMaxSize(),
+                contentScale = ContentScale.FillBounds, colorFilter = filter)
+            if (!spread && frame.page != state.i("r.page")) return@Box
+            val marks = model.annotations.filter { it.target.page == frame.page }
+            val focus = model.textFocus?.takeIf { it.page == frame.page }
+            if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {
+                fun drawMark(target: TextTarget, underline: Boolean, tint: Color) {
+                    for (box in target.boxes) {
+                        val rect = android.graphics.RectF(box)
+                        if (!rect.intersect(frame.region)) continue
+                        val left = rect.left * frame.scale + frame.offsetX
+                        val top = rect.top * frame.scale + frame.offsetY
+                        val width = rect.width() * frame.scale
+                        val height = rect.height() * frame.scale
+                        if (underline) drawLine(tint, Offset(left, top + height), Offset(left + width, top + height), 2.dp.toPx())
+                        else drawRect(tint, Offset(left, top), Size(width, height))
+                    }
+                }
+                for (mark in marks) drawMark(mark.target, mark.underline, Color.Black.copy(alpha = if (mark.underline) 1f else .18f))
+                focus?.let { drawMark(it, false, Color.Black.copy(alpha = .26f)) }
+            }
+            if (spread) ReaderSpreadInk(state, frame.page, InkProjection(frame.offsetX, frame.offsetY,
+                frame.pageWidth * frame.scale, frame.pageHeight * frame.scale), Modifier.fillMaxSize())
+        }
+    }
+
+    private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
     @OptIn(ExperimentalReadiumApi::class)
     @Composable

@@ -61,7 +61,10 @@ internal data class PdfViewport(
     val panY: Int,
     val layout: String = "page",
     val column: Int = 0,
+    val pixelBudget: Int = PDF_PIXEL_BUDGET,
 )
+
+internal const val PDF_PIXEL_BUDGET = 4_000_000
 
 internal data class PdfFrame(
     val page: Int,
@@ -113,7 +116,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
             val maxY = (contentHeight - height).roundToInt().coerceAtLeast(0)
             val x = if (maxX == 0) (width - contentWidth) / 2 else -viewport.panX.coerceIn(0, maxX).toFloat()
             val y = if (maxY == 0) (height - contentHeight) / 2 else -viewport.panY.coerceIn(0, maxY).toFloat()
-            val density = min(1f, sqrt(4_000_000f / (width * height)))
+            val density = min(1f, sqrt(viewport.pixelBudget / (width * height)))
             val bitmap = Bitmap.createBitmap(
                 (width * density).roundToInt().coerceAtLeast(1),
                 (height * density).roundToInt().coerceAtLeast(1),

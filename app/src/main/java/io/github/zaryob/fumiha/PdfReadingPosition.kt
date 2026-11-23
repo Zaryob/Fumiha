@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import kotlin.math.roundToInt
 
 internal data class PdfReadingPosition(
@@ -43,4 +44,5 @@ internal data class PdfReadingPosition(
 internal fun UiState.pdfViewport(width: Int, height: Int) = PdfViewport(
     i("r.page"), width, height, s("r.pdf.zoom"), (n("r.pdf.manual") / 100).toFloat().coerceIn(1f, 2.5f),
     i("r.pdf.panX"), i("r.pdf.panY"), s("r.pdf.layout", "page"), i("r.pdf.column"),
+    if (pdfSpread() && i("r.page") < document.pages) PDF_PIXEL_BUDGET / 2 else PDF_PIXEL_BUDGET,
 )

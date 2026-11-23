@@ -72,6 +72,14 @@ private class PenGesture {
     val erased = mutableStateListOf<Int>()
 }
 
+@Composable
+fun ReaderSpreadInk(state: UiState, page: Int, projection: InkProjection, modifier: Modifier = Modifier) {
+    val drawing = remember(state, page, projection) {
+        state.update("r.page" to page, "r.inkProjection" to projection, "r.pen.on" to false)
+    }
+    if (drawing.ink().isNotEmpty()) InkLayer(drawing, modifier)
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun InkLayer(

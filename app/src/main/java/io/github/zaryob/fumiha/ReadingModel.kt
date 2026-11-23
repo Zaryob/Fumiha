@@ -33,6 +33,7 @@ import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
+import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
@@ -106,6 +107,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun setDisplayCapabilities(refresh: Boolean, light: Boolean) {
         state = state.update("r.epd" to refresh, "r.frontLight" to light)
     }
+    fun setLandscape(landscape: Boolean) {
+        if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
+    }
+
     suspend fun cover(id: Int): Bitmap? = books[id]?.let { repository.cover(it) }
     fun openedExternally(book: Book) = write { repository.markOpened(book.id) }
 
@@ -206,7 +211,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame): Boolean {
+    fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame, lastPage: Int = viewport.page): Boolean {
         if (this.document !== document || viewport != state.pdfViewport(viewport.width, viewport.height)) return false
         shownPdf = ShownPdf(viewport, rendered)
         val projection = InkProjection(rendered.offsetX, rendered.offsetY, rendered.pageWidth * rendered.scale, rendered.pageHeight * rendered.scale)
@@ -214,7 +219,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             state = state.update("r.inkProjection" to projection, "r.inkPage" to rendered.page)
         }
         val total = document.timeline.pages
-        val progress = (viewport.page * 100.0 / total).roundToInt().coerceIn(1, if (viewport.page == total) 100 else 99)
+        val progress = (lastPage * 100.0 / total).roundToInt().coerceIn(1, if (lastPage == total) 100 else 99)
         savePosition(PdfReadingPosition.from(viewport, rendered).encode(), progress)
         return true
     }
@@ -464,7 +469,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val columns = state.s("r.pdf.layout") == "columns"
             if (command == "turn" && columns && moveColumn(delta)) return
             val page = state.i("r.page")
-            val next = state.reduce(if (command == "bookmarkGo") "jump:$delta" else action)
+            val navigation = when {
+                command == "bookmarkGo" -> "jump:$delta"
+                command == "turn" && state.pdfSpread() -> {
+                    if (delta > 0 && page >= state.document.pages - 1) return
+                    "jump:${page + 2 * delta}"
+                }
+                else -> action
+            }
+            val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
             val canReturn = state.b("r.canReturn") || command != "turn"
             state = next.update(
@@ -840,14 +853,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc", "r.pdf.layout", "r.rf.every", "r.adv",
-            "r.quick", "r.qb", "r.qbStyle", "r.qbSize")
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc",
+            "r.pdf.layout", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
+            "r.pdf.direction", "r.pdf.spread", "r.pdf.contrast")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
                 is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
+                is Double -> if (key == "r.pdf.contrast") putInt(key, value.roundToInt())
                 is List<*> -> putString(key, JSONArray(value).toString())
             }
         }.apply()
@@ -904,6 +919,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
             "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"),
+            "r.pdf.direction" to preferences.getString("r.pdf.direction", "system"),
+            "r.pdf.spread" to preferences.getBoolean("r.pdf.spread", false),
+            "r.pdf.contrast" to preferences.getInt("r.pdf.contrast", 0),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
