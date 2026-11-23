@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Point
 import android.text.Html
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,7 +52,11 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private var readingBook: Book? = null
     private var opening: Job? = null
     private var lastWrite: Job? = null
-    private var savedLocation: String? = null
+    private var currentLocation: String? = null
+    private var queuedLocation: String? = null
+    private var lastPositionWriteAt = 0L
+    private var pendingPosition: PendingPosition? = null
+    private var positionTimer: Job? = null
     private var frame: PdfFrame? = null
     private var pdfHeight = 0
     private var searchJob: Job? = null
@@ -279,7 +284,8 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
                     is PdfDocument -> location?.toIntOrNull() ?: 1
                     is EpubDocument -> opened.restore(location).also { opened.current = it }?.locations?.position ?: 1
                 }
-                savedLocation = location
+                currentLocation = location
+                queuedLocation = location
                 updateAnnotations(savedMarks.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) })
                 restoreInk(id, ink)
                 state = state.update("r.splitText.$id" to notebook)
@@ -637,10 +643,17 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun flushNotebook() {
+    private fun flushNotebook() {
+        notebookTimer?.cancel()
+        notebookTimer = null
         val (book, text) = pendingNotebook ?: return
         pendingNotebook = null
         write { repository.saveReaderAttachment(book, "notebook", "text", text.takeUnless(String::isEmpty)) }
+    }
+
+    fun flushReaderEdits() {
+        flushPosition()
+        flushNotebook()
     }
 
     private fun movePdf(payload: String) {
@@ -764,7 +777,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     private fun toggleBookmark() {
         val book = readingBook ?: return
         val page = state.i("r.page")
-        val location = if (document is PdfDocument) page.toString() else savedLocation ?: return
+        val location = if (document is PdfDocument) page.toString() else currentLocation ?: return
         if (bookmarks.remove(page) == null) bookmarks[page] = location
         val json = JSONObject().apply { bookmarks.forEach { (page, value) -> put(page.toString(), value) } }
         preferences.edit().putString("bookmarks:${book.id.digest()}", json.toString()).apply()
@@ -831,8 +844,31 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
 
     private fun savePosition(location: String, progress: Int) {
         val book = readingBook ?: return
-        if (location == savedLocation) return
-        savedLocation = location
+        if (location == currentLocation) return
+        currentLocation = location
+        pendingPosition = if (location == queuedLocation) null else PendingPosition(book, location, progress)
+        if (pendingPosition == null) {
+            positionTimer?.cancel()
+            positionTimer = null
+            return
+        }
+        if (positionTimer != null) return
+        // Keep the latest position in each interval even during continuous page turns.
+        val wait = POSITION_WRITE_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastPositionWriteAt)
+        if (wait <= 0) flushPosition()
+        else positionTimer = viewModelScope.launch {
+            delay(wait)
+            flushPosition()
+        }
+    }
+
+    private fun flushPosition() {
+        positionTimer?.cancel()
+        positionTimer = null
+        val (book, location, progress) = pendingPosition ?: return
+        pendingPosition = null
+        queuedLocation = location
+        lastPositionWriteAt = SystemClock.elapsedRealtime()
         write { repository.saveReadingPosition(book, location, progress) }
     }
 
@@ -852,7 +888,7 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
 
     private fun closeDocument() {
         stopSpeech()
-        flushNotebook()
+        flushReaderEdits()
         searchJob?.cancel()
         searchHits = emptyList()
         annotations = emptyList()
@@ -865,7 +901,9 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
         document = null
         epubNavigator = null
         readingBook = null
-        savedLocation = null
+        currentLocation = null
+        queuedLocation = null
+        lastPositionWriteAt = 0L
         frame = null
         state = state.withDocument(null)
         if (old != null) viewModelScope.launch(Dispatchers.IO) { old.close() }
@@ -874,6 +912,10 @@ internal class ReadingModel(application: Application) : AndroidViewModel(applica
     override fun onCleared() {
         document?.close()
     }
+
+    private data class PendingPosition(val book: Book, val location: String, val progress: Int)
 }
+
+private const val POSITION_WRITE_INTERVAL_MS = 500L
 
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"

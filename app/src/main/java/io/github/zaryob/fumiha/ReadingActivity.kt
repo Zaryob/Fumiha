@@ -132,7 +132,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     override fun onStop() {
-        model.flushNotebook()
+        model.flushReaderEdits()
         super.onStop()
     }
 
