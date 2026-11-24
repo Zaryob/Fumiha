@@ -2,6 +2,11 @@
     <string name="tools_preview_range">Pages %1$d–%2$d of %3$d</string>
     <string name="tools_mark_selection">Mark selection</string>
     <string name="tools_dictionary">Dictionary</string>
+    <string name="tools_dictionary_default_name">Previously imported dictionary</string>
+    <string name="tools_copy_selection">Copy text</string>
+    <string name="tools_share_selection">Share text</string>
+    <string name="tools_share_selection_error">Could not share the selected text.</string>
+    <string name="tools_close">Close</string>
     <string name="tools_note_hint">Note (optional)</string>
     <string name="tools_highlight">Highlight</string>
     <string name="tools_underline">Underline</string>

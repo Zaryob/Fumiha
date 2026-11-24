@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.T
 
@@ -47,12 +48,21 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     }
     Dialog(onDismissRequest = { dispatch("dismissTool") }) {
         Column(
-            Modifier.fillMaxWidth().background(Color.White).border(2.dp, Color.Black).padding(16.dp),
+            Modifier.fillMaxWidth().background(Color.White).border(2.dp, Color.Black)
+                .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(title), color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(text, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), color = Color.Black, fontSize = 16.sp)
             if (tool == "dictionary") {
+                val selected = state.value("r.tool.dictionary") as? Long
+                val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
+                if (sources.size == 1) Text(sources.single().name, color = Color.Black, fontWeight = FontWeight.Bold)
+                if (sources.size > 1 && !state.b("r.tool.importing")) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sources.forEach { source -> T(source.name, "dictionarySource:${source.id}", selected = source.id == selected) }
+                    }
+                }
                 Text(state.s("r.tool.definition"), Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), color = Color.Black)
             }
             if (tool == "selection" || tool == "annotation") {
@@ -68,13 +78,15 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
                     T(stringResource(R.string.tools_highlight), "saveMark:$note")
                     T(stringResource(R.string.tools_underline), "saveUnderline:$note")
                     T(stringResource(R.string.tools_dictionary), "dictionary")
+                    T(stringResource(R.string.tools_copy_selection), "copySelection")
+                    T(stringResource(R.string.tools_share_selection), "shareSelection")
                 } else if (tool == "dictionary") {
-                    T(stringResource(R.string.tools_dictionary_file), "importDictionary")
+                    if (!state.b("r.tool.importing")) T(stringResource(R.string.tools_dictionary_file), "importDictionary")
                 } else if (tool == "annotation") {
                     T(stringResource(R.string.tools_save_note), "annotationEdit:$note")
                     T(stringResource(R.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
                 }
-                T("Kapat", "dismissTool")
+                T(stringResource(R.string.tools_close), "dismissTool")
             }
         }
     }

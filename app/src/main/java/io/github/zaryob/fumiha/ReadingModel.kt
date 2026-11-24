@@ -84,6 +84,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private val dictionary by lazy { LocalDictionary(application) }
     private var draftSelection: TextTarget? = null
     private var dictionaryImport: Job? = null
+    private var dictionaryLookup: Job? = null
     private var narration: Job? = null
     private var sleepTimer: Job? = null
     private var narrationRun = 0
@@ -239,6 +240,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationDelete" -> deleteMark(payload)
             "inkGo" -> openInk(payload)
             "dictionary" -> lookupDefinition()
+            "dictionarySource" -> payload.toLongOrNull()?.let { id ->
+                preferences.edit { putLong("dictionary.source", id) }
+                lookupDefinition()
+            }
             "dismissTool" -> dismissTool()
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
             "ttsSleep" -> updateSleepTimer()
@@ -315,20 +320,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (text.isNotBlank()) state = state.update("r.tool.mode" to "footnote", "r.tool.text" to text)
     }
 
-    fun importDictionary(uri: android.net.Uri) {
+    fun selectedText(): String? = draftSelection?.text?.takeIf { state.s("r.tool.mode") == "selection" }
+
+    fun importDictionary(uri: Uri) {
         if (dictionaryImport?.isActive == true) return
         dictionaryImport = viewModelScope.launch {
             val app = getApplication<Application>()
-            state = state.update("r.tool.definition" to app.getString(R.string.tools_dictionary_importing))
+            dictionaryLookup?.cancel()
+            state = state.update("r.tool.importing" to true, "r.tool.definition" to app.getString(R.string.tools_dictionary_importing))
             try {
-                withContext(Dispatchers.IO) { dictionary.replaceFrom(uri) }
-                lookupDefinition()
+                val id = withContext(Dispatchers.IO) { dictionary.importFrom(uri) }
+                preferences.edit { putLong("dictionary.source", id) }
+                if (state.s("r.tool.mode") == "dictionary") lookupDefinition()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 if (state.s("r.tool.mode") == "dictionary") {
                     state = state.update("r.tool.definition" to app.getString(R.string.tools_dictionary_import_error))
                 }
+            } finally {
+                state = state.update("r.tool.importing" to false)
             }
         }
     }
@@ -628,6 +639,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun dismissTool() {
+        dictionaryLookup?.cancel()
         if (state.s("r.tool.mode") in listOf("selection", "dictionary")) textFocus = null
         draftSelection = null
         state = state.update("r.tool.mode" to null)
@@ -676,10 +688,21 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val term = selection.text.splitToSequence(Regex("\\s+")).firstOrNull { it.any(Char::isLetter) }.orEmpty()
         if (term.isEmpty()) return
         state = state.update("r.tool.mode" to "dictionary", "r.tool.text" to term, "r.tool.definition" to "")
-        viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) { runCatching { dictionary.definition(term) }.getOrNull() }
+        dictionaryLookup?.cancel()
+        val preferred = preferences.getLong("dictionary.source", -1)
+        dictionaryLookup = viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val sources = dictionary.sources()
+                    val source = sources.firstOrNull { it.id == preferred } ?: sources.firstOrNull()
+                    Triple(sources, source?.id, source?.let { dictionary.definition(term, it.id) })
+                }.getOrNull()
+            }
             if (draftSelection !== selection || state.s("r.tool.mode") != "dictionary") return@launch
-            state = state.update("r.tool.definition" to (found ?: getApplication<Application>().getString(R.string.tools_dictionary_missing)))
+            state = state.update(
+                "r.tool.sources" to result?.first, "r.tool.dictionary" to result?.second,
+                "r.tool.definition" to (result?.third ?: getApplication<Application>().getString(R.string.tools_dictionary_missing)),
+            )
         }
     }
 

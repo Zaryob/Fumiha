@@ -142,11 +142,15 @@ class ReaderToolsTest {
     @Test fun invalidDictionaryImportKeepsIndexedDefinitions() = runBlocking {
         LocalDictionary(context, files.root.resolve("dictionary.db").absolutePath).use { dictionary ->
             val valid = files.newFile("valid.tsv").apply { writeText("INDEX\tAn ordered list of entries.\n") }
-            dictionary.replaceFrom(Uri.fromFile(valid))
-            assertEquals("An ordered list of entries.", dictionary.definition("Index?"))
-            val invalid = files.newFile("invalid.tsv").apply { writeText("invalid dictionary") }
-            assertTrue(runCatching { dictionary.replaceFrom(Uri.fromFile(invalid)) }.exceptionOrNull() is IOException)
-            assertEquals("An ordered list of entries.", dictionary.definition("index"))
+            val first = dictionary.importFrom(Uri.fromFile(valid))
+            val other = files.newFile("other.tsv").apply { writeText("index\tA reference table.\n") }
+            val second = dictionary.importFrom(Uri.fromFile(other))
+            assertEquals(listOf(first, second), dictionary.sources().map { it.id })
+            assertEquals("An ordered list of entries.", dictionary.definition("Index?", first))
+            valid.writeText("invalid dictionary")
+            assertTrue(runCatching { dictionary.importFrom(Uri.fromFile(valid)) }.exceptionOrNull() is IOException)
+            assertEquals("An ordered list of entries.", dictionary.definition("index", first))
+            assertEquals("A reference table.", dictionary.definition("index", second))
         }
     }
 

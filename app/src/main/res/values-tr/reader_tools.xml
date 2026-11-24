@@ -2,6 +2,11 @@
     <string name="tools_preview_range">Sayfa %1$d–%2$d / %3$d</string>
     <string name="tools_mark_selection">Seçimi işaretle</string>
     <string name="tools_dictionary">Sözlük</string>
+    <string name="tools_dictionary_default_name">Önceden içe aktarılan sözlük</string>
+    <string name="tools_copy_selection">Metni kopyala</string>
+    <string name="tools_share_selection">Metni paylaş</string>
+    <string name="tools_share_selection_error">Seçili metin paylaşılamadı.</string>
+    <string name="tools_close">Kapat</string>
     <string name="tools_note_hint">Not (isteğe bağlı)</string>
     <string name="tools_highlight">Vurgula</string>
     <string name="tools_underline">Altını çiz</string>

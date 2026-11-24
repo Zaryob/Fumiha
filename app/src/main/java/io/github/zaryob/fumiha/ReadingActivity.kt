@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
@@ -219,6 +222,19 @@ class ReadingActivity : FragmentActivity() {
         when {
             action == "catalog:import" -> folderPicker.launch(null)
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
+            action == "copySelection" -> model.selectedText()?.let { text ->
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                    ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
+                )
+            }
+            action == "shareSelection" -> model.selectedText()?.let { text ->
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                try {
+                    startActivity(Intent.createChooser(send, getString(R.string.tools_share_selection)))
+                } catch (_: ActivityNotFoundException) {
+                    android.widget.Toast.makeText(this, R.string.tools_share_selection_error, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             action == "exportNotes" -> model.beginNotesExport()?.let { filename ->
                 try {
                     notesPicker.launch(filename)
