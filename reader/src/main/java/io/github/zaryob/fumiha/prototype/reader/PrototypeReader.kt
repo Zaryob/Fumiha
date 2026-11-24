@@ -374,6 +374,28 @@ private fun ReaderError(state: UiState, modifier: Modifier) {
 
 @Composable
 internal fun TtsBar(state: UiState, modifier: Modifier) {
+    if (state.catalog != null) {
+        val paused = state.b("r.ttsPaused")
+        val minutes = state.i("r.sleep")
+        Column(modifier.fillMaxWidth().background(Color.White).topRule().padding(horizontal = 8.dp)) {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                B("minus", stringResource(R.string.tools_speech_slower), "step:r.speed:-0.1:0.5:3", io = true)
+                Text(String.format(Locale.ROOT, "%.1f×", state.n("r.speed")),
+                    Modifier.widthIn(min = 48.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
+                B("plus", stringResource(R.string.tools_speech_faster), "step:r.speed:0.1:0.5:3", io = true)
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                B(if (paused) "play" else "pause",
+                    stringResource(if (paused) R.string.tools_speech_resume else R.string.tools_speech_pause),
+                    "ttsPause", Modifier.weight(1f), io = true)
+                B("stop", stringResource(R.string.tools_speech_stop), "tts", Modifier.weight(1f), io = true)
+                B("speak", stringResource(R.string.tools_speech_voices), "ttsVoices", Modifier.weight(1f), io = true)
+                B("sleep", stringResource(R.string.tools_speech_sleep), "ttsSleep", Modifier.weight(1f), io = true,
+                    sub = if (minutes == 0) null else stringResource(R.string.tools_sleep_minutes, minutes))
+            }
+        }
+        return
+    }
     MirroredRow(
         modifier.fillMaxWidth().height(74.dp).background(Color.White).topRule()
             .padding(horizontal = 8.dp),
@@ -384,12 +406,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
             Modifier.widthIn(min = 56.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
         B("plus", "Hızlandır", "step:r.speed:0.1:0.5:3", Modifier.weight(1f), io = true)
         B("stop", "Durdur", "tts", Modifier.weight(1f), io = true)
-        if (state.catalog == null) {
-            B("sleep", "Uyku", "stub:Uyku zamanlayıcısı: 15 dk", Modifier.weight(1f), io = true, sub = tr("15 dk"))
-            B("speak", "Ses", "stub:Android TTS ses listesi açılır", Modifier.weight(1f), io = true, sub = tr("Türkçe"))
-        } else {
-            val minutes = state.i("r.sleep")
-            B("sleep", "Uyku", "ttsSleep", Modifier.weight(1f), sub = if (minutes == 0) tr("Kapalı") else stringResource(R.string.tools_sleep_minutes, minutes))
-        }
+        B("sleep", "Uyku", "stub:Uyku zamanlayıcısı: 15 dk", Modifier.weight(1f), io = true, sub = tr("15 dk"))
+        B("speak", "Ses", "stub:Android TTS ses listesi açılır", Modifier.weight(1f), io = true, sub = tr("Türkçe"))
     }
 }

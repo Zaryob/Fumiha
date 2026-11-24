@@ -50,6 +50,8 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -86,6 +88,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var dictionaryImport: Job? = null
     private var dictionaryLookup: Job? = null
     private var narration: Job? = null
+    private var speechEngine: OfflineSpeech? = null
+    private var voiceLookup: Job? = null
+    private val speechPaused = MutableStateFlow(false)
+    private var speechPauseCount = 0
     private var sleepTimer: Job? = null
     private var narrationRun = 0
     private var notebookTimer: Job? = null
@@ -266,6 +272,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "dismissTool" -> dismissTool()
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
+            "ttsPause" -> toggleSpeechPause()
+            "ttsVoices" -> showVoices()
+            "ttsVoice" -> {
+                preferences.edit { putString("speech.voice", payload) }
+                dismissTool()
+            }
             "ttsSleep" -> updateSleepTimer()
             "split" -> {
                 val mode = payload.takeIf { it == "ink" || it == "text" } ?: return
@@ -660,9 +672,41 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun dismissTool() {
         dictionaryLookup?.cancel()
+        voiceLookup?.cancel()
         if (state.s("r.tool.mode") in listOf("selection", "dictionary")) textFocus = null
         draftSelection = null
         state = state.update("r.tool.mode" to null)
+    }
+
+    private fun showVoices() {
+        if (document == null) return
+        voiceLookup?.cancel()
+        state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.tool.voice" to speechVoice())
+        voiceLookup = viewModelScope.launch {
+            val voices = try {
+                speechEngine?.voices() ?: OfflineSpeech(getApplication<Application>()).use { it.voices() }
+            } catch (_: TimeoutCancellationException) {
+                emptyList()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (state.s("r.tool.mode") == "voices") state = state.update("r.tool.voices" to voices)
+        }
+    }
+
+    private fun speechVoice() = preferences.getString("speech.voice", "").orEmpty()
+
+    private fun toggleSpeechPause() {
+        if (narration?.isActive != true) return
+        val paused = !speechPaused.value
+        speechPaused.value = paused
+        if (paused) {
+            speechPauseCount++
+            speechEngine?.interrupt()
+        }
+        state = state.update("r.ttsPaused" to paused)
     }
 
     private fun saveMark(note: String, underline: Boolean) {
@@ -740,22 +784,36 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             var spoke = false
             try {
                 OfflineSpeech(app).use { speech ->
-                    if (!speech.prepare(locale)) {
+                    speechEngine = speech
+                    var voice = speechVoice()
+                    if (!speech.prepare(locale, voice)) {
                         report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
                         return@launch
                     }
                     suspend fun speak(text: String) {
                         for (sentence in speechSentences(text, locale)) {
                             if (sentence.isBlank()) continue
-                            val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
-                            if (!speech.speak(sentence, speed)) throw IllegalStateException("Speech engine rejected the text")
+                            while (true) {
+                                speechPaused.first { !it }
+                                val desiredVoice = speechVoice()
+                                if (desiredVoice != voice) {
+                                    check(speech.selectVoice(locale, desiredVoice)) { "Offline voice is unavailable" }
+                                    voice = desiredVoice
+                                }
+                                val pauseCount = speechPauseCount
+                                val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
+                                if (speech.speak(sentence, speed)) break
+                                check(pauseCount != speechPauseCount) { "Speech engine rejected the text" }
+                            }
                             spoke = true
                         }
                     }
                     when (active) {
                         is PdfDocument -> if (Build.VERSION.SDK_INT >= 35) {
                             for (page in firstPage..active.timeline.pages) {
+                                speechPaused.first { !it }
                                 val text = withContext(Dispatchers.IO) { active.pageText(page) }
+                                speechPaused.first { !it }
                                 if (text.isBlank()) continue
                                 if (page != state.i("r.page")) navigate("jump:$page")
                                 speak(text)
@@ -765,7 +823,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             val iterator = active.speechIterator() ?: return@use
                             var href = active.current?.href
                             while (true) {
+                                speechPaused.first { !it }
                                 val element = withContext(Dispatchers.IO) { iterator.nextOrNull() } ?: break
+                                speechPaused.first { !it }
                                 if (element.locator.href != href) {
                                     epubNavigator?.go(element.locator, false)
                                     href = element.locator.href
@@ -784,8 +844,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 report(app.getString(R.string.tools_speech_error))
             } finally {
                 if (run == narrationRun) {
+                    speechEngine = null
+                    speechPaused.value = false
                     sleepTimer?.cancel()
-                    state = state.update("r.tts" to false, "r.sleep" to 0)
+                    state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0)
                 }
             }
         }
@@ -806,9 +868,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         narrationRun++
         narration?.cancel()
         narration = null
+        speechEngine = null
+        speechPaused.value = false
         sleepTimer?.cancel()
         sleepTimer = null
-        if (state.b("r.tts")) state = state.update("r.tts" to false, "r.sleep" to 0)
+        if (state.b("r.tts") || state.b("r.ttsPaused")) {
+            state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0)
+        }
     }
 
     private fun restoreInk(id: Int, saved: Map<String, String>) {
@@ -1263,6 +1329,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         flushReaderEdits()
         searchJob?.cancel()
         searchHits = emptyList()
+        voiceLookup?.cancel()
         annotations = emptyList()
         textFocus = null
         draftSelection = null

@@ -1,4 +1,12 @@
 <resources>
+    <string name="tools_read_aloud">Sesli oku</string>
+    <string name="tools_speech_stop">Durdur</string>
+    <string name="tools_speech_pause">Duraklat</string>
+    <string name="tools_speech_resume">Sürdür</string>
+    <string name="tools_speech_voices">Sesler</string>
+    <string name="tools_speech_slower">Yavaşlat</string>
+    <string name="tools_speech_faster">Hızlandır</string>
+    <string name="tools_speech_sleep">Uyku zamanlayıcısı</string>
     <string name="tools_reader_menu_hint">Menü için ortaya dokun</string>
     <string name="tools_quick_earlier">Öne al</string>
     <string name="tools_quick_later">Arkaya al</string>

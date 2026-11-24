@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import java.io.Closeable
 import java.text.BreakIterator
 import java.util.Locale
@@ -15,12 +16,12 @@ internal class OfflineSpeech(context: Context) : Closeable {
     private val engine = TextToSpeech(context.applicationContext) { status -> ready.complete(status) }
     @Volatile private var utterance: Pair<String, CompletableDeferred<Boolean>>? = null
 
-    suspend fun prepare(locale: Locale): Boolean {
-        if (withTimeout(8_000) { ready.await() } != TextToSpeech.SUCCESS) return false
-        val voices = engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() }
-        val voice = voices.filter { it.locale.language == locale.language }
-            .maxWithOrNull(compareBy({ it.locale.country == locale.country }, { it.quality }, { -it.latency })) ?: return false
-        if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+    suspend fun voices(): List<OfflineVoice> =
+        installedVoices().map { OfflineVoice(it.name, it.locale) }
+            .sortedWith(compareBy({ it.locale.displayName }, { it.id }))
+
+    suspend fun prepare(locale: Locale, preferred: String): Boolean {
+        if (!selectVoice(locale, preferred)) return false
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = Unit
             override fun onDone(id: String?) = finish(id, true)
@@ -30,6 +31,18 @@ internal class OfflineSpeech(context: Context) : Closeable {
             override fun onStop(id: String?, interrupted: Boolean) = finish(id, false)
         })
         return true
+    }
+
+    private suspend fun installedVoices(): List<Voice> {
+        if (withTimeout(8_000) { ready.await() } != TextToSpeech.SUCCESS) return emptyList()
+        return engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() }
+    }
+
+    suspend fun selectVoice(locale: Locale, preferred: String): Boolean {
+        val voices = installedVoices()
+        val voice = voices.firstOrNull { it.name == preferred } ?: voices.filter { it.locale.language == locale.language }
+            .maxWithOrNull(compareBy({ it.locale.country == locale.country }, { it.quality }, { -it.latency })) ?: return false
+        return engine.setVoice(voice) == TextToSpeech.SUCCESS
     }
 
     suspend fun speak(text: String, speed: Float): Boolean {
@@ -49,11 +62,18 @@ internal class OfflineSpeech(context: Context) : Closeable {
         utterance?.takeIf { it.first == id }?.second?.complete(success)
     }
 
+    fun interrupt() {
+        engine.stop()
+        utterance?.second?.complete(false)
+    }
+
     override fun close() {
         engine.stop()
         engine.shutdown()
     }
 }
+
+internal data class OfflineVoice(val id: String, val locale: Locale)
 
 internal fun speechSentences(text: String, locale: Locale): Sequence<String> = sequence {
     val boundaries = BreakIterator.getSentenceInstance(locale)

@@ -76,6 +76,8 @@ private val iconPaths = mapOf(
     "page" to "M6 3h12v18H6z",
     "custom" to "M4 4h9v7H4zM11 13h9v7h-9z",
     "stop" to "M6 6h12v12H6z",
+    "pause" to "M9 5v14M15 5v14",
+    "play" to "M8 5l11 7-11 7z",
     "sleep" to "M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z",
     "fminus" to "M3 19l5-13 5 13M5 14h6M16 10h6",
     "fplus" to "M3 19l5-13 5 13M5 14h6M16 10h6M19 7v6",

@@ -77,7 +77,11 @@ internal fun ReadingPanel(
                     T("Dokunma bölgeleri", "go:zones", icon = "touch")
                     T("Hızlı çubuk", "go:qbset", icon = "quick")
                     if (book.fixed && state.b("r.searchSupported")) T(stringResource(R.string.tools_select_text), "pdfSelect", icon = "select")
-                    if (state.b("r.searchSupported")) T(if (state.b("r.tts")) "Durdur" else "Sesli oku", "tts", icon = "speak")
+                    if (state.b("r.searchSupported")) {
+                        T(stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud),
+                            "tts", icon = "speak")
+                        T(stringResource(R.string.tools_speech_voices), "ttsVoices")
+                    }
                     if (book.fixed) T("El yazısı", "zact:pen", icon = "pen")
                     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         T("El yazısı notu", "split:ink", selected = state.s("r.split") == "ink")

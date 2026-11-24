@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +43,7 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
         "annotation" -> R.string.tools_saved_annotation
         "dictionary" -> R.string.tools_dictionary
         "footnote" -> R.string.tools_footnote
+        "voices" -> R.string.tools_offline_voices
         else -> return
     }
     var note by remember(tool, text, state.s("r.tool.id")) {
@@ -53,7 +56,30 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(title), color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(text, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), color = Color.Black, fontSize = 16.sp)
+            if (tool != "voices") {
+                Text(text, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), color = Color.Black, fontSize = 16.sp)
+            } else {
+                val voices = (state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()
+                val selected = state.s("r.tool.voice")
+                if (voices == null) {
+                    Text(stringResource(R.string.tools_voices_loading), color = Color.Black)
+                } else if (voices.isEmpty()) {
+                    Text(stringResource(R.string.tools_no_offline_voices), color = Color.Black)
+                } else {
+                    val counts = remember(voices) { voices.groupingBy { it.locale }.eachCount() }
+                    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            T(stringResource(R.string.tools_voice_auto), "ttsVoice:", Modifier.fillMaxWidth(),
+                                selected = selected.isEmpty())
+                        }
+                        items(voices, key = { it.id }) { voice ->
+                            val label = if (counts.getValue(voice.locale) > 1) "${voice.locale.displayName} · ${voice.id}"
+                            else voice.locale.displayName
+                            T(label, "ttsVoice:${voice.id}", Modifier.fillMaxWidth(), selected = voice.id == selected)
+                        }
+                    }
+                }
+            }
             if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()

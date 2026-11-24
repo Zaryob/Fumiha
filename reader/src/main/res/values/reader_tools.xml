@@ -1,4 +1,12 @@
 <resources>
+    <string name="tools_read_aloud">Read aloud</string>
+    <string name="tools_speech_stop">Stop</string>
+    <string name="tools_speech_pause">Pause</string>
+    <string name="tools_speech_resume">Resume</string>
+    <string name="tools_speech_voices">Voices</string>
+    <string name="tools_speech_slower">Slower</string>
+    <string name="tools_speech_faster">Faster</string>
+    <string name="tools_speech_sleep">Sleep timer</string>
     <string name="tools_reader_menu_hint">Tap the center for the menu</string>
     <string name="tools_quick_earlier">Move earlier</string>
     <string name="tools_quick_later">Move later</string>
