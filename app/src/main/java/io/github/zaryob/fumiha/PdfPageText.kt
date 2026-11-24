@@ -19,8 +19,47 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-internal data class PdfPageText(val text: String, val recognized: Boolean)
+internal data class PdfPageText(
+    val width: Int,
+    val height: Int,
+    val blocks: List<PdfTextBlock>,
+    val recognized: Boolean,
+) {
+    val text by lazy(LazyThreadSafetyMode.PUBLICATION) { blocks.joinToString("\n\n") { it.text } }
+
+    fun encode() = JSONObject().apply {
+        put("width", width)
+        put("height", height)
+        put("blocks", JSONArray(blocks.map { block ->
+            JSONArray(block.lines.map { line ->
+                JSONArray().put(line.text).put(line.bounds?.let {
+                    JSONArray(listOf(it.left, it.top, it.right, it.bottom))
+                } ?: JSONObject.NULL)
+            })
+        }))
+    }.toString()
+
+    companion object {
+        fun decode(raw: String): PdfPageText {
+            val json = JSONObject(raw)
+            val blocks = json.getJSONArray("blocks")
+            return PdfPageText(json.getInt("width"), json.getInt("height"), List(blocks.length()) { index ->
+                val lines = blocks.getJSONArray(index)
+                PdfTextBlock(List(lines.length()) { offset ->
+                    val line = lines.getJSONArray(offset)
+                    val bounds = line.optJSONArray(1)?.let {
+                        PageBox(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(),
+                            it.getDouble(2).toFloat(), it.getDouble(3).toFloat())
+                    }
+                    PdfTextLine(line.getString(0), bounds)
+                })
+            }, recognized = true)
+        }
+    }
+}
 
 internal class PdfPageTextReader(context: Context, private val cacheDirectory: File) {
     private val application = context.applicationContext
@@ -36,28 +75,30 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                 activeDocument = document
             }
             pages.get(page)?.let { return@withLock it }
-            val embedded = if (Build.VERSION.SDK_INT >= 35) document.pageText(page).trim().let(::reflow) else ""
-            val result = if (embedded.isNotEmpty()) PdfPageText(embedded, recognized = false)
+            val embedded = if (Build.VERSION.SDK_INT >= 35) document.embeddedLayout(page) else null
+            val result = if (embedded != null && embedded.lines.isNotEmpty()) {
+                PdfPageText(embedded.width, embedded.height, orderPdfText(embedded), recognized = false)
+            }
             else {
-                val stamp = document.sourceRevision
-                val file = if (stamp != null || book.modified > 0) {
-                    cacheDirectory.resolve("ocr1:${book.id}:${book.modified}:${book.size}:$stamp:$page".digest() + ".txt")
-                } else {
-                    null
-                }
-                val cached = file?.let(::readCache)
-                val recognized = cached ?: recognize(document, page).also { text ->
+                val file = bookCache(book, document)?.resolve("$page.json")
+                file?.let(::readCache) ?: recognize(document, page).also { text ->
                     if (file != null) writeCache(file, text)
                 }
-                PdfPageText(recognized, recognized = true)
             }
             pages.put(page, result)
             result
         }
     }
 
-    private suspend fun recognize(document: PdfDocument, page: Int): String {
-        val bitmap = document.renderForText(page) ?: return ""
+    private fun bookCache(book: Book, document: PdfDocument): File? {
+        val stamp = document.sourceRevision
+        if (stamp == null && book.modified <= 0) return null
+        return cacheDirectory.resolve("ocr2:" + "${book.id}:${book.modified}:${book.size}:$stamp".digest())
+    }
+
+    private suspend fun recognize(document: PdfDocument, page: Int): PdfPageText {
+        val raster = document.renderForText(page) ?: return PdfPageText(0, 0, emptyList(), recognized = true)
+        val bitmap = raster.bitmap
         try {
             kotlin.coroutines.coroutineContext.ensureActive()
             initializeRecognition(application)
@@ -65,15 +106,27 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
             try {
                 // The native task can still read the bitmap after the text window closes.
                 // Keep both resources alive until its completion callback runs.
-                return suspendCoroutine { continuation ->
+                val result = suspendCoroutine { continuation ->
                     recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
                         if (task.isSuccessful) {
-                            continuation.resume(task.result.textBlocks.joinToString("\n\n") { reflow(it.text) }.trim())
+                            continuation.resume(task.result)
                         } else {
                             continuation.resumeWithException(task.exception ?: IllegalStateException("Text recognition was cancelled"))
                         }
                     }
                 }
+                val scaleX = raster.width.toFloat() / bitmap.width
+                val scaleY = raster.height.toFloat() / bitmap.height
+                fun line(text: String, bounds: android.graphics.Rect?): PdfTextLine = PdfTextLine(
+                    text.trim(),
+                    bounds?.let { PageBox(it.left * scaleX, it.top * scaleY, it.right * scaleX, it.bottom * scaleY) },
+                )
+                val lines = result.textBlocks.flatMap { block ->
+                    if (block.lines.isEmpty()) listOf(line(block.text, block.boundingBox))
+                    else block.lines.map { line(it.text, it.boundingBox) }
+                }
+                val layout = PdfTextLayout(raster.width, raster.height, lines)
+                return PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = true)
             } finally {
                 recognizer.close()
             }
@@ -82,22 +135,23 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
-    private fun readCache(file: File): String? = runCatching {
-        AtomicFile(file).readFully().toString(Charsets.UTF_8).also { file.setLastModified(System.currentTimeMillis()) }
+    private fun readCache(file: File): PdfPageText? = runCatching {
+        PdfPageText.decode(AtomicFile(file).readFully().toString(Charsets.UTF_8))
+            .also { file.setLastModified(System.currentTimeMillis()) }
     }.getOrNull()
 
-    private fun writeCache(file: File, text: String) {
-        cacheDirectory.mkdirs()
+    private fun writeCache(file: File, text: PdfPageText) {
+        file.parentFile?.mkdirs()
         val atomic = AtomicFile(file)
         val stream = runCatching { atomic.startWrite() }.getOrNull() ?: return
         try {
-            stream.write(text.toByteArray())
+            stream.write(text.encode().toByteArray())
             atomic.finishWrite(stream)
         } catch (_: Exception) {
             atomic.failWrite(stream)
         }
         if (writesSinceTrim++ % 16 != 0) return
-        val files = cacheDirectory.listFiles { entry -> entry.extension == "txt" }.orEmpty()
+        val files = cacheDirectory.walkTopDown().filter { it.isFile && it.extension in setOf("txt", "json") }.toList()
         var size = files.sumOf { it.length() }
         for (old in files.sortedBy { it.lastModified() }) {
             if (size <= 8 * 1024 * 1024) break
@@ -118,9 +172,3 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 }
-
-private val paragraphBreak = Regex("\\R[ \\t]*\\R")
-private val wrappedLine = Regex("[ \\t]*\\R[ \\t]*")
-
-private fun reflow(text: String) = text.split(paragraphBreak)
-    .joinToString("\n\n") { paragraph -> paragraph.replace(wrappedLine, " ").trim() }

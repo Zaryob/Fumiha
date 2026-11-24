@@ -81,6 +81,11 @@ internal data class PdfFrame(
 
 internal data class TextTarget(val page: Int, val text: String, val locator: String? = null, val boxes: List<RectF> = emptyList())
 
+internal fun PageBox.rect() = RectF(left, top, right, bottom)
+internal fun RectF.pageBox() = PageBox(left, top, right, bottom)
+
+internal data class PdfRaster(val bitmap: Bitmap, val width: Int, val height: Int)
+
 internal const val READER_SEARCH_LIMIT = 120
 
 internal class PdfDocument private constructor(private val source: OpenPdf) : ReadingDocument {
@@ -208,10 +213,25 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         return source.renderer.openPage(index - 1).use { page -> page.textContents.joinToString("\n") { it.text } }
     }
 
-    suspend fun renderForText(index: Int): Bitmap? = withActiveRenderer {
+    @RequiresApi(35)
+    suspend fun embeddedLayout(index: Int): PdfTextLayout? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         source.renderer.openPage(index - 1).use { page ->
-            val scale = 2_160f / maxOf(page.width, page.height)
+            val lines = page.textContents.flatMap { content ->
+                val text = content.text.lines().map(String::trim).filter(String::isNotEmpty)
+                val boxes = content.bounds.filterNot { it.isEmpty }.map { it.pageBox() }
+                if (text.size == boxes.size) text.zip(boxes) { line, box -> PdfTextLine(line, box) }
+                else if (text.isEmpty()) emptyList()
+                else listOf(PdfTextLine(text.joinToString(" "), boxes.reduceOrNull(PageBox::union)))
+            }
+            PdfTextLayout(page.width, page.height, lines)
+        }
+    }
+
+    suspend fun renderForText(index: Int, edge: Int = 2160): PdfRaster? = withActiveRenderer {
+        if (closed) return@withActiveRenderer null
+        source.renderer.openPage(index - 1).use { page ->
+            val scale = edge.toFloat() / maxOf(page.width, page.height)
             val bitmap = Bitmap.createBitmap(
                 (page.width * scale).roundToInt().coerceAtLeast(1),
                 (page.height * scale).roundToInt().coerceAtLeast(1),
@@ -220,7 +240,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
             try {
                 bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bitmap
+                PdfRaster(bitmap, page.width, page.height)
             } catch (error: Exception) {
                 bitmap.recycle()
                 throw error

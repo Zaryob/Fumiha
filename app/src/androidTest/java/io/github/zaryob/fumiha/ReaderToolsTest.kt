@@ -141,7 +141,9 @@ class ReaderToolsTest {
         }
         assertTrue(result.recognized)
         assertTrue(result.text, result.text.contains("Weather report from the coast", ignoreCase = true))
-        assertEquals(result.text, checkNotNull(cache.listFiles()).single().readText())
+        val cached = cache.walkTopDown().single { it.extension == "json" }
+        assertEquals(result, PdfPageText.decode(cached.readText()))
+        assertTrue(result.blocks.first().lines.first().bounds != null)
         PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
             assertEquals(result, PdfPageTextReader(context, cache).read(book, pdf, 1))
         }
