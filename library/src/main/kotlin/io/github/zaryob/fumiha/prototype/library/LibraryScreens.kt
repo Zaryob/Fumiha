@@ -300,6 +300,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("El tercihi", control = options("hand", "left" to "Sol el", "right" to "Sağ el")),
         SettingEntry("Dokunma bölgeleri", control = button("Düzenle", "go:zones")),
         SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
+        SettingEntry(stringResource(R.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")),
     )),
     SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
         SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),

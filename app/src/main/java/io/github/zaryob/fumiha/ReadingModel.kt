@@ -1409,7 +1409,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
         readingBook?.takeIf { it.format == BookFormat.PDF }?.let { pdfAppearance.remember(it.id, before, state) }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc",
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "r.status", "lib.view", "lib.sort", "lib.asc",
             "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
@@ -1493,6 +1493,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
+            "opt.invKeys" to preferences.getBoolean("opt.invKeys", false),
             "r.status" to preferences.getBoolean("r.status", true),
             "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),

@@ -225,11 +225,12 @@ class ReadingActivity : FragmentActivity() {
         if (!reading || !event.hasNoModifiers()) return false
         val arrowPaging = state.s("r.split") != "text"
         val volumePaging = state.b("opt.volKeys")
+        val volumeDirection = if (state.b("opt.invKeys")) -1 else 1
         val direction = when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (arrowPaging) -1 else 0
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (arrowPaging) 1 else 0
-            KeyEvent.KEYCODE_VOLUME_UP -> if (volumePaging) -1 else 0
-            KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumePaging) 1 else 0
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP -> if (arrowPaging) -1 else 0
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN -> if (arrowPaging) 1 else 0
+            KeyEvent.KEYCODE_VOLUME_UP -> if (volumePaging) -volumeDirection else 0
+            KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumePaging) volumeDirection else 0
             else -> 0
         }
         if (direction == 0) return false

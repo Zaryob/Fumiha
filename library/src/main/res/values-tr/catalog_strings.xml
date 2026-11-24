@@ -1,4 +1,5 @@
 <resources>
+    <string name="catalog_reverse_volume_keys">Ses tuşlarının sayfa yönünü ters çevir</string>
     <string name="catalog_backup_category">Yedek</string>
     <string name="catalog_export_backup">Yedek al</string>
     <string name="catalog_backup_contents">Notlar, yer imleri, okuma ilerlemesi ve raflar</string>
