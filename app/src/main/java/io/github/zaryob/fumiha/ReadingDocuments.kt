@@ -84,6 +84,7 @@ internal data class TextTarget(val page: Int, val text: String, val locator: Str
 internal const val READER_SEARCH_LIMIT = 120
 
 internal class PdfDocument private constructor(private val source: OpenPdf) : ReadingDocument {
+    val sourceRevision get() = source.revision
     override val timeline = DemoDocument(source.renderer.pageCount, emptyList(), emptyList())
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {

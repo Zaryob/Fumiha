@@ -103,7 +103,7 @@ class ReaderToolsTest {
             assertEquals(mark, ReaderAnnotation.decode(mark.id, mark.encode()))
 
             val book = Book("columns", fixture.name, BookFormat.PDF, "Columns")
-            val text = PdfPageTextReader(files.newFolder()).read(book, pdf, 1)
+            val text = PdfPageTextReader(context, files.newFolder()).read(book, pdf, 1)
             assertFalse(text.recognized)
             assertTrue(text.text.contains("Wind in the east"))
 
@@ -134,16 +134,16 @@ class ReaderToolsTest {
             output.close()
             scan.recycle()
         }
-        val book = Book("scan", fixture.name, BookFormat.PDF, "Scan", size = fixture.length(), modified = fixture.lastModified())
+        val book = Book("scan", fixture.name, BookFormat.PDF, "Scan", size = fixture.length())
         val cache = files.newFolder()
         val result = PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
-            PdfPageTextReader(cache).read(book, pdf, 1)
+            PdfPageTextReader(context, cache).read(book, pdf, 1)
         }
         assertTrue(result.recognized)
         assertTrue(result.text, result.text.contains("Weather report from the coast", ignoreCase = true))
         assertEquals(result.text, checkNotNull(cache.listFiles()).single().readText())
         PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
-            assertEquals(result, PdfPageTextReader(cache).read(book, pdf, 1))
+            assertEquals(result, PdfPageTextReader(context, cache).read(book, pdf, 1))
         }
     }
 

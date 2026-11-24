@@ -26,6 +26,8 @@
         android:localeConfig="@xml/fumiha_locales"
         android:icon="@drawable/ic_fumiha"
         android:theme="@style/Theme.Fumiha">
+        <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider" tools:node="remove" />
         <receiver android:name=".ReaderChosenReceiver" android:exported="false" />
 
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

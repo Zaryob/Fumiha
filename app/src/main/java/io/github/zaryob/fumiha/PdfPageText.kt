@@ -1,8 +1,10 @@
 package io.github.zaryob.fumiha
 
+import android.content.Context
 import android.os.Build
 import android.util.AtomicFile
 import android.util.LruCache
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -20,7 +22,8 @@ import kotlinx.coroutines.withContext
 
 internal data class PdfPageText(val text: String, val recognized: Boolean)
 
-internal class PdfPageTextReader(private val cacheDirectory: File) {
+internal class PdfPageTextReader(context: Context, private val cacheDirectory: File) {
+    private val application = context.applicationContext
     private val mutex = Mutex()
     private val pages = LruCache<Int, PdfPageText>(12)
     private var activeDocument: PdfDocument? = null
@@ -36,8 +39,11 @@ internal class PdfPageTextReader(private val cacheDirectory: File) {
             val embedded = if (Build.VERSION.SDK_INT >= 35) document.pageText(page).trim().let(::reflow) else ""
             val result = if (embedded.isNotEmpty()) PdfPageText(embedded, recognized = false)
             else {
-                val file = book.takeIf { it.modified > 0 }?.let {
-                    cacheDirectory.resolve("ocr1:${it.id}:${it.modified}:${it.size}:$page".digest() + ".txt")
+                val stamp = document.sourceRevision
+                val file = if (stamp != null || book.modified > 0) {
+                    cacheDirectory.resolve("ocr1:${book.id}:${book.modified}:${book.size}:$stamp:$page".digest() + ".txt")
+                } else {
+                    null
                 }
                 val cached = file?.let(::readCache)
                 val recognized = cached ?: recognize(document, page).also { text ->
@@ -54,6 +60,7 @@ internal class PdfPageTextReader(private val cacheDirectory: File) {
         val bitmap = document.renderForText(page) ?: return ""
         try {
             kotlin.coroutines.coroutineContext.ensureActive()
+            initializeRecognition(application)
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             try {
                 // The native task can still read the bitmap after the text window closes.
@@ -96,6 +103,18 @@ internal class PdfPageTextReader(private val cacheDirectory: File) {
             if (size <= 8 * 1024 * 1024) break
             val bytes = old.length()
             if (old.delete()) size -= bytes
+        }
+    }
+
+    private companion object {
+        private var initialized = false
+
+        @Synchronized
+        fun initializeRecognition(context: Context) {
+            if (!initialized) {
+                MlKit.initialize(context)
+                initialized = true
+            }
         }
     }
 }

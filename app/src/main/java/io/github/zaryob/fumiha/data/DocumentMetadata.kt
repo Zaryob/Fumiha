@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import kotlinx.coroutines.ensureActive
 import java.io.Closeable
 import java.io.File
@@ -71,8 +73,11 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
 
     suspend fun openPdf(uri: Uri): OpenPdf {
         val descriptor = resolver.openFileDescriptor(uri, "r") ?: throw IOException("PDF unavailable")
+        val revision = runCatching { Os.fstat(descriptor.fileDescriptor) }.getOrNull()?.takeIf {
+            OsConstants.S_ISREG(it.st_mode) && it.st_mtime > 0 && it.st_size > 0
+        }?.let { "${it.st_dev}:${it.st_ino}:${it.st_mtime}:${it.st_size}" }
         return try {
-            OpenPdf(PdfRenderer(descriptor))
+            OpenPdf(PdfRenderer(descriptor), revision = revision)
         } catch (_: IllegalArgumentException) {
             descriptor.close()
             val file = localCopy(uri)
@@ -132,7 +137,7 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
     }
 }
 
-internal class OpenPdf(val renderer: PdfRenderer, private val copy: File? = null) : Closeable {
+internal class OpenPdf(val renderer: PdfRenderer, private val copy: File? = null, val revision: String? = null) : Closeable {
     override fun close() {
         try {
             renderer.close()
