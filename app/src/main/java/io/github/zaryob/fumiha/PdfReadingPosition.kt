@@ -21,6 +21,10 @@ internal data class PdfReadingPosition(
     )
 
     companion object {
+        fun atPageStart(viewport: PdfViewport) = PdfReadingPosition(
+            viewport.page, viewport.layout, viewport.mode, (viewport.zoom * 100).roundToInt(), 0, 0, 0,
+        )
+
         fun decode(raw: String?): PdfReadingPosition? {
             val parts = raw?.split(':', limit = 8) ?: return null
             if (parts.size != 8 || parts[0] != "pdf1") return null

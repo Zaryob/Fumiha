@@ -307,6 +307,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 navigate("backpos")
             }
             "pdfText" -> showPdfText()
+            "pdfTextTurn" -> payload.toIntOrNull()?.takeIf { it == -1 || it == 1 }?.let { direction ->
+                val view = pdfText ?: return
+                val next = view.page + direction
+                if (next in 1..view.pages) showPdfText(next)
+            }
             "closePdfText" -> closePdfText()
             "pdfTextSize" -> payload.toIntOrNull()?.takeIf { it == -2 || it == 2 }?.let { change ->
                 pdfTextSize = (pdfTextSize + change).coerceIn(14, 32)
@@ -389,15 +394,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame, lastPage: Int = viewport.page): Boolean {
-        if (this.document !== document || viewport != state.pdfViewport(viewport.width, viewport.height)) return false
+        if (this.document !== document || pdfText != null ||
+            viewport != state.pdfViewport(viewport.width, viewport.height)) return false
         shownPdf = ShownPdf(viewport, rendered)
         val projection = InkProjection(rendered.offsetX, rendered.offsetY, rendered.pageWidth * rendered.scale, rendered.pageHeight * rendered.scale)
         if (projection != state.value("r.inkProjection") || state.i("r.inkPage") != rendered.page) {
             state = state.update("r.inkProjection" to projection, "r.inkPage" to rendered.page)
         }
-        val total = document.timeline.pages
-        val progress = (lastPage * 100.0 / total).roundToInt().coerceIn(1, if (lastPage == total) 100 else 99)
-        savePosition(PdfReadingPosition.from(viewport, rendered).encode(), progress)
+        savePdfPosition(PdfReadingPosition.from(viewport, rendered), lastPage)
         displayedCoverage = (rendered.page - 1) until lastPage
         updateCoverage()
         return true
@@ -754,21 +758,29 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         else if (target != null) jumpEpub(epub, target)
     }
 
-    private fun showPdfText() {
+    private fun showPdfText(page: Int = state.i("r.page")) {
         val active = document as? PdfDocument ?: return
         val book = readingBook ?: return
-        if (pdfTextJob?.isActive == true) return
-        val page = state.i("r.page").coerceIn(1, active.timeline.pages)
-        pdfText = PdfTextSnapshot(page, pdfTextSize)
+        val pages = active.timeline.pages
+        if (page !in 1..pages || (pdfText?.page == page && pdfTextJob?.isActive == true)) return
+        pdfTextJob?.cancel()
+        pdfText = PdfTextSnapshot(page, pages, pdfTextSize)
         state = state.update("r.menu" to false, "r.panel" to null)
+        if (page != state.i("r.page")) {
+            state = state.update("r.page" to page, "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.column" to 0)
+            displayedCoverage = null
+            shownPdf = null
+            val viewport = state.pdfViewport(1, 1)
+            savePdfPosition(PdfReadingPosition.atPageStart(viewport))
+        }
         pdfTextJob = viewModelScope.launch {
             try {
                 val result = pdfTextReader.read(book, active, page)
-                if (document === active) pdfText = pdfText?.copy(content = result)
+                if (document === active && pdfText?.page == page) pdfText = pdfText?.copy(content = result)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                if (document === active) pdfText = pdfText?.copy(failed = true)
+                if (document === active && pdfText?.page == page) pdfText = pdfText?.copy(failed = true)
             } finally {
                 updateCoverage()
             }
@@ -1153,9 +1165,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun updateCoverage() {
         val visible = readerForeground && state.s("screen") == "reader" && !state.b("r.menu") &&
-            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null &&
-            (pdfText == null || pdfText?.content?.text?.isNotBlank() == true)
-        coverage.show(displayedCoverage.takeIf { visible }, SystemClock.elapsedRealtime())
+            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null
+        val text = pdfText
+        val range = if (text == null) displayedCoverage
+        else (text.page - 1 until text.page).takeIf { text.content?.text?.isNotBlank() == true }
+        coverage.show(range.takeIf { visible }, SystemClock.elapsedRealtime())
         flushCoverage(force = false)
     }
 
@@ -1484,6 +1498,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             loading = loading, hasSources = snapshot.sources.isNotEmpty(),
         )
         state = state.withCatalog(views, catalog)
+    }
+
+    private fun savePdfPosition(position: PdfReadingPosition, lastPage: Int = position.page) {
+        val pages = state.document.pages
+        val progress = (lastPage * 100.0 / pages).roundToInt().coerceIn(1, if (lastPage == pages) 100 else 99)
+        savePosition(position.encode(), progress)
     }
 
     private fun savePosition(location: String, progress: Int) {
