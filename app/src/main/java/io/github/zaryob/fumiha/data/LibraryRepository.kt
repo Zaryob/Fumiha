@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.content.edit
 import io.github.zaryob.fumiha.R
 import io.github.zaryob.fumiha.bookUri
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,7 @@ class LibraryRepository private constructor(private val context: Context) {
     private val openedBooks = OpenedBooks(context)
     private val covers = CoverCache(context.cacheDir.resolve("covers"), metadata::cover)
     private val preferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+    private val readingPreferences = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
     private val mutex = Mutex()
     private val scanMutex = Mutex()
     private val readingSessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -70,7 +73,35 @@ class LibraryRepository private constructor(private val context: Context) {
             .apply()
     }
 
-    suspend fun load() = change {}
+    suspend fun load() = change { migrateBookmarks() }
+
+    private fun migrateBookmarks() {
+        if (readingPreferences.getBoolean("bookmarks.migrated", false)) return
+        val legacy = readingPreferences.all.filterKeys { it.startsWith("bookmarks:") }
+        if (legacy.isNotEmpty()) database.migrateBookmarks(legacy)
+        readingPreferences.edit(commit = true) {
+            legacy.keys.forEach { remove(it) }
+            putBoolean("bookmarks.migrated", true)
+        }
+    }
+
+    internal suspend fun exportBackup(uri: Uri) = withContext(Dispatchers.IO) {
+        val backup = mutex.withLock {
+            migrateBookmarks()
+            database.backup()
+        }
+        val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot write backup")
+        backup.writeTo(stream.bufferedWriter())
+    }
+
+    internal suspend fun restoreBackup(uri: Uri): RestoreResult = withContext(Dispatchers.IO) {
+        val stream = resolver.openInputStream(uri) ?: throw IOException("Cannot read backup")
+        val backup = LibraryBackup.readFrom(stream.bufferedReader())
+        change {
+            migrateBookmarks()
+            database.restoreBackup(backup)
+        }
+    }
 
     suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
         scanMutex.withLock {
@@ -159,7 +190,10 @@ class LibraryRepository private constructor(private val context: Context) {
     suspend fun resetReadingPosition(book: Book) = change { database.resetReadingPosition(book.id) }
 
     suspend fun readerAttachments(book: Book, kind: String): Map<String, String> = withContext(Dispatchers.IO) {
-        mutex.withLock { database.readerAttachments(book.id, kind) }
+        mutex.withLock {
+            if (kind == "bookmark") migrateBookmarks()
+            database.readerAttachments(book.id, kind)
+        }
     }
 
     internal suspend fun <T> findNoteAttachments(

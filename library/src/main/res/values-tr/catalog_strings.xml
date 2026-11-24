@@ -1,4 +1,10 @@
 <resources>
+    <string name="catalog_backup_category">Yedek</string>
+    <string name="catalog_export_backup">Yedek al</string>
+    <string name="catalog_backup_contents">Notlar, yer imleri, okuma ilerlemesi ve raflar</string>
+    <string name="catalog_save_backup_file">Dosyayı kaydet</string>
+    <string name="catalog_restore_backup">Yedeği geri yükle</string>
+    <string name="catalog_backup_restore_help">Önce kitaplarını kütüphaneye ekle. Mevcut okuma verileri korunur.</string>
     <string name="catalog_open_book_file">PDF veya EPUB dosyası aç</string>
     <string name="catalog_choose_book_file">Dosya seç</string>
     <string name="catalog_add_folder">Klasör ekle</string>

@@ -1,4 +1,10 @@
 <resources>
+    <string name="tools_backup_working">Yedek işleniyor…</string>
+    <string name="tools_backup_saved">Yedek kaydedildi.</string>
+    <string name="tools_backup_restored">Yedek geri yüklendi.</string>
+    <string name="tools_backup_partial">%1$d kitabın verisi yüklendi. %2$d kitap eşleştirilemedi.</string>
+    <string name="tools_backup_read_error">Bu yedek dosyası geri yüklenemedi.</string>
+    <string name="tools_backup_write_error">Yedek kaydedilemedi.</string>
     <string name="tools_offline_voices">Çevrimdışı sesler</string>
     <string name="tools_voices_loading">Sesler yükleniyor…</string>
     <string name="tools_no_offline_voices">Çevrimdışı okuma için Android’in metin okuma ayarlarından bir ses yükle.</string>

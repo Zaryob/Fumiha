@@ -13,8 +13,17 @@ import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.data.LibraryDatabase
+import io.github.zaryob.fumiha.data.LibraryBackup
+import io.github.zaryob.fumiha.data.BookLocation
+import io.github.zaryob.fumiha.data.Folder
+import io.github.zaryob.fumiha.data.FoundBook
+import io.github.zaryob.fumiha.data.ScannedSource
+import io.github.zaryob.fumiha.data.Source
+import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.io.IOException
+import java.io.StringReader
+import java.io.StringWriter
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 import kotlinx.coroutines.CancellationException
@@ -151,6 +160,62 @@ class ReaderToolsTest {
             assertTrue(runCatching { dictionary.importFrom(Uri.fromFile(valid)) }.exceptionOrNull() is IOException)
             assertEquals("An ordered list of entries.", dictionary.definition("index", first))
             assertEquals("A reference table.", dictionary.definition("index", second))
+        }
+    }
+
+    @Test fun readingBackupRestoresMovedBooksAndKeepsLocalEdits() {
+        val original = Book("original", "Rain.pdf", BookFormat.PDF, "Rain", "Iris Calder", size = 1234L)
+        val missing = original.copy(id = "missing", filename = "Snow.pdf", title = "Snow")
+        val duplicate = original.copy(id = "duplicate", filename = "Fog.pdf", title = "Fog")
+        val moved = original.copy(id = "moved")
+        fun seed(database: LibraryDatabase, vararg books: Book) {
+            val source = Source("test", "Books")
+            val folder = Folder(source.uri, "folder", null, "Books")
+            database.replaceSource(source, ScannedSource(listOf(folder), books.map {
+                FoundBook(it, BookLocation(source.uri, folder.id, "content://test/${it.id}"))
+            }), 20L)
+        }
+        val file = StringWriter()
+        LibraryDatabase(context, files.root.resolve("original.db").path).use { database ->
+            seed(database, original, missing, duplicate)
+            database.saveShelf(null, "School")
+            database.saveShelf(null, "Empty shelf")
+            val shelf = database.snapshot().shelves.first { it.name == "School" }
+            database.updateBook(original.id, android.content.ContentValues().apply { put("shelf_id", shelf.id) })
+            database.saveReadingPosition(original.id, "8", 35)
+            database.markOpened(original.id, 42L)
+            database.saveReaderAttachment(original.id, "annotation", "mark", "highlight")
+            database.saveReaderAttachment(original.id, "notebook", "text", "old notes")
+            database.saveReaderAttachment(original.id, "ink", "8", "strokes")
+            database.saveReadingPosition(missing.id, "1", 10)
+            database.saveReadingPosition(duplicate.id, "2", 20)
+            val legacy = mapOf("bookmarks:${original.id.digest()}" to """{"8":"8"}""")
+            database.migrateBookmarks(legacy)
+            database.backup().writeTo(file)
+        }
+        val backup = LibraryBackup.readFrom(StringReader(file.toString()))
+        LibraryDatabase(context, files.root.resolve("moved.db").path).use { database ->
+            seed(database, moved, duplicate.copy(id = "fog-one"), duplicate.copy(id = "fog-two"))
+            database.saveReaderAttachment(moved.id, "notebook", "text", "local notes")
+            val result = database.restoreBackup(backup)
+            assertEquals(1, result.matched)
+            assertEquals(2, result.unmatched)
+            assertEquals("8", database.readingPosition(moved.id))
+            val restored = database.snapshot()
+            val book = restored.books.first { it.id == moved.id }
+            assertEquals(35, book.progress)
+            assertEquals(42L, book.opened)
+            assertEquals("School", restored.shelves.first { it.id == book.shelfId }.name)
+            assertTrue(restored.shelves.any { it.name == "Empty shelf" })
+            assertEquals("highlight", database.readerAttachments(moved.id, "annotation")["mark"])
+            assertEquals("local notes", database.readerAttachments(moved.id, "notebook")["text"])
+            assertEquals("strokes", database.readerAttachments(moved.id, "ink")["8"])
+            assertEquals("8", database.readerAttachments(moved.id, "bookmark")["8"])
+            database.saveReadingPosition(moved.id, "9", 40)
+            database.restoreBackup(backup)
+            assertEquals("9", database.readingPosition(moved.id))
+            assertEquals(40, database.snapshot().books.first { it.id == moved.id }.progress)
+            assertTrue(runCatching { LibraryBackup.readFrom(StringReader(file.toString().dropLast(1))) }.isFailure)
         }
     }
 

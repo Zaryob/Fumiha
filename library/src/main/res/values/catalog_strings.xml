@@ -1,4 +1,10 @@
 <resources>
+    <string name="catalog_backup_category">Backup</string>
+    <string name="catalog_export_backup">Save a backup</string>
+    <string name="catalog_backup_contents">Notes, bookmarks, reading progress and shelves</string>
+    <string name="catalog_save_backup_file">Save file</string>
+    <string name="catalog_restore_backup">Restore a backup</string>
+    <string name="catalog_backup_restore_help">Add your books to the library first. Existing reading data is kept.</string>
     <string name="catalog_open_book_file">Open a PDF or EPUB file</string>
     <string name="catalog_choose_book_file">Choose file</string>
     <string name="catalog_add_folder">Add folder</string>

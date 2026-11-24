@@ -99,6 +99,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private val bookmarks = mutableMapOf<Int, String>()
     private var folderWork: Job? = null
     private var fileWork: Job? = null
+    private var backupWork: Job? = null
 
     var state by mutableStateOf(restoreSettings())
         private set
@@ -191,6 +192,47 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 report(app.getString(R.string.tools_open_file_error))
             }
         }
+    }
+
+    fun backup(uri: Uri, restore: Boolean) {
+        if (backupWork?.isActive == true) return
+        flushReaderEdits()
+        val app = getApplication<Application>()
+        backupWork = viewModelScope.launch {
+            report(app.getString(R.string.tools_backup_working))
+            try {
+                lastWrite?.join()
+                if (restore) {
+                    val result = repository.restoreBackup(uri)
+                    refreshOpenBookAttachments()
+                    report(if (result.unmatched == 0) {
+                        app.getString(R.string.tools_backup_restored)
+                    } else {
+                        app.getString(R.string.tools_backup_partial, result.matched, result.unmatched)
+                    })
+                } else {
+                    repository.exportBackup(uri)
+                    report(app.getString(R.string.tools_backup_saved))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(if (restore) R.string.tools_backup_read_error else R.string.tools_backup_write_error))
+            }
+        }
+    }
+
+    private suspend fun refreshOpenBookAttachments() {
+        val book = readingBook ?: return
+        val active = document ?: return
+        val notes = repository.readerNotes(book.id)
+        val marks = repository.readerAttachments(book, "bookmark")
+        if (document !== active) return
+        val id = state.i("r.book")
+        updateAnnotations(notes.annotations.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) })
+        restoreInk(id, notes.ink)
+        state = state.update("r.splitText.$id" to notes.text)
+        loadBookmarks(marks)
     }
 
     fun scopeLocation(book: Book): Pair<String?, String?> {
@@ -449,7 +491,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             state = state.update("r.scope" to if (custom) "book" else "all")
             loadTypography(book.takeIf { custom })
         }
-        loadBookmarks(book)
+        bookmarks.clear()
+        state = state.update("r.bms" to emptyList<Int>(), "r.toc" to "toc", "r.tocPage" to 0)
         opening = viewModelScope.launch {
             var created: ReadingDocument? = null
             try {
@@ -461,6 +504,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val savedMarks = repository.readerAttachments(book, "annotation")
                 val ink = repository.readerAttachments(book, "ink")
                 val notebook = repository.readerAttachments(book, "notebook")["text"].orEmpty()
+                val savedBookmarks = repository.readerAttachments(book, "bookmark")
                 withContext(Dispatchers.IO) {
                     created = when (book.format) {
                         BookFormat.PDF -> PdfDocument.open(getApplication(), uri)
@@ -489,6 +533,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 queuedPosition = book.progress?.let { progress -> location?.let { ReadingPosition(it, progress) } }
                 updateAnnotations(marks)
                 restoreInk(id, ink)
+                loadBookmarks(savedBookmarks)
                 state = state.update("r.splitText.$id" to notebook)
                 document = opened
                 created = null
@@ -1202,21 +1247,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("q.notes" to null, "q.notesStatus" to null)
     }
 
-    private fun loadBookmarks(book: Book) {
+    private fun loadBookmarks(saved: Map<String, String>) {
         bookmarks.clear()
-        val json = preferences.getString("bookmarks:${book.id.digest()}", null)
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
-        json?.keys()?.forEach { key -> key.toIntOrNull()?.let { bookmarks[it] = json.getString(key) } }
-        state = state.update("r.bms" to bookmarks.keys.sorted(), "r.toc" to "toc", "r.tocPage" to 0)
+        saved.forEach { (slot, position) -> slot.toIntOrNull()?.let { bookmarks[it] = position } }
+        state = state.update("r.bms" to bookmarks.keys.sorted())
     }
 
     private fun toggleBookmark() {
         val book = readingBook ?: return
         val page = state.i("r.page")
         val location = if (document is PdfDocument) page.toString() else currentLocation ?: return
-        if (bookmarks.remove(page) == null) bookmarks[page] = location
-        val json = JSONObject().apply { bookmarks.forEach { (page, value) -> put(page.toString(), value) } }
-        preferences.edit().putString("bookmarks:${book.id.digest()}", json.toString()).apply()
+        val saved = if (bookmarks.remove(page) == null) location.also { bookmarks[page] = it } else null
+        write { repository.saveReaderAttachment(book, "bookmark", page.toString(), saved) }
         state = state.update("r.bms" to bookmarks.keys.sorted())
     }
 

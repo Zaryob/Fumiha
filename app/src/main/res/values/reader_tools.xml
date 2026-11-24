@@ -1,4 +1,10 @@
 <resources>
+    <string name="tools_backup_working">Processing backup…</string>
+    <string name="tools_backup_saved">Backup saved.</string>
+    <string name="tools_backup_restored">Backup restored.</string>
+    <string name="tools_backup_partial">Restored data for %1$d books. %2$d books could not be matched.</string>
+    <string name="tools_backup_read_error">Could not restore this backup file.</string>
+    <string name="tools_backup_write_error">Could not save the backup.</string>
     <string name="tools_offline_voices">Offline voices</string>
     <string name="tools_voices_loading">Loading voices…</string>
     <string name="tools_no_offline_voices">Install a voice in Android’s text-to-speech settings for offline reading.</string>

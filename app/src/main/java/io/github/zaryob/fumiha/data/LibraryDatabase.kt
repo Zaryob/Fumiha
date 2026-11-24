@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.util.Locale
+import org.json.JSONObject
 
 internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 4) {
     override fun onConfigure(db: SQLiteDatabase) {
@@ -170,6 +171,81 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     fun knownBooks(): Map<String, Book> = readableDatabase.readBooks().associateBy(Book::id)
+
+    fun migrateBookmarks(legacy: Map<String, *>) = writableDatabase.transaction {
+        for (book in readBooks()) {
+            val raw = legacy["bookmarks:${book.id.digest()}"] as? String ?: continue
+            val marks = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            for (slot in marks.keys()) {
+                val position = marks.optString(slot).takeIf(String::isNotBlank) ?: continue
+                if (slot.toIntOrNull()?.let { it > 0 } != true) continue
+                insertBackupAttachment(book.id, BackupAttachment("bookmark", slot, position))
+            }
+        }
+    }
+
+    fun backup(): LibraryBackup = readableDatabase.run {
+        val shelves = rows("SELECT id, name FROM shelves ORDER BY id") { getLong(0) to getString(1) }.toMap()
+        val positions = rows("SELECT book, location FROM reading_positions") { getString(0) to getString(1) }.toMap()
+        val attachments = rows("""
+            SELECT book, kind, slot, payload FROM reader_attachments
+            WHERE kind IN ('annotation', 'ink', 'notebook', 'bookmark') ORDER BY book, kind, slot
+        """.trimIndent()) {
+            getString(0) to BackupAttachment(getString(1), getString(2), getString(3))
+        }.groupBy({ it.first }, { it.second })
+        val books = readBooks().mapNotNull { book ->
+            val shelf = shelves[book.shelfId]
+            val position = positions[book.id]
+            val notes = attachments[book.id].orEmpty()
+            if (shelf == null && position == null && book.progress == null && notes.isEmpty()) return@mapNotNull null
+            BackupBook(book.id.digest(), BackupBookKey(book), shelf, book.progress, position, book.opened, notes)
+        }
+        LibraryBackup(shelves.values.toList(), books)
+    }
+
+    fun restoreBackup(backup: LibraryBackup): RestoreResult {
+        var matched = 0
+        writableDatabase.transaction {
+            val books = readBooks()
+            val byId = books.associateBy { it.id.digest() }
+            val byKey = books.groupBy(::BackupBookKey)
+            val incomingKeys = backup.books.groupingBy { it.key }.eachCount()
+            val exactMatches = backup.books.mapNotNull { record ->
+                byId[record.id]?.takeIf { it.format == record.key.format }?.let { record.id to it }
+            }.toMap()
+            val restored = exactMatches.values.mapTo(mutableSetOf()) { it.id }
+            val shelfNames = (backup.shelves + backup.books.mapNotNull { it.shelf }).distinct()
+            for (name in shelfNames) {
+                execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
+            }
+            for (record in backup.books) {
+                val book = exactMatches[record.id] ?: byKey[record.key]?.singleOrNull()?.takeIf {
+                    record.key.size > 0 && incomingKeys[record.key] == 1 && restored.add(it.id)
+                } ?: continue
+                matched++
+                if (record.shelf != null && book.shelfId == null) {
+                    execSQL("UPDATE books SET shelf_id = (SELECT id FROM shelves WHERE name_key = ?) WHERE id = ?",
+                        arrayOf(record.shelf.lowercase(Locale.ROOT), book.id))
+                }
+                if (readingPosition(book.id) == null && book.progress == null) {
+                    if (record.location != null) {
+                        execSQL("INSERT INTO reading_positions VALUES (?, ?)", arrayOf(book.id, record.location))
+                    }
+                    if (record.progress != null || record.opened != null) {
+                        execSQL("UPDATE books SET progress = ?, opened = COALESCE(opened, ?) WHERE id = ?",
+                            arrayOf<Any?>(record.progress, record.opened, book.id))
+                    }
+                }
+                record.attachments.forEach { insertBackupAttachment(book.id, it) }
+            }
+        }
+        return RestoreResult(matched, backup.books.size - matched)
+    }
+
+    private fun SQLiteDatabase.insertBackupAttachment(book: String, attachment: BackupAttachment) {
+        execSQL("INSERT OR IGNORE INTO reader_attachments VALUES (?, ?, ?, ?)",
+            arrayOf(book, attachment.kind, attachment.slot, attachment.payload))
+    }
 
     fun replaceSource(source: Source, scan: ScannedSource, added: Long) = writableDatabase.transaction {
         val sourceValues = ContentValues().apply { put("uri", source.uri); put("name", source.name) }

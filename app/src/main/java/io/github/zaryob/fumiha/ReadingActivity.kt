@@ -102,6 +102,12 @@ class ReadingActivity : FragmentActivity() {
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         model.finishNotesExport(uri)
     }
+    private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) model.backup(uri, restore = false)
+    }
+    private val backupSource = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.backup(uri, restore = true)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         supportFragmentManager.fragmentFactory = EpubNavigatorFragment.createDummyFactory()
@@ -237,6 +243,8 @@ class ReadingActivity : FragmentActivity() {
         when {
             action == "catalog:import" -> folderPicker.launch(null)
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
+            action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
+            action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
             action == "copySelection" -> model.selectedText()?.let { text ->
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(

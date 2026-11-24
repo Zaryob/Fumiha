@@ -301,6 +301,12 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Dokunma bölgeleri", control = button("Düzenle", "go:zones")),
         SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
     )),
+    SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
+        SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),
+            button(stringResource(R.string.catalog_save_backup_file), "catalog:exportBackup")),
+        SettingEntry(stringResource(R.string.catalog_restore_backup), stringResource(R.string.catalog_backup_restore_help),
+            button(stringResource(R.string.catalog_choose_book_file), "catalog:restoreBackup")),
+    )),
 ) else listOf(
     SettingsCategory(
         "Kütüphane",
