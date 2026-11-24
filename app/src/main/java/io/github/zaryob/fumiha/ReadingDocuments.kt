@@ -199,6 +199,26 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         return source.renderer.openPage(index - 1).use { page -> page.textContents.joinToString("\n") { it.text } }
     }
 
+    suspend fun renderForText(index: Int): Bitmap? = withActiveRenderer {
+        if (closed) return@withActiveRenderer null
+        source.renderer.openPage(index - 1).use { page ->
+            val scale = 2_160f / maxOf(page.width, page.height)
+            val bitmap = Bitmap.createBitmap(
+                (page.width * scale).roundToInt().coerceAtLeast(1),
+                (page.height * scale).roundToInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+            try {
+                bitmap.eraseColor(Color.WHITE)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap
+            } catch (error: Exception) {
+                bitmap.recycle()
+                throw error
+            }
+        }
+    }
+
     @Synchronized
     override fun close() {
         if (closed) return

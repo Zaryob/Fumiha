@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Point
@@ -92,12 +94,48 @@ class ReaderToolsTest {
             val mark = ReaderAnnotation("example", checkNotNull(selected), "Weather note", false)
             assertEquals(mark, ReaderAnnotation.decode(mark.id, mark.encode()))
 
+            val book = Book("columns", fixture.name, BookFormat.PDF, "Columns")
+            val text = PdfPageTextReader(files.newFolder()).read(book, pdf, 1)
+            assertFalse(text.recognized)
+            assertTrue(text.text.contains("Wind in the east"))
+
             val cancelledRender = CompletableDeferred<Throwable?>()
             launch {
                 cancel()
                 cancelledRender.complete(runCatching { pdf.render(viewport.copy(width = 320)) }.exceptionOrNull())
             }
             assertTrue(cancelledRender.await() is CancellationException)
+        }
+    }
+
+    @Test fun imageOnlyPdfUsesOnDeviceRecognitionAndReusesItsCache() = runBlocking {
+        val fixture = files.newFile("scanned.pdf")
+        val scan = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        scan.eraseColor(Color.WHITE)
+        Canvas(scan).drawText("Weather report from the coast", 42f, 145f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 32f
+        })
+        val output = AndroidPdfDocument()
+        try {
+            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+            page.canvas.drawBitmap(scan, 0f, 0f, null)
+            output.finishPage(page)
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+            scan.recycle()
+        }
+        val book = Book("scan", fixture.name, BookFormat.PDF, "Scan", size = fixture.length(), modified = fixture.lastModified())
+        val cache = files.newFolder()
+        val result = PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            PdfPageTextReader(cache).read(book, pdf, 1)
+        }
+        assertTrue(result.recognized)
+        assertTrue(result.text, result.text.contains("Weather report from the coast", ignoreCase = true))
+        assertEquals(result.text, checkNotNull(cache.listFiles()).single().readText())
+        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            assertEquals(result, PdfPageTextReader(cache).read(book, pdf, 1))
         }
     }
 

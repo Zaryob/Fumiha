@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_pdf_text_view">Read page as text</string>
     <string name="tools_book_map">Book Map</string>
     <string name="tools_read_aloud">Read aloud</string>
     <string name="tools_speech_stop">Stop</string>

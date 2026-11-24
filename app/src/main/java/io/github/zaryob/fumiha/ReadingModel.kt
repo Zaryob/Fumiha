@@ -79,6 +79,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var coverage = ReadingCoverage()
     private var displayedCoverage: IntRange? = null
     private var pdfBeforeJump: PdfReadingPosition? = null
+    private val pdfTextReader = PdfPageTextReader(application.cacheDir.resolve("pdf-text"))
+    private var pdfTextJob: Job? = null
+    private var pdfTextSize = preferences.getInt("pdf.textSize", 20).coerceIn(14, 32)
     private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
     private var shownPdf: ShownPdf? = null
@@ -109,6 +112,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     var document by mutableStateOf<ReadingDocument?>(null)
         private set
     var bookMap by mutableStateOf<BookMapSnapshot?>(null)
+        private set
+    var pdfText by mutableStateOf<PdfTextSnapshot?>(null)
         private set
     var annotations by mutableStateOf(emptyList<ReaderAnnotation>())
         private set
@@ -300,6 +305,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 bookMap = null
                 navigate("backpos")
             }
+            "pdfText" -> showPdfText()
+            "closePdfText" -> closePdfText()
+            "pdfTextSize" -> payload.toIntOrNull()?.takeIf { it == -2 || it == 2 }?.let { change ->
+                pdfTextSize = (pdfTextSize + change).coerceIn(14, 32)
+                preferences.edit { putInt("pdf.textSize", pdfTextSize) }
+                pdfText = pdfText?.copy(fontSize = pdfTextSize)
+            }
             "quick" -> quickTool(payload)
             "qbt", "qbm" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
             "find" -> if (state.b("r.searchSupported")) reduce(action)
@@ -318,6 +330,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "msg" to getApplication<Application>().getString(R.string.tools_pdf_drag_select))
             }
             "back" -> when {
+                pdfText != null -> closePdfText()
                 bookMap != null -> bookMap = null
                 state.b("r.pdf.select") -> state = state.update("r.pdf.select" to false, "msg" to "")
                 state.s("sheet") == "authors" -> reduce("sheet:filter")
@@ -726,6 +739,33 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         else if (target != null) jumpEpub(epub, target)
     }
 
+    private fun showPdfText() {
+        val active = document as? PdfDocument ?: return
+        val book = readingBook ?: return
+        if (pdfTextJob?.isActive == true) return
+        val page = state.i("r.page").coerceIn(1, active.timeline.pages)
+        pdfText = PdfTextSnapshot(page, pdfTextSize)
+        state = state.update("r.menu" to false, "r.panel" to null)
+        pdfTextJob = viewModelScope.launch {
+            try {
+                val result = pdfTextReader.read(book, active, page)
+                if (document === active) pdfText = pdfText?.copy(content = result)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (document === active) pdfText = pdfText?.copy(failed = true)
+            } finally {
+                updateCoverage()
+            }
+        }
+    }
+
+    private fun closePdfText() {
+        pdfTextJob?.cancel()
+        pdfTextJob = null
+        pdfText = null
+    }
+
     private fun moveColumn(direction: Int): Boolean {
         val (viewport, shown) = currentPdf() ?: return true
         val column = state.i("r.pdf.column")
@@ -1098,7 +1138,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun updateCoverage() {
         val visible = readerForeground && state.s("screen") == "reader" && !state.b("r.menu") &&
-            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null
+            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null &&
+            (pdfText == null || pdfText?.content?.text?.isNotBlank() == true)
         coverage.show(displayedCoverage.takeIf { visible }, SystemClock.elapsedRealtime())
         flushCoverage(force = false)
     }
@@ -1483,6 +1524,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         displayedCoverage = null
         pdfBeforeJump = null
         bookMap = null
+        closePdfText()
         searchJob?.cancel()
         searchHits = emptyList()
         voiceLookup?.cancel()

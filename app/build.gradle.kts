@@ -42,6 +42,7 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readiumVersion")
     implementation("androidx.fragment:fragment-ktx:1.8.7")
     implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")

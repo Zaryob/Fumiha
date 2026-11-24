@@ -1,4 +1,14 @@
 <resources>
+    <string name="tools_pdf_text_title">Page text</string>
+    <string name="tools_pdf_original">Back to PDF</string>
+    <string name="tools_pdf_text_smaller">Smaller text</string>
+    <string name="tools_pdf_text_larger">Larger text</string>
+    <string name="tools_pdf_text_ocr">Recognized text</string>
+    <string name="tools_pdf_text_embedded">PDF text layer</string>
+    <string name="tools_pdf_text_working">Extracting page text…</string>
+    <string name="tools_pdf_text_empty">No readable text was found.</string>
+    <string name="tools_pdf_text_error">Could not extract text from this page.</string>
+    <string name="tools_pdf_text_retry">Try again</string>
     <string name="tools_book_map_title">Book Map</string>
     <string name="tools_map_percent">%1$d%%</string>
     <string name="tools_map_page">Page %1$d of %2$d</string>

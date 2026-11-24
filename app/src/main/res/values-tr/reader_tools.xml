@@ -1,4 +1,14 @@
 <resources>
+    <string name="tools_pdf_text_title">Sayfa metni</string>
+    <string name="tools_pdf_original">PDF’ye dön</string>
+    <string name="tools_pdf_text_smaller">Yazıyı küçült</string>
+    <string name="tools_pdf_text_larger">Yazıyı büyüt</string>
+    <string name="tools_pdf_text_ocr">OCR ile çıkarılan metin</string>
+    <string name="tools_pdf_text_embedded">PDF metin katmanı</string>
+    <string name="tools_pdf_text_working">Sayfanın metni çıkarılıyor…</string>
+    <string name="tools_pdf_text_empty">Okunabilir metin bulunamadı.</string>
+    <string name="tools_pdf_text_error">Bu sayfadan metin çıkarılamadı.</string>
+    <string name="tools_pdf_text_retry">Yeniden dene</string>
     <string name="tools_book_map_title">Kitap Haritası</string>
     <string name="tools_map_percent">%%%1$d</string>
     <string name="tools_map_page">Sayfa %1$d / %2$d</string>
