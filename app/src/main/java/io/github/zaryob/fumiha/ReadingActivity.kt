@@ -91,9 +91,7 @@ import org.readium.r2.shared.util.AbsoluteUrl
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
-    private var lastDisplayDocument: ReadingDocument? = null
-    private var lastDisplayPage: String? = null
-    private var pagesSinceRefresh = 0
+    private val refreshCadence = ReaderRefreshCadence()
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.addFolder(uri)
     }
@@ -164,9 +162,12 @@ class ReadingActivity : FragmentActivity() {
                             })
                             ReaderToolDialog(state, ::dispatch)
                             model.bookMap?.let { BookMap(it, ::dispatch) }
-                            model.pdfText?.let { snapshot ->
-                                PdfTextView(snapshot, ::dispatch) { figure ->
-                                    (document as? PdfDocument)?.renderFigure(snapshot.page, figure)
+                            if (document is PdfDocument) model.pdfText?.let { snapshot ->
+                                val onPageDisplayed: ((View) -> Unit)? = if (state.b("r.epd")) {
+                                    { view -> onDisplayPage(document, snapshot.page.toString(), view) }
+                                } else null
+                                PdfTextView(snapshot, ::dispatch, onPageDisplayed) { figure ->
+                                    document.renderFigure(snapshot.page, figure)
                                 }
                             }
                             model.pdfOcr?.let { PdfOcrView(it, ::dispatch) }
@@ -300,27 +301,19 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
-    private fun refreshDisplay() {
-        if (booxDisplay?.refresh(window.decorView) == true) pagesSinceRefresh = 0
+    private fun refreshDisplay(view: View = window.decorView) {
+        if (booxDisplay?.refresh(view) == true) refreshCadence.resetCount()
         else model.report(getString(R.string.tools_display_unavailable))
     }
 
-    private fun onDisplayPage(document: ReadingDocument, key: String) {
-        if (booxDisplay == null) return
-        if (lastDisplayDocument !== document) {
-            lastDisplayDocument = document
-            lastDisplayPage = key
-            pagesSinceRefresh = 0
-            return
-        }
-        if (lastDisplayPage == key) return
-        lastDisplayPage = key
+    private fun onDisplayPage(document: ReadingDocument, key: String, view: View = window.decorView) {
+        if (booxDisplay == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val every = model.state.i("r.rf.every")
-        if (every <= 0 || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        if (++pagesSinceRefresh >= every) {
-            pagesSinceRefresh = 0
-            window.decorView.postOnAnimation {
-                if (model.document === document && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) refreshDisplay()
+        if (!refreshCadence.pageDisplayed(document, key, every)) return
+        view.postOnAnimation {
+            if (model.document === document && view.isShown && view.hasWindowFocus() &&
+                lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && model.state.i("r.rf.every") == every) {
+                refreshDisplay(view)
             }
         }
     }
@@ -342,7 +335,7 @@ class ReadingActivity : FragmentActivity() {
                     val last = pages?.facing?.page ?: viewport.page
                     if (pages != null && model.onPdfPageRendered(document, viewport, pages.first, last)) {
                         value = pages
-                        onDisplayPage(document, "${viewport.page}:$last")
+                        onDisplayPage(document, viewport.page.toString())
                     }
                 } catch (error: CancellationException) {
                     throw error

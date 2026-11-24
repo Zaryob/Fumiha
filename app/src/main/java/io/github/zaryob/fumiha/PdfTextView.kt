@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import android.graphics.Bitmap
+import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -30,12 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import kotlinx.coroutines.CancellationException
@@ -52,8 +58,18 @@ internal data class PdfTextSnapshot(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit, renderFigure: suspend (PageBox) -> Bitmap?) {
+internal fun PdfTextView(
+    snapshot: PdfTextSnapshot, dispatch: (String) -> Unit, onPageDisplayed: ((View) -> Unit)?,
+    renderFigure: suspend (PageBox) -> Bitmap?,
+) {
     Dialog(onDismissRequest = { dispatch("closePdfText") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (snapshot.content != null && onPageDisplayed != null) {
+            val view = LocalView.current
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(view, snapshot.page, lifecycle) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { onPageDisplayed(view.rootView) }
+            }
+        }
         Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 720.dp).fillMaxSize().padding(16.dp),
