@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_pdf_figure">Özgün sayfadaki görsel</string>
     <string name="tools_pdf_text_previous">Önceki sayfa</string>
     <string name="tools_pdf_text_next">Sonraki sayfa</string>
     <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>

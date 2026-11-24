@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,20 +9,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,6 +38,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class PdfTextSnapshot(
     val page: Int,
@@ -40,7 +52,7 @@ internal data class PdfTextSnapshot(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit) {
+internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit, renderFigure: suspend (PageBox) -> Bitmap?) {
     Dialog(onDismissRequest = { dispatch("closePdfText") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -57,7 +69,7 @@ internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit) 
                 }
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val result = snapshot.content
-                    if (result != null && result.text.isNotBlank()) {
+                    if (result != null && result.blocks.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             T(stringResource(R.string.tools_pdf_text_smaller), "pdfTextSize:-2", disabled = snapshot.fontSize <= 14)
                             T(stringResource(R.string.tools_pdf_text_larger), "pdfTextSize:2", disabled = snapshot.fontSize >= 32)
@@ -66,10 +78,19 @@ internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit) 
                             color = Color.Black, fontSize = 14.sp)
                         HorizontalDivider(color = Color.Black)
                         key(snapshot.page) {
-                            Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            if (result.blocks.none { it.figure != null }) {
+                                Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                                    SelectionContainer { ReflowedText(result.text, snapshot.fontSize) }
+                                }
+                            } else {
                                 SelectionContainer {
-                                    Text(result.text, color = Color.Black, fontSize = snapshot.fontSize.sp,
-                                        lineHeight = (snapshot.fontSize * 1.45).sp)
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(result.blocks) { block ->
+                                            val figure = block.figure
+                                            if (figure == null) ReflowedText(block.text, snapshot.fontSize)
+                                            else PdfFigure(figure, renderFigure)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -91,6 +112,32 @@ internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit) 
                         disabled = snapshot.page == snapshot.pages, icon = "right")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReflowedText(text: String, fontSize: Int) {
+    Text(text, color = Color.Black, fontSize = fontSize.sp, lineHeight = (fontSize * 1.45).sp)
+}
+
+@Composable
+private fun PdfFigure(bounds: PageBox, render: suspend (PageBox) -> Bitmap?) {
+    val bitmap by produceState<Bitmap?>(null, bounds) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                render(bounds)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().aspectRatio((bounds.width / bounds.height).coerceIn(.25f, 6f)),
+        contentAlignment = Alignment.Center) {
+        bitmap?.let {
+            Image(it.asImageBitmap(), stringResource(R.string.tools_pdf_figure), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
     }
 }

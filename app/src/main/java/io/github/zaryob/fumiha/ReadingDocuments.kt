@@ -99,6 +99,9 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.bitmap.allocationByteCount
     }
     private val pageBounds = LruCache<Int, RectF>(128)
+    private val figures = object : LruCache<Pair<Int, PageBox>, Bitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: Pair<Int, PageBox>, value: Bitmap) = value.allocationByteCount
+    }
 
     suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames)
 
@@ -217,14 +220,53 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
     suspend fun embeddedLayout(index: Int): PdfTextLayout? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         source.renderer.openPage(index - 1).use { page ->
+            val lookups = mutableMapOf<String, ArrayDeque<PageBox>>()
             val lines = page.textContents.flatMap { content ->
                 val text = content.text.lines().map(String::trim).filter(String::isNotEmpty)
                 val boxes = content.bounds.filterNot { it.isEmpty }.map { it.pageBox() }
                 if (text.size == boxes.size) text.zip(boxes) { line, box -> PdfTextLine(line, box) }
-                else if (text.isEmpty()) emptyList()
-                else listOf(PdfTextLine(text.joinToString(" "), boxes.reduceOrNull(PageBox::union)))
+                else text.map { line ->
+                    val candidates = lookups.getOrPut(line) {
+                        ArrayDeque(page.searchText(line).sortedBy { it.textStartIndex }.mapNotNull { occurrence ->
+                            occurrence.bounds.filterNot { it.isEmpty }.map { it.pageBox() }.reduceOrNull(PageBox::union)
+                        })
+                    }
+                    PdfTextLine(line, candidates.removeFirstOrNull() ?: boxes.singleOrNull())
+                }
             }
             PdfTextLayout(page.width, page.height, lines)
+        }
+    }
+
+    @RequiresApi(35)
+    suspend fun splitEmbeddedColumns(
+        index: Int, layout: PdfTextLayout, gaps: Map<Int, PdfRowGap>,
+    ): PdfTextLayout = withActiveRenderer {
+        if (closed || gaps.isEmpty()) return@withActiveRenderer layout
+        val context = coroutineContext
+        source.renderer.openPage(index - 1).use { page ->
+            val lines = layout.lines.flatMapIndexed { i, line ->
+                val gap = gaps[i]
+                val row = line.bounds
+                if (gap == null || row == null) return@flatMapIndexed listOf(line)
+                context.ensureActive()
+                fun find(part: String): PageBox? = page.searchText(part).asSequence().mapNotNull { hit ->
+                    hit.bounds.map { it.pageBox() }.reduceOrNull(PageBox::union)
+                }.firstOrNull { it.top < row.bottom && it.bottom > row.top && it.left >= row.left - 3f && it.right <= row.right + 3f }
+                val estimated = line.text.length * gap.textFraction
+                val words = line.text.indices.filter { it > 0 && !line.text[it - 1].isWhitespace() && line.text[it].isWhitespace() }
+                    .sortedBy { kotlin.math.abs(it - estimated) }.take(5)
+                words.firstNotNullOfOrNull { cut ->
+                    val left = line.text.substring(0, cut)
+                    val right = line.text.substring(cut).trim()
+                    val leftBounds = find(left) ?: return@firstNotNullOfOrNull null
+                    if (leftBounds.right > gap.left + 5f) return@firstNotNullOfOrNull null
+                    val rightBounds = find(right) ?: return@firstNotNullOfOrNull null
+                    if (rightBounds.left < gap.right - 5f) return@firstNotNullOfOrNull null
+                    listOf(PdfTextLine(left, leftBounds), PdfTextLine(right, rightBounds))
+                } ?: listOf(line)
+            }
+            layout.copy(lines = lines)
         }
     }
 
@@ -248,12 +290,38 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         }
     }
 
+    suspend fun renderFigure(index: Int, bounds: PageBox): Bitmap? = withActiveRenderer {
+        if (closed) return@withActiveRenderer null
+        val key = index to bounds
+        figures.get(key)?.let { return@withActiveRenderer it }
+        source.renderer.openPage(index - 1).use { page ->
+            val region = bounds.rect()
+            if (!region.intersect(0f, 0f, page.width.toFloat(), page.height.toFloat())) return@withActiveRenderer null
+            val scale = 768f / maxOf(region.width(), region.height())
+            val bitmap = Bitmap.createBitmap((region.width() * scale).roundToInt().coerceAtLeast(1),
+                (region.height() * scale).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.WHITE)
+                val matrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(-region.left * scale, -region.top * scale)
+                }
+                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap.also { figures.put(key, it) }
+            } catch (error: Exception) {
+                bitmap.recycle()
+                throw error
+            }
+        }
+    }
+
     @Synchronized
     override fun close() {
         if (closed) return
         closed = true
         frames.evictAll()
         thumbnails.evictAll()
+        figures.evictAll()
         pageBounds.evictAll()
         source.close()
     }

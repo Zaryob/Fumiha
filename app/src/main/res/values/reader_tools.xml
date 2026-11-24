@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_pdf_figure">Figure from the original page</string>
     <string name="tools_pdf_text_previous">Previous page</string>
     <string name="tools_pdf_text_next">Next page</string>
     <string name="tools_pdf_browser">Page Browser</string>

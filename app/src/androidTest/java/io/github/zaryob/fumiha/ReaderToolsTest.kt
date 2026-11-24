@@ -149,6 +149,40 @@ class ReaderToolsTest {
         }
     }
 
+    @SdkSuppress(minSdkVersion = 35)
+    @Test fun articleReflowKeepsColumnsFigureAndCaption() = runBlocking {
+        val fixture = files.newFile("article.pdf")
+        val output = AndroidPdfDocument()
+        try {
+            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 18f }
+            page.canvas.drawText("Weather records from both sides of the valley", 95f, 80f, paint)
+            page.canvas.drawText("Left column starts here.", 35f, 140f, paint)
+            page.canvas.drawText("Right column starts here.", 320f, 140f, paint)
+            page.canvas.drawText("Left column continues here.", 35f, 163f, paint)
+            page.canvas.drawText("Right column continues here.", 320f, 163f, paint)
+            page.canvas.drawRect(45f, 195f, 235f, 265f, paint)
+            page.canvas.drawText("Figure 1. Rainfall in the valley.", 35f, 291f, paint)
+            page.canvas.drawText("Footnote covers the provenance of the rainfall data.", 40f, 725f, paint)
+            output.finishPage(page)
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+        }
+        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            val result = PdfPageTextReader(context, files.newFolder()).read(
+                Book("article", fixture.name, BookFormat.PDF, "Article"), pdf, 1,
+            )
+            val figure = result.blocks.indexOfFirst { it.figure != null }
+            val caption = result.blocks.indexOfFirst { it.text.contains("Figure 1.") }
+            val right = result.blocks.indexOfFirst { it.text.contains("Right column starts") }
+            val footnote = result.blocks.indexOfFirst { it.text.contains("Footnote") }
+            assertTrue("${pdf.pageText(1)}\n${result.blocks}", figure >= 0 && figure < caption && caption < right && right < footnote)
+            val image = checkNotNull(pdf.renderFigure(1, checkNotNull(result.blocks[figure].figure)))
+            assertTrue(image.width > image.height)
+        }
+    }
+
     @OptIn(ExperimentalReadiumApi::class)
     @Test fun epubSearchAndSpeechReadLocalText() = runBlocking {
         val file = files.newFile("tools.epub")

@@ -160,7 +160,11 @@ class ReadingActivity : FragmentActivity() {
                             })
                             ReaderToolDialog(state, ::dispatch)
                             model.bookMap?.let { BookMap(it, ::dispatch) }
-                            model.pdfText?.let { PdfTextView(it, ::dispatch) }
+                            model.pdfText?.let { snapshot ->
+                                PdfTextView(snapshot, ::dispatch) { figure ->
+                                    (document as? PdfDocument)?.renderFigure(snapshot.page, figure)
+                                }
+                            }
                         }
                         else -> {
                             val revision by model.coverChanges.collectAsStateWithLifecycle()

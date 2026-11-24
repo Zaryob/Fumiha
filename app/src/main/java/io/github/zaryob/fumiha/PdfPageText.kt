@@ -28,7 +28,9 @@ internal data class PdfPageText(
     val blocks: List<PdfTextBlock>,
     val recognized: Boolean,
 ) {
-    val text by lazy(LazyThreadSafetyMode.PUBLICATION) { blocks.joinToString("\n\n") { it.text } }
+    val text by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        blocks.filter { it.figure == null }.joinToString("\n\n") { it.text }
+    }
 
     fun encode() = JSONObject().apply {
         put("width", width)
@@ -37,7 +39,7 @@ internal data class PdfPageText(
             JSONArray(block.lines.map { line ->
                 JSONArray().put(line.text).put(line.bounds?.let {
                     JSONArray(listOf(it.left, it.top, it.right, it.bottom))
-                } ?: JSONObject.NULL)
+                } ?: JSONObject.NULL).put(line.isFigure)
             })
         }))
     }.toString()
@@ -54,7 +56,7 @@ internal data class PdfPageText(
                         PageBox(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(),
                             it.getDouble(2).toFloat(), it.getDouble(3).toFloat())
                     }
-                    PdfTextLine(line.getString(0), bounds)
+                    PdfTextLine(line.getString(0), bounds, line.optBoolean(2))
                 })
             }, recognized = true)
         }
@@ -76,8 +78,15 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
             }
             pages.get(page)?.let { return@withLock it }
             val embedded = if (Build.VERSION.SDK_INT >= 35) document.embeddedLayout(page) else null
-            val result = if (embedded != null && embedded.lines.isNotEmpty()) {
-                PdfPageText(embedded.width, embedded.height, orderPdfText(embedded), recognized = false)
+            val result = if (Build.VERSION.SDK_INT >= 35 && embedded != null && embedded.lines.isNotEmpty()) {
+                val raster = document.renderForText(page, edge = 384)
+                val layout = try {
+                    if (raster == null) embedded
+                    else document.splitEmbeddedColumns(page, embedded, embedded.columnGaps(raster)).withFigures(raster)
+                } finally {
+                    raster?.bitmap?.recycle()
+                }
+                PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = false)
             }
             else {
                 val file = bookCache(book, document)?.resolve("$page.json")
@@ -125,7 +134,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                     if (block.lines.isEmpty()) listOf(line(block.text, block.boundingBox))
                     else block.lines.map { line(it.text, it.boundingBox) }
                 }
-                val layout = PdfTextLayout(raster.width, raster.height, lines)
+                val layout = PdfTextLayout(raster.width, raster.height, lines).withFigures(raster)
                 return PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = true)
             } finally {
                 recognizer.close()
