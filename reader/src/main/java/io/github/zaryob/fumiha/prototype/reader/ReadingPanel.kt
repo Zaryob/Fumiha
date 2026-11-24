@@ -273,6 +273,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when (toc) {
+            "toc" -> if (live) T(stringResource(R.string.tools_book_map), "bookMap", Modifier.weight(1f, fill = false), icon = "toc")
             "find" -> {
                 val dispatch = LocalDispatch.current
                 ReaderField(state.s("r.find"), { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f))

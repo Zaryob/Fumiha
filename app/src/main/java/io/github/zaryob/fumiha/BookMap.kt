@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.zaryob.fumiha.prototype.ui.BlackSlider
+import io.github.zaryob.fumiha.prototype.ui.SliderMarker
+import io.github.zaryob.fumiha.prototype.ui.SliderMarkerShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import kotlin.math.roundToInt
 import org.readium.r2.shared.publication.Locator
@@ -70,11 +72,17 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
     val coverage = remember(snapshot.visited, slots) {
         snapshot.visited.map { it.first.toDouble() / slots..(it.last + 1).toDouble() / slots }
     }
-    val ticks = remember(snapshot.entries, snapshot.epub, snapshot.pages) {
-        snapshot.entries.filter { it.kind in setOf(MapMark.SECTION, MapMark.BOOKMARK, MapMark.NOTE, MapMark.HIGHLIGHT, MapMark.INK) }
-            .map { if (snapshot.epub) (it.progress * 100).roundToInt().toDouble() else it.page.toDouble() }
-            .distinct()
+    val markers = remember(snapshot.entries, snapshot.epub) {
+        snapshot.entries.map { entry ->
+            val shape = when (entry.kind) {
+                MapMark.SECTION, MapMark.PAGES -> SliderMarkerShape.LINE
+                MapMark.BOOKMARK -> SliderMarkerShape.DIAMOND
+                MapMark.NOTE, MapMark.HIGHLIGHT, MapMark.INK -> SliderMarkerShape.DOT
+            }
+            SliderMarker(if (snapshot.epub) entry.progress * 100 else entry.page.toDouble(), shape)
+        }.distinct()
     }
+    val shapes = remember(markers) { markers.mapTo(mutableSetOf()) { it.shape } }
     val activeIndex = remember(snapshot) {
         snapshot.entries.indexOfLast {
             it.kind in setOf(MapMark.SECTION, MapMark.PAGES) &&
@@ -103,15 +111,23 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
             }
             BlackSlider(
                 visibleValue.toDouble(), start.toDouble(), end.toDouble(), 1.0,
-                stringResource(R.string.tools_map_position), Modifier.fillMaxWidth(), ticks,
+                stringResource(R.string.tools_map_position), Modifier.fillMaxWidth(),
                 onValueChange = { preview = it.roundToInt() },
                 onValueCommit = { target ->
                     preview = null
                     if (target != null && target.roundToInt() != value) dispatch("bookMapSeek:${target.roundToInt()}")
                 },
                 covered = coverage,
+                markers = markers,
             )
-            if (coverage.isNotEmpty()) Text(stringResource(R.string.tools_map_visited), color = Color.Black, fontSize = 14.sp)
+            if (shapes.isNotEmpty() || coverage.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (SliderMarkerShape.LINE in shapes) MapLegend("│", stringResource(R.string.tools_map_section))
+                    if (SliderMarkerShape.DIAMOND in shapes) MapLegend("◆", stringResource(R.string.tools_map_bookmark))
+                    if (SliderMarkerShape.DOT in shapes) MapLegend("●", stringResource(R.string.tools_map_annotations))
+                    if (coverage.isNotEmpty()) MapLegend("━", stringResource(R.string.tools_map_visited))
+                }
+            }
             HorizontalDivider(color = Color.Black)
             val list = rememberLazyListState(initialFirstVisibleItemIndex = activeIndex)
             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
@@ -144,4 +160,9 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun MapLegend(symbol: String, label: String) {
+    Text("$symbol $label", color = Color.Black, fontSize = 14.sp)
 }

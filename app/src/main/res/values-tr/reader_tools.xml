@@ -20,7 +20,8 @@
     <string name="tools_map_page">Sayfa %1$d / %2$d</string>
     <string name="tools_map_go_back">Önceki konuma dön</string>
     <string name="tools_map_position">Konuma git</string>
-    <string name="tools_map_visited">Koyu çizgiler görüntülenen konumları gösterir</string>
+    <string name="tools_map_visited">Görüntülenen</string>
+    <string name="tools_map_annotations">Notlar ve vurgular</string>
     <string name="tools_map_section">Bölüm</string>
     <string name="tools_map_pages">Sayfalar</string>
     <string name="tools_map_bookmark">Yer imi</string>

@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -140,6 +141,10 @@ fun Control(
     }
 }
 
+enum class SliderMarkerShape { LINE, DIAMOND, DOT }
+
+data class SliderMarker(val value: Double, val shape: SliderMarkerShape)
+
 @Composable
 fun BlackSlider(
     value: Double,
@@ -152,6 +157,7 @@ fun BlackSlider(
     onValueChange: (Double) -> Unit,
     onValueCommit: (Double?) -> Unit,
     covered: List<ClosedFloatingPointRange<Double>> = emptyList(),
+    markers: List<SliderMarker> = emptyList(),
 ) {
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
@@ -159,9 +165,10 @@ fun BlackSlider(
     val span = max - min
     val clamped = value.coerceIn(min, max)
     val fraction = if (span > 0) ((clamped - min) / span).toFloat() else 0f
+    val markerHeight = if (markers.isEmpty()) 0.dp else 28.dp
     Canvas(
         modifier
-            .height(48.dp)
+            .height(48.dp + markerHeight)
             .semantics {
                 contentDescription = description
                 progressBarRangeInfo = ProgressBarRangeInfo(
@@ -213,7 +220,11 @@ fun BlackSlider(
         val travel = (size.width - 2 * halfThumb).coerceAtLeast(0f)
         val height = 34.dp.toPx()
         val centerX = halfThumb + travel * fraction
-        drawRect(Ink, Offset(0f, center.y - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+        val trackTop = markerHeight.toPx()
+        val trackY = trackTop + (size.height - trackTop) / 2
+        fun xFor(value: Double): Float =
+            halfThumb + if (span > 0) ((value - min) / span).coerceIn(0.0, 1.0).toFloat() * travel else 0f
+        drawRect(Ink, Offset(0f, trackY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel
             val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
@@ -221,13 +232,32 @@ fun BlackSlider(
         }
         if (span > 0) {
             ticks.forEach { tick ->
-                val x = ((tick - min) / span).coerceIn(0.0, 1.0).toFloat() * size.width
-                drawRect(Ink, Offset(x, 8.dp.toPx()), Size(2.dp.toPx(), 10.dp.toPx()))
+                drawRect(Ink, Offset(xFor(tick), trackTop + 8.dp.toPx()), Size(2.dp.toPx(), 10.dp.toPx()))
+            }
+        }
+        val diamond = Path()
+        for ((value, shape) in markers) {
+            val x = xFor(value)
+            when (shape) {
+                SliderMarkerShape.LINE ->
+                    drawLine(Ink, Offset(x, 1.dp.toPx()), Offset(x, 8.dp.toPx()), strokeWidth = 2.dp.toPx())
+                SliderMarkerShape.DIAMOND -> {
+                    val y = 13.dp.toPx()
+                    val radius = 4.dp.toPx()
+                    diamond.reset()
+                    diamond.moveTo(x, y - radius)
+                    diamond.lineTo(x + radius, y)
+                    diamond.lineTo(x, y + radius)
+                    diamond.lineTo(x - radius, y)
+                    diamond.close()
+                    drawPath(diamond, Ink)
+                }
+                SliderMarkerShape.DOT -> drawCircle(Ink, radius = 3.dp.toPx(), center = Offset(x, 23.dp.toPx()))
             }
         }
         drawRect(
             Ink,
-            Offset(centerX - halfThumb, center.y - height / 2),
+            Offset(centerX - halfThumb, trackY - height / 2),
             Size(2 * halfThumb, height),
         )
     }

@@ -20,7 +20,8 @@
     <string name="tools_map_page">Page %1$d of %2$d</string>
     <string name="tools_map_go_back">Return to position</string>
     <string name="tools_map_position">Jump to position</string>
-    <string name="tools_map_visited">Dark marks show visited positions</string>
+    <string name="tools_map_visited">Visited</string>
+    <string name="tools_map_annotations">Notes and highlights</string>
     <string name="tools_map_section">Section</string>
     <string name="tools_map_pages">Pages</string>
     <string name="tools_map_bookmark">Bookmark</string>
