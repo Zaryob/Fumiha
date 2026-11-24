@@ -11,6 +11,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.digest
 import java.io.File
+import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -99,6 +100,60 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
+    suspend fun cachedPage(book: Book, document: PdfDocument, page: Int): PdfPageText? = withContext(Dispatchers.IO) {
+        val local = mutex.withLock { pages.get(page).takeIf { activeDocument === document } }
+        local?.takeIf { it.recognized } ?: bookCache(book, document)?.resolve("$page.json")?.let { readCache(it, touch = false) }
+    }
+
+    suspend fun searchCached(
+        book: Book, document: PdfDocument, query: String, skipPages: Set<Int>, limit: Int,
+    ): List<TextTarget> = withContext(Dispatchers.IO) {
+        if (limit <= 0) return@withContext emptyList()
+        val memory = mutex.withLock {
+            if (activeDocument === document) pages.snapshot().filterValues { it.recognized } else emptyMap()
+        }
+        val files = bookCache(book, document)?.listFiles().orEmpty().mapNotNull { file ->
+            val page = file.nameWithoutExtension.toIntOrNull()
+            if (file.extension == "json" && page != null) page to file else null
+        }.toMap()
+        val cachedPages = memory.keys + files.keys
+        val legacy = legacyPages(book, document, cachedPages + skipPages)
+        buildList {
+            for (page in (cachedPages + legacy.keys).sorted()) {
+                coroutineContext.ensureActive()
+                if (size == limit) break
+                if (page in skipPages || page !in 1..document.timeline.pages) continue
+                val content = memory[page] ?: files[page]?.let { readCache(it, touch = false) }
+                if (content != null) addAll(content.findText(page, query, limit - size))
+                else legacy[page]?.let { file ->
+                    val text = runCatching { file.readText() }.getOrNull() ?: return@let
+                    val at = text.indexOf(query, ignoreCase = true)
+                    if (at >= 0) add(TextTarget(page,
+                        text.substring((at - 42).coerceAtLeast(0), (at + query.length + 48).coerceAtMost(text.length)),
+                        needsOcrAnchor = true))
+                }
+            }
+        }
+    }
+
+    private suspend fun legacyPages(book: Book, document: PdfDocument, ignored: Set<Int>): Map<Int, File> {
+        val stamp = document.sourceRevision
+        if (stamp == null && book.modified <= 0) return emptyMap()
+        val files = cacheDirectory.listFiles { file -> file.isFile && file.extension == "txt" }.orEmpty()
+            .associateBy { it.nameWithoutExtension }
+        if (files.isEmpty()) return emptyMap()
+        val prefix = "ocr1:${book.id}:${book.modified}:${book.size}:$stamp:"
+        val context = coroutineContext
+        return buildMap {
+            for (page in 1..document.timeline.pages) {
+                context.ensureActive()
+                if (page in ignored) continue
+                val file = files[(prefix + page).digest()] ?: continue
+                put(page, file)
+            }
+        }
+    }
+
     private fun bookCache(book: Book, document: PdfDocument): File? {
         val stamp = document.sourceRevision
         if (stamp == null && book.modified <= 0) return null
@@ -109,7 +164,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         val raster = document.renderForText(page) ?: return PdfPageText(0, 0, emptyList(), recognized = true)
         val bitmap = raster.bitmap
         try {
-            kotlin.coroutines.coroutineContext.ensureActive()
+            coroutineContext.ensureActive()
             initializeRecognition(application)
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             try {
@@ -144,9 +199,9 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
-    private fun readCache(file: File): PdfPageText? = runCatching {
+    private fun readCache(file: File, touch: Boolean = true): PdfPageText? = runCatching {
         PdfPageText.decode(AtomicFile(file).readFully().toString(Charsets.UTF_8))
-            .also { file.setLastModified(System.currentTimeMillis()) }
+            .also { if (touch) file.setLastModified(System.currentTimeMillis()) }
     }.getOrNull()
 
     private fun writeCache(file: File, text: PdfPageText) {

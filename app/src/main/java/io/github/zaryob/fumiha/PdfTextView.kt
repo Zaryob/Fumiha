@@ -73,6 +73,9 @@ internal fun PdfTextView(snapshot: PdfTextSnapshot, dispatch: (String) -> Unit, 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             T(stringResource(R.string.tools_pdf_text_smaller), "pdfTextSize:-2", disabled = snapshot.fontSize <= 14)
                             T(stringResource(R.string.tools_pdf_text_larger), "pdfTextSize:2", disabled = snapshot.fontSize >= 32)
+                            if (result.recognized && result.blocks.any { it.figure == null && it.bounds != null }) {
+                                T(stringResource(R.string.tools_ocr_select), "pdfTextSelect")
+                            }
                         }
                         Text(stringResource(if (result.recognized) R.string.tools_pdf_text_ocr else R.string.tools_pdf_text_embedded),
                             color = Color.Black, fontSize = 14.sp)

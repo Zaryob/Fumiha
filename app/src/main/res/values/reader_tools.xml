@@ -1,4 +1,6 @@
 <resources>
+    <string name="tools_ocr_select">Select on PDF</string>
+    <string name="tools_ocr_select_help">Drag over recognized text. To prepare a scanned page, open Read page as text first.</string>
     <string name="tools_pdf_figure">Figure from the original page</string>
     <string name="tools_pdf_text_previous">Previous page</string>
     <string name="tools_pdf_text_next">Next page</string>

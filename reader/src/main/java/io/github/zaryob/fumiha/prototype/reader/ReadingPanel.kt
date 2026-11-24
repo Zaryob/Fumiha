@@ -82,7 +82,7 @@ internal fun ReadingPanel(
                     T("Dokunma bölgeleri", "go:zones", icon = "touch")
                     T("Hızlı çubuk", "go:qbset", icon = "quick")
                     if (book.fixed && state.b("r.searchSupported")) T(stringResource(R.string.tools_select_text), "pdfSelect", icon = "select")
-                    if (state.b("r.searchSupported")) {
+                    if (state.b("r.ttsSupported")) {
                         T(stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud),
                             "tts", icon = "speak")
                         T(stringResource(R.string.tools_speech_voices), "ttsVoices")
@@ -304,7 +304,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
     Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (state.s("r.search.status")) {
             "busy" -> Caption(stringResource(R.string.tools_searching))
-            "empty" -> Caption(stringResource(R.string.tools_no_results))
+            "empty" -> Caption(stringResource(if (state.b("r.epub")) R.string.tools_no_results else R.string.tools_pdf_search_empty))
             "error" -> Caption(stringResource(R.string.tools_search_error))
             else -> items.drop(current * perPage).take(perPage).forEach { result ->
                 EntryRow(result.text, if (result.page > 0) stringResource(R.string.reader_page_short, result.page) else "EPUB", "searchHit:${result.id}")

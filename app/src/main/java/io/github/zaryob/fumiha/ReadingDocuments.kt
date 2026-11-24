@@ -79,7 +79,13 @@ internal data class PdfFrame(
     val pageHeight: Float,
 )
 
-internal data class TextTarget(val page: Int, val text: String, val locator: String? = null, val boxes: List<RectF> = emptyList())
+internal data class TextTarget(
+    val page: Int,
+    val text: String,
+    val locator: String? = null,
+    val boxes: List<RectF> = emptyList(),
+    val needsOcrAnchor: Boolean = false,
+)
 
 internal fun PageBox.rect() = RectF(left, top, right, bottom)
 internal fun RectF.pageBox() = PageBox(left, top, right, bottom)

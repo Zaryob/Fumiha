@@ -301,7 +301,8 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
         !live || when (key) {
             "pen", "eraser", "zoomreset" -> !state.b("r.epub")
             "fminus", "fplus" -> state.b("r.epub")
-            "find", "tts" -> state.b("r.searchSupported")
+            "find" -> state.b("r.searchSupported")
+            "tts" -> state.b("r.ttsSupported")
             "prevch", "nextch" -> state.document.chapters.isNotEmpty()
             "backpos" -> state.b("r.canReturn")
             "refresh" -> state.b("r.epd")

@@ -149,5 +149,14 @@ internal class OpenPdf(val renderer: PdfRenderer, private val copy: File? = null
 
 private const val THUMB_EDGE = 480
 private const val MAX_COPY_BYTES = 256L * 1024 * 1024
-internal fun String.digest(): String = MessageDigest.getInstance("SHA-256")
-    .digest(toByteArray()).joinToString("") { "%02x".format(it) }
+internal fun String.digest(): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest(toByteArray())
+    val hex = "0123456789abcdef"
+    return buildString(bytes.size * 2) {
+        for (byte in bytes) {
+            val value = byte.toInt() and 0xff
+            append(hex[value ushr 4])
+            append(hex[value and 15])
+        }
+    }
+}

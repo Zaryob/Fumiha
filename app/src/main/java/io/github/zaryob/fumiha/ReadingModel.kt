@@ -86,6 +86,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
     private var shownPdf: ShownPdf? = null
+    private var pendingPdfReveal: TextTarget? = null
+    private var pdfSelectionJob: Job? = null
     private var searchJob: Job? = null
     private var searchHits = emptyList<TextTarget>()
     private var catalogNotesJob: Job? = null
@@ -313,6 +315,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (next in 1..view.pages) showPdfText(next)
             }
             "closePdfText" -> closePdfText()
+            "pdfTextSelect" -> if (pdfText?.content?.recognized == true) {
+                closePdfText()
+                startPdfSelection()
+            }
             "pdfTextSize" -> payload.toIntOrNull()?.takeIf { it == -2 || it == 2 }?.let { change ->
                 pdfTextSize = (pdfTextSize + change).coerceIn(14, 32)
                 preferences.edit { putInt("pdf.textSize", pdfTextSize) }
@@ -342,14 +348,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = state.update("r.pdf.grid" to 1)
                 navigate("jump:$payload")
             }
-            "pdfSelect" -> if (document is PdfDocument && Build.VERSION.SDK_INT >= 35) {
-                state = state.update("r.pdf.select" to true, "r.menu" to false,
-                    "msg" to getApplication<Application>().getString(R.string.tools_pdf_drag_select))
-            }
+            "pdfSelect" -> startPdfSelection()
             "back" -> when {
                 pdfText != null -> closePdfText()
                 bookMap != null -> bookMap = null
-                state.b("r.pdf.select") -> state = state.update("r.pdf.select" to false, "msg" to "")
+                state.b("r.pdf.select") -> {
+                    pdfSelectionJob?.cancel()
+                    state = state.update("r.pdf.select" to false, "msg" to "")
+                }
                 state.s("sheet") == "authors" -> reduce("sheet:filter")
                 else -> reduce(action)
             }
@@ -396,6 +402,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame, lastPage: Int = viewport.page): Boolean {
         if (this.document !== document || pdfText != null ||
             viewport != state.pdfViewport(viewport.width, viewport.height)) return false
+        if (revealPdfAnchor(viewport, rendered)) return false
         shownPdf = ShownPdf(viewport, rendered)
         val projection = InkProjection(rendered.offsetX, rendered.offsetY, rendered.pageWidth * rendered.scale, rendered.pageHeight * rendered.scale)
         if (projection != state.value("r.inkProjection") || state.i("r.inkPage") != rendered.page) {
@@ -613,9 +620,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.progress" to ((opened as? EpubDocument)?.let { epub -> epub.current?.let(epub::progress) } ?: book.progress ?: 0),
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
-                    "r.searchSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
+                    "r.searchSupported" to true,
+                    "r.ttsSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
                 )
                 textFocus = mark?.target
+                if (opened is PdfDocument) pendingPdfReveal = mark?.target
                 updateReadingSession()
                 write { repository.markOpened(book.id) }
             } catch (error: CancellationException) {
@@ -635,6 +644,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun navigate(action: String) {
+        pendingPdfReveal = null
+        pdfSelectionJob?.cancel()
         val command = action.substringBefore(':')
         val delta = action.substringAfterLast(':').toIntOrNull() ?: 0
         val epub = document as? EpubDocument
@@ -740,7 +751,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val page = mark.target.page.coerceIn(1, total)
                 val target = epub?.let { it.restore(mark.target.locator) ?: it.locator(page) }
                 val kind = if (mark.note.isBlank()) MapMark.HIGHLIGHT else MapMark.NOTE
-                add(BookMapEntry(kind, fraction(page, target), page, mark.note.ifBlank { mark.target.text }, target))
+                add(BookMapEntry(kind, fraction(page, target), page, mark.note.ifBlank { mark.target.text }, target,
+                    annotation = mark.target.takeIf { epub == null }))
             }
         }.sortedBy { it.progress }
         coverage.settle(SystemClock.elapsedRealtime())
@@ -754,7 +766,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val epub = document as? EpubDocument
         val target = entry.locator
         bookMap = null
-        if (epub == null) navigate("jump:${entry.page}")
+        if (entry.annotation != null) openSearchResult(entry.annotation)
+        else if (epub == null) navigate("jump:${entry.page}")
         else if (target != null) jumpEpub(epub, target)
     }
 
@@ -810,6 +823,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun searchBook() {
         val book = document ?: return
+        val catalogBook = readingBook ?: return
         val query = state.s("r.find").trim().take(240)
         if (query.isEmpty() || !state.b("r.searchSupported")) return
         searchJob?.cancel()
@@ -818,7 +832,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             try {
                 val result = withContext(Dispatchers.IO) {
                     when (book) {
-                        is PdfDocument -> book.search(query)
+                        is PdfDocument -> {
+                            val native = book.search(query)
+                            val recognized = pdfTextReader.searchCached(catalogBook, book, query,
+                                native.mapTo(mutableSetOf()) { it.page }, READER_SEARCH_LIMIT - native.size)
+                            (native + recognized).sortedBy { it.page }
+                        }
                         is EpubDocument -> book.search(query)
                     }
                 }
@@ -844,16 +863,62 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         } else {
             navigate("jump:${target.page}")
             if (state.s("r.pdf.layout") == "columns" && target.boxes.isNotEmpty()) {
-                state = state.update("r.pdf.layout" to "crop")
+                state = state.update("r.pdf.layout" to "crop", "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
             }
+            focusPdfTarget(target)
+            if (target.needsOcrAnchor) resolveLegacyOcrAnchor(target)
         }
         textFocus = target
         state = state.update("r.menu" to false, "r.panel" to null)
     }
 
-    private fun selectPdf(coordinates: String) {
-        if (Build.VERSION.SDK_INT < 35) return
+    private fun focusPdfTarget(target: TextTarget) {
+        textFocus = target
+        pendingPdfReveal = target.takeIf { it.boxes.isNotEmpty() }
+        currentPdf(includePan = true)?.let { (viewport, frame) -> revealPdfAnchor(viewport, frame) }
+    }
+
+    private fun resolveLegacyOcrAnchor(target: TextTarget) {
         val pdf = document as? PdfDocument ?: return
+        val book = readingBook ?: return
+        val query = state.s("r.find").trim()
+        pdfSelectionJob = viewModelScope.launch {
+            val anchor = try {
+                pdfTextReader.read(book, pdf, target.page).findText(target.page, query, 1).firstOrNull()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            if (anchor != null && document === pdf && textFocus === target) focusPdfTarget(anchor)
+        }
+    }
+
+    private fun revealPdfAnchor(viewport: PdfViewport, frame: PdfFrame): Boolean {
+        val bounds = pendingPdfReveal?.takeIf { it.page == viewport.page }?.boxes?.firstOrNull() ?: return false
+        pendingPdfReveal = null
+        val x = bounds.centerX() * frame.scale + frame.offsetX
+        val y = bounds.centerY() * frame.scale + frame.offsetY
+        fun pan(value: Float, extent: Int, current: Int, max: Int): Int {
+            if (value in 0f..extent.toFloat()) return current
+            return (current.coerceIn(0, max) + (value - extent / 2f).roundToInt()).coerceIn(0, max)
+        }
+        val panX = pan(x, viewport.width, viewport.panX, frame.maxPanX)
+        val panY = pan(y, viewport.height, viewport.panY, frame.maxPanY)
+        if (panX == viewport.panX && panY == viewport.panY) return false
+        state = state.update("r.pdf.panX" to panX, "r.pdf.panY" to panY)
+        return true
+    }
+
+    private fun startPdfSelection() {
+        if (document !is PdfDocument) return
+        state = state.update("r.pdf.select" to true, "r.menu" to false, "r.panel" to null,
+            "msg" to getApplication<Application>().getString(R.string.tools_pdf_drag_select))
+    }
+
+    private fun selectPdf(coordinates: String) {
+        val pdf = document as? PdfDocument ?: return
+        val book = readingBook ?: return
         val (viewport, shown) = currentPdf(includePan = true) ?: return
         val page = viewport.page
         val values = coordinates.split(':').mapNotNull { it.toFloatOrNull() }
@@ -864,9 +929,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         )
         val from = point(values[0], values[1])
         val to = if (values.size == 4) point(values[2], values[3]) else from
-        viewModelScope.launch {
-            val selection = withContext(Dispatchers.IO) { runCatching { pdf.select(page, from, to) }.getOrNull() }
-            if (document === pdf && state.i("r.page") == page && selection != null) beginSelection(selection)
+        pdfSelectionJob?.cancel()
+        pdfSelectionJob = viewModelScope.launch {
+            val selection = withContext(Dispatchers.IO) {
+                val native = if (Build.VERSION.SDK_INT >= 35) runCatching { pdf.select(page, from, to) }.getOrNull() else null
+                native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
+            }
+            if (document !== pdf || state.i("r.page") != page) return@launch
+            if (selection != null) beginSelection(selection)
+            else if (state.b("r.pdf.select")) report(getApplication<Application>().getString(R.string.tools_ocr_select_help))
         }
     }
 
@@ -1558,6 +1629,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         coverage = ReadingCoverage()
         displayedCoverage = null
         pdfBeforeJump = null
+        pendingPdfReveal = null
+        pdfSelectionJob?.cancel()
         bookMap = null
         closePdfText()
         searchJob?.cancel()

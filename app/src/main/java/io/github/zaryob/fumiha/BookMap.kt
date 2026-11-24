@@ -47,6 +47,7 @@ internal data class BookMapEntry(
     val label: String = "",
     val locator: Locator? = null,
     val endPage: Int = page,
+    val annotation: TextTarget? = null,
 )
 
 internal data class BookMapSnapshot(

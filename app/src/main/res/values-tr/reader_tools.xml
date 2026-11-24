@@ -1,4 +1,6 @@
 <resources>
+    <string name="tools_ocr_select">PDF üzerinde seç</string>
+    <string name="tools_ocr_select_help">Tanınan metnin üzerinde sürükle. Taranmış sayfayı hazırlamak için önce Sayfayı metin olarak oku seçeneğini aç.</string>
     <string name="tools_pdf_figure">Özgün sayfadaki görsel</string>
     <string name="tools_pdf_text_previous">Önceki sayfa</string>
     <string name="tools_pdf_text_next">Sonraki sayfa</string>

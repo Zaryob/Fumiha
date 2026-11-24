@@ -145,7 +145,21 @@ class ReaderToolsTest {
         assertEquals(result, PdfPageText.decode(cached.readText()))
         assertTrue(result.blocks.first().lines.first().bounds != null)
         PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
-            assertEquals(result, PdfPageTextReader(context, cache).read(book, pdf, 1))
+            val reader = PdfPageTextReader(context, cache)
+            assertEquals(result, reader.read(book, pdf, 1))
+            val hit = reader.searchCached(book, pdf, "COAST", emptySet(), 5).single()
+            val bounds = hit.boxes.single()
+            val point = Point(bounds.centerX().toInt(), bounds.centerY().toInt())
+            val selection = checkNotNull(reader.cachedPage(book, pdf, 1)?.selectText(1, point, point))
+            val mark = ReaderAnnotation("scan-mark", selection, "", false)
+            assertEquals(mark, ReaderAnnotation.decode(mark.id, mark.encode()))
+
+            val legacyCache = files.newFolder()
+            legacyCache.resolve("ocr1:${book.id}:${book.modified}:${book.size}:${pdf.sourceRevision}:1".digest() + ".txt")
+                .writeText(result.text)
+            val old = PdfPageTextReader(context, legacyCache).searchCached(book, pdf, "coast", emptySet(), 5).single()
+            assertTrue(old.needsOcrAnchor)
+            assertEquals(1, old.page)
         }
     }
 
