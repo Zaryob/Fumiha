@@ -846,24 +846,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         var run = PdfOcrRun(last - first + 1)
         pdfOcr = snapshot.copy(run = run)
         pdfOcrJob = viewModelScope.launch {
-            for (page in first..last) {
-                if (pdfOcr?.run?.stopping == true) break
-                val result = try {
-                    pdfTextReader.prepareOcrPage(book, active, page)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    null
+            pdfTextReader.ocrBatch().use { batch ->
+                for (page in first..last) {
+                    if (pdfOcr?.run?.stopping == true) break
+                    val result = try {
+                        pdfTextReader.prepareOcrPage(book, active, page, batch)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                    run = run.copy(
+                        completed = run.completed + 1,
+                        cached = run.cached + if (result == PdfOcrPage.Cached) 1 else 0,
+                        recognized = run.recognized + if (result == PdfOcrPage.Recognized) 1 else 0,
+                        empty = run.empty + if (result == PdfOcrPage.Empty) 1 else 0,
+                        failures = run.failures + if (result == null) 1 else 0,
+                        stopping = pdfOcr?.run?.stopping == true,
+                    )
+                    pdfOcr = pdfOcr?.copy(run = run)
                 }
-                run = run.copy(
-                    completed = run.completed + 1,
-                    cached = run.cached + if (result == PdfOcrPage.Cached) 1 else 0,
-                    recognized = run.recognized + if (result == PdfOcrPage.Recognized) 1 else 0,
-                    empty = run.empty + if (result == PdfOcrPage.Empty) 1 else 0,
-                    failures = run.failures + if (result == null) 1 else 0,
-                    stopping = pdfOcr?.run?.stopping == true,
-                )
-                pdfOcr = pdfOcr?.copy(run = run)
             }
             refreshPdfOcrCoverage(book, active)
             pdfOcr = pdfOcr?.copy(run = run.copy(running = false, stopping = false))

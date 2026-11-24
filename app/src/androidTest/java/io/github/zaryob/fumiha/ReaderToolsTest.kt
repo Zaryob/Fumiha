@@ -208,7 +208,7 @@ class ReaderToolsTest {
             val reader = PdfPageTextReader(context, cache)
             assertEquals(result, reader.read(book, pdf, 1))
             assertEquals(listOf(1..1), reader.ocrCoverage(book, pdf))
-            assertEquals(PdfOcrPage.Cached, reader.prepareOcrPage(book, pdf, 1))
+            reader.ocrBatch().use { assertEquals(PdfOcrPage.Cached, reader.prepareOcrPage(book, pdf, 1, it)) }
             val hit = reader.searchCached(book, pdf, "COAST", emptyList(), 5).single()
             val bounds = hit.boxes.single()
             val point = Point(bounds.centerX().toInt(), bounds.centerY().toInt())
@@ -223,12 +223,14 @@ class ReaderToolsTest {
             val old = legacyReader.searchCached(book, pdf, "coast", emptyList(), 5).single()
             assertTrue(old.needsOcrAnchor)
             assertEquals(1, old.page)
-            assertEquals(PdfOcrPage.Cached, legacyReader.prepareOcrPage(book, pdf, 1))
+            legacyReader.ocrBatch().use { assertEquals(PdfOcrPage.Cached, legacyReader.prepareOcrPage(book, pdf, 1, it)) }
             assertEquals(listOf(1..1), legacyReader.ocrCoverage(book, pdf))
 
-            assertEquals(PdfOcrPage.Recognized, reader.prepareOcrPage(book, pdf, 2))
-            assertEquals(PdfOcrPage.Empty, reader.prepareOcrPage(book, pdf, 3))
-            assertEquals(PdfOcrPage.Cached, reader.prepareOcrPage(book, pdf, 3))
+            reader.ocrBatch().use { batch ->
+                assertEquals(PdfOcrPage.Recognized, reader.prepareOcrPage(book, pdf, 2, batch))
+                assertEquals(PdfOcrPage.Empty, reader.prepareOcrPage(book, pdf, 3, batch))
+                assertEquals(PdfOcrPage.Cached, reader.prepareOcrPage(book, pdf, 3, batch))
+            }
             assertEquals(listOf(1..2), reader.ocrCoverage(book, pdf))
             val native = pdf.search("coast")
             val ocr = reader.searchCached(book, pdf, "coast", native, 5)

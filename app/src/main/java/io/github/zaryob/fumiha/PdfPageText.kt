@@ -1,16 +1,20 @@
 package io.github.zaryob.fumiha
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.RectF
 import android.os.Build
 import android.util.AtomicFile
 import android.util.LruCache
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.digest
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
@@ -68,12 +72,49 @@ internal data class PdfPageText(
 
 internal enum class PdfOcrPage { Cached, Recognized, Empty }
 
+internal class PdfOcrBatch(private val application: Context) : Closeable {
+    private var recognizer: TextRecognizer? = null
+
+    suspend fun process(bitmap: Bitmap): Text {
+        val engine = recognizer ?: run {
+            initializeRecognition(application)
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { recognizer = it }
+        }
+        // The callback owns the bitmap until the native task completes, even if the caller cancels.
+        return suspendCoroutine { continuation ->
+            engine.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
+                if (task.isSuccessful) continuation.resume(task.result)
+                else continuation.resumeWithException(task.exception ?: IllegalStateException("Text recognition was cancelled"))
+            }
+        }
+    }
+
+    override fun close() {
+        recognizer?.close()
+        recognizer = null
+    }
+
+    private companion object {
+        private var initialized = false
+
+        @Synchronized
+        fun initializeRecognition(context: Context) {
+            if (!initialized) {
+                MlKit.initialize(context)
+                initialized = true
+            }
+        }
+    }
+}
+
 internal class PdfPageTextReader(context: Context, private val cacheDirectory: File) {
     private val application = context.applicationContext
     private val mutex = Mutex()
     private val pages = LruCache<Int, PdfPageText>(12)
     private var activeDocument: PdfDocument? = null
     private var writesSinceTrim = 0
+
+    fun ocrBatch() = PdfOcrBatch(application)
 
     suspend fun read(book: Book, document: PdfDocument, page: Int): PdfPageText = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -106,7 +147,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         local?.takeIf { it.recognized } ?: readCache(bookCache(book, document).resolve("$page.json"), touch = false)
     }
 
-    suspend fun prepareOcrPage(book: Book, document: PdfDocument, page: Int): PdfOcrPage = withContext(Dispatchers.IO) {
+    suspend fun prepareOcrPage(book: Book, document: PdfDocument, page: Int, batch: PdfOcrBatch): PdfOcrPage = withContext(Dispatchers.IO) {
         require(page in 1..document.timeline.pages)
         mutex.withLock {
             val file = bookCache(book, document).resolve("$page.json")
@@ -116,7 +157,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                 legacy.setLastModified(System.currentTimeMillis())
                 return@withLock PdfOcrPage.Cached
             }
-            val result = recognize(document, page)
+            val result = recognize(document, page, batch)
             if (!writeCache(file, result)) throw IOException("Could not cache recognized PDF text")
             if (result.text.isBlank()) PdfOcrPage.Empty else PdfOcrPage.Recognized
         }
@@ -209,40 +250,24 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         return cacheDirectory.resolve("ocr2:" + "${book.id}:${book.modified}:${book.size}:$stamp".digest())
     }
 
-    private suspend fun recognize(document: PdfDocument, page: Int): PdfPageText {
+    private suspend fun recognize(document: PdfDocument, page: Int, batch: PdfOcrBatch? = null): PdfPageText {
         val raster = document.renderForText(page) ?: throw IOException("PDF page is unavailable")
         val bitmap = raster.bitmap
         try {
             coroutineContext.ensureActive()
-            initializeRecognition(application)
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            try {
-                // The native task can still read the bitmap after the text window closes.
-                // Keep both resources alive until its completion callback runs.
-                val result = suspendCoroutine { continuation ->
-                    recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
-                        if (task.isSuccessful) {
-                            continuation.resume(task.result)
-                        } else {
-                            continuation.resumeWithException(task.exception ?: IllegalStateException("Text recognition was cancelled"))
-                        }
-                    }
-                }
-                val scaleX = raster.width.toFloat() / bitmap.width
-                val scaleY = raster.height.toFloat() / bitmap.height
-                fun line(text: String, bounds: android.graphics.Rect?): PdfTextLine = PdfTextLine(
-                    text.trim(),
-                    bounds?.let { PageBox(it.left * scaleX, it.top * scaleY, it.right * scaleX, it.bottom * scaleY) },
-                )
-                val lines = result.textBlocks.flatMap { block ->
-                    if (block.lines.isEmpty()) listOf(line(block.text, block.boundingBox))
-                    else block.lines.map { line(it.text, it.boundingBox) }
-                }
-                val layout = PdfTextLayout(raster.width, raster.height, lines).withFigures(raster)
-                return PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = true)
-            } finally {
-                recognizer.close()
+            val result = batch?.process(bitmap) ?: ocrBatch().use { it.process(bitmap) }
+            val scaleX = raster.width.toFloat() / bitmap.width
+            val scaleY = raster.height.toFloat() / bitmap.height
+            fun line(text: String, bounds: android.graphics.Rect?): PdfTextLine = PdfTextLine(
+                text.trim(),
+                bounds?.let { PageBox(it.left * scaleX, it.top * scaleY, it.right * scaleX, it.bottom * scaleY) },
+            )
+            val lines = result.textBlocks.flatMap { block ->
+                if (block.lines.isEmpty()) listOf(line(block.text, block.boundingBox))
+                else block.lines.map { line(it.text, it.boundingBox) }
             }
+            val layout = PdfTextLayout(raster.width, raster.height, lines).withFigures(raster)
+            return PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = true)
         } finally {
             bitmap.recycle()
         }
@@ -276,17 +301,6 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         return true
     }
 
-    private companion object {
-        private var initialized = false
-
-        @Synchronized
-        fun initializeRecognition(context: Context) {
-            if (!initialized) {
-                MlKit.initialize(context)
-                initialized = true
-            }
-        }
-    }
 }
 
 private fun overlapsNativeHit(recognized: TextTarget, native: TextTarget): Boolean =
