@@ -3,7 +3,9 @@
     <string name="tools_pdf_text_next">Sonraki sayfa</string>
     <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
     <string name="tools_pdf_browser_columns">%1$d sütun</string>
-    <string name="tools_pdf_browser_jump">Git</string>
+    <string name="tools_pdf_browser_jump">Önizlemeye git</string>
+    <string name="tools_pdf_browser_target">Önizleme hedefi</string>
+    <string name="tools_pdf_browser_current">Okuma konumu</string>
     <string name="tools_pdf_browser_page_number">Sayfa no.</string>
     <string name="tools_pdf_text_title">Sayfa metni</string>
     <string name="tools_pdf_original">PDF’ye dön</string>
@@ -40,7 +42,7 @@
     <string name="tools_voices_loading">Sesler yükleniyor…</string>
     <string name="tools_no_offline_voices">Çevrimdışı okuma için Android’in metin okuma ayarlarından bir ses yükle.</string>
     <string name="tools_voice_auto">Otomatik (kitabın dili)</string>
-    <string name="tools_preview_range">Sayfa %1$d–%2$d / %3$d</string>
+    <string name="tools_preview_range">Önizleme %1$d–%2$d / %3$d</string>
     <string name="tools_mark_selection">Seçimi işaretle</string>
     <string name="tools_dictionary">Sözlük</string>
     <string name="tools_dictionary_default_name">Önceden içe aktarılan sözlük</string>

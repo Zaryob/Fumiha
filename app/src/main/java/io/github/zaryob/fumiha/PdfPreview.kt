@@ -47,7 +47,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -82,6 +84,7 @@ internal fun PdfPreview(
         derivedStateOf { gridState.layoutInfo.visibleItemsInfo.mapTo(mutableSetOf()) { it.index + 1 } }
     }
     val request = state.i("r.pdf.previewTarget")
+    val focusPage = state.i("r.pdf.previewFocus")
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val onScroll by rememberUpdatedState(onFirstVisible)
@@ -118,7 +121,9 @@ internal fun PdfPreview(
         ) {
             items(pages, key = { it + 1 }) { index ->
                 val page = index + 1
-                PdfThumbnail(document, page, started && page in visiblePages, page == original) { dispatch("previewJump:$page") }
+                PdfThumbnail(document, page, started && page in visiblePages, page == original, page == focusPage) {
+                    dispatch("previewJump:$page")
+                }
             }
         }
     }
@@ -165,7 +170,7 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
 }
 
 @Composable
-private fun PdfThumbnail(document: PdfDocument, page: Int, visible: Boolean, current: Boolean, onOpen: () -> Unit) {
+private fun PdfThumbnail(document: PdfDocument, page: Int, visible: Boolean, current: Boolean, target: Boolean, onOpen: () -> Unit) {
     val bitmap by produceState<Bitmap?>(null, document, page, visible) {
         if (!visible || value != null) return@produceState
         value = withContext(thumbnailWorker) {
@@ -178,8 +183,22 @@ private fun PdfThumbnail(document: PdfDocument, page: Int, visible: Boolean, cur
             }
         }
     }
+    val positionLabel = when {
+        target -> stringResource(R.string.tools_pdf_browser_target)
+        current -> stringResource(R.string.tools_pdf_browser_current)
+        else -> null
+    }
+    val border = when {
+        target -> 4.dp
+        current -> 2.dp
+        else -> 1.dp
+    }
     Column(
-        Modifier.fillMaxWidth().border(if (current) 3.dp else 1.dp, Color.Black).clickable(onClick = onOpen)
+        Modifier.fillMaxWidth().border(border, Color.Black).clickable(role = Role.Button, onClick = onOpen)
+            .semantics {
+                if (target) selected = true
+                if (positionLabel != null) stateDescription = positionLabel
+            }
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -191,9 +210,9 @@ private fun PdfThumbnail(document: PdfDocument, page: Int, visible: Boolean, cur
         }
         Text(
             stringResource(R.string.tools_map_single_page, page),
-            Modifier.fillMaxWidth().background(if (current) Color.Black else Color.White).padding(horizontal = 4.dp, vertical = 3.dp),
-            color = if (current) Color.White else Color.Black,
-            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+            Modifier.fillMaxWidth().background(if (target) Color.Black else Color.White).padding(horizontal = 4.dp, vertical = 3.dp),
+            color = if (target) Color.White else Color.Black,
+            fontWeight = if (target || current) FontWeight.Bold else FontWeight.Normal,
         )
     }
 }

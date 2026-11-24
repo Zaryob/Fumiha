@@ -327,13 +327,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 bookMap = null
                 pdfPreviewFirstPage = state.i("r.page")
                 state = state.update("r.pdf.grid" to (payload.toIntOrNull()?.takeIf { it == 4 || it == 9 } ?: 1),
-                    "r.pdf.previewTarget" to null, "r.menu" to false)
+                    "r.pdf.previewTarget" to null, "r.pdf.previewFocus" to null, "r.menu" to false)
             }
             "pdfPreviewColumns" -> payload.toIntOrNull()?.takeIf { it == 4 || it == 9 }?.let { columns ->
                 if (state.i("r.pdf.grid") > 1) state = state.update("r.pdf.grid" to columns)
             }
             "pdfPreviewScroll" -> payload.toIntOrNull()?.takeIf { it in 1..state.document.pages }?.let { page ->
-                if (state.i("r.pdf.grid") > 1) state = state.update("r.pdf.previewTarget" to page)
+                if (state.i("r.pdf.grid") > 1) state = state.update("r.pdf.previewTarget" to page, "r.pdf.previewFocus" to page)
             }
             "pdfPreviewArrived" -> if (payload.toIntOrNull() == state.i("r.pdf.previewTarget")) {
                 state = state.update("r.pdf.previewTarget" to null)

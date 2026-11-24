@@ -89,7 +89,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     val page = state.i("r.page")
     val flow = state.flow(book)
     val menu = state.b("r.menu")
-    val status = state.b("r.status")
+    val status = state.b("r.status") && (!live || state.i("r.pdf.grid") <= 1)
     val pen = state.b("r.pen.on")
     val selection = state.s("r.sel")
     val tts = state.b("r.tts")
