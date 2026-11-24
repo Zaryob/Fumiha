@@ -488,6 +488,7 @@ private fun LayoutPanel(state: UiState) {
             "system" to stringResource(R.string.tools_device_default), "portrait" to stringResource(R.string.tools_pdf_portrait),
             "landscape" to stringResource(R.string.tools_pdf_landscape))
         Option(stringResource(R.string.tools_pdf_facing), Modifier.fillMaxWidth()) { Toggle("r.pdf.spread", state.b("r.pdf.spread")) }
+        T(stringResource(R.string.tools_pdf_reset_appearance), "resetPdfAppearance")
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong("Önizleme ızgarası", Modifier.weight(1f))
             T("4 sayfa", "pdfPreview:4")

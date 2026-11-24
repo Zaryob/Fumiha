@@ -54,6 +54,33 @@ class ReaderToolsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     @get:Rule val files = TemporaryFolder(context.cacheDir)
 
+    @Test fun pdfAppearanceUsesBookOverridesAndKeepsExistingDefaults() {
+        val name = "appearance-test-${java.util.UUID.randomUUID()}"
+        val preferences = context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+        try {
+            preferences.edit().putString("r.pdf.layout", "crop").putInt("r.pdf.contrast", 10).commit()
+            val appearance = PdfAppearance(preferences)
+            val base = appearance.restore(initialCatalogState(), "first")
+            appearance.remember("first", base, base.update("r.pdf.layout" to "columns", "r.pdf.direction" to "landscape",
+                "r.pdf.spread" to true, "r.pdf.contrast" to 35.0))
+            val first = appearance.restore(initialCatalogState(), "first")
+            assertEquals("columns", first.s("r.pdf.layout"))
+            assertEquals("landscape", first.s("r.pdf.direction"))
+            assertTrue(first.b("r.pdf.spread"))
+            assertEquals(35, first.i("r.pdf.contrast"))
+            val second = appearance.restore(first, "second")
+            assertEquals("crop", second.s("r.pdf.layout"))
+            assertEquals("system", second.s("r.pdf.direction"))
+            assertFalse(second.b("r.pdf.spread"))
+            assertEquals(10, second.i("r.pdf.contrast"))
+            appearance.reset("first")
+            assertFalse(appearance.hasLayout("first"))
+            assertEquals("crop", appearance.restore(first, "first").s("r.pdf.layout"))
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
     @SdkSuppress(minSdkVersion = 35)
     @Test fun pdfLayoutSearchAndTextAnchorsUseTheSamePageCoordinates() = runBlocking {
         val fixture = files.newFile("columns.pdf")

@@ -64,6 +64,7 @@ import org.readium.r2.shared.publication.services.content.Content
 internal class ReadingModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = LibraryRepository.get(application)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
+    private val pdfAppearance = PdfAppearance(preferences)
     private val uiIds = mutableMapOf<String, Int>()
     private var books = emptyMap<Int, Book>()
     private var lastSnapshot: LibrarySnapshot? = null
@@ -273,6 +274,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 book(id)?.let { open(it, id, result) }
             }
             "resetBookAppearance" -> resetBookAppearance()
+            "resetPdfAppearance" -> resetPdfAppearance()
             "open", "book" -> {
                 val id = payload.toIntOrNull() ?: return
                 if (command == "book" && state.b("lib.select")) reduce(action)
@@ -551,9 +553,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to "pen", "r.inkProjection" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
-        if (book.format == BookFormat.PDF) state = state.update(
-            "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"), "r.pdf.zoom" to "fit", "r.pdf.manual" to 100,
-        )
+        if (book.format == BookFormat.PDF) {
+            state = pdfAppearance.restore(state, book.id).update("r.pdf.zoom" to "fit", "r.pdf.manual" to 100)
+        }
         if (book.format == BookFormat.EPUB) {
             val prefix = typographyPrefix(book)
             val custom = epubAppearanceDefaults.keys.any { preferences.contains(prefix + it) }
@@ -610,7 +612,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 created = null
                 val view = when {
                     opened is PdfDocument && mark != null -> state.update("r.pdf.layout" to "page", "r.pdf.zoom" to "fit")
-                    pdfPosition != null -> pdfPosition.restore(state)
+                    pdfPosition != null -> {
+                        val layout = state.s("r.pdf.layout")
+                        val restored = pdfPosition.restore(state)
+                        if (layout != pdfPosition.layout && pdfAppearance.hasLayout(book.id)) restored.update(
+                            "r.pdf.layout" to layout, "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0,
+                        ) else restored
+                    }
                     else -> state
                 }
                 state = view.withDocument(opened.timeline).update(
@@ -1319,16 +1327,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
+        readingBook?.takeIf { it.format == BookFormat.PDF }?.let { pdfAppearance.remember(it.id, before, state) }
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "r.status", "lib.view", "lib.sort", "lib.asc",
-            "r.pdf.layout", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
-            "r.pdf.direction", "r.pdf.spread", "r.pdf.contrast")
+            "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
                 is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
-                is Double -> if (key == "r.pdf.contrast") putInt(key, value.roundToInt())
                 is List<*> -> putString(key, JSONArray(value).toString())
             }
         }.apply()
@@ -1362,6 +1369,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         loadTypography(null)
     }
 
+    private fun resetPdfAppearance() {
+        if (document !is PdfDocument) return
+        val book = readingBook ?: return
+        pdfAppearance.reset(book.id)
+        state = pdfAppearance.restore(state).update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+        savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
+    }
+
     private fun typographyPrefix(book: Book) = "${book.id.digest()}:"
 
     private fun restoreSettings(): io.github.zaryob.fumiha.prototype.data.UiState {
@@ -1374,7 +1389,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val tools = preferences.getString("r.qb", null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
         }
-        return restorePinnedFilters(defaults.update(
+        return restorePinnedFilters(pdfAppearance.restore(defaults).update(
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
@@ -1385,10 +1400,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
-            "r.pdf.layout" to preferences.getString("r.pdf.layout", "page"),
-            "r.pdf.direction" to preferences.getString("r.pdf.direction", "system"),
-            "r.pdf.spread" to preferences.getBoolean("r.pdf.spread", false),
-            "r.pdf.contrast" to preferences.getInt("r.pdf.contrast", 0),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
