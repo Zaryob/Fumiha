@@ -103,6 +103,11 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     var livePan by remember(savedPan, page) { mutableStateOf(savedPan) }
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
+    val showMenuHint = live && zoneEnabled && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
+        !menu && !pen && !tts && split.isEmpty()
+    val statusHeight = if (status) 32.dp else 0.dp
+    val hintHeight = if (showMenuHint) 56.dp else 0.dp
+    val footerHeight = statusHeight + hintHeight
     val spread = state.pdfSpread() && page < state.document.pages
     val touch by rememberUpdatedState(state.b("r.touch"))
     val onTap: (Offset, Int) -> Unit = { at, zone ->
@@ -126,11 +131,17 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 splitHorizontal -> Modifier.fillMaxWidth(.5f).fillMaxHeight()
                 else -> Modifier.fillMaxHeight(.5f).fillMaxWidth()
             }
-            val documentSurface = if (live && status) pageSurface.padding(bottom = 32.dp) else pageSurface
+            val documentSurface = if (live) pageSurface.padding(bottom = footerHeight) else pageSurface
             if (pageContent != null) pageContent(documentSurface)
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
-            if (status) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
+            if (showMenuHint || status) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                if (showMenuHint) {
+                    T(stringResource(R.string.tools_reader_menu_hint), "zact:menu",
+                        Modifier.fillMaxWidth().height(hintHeight), icon = "more")
+                }
+                if (status) ReadingStatus(state, Modifier)
+            }
             if (zoneEnabled && !pen && (!live || book.fixed || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
                 val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
@@ -177,12 +188,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 SplitPane(state, book, panelBounds, splitHorizontal)
             }
             if (state.b("r.quick") && !menu && selection.isEmpty() && !tts)
-                QuickBar(state, bottom = if (pen) 176.dp else 44.dp)
-            if (live && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
-                !menu && !pen && !tts && split.isEmpty()) {
-                T(stringResource(R.string.tools_reader_menu_hint), "zact:menu",
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 50.dp), icon = "more")
-            }
+                QuickBar(state, bottom = if (pen) 176.dp else 44.dp + hintHeight)
             if (menu) {
                 ReaderHeading(book.t, Modifier.align(Alignment.TopCenter), "Kütüphane", "lib",
                     detail = chapterLabel(state, page), right = tr(state.s("msg")))
