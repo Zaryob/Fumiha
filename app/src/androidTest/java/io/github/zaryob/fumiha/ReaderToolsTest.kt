@@ -3,10 +3,14 @@ package io.github.zaryob.fumiha
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.pdf.PdfDocument as AndroidPdfDocument
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
@@ -53,6 +57,61 @@ import org.readium.r2.shared.publication.services.content.Content
 class ReaderToolsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     @get:Rule val files = TemporaryFolder(context.cacheDir)
+
+    @Test fun pdfRasterOmitsViewportMarginsAndKeepsPagePixels() = runBlocking {
+        val fixture = files.newFile("render.pdf")
+        val output = AndroidPdfDocument()
+        try {
+            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+            val paint = Paint().apply { color = Color.BLUE }
+            page.canvas.drawRect(5f, 30f, 595f, 800f, paint)
+            paint.color = Color.BLACK
+            page.canvas.drawCircle(300f, 400f, 100f, paint)
+            output.finishPage(page)
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+        }
+
+        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            val fit = checkNotNull(pdf.render(PdfViewport(1, 1200, 800, "fit", 1f, 0, 0)))
+            assertEquals(600, fit.bitmap.width)
+            assertEquals(800, fit.bitmap.height)
+            assertEquals(0.25f, fit.rasterBounds.left, 0f)
+            assertEquals(0.75f, fit.rasterBounds.right, 0f)
+            assertEquals(300f, fit.offsetX, 0f)
+            assertSame(fit, pdf.render(PdfViewport(1, 1200, 800, "fit", 1f, 0, 0)))
+
+            val reference = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+            val reconstructed = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+            try {
+                reference.eraseColor(Color.WHITE)
+                reconstructed.eraseColor(Color.WHITE)
+                val clip = Rect(300, 0, 900, 800)
+                val descriptor = ParcelFileDescriptor.open(fixture, ParcelFileDescriptor.MODE_READ_ONLY)
+                PdfRenderer(descriptor).use { renderer ->
+                    renderer.openPage(0).use { page ->
+                        val transform = Matrix().apply { setTranslate(300f, 0f) }
+                        page.render(reference, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    }
+                }
+                Canvas(reconstructed).drawBitmap(fit.bitmap, null, clip, null)
+                assertTrue(reference.sameAs(reconstructed))
+                assertTrue(fit.bitmap.allocationByteCount <= reference.allocationByteCount / 2)
+            } finally {
+                reference.recycle()
+                reconstructed.recycle()
+            }
+
+            val panned = checkNotNull(pdf.render(PdfViewport(1, 600, 400, "width", 1f, 0, 220)))
+            assertEquals(-220f, panned.offsetY, 0f)
+            assertEquals(1f, panned.rasterBounds.bottom, 0f)
+            assertEquals(Color.BLACK, panned.bitmap.getPixel(300, 180))
+            val thumbnail = checkNotNull(pdf.thumbnail(1))
+            assertEquals(192, thumbnail.width)
+            assertEquals(256, thumbnail.height)
+        }
+    }
 
     @Test fun pdfAppearanceUsesBookOverridesAndKeepsExistingDefaults() {
         val name = "appearance-test-${java.util.UUID.randomUUID()}"

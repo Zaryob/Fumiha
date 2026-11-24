@@ -20,7 +20,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -43,10 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -69,6 +72,7 @@ import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
 import io.github.zaryob.fumiha.prototype.reader.ReaderSpreadInk
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -377,8 +381,19 @@ class ReadingActivity : FragmentActivity() {
     private fun PdfSurface(state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier) {
         Box(modifier) {
             val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
-            Image(bitmap, stringResource(R.string.tools_notes_export_page, frame.page), Modifier.fillMaxSize(),
-                contentScale = ContentScale.FillBounds, colorFilter = filter)
+            val pageLabel = stringResource(R.string.tools_notes_export_page, frame.page)
+            Canvas(Modifier.fillMaxSize().background(Color.White).semantics {
+                contentDescription = pageLabel
+                role = Role.Image
+            }) {
+                val raster = frame.rasterBounds
+                val left = (raster.left * size.width).roundToInt()
+                val top = (raster.top * size.height).roundToInt()
+                val right = (raster.right * size.width).roundToInt()
+                val bottom = (raster.bottom * size.height).roundToInt()
+                if (right > left && bottom > top) drawImage(bitmap, dstOffset = IntOffset(left, top),
+                    dstSize = IntSize(right - left, bottom - top), colorFilter = filter)
+            }
             if (!spread && frame.page != state.i("r.page")) return@Box
             val marks = model.annotations.filter { it.target.page == frame.page }
             val focus = model.textFocus?.takeIf { it.page == frame.page }

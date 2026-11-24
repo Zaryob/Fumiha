@@ -69,6 +69,7 @@ internal const val PDF_PIXEL_BUDGET = 4_000_000
 internal data class PdfFrame(
     val page: Int,
     val bitmap: Bitmap,
+    val rasterBounds: RectF,
     val maxPanX: Int,
     val maxPanY: Int,
     val scale: Float,
@@ -110,12 +111,14 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         override fun sizeOf(key: Pair<Int, PageBox>, value: Bitmap) = value.allocationByteCount
     }
 
-    suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames)
+    suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames, trimMargins = true)
 
     suspend fun thumbnail(page: Int): Bitmap? =
-        render(PdfViewport(page, 192, 256, "fit", 1f, 0, 0), thumbnails)?.bitmap
+        render(PdfViewport(page, 192, 256, "fit", 1f, 0, 0), thumbnails, trimMargins = false)?.bitmap
 
-    private suspend fun render(viewport: PdfViewport, cache: LruCache<PdfViewport, PdfFrame>): PdfFrame? = withActiveRenderer {
+    private suspend fun render(
+        viewport: PdfViewport, cache: LruCache<PdfViewport, PdfFrame>, trimMargins: Boolean,
+    ): PdfFrame? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         cache.get(viewport)?.let { return@withActiveRenderer it }
         source.renderer.openPage(viewport.page - 1).use { page ->
@@ -141,26 +144,35 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
             val x = if (maxX == 0) (width - contentWidth) / 2 else -viewport.panX.coerceIn(0, maxX).toFloat()
             val y = if (maxY == 0) (height - contentHeight) / 2 else -viewport.panY.coerceIn(0, maxY).toFloat()
             val density = min(1f, sqrt(viewport.pixelBudget / (width * height)))
-            val bitmap = Bitmap.createBitmap(
-                (width * density).roundToInt().coerceAtLeast(1),
-                (height * density).roundToInt().coerceAtLeast(1),
-                Bitmap.Config.ARGB_8888,
+            val rasterWidth = (width * density).roundToInt().coerceAtLeast(1)
+            val rasterHeight = (height * density).roundToInt().coerceAtLeast(1)
+            val clip = Rect(
+                floor(x * density).toInt().coerceIn(0, rasterWidth - 1),
+                floor(y * density).toInt().coerceIn(0, rasterHeight - 1),
+                ceil((x + contentWidth) * density).toInt().coerceIn(1, rasterWidth),
+                ceil((y + contentHeight) * density).toInt().coerceIn(1, rasterHeight),
             )
-            bitmap.eraseColor(Color.WHITE)
+            val area = if (trimMargins) clip else Rect(0, 0, rasterWidth, rasterHeight)
             val offsetX = x - region.left * scale
             val offsetY = y - region.top * scale
             val matrix = Matrix().apply {
                 setScale(scale * density, scale * density)
-                postTranslate(offsetX * density, offsetY * density)
+                postTranslate(offsetX * density - area.left, offsetY * density - area.top)
             }
-            val clip = Rect(
-                floor(x * density).toInt().coerceIn(0, bitmap.width - 1),
-                floor(y * density).toInt().coerceIn(0, bitmap.height - 1),
-                ceil((x + contentWidth) * density).toInt().coerceIn(1, bitmap.width),
-                ceil((y + contentHeight) * density).toInt().coerceIn(1, bitmap.height),
+            val bitmap = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.WHITE)
+                page.render(bitmap, if (trimMargins) null else clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            } catch (error: Exception) {
+                bitmap.recycle()
+                throw error
+            }
+            val rasterBounds = RectF(
+                area.left.toFloat() / rasterWidth, area.top.toFloat() / rasterHeight,
+                area.right.toFloat() / rasterWidth, area.bottom.toFloat() / rasterHeight,
             )
-            page.render(bitmap, clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            PdfFrame(viewport.page, bitmap, maxX, maxY, scale, offsetX, offsetY, region, page.width.toFloat(), page.height.toFloat())
+            PdfFrame(viewport.page, bitmap, rasterBounds, maxX, maxY, scale, offsetX, offsetY,
+                region, page.width.toFloat(), page.height.toFloat())
         }.also { cache.put(viewport, it) }
     }
 
