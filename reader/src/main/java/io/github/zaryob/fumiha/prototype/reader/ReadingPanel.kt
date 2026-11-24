@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -66,7 +69,9 @@ internal fun ReadingPanel(
     }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .64f))
     Column(modifier.fillMaxWidth().height(height).background(Color.White).topRule().padding(top = 2.dp)
         .clipToBounds()) {
-        val scroll = if (live && panel in listOf("look", "layout", "more")) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val scroll = if (live && panel in listOf("look", "layout", "more")) {
+            Modifier.verticalScroll(key(panel) { rememberScrollState() })
+        } else Modifier
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (panel) {
@@ -292,6 +297,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiState, height: Dp) {
     val dispatch = LocalDispatch.current
+    val focus = LocalFocusManager.current
     val query = state.s("r.find")
     val items = state.list("r.search.results").filterIsInstance<ReaderResult>()
     val pdf = !state.b("r.epub")
@@ -299,12 +305,17 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
     val perPage = ((height.value * .4f - controlsHeight) / 50).toInt().coerceAtLeast(1)
     val pages = ceil(items.size.toDouble() / perPage).toInt()
     val current = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        T("İçindekiler", "set:r.toc:toc")
-        ReaderField(query, { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f), onDone = { dispatch("searchBook") })
-        T("Ara", "searchBook", disabled = query.isBlank())
+    CompositionLocalProvider(LocalDispatch provides { action ->
+        focus.clearFocus()
+        dispatch(action)
+    }) {
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("İçindekiler", "set:r.toc:toc")
+            ReaderField(query, { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f), onDone = { dispatch("searchBook") })
+            T("Ara", "searchBook", disabled = query.isBlank())
+        }
+        if (pdf) T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
     }
-    if (pdf) T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
     Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (state.s("r.search.status")) {
             "busy" -> Caption(stringResource(R.string.tools_searching))
