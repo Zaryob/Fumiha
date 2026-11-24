@@ -26,6 +26,7 @@ import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import java.io.IOException
 import java.io.StringReader
 import java.io.StringWriter
+import java.util.BitSet
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 import kotlinx.coroutines.CancellationException
@@ -304,6 +305,7 @@ class ReaderToolsTest {
             db.execSQL("INSERT INTO books (id, filename, format, title, author, size, modified, added) VALUES ('id', 'A.pdf', 'PDF', 'A', '', 1, 0, 0)")
             library.saveReaderAttachment("id", "notebook", "text", "Kept note")
             db.execSQL("DROP TABLE reading_sessions")
+            db.execSQL("DROP TABLE reading_coverage")
             db.version = 3
         }
         LibraryDatabase(context, databasePath).use { library ->
@@ -313,6 +315,11 @@ class ReaderToolsTest {
             val stats = library.readingSessions(listOf(10, 15, 30))
             assertEquals(listOf(5L, 10L), stats.daysMillis)
             assertEquals(mapOf("id" to 25L), stats.booksMillis)
+            val book = Book("id", "A.pdf", BookFormat.PDF, "A", size = 1)
+            library.addReadingCoverage(book, BitSet().apply { set(0) })
+            library.addReadingCoverage(book, BitSet().apply { set(8) })
+            assertEquals(BitSet().apply { set(0); set(8) }, library.readingCoverage(book))
+            assertTrue(library.readingCoverage(book.copy(modified = 1)).isEmpty)
         }
     }
 }
