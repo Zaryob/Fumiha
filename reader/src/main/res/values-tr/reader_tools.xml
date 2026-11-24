@@ -1,6 +1,6 @@
 <resources>
     <string name="tools_pdf_reset_appearance">Bu PDF’nin görünümünü sıfırla</string>
-    <string name="tools_pdf_search_empty">Eşleşme yok. Taranmış bir sayfayı aramaya eklemek için önce metin olarak aç.</string>
+    <string name="tools_pdf_ocr">OCR ve arama kapsamı</string>
     <string name="tools_page_browser">Sayfa Tarayıcısı</string>
     <string name="tools_pdf_text_view">Sayfayı metin olarak oku</string>
     <string name="tools_book_map">Kitap Haritası</string>

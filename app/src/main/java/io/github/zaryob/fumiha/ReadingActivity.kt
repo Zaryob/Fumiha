@@ -165,6 +165,7 @@ class ReadingActivity : FragmentActivity() {
                                     (document as? PdfDocument)?.renderFigure(snapshot.page, figure)
                                 }
                             }
+                            model.pdfOcr?.let { PdfOcrView(it, ::dispatch) }
                         }
                         else -> {
                             val revision by model.coverChanges.collectAsStateWithLifecycle()
@@ -197,6 +198,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     override fun onStop() {
+        if (!isChangingConfigurations) model.stopPdfOcr()
         model.flushReaderEdits()
         super.onStop()
     }
@@ -214,7 +216,8 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
         val state = model.state
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
-            state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select") && model.bookMap == null && model.pdfText == null
+            state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select") && model.bookMap == null &&
+            model.pdfText == null && model.pdfOcr == null
         if (!reading || !event.hasNoModifiers()) return false
         val arrowPaging = state.s("r.split") != "text"
         val volumePaging = state.b("opt.volKeys")

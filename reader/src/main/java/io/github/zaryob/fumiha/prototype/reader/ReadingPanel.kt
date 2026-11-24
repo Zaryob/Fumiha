@@ -77,6 +77,7 @@ internal fun ReadingPanel(
                     T(stringResource(R.string.tools_book_map), "bookMap", icon = "toc")
                     if (book.fixed) {
                         T(stringResource(R.string.tools_pdf_text_view), "pdfText")
+                        T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
                         T(stringResource(R.string.tools_page_browser), "pdfPreview:4")
                     }
                     T("Dokunma bölgeleri", "go:zones", icon = "touch")
@@ -293,7 +294,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
     val dispatch = LocalDispatch.current
     val query = state.s("r.find")
     val items = state.list("r.search.results").filterIsInstance<ReaderResult>()
-    val perPage = ((height.value * .4f - 196f) / 50).toInt().coerceAtLeast(1)
+    val pdf = !state.b("r.epub")
+    val controlsHeight = if (pdf) 244f else 196f
+    val perPage = ((height.value * .4f - controlsHeight) / 50).toInt().coerceAtLeast(1)
     val pages = ceil(items.size.toDouble() / perPage).toInt()
     val current = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -301,10 +304,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
         ReaderField(query, { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f), onDone = { dispatch("searchBook") })
         T("Ara", "searchBook", disabled = query.isBlank())
     }
+    if (pdf) T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
     Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (state.s("r.search.status")) {
             "busy" -> Caption(stringResource(R.string.tools_searching))
-            "empty" -> Caption(stringResource(if (state.b("r.epub")) R.string.tools_no_results else R.string.tools_pdf_search_empty))
+            "empty" -> Caption(stringResource(R.string.tools_no_results))
             "error" -> Caption(stringResource(R.string.tools_search_error))
             else -> items.drop(current * perPage).take(perPage).forEach { result ->
                 EntryRow(result.text, if (result.page > 0) stringResource(R.string.reader_page_short, result.page) else "EPUB", "searchHit:${result.id}")

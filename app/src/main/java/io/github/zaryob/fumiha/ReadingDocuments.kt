@@ -96,6 +96,7 @@ internal const val READER_SEARCH_LIMIT = 120
 
 internal class PdfDocument private constructor(private val source: OpenPdf) : ReadingDocument {
     val sourceRevision get() = source.revision
+    val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
     override val timeline = DemoDocument(source.renderer.pageCount, emptyList(), emptyList())
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {

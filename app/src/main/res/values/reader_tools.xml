@@ -1,4 +1,23 @@
 <resources>
+    <string name="tools_ocr_title">OCR and search coverage</string>
+    <string name="tools_ocr_close">Close</string>
+    <string name="tools_ocr_range_help">Choose a range from 1 to %1$d. Recognition runs offline. Previously processed pages are reused.</string>
+    <string name="tools_ocr_first">First page</string>
+    <string name="tools_ocr_last">Last page</string>
+    <string name="tools_ocr_start">Run OCR</string>
+    <string name="tools_ocr_stop">Stop OCR</string>
+    <string name="tools_ocr_processing">Processing pages (%1$d / %2$d)</string>
+    <string name="tools_ocr_stopping">Stopping after the current page (%1$d / %2$d)</string>
+    <string name="tools_ocr_stopped">Stopped (%1$d / %2$d)</string>
+    <string name="tools_ocr_finished">Processed (%1$d / %2$d)</string>
+    <string name="tools_ocr_counts">%1$d with new text · %2$d reused · %3$d with no text found</string>
+    <string name="tools_ocr_failures">Pages that could not be processed: %1$d</string>
+    <string name="tools_ocr_coverage_native">Search uses the PDF text layer and cached OCR text.</string>
+    <string name="tools_ocr_coverage_only">Search uses cached OCR text on this Android version.</string>
+    <string name="tools_ocr_coverage_loading">Updating search coverage…</string>
+    <string name="tools_ocr_coverage_failed">Could not check OCR coverage.</string>
+    <string name="tools_ocr_coverage_none">There are no pages with cached OCR text.</string>
+    <string name="tools_ocr_coverage_pages">Pages with cached OCR text: %1$s</string>
     <string name="tools_ocr_select">Select on PDF</string>
     <string name="tools_ocr_select_help">Drag over recognized text. To prepare a scanned page, open Read page as text first.</string>
     <string name="tools_pdf_figure">Figure from the original page</string>

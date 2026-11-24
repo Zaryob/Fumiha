@@ -83,6 +83,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pdfPreviewFirstPage = 1
     private val pdfTextReader = PdfPageTextReader(application, application.cacheDir.resolve("pdf-text"))
     private var pdfTextJob: Job? = null
+    private var pdfOcrJob: Job? = null
     private var pdfTextSize = preferences.getInt("pdf.textSize", 20).coerceIn(14, 32)
     private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
@@ -118,6 +119,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     var bookMap by mutableStateOf<BookMapSnapshot?>(null)
         private set
     var pdfText by mutableStateOf<PdfTextSnapshot?>(null)
+        private set
+    var pdfOcr by mutableStateOf<PdfOcrSnapshot?>(null)
         private set
     var annotations by mutableStateOf(emptyList<ReaderAnnotation>())
         private set
@@ -311,6 +314,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 navigate("backpos")
             }
             "pdfText" -> showPdfText()
+            "pdfOcr" -> showPdfOcr()
+            "pdfOcrStart" -> startPdfOcr(payload)
+            "pdfOcrStop" -> stopPdfOcr()
+            "closePdfOcr" -> closePdfOcr()
             "pdfTextTurn" -> payload.toIntOrNull()?.takeIf { it == -1 || it == 1 }?.let { direction ->
                 val view = pdfText ?: return
                 val next = view.page + direction
@@ -352,6 +359,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "pdfSelect" -> startPdfSelection()
             "back" -> when {
+                pdfOcr != null -> closePdfOcr()
                 pdfText != null -> closePdfText()
                 bookMap != null -> bookMap = null
                 state.b("r.pdf.select") -> {
@@ -814,6 +822,72 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfText = null
     }
 
+    private fun showPdfOcr() {
+        val active = document as? PdfDocument ?: return
+        val book = readingBook ?: return
+        if (active.timeline.pages == 0 || pdfOcr != null) return
+        pdfOcr = PdfOcrSnapshot(state.i("r.page").coerceIn(1, active.timeline.pages), active.timeline.pages)
+        pdfOcrJob = viewModelScope.launch { refreshPdfOcrCoverage(book, active) }
+    }
+
+    private fun startPdfOcr(payload: String) {
+        val active = document as? PdfDocument ?: return
+        val book = readingBook ?: return
+        val snapshot = pdfOcr ?: return
+        val first = payload.substringBefore(':').toIntOrNull() ?: return
+        val last = payload.substringAfter(':').toIntOrNull() ?: return
+        if (!readerForeground || snapshot.run?.running == true || first !in 1..last || last > snapshot.pageCount) return
+        pdfOcrJob?.cancel()
+        var run = PdfOcrRun(last - first + 1)
+        pdfOcr = snapshot.copy(run = run)
+        pdfOcrJob = viewModelScope.launch {
+            for (page in first..last) {
+                if (pdfOcr?.run?.stopping == true) break
+                val result = try {
+                    pdfTextReader.prepareOcrPage(book, active, page)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                run = run.copy(
+                    completed = run.completed + 1,
+                    cached = run.cached + if (result == PdfOcrPage.Cached) 1 else 0,
+                    recognized = run.recognized + if (result == PdfOcrPage.Recognized) 1 else 0,
+                    empty = run.empty + if (result == PdfOcrPage.Empty) 1 else 0,
+                    failures = run.failures + if (result == null) 1 else 0,
+                    stopping = pdfOcr?.run?.stopping == true,
+                )
+                pdfOcr = pdfOcr?.copy(run = run)
+            }
+            refreshPdfOcrCoverage(book, active)
+            pdfOcr = pdfOcr?.copy(run = run.copy(running = false, stopping = false))
+        }
+    }
+
+    fun stopPdfOcr() {
+        val snapshot = pdfOcr ?: return
+        val run = snapshot.run?.takeIf { it.running } ?: return
+        pdfOcr = snapshot.copy(run = run.copy(stopping = true))
+    }
+
+    private fun closePdfOcr() {
+        pdfOcrJob?.cancel()
+        pdfOcrJob = null
+        pdfOcr = null
+    }
+
+    private suspend fun refreshPdfOcrCoverage(book: Book, active: PdfDocument) {
+        val searchable = try {
+            pdfTextReader.ocrCoverage(book, active)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        if (document === active) pdfOcr = pdfOcr?.copy(searchable = searchable, coverageFailed = searchable == null)
+    }
+
     private fun moveColumn(direction: Int): Boolean {
         val (viewport, shown) = currentPdf() ?: return true
         val column = state.i("r.pdf.column")
@@ -843,7 +917,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         is PdfDocument -> {
                             val native = book.search(query)
                             val recognized = pdfTextReader.searchCached(catalogBook, book, query,
-                                native.mapTo(mutableSetOf()) { it.page }, READER_SEARCH_LIMIT - native.size)
+                                native, READER_SEARCH_LIMIT - native.size)
                             (native + recognized).sortedBy { it.page }
                         }
                         is EpubDocument -> book.search(query)
@@ -1644,6 +1718,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionJob?.cancel()
         bookMap = null
         closePdfText()
+        closePdfOcr()
         searchJob?.cancel()
         searchHits = emptyList()
         voiceLookup?.cancel()

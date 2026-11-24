@@ -156,6 +156,17 @@ class ReaderToolsTest {
             val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
             page.canvas.drawBitmap(scan, 0f, 0f, null)
             output.finishPage(page)
+            val mixed = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 2).create())
+            mixed.canvas.save()
+            mixed.canvas.rotate(3f, 300f, 400f)
+            mixed.canvas.drawBitmap(scan, 0f, 0f, null)
+            mixed.canvas.restore()
+            mixed.canvas.drawText("Coast schedule", 42f, 580f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 32f
+            })
+            output.finishPage(mixed)
+            output.finishPage(output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 3).create()))
             fixture.outputStream().use(output::writeTo)
         } finally {
             output.close()
@@ -174,7 +185,9 @@ class ReaderToolsTest {
         PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
             val reader = PdfPageTextReader(context, cache)
             assertEquals(result, reader.read(book, pdf, 1))
-            val hit = reader.searchCached(book, pdf, "COAST", emptySet(), 5).single()
+            assertEquals(listOf(1..1), reader.ocrCoverage(book, pdf))
+            assertEquals(PdfOcrPage.Cached, reader.prepareOcrPage(book, pdf, 1))
+            val hit = reader.searchCached(book, pdf, "COAST", emptyList(), 5).single()
             val bounds = hit.boxes.single()
             val point = Point(bounds.centerX().toInt(), bounds.centerY().toInt())
             val selection = checkNotNull(reader.cachedPage(book, pdf, 1)?.selectText(1, point, point))
@@ -184,9 +197,24 @@ class ReaderToolsTest {
             val legacyCache = files.newFolder()
             legacyCache.resolve("ocr1:${book.id}:${book.modified}:${book.size}:${pdf.sourceRevision}:1".digest() + ".txt")
                 .writeText(result.text)
-            val old = PdfPageTextReader(context, legacyCache).searchCached(book, pdf, "coast", emptySet(), 5).single()
+            val legacyReader = PdfPageTextReader(context, legacyCache)
+            val old = legacyReader.searchCached(book, pdf, "coast", emptyList(), 5).single()
             assertTrue(old.needsOcrAnchor)
             assertEquals(1, old.page)
+            assertEquals(PdfOcrPage.Cached, legacyReader.prepareOcrPage(book, pdf, 1))
+            assertEquals(listOf(1..1), legacyReader.ocrCoverage(book, pdf))
+
+            assertEquals(PdfOcrPage.Recognized, reader.prepareOcrPage(book, pdf, 2))
+            assertEquals(PdfOcrPage.Empty, reader.prepareOcrPage(book, pdf, 3))
+            assertEquals(PdfOcrPage.Cached, reader.prepareOcrPage(book, pdf, 3))
+            assertEquals(listOf(1..2), reader.ocrCoverage(book, pdf))
+            val native = pdf.search("coast")
+            val ocr = reader.searchCached(book, pdf, "coast", native, 5)
+            assertEquals(listOf(1, 2), ocr.filter { it.text.contains("report", ignoreCase = true) }.map { it.page })
+            if (android.os.Build.VERSION.SDK_INT >= 35) {
+                assertEquals(2, native.single().page)
+                assertEquals(1, ocr.count { it.page == 2 })
+            }
         }
     }
 

@@ -1,4 +1,23 @@
 <resources>
+    <string name="tools_ocr_title">OCR ve arama kapsamı</string>
+    <string name="tools_ocr_close">Kapat</string>
+    <string name="tools_ocr_range_help">1 ile %1$d arasında bir sayfa aralığı seç. OCR çevrimdışı çalışır. Önceden işlenen sayfalar yeniden taranmaz.</string>
+    <string name="tools_ocr_first">İlk sayfa</string>
+    <string name="tools_ocr_last">Son sayfa</string>
+    <string name="tools_ocr_start">OCR’ı başlat</string>
+    <string name="tools_ocr_stop">OCR’ı durdur</string>
+    <string name="tools_ocr_processing">Sayfalar işleniyor (%1$d / %2$d)</string>
+    <string name="tools_ocr_stopping">Bu sayfanın ardından durduruluyor (%1$d / %2$d)</string>
+    <string name="tools_ocr_stopped">Durduruldu (%1$d / %2$d)</string>
+    <string name="tools_ocr_finished">İşlendi (%1$d / %2$d)</string>
+    <string name="tools_ocr_counts">%1$d yeni metin · %2$d önbellekten · %3$d metin bulunamadı</string>
+    <string name="tools_ocr_failures">İşlenemeyen sayfa sayısı %1$d</string>
+    <string name="tools_ocr_coverage_native">Arama PDF metin katmanını ve önbellekteki OCR metnini kapsar.</string>
+    <string name="tools_ocr_coverage_only">Bu Android sürümünde arama önbellekteki OCR metnini kapsar.</string>
+    <string name="tools_ocr_coverage_loading">Arama kapsamı güncelleniyor…</string>
+    <string name="tools_ocr_coverage_failed">OCR kapsamı kontrol edilemedi.</string>
+    <string name="tools_ocr_coverage_none">Henüz önbellekte OCR metni olan sayfa yok.</string>
+    <string name="tools_ocr_coverage_pages">OCR metni olan sayfalar %1$s</string>
     <string name="tools_ocr_select">PDF üzerinde seç</string>
     <string name="tools_ocr_select_help">Tanınan metnin üzerinde sürükle. Taranmış sayfayı hazırlamak için önce Sayfayı metin olarak oku seçeneğini aç.</string>
     <string name="tools_pdf_figure">Özgün sayfadaki görsel</string>

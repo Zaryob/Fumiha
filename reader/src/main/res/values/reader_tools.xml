@@ -1,6 +1,6 @@
 <resources>
     <string name="tools_pdf_reset_appearance">Reset this PDF’s appearance</string>
-    <string name="tools_pdf_search_empty">No matches. To add a scanned page to search, open it as text first.</string>
+    <string name="tools_pdf_ocr">OCR and search coverage</string>
     <string name="tools_page_browser">Page Browser</string>
     <string name="tools_pdf_text_view">Read page as text</string>
     <string name="tools_book_map">Book Map</string>

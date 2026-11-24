@@ -1,0 +1,132 @@
+package io.github.zaryob.fumiha
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+
+internal data class PdfOcrSnapshot(
+    val currentPage: Int,
+    val pageCount: Int,
+    val searchable: List<IntRange>? = null,
+    val coverageFailed: Boolean = false,
+    val run: PdfOcrRun? = null,
+)
+
+internal data class PdfOcrRun(
+    val total: Int,
+    val completed: Int = 0,
+    val cached: Int = 0,
+    val recognized: Int = 0,
+    val empty: Int = 0,
+    val failures: Int = 0,
+    val running: Boolean = true,
+    val stopping: Boolean = false,
+)
+
+@Composable
+internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
+    var first by rememberSaveable { mutableStateOf(snapshot.currentPage.toString()) }
+    var last by rememberSaveable { mutableStateOf(snapshot.currentPage.toString()) }
+    val firstPage = first.toIntOrNull()
+    val lastPage = last.toIntOrNull()
+    val valid = firstPage != null && lastPage != null && firstPage in 1..lastPage && lastPage <= snapshot.pageCount
+    val run = snapshot.run
+    val running = run?.running == true
+    Dialog(onDismissRequest = { dispatch("closePdfOcr") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val focus = LocalFocusManager.current
+        Box(Modifier.fillMaxSize().background(Color.White).imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.tools_ocr_title), Modifier.weight(1f), color = Color.Black,
+                        fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    T(stringResource(R.string.tools_ocr_close), "closePdfOcr")
+                }
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.tools_ocr_range_help, snapshot.pageCount), color = Color.Black)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OcrPageField(first, { first = it }, stringResource(R.string.tools_ocr_first), !running, Modifier.weight(1f))
+                        OcrPageField(last, { last = it }, stringResource(R.string.tools_ocr_last), !running, Modifier.weight(1f))
+                    }
+                    if (running) {
+                        T(stringResource(R.string.tools_ocr_stop), "pdfOcrStop", disabled = run?.stopping == true)
+                    } else {
+                        CompositionLocalProvider(LocalDispatch provides { action ->
+                            focus.clearFocus()
+                            dispatch(action)
+                        }) {
+                            T(stringResource(R.string.tools_ocr_start), "pdfOcrStart:$firstPage:$lastPage", disabled = !valid)
+                        }
+                    }
+                    if (run != null) {
+                        val status = when {
+                            run.stopping -> R.string.tools_ocr_stopping
+                            run.running -> R.string.tools_ocr_processing
+                            run.completed < run.total -> R.string.tools_ocr_stopped
+                            else -> R.string.tools_ocr_finished
+                        }
+                        Text(stringResource(status, run.completed, run.total), color = Color.Black)
+                        if (run.completed > 0) {
+                            Text(stringResource(R.string.tools_ocr_counts, run.recognized, run.cached, run.empty), color = Color.Black)
+                        }
+                        if (run.failures > 0) Text(stringResource(R.string.tools_ocr_failures, run.failures), color = Color.Black)
+                    }
+                    HorizontalDivider(color = Color.Black)
+                    Text(stringResource(if (Build.VERSION.SDK_INT >= 35) R.string.tools_ocr_coverage_native else R.string.tools_ocr_coverage_only),
+                        color = Color.Black)
+                    val coverage = snapshot.searchable
+                    Text(when {
+                        running || coverage == null && !snapshot.coverageFailed -> stringResource(R.string.tools_ocr_coverage_loading)
+                        snapshot.coverageFailed -> stringResource(R.string.tools_ocr_coverage_failed)
+                        coverage.isNullOrEmpty() -> stringResource(R.string.tools_ocr_coverage_none)
+                        else -> stringResource(R.string.tools_ocr_coverage_pages, coverage.joinToString(", ") { range ->
+                            if (range.first == range.last) range.first.toString() else "${range.first}–${range.last}"
+                        })
+                    }, color = Color.Black)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OcrPageField(value: String, change: (String) -> Unit, label: String, enabled: Boolean, modifier: Modifier) {
+    OutlinedTextField(value, { updated -> if (updated.all(Char::isDigit)) change(updated) }, modifier,
+        enabled = enabled, label = { Text(label) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+}
