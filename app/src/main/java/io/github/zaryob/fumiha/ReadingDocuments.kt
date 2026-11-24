@@ -89,11 +89,19 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.bitmap.allocationByteCount
     }
+    private val thumbnails = object : LruCache<PdfViewport, PdfFrame>(4 * 1024 * 1024) {
+        override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.bitmap.allocationByteCount
+    }
     private val pageBounds = LruCache<Int, RectF>(128)
 
-    suspend fun render(viewport: PdfViewport): PdfFrame? = withActiveRenderer {
+    suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames)
+
+    suspend fun thumbnail(page: Int): Bitmap? =
+        render(PdfViewport(page, 192, 256, "fit", 1f, 0, 0), thumbnails)?.bitmap
+
+    private suspend fun render(viewport: PdfViewport, cache: LruCache<PdfViewport, PdfFrame>): PdfFrame? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
-        frames.get(viewport)?.let { return@withActiveRenderer it }
+        cache.get(viewport)?.let { return@withActiveRenderer it }
         source.renderer.openPage(viewport.page - 1).use { page ->
             val region = if (viewport.layout == "page") RectF(0f, 0f, page.width.toFloat(), page.height.toFloat())
             else RectF(pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
@@ -137,7 +145,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
             )
             page.render(bitmap, clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             PdfFrame(viewport.page, bitmap, maxX, maxY, scale, offsetX, offsetY, region, page.width.toFloat(), page.height.toFloat())
-        }.also { frames.put(viewport, it) }
+        }.also { cache.put(viewport, it) }
     }
 
     suspend fun search(query: String): List<TextTarget> {
@@ -224,6 +232,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         if (closed) return
         closed = true
         frames.evictAll()
+        thumbnails.evictAll()
         pageBounds.evictAll()
         source.close()
     }

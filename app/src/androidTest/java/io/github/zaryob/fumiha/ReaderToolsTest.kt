@@ -37,6 +37,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +75,11 @@ class ReaderToolsTest {
         PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
             val viewport = PdfViewport(1, 480, 640, "fit", 1f, 0, 0)
             val whole = checkNotNull(pdf.render(viewport))
+            val thumbnail = checkNotNull(pdf.thumbnail(1))
+            assertEquals(192, thumbnail.width)
+            assertEquals(256, thumbnail.height)
+            assertSame(thumbnail, pdf.thumbnail(1))
+            assertNotSame(whole.bitmap, thumbnail)
             val cropped = checkNotNull(pdf.render(viewport.copy(layout = "crop")))
             val left = checkNotNull(pdf.render(viewport.copy(layout = "columns", column = 0)))
             val right = checkNotNull(pdf.render(viewport.copy(layout = "columns", column = 1)))

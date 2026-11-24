@@ -79,6 +79,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var coverage = ReadingCoverage()
     private var displayedCoverage: IntRange? = null
     private var pdfBeforeJump: PdfReadingPosition? = null
+    private var pdfPreviewFirstPage = 1
     private val pdfTextReader = PdfPageTextReader(application.cacheDir.resolve("pdf-text"))
     private var pdfTextJob: Job? = null
     private var pdfTextSize = preferences.getInt("pdf.textSize", 20).coerceIn(14, 32)
@@ -318,8 +319,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "searchBook" -> searchBook()
             "searchHit" -> searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
             "pdfPreview" -> if (document is PdfDocument) {
+                bookMap = null
+                pdfPreviewFirstPage = state.i("r.page")
                 state = state.update("r.pdf.grid" to (payload.toIntOrNull()?.takeIf { it == 4 || it == 9 } ?: 1),
-                    "r.pdf.previewPage" to state.i("r.page"), "r.menu" to false)
+                    "r.pdf.previewTarget" to null, "r.menu" to false)
+            }
+            "pdfPreviewColumns" -> payload.toIntOrNull()?.takeIf { it == 4 || it == 9 }?.let { columns ->
+                if (state.i("r.pdf.grid") > 1) state = state.update("r.pdf.grid" to columns)
+            }
+            "pdfPreviewScroll" -> payload.toIntOrNull()?.takeIf { it in 1..state.document.pages }?.let { page ->
+                if (state.i("r.pdf.grid") > 1) state = state.update("r.pdf.previewTarget" to page)
+            }
+            "pdfPreviewArrived" -> if (payload.toIntOrNull() == state.i("r.pdf.previewTarget")) {
+                state = state.update("r.pdf.previewTarget" to null)
             }
             "previewJump" -> {
                 state = state.update("r.pdf.grid" to 1)
@@ -645,9 +657,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         } else if (document is PdfDocument) {
             if (command == "turn" && state.i("r.pdf.grid") > 1) {
                 val grid = state.i("r.pdf.grid")
-                val current = (state.i("r.pdf.previewPage", 1) - 1) / grid
-                val last = (state.document.pages - 1) / grid
-                state = state.update("r.pdf.previewPage" to ((current + delta).coerceIn(0, last) * grid + 1))
+                val target = state.i("r.pdf.previewTarget", pdfPreviewFirstPage)
+                state = state.update("r.pdf.previewTarget" to (target + delta * grid).coerceIn(1, state.document.pages))
                 return
             }
             val columns = state.s("r.pdf.layout") == "columns"
@@ -675,6 +686,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             if (returnView != null) state = returnView.restore(state)
             displayedCoverage = null
         }
+    }
+
+    fun onPreviewFirstVisible(page: Int) {
+        pdfPreviewFirstPage = page
     }
 
     private fun jumpEpub(epub: EpubDocument, target: Locator): Boolean {

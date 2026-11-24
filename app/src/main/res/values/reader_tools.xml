@@ -1,4 +1,8 @@
 <resources>
+    <string name="tools_pdf_browser">Page Browser</string>
+    <string name="tools_pdf_browser_columns">%1$d columns</string>
+    <string name="tools_pdf_browser_jump">Go</string>
+    <string name="tools_pdf_browser_page_number">Page no.</string>
     <string name="tools_pdf_text_title">Page text</string>
     <string name="tools_pdf_original">Back to PDF</string>
     <string name="tools_pdf_text_smaller">Smaller text</string>

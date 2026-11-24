@@ -148,7 +148,7 @@ class ReadingActivity : FragmentActivity() {
                                 key(document) {
                                     when (document) {
                                         is PdfDocument -> if (state.i("r.pdf.grid") > 1) {
-                                            PdfPreview(document, state, modifier, ::dispatch)
+                                            PdfPreview(document, state, modifier, ::dispatch, model::onPreviewFirstVisible)
                                         } else PdfPage(document, state, modifier)
                                         is EpubDocument -> EpubPage(document, state, modifier)
                                         null -> Box(modifier)

@@ -1,4 +1,8 @@
 <resources>
+    <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
+    <string name="tools_pdf_browser_columns">%1$d sütun</string>
+    <string name="tools_pdf_browser_jump">Git</string>
+    <string name="tools_pdf_browser_page_number">Sayfa no.</string>
     <string name="tools_pdf_text_title">Sayfa metni</string>
     <string name="tools_pdf_original">PDF’ye dön</string>
     <string name="tools_pdf_text_smaller">Yazıyı küçült</string>

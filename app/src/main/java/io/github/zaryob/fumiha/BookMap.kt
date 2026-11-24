@@ -99,6 +99,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                     color = Color.Black, fontWeight = FontWeight.Bold,
                 )
                 if (snapshot.canReturn) T(stringResource(R.string.tools_map_go_back), "bookMapReturn")
+                if (!snapshot.epub) T(stringResource(R.string.tools_pdf_browser), "pdfPreview:4")
             }
             BlackSlider(
                 visibleValue.toDouble(), start.toDouble(), end.toDouble(), 1.0,
