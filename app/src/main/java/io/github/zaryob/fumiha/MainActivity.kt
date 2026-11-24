@@ -20,6 +20,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.data.BookLocation
 import io.github.zaryob.fumiha.data.LibraryPreferences
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.Source
@@ -208,7 +209,10 @@ internal fun shareBook(activity: Activity, book: Book, source: String?, folder: 
     }
 }
 
-internal fun bookUri(context: Context, book: Book, source: String?, folder: String?): Uri? {
+internal fun bookUri(context: Context, book: Book, source: String?, folder: String?): Uri? =
+    accessibleBookLocation(context, book, source, folder)?.let { Uri.parse(it.uri) }
+
+internal fun accessibleBookLocation(context: Context, book: Book, source: String?, folder: String?): BookLocation? {
     val grants = context.contentResolver.persistedUriPermissions
         .filter { it.isReadPermission }.mapTo(mutableSetOf()) { it.uri.toString() }
     val preferred = book.location(source, folder)
@@ -216,7 +220,7 @@ internal fun bookUri(context: Context, book: Book, source: String?, folder: Stri
         .firstOrNull {
             it.source in grants || it.source == OPENED_BOOKS &&
                 (it.uri in grants || Uri.parse(it.uri).authority == "${context.packageName}.opened-books")
-        }?.let { Uri.parse(it.uri) }
+        }
 }
 
 class ReaderChosenReceiver : BroadcastReceiver() {

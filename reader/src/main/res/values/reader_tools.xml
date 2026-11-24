@@ -1,5 +1,7 @@
 <resources>
     <string name="tools_pdf_reset_appearance">Reset this PDF’s appearance</string>
+    <string name="tools_pdf_save_folder">Apply PDF appearance to this folder</string>
+    <string name="tools_pdf_reset_folder">Reset this folder’s PDF appearance</string>
     <string name="tools_pdf_ocr">OCR and search coverage</string>
     <string name="tools_page_browser">Page Browser</string>
     <string name="tools_pdf_text_view">Read page as text</string>

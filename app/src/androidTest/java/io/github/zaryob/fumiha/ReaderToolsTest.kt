@@ -73,12 +73,34 @@ class ReaderToolsTest {
             assertEquals("system", second.s("r.pdf.direction"))
             assertFalse(second.b("r.pdf.spread"))
             assertEquals(10, second.i("r.pdf.contrast"))
+            appearance.saveFolder("papers", first.update("r.pdf.layout" to "page", "r.pdf.contrast" to 70))
+            assertEquals("page", appearance.restore(first, "second", "papers").s("r.pdf.layout"))
+            assertEquals(70, appearance.restore(first, "second", "papers").i("r.pdf.contrast"))
+            assertEquals("columns", appearance.restore(first, "first", "papers").s("r.pdf.layout"))
+            assertEquals(35, appearance.restore(first, "first", "papers").i("r.pdf.contrast"))
             appearance.reset("first")
-            assertFalse(appearance.hasLayout("first"))
+            assertEquals("page", appearance.restore(first, "first", "papers").s("r.pdf.layout"))
+            appearance.resetFolder("papers")
+            assertFalse(appearance.hasLayout("first", "papers"))
             assertEquals("crop", appearance.restore(first, "first").s("r.pdf.layout"))
         } finally {
             context.deleteSharedPreferences(name)
         }
+    }
+
+    @Test fun pdfPositionRestoresPanOnlyWhenItsLayoutStillApplies() {
+        val baseline = initialCatalogState().update("r.pdf.layout" to "crop")
+        val previous = checkNotNull(PdfReadingPosition.decode("pdf1:5:columns:width:120:1:0:420"))
+        val modern = checkNotNull(PdfReadingPosition.decode("pdf2:5:columns:width:120:1:0:420"))
+        assertFalse(previous.usesAppearance)
+        assertTrue(modern.usesAppearance)
+        assertEquals(modern, PdfReadingPosition.decode(modern.encode()))
+        assertEquals(420, previous.restore(baseline).i("r.pdf.panY"))
+        val restored = modern.restore(baseline, preferAppearance = modern.usesAppearance)
+        assertEquals("crop", restored.s("r.pdf.layout"))
+        assertEquals(0, restored.i("r.pdf.column"))
+        assertEquals(0, restored.i("r.pdf.panY"))
+        assertEquals(120, restored.i("r.pdf.manual"))
     }
 
     @SdkSuppress(minSdkVersion = 35)

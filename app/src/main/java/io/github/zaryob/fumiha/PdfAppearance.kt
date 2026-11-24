@@ -7,9 +7,9 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import kotlin.math.roundToInt
 
 internal class PdfAppearance(private val preferences: SharedPreferences) {
-    fun restore(state: UiState, book: String? = null): UiState {
-        val prefix = book?.let(::prefix)
-        fun key(field: String) = prefix?.let { it + field }?.takeIf(preferences::contains) ?: field
+    fun restore(state: UiState, book: String? = null, folder: String? = null): UiState {
+        val prefixes = listOfNotNull(book?.let(::bookPrefix), folder?.let(::folderPrefix))
+        fun key(field: String) = prefixes.firstNotNullOfOrNull { (it + field).takeIf(preferences::contains) } ?: field
         return state.update(
             LAYOUT to preferences.getString(key(LAYOUT), "page"),
             DIRECTION to preferences.getString(key(DIRECTION), "system"),
@@ -21,24 +21,36 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
     fun remember(book: String, before: UiState, after: UiState) {
         val fields = FIELDS.filter { before.value(it) != after.value(it) }
         if (fields.isEmpty()) return
-        val prefix = prefix(book)
+        save(bookPrefix(book), after, fields)
+    }
+
+    fun saveFolder(folder: String, state: UiState) = save(folderPrefix(folder), state, FIELDS)
+
+    private fun save(prefix: String, state: UiState, fields: List<String>) {
         preferences.edit {
             for (field in fields) when (field) {
-                SPREAD -> putBoolean(prefix + field, after.b(field))
-                CONTRAST -> putInt(prefix + field, after.n(field).roundToInt())
-                else -> putString(prefix + field, after.s(field))
+                SPREAD -> putBoolean(prefix + field, state.b(field))
+                CONTRAST -> putInt(prefix + field, state.n(field).roundToInt())
+                else -> putString(prefix + field, state.s(field))
             }
         }
     }
 
-    fun hasLayout(book: String) = preferences.contains(prefix(book) + LAYOUT)
+    fun hasLayout(book: String, folder: String? = null) = preferences.contains(bookPrefix(book) + LAYOUT) || hasFolder(folder)
 
-    fun reset(book: String) {
-        val prefix = prefix(book)
+    fun hasFolder(folder: String?) = folder?.let { preferences.contains(folderPrefix(it) + LAYOUT) } == true
+
+    fun reset(book: String) = resetPrefix(bookPrefix(book))
+
+    fun resetFolder(folder: String) = resetPrefix(folderPrefix(folder))
+
+    private fun resetPrefix(prefix: String) {
         preferences.edit { FIELDS.forEach { remove(prefix + it) } }
     }
 
-    private fun prefix(book: String) = "pdf-appearance:${book.digest()}:"
+    private fun bookPrefix(book: String) = "pdf-appearance:${book.digest()}:"
+
+    private fun folderPrefix(folder: String) = "pdf-folder-appearance:${folder.digest()}:"
 
     private companion object {
         const val LAYOUT = "r.pdf.layout"

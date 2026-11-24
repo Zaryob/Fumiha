@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -21,6 +22,7 @@ import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
+import io.github.zaryob.fumiha.data.OPENED_BOOKS
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
@@ -65,6 +67,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private val repository = LibraryRepository.get(application)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
     private val pdfAppearance = PdfAppearance(preferences)
+    private var pdfFolder: String? = null
     private val uiIds = mutableMapOf<String, Int>()
     private var books = emptyMap<Int, Book>()
     private var lastSnapshot: LibrarySnapshot? = null
@@ -278,6 +281,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "resetBookAppearance" -> resetBookAppearance()
             "resetPdfAppearance" -> resetPdfAppearance()
+            "savePdfFolderAppearance" -> savePdfFolderAppearance()
+            "resetPdfFolderAppearance" -> resetPdfFolderAppearance()
             "open", "book" -> {
                 val id = payload.toIntOrNull() ?: return
                 if (command == "book" && state.b("lib.select")) reduce(action)
@@ -561,9 +566,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to "pen", "r.inkProjection" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
-        if (book.format == BookFormat.PDF) {
-            state = pdfAppearance.restore(state, book.id).update("r.pdf.zoom" to "fit", "r.pdf.manual" to 100)
-        }
         if (book.format == BookFormat.EPUB) {
             val prefix = typographyPrefix(book)
             val custom = epubAppearanceDefaults.keys.any { preferences.contains(prefix + it) }
@@ -576,8 +578,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             var created: ReadingDocument? = null
             try {
                 val (source, folder) = scopeLocation(book)
-                val uri = bookUri(getApplication<Application>(), book, source, folder)
+                val file = accessibleBookLocation(getApplication<Application>(), book, source, folder)
                     ?: throw SecurityException("Folder access unavailable")
+                val uri = file.uri.toUri()
+                if (book.format == BookFormat.PDF) {
+                    pdfFolder = file.takeUnless { it.source == OPENED_BOOKS }?.let { folderKey(it.source, it.folder) }
+                    state = pdfAppearance.restore(state, book.id, pdfFolder).update(
+                        "r.pdf.zoom" to "fit", "r.pdf.manual" to 100, "r.pdf.folderAvailable" to (pdfFolder != null),
+                        "r.pdf.folderProfile" to pdfAppearance.hasFolder(pdfFolder),
+                    )
+                }
                 lastWrite?.join()
                 val location = repository.readingPosition(book)
                 val visited = repository.readingCoverage(book)
@@ -620,13 +630,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 created = null
                 val view = when {
                     opened is PdfDocument && mark != null -> state.update("r.pdf.layout" to "page", "r.pdf.zoom" to "fit")
-                    pdfPosition != null -> {
-                        val layout = state.s("r.pdf.layout")
-                        val restored = pdfPosition.restore(state)
-                        if (layout != pdfPosition.layout && pdfAppearance.hasLayout(book.id)) restored.update(
-                            "r.pdf.layout" to layout, "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0,
-                        ) else restored
-                    }
+                    pdfPosition != null -> pdfPosition.restore(state,
+                        preferAppearance = pdfPosition.usesAppearance || pdfAppearance.hasLayout(book.id, pdfFolder))
                     else -> state
                 }
                 state = view.withDocument(opened.timeline).update(
@@ -1318,7 +1323,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun updateCoverage() {
         val visible = readerForeground && state.s("screen") == "reader" && !state.b("r.menu") &&
-            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null
+            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null && pdfOcr == null
         val text = pdfText
         val range = if (text == null) displayedCoverage
         else (text.page - 1 until text.page).takeIf { text.content?.text?.isNotBlank() == true }
@@ -1447,7 +1452,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (document !is PdfDocument) return
         val book = readingBook ?: return
         pdfAppearance.reset(book.id)
-        state = pdfAppearance.restore(state).update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+        state = pdfAppearance.restore(state, folder = pdfFolder).update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+        savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
+    }
+
+    private fun savePdfFolderAppearance() {
+        val folder = pdfFolder ?: return
+        if (document !is PdfDocument) return
+        pdfAppearance.saveFolder(folder, state)
+        state = state.update("r.pdf.folderProfile" to true)
+    }
+
+    private fun resetPdfFolderAppearance() {
+        val folder = pdfFolder ?: return
+        if (document !is PdfDocument) return
+        val book = readingBook ?: return
+        val layout = state.s("r.pdf.layout")
+        pdfAppearance.resetFolder(folder)
+        state = pdfAppearance.restore(state, book.id).update("r.pdf.folderProfile" to false)
+        if (state.s("r.pdf.layout") == layout) return
+        state = state.update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
         savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
     }
 
@@ -1730,13 +1754,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         opening = null
         val old = document
         document = null
+        pdfFolder = null
         epubNavigator = null
         readingBook = null
         currentLocation = null
         queuedPosition = null
         lastPositionWriteAt = 0L
         shownPdf = null
-        state = state.withDocument(null)
+        state = state.withDocument(null).update("r.pdf.folderAvailable" to false, "r.pdf.folderProfile" to false)
         if (old != null) viewModelScope.launch(Dispatchers.IO) { old.close() }
     }
 

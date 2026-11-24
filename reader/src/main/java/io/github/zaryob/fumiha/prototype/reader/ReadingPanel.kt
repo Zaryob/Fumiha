@@ -493,6 +493,10 @@ private fun LayoutPanel(state: UiState) {
             "landscape" to stringResource(R.string.tools_pdf_landscape))
         Option(stringResource(R.string.tools_pdf_facing), Modifier.fillMaxWidth()) { Toggle("r.pdf.spread", state.b("r.pdf.spread")) }
         T(stringResource(R.string.tools_pdf_reset_appearance), "resetPdfAppearance")
+        if (state.b("r.pdf.folderAvailable")) {
+            T(stringResource(R.string.tools_pdf_save_folder), "savePdfFolderAppearance")
+            if (state.b("r.pdf.folderProfile")) T(stringResource(R.string.tools_pdf_reset_folder), "resetPdfFolderAppearance")
+        }
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong("Önizleme ızgarası", Modifier.weight(1f))
             T("4 sayfa", "pdfPreview:4")
