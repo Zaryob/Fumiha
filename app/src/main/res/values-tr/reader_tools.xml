@@ -7,6 +7,9 @@
     <string name="tools_share_selection">Metni paylaş</string>
     <string name="tools_share_selection_error">Seçili metin paylaşılamadı.</string>
     <string name="tools_close">Kapat</string>
+    <string name="tools_opened_files">Açılan dosyalar</string>
+    <string name="tools_open_file_loading">Kitap açılıyor…</string>
+    <string name="tools_open_file_error">PDF veya EPUB dosyası açılamadı.</string>
     <string name="tools_note_hint">Not (isteğe bağlı)</string>
     <string name="tools_highlight">Vurgula</string>
     <string name="tools_underline">Altını çiz</string>

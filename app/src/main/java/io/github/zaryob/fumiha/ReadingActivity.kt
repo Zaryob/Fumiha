@@ -96,6 +96,9 @@ class ReadingActivity : FragmentActivity() {
     private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importDictionary(uri)
     }
+    private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.openFile(uri, null)
+    }
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         model.finishNotesExport(uri)
     }
@@ -159,6 +162,18 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         }
+        if (savedInstanceState == null) openIncoming(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openIncoming(intent)
+    }
+
+    private fun openIncoming(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        intent.data?.takeIf { it.scheme == "content" }?.let { model.openFile(it, intent.type) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -221,6 +236,7 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatch(action: String) {
         when {
             action == "catalog:import" -> folderPicker.launch(null)
+            action == "catalog:openFile" -> bookPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
             action == "copySelection" -> model.selectedText()?.let { text ->
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(

@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.provider.OpenableColumns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
@@ -58,6 +59,15 @@ internal class DocumentSource(
             }
         }
         return ScannedSource(folders, books)
+    }
+
+    suspend fun readFile(id: String, uri: Uri, name: String, format: BookFormat): Book {
+        val size = runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) it.getLong(0) else 0L
+            } ?: 0L
+        }.getOrDefault(0L)
+        return readBook(id, uri, Entry(id, name, format.mime, size, 0, 0), format)
     }
 
     private suspend fun readBook(id: String, uri: Uri, doc: Entry, format: BookFormat): Book {

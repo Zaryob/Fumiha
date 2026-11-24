@@ -92,6 +92,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pendingNotebook: Pair<Book, String>? = null
     private val bookmarks = mutableMapOf<Int, String>()
     private var folderWork: Job? = null
+    private var fileWork: Job? = null
 
     var state by mutableStateOf(restoreSettings())
         private set
@@ -166,6 +167,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun addFolder(uri: android.net.Uri) = scan { repository.addFolder(uri) }
+
+    fun openFile(uri: Uri, mime: String?) {
+        fileWork?.cancel()
+        fileWork = viewModelScope.launch {
+            val app = getApplication<Application>()
+            report(app.getString(R.string.tools_open_file_loading))
+            try {
+                val book = repository.openFile(uri, mime)
+                updateCatalog(repository.library.value, loading = false)
+                val id = checkNotNull(uiIds[book.id])
+                report(null)
+                open(book, id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_open_file_error))
+            }
+        }
+    }
 
     fun scopeLocation(book: Book): Pair<String?, String?> {
         val folderId = state.s("lib.dir")

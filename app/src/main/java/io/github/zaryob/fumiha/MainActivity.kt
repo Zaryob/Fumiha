@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import io.github.zaryob.fumiha.data.OPENED_BOOKS
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -161,11 +162,14 @@ internal fun openBook(
     }
     val manager = activity.packageManager
     val handlers = manager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)
+        .filterNot { it.activityInfo.packageName == activity.packageName }
     if (handlers.isEmpty()) return "Install a reader that supports ${book.format.label} files."
     val default = manager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
     val hasDefault = handlers.any { it.activityInfo.packageName == default?.packageName && it.activityInfo.name == default.name }
     return try {
         if (!alwaysChoose && (handlers.size == 1 || hasDefault)) {
+            val target = if (hasDefault) checkNotNull(default) else handlers.single().activityInfo
+            view.setClassName(target.packageName, target.name)
             activity.startActivity(view)
             onDirectLaunch()
         } else {
@@ -173,7 +177,10 @@ internal fun openBook(
                 .setData(Uri.parse("fumiha:reader/${UUID.randomUUID()}"))
                 .putExtra(ReaderChosenReceiver.BOOK_ID, book.id)
             val result = PendingIntent.getBroadcast(activity, 0, callback, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
-            activity.startActivity(Intent.createChooser(view, "Open with", result.intentSender))
+            val exclude = android.content.ComponentName(activity, ReadingActivity::class.java)
+            val chooser = Intent.createChooser(view, "Open with", result.intentSender)
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(exclude))
+            activity.startActivity(chooser)
         }
         null
     } catch (_: ActivityNotFoundException) {
@@ -206,7 +213,10 @@ internal fun bookUri(context: Context, book: Book, source: String?, folder: Stri
         .filter { it.isReadPermission }.mapTo(mutableSetOf()) { it.uri.toString() }
     val preferred = book.location(source, folder)
     return (listOfNotNull(preferred) + book.locations)
-        .firstOrNull { it.source in grants }?.let { Uri.parse(it.uri) }
+        .firstOrNull {
+            it.source in grants || it.source == OPENED_BOOKS &&
+                (it.uri in grants || Uri.parse(it.uri).authority == "${context.packageName}.opened-books")
+        }?.let { Uri.parse(it.uri) }
 }
 
 class ReaderChosenReceiver : BroadcastReceiver() {

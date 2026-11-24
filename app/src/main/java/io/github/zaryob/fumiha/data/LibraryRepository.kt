@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import io.github.zaryob.fumiha.R
+import io.github.zaryob.fumiha.bookUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,11 +20,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class LibraryRepository private constructor(context: Context) {
+class LibraryRepository private constructor(private val context: Context) {
     private val database = LibraryDatabase(context)
     private val resolver = context.contentResolver
     private val metadata = DocumentMetadata(resolver, context.cacheDir)
     private val documents = DocumentSource(resolver, metadata)
+    private val openedBooks = OpenedBooks(context)
     private val covers = CoverCache(context.cacheDir.resolve("covers"), metadata::cover)
     private val preferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
     private val mutex = Mutex()
@@ -86,6 +89,7 @@ class LibraryRepository private constructor(context: Context) {
         scanMutex.withLock {
             val failures = mutableListOf<String>()
             for (source in snapshot.value.sources) {
+                if (source.uri == OPENED_BOOKS) continue
                 try {
                     scan(documents.describe(Uri.parse(source.uri)))
                 } catch (cancelled: CancellationException) {
@@ -99,10 +103,30 @@ class LibraryRepository private constructor(context: Context) {
         }
     }
 
+    internal suspend fun openFile(uri: Uri, mime: String?): Book = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val id = openedBooks.id(uri)
+            val catalog = mutex.withLock { database.snapshot().also { snapshot.value = it } }
+            val current = catalog.books.firstOrNull { book ->
+                book.id == id || book.locations.any { it.uri == uri.toString() }
+            }
+            if (current != null && bookUri(context, current, null, null) != null) return@withLock current
+            val (filename, format) = openedBooks.describe(uri, mime)
+            val retained = openedBooks.keep(uri, id, filename, format)
+            val source = Source(OPENED_BOOKS, context.getString(R.string.tools_opened_files))
+            val found = FoundBook(
+                documents.readFile(id, retained, filename, format),
+                BookLocation(source.uri, source.uri, retained.toString()),
+            )
+            change { database.addOpenedBook(source, found, System.currentTimeMillis()) }
+            snapshot.value.books.first { it.id == id }
+        }
+    }
+
     suspend fun removeFolder(source: Source) = withContext(Dispatchers.IO) {
         scanMutex.withLock {
             change { database.removeSource(source.uri) }
-            release(Uri.parse(source.uri))
+            if (source.uri != OPENED_BOOKS) release(Uri.parse(source.uri))
         }
     }
 

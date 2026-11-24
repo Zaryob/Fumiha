@@ -30,11 +30,25 @@
 
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PrototypeActivity" android:theme="@style/Theme.Fumiha.Prototype" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ReadingActivity" android:theme="@style/Theme.Fumiha.Prototype" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.opened-books"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/opened_books_paths" />
+        </provider>
+        <activity android:name=".ReadingActivity" android:theme="@style/Theme.Fumiha.Prototype" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
     </application>

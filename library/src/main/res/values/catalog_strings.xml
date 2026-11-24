@@ -1,4 +1,6 @@
 <resources>
+    <string name="catalog_open_book_file">Open a PDF or EPUB file</string>
+    <string name="catalog_choose_book_file">Choose file</string>
     <string name="catalog_add_folder">Add folder</string>
     <string name="catalog_empty">Add a folder with PDF or EPUB books.</string>
     <string name="lib_switch_to_list">List view</string>

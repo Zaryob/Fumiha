@@ -7,6 +7,9 @@
     <string name="tools_share_selection">Share text</string>
     <string name="tools_share_selection_error">Could not share the selected text.</string>
     <string name="tools_close">Close</string>
+    <string name="tools_opened_files">Opened files</string>
+    <string name="tools_open_file_loading">Opening book…</string>
+    <string name="tools_open_file_error">Could not open this PDF or EPUB file.</string>
     <string name="tools_note_hint">Note (optional)</string>
     <string name="tools_highlight">Highlight</string>
     <string name="tools_underline">Underline</string>

@@ -290,6 +290,8 @@ private fun number(path: String, min: Double, max: Double, step: Double) = Setti
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
     SettingsCategory("Kütüphane", listOf(
         SettingEntry("Tarama yolları", control = button(stringResource(R.string.catalog_add_folder), "catalog:import")),
+        SettingEntry(stringResource(R.string.catalog_open_book_file),
+            control = button(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")),
         SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")),
         SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
         SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")),

@@ -184,28 +184,38 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 put("name", folder.name)
             })
         }
-        for ((book, location) in scan.books) {
-            val fields = ContentValues().apply {
-                put("filename", book.filename)
-                put("format", book.format.name)
-                put("title", book.title)
-                put("author", book.author)
-                put("pages", book.pages)
-                put("size", book.size)
-                put("modified", book.modified)
-            }
-            if (update("books", fields, "id = ?", arrayOf(book.id)) == 0) {
-                fields.put("id", book.id)
-                fields.put("added", added)
-                insertOrThrow("books", null, fields)
-            }
-            insertWithOnConflict("locations", null, ContentValues().apply {
-                put("book", book.id)
-                put("source", location.source)
-                put("folder", location.folder)
-                put("uri", location.uri)
-            }, SQLiteDatabase.CONFLICT_IGNORE)
+        for (found in scan.books) upsertBook(found, added)
+    }
+
+    fun addOpenedBook(source: Source, found: FoundBook, added: Long) = writableDatabase.transaction {
+        execSQL("INSERT OR IGNORE INTO sources VALUES (?, ?)", arrayOf(source.uri, source.name))
+        execSQL("INSERT OR IGNORE INTO folders VALUES (?, ?, NULL, ?)", arrayOf(source.uri, source.uri, source.name))
+        upsertBook(found, added)
+        execSQL("UPDATE books SET hidden = 0 WHERE id = ?", arrayOf(found.book.id))
+    }
+
+    private fun SQLiteDatabase.upsertBook(found: FoundBook, added: Long) {
+        val (book, location) = found
+        val fields = ContentValues().apply {
+            put("filename", book.filename)
+            put("format", book.format.name)
+            put("title", book.title)
+            put("author", book.author)
+            put("pages", book.pages)
+            put("size", book.size)
+            put("modified", book.modified)
         }
+        if (update("books", fields, "id = ?", arrayOf(book.id)) == 0) {
+            fields.put("id", book.id)
+            fields.put("added", added)
+            insertOrThrow("books", null, fields)
+        }
+        insertWithOnConflict("locations", null, ContentValues().apply {
+            put("book", book.id)
+            put("source", location.source)
+            put("folder", location.folder)
+            put("uri", location.uri)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun removeSource(uri: String) {
