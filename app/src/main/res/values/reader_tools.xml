@@ -1,4 +1,18 @@
 <resources>
+    <string name="tools_book_map_title">Book Map</string>
+    <string name="tools_map_percent">%1$d%%</string>
+    <string name="tools_map_page">Page %1$d of %2$d</string>
+    <string name="tools_map_go_back">Return to position</string>
+    <string name="tools_map_position">Jump to position</string>
+    <string name="tools_map_visited">Dark marks show visited positions</string>
+    <string name="tools_map_section">Section</string>
+    <string name="tools_map_pages">Pages</string>
+    <string name="tools_map_bookmark">Bookmark</string>
+    <string name="tools_map_highlight">Highlight</string>
+    <string name="tools_map_note">Note</string>
+    <string name="tools_map_ink">Handwriting</string>
+    <string name="tools_map_page_span">Pages %1$d–%2$d</string>
+    <string name="tools_map_single_page">Page %1$d</string>
     <string name="tools_backup_working">Processing backup…</string>
     <string name="tools_backup_saved">Backup saved.</string>
     <string name="tools_backup_restored">Backup restored.</string>

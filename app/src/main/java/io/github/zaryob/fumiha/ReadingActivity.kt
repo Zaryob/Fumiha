@@ -156,6 +156,7 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             })
                             ReaderToolDialog(state, ::dispatch)
+                            model.bookMap?.let { BookMap(it, ::dispatch) }
                         }
                         else -> {
                             val revision by model.coverChanges.collectAsStateWithLifecycle()
@@ -205,7 +206,7 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
         val state = model.state
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
-            state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select")
+            state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select") && model.bookMap == null
         if (!reading || !event.hasNoModifiers()) return false
         val arrowPaging = state.s("r.split") != "text"
         val volumePaging = state.b("opt.volKeys")

@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import io.github.zaryob.fumiha.R
 import io.github.zaryob.fumiha.bookUri
 import java.io.IOException
+import java.util.BitSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -181,6 +182,14 @@ class LibraryRepository private constructor(private val context: Context) {
 
     suspend fun readingPosition(book: Book): String? = withContext(Dispatchers.IO) {
         mutex.withLock { database.readingPosition(book.id) }
+    }
+
+    internal suspend fun readingCoverage(book: Book): BitSet = withContext(Dispatchers.IO) {
+        mutex.withLock { database.readingCoverage(book) }
+    }
+
+    internal suspend fun addReadingCoverage(book: Book, changes: BitSet) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.addReadingCoverage(book, changes) }
     }
 
     suspend fun saveReadingPosition(book: Book, location: String, progress: Int) = withContext(Dispatchers.IO) {

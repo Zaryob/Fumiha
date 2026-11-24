@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_book_map">Kitap Haritası</string>
     <string name="tools_read_aloud">Sesli oku</string>
     <string name="tools_speech_stop">Durdur</string>
     <string name="tools_speech_pause">Duraklat</string>

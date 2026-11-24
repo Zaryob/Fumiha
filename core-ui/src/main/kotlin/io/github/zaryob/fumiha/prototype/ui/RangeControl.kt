@@ -151,6 +151,7 @@ fun BlackSlider(
     ticks: List<Double> = emptyList(),
     onValueChange: (Double) -> Unit,
     onValueCommit: (Double?) -> Unit,
+    covered: List<ClosedFloatingPointRange<Double>> = emptyList(),
 ) {
     val update by rememberUpdatedState(onValueChange)
     val commit by rememberUpdatedState(onValueCommit)
@@ -213,6 +214,11 @@ fun BlackSlider(
         val height = 34.dp.toPx()
         val centerX = halfThumb + travel * fraction
         drawRect(Ink, Offset(0f, center.y - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+        for (range in covered) {
+            val left = halfThumb + range.start.toFloat() * travel
+            val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
+            drawRect(Ink, Offset(left, size.height - 5.dp.toPx()), Size(width, 3.dp.toPx()))
+        }
         if (span > 0) {
             ticks.forEach { tick ->
                 val x = ((tick - min) / span).coerceIn(0.0, 1.0).toFloat() * size.width

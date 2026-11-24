@@ -1,4 +1,18 @@
 <resources>
+    <string name="tools_book_map_title">Kitap Haritası</string>
+    <string name="tools_map_percent">%%%1$d</string>
+    <string name="tools_map_page">Sayfa %1$d / %2$d</string>
+    <string name="tools_map_go_back">Önceki konuma dön</string>
+    <string name="tools_map_position">Konuma git</string>
+    <string name="tools_map_visited">Koyu çizgiler görüntülenen konumları gösterir</string>
+    <string name="tools_map_section">Bölüm</string>
+    <string name="tools_map_pages">Sayfalar</string>
+    <string name="tools_map_bookmark">Yer imi</string>
+    <string name="tools_map_highlight">Vurgu</string>
+    <string name="tools_map_note">Not</string>
+    <string name="tools_map_ink">El yazısı</string>
+    <string name="tools_map_page_span">Sayfalar %1$d–%2$d</string>
+    <string name="tools_map_single_page">Sayfa %1$d</string>
     <string name="tools_backup_working">Yedek işleniyor…</string>
     <string name="tools_backup_saved">Yedek kaydedildi.</string>
     <string name="tools_backup_restored">Yedek geri yüklendi.</string>

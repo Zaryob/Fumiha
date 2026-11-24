@@ -5,10 +5,11 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 4) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 5) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -50,14 +51,39 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         createReadingPositions(db)
         createReaderAttachments(db)
         createReadingSessions(db)
+        createReadingCoverage(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..3 && newVersion == 4)
+        check(oldVersion in 1..4 && newVersion == 5)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
-        createReadingSessions(db)
+        if (oldVersion < 4) createReadingSessions(db)
+        createReadingCoverage(db)
     }
+
+    private fun createReadingCoverage(db: SQLiteDatabase) = db.execSQL("""
+        CREATE TABLE reading_coverage (
+            book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL, visited BLOB NOT NULL, PRIMARY KEY (book, revision)
+        ) WITHOUT ROWID
+    """.trimIndent())
+
+    fun readingCoverage(book: Book): BitSet = readableDatabase.readCoverage(book)
+
+    fun addReadingCoverage(book: Book, changes: BitSet) = writableDatabase.transaction {
+        val visited = readCoverage(book).apply { or(changes) }
+        execSQL("INSERT OR REPLACE INTO reading_coverage VALUES (?, ?, ?)",
+            arrayOf(book.id, book.coverageRevision(), visited.toByteArray()))
+    }
+
+    private fun SQLiteDatabase.readCoverage(book: Book): BitSet =
+        rawQuery("SELECT visited FROM reading_coverage WHERE book = ? AND revision = ?",
+            arrayOf(book.id, book.coverageRevision())).use {
+            if (it.moveToFirst()) BitSet.valueOf(it.getBlob(0)) else BitSet()
+        }
+
+    private fun Book.coverageRevision() = "${format.name}:$size:$modified"
 
     private fun createReadingSessions(db: SQLiteDatabase) = db.execSQL("""
         CREATE TABLE reading_sessions (

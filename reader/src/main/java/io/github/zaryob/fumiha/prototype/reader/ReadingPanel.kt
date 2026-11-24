@@ -74,6 +74,7 @@ internal fun ReadingPanel(
                 "look" -> if (flow) LookFlow(state) else LookFixed(state)
                 "layout" -> LayoutPanel(state)
                 "more" -> if (live) {
+                    T(stringResource(R.string.tools_book_map), "bookMap", icon = "toc")
                     T("Dokunma bölgeleri", "go:zones", icon = "touch")
                     T("Hızlı çubuk", "go:qbset", icon = "quick")
                     if (book.fixed && state.b("r.searchSupported")) T(stringResource(R.string.tools_select_text), "pdfSelect", icon = "select")

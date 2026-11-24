@@ -1,0 +1,146 @@
+package io.github.zaryob.fumiha
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.zaryob.fumiha.prototype.ui.BlackSlider
+import io.github.zaryob.fumiha.prototype.ui.T
+import kotlin.math.roundToInt
+import org.readium.r2.shared.publication.Locator
+
+internal enum class MapMark { SECTION, PAGES, BOOKMARK, HIGHLIGHT, NOTE, INK }
+
+internal data class BookMapEntry(
+    val kind: MapMark,
+    val progress: Double,
+    val page: Int,
+    val label: String = "",
+    val locator: Locator? = null,
+    val endPage: Int = page,
+)
+
+internal data class BookMapSnapshot(
+    val title: String,
+    val progress: Int,
+    val page: Int,
+    val pages: Int,
+    val epub: Boolean,
+    val canReturn: Boolean,
+    val entries: List<BookMapEntry>,
+    val visited: List<IntRange>,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
+    val value = if (snapshot.epub) snapshot.progress else snapshot.page
+    val start = if (snapshot.epub) 0 else 1
+    val end = if (snapshot.epub) 100 else snapshot.pages
+    val slots = if (snapshot.epub) EPUB_COVERAGE_SLOTS else snapshot.pages
+    var preview by remember { mutableStateOf<Int?>(null) }
+    val visibleValue = preview ?: value
+    val coverage = remember(snapshot.visited, slots) {
+        snapshot.visited.map { it.first.toDouble() / slots..(it.last + 1).toDouble() / slots }
+    }
+    val ticks = remember(snapshot.entries, snapshot.epub, snapshot.pages) {
+        snapshot.entries.filter { it.kind in setOf(MapMark.SECTION, MapMark.BOOKMARK, MapMark.NOTE, MapMark.HIGHLIGHT, MapMark.INK) }
+            .map { if (snapshot.epub) (it.progress * 100).roundToInt().toDouble() else it.page.toDouble() }
+            .distinct()
+    }
+    val activeIndex = remember(snapshot) {
+        snapshot.entries.indexOfLast {
+            it.kind in setOf(MapMark.SECTION, MapMark.PAGES) &&
+                if (snapshot.epub) it.progress <= snapshot.progress / 100.0 else it.page <= snapshot.page
+        }.coerceAtLeast(0)
+    }
+
+    Dialog(onDismissRequest = { dispatch("closeBookMap") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.White).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tools_book_map_title), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot.title, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                T(stringResource(R.string.tools_close), "closeBookMap")
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (snapshot.epub) stringResource(R.string.tools_map_percent, visibleValue)
+                    else stringResource(R.string.tools_map_page, visibleValue, snapshot.pages),
+                    color = Color.Black, fontWeight = FontWeight.Bold,
+                )
+                if (snapshot.canReturn) T(stringResource(R.string.tools_map_go_back), "bookMapReturn")
+            }
+            BlackSlider(
+                visibleValue.toDouble(), start.toDouble(), end.toDouble(), 1.0,
+                stringResource(R.string.tools_map_position), Modifier.fillMaxWidth(), ticks,
+                onValueChange = { preview = it.roundToInt() },
+                onValueCommit = { target ->
+                    preview = null
+                    if (target != null && target.roundToInt() != value) dispatch("bookMapSeek:${target.roundToInt()}")
+                },
+                covered = coverage,
+            )
+            if (coverage.isNotEmpty()) Text(stringResource(R.string.tools_map_visited), color = Color.Black, fontSize = 14.sp)
+            HorizontalDivider(color = Color.Black)
+            val list = rememberLazyListState(initialFirstVisibleItemIndex = activeIndex)
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
+                itemsIndexed(snapshot.entries) { index, entry ->
+                    val kind = when (entry.kind) {
+                        MapMark.SECTION -> R.string.tools_map_section
+                        MapMark.PAGES -> R.string.tools_map_pages
+                        MapMark.BOOKMARK -> R.string.tools_map_bookmark
+                        MapMark.HIGHLIGHT -> R.string.tools_map_highlight
+                        MapMark.NOTE -> R.string.tools_map_note
+                        MapMark.INK -> R.string.tools_map_ink
+                    }
+                    val label = when (entry.kind) {
+                        MapMark.PAGES -> stringResource(R.string.tools_map_page_span, entry.page, entry.endPage)
+                        else -> entry.label.ifBlank { stringResource(kind) }
+                    }
+                    val location = if (snapshot.epub) stringResource(R.string.tools_map_percent, (entry.progress * 100).roundToInt())
+                    else stringResource(R.string.tools_map_single_page, entry.page)
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { dispatch("bookMapEntry:$index") }
+                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                    ) {
+                        Text(label, color = Color.Black, maxLines = 3, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        if (entry.kind != MapMark.PAGES) {
+                            Text(stringResource(kind) + " · " + location, color = Color.Black, fontSize = 14.sp)
+                        }
+                    }
+                    HorizontalDivider(color = Color.Black)
+                }
+            }
+        }
+    }
+}

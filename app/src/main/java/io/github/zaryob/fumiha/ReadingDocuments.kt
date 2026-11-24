@@ -257,6 +257,7 @@ internal class EpubDocument private constructor(
     val publication: Publication,
     val positions: List<Locator>,
     private val chapters: Map<Int, Locator>,
+    val mapChapters: List<Pair<String, Locator>>,
     override val timeline: DemoDocument,
 ) : ReadingDocument {
     private val resourcePositions = buildMap {
@@ -271,7 +272,7 @@ internal class EpubDocument private constructor(
     var current: Locator? = null
     var previous: Locator? = null
 
-    fun progress(locator: Locator): Int {
+    fun progressFraction(locator: Locator): Double {
         val locations = locator.locations
         val resource = resourcePositions[locator.href]
         val withinResource = if (locator.href in fixedResources) 1.0
@@ -283,7 +284,12 @@ internal class EpubDocument private constructor(
             locations.totalProgression?.takeIf { it.isFinite() }
                 ?: locations.position?.let { (it - 1).toDouble() / positions.size } ?: 0.0
         }
-        return (fraction.coerceIn(0.0, 1.0) * 100).roundToInt().coerceAtMost(if (fraction >= 1.0) 100 else 99)
+        return fraction.coerceIn(0.0, 1.0)
+    }
+
+    fun progress(locator: Locator): Int {
+        val fraction = progressFraction(locator)
+        return (fraction * 100).roundToInt().coerceAtMost(if (fraction >= 1.0) 100 else 99)
     }
 
     fun locator(position: Int, chapter: Boolean = false): Locator? =
@@ -353,10 +359,12 @@ internal class EpubDocument private constructor(
                     val position = firstPosition[locator.href]?.locations?.position ?: return@mapNotNull null
                     val label = link.title?.takeUnless { it.isBlank() } ?: return@mapNotNull null
                     DemoChapter(label, position) to locator
-                }.distinctBy { it.first.page }
+                }
+                val timelineChapters = chapterLinks.distinctBy { it.first.page }
                 return EpubDocument(
-                    publication, positions, chapterLinks.associate { (chapter, locator) -> chapter.page to locator },
-                    DemoDocument(positions.size, chapterLinks.map { it.first }.sortedBy { it.page }, emptyList()),
+                    publication, positions, timelineChapters.associate { (chapter, locator) -> chapter.page to locator },
+                    chapterLinks.map { (chapter, locator) -> chapter.title to locator },
+                    DemoDocument(positions.size, timelineChapters.map { it.first }.sortedBy { it.page }, emptyList()),
                 )
             } catch (error: Exception) {
                 publication.close()

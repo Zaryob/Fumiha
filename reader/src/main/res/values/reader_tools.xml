@@ -1,4 +1,5 @@
 <resources>
+    <string name="tools_book_map">Book Map</string>
     <string name="tools_read_aloud">Read aloud</string>
     <string name="tools_speech_stop">Stop</string>
     <string name="tools_speech_pause">Pause</string>

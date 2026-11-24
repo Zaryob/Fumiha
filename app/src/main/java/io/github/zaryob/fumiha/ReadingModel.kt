@@ -76,6 +76,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var currentLocation: String? = null
     private var queuedPosition: ReadingPosition? = null
     private var lastPositionWriteAt = 0L
+    private var coverage = ReadingCoverage()
+    private var displayedCoverage: IntRange? = null
+    private var pdfBeforeJump: PdfReadingPosition? = null
     private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
     private var shownPdf: ShownPdf? = null
@@ -105,6 +108,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         private set
     var document by mutableStateOf<ReadingDocument?>(null)
         private set
+    var bookMap by mutableStateOf<BookMapSnapshot?>(null)
+        private set
     var annotations by mutableStateOf(emptyList<ReaderAnnotation>())
         private set
     var textFocus by mutableStateOf<TextTarget?>(null)
@@ -130,6 +135,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     fun setReaderForeground(foreground: Boolean) {
         readerForeground = foreground
+        updateCoverage()
         updateReadingSession()
     }
 
@@ -242,6 +248,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun dispatch(action: String) {
+        try {
+            dispatchAction(action)
+        } finally {
+            updateCoverage()
+        }
+    }
+
+    private fun dispatchAction(action: String) {
         val command = action.substringBefore(':')
         val payload = action.substringAfter(':', "")
         when (command) {
@@ -274,6 +288,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "turn", "jump", "ch", "backpos", "bookmarkGo", "epubSeek" -> navigate(action)
+            "bookMap" -> showBookMap()
+            "closeBookMap" -> bookMap = null
+            "bookMapEntry" -> payload.toIntOrNull()?.let { bookMap?.entries?.getOrNull(it) }?.let(::jumpFromMap)
+            "bookMapSeek" -> payload.toIntOrNull()?.let { target ->
+                val map = bookMap ?: return
+                bookMap = null
+                navigate(if (map.epub) "epubSeek:$target" else "jump:$target")
+            }
+            "bookMapReturn" -> {
+                bookMap = null
+                navigate("backpos")
+            }
             "quick" -> quickTool(payload)
             "qbt", "qbm" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
             "find" -> if (state.b("r.searchSupported")) reduce(action)
@@ -292,6 +318,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "msg" to getApplication<Application>().getString(R.string.tools_pdf_drag_select))
             }
             "back" -> when {
+                bookMap != null -> bookMap = null
                 state.b("r.pdf.select") -> state = state.update("r.pdf.select" to false, "msg" to "")
                 state.s("sheet") == "authors" -> reduce("sheet:filter")
                 else -> reduce(action)
@@ -346,6 +373,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val total = document.timeline.pages
         val progress = (lastPage * 100.0 / total).roundToInt().coerceIn(1, if (lastPage == total) 100 else 99)
         savePosition(PdfReadingPosition.from(viewport, rendered).encode(), progress)
+        displayedCoverage = (rendered.page - 1) until lastPage
+        updateCoverage()
         return true
     }
 
@@ -374,6 +403,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.canReturn" to (document.previous != null),
         )
         savePosition(locator.toJSON().toString(), progress.coerceAtLeast(1))
+        val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
+            .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
+        displayedCoverage = slot..slot
+        updateCoverage()
     }
 
     fun documentError(document: ReadingDocument) {
@@ -501,6 +534,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     ?: throw SecurityException("Folder access unavailable")
                 lastWrite?.join()
                 val location = repository.readingPosition(book)
+                val visited = repository.readingCoverage(book)
                 val savedMarks = repository.readerAttachments(book, "annotation")
                 val ink = repository.readerAttachments(book, "ink")
                 val notebook = repository.readerAttachments(book, "notebook")["text"].orEmpty()
@@ -534,6 +568,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 updateAnnotations(marks)
                 restoreInk(id, ink)
                 loadBookmarks(savedBookmarks)
+                coverage = ReadingCoverage(visited)
                 state = state.update("r.splitText.$id" to notebook)
                 document = opened
                 created = null
@@ -582,7 +617,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     if (navigator.go(target, false)) epub.previous = epub.current
                 }
                 else -> {
-                    val previous = epub.current
                     val target = when (command) {
                         "bookmarkGo" -> epub.restore(bookmarks[delta])
                         "epubSeek" -> epub.locatorForProgress(delta)
@@ -592,10 +626,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             epub.locator(page, chapter = command == "ch" || command == "jump")
                         }
                     }
-                    if (target != null && navigator.go(target, false)) {
-                        epub.previous = previous
-                        state = state.update("r.canReturn" to (previous != null))
-                    }
+                    if (target != null) jumpEpub(epub, target)
                 }
             }
         } else if (document is PdfDocument) {
@@ -620,13 +651,79 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
             val canReturn = state.b("r.canReturn") || command != "turn"
+            val returnView = pdfBeforeJump.takeIf { command == "backpos" && it?.page == next.i("r.page") }
+            if (command != "turn") pdfBeforeJump = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page }
             state = next.update(
                 "r.canReturn" to canReturn,
                 "r.prev" to if (command == "turn") state.i("r.prev") else page,
                 "r.pdf.panX" to 0, "r.pdf.panY" to if (columns && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
                 "r.pdf.column" to if (columns && command == "turn" && delta < 0) 1 else 0,
             )
+            if (returnView != null) state = returnView.restore(state)
+            displayedCoverage = null
         }
+    }
+
+    private fun jumpEpub(epub: EpubDocument, target: Locator): Boolean {
+        val previous = epub.current
+        if (epubNavigator?.go(target, false) != true) return false
+        epub.previous = previous
+        state = state.update("r.canReturn" to (previous != null))
+        return true
+    }
+
+    private fun showBookMap() {
+        val active = document ?: return
+        val book = readingBook ?: return
+        val epub = active as? EpubDocument
+        val total = active.timeline.pages
+        val current = state.i("r.page").coerceIn(1, total)
+        fun fraction(page: Int, target: Locator?): Double =
+            if (epub != null && target != null) epub.progressFraction(target)
+            else (page - 1).toDouble() / total
+
+        val entries = buildList<BookMapEntry> {
+            if (epub != null) {
+                epub.mapChapters.forEach { (label, locator) ->
+                    add(BookMapEntry(MapMark.SECTION, epub.progressFraction(locator), locator.locations.position ?: 1, label, locator))
+                }
+            } else {
+                for (page in 1..total step 25) {
+                    add(BookMapEntry(MapMark.PAGES, fraction(page, null), page, endPage = minOf(total, page + 24)))
+                }
+                val id = state.i("r.book").toString()
+                val ink = state.value("r.ink") as? Map<*, *>
+                ink?.forEach { (key, strokes) ->
+                    val page = key.toString().takeIf { it.substringBefore(':') == id }?.substringAfter(':')?.toIntOrNull()
+                    if (page != null && page in 1..total && (strokes as? List<*>)?.isNotEmpty() == true) {
+                        add(BookMapEntry(MapMark.INK, fraction(page, null), page))
+                    }
+                }
+            }
+            bookmarks.forEach { (page, location) ->
+                val target = epub?.let { it.restore(location) ?: it.locator(page) }
+                if (page in 1..total) add(BookMapEntry(MapMark.BOOKMARK, fraction(page, target), page, locator = target))
+            }
+            annotations.forEach { mark ->
+                val page = mark.target.page.coerceIn(1, total)
+                val target = epub?.let { it.restore(mark.target.locator) ?: it.locator(page) }
+                val kind = if (mark.note.isBlank()) MapMark.HIGHLIGHT else MapMark.NOTE
+                add(BookMapEntry(kind, fraction(page, target), page, mark.note.ifBlank { mark.target.text }, target))
+            }
+        }.sortedBy { it.progress }
+        coverage.settle(SystemClock.elapsedRealtime())
+        flushCoverage()
+        state = state.update("r.menu" to false, "r.panel" to null)
+        bookMap = BookMapSnapshot(book.title, state.i("r.progress"), current, total, epub != null, state.b("r.canReturn"),
+            entries, coverage.ranges(if (epub == null) total else EPUB_COVERAGE_SLOTS))
+    }
+
+    private fun jumpFromMap(entry: BookMapEntry) {
+        val epub = document as? EpubDocument
+        val target = entry.locator
+        bookMap = null
+        if (epub == null) navigate("jump:${entry.page}")
+        else if (target != null) jumpEpub(epub, target)
     }
 
     private fun moveColumn(direction: Int): Boolean {
@@ -676,10 +773,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val epub = document as? EpubDocument
         if (epub != null) {
             val location = epub.restore(target.locator) ?: return
-            val previous = epub.current
-            if (epubNavigator?.go(location, false) != true) return
-            epub.previous = previous
-            state = state.update("r.canReturn" to (previous != null))
+            if (!jumpEpub(epub, location)) return
         } else {
             navigate("jump:${target.page}")
             if (state.s("r.pdf.layout") == "columns" && target.boxes.isNotEmpty()) {
@@ -999,6 +1093,22 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun flushReaderEdits() {
         flushPosition()
         flushNotebook()
+        flushCoverage()
+    }
+
+    private fun updateCoverage() {
+        val visible = readerForeground && state.s("screen") == "reader" && !state.b("r.menu") &&
+            state.i("r.pdf.grid") <= 1 && state.s("r.tool.mode").isEmpty() && bookMap == null
+        coverage.show(displayedCoverage.takeIf { visible }, SystemClock.elapsedRealtime())
+        flushCoverage(force = false)
+    }
+
+    private fun flushCoverage(force: Boolean = true) {
+        val book = readingBook ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (force) coverage.settle(now)
+        val changes = coverage.changes(now, force) ?: return
+        write { repository.addReadingCoverage(book, changes) }
     }
 
     private fun movePdf(payload: String) {
@@ -1369,6 +1479,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         finishReadingSession()
         stopSpeech()
         flushReaderEdits()
+        coverage = ReadingCoverage()
+        displayedCoverage = null
+        pdfBeforeJump = null
+        bookMap = null
         searchJob?.cancel()
         searchHits = emptyList()
         voiceLookup?.cancel()
