@@ -37,40 +37,55 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Ink = Color.Black
-val Paper = Color.White
-val DisabledInk = Color(0xFF8A8A8A)
+val Ink = Color(0xFF1E1D1B)
+val Paper = Color(0xFFF6F4EF)
+val PaperLift = Color(0xFFFAF8F4)
+val PaperTint = Color(0xFFEEEAE1)
+val PaperDeep = Color(0xFFE4DFD3)
+val InkSecondary = Color(0xFF5B574F)
+val InkTertiary = Color(0xFF8C867C)
+val Hairline = Color(0x1F1E1D1B)
+val HairlineStrong = Color(0x381E1D1B)
+val HighlightAmber = Color(0xFFE4C680)
+val HighlightSage = Color(0xFFA9C2A6)
+val HighlightSlate = Color(0xFF9EB5C7)
+val HighlightRose = Color(0xFFD6A8A0)
+val DisabledInk = InkTertiary
 val LocalLabels = staticCompositionLocalOf { false }
 val LocalLeftHand = staticCompositionLocalOf { false }
 val LocalDispatch = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 private val PrototypeColorScheme = lightColorScheme(
     primary = Ink, onPrimary = Paper,
-    primaryContainer = Paper, onPrimaryContainer = Ink,
+    primaryContainer = PaperTint, onPrimaryContainer = Ink,
     secondary = Ink, onSecondary = Paper,
-    secondaryContainer = Paper, onSecondaryContainer = Ink,
-    tertiary = Ink, onTertiary = Paper,
-    tertiaryContainer = Paper, onTertiaryContainer = Ink,
+    secondaryContainer = PaperTint, onSecondaryContainer = Ink,
+    tertiary = InkSecondary, onTertiary = Paper,
+    tertiaryContainer = PaperDeep, onTertiaryContainer = Ink,
     background = Paper, onBackground = Ink,
-    surface = Paper, onSurface = Ink,
-    surfaceVariant = Paper, onSurfaceVariant = Ink,
+    surface = PaperLift, onSurface = Ink,
+    surfaceVariant = PaperTint, onSurfaceVariant = InkSecondary,
     surfaceTint = Ink,
     inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Paper,
     error = Ink, onError = Paper,
-    errorContainer = Paper, onErrorContainer = Ink,
-    outline = Ink, outlineVariant = Ink, scrim = Paper,
-    surfaceBright = Paper, surfaceDim = Paper,
-    surfaceContainer = Paper, surfaceContainerHigh = Paper,
-    surfaceContainerHighest = Paper, surfaceContainerLow = Paper, surfaceContainerLowest = Paper,
+    errorContainer = PaperDeep, onErrorContainer = Ink,
+    outline = HairlineStrong, outlineVariant = Hairline, scrim = Paper,
+    surfaceBright = PaperLift, surfaceDim = PaperDeep,
+    surfaceContainer = PaperTint, surfaceContainerHigh = PaperDeep,
+    surfaceContainerHighest = PaperDeep, surfaceContainerLow = PaperLift, surfaceContainerLowest = Paper,
 )
 
-private val Square = RoundedCornerShape(0.dp)
+val ControlShape = RoundedCornerShape(8.dp)
+val CardShape = RoundedCornerShape(12.dp)
+val SheetTopShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+val PillShape = RoundedCornerShape(50)
+
 private val PrototypeShapes = Shapes(
-    extraSmall = Square,
-    small = Square,
-    medium = Square,
-    large = Square,
-    extraLarge = Square,
+    extraSmall = RoundedCornerShape(4.dp),
+    small = ControlShape,
+    medium = CardShape,
+    large = RoundedCornerShape(16.dp),
+    extraLarge = PillShape,
 )
 
 private object NoIndication : IndicationNodeFactory {
@@ -146,6 +161,11 @@ fun Modifier.action(action: String, enabled: Boolean = true, role: Role = Role.B
     )
 }
 
-fun Modifier.topRule(width: Dp = 2.dp, color: Color = Ink): Modifier = drawBehind {
+fun Modifier.topRule(width: Dp = 1.dp, color: Color = HairlineStrong): Modifier = drawBehind {
     drawRect(color = color, size = Size(size.width, width.toPx()))
+}
+
+fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Hairline): Modifier = drawBehind {
+    val px = width.toPx()
+    drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - px), size = Size(size.width, px))
 }

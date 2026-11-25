@@ -25,11 +25,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -110,8 +112,9 @@ fun Control(
             modifier = Modifier
                 .width(76.dp)
                 .height(48.dp)
-                .background(Paper)
-                .border(2.dp, Ink)
+                .clip(ControlShape)
+                .background(PaperTint)
+                .border(1.dp, HairlineStrong, ControlShape)
                 .onFocusChanged {
                     if (fieldFocused && !it.isFocused) applyField()
                     fieldFocused = it.isFocused
@@ -224,15 +227,16 @@ fun BlackSlider(
         val trackY = trackTop + (size.height - trackTop) / 2
         fun xFor(value: Double): Float =
             halfThumb + if (span > 0) ((value - min) / span).coerceIn(0.0, 1.0).toFloat() * travel else 0f
-        drawRect(Ink, Offset(0f, trackY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+        drawRect(HairlineStrong, Offset(0f, trackY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+        drawRect(Ink, Offset(halfThumb, trackY - 1.dp.toPx()), Size((centerX - halfThumb).coerceAtLeast(0f), 2.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel
             val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
-            drawRect(Ink, Offset(left, size.height - 5.dp.toPx()), Size(width, 3.dp.toPx()))
+            drawRect(InkSecondary, Offset(left, size.height - 5.dp.toPx()), Size(width, 3.dp.toPx()))
         }
         if (span > 0) {
             ticks.forEach { tick ->
-                drawRect(Ink, Offset(xFor(tick), trackTop + 8.dp.toPx()), Size(2.dp.toPx(), 10.dp.toPx()))
+                drawRect(HairlineStrong, Offset(xFor(tick), trackTop + 8.dp.toPx()), Size(1.5.dp.toPx(), 10.dp.toPx()))
             }
         }
         val diamond = Path()
@@ -255,10 +259,22 @@ fun BlackSlider(
                 SliderMarkerShape.DOT -> drawCircle(Ink, radius = 3.dp.toPx(), center = Offset(x, 23.dp.toPx()))
             }
         }
-        drawRect(
-            Ink,
-            Offset(centerX - halfThumb, trackY - height / 2),
-            Size(2 * halfThumb, height),
+        val thumbRadius = halfThumb.coerceAtMost(height / 2f)
+        drawCircle(
+            color = PaperLift,
+            radius = thumbRadius,
+            center = Offset(centerX, trackY),
+        )
+        drawCircle(
+            color = Ink,
+            radius = thumbRadius,
+            center = Offset(centerX, trackY),
+            style = Stroke(width = 2.dp.toPx()),
+        )
+        drawCircle(
+            color = Ink,
+            radius = 3.dp.toPx(),
+            center = Offset(centerX, trackY),
         )
     }
 }

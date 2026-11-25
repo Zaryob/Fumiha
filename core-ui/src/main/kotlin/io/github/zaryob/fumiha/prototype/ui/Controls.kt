@@ -28,9 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,8 +87,9 @@ fun B(
         modifier = modifier
             .widthIn(min = if (iconOnly) 56.dp else 64.dp)
             .heightIn(min = 56.dp)
-            .background(if (inverted) Ink else Paper)
-            .then(if (boxed) Modifier.border(2.dp, if (disabled) DisabledInk else Ink) else Modifier)
+            .clip(ControlShape)
+            .background(if (inverted) Ink else if (boxed) PaperLift else Color.Transparent)
+            .then(if (boxed) Modifier.border(1.dp, if (disabled) DisabledInk else HairlineStrong, ControlShape) else Modifier)
             .combinedClickable(
                 enabled = !disabled,
                 role = Role.Button,
@@ -157,10 +160,11 @@ private fun ButtonLabel(label: String, dismiss: () -> Unit) {
             modifier = Modifier
                 .widthIn(min = 48.dp)
                 .heightIn(min = 48.dp)
-                .background(Paper)
-                .border(2.dp, Ink)
+                .clip(ControlShape)
+                .background(PaperLift)
+                .border(1.dp, HairlineStrong, ControlShape)
                 .clickable(interactionSource = null, indication = null, onClick = dismiss)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(label, color = Ink, fontWeight = FontWeight.Bold)
@@ -217,8 +221,9 @@ private fun TextControl(
         modifier
             .widthIn(min = if (icon == null) 48.dp else 56.dp)
             .heightIn(min = if (icon == null) 48.dp else 56.dp)
-            .background(if (inverted) Ink else Paper)
-            .then(if (outerBorder) Modifier.border(2.dp, if (disabled) DisabledInk else Ink) else Modifier)
+            .then(if (outerBorder) Modifier.clip(ControlShape) else Modifier)
+            .background(if (inverted) Ink else if (outerBorder) PaperLift else Color.Transparent)
+            .then(if (outerBorder) Modifier.border(1.dp, if (disabled) DisabledInk else HairlineStrong, ControlShape) else Modifier)
             .clickable(
                 enabled = !disabled,
                 role = Role.Button,
@@ -261,7 +266,12 @@ fun Segment(options: List<Choice>, modifier: Modifier = Modifier, equalWidths: B
 
 @Composable
 private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidths: Boolean) {
-    Row(modifier.border(2.dp, Ink)) {
+    Row(
+        modifier
+            .clip(ControlShape)
+            .background(PaperTint)
+            .border(1.dp, HairlineStrong, ControlShape),
+    ) {
         options.forEachIndexed { index, choice ->
             TextControl(
                 label = choice.label,
@@ -277,9 +287,9 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
             if (index < options.lastIndex) {
                 Box(
                     Modifier
-                        .width(2.dp)
+                        .width(1.dp)
                         .height(48.dp)
-                        .background(if (choice.disabled) DisabledInk else Ink),
+                        .background(if (choice.disabled) DisabledInk else HairlineStrong),
                 )
             }
         }
@@ -323,8 +333,9 @@ fun Sheet(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Paper)
-            .topRule()
+            .clip(SheetTopShape)
+            .background(PaperLift)
+            .border(1.dp, HairlineStrong, SheetTopShape)
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -352,13 +363,15 @@ fun Chip(
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val background = if (selected || pressed) Ink else Paper
+    val background = if (selected || pressed) Ink else PaperTint
     val foreground = if (selected || pressed) Paper else Ink
+    val borderColor = if (selected || pressed) Ink else HairlineStrong
     val display = tr(label)
     Row(
         modifier
             .height(48.dp)
-            .border(2.dp, Ink)
+            .clip(PillShape)
+            .border(1.dp, borderColor, PillShape)
             .background(background),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -368,17 +381,17 @@ fun Chip(
                 .widthIn(min = 48.dp)
                 .clickable(role = Role.Button, interactionSource = interactions, indication = null) { dispatch(action) }
                 .semantics { if (selected) this.selected = true }
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(display, color = foreground, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(display, color = foreground, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         if (removeAction != null) {
             val remove = tr("Kaldır")
             Box(
                 Modifier
                     .size(48.dp)
-                    .drawBehind { drawRect(foreground, Offset.Zero, Size(2.dp.toPx(), size.height)) }
+                    .drawBehind { drawRect(foreground.copy(alpha = 0.25f), Offset.Zero, Size(1.dp.toPx(), size.height)) }
                     .action(removeAction)
                     .semantics { contentDescription = "$remove $display" },
                 contentAlignment = Alignment.Center,
@@ -395,8 +408,9 @@ fun UpperLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         tr(text).uppercase(locale),
         modifier,
+        color = InkSecondary,
         fontSize = 14.sp,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         letterSpacing = 0.7.sp,
     )
 }
