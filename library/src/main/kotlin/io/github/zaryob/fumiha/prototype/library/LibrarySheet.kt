@@ -26,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -38,7 +40,12 @@ import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.Segment
 import io.github.zaryob.fumiha.prototype.ui.Sheet
 import io.github.zaryob.fumiha.prototype.ui.T
@@ -104,8 +111,14 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             var name by remember { mutableStateOf("") }
             val label = stringResource(R.string.catalog_shelf_name)
             LibraryText(label)
-            BasicTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth().border(1.dp, Color.Black).padding(12.dp),
-                textStyle = TextStyle(color = Color.Black, fontSize = 18.sp), singleLine = true)
+            BasicTextField(
+                name,
+                { name = it.take(80) },
+                Modifier.fillMaxWidth().clip(ControlShape).background(Paper).border(1.dp, HairlineStrong, ControlShape).padding(12.dp),
+                textStyle = TextStyle(color = Ink, fontSize = 18.sp),
+                cursorBrush = SolidColor(Ink),
+                singleLine = true,
+            )
             T(stringResource(R.string.catalog_save), "catalog:newShelf:$name", disabled = name.isBlank())
         }
         "shelfpick" -> Sheet("Rafa ekle", close, modifier) {
@@ -191,9 +204,16 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
     }
     val matches = remember(query, authors) { authors.filter { it.contains(query.trim(), ignoreCase = true) } }
     Sheet(tr("Tüm yazarlar…"), "sheet:filter", modifier.imePadding()) {
-        BasicTextField(query, { query = it }, Modifier.fillMaxWidth().border(1.dp, Color.Black).padding(12.dp)
-            .semantics { contentDescription = label }, textStyle = TextStyle(color = Color.Black, fontSize = 17.sp), singleLine = true,
-            decorationBox = { field -> Box { if (query.isEmpty()) LibraryText(label); field() } })
+        BasicTextField(
+            query,
+            { query = it },
+            Modifier.fillMaxWidth().clip(ControlShape).background(Paper).border(1.dp, HairlineStrong, ControlShape).padding(12.dp)
+                .semantics { contentDescription = label },
+            textStyle = TextStyle(color = Ink, fontSize = 17.sp),
+            cursorBrush = SolidColor(Ink),
+            singleLine = true,
+            decorationBox = { field -> Box { if (query.isEmpty()) LibraryText(label); field() } },
+        )
         if (matches.isEmpty()) LibraryText(stringResource(R.string.lib_no_matching_authors))
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(matches, key = { it }) { author -> T(author, "filt:author:$author", Modifier.fillMaxWidth(), selected = author in active) }
@@ -229,8 +249,8 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f).height(10.dp).border(2.dp, Color.Black).padding(2.dp)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(Color.Black))
+                    Box(Modifier.weight(1f).height(8.dp).clip(ControlShape).background(PaperTint)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(Ink))
                     }
                     LibraryText("${stringResource(R.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
                 }

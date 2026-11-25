@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -51,8 +52,15 @@ import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
+import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.Segment
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.Toggle
@@ -444,7 +452,11 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                 if (entry.scoped) {
                     LibraryText(
                         tr(if (state.s("r.scope") == "all") "Tüm kitaplar" else "Bu kitap"),
-                        Modifier.border(2.dp, Color.Black).padding(horizontal = 6.dp, vertical = 1.dp),
+                        Modifier
+                            .clip(PillShape)
+                            .background(PaperTint)
+                            .border(1.dp, HairlineStrong, PillShape)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                         bold = true,
                     )
                 }
@@ -513,15 +525,20 @@ private fun QueryField(path: String, value: String, placeholder: String) {
             input = it
             if (changed) dispatch("set:$path:${it.text}")
         },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).onFocusChanged { focused = it.isFocused }
-            .border(if (focused) 4.dp else 2.dp, Color.Black)
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(ControlShape)
+            .background(PaperLift)
+            .border(if (focused) 2.dp else 1.dp, if (focused) Ink else HairlineStrong, ControlShape)
             .semantics { contentDescription = description },
         singleLine = true,
-        textStyle = TextStyle(color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
-        cursorBrush = SolidColor(Color.Black),
+        textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
+        cursorBrush = SolidColor(Ink),
         decorationBox = { inner ->
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
-                if (input.text.isEmpty()) LibraryText(description, size = 17, bold = true)
+                if (input.text.isEmpty()) LibraryText(description, size = 17, bold = true, color = InkTertiary)
                 inner()
             }
         },

@@ -50,4 +50,19 @@
         <item quantity="one">%1$d button selected</item>
         <item quantity="other">%1$d buttons selected</item>
     </plurals>
+    <string name="lib_notes_workspace">Study Notes</string>
+    <string name="lib_notes_new">New notebook</string>
+    <string name="lib_notes_new_hint">Notebook title</string>
+    <string name="lib_notes_create">Create</string>
+    <string name="lib_notes_empty">No entries in this notebook yet. Select text in any book or add a note below.</string>
+    <string name="lib_notes_input_hint">Write a thought or synthesis…</string>
+    <string name="lib_notes_save">Save note</string>
+    <string name="lib_notes_jump_source">Go to %1$s · p. %2$d</string>
+    <string name="lib_notes_template_dot">Dotted</string>
+    <string name="lib_notes_template_ruled">Ruled</string>
+    <string name="lib_notes_template_grid">Grid</string>
+    <string name="lib_notes_template_blank">Blank</string>
+    <string name="lib_notes_count">%1$d entries</string>
+    <string name="lib_notes_sketch_attached">Handwritten sketch attached</string>
+    <string name="lib_continue_pill">Continue</string>
 </resources>

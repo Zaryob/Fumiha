@@ -50,4 +50,19 @@
         <item quantity="one">%1$d düğme seçili</item>
         <item quantity="other">%1$d düğme seçili</item>
     </plurals>
+    <string name="lib_notes_workspace">Çalışma Notları</string>
+    <string name="lib_notes_new">Yeni defter</string>
+    <string name="lib_notes_new_hint">Defter adı</string>
+    <string name="lib_notes_create">Oluştur</string>
+    <string name="lib_notes_empty">Bu defterde henüz kayıt yok. Kitaptan alıntı yapabilir veya aşağıdan not ekleyebilirsiniz.</string>
+    <string name="lib_notes_input_hint">Düşünce veya özet yaz…</string>
+    <string name="lib_notes_save">Notu kaydet</string>
+    <string name="lib_notes_jump_source">%1$s · s. %2$d</string>
+    <string name="lib_notes_template_dot">Noktalı</string>
+    <string name="lib_notes_template_ruled">Çizgili</string>
+    <string name="lib_notes_template_grid">Kareli</string>
+    <string name="lib_notes_template_blank">Düz</string>
+    <string name="lib_notes_count">%1$d kayıt</string>
+    <string name="lib_notes_sketch_attached">El yazısı çizimi eklendi</string>
+    <string name="lib_continue_pill">Devam et</string>
 </resources>

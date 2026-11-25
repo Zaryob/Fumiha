@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -62,11 +64,20 @@ import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
+import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.Chip
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.Hairline
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Icon
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Pager
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.tr
@@ -80,6 +91,7 @@ fun PrototypeLibrary(state: UiState, modifier: Modifier = Modifier) {
     when (state.s("screen")) {
         "search" -> SearchScreen(state, modifier)
         "stats" -> StatsScreen(state, modifier)
+        "notes" -> NotesWorkspace(state, modifier)
         "settings" -> SettingsScreen(state, modifier)
         else -> LibraryHome(state, modifier)
     }
@@ -298,8 +310,11 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     val button = Modifier.weight(1f).heightIn(min = 70.dp)
                     if (hasBooks) {
                         B("search", "Ara", "go:search", button, io = true)
+                        B("notes", stringResource(R.string.lib_notes_workspace), "go:notes", button, io = true)
                         B("select", "Seç", "select", button, io = !live, selected = selection, disabled = items.isEmpty())
                         B("stats", "İstatistik", "go:stats", button, io = !live)
+                    } else {
+                        B("notes", stringResource(R.string.lib_notes_workspace), "go:notes", button, io = true)
                     }
                     if (live && !firstRun) B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", button)
                     B("settings", "Ayarlar", "go:settings", button, io = !firstRun)
@@ -326,25 +341,25 @@ internal fun LibraryHeader(
     },
 ) {
     MirroredRow(
-        Modifier.fillMaxWidth().height(64.dp).bottomLine(2.dp).padding(start = 20.dp, end = 20.dp, bottom = 2.dp),
+        Modifier.fillMaxWidth().height(64.dp).background(Paper).bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, bottom = 1.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (backAction != null) B("back", "Geri", backAction, io = true)
-        LibraryText(tr(title), size = 26, bold = true, serif = true, maxLines = 1)
+        LibraryText(tr(title), size = 25, bold = true, serif = true, maxLines = 1, color = Ink)
         middle()
-        if (meta.isNotEmpty()) LibraryText(meta, maxLines = 1)
+        if (meta.isNotEmpty()) LibraryText(meta, maxLines = 1, color = InkSecondary)
     }
 }
 
 @Composable
 internal fun LibraryBar(
-    border: Dp = 2.dp,
+    border: Dp = 1.dp,
     adaptive: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     MirroredRow(
         Modifier.fillMaxWidth().then(if (adaptive) Modifier.heightIn(min = 72.dp) else Modifier.height(72.dp))
-            .topLine(border).padding(start = 8.dp, end = 8.dp, top = border),
+            .background(PaperLift).topLine(border).padding(start = 8.dp, end = 8.dp, top = border),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
@@ -354,24 +369,40 @@ internal fun LibraryBar(
 private fun RecentStrip(recent: List<DemoBook>, color: Boolean, dimensions: LibraryDimensions, live: Boolean) {
     val now = recent.first()
     MirroredRow(
-        Modifier.fillMaxWidth().height(dimensions.recentHeight).bottomLine(1.dp)
+        Modifier.fillMaxWidth().height(dimensions.recentHeight).background(Paper).bottomLine(1.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val coverHeight = dimensions.recentHeight - 25.dp
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().action("open:${now.id}")) {
-            // The cover inset is proportional to the whole continue-reading button in the prototype.
-            val coverInset = (maxWidth * 0.08f).coerceAtMost(coverHeight * 0.32f)
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(CardShape)
+                .background(PaperLift)
+                .border(1.dp, HairlineStrong, CardShape)
+                .action("open:${now.id}")
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            val coverInset = (maxWidth * 0.06f).coerceAtMost(coverHeight * 0.25f)
+            val heroCoverHeight = (coverHeight - 16.dp).coerceAtLeast(48.dp)
             Row(
                 Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                BookCover(now, color, Modifier.width(coverHeight * 0.72f).height(coverHeight), padding = coverInset)
-                Column(Modifier.weight(1f)) {
-                    LibraryText(tr("Okumaya devam et"), maxLines = 1)
-                    LibraryText(now.t, size = 19, bold = true, serif = true, maxLines = 1)
-                    LibraryText(if (live) "${now.a} · ${bookProgress(now)}" else stringResource(R.string.lib_continue_meta, now.a, now.p), maxLines = 2)
+                BookCover(now, color, Modifier.width(heroCoverHeight * 0.72f).height(heroCoverHeight), padding = coverInset)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    LibraryText(tr("Okumaya devam et"), color = InkSecondary, bold = true)
+                    LibraryText(now.t, size = 19, bold = true, serif = true, maxLines = 1, color = Ink)
+                    LibraryText(
+                        if (live) "${now.a} · ${bookProgress(now)}" else stringResource(R.string.lib_continue_meta, now.a, now.p),
+                        maxLines = 2,
+                        color = InkSecondary,
+                    )
+                    Box(Modifier.fillMaxWidth(0.75f).height(4.dp).clip(ControlShape).background(PaperTint)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth((now.p / 100f).coerceIn(0.02f, 1f)).background(Ink))
+                    }
                 }
             }
         }
@@ -422,7 +453,14 @@ private fun TileGrid(tiles: List<LibraryTile>, dimensions: LibraryDimensions) {
                 row.forEach { tile ->
                     BoxWithConstraints(Modifier.weight(1f)) {
                         Column(
-                            Modifier.fillMaxWidth().height(maxWidth / 1.3f).border(2.dp, Color.Black).action(tile.action).padding(8.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .height(maxWidth / 1.3f)
+                                .clip(CardShape)
+                                .background(PaperLift)
+                                .border(1.dp, HairlineStrong, CardShape)
+                                .action(tile.action)
+                                .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -474,10 +512,12 @@ private fun BookGrid(
                             if (selecting) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
-                                        .background(if (isSelected) Color.Black else Color.White).border(2.dp, Color.Black),
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) Ink else PaperLift)
+                                        .border(1.dp, Ink, RoundedCornerShape(8.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (isSelected) Icon("done", color = Color.White)
+                                    if (isSelected) Icon("done", color = Paper)
                                 }
                             }
                         }
@@ -499,7 +539,7 @@ private fun BookGrid(
 @Composable
 internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = false, search: Boolean = false) {
     val dispatch = LocalDispatch.current
-    val ink = if (selected) Color.White else Color.Black
+    val ink = if (selected) Paper else Ink
     val touch = Modifier.combinedClickable(
         interactionSource = null,
         indication = null,
@@ -508,7 +548,7 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
         onClick = { dispatch(if (search) "open:${book.id}" else "book:${book.id}") },
     ).semantics { if (selected) this.selected = true }
     MirroredRow(
-        Modifier.fillMaxWidth().height(80.dp).background(if (selected) Color.Black else Color.White)
+        Modifier.fillMaxWidth().height(80.dp).background(if (selected) Ink else Paper)
             .bottomLine(1.dp).then(touch).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -531,9 +571,11 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
 }
 
 private val coverColors = listOf(
-    Color(0xFFEAD7B7), Color(0xFFBCD6EA), Color(0xFFCBE4C3),
-    Color(0xFFF2C9C9), Color(0xFFDDD1EE), Color(0xFFF3E4A3),
+    Color(0xFFEDE6D8), Color(0xFFD5E1E8), Color(0xFFD9E3D3),
+    Color(0xFFEAD4CF), Color(0xFFDFD9E8), Color(0xFFEFE4C4),
 )
+
+private val CoverShape = RoundedCornerShape(6.dp)
 
 @Composable
 internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
@@ -545,24 +587,35 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
     bitmap?.let { cover ->
         val image = remember(cover) { cover.asImageBitmap() }
         Image(image, contentDescription = null,
-            modifier.background(Color.White).border(2.dp, Color.Black).clipToBounds(), contentScale = ContentScale.Fit)
+            modifier.clip(CoverShape).background(PaperLift).border(1.dp, HairlineStrong, CoverShape).clipToBounds(), contentScale = ContentScale.Fit)
         return
     }
     val inverted = !color && book.id % 3 == 1
     val paper = when {
         color -> coverColors[book.id % coverColors.size]
-        inverted -> Color.Black
-        else -> Color.White
+        inverted -> Ink
+        else -> PaperLift
     }
-    val ink = if (inverted) Color.White else Color.Black
-    Column(
-        modifier.background(paper).border(2.dp, Color.Black).clipToBounds()
-            .padding(if (covers == null) padding + 2.dp else minOf(8.dp, padding)).clearAndSetSemantics { },
-        verticalArrangement = Arrangement.SpaceBetween,
+    val ink = if (inverted) Paper else Ink
+    Row(
+        modifier
+            .clip(CoverShape)
+            .background(paper)
+            .border(1.dp, if (inverted) Ink else HairlineStrong, CoverShape)
+            .clipToBounds()
+            .clearAndSetSemantics { },
     ) {
-        LibraryText(book.t, size = if (tiny) 9 else 15, bold = true, serif = true, color = ink,
-            maxLines = if (covers != null && tiny) 3 else Int.MAX_VALUE, overflow = if (covers == null) TextOverflow.Clip else TextOverflow.Ellipsis)
-        if (!tiny) LibraryText(book.a, size = 11, bold = true, maxLines = 1, color = ink)
+        if (!tiny) {
+            Box(Modifier.width(4.dp).fillMaxHeight().background(if (inverted) Paper.copy(alpha = 0.14f) else Ink.copy(alpha = 0.08f)))
+        }
+        Column(
+            Modifier.fillMaxSize().padding(if (covers == null) padding + 2.dp else minOf(8.dp, padding)),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            LibraryText(book.t, size = if (tiny) 9 else 15, bold = true, serif = true, color = ink,
+                maxLines = if (covers != null && tiny) 3 else Int.MAX_VALUE, overflow = if (covers == null) TextOverflow.Clip else TextOverflow.Ellipsis)
+            if (!tiny) LibraryText(book.a, size = 11, bold = true, maxLines = 1, color = ink.copy(alpha = 0.78f))
+        }
     }
 }
 
@@ -587,7 +640,7 @@ internal fun LibraryText(
     serif: Boolean = false,
     maxLines: Int = Int.MAX_VALUE,
     align: TextAlign = TextAlign.Start,
-    color: Color = Color.Black,
+    color: Color = Ink,
     overflow: TextOverflow = TextOverflow.Ellipsis,
 ) {
     BasicText(
@@ -609,18 +662,18 @@ internal fun LibraryText(
 
 internal fun Modifier.topLine(width: Dp): Modifier = drawBehind {
     val stroke = width.toPx()
-    drawRect(Color.Black, size = Size(size.width, stroke))
+    drawRect(HairlineStrong, size = Size(size.width, stroke))
 }
 
 internal fun Modifier.bottomLine(width: Dp): Modifier = drawBehind {
     val stroke = width.toPx()
-    drawRect(Color.Black, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
+    drawRect(Hairline, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
 }
 
 private fun Modifier.selectionOutline(selected: Boolean): Modifier = if (!selected) this else drawBehind {
-    val offset = 4.dp.toPx()
+    val offset = 3.dp.toPx()
     drawRect(
-        Color.Black,
+        Ink,
         topLeft = Offset(-offset, -offset),
         size = Size(size.width + 2 * offset, size.height + 2 * offset),
         style = Stroke(offset),
