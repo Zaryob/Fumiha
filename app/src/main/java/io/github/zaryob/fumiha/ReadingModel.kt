@@ -22,7 +22,10 @@ import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
+import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.OPENED_BOOKS
+import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.data.StudyNotebook
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
@@ -136,6 +139,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         viewModelScope.launch { repository.library.collect(::updateCatalog) }
         scan {
             repository.load()
+            refreshStudyNotebooks()
             if (state.b("opt.autoScan")) refreshFolders()
         }
     }
@@ -404,8 +408,69 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val next = if (mode == state.s("r.split")) null else mode
                 state = state.update("r.split" to next, "r.pen.on" to (next == "ink"), "r.menu" to false)
             }
-            "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "undo", "clearink" -> changeInk(command, payload)
+            "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "undo", "redo", "clearink" -> changeInk(command, payload)
             "splittext" -> changeNotebook(action, payload)
+            "sel" -> if (payload == "note" && readingBook != null) {
+                openLiveFromSelection("text")
+            } else {
+                reduce(action)
+            }
+            "liveOpen" -> openLiveFromSelection("text", payload)
+            "lassoNote" -> openLiveFromSelection("ink", payload)
+            "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
+            "noteSelect" -> {
+                reduce(action)
+                refreshStudyNotebooks(payload)
+            }
+            "noteCreate" -> {
+                val id = "nb-${System.currentTimeMillis()}"
+                val title = payload.trim().ifEmpty { "Çalışma Defteri" }
+                val template = NotePaperTemplate.fromId(state.noteTemplate())
+                val bookKey = readingBook?.id
+                reduce("noteCreate:$title")
+                write {
+                    repository.createStudyNotebook(id, title, template, bookKey)
+                    refreshStudyNotebooks(id)
+                }
+            }
+            "noteTemplate" -> {
+                val template = NotePaperTemplate.fromId(payload)
+                val activeId = state.s("notes.active")
+                reduce(action)
+                if (activeId.isNotEmpty()) {
+                    write {
+                        repository.updateStudyNotebookTemplate(activeId, template)
+                        refreshStudyNotebooks(activeId)
+                    }
+                }
+            }
+            "noteAddEntry" -> {
+                val kind = payload.substringBefore(':').ifEmpty { "text" }
+                val body = payload.substringAfter(':', "").trim()
+                if (body.isNotEmpty()) {
+                    val activeId = state.s("notes.active").ifEmpty { "nb-default" }
+                    reduce(action)
+                    val entry = StudyNoteEntry(
+                        id = "entry-${System.currentTimeMillis()}",
+                        notebookId = activeId,
+                        kind = kind,
+                        body = body,
+                        createdAt = System.currentTimeMillis(),
+                    )
+                    write {
+                        repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                        repository.addStudyEntry(entry)
+                        refreshStudyNotebooks(activeId)
+                    }
+                }
+            }
+            "noteCiteJump" -> openCitationSource(payload)
+            "noteReturn" -> {
+                val targetNoteId = state.s("r.returnNote.noteId").ifEmpty { state.s("notes.active") }
+                closeDocument()
+                reduce(action)
+                refreshStudyNotebooks(targetNoteId.ifEmpty { null })
+            }
             "stub" -> Unit
             else -> {
                 if (command == "set" && payload.startsWith("r.page:")) navigate(action)
@@ -437,6 +502,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "prevch" -> navigate("ch:-1")
             "nextch" -> navigate("ch:1")
             "bm", "find", "backpos", "tts" -> dispatch(tool)
+            "split" -> dispatch("split:text")
             "zoomreset", "pen", "eraser" -> if (document is PdfDocument) reduce("zact:$tool")
             "fminus", "fplus" -> if (document is EpubDocument) reduce("zact:$tool")
             "menu", "toc", "touchx" -> reduce("zact:$tool")
@@ -550,10 +616,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun open(book: Book, id: Int, note: CatalogNoteMatch? = null) {
+    private fun open(
+        book: Book,
+        id: Int,
+        note: CatalogNoteMatch? = null,
+        citationPage: Int? = null,
+    ) {
         clearCatalogNotes()
         if (note == null && readingBook?.id == book.id && document != null) {
             state = state.reduce("open:$id")
+            if (citationPage != null) navigate("jump:$citationPage")
             return
         }
         closeDocument()
@@ -606,17 +678,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val mark = note?.mark?.let { requested -> marks.firstOrNull { it.id == requested.id } }
                 val pdfPosition = if (opened is PdfDocument) PdfReadingPosition.decode(location) else null
                 val previous = when (opened) {
-                    is PdfDocument -> pdfPosition?.page ?: location?.toIntOrNull() ?: 1
+                    is PdfDocument -> citationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
                     is EpubDocument -> {
                         val saved = opened.restore(location)
                         val target = mark?.target?.let { opened.restore(it.locator) ?: opened.locator(it.page) }
+                            ?: citationPage?.let { opened.locator(it) }
                         opened.current = target ?: saved
                         if (target != null && target != saved) opened.previous = saved
                         saved?.locations?.position ?: 1
                     }
                 }
                 val page = when (opened) {
-                    is PdfDocument -> mark?.target?.page ?: previous
+                    is PdfDocument -> citationPage ?: mark?.target?.page ?: previous
                     is EpubDocument -> opened.current?.locations?.position ?: previous
                 }
                 currentLocation = location
@@ -1258,21 +1331,38 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return
         val split = command in listOf("inksplit", "erasesplit") ||
             (command == "eraseInkBatch" && payload.startsWith("split:")) ||
-            (command in listOf("undo", "clearink") && state.s("r.split") == "ink")
+            (command in listOf("undo", "redo", "clearink") && state.s("r.split") == "ink")
         if (!split && document !is PdfDocument) return
         val id = state.i("r.book")
         val page = state.i("r.page")
         val slot = if (split) "notebook" else page.toString()
         val path = if (split) "r.splitInk.$id" else "r.ink.$id:$page"
+        val rKey = state.redoKey(split)
         val before = state.list(path)
         val next = when (command) {
-            "undo" -> before.dropLast(1)
-            "clearink" -> emptyList()
+            "undo" -> if (before.isNotEmpty()) {
+                state = state.update(rKey to (state.list(rKey) + before.last()))
+                before.dropLast(1)
+            } else before
+            "redo" -> {
+                val redoList = state.list(rKey)
+                if (redoList.isNotEmpty()) {
+                    state = state.update(rKey to redoList.dropLast(1))
+                    before + redoList.last()
+                } else before
+            }
+            "clearink" -> {
+                state = state.update(rKey to emptyList<Any>())
+                emptyList()
+            }
             "eraseInkBatch" -> {
                 val removed = payload.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }.toSet()
                 before.filterIndexed { index, _ -> index !in removed }
             }
-            else -> state.reduce("$command:$payload").list(path)
+            else -> {
+                state = state.update(rKey to emptyList<Any>())
+                state.reduce("$command:$payload").list(path)
+            }
         }
         if (next == before) return
         state = state.update(path to next)
@@ -1410,7 +1500,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         readingBook?.takeIf { it.format == BookFormat.PDF }?.let { pdfAppearance.remember(it.id, before, state) }
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "r.status", "lib.view", "lib.sort", "lib.asc",
-            "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize")
+            "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
+            "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -1501,6 +1592,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
+            "r.pen.dock" to (preferences.getString("r.pen.dock", "top") ?: "top"),
+            "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
+            "r.pen.w" to preferences.getInt("r.pen.w", 3),
+            "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
@@ -1771,6 +1866,139 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     override fun onCleared() {
         finishReadingSession()
         document?.close()
+    }
+
+    private fun refreshStudyNotebooks(preferredId: String? = null) {
+        viewModelScope.launch {
+            val existing = repository.studyNotebooks()
+            val notebooks = if (existing.isNotEmpty()) existing
+            else listOf(repository.ensureDefaultStudyNotebook("Çalışma Defteri"))
+            val activeId = preferredId?.takeIf { id -> notebooks.any { it.id == id } }
+                ?: state.s("notes.active").takeIf { id -> notebooks.any { it.id == id } }
+                ?: notebooks.first().id
+            val entries = repository.studyEntries(activeId)
+            val activeNotebook = notebooks.firstOrNull { it.id == activeId }
+            val notebookMaps = notebooks.map { nb ->
+                mapOf(
+                    "id" to nb.id,
+                    "title" to nb.title,
+                    "template" to nb.template.id,
+                    "count" to nb.entryCount,
+                )
+            }
+            val entryMaps = entries.map { entry ->
+                val inkList = entry.inkPayload?.let { raw ->
+                    runCatching {
+                        JSONArray(raw).let { arr ->
+                            List(arr.length()) { idx ->
+                                val obj = arr.getJSONObject(idx)
+                                mapOf("w" to obj.optDouble("w", 3.0), "c" to obj.optString("c", "#1E1D1B"), "pts" to obj.optString("pts"))
+                            }
+                        }
+                    }.getOrNull()
+                } ?: emptyList<Any>()
+                mapOf(
+                    "id" to entry.id,
+                    "noteId" to entry.notebookId,
+                    "kind" to entry.kind,
+                    "body" to entry.body,
+                    "quote" to entry.quote,
+                    "bookId" to entry.bookId?.let { uiIds[it] },
+                    "bookKey" to entry.bookId,
+                    "bookTitle" to entry.bookTitle,
+                    "page" to (entry.page ?: 0),
+                    "citation" to (entry.page?.let { "S. $it" } ?: ""),
+                    "ink" to inkList,
+                )
+            }
+            state = state.update(
+                "notes.list" to notebookMaps,
+                "notes.active" to activeId,
+                "notes.template" to (activeNotebook?.template?.id ?: "dot"),
+                "notes.entries" to entryMaps,
+            )
+        }
+    }
+
+    private fun openLiveFromSelection(mode: String, explicitQuote: String = "") {
+        val quote = explicitQuote.trim().ifEmpty { draftSelection?.text.orEmpty().trim() }
+        val page = draftSelection?.page?.takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
+        val book = readingBook
+        dismissTool()
+        val uiBookId = state.i("r.book")
+        val bookTitle = book?.title.orEmpty()
+        state = state.update(
+            "r.sel" to null,
+            "r.live" to mapOf(
+                "open" to true,
+                "mode" to mode,
+                "quote" to quote,
+                "text" to "",
+                "page" to page,
+                "bookId" to uiBookId,
+                "bookTitle" to bookTitle,
+                "ink" to emptyList<Any>(),
+            ),
+        )
+        if (state.studyNotebooks().isEmpty()) {
+            refreshStudyNotebooks()
+        }
+    }
+
+    private fun persistLiveNote(openSplitAfter: Boolean) {
+        val targetId = state.s("notes.active").ifEmpty { "nb-default" }
+        val quote = state.s("r.live.quote").trim()
+        val body = state.s("r.live.text").trim()
+        val ink = state.list("r.live.ink")
+        val page = state.i("r.live.page").takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
+        val book = readingBook
+        val entry = if (quote.isNotEmpty() || body.isNotEmpty() || ink.isNotEmpty()) {
+            StudyNoteEntry(
+                id = "entry-${System.currentTimeMillis()}",
+                notebookId = targetId,
+                kind = when {
+                    ink.isNotEmpty() -> "sketch"
+                    quote.isNotEmpty() -> "quote"
+                    else -> "text"
+                },
+                body = body,
+                quote = quote,
+                bookId = book?.id,
+                bookTitle = book?.title.orEmpty().ifEmpty { state.s("r.live.bookTitle") },
+                page = page,
+                location = currentLocation,
+                inkPayload = ink.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
+                createdAt = System.currentTimeMillis(),
+            )
+        } else null
+        reduce(if (openSplitAfter) "liveToSplit" else "liveSave")
+        if (entry != null) {
+            write {
+                repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                repository.addStudyEntry(entry)
+                refreshStudyNotebooks(targetId)
+            }
+        }
+    }
+
+    private fun openCitationSource(payload: String) {
+        val parts = payload.split(':')
+        val noteId = parts.getOrElse(0) { "" }
+        val bookRef = parts.getOrElse(1) { "" }
+        val page = parts.getOrElse(2) { "1" }.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val targetEntry = books.entries.firstOrNull { (uiId, b) ->
+            uiId.toString() == bookRef || b.id == bookRef
+        }
+        if (targetEntry == null) {
+            reduce("noteCiteJump:$payload")
+            return
+        }
+        val (uiId, book) = targetEntry
+        val noteTitle = state.studyNotebooks().firstOrNull { it.id == noteId }?.title.orEmpty()
+        state = state.update(
+            "r.returnNote" to mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to page),
+        )
+        open(book, uiId, citationPage = page)
     }
 
     private data class ReadingPosition(val location: String, val progress: Int)

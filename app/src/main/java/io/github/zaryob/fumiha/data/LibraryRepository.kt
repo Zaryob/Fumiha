@@ -263,6 +263,40 @@ class LibraryRepository private constructor(private val context: Context) {
 
     suspend fun cover(book: Book) = covers.get(book)
 
+    internal suspend fun ensureDefaultStudyNotebook(title: String): StudyNotebook = withContext(Dispatchers.IO) {
+        mutex.withLock { database.ensureDefaultStudyNotebook(title, System.currentTimeMillis()) }
+    }
+
+    internal suspend fun studyNotebooks(): List<StudyNotebook> = withContext(Dispatchers.IO) {
+        mutex.withLock { database.studyNotebooks() }
+    }
+
+    internal suspend fun studyEntries(notebookId: String): List<StudyNoteEntry> = withContext(Dispatchers.IO) {
+        mutex.withLock { database.studyEntries(notebookId) }
+    }
+
+    internal suspend fun createStudyNotebook(
+        id: String,
+        title: String,
+        template: NotePaperTemplate,
+        bookId: String? = null,
+    ): StudyNotebook = withContext(Dispatchers.IO) {
+        mutex.withLock { database.createStudyNotebook(id, title.trim(), template, bookId, System.currentTimeMillis()) }
+    }
+
+    internal suspend fun updateStudyNotebookTemplate(notebookId: String, template: NotePaperTemplate) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock { database.updateStudyNotebookTemplate(notebookId, template, System.currentTimeMillis()) }
+        }
+
+    internal suspend fun addStudyEntry(entry: StudyNoteEntry) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.addStudyEntry(entry) }
+    }
+
+    internal suspend fun deleteStudyEntry(entryId: String) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.deleteStudyEntry(entryId) }
+    }
+
     private suspend fun scan(source: Source) {
         val known = mutex.withLock { database.knownBooks() }
         val result = documents.scan(source, known)

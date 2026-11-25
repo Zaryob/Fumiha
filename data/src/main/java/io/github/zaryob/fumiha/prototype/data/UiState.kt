@@ -92,10 +92,64 @@ data class UiState internal constructor(
         "r.ink.${i("r.book")}:${i("r.page")}"
     }
 
+    fun redoKey(split: Boolean = false) = if (split) {
+        "r.redoSplitInk.${i("r.book")}"
+    } else {
+        "r.redoInk.${i("r.book")}:${i("r.page")}"
+    }
+
     fun ink(split: Boolean = false) = list(inkKey(split)).mapNotNull { stroke ->
         (stroke as? Map<*, *>)?.let {
             DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
         }
+    }
+
+    fun redoInk(split: Boolean = false) = list(redoKey(split)).mapNotNull { stroke ->
+        (stroke as? Map<*, *>)?.let {
+            DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
+        }
+    }
+
+    fun liveNoteInk() = list("r.live.ink").mapNotNull { stroke ->
+        (stroke as? Map<*, *>)?.let {
+            DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
+        }
+    }
+
+    fun penExpanded(): Boolean = value("r.pen.expanded") != false
+    fun penDock(): String = s("r.pen.dock", "top")
+    fun penSub(): String = s("r.pen.sub")
+    fun penPalmLock(): Boolean = b("r.pen.palm")
+    fun liveNoteOpen(): Boolean = b("r.live.open")
+    fun noteTemplate(): String = s("notes.template", "dot")
+
+    fun studyNotebooks(): List<StudyNotebookView> = list("notes.list").mapNotNull { item ->
+        (item as? Map<*, *>)?.let {
+            StudyNotebookView(
+                id = it["id"]?.toString().orEmpty(),
+                title = it["title"]?.toString().orEmpty(),
+                template = it["template"]?.toString()?.ifEmpty { "dot" } ?: "dot",
+                count = (it["count"] as? Number)?.toInt() ?: 0,
+            )
+        }?.takeIf { it.id.isNotEmpty() }
+    }
+
+    fun studyEntries(): List<StudyEntryView> = list("notes.entries").mapNotNull { item ->
+        (item as? Map<*, *>)?.let {
+            StudyEntryView(
+                id = it["id"]?.toString().orEmpty(),
+                noteId = it["noteId"]?.toString().orEmpty(),
+                kind = it["kind"]?.toString()?.ifEmpty { "text" } ?: "text",
+                body = it["body"]?.toString().orEmpty(),
+                quote = it["quote"]?.toString().orEmpty(),
+                bookId = (it["bookId"] as? Number)?.toInt(),
+                bookKey = it["bookKey"]?.toString(),
+                bookTitle = it["bookTitle"]?.toString().orEmpty(),
+                page = (it["page"] as? Number)?.toInt() ?: 0,
+                citation = it["citation"]?.toString().orEmpty(),
+                hasInk = (it["ink"] as? List<*>)?.isNotEmpty() == true,
+            )
+        }?.takeIf { it.id.isNotEmpty() }
     }
 
     fun libraryBooks(): List<DemoBook> {
@@ -116,10 +170,31 @@ data class UiState internal constructor(
     }
 }
 
+data class StudyNotebookView(
+    val id: String,
+    val title: String,
+    val template: String,
+    val count: Int,
+)
+
+data class StudyEntryView(
+    val id: String,
+    val noteId: String,
+    val kind: String,
+    val body: String,
+    val quote: String,
+    val bookId: Int?,
+    val bookKey: String?,
+    val bookTitle: String,
+    val page: Int,
+    val citation: String,
+    val hasInk: Boolean = false,
+)
+
 private val emptyDocument = DemoDocument(1, emptyList(), emptyList())
 
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
-    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch")
+    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split")
 
 fun UiState.pdfSpread() = catalog != null && !b("r.epub") && b("r.landscape") && b("r.pdf.spread") &&
     s("r.pdf.layout", "page") == "page" && s("r.pdf.zoom") == "fit" && i("r.pdf.grid", 1) == 1 &&
@@ -133,6 +208,13 @@ fun initialCatalogState(): UiState {
         "opt" to mapOf("autoScan" to false, "volKeys" to false),
         "zp" to "classic",
         "zones" to touchZonePreset("classic", false),
+        "notes" to mapOf(
+            "active" to "",
+            "template" to "dot",
+            "query" to "",
+            "list" to emptyList<Any>(),
+            "entries" to emptyList<Any>(),
+        ),
         "r" to mapOf(
             "page" to 1, "prev" to 1, "toc" to "toc", "touch" to true,
             "gest" to true, "status" to true, "scope" to "all", "theme" to "Varsayılan",
@@ -140,6 +222,8 @@ fun initialCatalogState(): UiState {
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
+            "pen" to mapOf("on" to false, "tool" to "pen", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "dock" to "top", "palm" to false, "sub" to null),
+            "live" to mapOf("open" to false, "mode" to "text", "quote" to "", "text" to "", "page" to 1, "ink" to emptyList<Any>()),
         ),
     )
     return UiState(defaults, Fixture(defaults, emptyList(), emptyList(), emptyList(), null), emptyList(), CatalogView(loading = true))

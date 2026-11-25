@@ -9,7 +9,7 @@ import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 5) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 6) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -52,14 +52,44 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         createReaderAttachments(db)
         createReadingSessions(db)
         createReadingCoverage(db)
+        createStudyNotebooks(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..4 && newVersion == 5)
+        check(oldVersion in 1..5 && newVersion == 6)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
         if (oldVersion < 4) createReadingSessions(db)
-        createReadingCoverage(db)
+        if (oldVersion < 5) createReadingCoverage(db)
+        if (oldVersion < 6) createStudyNotebooks(db)
+    }
+
+    private fun createStudyNotebooks(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE study_notebooks (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                template TEXT NOT NULL DEFAULT 'dot',
+                book_id TEXT,
+                updated_at INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE study_entries (
+                id TEXT PRIMARY KEY NOT NULL,
+                notebook_id TEXT NOT NULL REFERENCES study_notebooks(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                body TEXT NOT NULL DEFAULT '',
+                quote TEXT NOT NULL DEFAULT '',
+                book_id TEXT,
+                book_title TEXT NOT NULL DEFAULT '',
+                page INTEGER,
+                location TEXT,
+                ink_payload TEXT,
+                created_at INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX study_entries_notebook ON study_entries (notebook_id, created_at DESC)")
     }
 
     private fun createReadingCoverage(db: SQLiteDatabase) = db.execSQL("""
@@ -364,6 +394,132 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         update("books", ContentValues().apply { putNull("opened") }, id?.let { "id = ?" }, args)
     }
 
+    fun ensureDefaultStudyNotebook(defaultTitle: String, now: Long): StudyNotebook = writableDatabase.transaction {
+        val existing = readStudyNotebooks()
+        existing.firstOrNull()?.let { return@transaction it }
+        createStudyNotebookInDb("nb-default", defaultTitle, NotePaperTemplate.DOT, null, now)
+    }
+
+    fun studyNotebooks(): List<StudyNotebook> = readableDatabase.readStudyNotebooks()
+
+    fun studyEntries(notebookId: String): List<StudyNoteEntry> = readableDatabase.rows(
+        """
+        SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at
+        FROM study_entries
+        WHERE notebook_id = ?
+        ORDER BY created_at DESC
+        """.trimIndent(),
+        arrayOf(notebookId),
+    ) {
+        StudyNoteEntry(
+            id = getString(0),
+            notebookId = getString(1),
+            kind = getString(2),
+            body = getString(3),
+            quote = getString(4),
+            bookId = if (isNull(5)) null else getString(5),
+            bookTitle = getString(6),
+            page = if (isNull(7)) null else getInt(7),
+            location = if (isNull(8)) null else getString(8),
+            inkPayload = if (isNull(9)) null else getString(9),
+            createdAt = getLong(10),
+        )
+    }
+
+    fun createStudyNotebook(
+        id: String,
+        title: String,
+        template: NotePaperTemplate,
+        bookId: String?,
+        now: Long,
+    ): StudyNotebook = writableDatabase.transaction {
+        createStudyNotebookInDb(id, title, template, bookId, now)
+    }
+
+    fun updateStudyNotebookTemplate(notebookId: String, template: NotePaperTemplate, now: Long) = writableDatabase.transaction {
+        update(
+            "study_notebooks",
+            ContentValues().apply {
+                put("template", template.id)
+                put("updated_at", now)
+            },
+            "id = ?",
+            arrayOf(notebookId),
+        )
+    }
+
+    fun addStudyEntry(entry: StudyNoteEntry) = writableDatabase.transaction {
+        insertWithOnConflict(
+            "study_entries",
+            null,
+            ContentValues().apply {
+                put("id", entry.id)
+                put("notebook_id", entry.notebookId)
+                put("kind", entry.kind)
+                put("body", entry.body)
+                put("quote", entry.quote)
+                put("book_id", entry.bookId)
+                put("book_title", entry.bookTitle)
+                put("page", entry.page)
+                put("location", entry.location)
+                put("ink_payload", entry.inkPayload)
+                put("created_at", entry.createdAt)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        update(
+            "study_notebooks",
+            ContentValues().apply { put("updated_at", entry.createdAt) },
+            "id = ?",
+            arrayOf(entry.notebookId),
+        )
+    }
+
+    fun deleteStudyEntry(entryId: String) = writableDatabase.transaction {
+        delete("study_entries", "id = ?", arrayOf(entryId))
+    }
+
+    private fun SQLiteDatabase.createStudyNotebookInDb(
+        id: String,
+        title: String,
+        template: NotePaperTemplate,
+        bookId: String?,
+        now: Long,
+    ): StudyNotebook {
+        insertWithOnConflict(
+            "study_notebooks",
+            null,
+            ContentValues().apply {
+                put("id", id)
+                put("title", title)
+                put("template", template.id)
+                put("book_id", bookId)
+                put("updated_at", now)
+            },
+            SQLiteDatabase.CONFLICT_REPLACE,
+        )
+        return StudyNotebook(id, title, template, bookId, now, 0)
+    }
+
+    private fun SQLiteDatabase.readStudyNotebooks(): List<StudyNotebook> = rows(
+        """
+        SELECT n.id, n.title, n.template, n.book_id, n.updated_at, COUNT(e.id)
+        FROM study_notebooks n
+        LEFT JOIN study_entries e ON e.notebook_id = n.id
+        GROUP BY n.id
+        ORDER BY n.updated_at DESC, n.title ASC
+        """.trimIndent(),
+    ) {
+        StudyNotebook(
+            id = getString(0),
+            title = getString(1),
+            template = NotePaperTemplate.fromId(getString(2)),
+            bookId = if (isNull(3)) null else getString(3),
+            updatedAt = getLong(4),
+            entryCount = getInt(5),
+        )
+    }
+
     private fun SQLiteDatabase.readBooks(where: String = "") = rows(
         "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id FROM books $where",
     ) {
@@ -378,11 +534,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     private inline fun <T> SQLiteDatabase.rows(sql: String, arguments: Array<String>? = null, read: Cursor.() -> T): List<T> =
         rawQuery(sql, arguments).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.read()) } }
 
-    private inline fun SQLiteDatabase.transaction(block: SQLiteDatabase.() -> Unit) {
+    private inline fun <T> SQLiteDatabase.transaction(block: SQLiteDatabase.() -> T): T {
         beginTransaction()
         try {
-            block()
-            setTransactionSuccessful()
+            return block().also { setTransactionSuccessful() }
         } finally {
             endTransaction()
         }

@@ -59,6 +59,63 @@ class ReducerTest {
         assertEquals(emptyList<DemoStroke>(), reduce(previous, "eraseink:0").ink())
     }
 
+    @Test fun undoAndRedoMoveStrokesBetweenStacksAndClearOnNewStroke() {
+        val drawn = reduce(reader(mapOf("book" to 0, "page" to 4)), "ink:3:#1E1D1B:1,2 3,4")
+        val undone = reduce(drawn, "undo")
+        assertEquals(emptyList<DemoStroke>(), undone.ink())
+        assertEquals(1, undone.redoInk().size)
+
+        val redone = reduce(undone, "redo")
+        assertEquals(listOf(DemoStroke(3f, "#1E1D1B", "1,2 3,4")), redone.ink())
+        assertTrue(redone.redoInk().isEmpty())
+
+        val clearedRedo = reduce(reduce(drawn, "undo"), "ink:2:#000:5,6 7,8")
+        assertTrue(clearedRedo.redoInk().isEmpty())
+        assertEquals(1, clearedRedo.ink().size)
+    }
+
+    @Test fun liveNoteCardSavesCitedEntryAndSupportsBidirectionalReturn() {
+        val base = initialCatalogState().let { s ->
+            s.copy(fixture = s.fixture.copy(engine = FakeDocumentEngine(DemoDocument(120, emptyList(), emptyList()))))
+        }
+        val start = base.reduce("open:4").reduce("jump:14")
+        val cardOpen = start.reduce("liveOpen:Sayfa başı alıntısı")
+        assertTrue(cardOpen.liveNoteOpen())
+        val saved = cardOpen.reduce("liveText:Önemli tanım").reduce("liveSave")
+        assertFalse(saved.liveNoteOpen())
+        assertEquals(1, saved.studyNotebooks().single().count)
+        val entry = saved.studyEntries().single()
+        assertEquals("Sayfa başı alıntısı", entry.quote)
+        assertEquals("Önemli tanım", entry.body)
+        assertEquals(14, entry.page)
+
+        val jumped = saved.reduce("noteCiteJump:${entry.noteId}:4:14")
+        assertEquals("reader", jumped.s("screen"))
+        assertEquals(14, jumped.i("r.page"))
+        assertEquals(entry.noteId, jumped.s("r.returnNote.noteId"))
+
+        val returned = jumped.reduce("noteReturn")
+        assertEquals("notes", returned.s("screen"))
+        assertEquals(entry.noteId, returned.s("notes.active"))
+        assertNull(returned.value("r.returnNote"))
+    }
+
+    @Test fun floatingPenBarControlsDockPalmLockAndTemplates() {
+        val state = initialCatalogState()
+            .reduce("penSphere")
+            .reduce("penDock:right")
+            .reduce("penTool:pencil")
+            .reduce("penPalm")
+            .reduce("noteTemplate:grid")
+        assertTrue(state.b("r.pen.on"))
+        assertTrue(state.penExpanded())
+        assertEquals("right", state.penDock())
+        assertEquals("pencil", state.s("r.pen.tool"))
+        assertTrue(state.penPalmLock())
+        assertFalse(state.b("r.touch"))
+        assertEquals("grid", state.noteTemplate())
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(

@@ -517,4 +517,41 @@ class ReaderToolsTest {
             assertTrue(library.readingCoverage(book.copy(modified = 1)).isEmpty)
         }
     }
+
+    @Test fun studyNotebookMigrationV5ToV6PreservesExistingDataAndStoresCitations() {
+        val databasePath = files.root.resolve("study-notebooks.db").absolutePath
+        LibraryDatabase(context, databasePath).use { library ->
+            val db = library.writableDatabase
+            db.execSQL("INSERT INTO books (id, filename, format, title, author, size, modified, added) VALUES ('book-1', 'Tipografi.pdf', 'PDF', 'Tipografi İlkeleri', 'S. Yazar', 1, 0, 0)")
+            library.saveReaderAttachment("book-1", "notebook", "text", "Kept attachment note")
+            db.execSQL("DROP TABLE study_entries")
+            db.execSQL("DROP TABLE study_notebooks")
+            db.version = 5
+        }
+        LibraryDatabase(context, databasePath).use { library ->
+            assertEquals("Kept attachment note", library.readerAttachments("book-1", "notebook")["text"])
+            val created = library.createStudyNotebook("nb-typo", "Tipografi Notları", io.github.zaryob.fumiha.data.NotePaperTemplate.GRID, "book-1", 100L)
+            library.addStudyEntry(
+                io.github.zaryob.fumiha.data.StudyNoteEntry(
+                    id = "entry-1",
+                    notebookId = created.id,
+                    kind = "quote",
+                    body = "Altın oran kenar boşluğu notu",
+                    quote = "Kenar oranları sayfa dengesini kurar.",
+                    bookId = "book-1",
+                    bookTitle = "Tipografi İlkeleri",
+                    page = 42,
+                    inkPayload = null,
+                    createdAt = 120L,
+                ),
+            )
+            val notebooks = library.studyNotebooks()
+            assertEquals(1, notebooks.size)
+            assertEquals(1, notebooks.single().entryCount)
+            assertEquals(io.github.zaryob.fumiha.data.NotePaperTemplate.GRID, notebooks.single().template)
+            val entries = library.studyEntries("nb-typo")
+            assertEquals(42, entries.single().page)
+            assertEquals("book-1", entries.single().bookId)
+        }
+    }
 }

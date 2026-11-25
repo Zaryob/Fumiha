@@ -99,3 +99,37 @@ fun List<Book>.matching(query: String, format: BookFormat?, order: SortOrder): L
         }
     }.sortedWith(comparator)
 }
+
+enum class NotePaperTemplate(val id: String) {
+    DOT("dot"),
+    RULED("ruled"),
+    GRID("grid"),
+    BLANK("blank");
+
+    companion object {
+        fun fromId(raw: String): NotePaperTemplate = entries.firstOrNull { it.id == raw } ?: DOT
+    }
+}
+
+data class StudyNotebook(
+    val id: String,
+    val title: String,
+    val template: NotePaperTemplate,
+    val bookId: String? = null,
+    val updatedAt: Long,
+    val entryCount: Int = 0,
+)
+
+data class StudyNoteEntry(
+    val id: String,
+    val notebookId: String,
+    val kind: String,
+    val body: String = "",
+    val quote: String = "",
+    val bookId: String? = null,
+    val bookTitle: String = "",
+    val page: Int? = null,
+    val location: String? = null,
+    val inkPayload: String? = null,
+    val createdAt: Long,
+)

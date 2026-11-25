@@ -101,17 +101,100 @@ internal class Reducer(private var state: UiState) {
                 save("r.more", null)
             }
             "split" -> toggle("r.split", first)
-            "pendone" -> save("r.pen.on", false)
-            "undo" -> save(strokeKey(), list(strokeKey()).dropLast(1))
-            "clearink" -> save(strokeKey(), emptyList<Any>())
+            "pendone" -> {
+                save("r.pen.on", false)
+                save("r.pen.sub", null)
+            }
+            "penSphere" -> {
+                val active = flag("r.pen.on")
+                val expanded = value("r.pen.expanded") != false
+                if (!active) {
+                    save("r.pen.on", true)
+                    save("r.pen.expanded", true)
+                } else {
+                    save("r.pen.expanded", !expanded)
+                }
+                save("r.pen.sub", null)
+                menu(false)
+            }
+            "penDock" -> {
+                if (first in listOf("top", "left", "right")) save("r.pen.dock", first)
+                save("r.pen.sub", null)
+            }
+            "penSub" -> toggle("r.pen.sub", first)
+            "penTool" -> {
+                save("r.pen.on", true)
+                if (first.isNotEmpty()) save("r.pen.tool", first)
+                save("r.pen.sub", null)
+            }
+            "penPalm" -> {
+                val next = !flag("r.pen.palm")
+                save("r.pen.palm", next)
+                save("r.touch", !next)
+                save("msg", if (next) "El dokunuşu kilitlendi · yalnız kalem" else "El dokunuşu açıldı")
+            }
+            "undo" -> {
+                val key = strokeKey()
+                val strokes = list(key)
+                if (strokes.isNotEmpty()) {
+                    save(redoKey(), list(redoKey()) + strokes.last())
+                    save(key, strokes.dropLast(1))
+                }
+                save("r.pen.sub", null)
+            }
+            "redo" -> {
+                val rKey = redoKey()
+                val redo = list(rKey)
+                if (redo.isNotEmpty()) {
+                    save(strokeKey(), list(strokeKey()) + redo.last())
+                    save(rKey, redo.dropLast(1))
+                }
+                save("r.pen.sub", null)
+            }
+            "clearink" -> {
+                save(strokeKey(), emptyList<Any>())
+                save(redoKey(), emptyList<Any>())
+            }
             "ink", "inksplit" -> {
-                val key = strokeKey(command == "inksplit")
+                val splitMode = command == "inksplit"
+                val key = strokeKey(splitMode)
                 val stroke = mapOf("w" to first.toDoubleOrNull(), "c" to second, "pts" to args.getOrElse(2) { "" })
                 save(key, list(key) + stroke)
+                save(redoKey(splitMode), emptyList<Any>())
             }
             "eraseink", "erasesplit" -> {
                 val key = strokeKey(command == "erasesplit")
                 save(key, list(key).filterIndexed { index, _ -> index != delta })
+            }
+            "liveOpen" -> openLiveNote(payload, "text")
+            "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
+            "liveText" -> save("r.live.text", payload)
+            "liveInk" -> {
+                val stroke = mapOf("w" to first.toDoubleOrNull(), "c" to second, "pts" to args.getOrElse(2) { "" })
+                save("r.live.ink", list("r.live.ink") + stroke)
+            }
+            "liveUndoInk" -> save("r.live.ink", list("r.live.ink").dropLast(1))
+            "liveClearInk" -> save("r.live.ink", emptyList<Any>())
+            "liveTarget" -> save("notes.active", first)
+            "liveSave" -> commitLiveNote(openSplitAfter = false)
+            "liveToSplit" -> commitLiveNote(openSplitAfter = true)
+            "liveClose" -> save("r.live.open", false)
+            "lassoNote" -> openLiveNote(payload.ifBlank { "Kement alıntısı · S. $page" }, "ink")
+            "noteSelect" -> {
+                save("notes.active", first)
+                save("notes.query", "")
+            }
+            "noteCreate" -> createNotebook(payload)
+            "noteTemplate" -> setNotebookTemplate(first)
+            "noteAddEntry" -> appendNotebookEntry(first, payload.substringAfter(':', ""))
+            "noteCiteJump" -> jumpToCitation(first, second, args.getOrElse(2) { "1" }.toIntOrNull() ?: 1)
+            "noteReturn" -> {
+                val targetId = (value("r.returnNote.noteId") ?: text("notes.active")).toString()
+                if (targetId.isNotEmpty()) save("notes.active", targetId)
+                save("r.returnNote", null)
+                save("r.menu", false)
+                save("r.pen.on", false)
+                go("notes")
             }
             "splittext" -> save("r.splitText.${int("r.book")}", payload)
             "pan" -> {
@@ -161,6 +244,7 @@ internal class Reducer(private var state: UiState) {
     private fun back() {
         when {
             reader && !flag("r.err") -> when {
+                flag("r.live.open") -> save("r.live.open", false)
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
                 flag("r.pen.on") -> save("r.pen.on", false)
@@ -238,11 +322,13 @@ internal class Reducer(private var state: UiState) {
             "pen" -> {
                 save("r.pen.on", !flag("r.pen.on") || text("r.pen.tool") == "eraser")
                 if (text("r.pen.tool") == "eraser") save("r.pen.tool", "pen")
+                save("r.pen.sub", null)
                 menu(false)
             }
             "eraser" -> {
                 save("r.pen.on", !flag("r.pen.on") || text("r.pen.tool") != "eraser")
                 save("r.pen.tool", "eraser")
+                save("r.pen.sub", null)
             }
             "gest" -> {
                 save("r.gest", !flag("r.gest"))
@@ -367,7 +453,147 @@ internal class Reducer(private var state: UiState) {
         save(path, if (items.any(::matches)) items.filterNot(::matches) else items + value)
     }
 
+    private fun ensureActiveNotebookId(): String {
+        val existing = list("notes.list").filterIsInstance<Map<*, *>>()
+        val current = text("notes.active")
+        if (current.isNotEmpty() && existing.any { it["id"] == current }) return current
+        existing.firstOrNull()?.get("id")?.toString()?.takeIf { it.isNotEmpty() }?.let { firstId ->
+            save("notes.active", firstId)
+            return firstId
+        }
+        val createdId = "nb-default"
+        val created = mapOf(
+            "id" to createdId,
+            "title" to "Çalışma Defteri",
+            "template" to text("notes.template").ifEmpty { "dot" },
+            "count" to 0,
+        )
+        save("notes.list", listOf(created))
+        save("notes.active", createdId)
+        return createdId
+    }
+
+    private fun openLiveNote(quote: String, mode: String) {
+        ensureActiveNotebookId()
+        val bookId = int("r.book")
+        val bookTitle = state.books.firstOrNull { it.id == bookId }?.t.orEmpty()
+        save("r.sel", null)
+        save("r.live", mapOf(
+            "open" to true,
+            "mode" to mode,
+            "quote" to quote,
+            "text" to "",
+            "page" to page,
+            "bookId" to bookId,
+            "bookTitle" to bookTitle,
+            "ink" to emptyList<Any>(),
+        ))
+    }
+
+    private fun commitLiveNote(openSplitAfter: Boolean) {
+        val targetId = ensureActiveNotebookId()
+        val quote = text("r.live.quote")
+        val body = text("r.live.text").trim()
+        val inkStrokes = list("r.live.ink")
+        val mode = text("r.live.mode").ifEmpty { "text" }
+        val entryPage = int("r.live.page").takeIf { it > 0 } ?: page
+        val bookId = int("r.book")
+        val bookTitle = text("r.live.bookTitle").ifEmpty { state.books.firstOrNull { it.id == bookId }?.t.orEmpty() }
+        if (quote.isNotEmpty() || body.isNotEmpty() || inkStrokes.isNotEmpty()) {
+            val entry = mapOf(
+                "id" to "entry-${list("notes.entries").size + 1}",
+                "noteId" to targetId,
+                "kind" to when {
+                    inkStrokes.isNotEmpty() -> "sketch"
+                    quote.isNotEmpty() -> "quote"
+                    else -> "text"
+                },
+                "body" to body,
+                "quote" to quote,
+                "bookId" to bookId,
+                "bookTitle" to bookTitle,
+                "page" to entryPage,
+                "citation" to "S. $entryPage",
+                "ink" to inkStrokes,
+            )
+            save("notes.entries", listOf(entry) + list("notes.entries"))
+            bumpNotebookCount(targetId)
+        }
+        save("r.live.open", false)
+        save("r.live.text", "")
+        save("r.live.ink", emptyList<Any>())
+        if (openSplitAfter) {
+            save("r.split", if (mode == "ink") "ink" else "text")
+            save("r.pen.on", mode == "ink")
+            save("r.menu", false)
+        } else {
+            save("msg", "Çalışma notuna kaydedildi")
+        }
+    }
+
+    private fun createNotebook(rawTitle: String) {
+        val existing = list("notes.list").filterIsInstance<Map<*, *>>()
+        val title = rawTitle.trim().ifEmpty { "Çalışma Defteri ${existing.size + 1}" }
+        val id = "nb-${existing.size + 1}"
+        val template = text("notes.template").ifEmpty { "dot" }
+        val notebook = mapOf("id" to id, "title" to title, "template" to template, "count" to 0)
+        save("notes.list", listOf(notebook) + existing)
+        save("notes.active", id)
+        save("notes.template", template)
+    }
+
+    private fun setNotebookTemplate(raw: String) {
+        val tpl = raw.takeIf { it in listOf("dot", "ruled", "grid", "blank") } ?: return
+        save("notes.template", tpl)
+        val activeId = text("notes.active")
+        if (activeId.isNotEmpty()) {
+            save("notes.list", list("notes.list").map { item ->
+                val map = item as? Map<*, *> ?: return@map item
+                if (map["id"] == activeId) map + ("template" to tpl) else map
+            })
+        }
+    }
+
+    private fun appendNotebookEntry(kind: String, body: String) {
+        val clean = body.trim()
+        if (clean.isEmpty()) return
+        val targetId = ensureActiveNotebookId()
+        val entry = mapOf(
+            "id" to "entry-${list("notes.entries").size + 1}",
+            "noteId" to targetId,
+            "kind" to kind.ifEmpty { "text" },
+            "body" to clean,
+            "quote" to "",
+            "bookId" to null,
+            "bookTitle" to "",
+            "page" to 0,
+            "citation" to "",
+        )
+        save("notes.entries", listOf(entry) + list("notes.entries"))
+        bumpNotebookCount(targetId)
+    }
+
+    private fun bumpNotebookCount(notebookId: String) {
+        save("notes.list", list("notes.list").map { item ->
+            val map = item as? Map<*, *> ?: return@map item
+            if (map["id"] == notebookId) {
+                val count = (map["count"] as? Number)?.toInt() ?: 0
+                map + ("count" to (count + 1))
+            } else map
+        })
+    }
+
+    private fun jumpToCitation(noteId: String, rawBookId: String, targetPage: Int) {
+        val bookId = rawBookId.toIntOrNull() ?: return
+        val noteTitle = list("notes.list").filterIsInstance<Map<*, *>>()
+            .firstOrNull { it["id"] == noteId }?.get("title")?.toString().orEmpty()
+        open(bookId)
+        save("r.page", targetPage.coerceIn(1, state.document.pages))
+        save("r.returnNote", mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to targetPage))
+    }
+
     private fun strokeKey(split: Boolean = false) = state.copy(fields = fields).inkKey(split)
+    private fun redoKey(split: Boolean = false) = state.copy(fields = fields).redoKey(split)
     private fun value(path: String) = fields.valueAt(path)
     private fun text(path: String) = value(path)?.toString().orEmpty()
     private fun int(path: String) = (value(path) as? Number)?.toInt() ?: 0
@@ -385,7 +611,7 @@ internal class Reducer(private var state: UiState) {
     }
 
     private companion object {
-        val textFields = setOf("q.text", "set.q", "r.find", "dev")
+        val textFields = setOf("q.text", "set.q", "r.find", "dev", "notes.query", "r.live.text")
         val ascendingSorts = setOf("title", "author", "series")
         val filterGroups = listOf("status", "fmt", "tag", "series", "author")
     }
