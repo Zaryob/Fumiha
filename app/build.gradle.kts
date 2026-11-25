@@ -22,6 +22,24 @@ android {
         buildConfig = true
     }
 
+    packaging {
+        jniLibs {
+            pickFirsts += "lib/*/libc++_shared.so"
+        }
+        resources {
+            excludes += listOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/license.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/notice.txt",
+                "META-INF/ASL2.0",
+            )
+        }
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
@@ -42,6 +60,8 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readiumVersion")
     implementation("androidx.fragment:fragment-ktx:1.8.7")
     implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7")
+    implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4.4")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

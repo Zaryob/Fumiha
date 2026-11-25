@@ -6,8 +6,8 @@
         <item name="android:colorAccent">#303833</item>
     </style>
     <style name="Theme.Fumiha.Prototype">
-        <item name="android:windowBackground">#FFFFFF</item>
-        <item name="android:colorAccent">#000000</item>
+        <item name="android:windowBackground">#F6F4EF</item>
+        <item name="android:colorAccent">#1E1D1B</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>

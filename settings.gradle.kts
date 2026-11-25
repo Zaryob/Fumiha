@@ -15,7 +15,12 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven("https://repo.boox.com/repository/maven-public/") {
-            content { includeGroup("com.onyx.android.sdk") }
+            content {
+                includeGroup("com.onyx.android.sdk")
+                includeGroup("pub.devrel")
+                includeGroup("com.tencent")
+                includeGroup("com.jakewharton.hugo.fix")
+            }
         }
     }
 }
