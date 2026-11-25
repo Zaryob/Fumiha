@@ -11,6 +11,7 @@ import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -62,6 +64,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
@@ -71,6 +75,8 @@ import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
 import io.github.zaryob.fumiha.prototype.reader.ReaderSpreadInk
+import io.github.zaryob.fumiha.prototype.ui.LocalOverlayBounds
+import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -92,6 +98,29 @@ class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
     private val refreshCadence = ReaderRefreshCadence()
+    private var onyxPenSession: OnyxPenSession? = null
+    private var onyxSystemConflict by mutableStateOf(false)
+    private val onyxReceiver by lazy {
+        OnyxSystemReceiver { event ->
+            when (event) {
+                is OnyxSystemEvent.NotificationPanelChanged -> {
+                    onyxSystemConflict = event.open
+                    if (event.open) onyxPenSession?.pause() else {
+                        onyxPenSession?.resume()
+                        booxDisplay?.refresh(window.decorView)
+                    }
+                }
+                is OnyxSystemEvent.FloatMenuConflictChanged -> {
+                    onyxSystemConflict = event.open
+                    if (event.open) onyxPenSession?.pause() else onyxPenSession?.resume()
+                }
+                OnyxSystemEvent.ScreenTurnedOn -> {
+                    booxDisplay?.refresh(window.decorView)
+                    if (!onyxSystemConflict) onyxPenSession?.resume()
+                }
+            }
+        }
+    }
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.addFolder(uri)
     }
@@ -141,42 +170,71 @@ class ReadingActivity : FragmentActivity() {
             }
             BackHandler(enabled = state.s("screen") != "library" || state.s("lib.source") != "all" ||
                 state.s("sheet").isNotEmpty() || state.b("lib.select")) { dispatch("back") }
+            val overlayBounds = remember { mutableStateMapOf<String, BooxRect>() }
+            LaunchedEffect(state.i("r.rf.every"), state.s("r.rf.mode")) {
+                val boox = booxDisplay ?: return@LaunchedEffect
+                boox.setGcInterval(state.i("r.rf.every", 5).coerceAtLeast(1))
+                boox.applyRefreshMode(if (state.s("r.rf.mode") == "fast") BooxRefreshPreset.FAST else BooxRefreshPreset.REGAL)
+            }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
-                Box(Modifier.fillMaxSize().background(Color.White)) {
-                    when (state.s("screen")) {
-                        "reader", "zones", "qbset" -> {
-                            val document = model.document
-                            PrototypeReader(state, pageContent = { modifier ->
-                                key(document) {
-                                    when (document) {
-                                        is PdfDocument -> when {
-                                            model.pdfText != null -> Box(modifier)
-                                            state.i("r.pdf.grid") > 1 ->
-                                                PdfPreview(document, state, modifier, ::dispatch, model::onPreviewFirstVisible)
-                                            else -> PdfPage(document, state, modifier)
+                CompositionLocalProvider(
+                    LocalOverlayBounds provides { key, rect ->
+                        if (rect == null) {
+                            overlayBounds.remove(key)
+                        } else {
+                            overlayBounds[key] = BooxRect(
+                                rect.left.roundToInt(),
+                                rect.top.roundToInt(),
+                                rect.right.roundToInt(),
+                                rect.bottom.roundToInt(),
+                            )
+                        }
+                    },
+                ) {
+                    Box(Modifier.fillMaxSize().background(Paper)) {
+                        when (state.s("screen")) {
+                            "reader", "zones", "qbset" -> {
+                                val document = model.document
+                                if (booxDisplay != null && document is PdfDocument && state.s("screen") == "reader") {
+                                    OnyxHardwarePenHost(
+                                        boox = booxDisplay!!,
+                                        state = state,
+                                        overlays = overlayBounds.values.toList(),
+                                        pausedBySystem = onyxSystemConflict,
+                                    )
+                                }
+                                PrototypeReader(state, pageContent = { modifier ->
+                                    key(document) {
+                                        when (document) {
+                                            is PdfDocument -> when {
+                                                model.pdfText != null -> Box(modifier)
+                                                state.i("r.pdf.grid") > 1 ->
+                                                    PdfPreview(document, state, modifier, ::dispatch, model::onPreviewFirstVisible)
+                                                else -> PdfPage(document, state, modifier)
+                                            }
+                                            is EpubDocument -> EpubPage(document, state, modifier)
+                                            null -> Box(modifier)
                                         }
-                                        is EpubDocument -> EpubPage(document, state, modifier)
-                                        null -> Box(modifier)
+                                    }
+                                })
+                                ReaderToolDialog(state, ::dispatch)
+                                model.bookMap?.let { BookMap(it, ::dispatch) }
+                                if (document is PdfDocument) model.pdfText?.let { snapshot ->
+                                    val onPageDisplayed: ((View) -> Unit)? = if (state.b("r.epd")) {
+                                        { view -> onDisplayPage(document, snapshot.page.toString(), view) }
+                                    } else null
+                                    PdfTextView(snapshot, ::dispatch, onPageDisplayed) { figure ->
+                                        document.renderFigure(snapshot.page, figure)
                                     }
                                 }
-                            })
-                            ReaderToolDialog(state, ::dispatch)
-                            model.bookMap?.let { BookMap(it, ::dispatch) }
-                            if (document is PdfDocument) model.pdfText?.let { snapshot ->
-                                val onPageDisplayed: ((View) -> Unit)? = if (state.b("r.epd")) {
-                                    { view -> onDisplayPage(document, snapshot.page.toString(), view) }
-                                } else null
-                                PdfTextView(snapshot, ::dispatch, onPageDisplayed) { figure ->
-                                    document.renderFigure(snapshot.page, figure)
-                                }
+                                model.pdfOcr?.let { PdfOcrView(it, ::dispatch) }
                             }
-                            model.pdfOcr?.let { PdfOcrView(it, ::dispatch) }
-                        }
-                        else -> {
-                            val revision by model.coverChanges.collectAsStateWithLifecycle()
-                            val covers = remember(revision) { CatalogCovers(revision, model::cover) }
-                            CompositionLocalProvider(LocalCatalogCovers provides covers) {
-                                PrototypeLibrary(state)
+                            else -> {
+                                val revision by model.coverChanges.collectAsStateWithLifecycle()
+                                val covers = remember(revision) { CatalogCovers(revision, model::cover) }
+                                CompositionLocalProvider(LocalCatalogCovers provides covers) {
+                                    PrototypeLibrary(state)
+                                }
                             }
                         }
                     }
@@ -202,7 +260,14 @@ class ReadingActivity : FragmentActivity() {
         if (hasFocus) hideSystemBars()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (booxDisplay != null) onyxReceiver.register(this)
+    }
+
     override fun onStop() {
+        if (booxDisplay != null) onyxReceiver.unregister(this)
+        onyxPenSession?.pause()
         if (!isChangingConfigurations) model.stopPdfOcr()
         model.flushReaderEdits()
         super.onStop()
@@ -211,9 +276,11 @@ class ReadingActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         model.setReaderForeground(true)
+        if (!onyxSystemConflict) onyxPenSession?.resume()
     }
 
     override fun onPause() {
+        onyxPenSession?.pause()
         model.setReaderForeground(false)
         super.onPause()
     }
@@ -286,6 +353,10 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
             action == "boox:refresh" || action == "quick:refresh" -> if (booxDisplay != null) refreshDisplay()
+            action.startsWith("boox:warmLight:") -> {
+                val delta = action.substringAfterLast(':').toIntOrNull() ?: return
+                if (booxDisplay?.changeWarmLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
+            }
             action.startsWith("boox:light:") -> {
                 val delta = action.substringAfterLast(':').toIntOrNull() ?: return
                 if (booxDisplay?.changeLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
@@ -315,6 +386,77 @@ class ReadingActivity : FragmentActivity() {
                 lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && model.state.i("r.rf.every") == every) {
                 refreshDisplay(view)
             }
+        }
+    }
+
+    @Composable
+    private fun OnyxHardwarePenHost(
+        boox: BooxDisplay,
+        state: UiState,
+        overlays: List<BooxRect>,
+        pausedBySystem: Boolean,
+    ) {
+        val drawActive = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() &&
+            state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !pausedBySystem
+        val tool = OnyxPenTool.fromToolId(
+            when (state.s("r.pen.tool")) {
+                "pen" -> "fountain"
+                "marker" -> "marker"
+                "brush" -> "brush"
+                "pencil" -> "pencil"
+                "lasso" -> "lasso"
+                "eraser" -> "eraser"
+                else -> "fountain"
+            },
+        )
+        val rawColor = state.s("r.pen.color", "#1E1D1B")
+        val parsedColor = runCatching {
+            val hex = if (rawColor.length == 4) "#" + rawColor.drop(1).map { "$it$it" }.joinToString("") else rawColor
+            android.graphics.Color.parseColor(hex)
+        }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
+        val widthPx = (state.i("r.pen.w", 3) * 1.4f).coerceAtLeast(2f)
+        val split = state.s("r.split") == "ink"
+
+        var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
+        AndroidView(
+            factory = { ctx ->
+                SurfaceView(ctx).also { sv -> surfaceView = sv }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        val host = surfaceView ?: return
+        val session = remember(host, boox) {
+            OnyxPenSession(
+                surfaceView = host,
+                booxDisplay = boox,
+                onStrokeCommit = { points, committedTool ->
+                    if (committedTool == OnyxPenTool.LASSO) {
+                        dispatch("lassoNote")
+                    } else {
+                        val pts = points.joinToString(" ") { (nx, ny) ->
+                            "${(nx * READER_INK_WIDTH).roundToInt()},${(ny * READER_INK_HEIGHT).roundToInt()}"
+                        }
+                        val cmd = if (split) "inksplit" else "ink"
+                        dispatch("$cmd:$widthPx:$rawColor:$pts")
+                    }
+                },
+                onEraseCommit = { _ ->
+                    dispatch("undo")
+                },
+            )
+        }
+        DisposableEffect(session) {
+            onyxPenSession = session
+            session.attach()
+            onDispose {
+                if (onyxPenSession === session) onyxPenSession = null
+                session.detach()
+            }
+        }
+        LaunchedEffect(session, drawActive, tool, widthPx, parsedColor, state.penPalmLock(), overlays) {
+            session.updateOverlays(overlays)
+            session.configureStyle(tool, widthPx, parsedColor, state.penPalmLock())
+            session.setDrawingEnabled(drawActive)
         }
     }
 

@@ -1,8 +1,10 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,18 +20,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -37,26 +44,49 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.ui.B
+import io.github.zaryob.fumiha.prototype.ui.CardShape
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
+import io.github.zaryob.fumiha.prototype.ui.PillShape
+import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.Toggle
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
+import kotlin.math.roundToInt
 
-internal val paperHighlight = Color(0xFFD0D0D0)
+internal val paperHighlight = Color(0xFFE6E0D3)
 
 @Composable
 internal fun SelectionBar(state: UiState, modifier: Modifier) {
@@ -68,7 +98,15 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
         Tool("findsel", "search", "Kitapta ara"),
         Tool("stub:Android paylaşım sayfası açılır", "share", "Paylaş"),
     )
-    Column(modifier.fillMaxWidth().background(Color.White).border(2.dp, Color.Black).testTag("reader-selection")) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .registerOverlayBounds("selectionBar")
+            .clip(CardShape)
+            .background(PaperLift)
+            .border(1.dp, HairlineStrong, CardShape)
+            .testTag("reader-selection"),
+    ) {
         MirroredRow(Modifier.fillMaxWidth()) {
             actions.forEach { t ->
                 B(t.icon, t.label, t.key, Modifier.weight(1f), io = true, selected = style && t.icon == "highlight")
@@ -79,20 +117,23 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                 highlightColors.forEachIndexed { idx, (label, fill, _) ->
                     val selected = state.i("r.hlc") == idx
                     MirroredRow(
-                        Modifier.weight(1f).heightIn(min = 56.dp).background(if (selected) Color.Black else Color.White)
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .background(if (selected) Ink else PaperLift)
                             .semantics { this.selected = selected }
                             .action("set:r.hlc:$idx"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     ) {
-                        Box(Modifier.size(16.dp).background(fill).border(1.dp, Color.Black))
-                        Text(tr(label), color = if (selected) Color.White else Color.Black,
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(fill).border(1.dp, HairlineStrong, CircleShape))
+                        Text(tr(label), color = if (selected) Paper else Ink,
                             fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
         if (style) {
-            val color = if (state.color) state.highlightColors().third else Color.Black
+            val color = if (state.color) state.highlightColors().third else Ink
             val fill = if (state.color) state.highlightColors().second else paperHighlight
             MirroredRow(Modifier.fillMaxWidth().topRule(1.dp)) {
                 val looks = listOf("fill" to if (state.color) "Dolgu" else "Gri dolgu",
@@ -160,10 +201,204 @@ internal fun SelectionCard(state: UiState, modifier: Modifier) {
             }
             else -> {
                 var note by remember(state.i("r.book"), state.i("r.page")) { mutableStateOf("") }
-                Caption("“${stringResource(R.string.reader_sample_sentence)}”")
+                val sample = stringResource(R.string.reader_sample_sentence)
+                Caption("“$sample”")
                 ReaderField(note, { note = it }, "Notunu yaz", Modifier.fillMaxWidth())
-                T("Kaydet", "hl:line")
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    T(stringResource(R.string.reader_live_note_title), "liveOpen:$sample")
+                    Spacer(Modifier.weight(1f))
+                    T("Kaydet", "hl:line")
+                }
             }
+        }
+    }
+}
+
+/**
+ * Unobtrusive bottom Live Note Card linking highlighted/lassoed passages straight into the
+ * active Çalışma Defteri with keyboard OR BOOX dotted stylus scratchpad input.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
+    val dispatch = LocalDispatch.current
+    val notebooks = state.studyNotebooks()
+    val activeId = state.s("notes.active").ifEmpty { notebooks.firstOrNull()?.id.orEmpty() }
+    val mode = state.s("r.live.mode", "text")
+    val quote = state.s("r.live.quote")
+    val page = state.i("r.live.page").takeIf { it > 0 } ?: state.i("r.page")
+    val strokes = state.liveNoteInk()
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .registerOverlayBounds("liveCard")
+            .imePadding()
+            .clip(SheetTopShape)
+            .background(PaperLift)
+            .border(1.dp, HairlineStrong, SheetTopShape)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .testTag("reader-live-note"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.reader_live_note_title).uppercase(),
+                    color = Ink,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.7.sp,
+                )
+                if (notebooks.isNotEmpty()) {
+                    Row(
+                        Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        notebooks.forEach { nb ->
+                            val selected = nb.id == activeId
+                            Row(
+                                Modifier
+                                    .clip(PillShape)
+                                    .background(if (selected) Ink else PaperTint)
+                                    .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+                                    .action("liveTarget:${nb.id}")
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    nb.title,
+                                    color = if (selected) Paper else Ink,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            T(
+                stringResource(R.string.reader_live_note_text_mode),
+                "liveMode:text",
+                icon = "keyboard",
+                selected = mode != "ink",
+            )
+            T(
+                stringResource(R.string.reader_live_note_ink_mode),
+                "liveMode:ink",
+                icon = "pen",
+                selected = mode == "ink",
+            )
+            T("Vazgeç", "liveClose")
+        }
+
+        if (quote.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(ControlShape).background(PaperTint).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(3.dp).height(34.dp).background(HighlightAmber))
+                Text(
+                    "“$quote” · S. $page",
+                    Modifier.weight(1f),
+                    color = Ink,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                )
+            }
+        }
+
+        if (mode == "ink") {
+            val activePoints = remember { mutableStateListOf<Offset>() }
+            var padSize by remember { mutableStateOf(IntSize.Zero) }
+            PaperTemplateSurface(
+                template = "dot",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(124.dp)
+                    .clip(CardShape)
+                    .border(1.dp, HairlineStrong, CardShape),
+            ) {
+                Canvas(
+                    Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { padSize = it }
+                        .pointerInteropFilter { event ->
+                            val w = padSize.width.coerceAtLeast(1).toFloat()
+                            val h = padSize.height.coerceAtLeast(1).toFloat()
+                            val inkW = READER_INK_WIDTH.toFloat()
+                            val inkH = READER_INK_HEIGHT.toFloat()
+                            fun norm(px: Float, py: Float) = Offset(
+                                (px / w * inkW).coerceIn(0f, inkW),
+                                (py / h * inkH).coerceIn(0f, inkH),
+                            )
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    activePoints.clear()
+                                    activePoints.add(norm(event.x, event.y))
+                                    true
+                                }
+                                MotionEvent.ACTION_MOVE -> {
+                                    activePoints.add(norm(event.x, event.y))
+                                    true
+                                }
+                                MotionEvent.ACTION_UP -> {
+                                    activePoints.add(norm(event.x, event.y))
+                                    if (activePoints.size > 1) {
+                                        val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
+                                        dispatch("liveInk:3:#1E1D1B:$pts")
+                                    }
+                                    activePoints.clear()
+                                    true
+                                }
+                                MotionEvent.ACTION_CANCEL -> {
+                                    activePoints.clear()
+                                    true
+                                }
+                                else -> true
+                            }
+                        },
+                ) {
+                    val savedPaths = strokes.map { s ->
+                        s.pts.trim().split(' ').mapNotNull { raw ->
+                            val p = raw.split(',')
+                            val x = p.getOrNull(0)?.toFloatOrNull()
+                            val y = p.getOrNull(1)?.toFloatOrNull()
+                            if (x != null && y != null) Offset(x / READER_INK_WIDTH * size.width, y / READER_INK_HEIGHT * size.height) else null
+                        }
+                    } + if (activePoints.isNotEmpty()) {
+                        listOf(activePoints.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) })
+                    } else emptyList()
+                    savedPaths.forEach { pts ->
+                        if (pts.size < 2) return@forEach
+                        val path = Path().apply {
+                            pts.forEachIndexed { idx, p -> if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+                        }
+                        drawPath(path, Ink, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                }
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                T("Geri al", "liveUndoInk", disabled = strokes.isEmpty())
+                T("Temizle", "liveClearInk", disabled = strokes.isEmpty())
+                Spacer(Modifier.weight(1f))
+            }
+        } else {
+            ReaderField(
+                value = state.s("r.live.text"),
+                onChange = { dispatch("liveText:$it") },
+                label = stringResource(R.string.reader_live_note_hint),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp),
+                singleLine = false,
+            )
+        }
+
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            T(stringResource(R.string.reader_live_note_to_desk), "liveToSplit", icon = "split")
+            Spacer(Modifier.weight(1f))
+            T(stringResource(R.string.reader_live_note_save), "liveSave", selected = true)
         }
     }
 }
@@ -173,7 +408,7 @@ internal fun SelectionCard(state: UiState, modifier: Modifier) {
 internal fun ZonesScreen(state: UiState, modifier: Modifier) {
     val selected = (state.value("zsel") as? Number)?.toInt()
     val zones = state.strings("zones")
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.White).clipToBounds().testTag("reader-zones")) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader-zones")) {
         val footerHeight = maxHeight * .32f
         FlowPage(state, Modifier.fillMaxSize(), preview = true)
         Column(Modifier.fillMaxSize().padding(top = 64.dp, bottom = footerHeight)) {
@@ -189,13 +424,13 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
                             contentAlignment = Alignment.Center) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val w = 1.dp.toPx()
-                                drawRect(Color.Black, Offset(w / 2, w / 2),
+                                drawRect(HairlineStrong, Offset(w / 2, w / 2),
                                     Size(size.width - w, size.height - w),
                                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
                             }
-                            Text(localLabel, Modifier.background(if (active) Color.Black else Color.White)
-                                .border(2.dp, Color.Black).padding(horizontal = 10.dp, vertical = 6.dp),
-                                fontSize = 17.sp, color = if (active) Color.White else Color.Black, fontWeight = FontWeight.ExtraBold,
+                            Text(localLabel, Modifier.clip(ControlShape).background(if (active) Ink else PaperLift)
+                                .border(1.dp, if (active) Ink else HairlineStrong, ControlShape).padding(horizontal = 10.dp, vertical = 6.dp),
+                                fontSize = 17.sp, color = if (active) Paper else Ink, fontWeight = FontWeight.ExtraBold,
                                 textAlign = TextAlign.Center)
                         }
                     }
@@ -204,7 +439,7 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
         }
         ReaderHeading(tr("Dokunma bölgeleri"), Modifier.align(Alignment.TopCenter))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(footerHeight)
-            .background(Color.White).topRule().padding(horizontal = 20.dp, vertical = 12.dp),
+            .background(PaperLift).topRule().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Strong("Hazır mod")
@@ -234,7 +469,7 @@ internal fun QuickSettings(state: UiState, modifier: Modifier) {
     val live = state.catalog != null
     val byId = remember { quickTools.associateBy { it.key } }
     val rows = when (state.s("dev")) { "6" -> 4; "7.8" -> 5; "13.3" -> 7; else -> 6 }
-    Column(modifier.fillMaxSize().background(Color.White).testTag("reader-quick-settings")) {
+    Column(modifier.fillMaxSize().background(Paper).testTag("reader-quick-settings")) {
         ReaderHeading(tr("Hızlı çubuk"), right = stringResource(R.string.reader_quick_buttons, selected.size))
         val body = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)
         Column(if (live) body.verticalScroll(rememberScrollState()) else body,
@@ -268,7 +503,7 @@ internal fun QuickSettings(state: UiState, modifier: Modifier) {
 
 @Composable
 private fun QuickToolSet(label: String, tools: List<Tool>, columns: Int, disabled: Boolean) {
-    Column(Modifier.fillMaxWidth().border(2.dp, Color.Black).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(PaperLift).border(1.dp, HairlineStrong, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallHeading(label)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             tools.chunked(columns).forEach { row ->

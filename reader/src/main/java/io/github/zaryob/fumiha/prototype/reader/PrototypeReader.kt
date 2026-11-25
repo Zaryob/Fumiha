@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -56,9 +57,17 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.ui.B
+import io.github.zaryob.fumiha.prototype.ui.CardShape
+import io.github.zaryob.fumiha.prototype.ui.CitationPill
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -122,7 +131,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     val currentTap by rememberUpdatedState(onTap)
 
     ReaderPageLayout(state, !menu && (selection == "bar" || selection == "style"), modifier) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color.White).clipToBounds().testTag("reader")
+        BoxWithConstraints(Modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
@@ -187,23 +196,58 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 }
                 SplitPane(state, book, panelBounds, splitHorizontal)
             }
-            if (state.b("r.quick") && !menu && selection.isEmpty() && !tts)
-                QuickBar(state, bottom = if (pen) 176.dp else 44.dp + hintHeight)
+            if (state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen())
+                QuickBar(state, bottom = if (pen && state.penDock() == "bottom" && state.penExpanded()) 176.dp else 44.dp + hintHeight)
             if (menu) {
                 ReaderHeading(book.t, Modifier.align(Alignment.TopCenter), "Kütüphane", "lib",
                     detail = chapterLabel(state, page), right = tr(state.s("msg")))
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
             } else {
-                if (selection in listOf("dict", "note", "foot")) {
-                    SelectionCard(state, Modifier.align(Alignment.BottomCenter))
+                val returnNoteId = state.s("r.returnNote.noteId")
+                if (returnNoteId.isNotEmpty() && !state.liveNoteOpen()) {
+                    val noteTitle = state.s("r.returnNote.noteTitle")
+                    val label = if (noteTitle.isNotEmpty()) {
+                        stringResource(R.string.reader_return_to_note, noteTitle)
+                    } else {
+                        stringResource(R.string.reader_return_to_study_note)
+                    }
+                    CitationPill(
+                        label = "← $label",
+                        action = "noteReturn",
+                        modifier = Modifier
+                            .align(if (state.leftHand) Alignment.TopEnd else Alignment.TopStart)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .registerOverlayBounds("returnPill"),
+                        emphasized = true,
+                    )
+                }
+                if (state.liveNoteOpen()) {
+                    LiveNoteCard(state, Modifier.align(Alignment.BottomCenter))
+                } else if (selection in listOf("dict", "note", "foot")) {
+                    SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
                 if (tts) TtsBar(state, Modifier.align(Alignment.BottomCenter).offset(y = if (status) (-32).dp else 0.dp))
-                if (pen) PenBar(state, Modifier.align(Alignment.BottomCenter).offset(y = if (status) (-32).dp else 0.dp))
+                if (pen) {
+                    val bottomPad = if (status) 32.dp else 0.dp
+                    val penAlignment = when {
+                        !state.penExpanded() -> if (state.leftHand) Alignment.TopStart else Alignment.TopEnd
+                        state.penDock() == "top" -> Alignment.TopCenter
+                        state.penDock() == "left" -> Alignment.CenterStart
+                        state.penDock() == "right" -> Alignment.CenterEnd
+                        else -> Alignment.BottomCenter
+                    }
+                    val penOffsetMod = if (state.penExpanded() && state.penDock() == "bottom") {
+                        Modifier.align(penAlignment).padding(bottom = bottomPad)
+                    } else {
+                        Modifier.align(penAlignment)
+                    }
+                    PenBar(state, penOffsetMod)
+                }
                 if (state.s("msg").isNotEmpty()) {
                     Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).heightIn(min = 48.dp)
-                        .background(Color.White).border(2.dp, Color.Black).padding(horizontal = 10.dp),
+                        .clip(PillShape).background(PaperLift).border(1.dp, HairlineStrong, PillShape).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center) {
-                        Text(tr(state.s("msg")), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(tr(state.s("msg")), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -251,7 +295,7 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val displayed = if (page == last) "$page" else "$page–$last"
     val progress = (last * 100f / count).roundToInt()
     MirroredRow(
-        modifier.fillMaxWidth().height(32.dp).background(Color.White).topRule(1.dp)
+        modifier.fillMaxWidth().height(32.dp).background(PaperLift).topRule(1.dp)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -321,8 +365,14 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
         state.leftHand -> Alignment.BottomStart
         else -> Alignment.BottomEnd
     }
-    val wrap = Modifier.align(alignment).padding(bottom = bottom).background(Color.White)
-        .border(2.dp, Color.Black).padding(2.dp)
+    val wrap = Modifier
+        .align(alignment)
+        .padding(bottom = bottom)
+        .registerOverlayBounds("quickBar")
+        .clip(CardShape)
+        .background(PaperLift)
+        .border(1.dp, HairlineStrong, CardShape)
+        .padding(2.dp)
     val visible = if (open) tools else emptyList()
     val fold = Tool("fold", "fold", if (open) "Daralt" else "Hızlı çubuğu aç")
     val ordered = if (wide && state.leftHand) (visible + fold).asReversed() else visible + fold
@@ -365,7 +415,7 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
 @Composable
 private fun ReaderError(state: UiState, modifier: Modifier) {
     val live = state.catalog != null
-    Column(modifier.fillMaxSize().background(Color.White).testTag("reader-error")) {
+    Column(modifier.fillMaxSize().background(Paper).testTag("reader-error")) {
         ReaderHeading(if (live) state.s("r.filename") else "bozuk-dosya.epub")
         Column(Modifier.fillMaxSize().padding(40.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -384,7 +434,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
     if (state.catalog != null) {
         val paused = state.b("r.ttsPaused")
         val minutes = state.i("r.sleep")
-        Column(modifier.fillMaxWidth().background(Color.White).topRule().padding(horizontal = 8.dp)) {
+        Column(modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(PaperLift).topRule().padding(horizontal = 8.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 B("minus", stringResource(R.string.tools_speech_slower), "step:r.speed:-0.1:0.5:3", io = true)
                 Text(String.format(Locale.ROOT, "%.1f×", state.n("r.speed")),
@@ -404,7 +454,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
         return
     }
     MirroredRow(
-        modifier.fillMaxWidth().height(74.dp).background(Color.White).topRule()
+        modifier.fillMaxWidth().height(74.dp).registerOverlayBounds("ttsBar").background(PaperLift).topRule()
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

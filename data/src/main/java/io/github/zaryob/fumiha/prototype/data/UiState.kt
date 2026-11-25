@@ -117,7 +117,7 @@ data class UiState internal constructor(
     }
 
     fun penExpanded(): Boolean = value("r.pen.expanded") != false
-    fun penDock(): String = s("r.pen.dock", "top")
+    fun penDock(): String = s("r.pen.dock", "bottom")
     fun penSub(): String = s("r.pen.sub")
     fun penPalmLock(): Boolean = b("r.pen.palm")
     fun liveNoteOpen(): Boolean = b("r.live.open")
@@ -222,7 +222,7 @@ fun initialCatalogState(): UiState {
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
-            "pen" to mapOf("on" to false, "tool" to "pen", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "dock" to "top", "palm" to false, "sub" to null),
+            "pen" to mapOf("on" to false, "tool" to "pen", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "dock" to "bottom", "palm" to false, "sub" to null),
             "live" to mapOf("open" to false, "mode" to "text", "quote" to "", "text" to "", "page" to 1, "ink" to emptyList<Any>()),
         ),
     )

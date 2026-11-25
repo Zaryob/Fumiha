@@ -20,13 +20,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -54,6 +59,7 @@ val DisabledInk = InkTertiary
 val LocalLabels = staticCompositionLocalOf { false }
 val LocalLeftHand = staticCompositionLocalOf { false }
 val LocalDispatch = staticCompositionLocalOf<(String) -> Unit> { {} }
+val LocalOverlayBounds = staticCompositionLocalOf<(String, Rect?) -> Unit> { { _, _ -> } }
 
 private val PrototypeColorScheme = lightColorScheme(
     primary = Ink, onPrimary = Paper,
@@ -168,4 +174,18 @@ fun Modifier.topRule(width: Dp = 1.dp, color: Color = HairlineStrong): Modifier 
 fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Hairline): Modifier = drawBehind {
     val px = width.toPx()
     drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - px), size = Size(size.width, px))
+}
+
+/**
+ * Registers this composable's root bounds with the nearest Onyx `TouchHelper` host so floating
+ * toolbars and live cards become finger-clickable `excludeRect` regions when stylus scribble is active.
+ */
+fun Modifier.registerOverlayBounds(key: String): Modifier = composed {
+    val report = LocalOverlayBounds.current
+    DisposableEffect(key) {
+        onDispose { report(key, null) }
+    }
+    onGloballyPositioned { coords ->
+        if (coords.isAttached) report(key, coords.boundsInRoot())
+    }
 }

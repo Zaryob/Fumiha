@@ -118,7 +118,7 @@ internal class Reducer(private var state: UiState) {
                 menu(false)
             }
             "penDock" -> {
-                if (first in listOf("top", "left", "right")) save("r.pen.dock", first)
+                if (first in listOf("top", "bottom", "left", "right")) save("r.pen.dock", first)
                 save("r.pen.sub", null)
             }
             "penSub" -> toggle("r.pen.sub", first)

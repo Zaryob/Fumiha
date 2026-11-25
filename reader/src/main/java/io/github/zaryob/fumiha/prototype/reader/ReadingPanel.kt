@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.reader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -42,14 +44,20 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.BlackSlider
 import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Icon
+import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Pager
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.Toggle
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -67,8 +75,17 @@ internal fun ReadingPanel(
         panel == "look" && flow -> maxOf(512.dp, fixed)
         else -> fixed
     }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .64f))
-    Column(modifier.fillMaxWidth().height(height).background(Color.White).topRule().padding(top = 2.dp)
-        .clipToBounds()) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .registerOverlayBounds("readingPanel")
+            .clip(SheetTopShape)
+            .background(PaperLift)
+            .border(1.dp, HairlineStrong, SheetTopShape)
+            .padding(top = 2.dp)
+            .clipToBounds(),
+    ) {
         val scroll = if (live && panel in listOf("look", "layout", "more")) {
             Modifier.verticalScroll(key(panel) { rememberScrollState() })
         } else Modifier
@@ -356,9 +373,9 @@ private fun bookNotes(id: Int, hl: String, page: Int): List<Entry> {
 
 @Composable
 internal fun EntryRow(label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false) {
-    val fg = if (selected) Color.White else Color.Black
+    val fg = if (selected) Paper else Ink
     MirroredRow(
-        Modifier.fillMaxWidth().height(50.dp).background(if (selected) Color.Black else Color.White)
+        Modifier.fillMaxWidth().height(50.dp).background(if (selected) Ink else Paper)
             .bottomRule(1.dp).action(action).padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

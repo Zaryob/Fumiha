@@ -52,4 +52,22 @@
         <item>When you get up in the morning, tell yourself that today you will meet people again.</item>
         <item>The coefficient of friction is proportional to the velocity itself, rather than its square.</item>
     </string-array>
+    <string name="reader_live_note_title">Live Study Note</string>
+    <string name="reader_live_note_target">Target notebook</string>
+    <string name="reader_live_note_text_mode">Keyboard</string>
+    <string name="reader_live_note_ink_mode">Stylus Pad</string>
+    <string name="reader_live_note_hint">Add reflection or synthesis to this quote…</string>
+    <string name="reader_live_note_save">Save to Notebook</string>
+    <string name="reader_live_note_to_desk">Open in Side Desk</string>
+    <string name="reader_return_to_note">Back to %1$s</string>
+    <string name="reader_return_to_study_note">Back to Study Note</string>
+    <string name="reader_pen_sphere">Stylus toolbar</string>
+    <string name="reader_pen_palm_lock">Palm lock</string>
+    <string name="reader_pen_redo">Redo</string>
+    <string name="reader_pen_lasso">Lasso</string>
+    <string name="reader_pen_pencil">Pencil</string>
+    <string name="reader_pen_dock_top">Dock top</string>
+    <string name="reader_pen_dock_left">Dock left</string>
+    <string name="reader_pen_dock_right">Dock right</string>
+    <string name="reader_pen_lasso_capture">Capture to note</string>
 </resources>

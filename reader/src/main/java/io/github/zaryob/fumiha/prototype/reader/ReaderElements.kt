@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -46,9 +47,17 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.Hairline
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
 import io.github.zaryob.fumiha.prototype.ui.tr
 
 internal const val PageCount = 312
@@ -83,15 +92,15 @@ internal val zoneActions = linkedMapOf(
     "refresh" to "Tam yenileme", "none" to "Hiçbiri",
 )
 
-internal fun Modifier.topRule(thickness: Dp = 2.dp): Modifier = drawBehind {
+internal fun Modifier.topRule(thickness: Dp = 1.dp): Modifier = drawBehind {
     val line = thickness.toPx()
-    drawLine(Color.Black, Offset(0f, line / 2), Offset(size.width, line / 2), line)
+    drawLine(HairlineStrong, Offset(0f, line / 2), Offset(size.width, line / 2), line)
 }
 
-internal fun Modifier.bottomRule(thickness: Dp = 2.dp): Modifier = drawWithContent {
+internal fun Modifier.bottomRule(thickness: Dp = 1.dp): Modifier = drawWithContent {
     drawContent()
     val line = thickness.toPx()
-    drawLine(Color.Black, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
+    drawLine(Hairline, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
 }
 
 @Composable
@@ -104,12 +113,12 @@ internal fun ReaderHeading(
     right: String = "",
 ) {
     MirroredRow(
-        modifier.fillMaxWidth().height(64.dp).background(Color.White).bottomRule().padding(horizontal = 20.dp),
+        modifier.fillMaxWidth().height(64.dp).background(Paper).bottomRule().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         B("back", backLabel, action, io = true)
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+            Text(title, color = Ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
                 fontSize = if (detail.isEmpty()) 26.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) Caption(detail)
         }
@@ -131,7 +140,12 @@ internal fun SmallHeading(label: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun ReaderCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().background(Color.White).topRule().padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier
+            .fillMaxWidth()
+            .clip(SheetTopShape)
+            .background(PaperLift)
+            .border(1.dp, HairlineStrong, SheetTopShape)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
@@ -180,7 +194,7 @@ internal fun ReaderField(
 ) {
     val localLabel = tr(label)
     val focus = LocalFocusManager.current
-    val style = TextStyle(color = Color.Black, fontSize = 16.sp, lineHeight = 22.sp)
+    val style = TextStyle(color = Ink, fontSize = 16.sp, lineHeight = 22.sp)
     var input by remember { mutableStateOf(TextFieldValue(value)) }
     if (input.text != value) SideEffect { input = input.copy(text = value) }
     BasicTextField(
@@ -190,10 +204,14 @@ internal fun ReaderField(
             input = next
             if (changed) onChange(next.text)
         },
-        modifier.heightIn(min = 48.dp).background(Color.White).border(2.dp, Color.Black)
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(ControlShape)
+            .background(Paper)
+            .border(1.dp, HairlineStrong, ControlShape)
             .semantics { contentDescription = localLabel },
         textStyle = style,
-        cursorBrush = SolidColor(Color.Black),
+        cursorBrush = SolidColor(Ink),
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (number) KeyboardType.Number else KeyboardType.Text,
@@ -203,7 +221,7 @@ internal fun ReaderField(
         decorationBox = { inner ->
             Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
-                if (value.isEmpty() && !number) Text(localLabel, style = style)
+                if (value.isEmpty() && !number) Text(localLabel, style = style.copy(color = InkTertiary))
                 inner()
             }
         },
@@ -221,4 +239,4 @@ internal fun PageNumber(page: Int, maxPage: Int = PageCount) {
 
 internal fun swatch(value: String): Color = runCatching {
     Color(android.graphics.Color.parseColor(if (value.length == 4) "#" + value.drop(1).map { "$it$it" }.joinToString("") else value))
-}.getOrDefault(Color.Black)
+}.getOrDefault(Ink)

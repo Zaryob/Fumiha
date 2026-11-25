@@ -117,8 +117,7 @@ internal class OnyxPenSession(
     fun attach() {
         if (attached) return
         attached = true
-        surfaceView.setZOrderOnTop(true)
-        surfaceView.holder.setFormat(android.graphics.PixelFormat.TRANSPARENT)
+        surfaceView.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
         surfaceView.holder.addCallback(surfaceCallback)
         booxDisplay.enablePenPost(surfaceView)
         touchHelper = runCatching { TouchHelper.create(surfaceView, rawCallback) }.getOrNull()

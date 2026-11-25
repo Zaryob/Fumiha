@@ -92,6 +92,34 @@ class PrototypeInteractionTest {
         compose.onNodeWithTag("prototype:library").assertIsDisplayed()
     }
 
+    @Test fun studyNotesWorkspaceAndBooxFloatingPenBarOperateTogether() {
+        showTour(1)
+        button("Çalışma Notları", "Study Notes").performClick()
+        compose.onNodeWithTag("prototype:notes").assertIsDisplayed()
+        text("Noktalı", "Dotted").assertIsDisplayed()
+        text("Kareli", "Grid").performClick()
+
+        back()
+        compose.onNodeWithTag("prototype:library").assertIsDisplayed()
+
+        showTour(32)
+        compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
+        button("Daralt", "Collapse").performClick()
+        button("Kalem araç çubuğu", "Stylus toolbar").performClick()
+        text("Kalem", "Pen").assertIsDisplayed()
+    }
+
+    @Test fun liveNoteCardSwitchesBetweenKeyboardAndStylusPadModes() {
+        showTour(20)
+        text("Not ekle", "Add note").assertDoesNotExist()
+        button("Not ekle", "Add note").performClick()
+        text("Canlı Çalışma Notu", "Live Study Note").performClick()
+        compose.onNodeWithTag("reader-live-note").assertIsDisplayed()
+        text("Kalem Pedi", "Stylus Pad").performClick()
+        text("Çalışma Notuna Kaydet", "Save to Notebook").performClick()
+        compose.onNodeWithTag("reader-live-note").assertDoesNotExist()
+    }
+
     private fun showTour(number: Int) {
         compose.runOnIdle { compose.activity.selectTour(number) }
     }
