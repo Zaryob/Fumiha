@@ -115,6 +115,10 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
         "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live)
         "newShelf" -> Sheet("Yeni raf", close, modifier) {
             var name by remember { mutableStateOf("") }
+            val existing = remember(state.shelves) {
+                state.shelves.mapTo(mutableSetOf()) { it.n.trim().lowercase(Locale.ROOT) }
+            }
+            val clean = name.trim()
             val label = stringResource(R.string.catalog_shelf_name)
             LibraryText(label)
             BasicTextField(
@@ -125,7 +129,48 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 cursorBrush = SolidColor(Ink),
                 singleLine = true,
             )
-            T(stringResource(R.string.catalog_save), "catalog:newShelf:$name", disabled = name.isBlank())
+            T(
+                stringResource(R.string.catalog_save),
+                "catalog:newShelf:$clean",
+                disabled = clean.isBlank() || clean.lowercase(Locale.ROOT) in existing,
+            )
+        }
+        "renameShelf" -> {
+            val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
+            val catalogId = shelf?.catalogId
+            if (shelf != null && catalogId != null) {
+                Sheet(stringResource(R.string.catalog_rename_shelf), close, modifier) {
+                    var name by remember(catalogId, shelf.n) { mutableStateOf(shelf.n) }
+                    val clean = name.trim()
+                    LibraryText(stringResource(R.string.catalog_shelf_name))
+                    BasicTextField(
+                        name,
+                        { name = it.take(80) },
+                        Modifier.fillMaxWidth().clip(ControlShape).background(Paper).border(1.dp, HairlineStrong, ControlShape).padding(12.dp),
+                        textStyle = TextStyle(color = Ink, fontSize = 18.sp),
+                        cursorBrush = SolidColor(Ink),
+                        singleLine = true,
+                    )
+                    T(
+                        stringResource(R.string.catalog_save),
+                        "catalog:renameShelf:$catalogId:$clean",
+                        disabled = clean.isBlank() || clean == shelf.n,
+                    )
+                }
+            }
+        }
+        "deleteShelf" -> {
+            val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
+            val catalogId = shelf?.catalogId
+            if (shelf != null && catalogId != null) {
+                Sheet(stringResource(R.string.catalog_delete_shelf), close, modifier) {
+                    LibraryText(stringResource(R.string.catalog_delete_shelf_confirm, shelf.n))
+                    MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T("Sil", "catalog:deleteShelf:$catalogId", icon = "trash")
+                        T("Vazgeç", close)
+                    }
+                }
+            }
         }
         "shelfpick" -> Sheet("Rafa ekle", close, modifier) {
             FlowRow(

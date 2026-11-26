@@ -303,20 +303,62 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")),
         SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
         SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")),
+    )),
+    SettingsCategory("Okuma görünümü", listOf(
+        SettingEntry("Yazı boyutu", tr("Okuma panelindeki ayarla aynıdır"), number("r.f.size", 12.0, 36.0, 1.0)),
+        SettingEntry("Satır aralığı", control = number("r.f.line", 1.0, 2.2, 0.05)),
+        SettingEntry("Heceleme", control = toggle("r.a.hyph")),
+        SettingEntry("Yayıncı stilini yok say", control = toggle("r.a.nopub")),
         SettingEntry("Yazı tipi klasörü", state.s("r.f.customName").ifEmpty { "TTF / OTF" }, button("Seç", "importFont")),
-        SettingEntry("Sözlük (UTF-8 TSV)", control = button("Yükle…", "importDictionary")),
     )),
     SettingsCategory("Dokunma ve tuşlar", listOf(
-        SettingEntry("El tercihi", control = options("hand", "left" to "Sol el", "right" to "Sağ el")),
-        SettingEntry("Dokunma bölgeleri", control = button("Düzenle", "go:zones")),
+        SettingEntry("El tercihi", tr("Tüm yerleşimi ve dokunma bölgelerini aynalar"), options("hand", "left" to "Sol el", "right" to "Sağ el")),
+        SettingEntry(
+            "Dokunma bölgeleri",
+            stringResource(R.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
+            button("Düzenle", "go:zones"),
+        ),
         SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
         SettingEntry(stringResource(R.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")),
+    )),
+    SettingsCategory("Ekran ve yenileme", listOf(
+        SettingEntry(
+            "Düğme etiketleri",
+            tr("Kapalıyken bilinen eylemler yalnız ikonla gösterilir; uzun basınca adı görünür"),
+            options("labels", "auto" to "Yalnız ikon", "all" to "İkon + etiket"),
+        ),
+        SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")),
+        SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "regal" to "Kalite (Regal)", "fast" to "Hızlı")),
+        SettingEntry(
+            "Tam yenileme sıklığı",
+            tr("Kaç sayfada bir"),
+            options("r.rf.every", "1" to "1", "3" to "3", "5" to "5", "10" to "10", "30" to "30", "50" to "50", "0" to "Kapalı"),
+        ),
+        SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")),
+        SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),
+        SettingEntry(
+            "Hızlı çubuk düğmeleri",
+            pluralStringResource(R.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
+            button("Düzenle", "go:qbset"),
+        ),
+    )),
+    SettingsCategory("Sesli okuma", listOf(
+        SettingEntry("Hız", control = number("r.speed", 0.5, 3.0, 0.1)),
+        SettingEntry("Ses", state.s("r.tool.voice").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
+    )),
+    SettingsCategory("Sözlük ve notlar", listOf(
+        SettingEntry("Sözlük (UTF-8 TSV)", control = button("Yükle…", "importDictionary")),
+        SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "md" to "Markdown", "txt" to "Düz metin")),
     )),
     SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
         SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),
             button(stringResource(R.string.catalog_save_backup_file), "catalog:exportBackup")),
         SettingEntry(stringResource(R.string.catalog_restore_backup), stringResource(R.string.catalog_backup_restore_help),
             button(stringResource(R.string.catalog_choose_book_file), "catalog:restoreBackup")),
+    )),
+    SettingsCategory("Hakkında", listOf(
+        SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),
+        SettingEntry("Lisanslar", tr("Açık kaynak bildirimleri"), button("Göster", "showLicenses")),
     )),
 ) else listOf(
     SettingsCategory(

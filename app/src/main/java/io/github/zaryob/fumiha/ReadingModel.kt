@@ -413,8 +413,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
             "ttsPause" -> toggleSpeechPause()
             "ttsVoices" -> showVoices()
+            "showLicenses" -> showLicenses()
             "ttsVoice" -> {
                 preferences.edit { putString("speech.voice", payload) }
+                state = state.update("r.tool.voice" to payload)
                 dismissTool()
             }
             "ttsSleep" -> updateSleepTimer()
@@ -720,9 +722,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             report(app.getString(R.string.tools_study_export_empty))
             return null
         }
-        savedState[STUDY_EXPORT_NOTEBOOK] = bundleOf("id" to activeId, "title" to activeNotebook.title)
+        val plainText = state.s("opt.exp") == "txt"
+        savedState[STUDY_EXPORT_NOTEBOOK] = bundleOf("id" to activeId, "title" to activeNotebook.title, "txt" to plainText)
         val clean = activeNotebook.title.ifBlank { "Calisma Defteri" }.take(80).replace(Regex("""[/\\\p{Cntrl}]"""), "_")
-        return app.getString(R.string.tools_study_export_filename, clean)
+        return app.getString(if (plainText) R.string.tools_study_export_txt_filename else R.string.tools_study_export_filename, clean)
     }
 
     fun finishStudyExport(uri: Uri?) {
@@ -730,15 +733,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (uri == null) return
         val activeId = pending.getString("id") ?: return
         val title = pending.getString("title").orEmpty()
+        val plainText = pending.getBoolean("txt", false)
         val entries = state.studyEntries().filter { it.noteId == activeId }
         val app = getApplication<Application>()
         write {
             try {
                 withContext(Dispatchers.IO) {
                     val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open study export")
-                    output.bufferedWriter(Charsets.UTF_8).use { it.writeStudyNotebookMarkdown(title, entries) }
+                    output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        if (plainText) writer.writeStudyNotebookPlainText(title, entries)
+                        else writer.writeStudyNotebookMarkdown(title, entries)
+                    }
                 }
-                report(app.getString(R.string.tools_study_export_saved))
+                report(app.getString(if (plainText) R.string.tools_study_export_saved_txt else R.string.tools_study_export_saved))
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -1249,7 +1256,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun showVoices() {
-        if (document == null) return
         voiceLookup?.cancel()
         state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.tool.voice" to speechVoice())
         voiceLookup = viewModelScope.launch {
@@ -1264,6 +1270,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             if (state.s("r.tool.mode") == "voices") state = state.update("r.tool.voices" to voices)
         }
+    }
+
+    private fun showLicenses() {
+        voiceLookup?.cancel()
+        val readiumText = runCatching {
+            getApplication<Application>().assets.open("licenses/readium.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrDefault("")
+        state = state.update("r.tool.mode" to "licenses", "r.tool.text" to readiumText)
     }
 
     private fun speechVoice() = preferences.getString("speech.voice", "").orEmpty()
@@ -1636,20 +1650,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 if (changes.isNotEmpty()) saveTypography(epub, changes)
             }
+        } else {
+            val globalChanges = epubAppearanceDefaults.keys.filter { before.value(it) != state.value(it) }
+            if (globalChanges.isNotEmpty()) preferences.edit {
+                for (key in globalChanges) putString(key, state.value(key).toString())
+            }
         }
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
         readingBook?.takeIf { it.format == BookFormat.PDF }?.let { pdfAppearance.remember(it.id, before, state) }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "r.status", "lib.view", "lib.sort", "lib.asc",
-            "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
-            "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color")
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
+            "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc",
+            "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
+            "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.speed")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
                 is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
+                is Number -> putFloat(key, value.toFloat())
                 is List<*> -> putString(key, JSONArray(value).toString())
             }
         }.apply()
@@ -1722,11 +1743,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val tools = preferences.getString("r.qb", null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
         }
+        val globalTypography = epubAppearanceDefaults.map { (key, default) ->
+            val raw = preferences.getString(key, null)
+            key to when (default) {
+                is Double -> raw?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: default
+                is Boolean -> raw?.toBooleanStrictOrNull() ?: default
+                else -> raw ?: default
+            }
+        }.toTypedArray()
+        val colorOverride = if (preferences.contains("color")) arrayOf("color" to preferences.getBoolean("color", false)) else emptyArray()
         return restorePinnedFilters(pdfAppearance.restore(defaults).update(
+            *globalTypography,
+            *colorOverride,
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
             "opt.invKeys" to preferences.getBoolean("opt.invKeys", false),
+            "opt.sentence" to preferences.getBoolean("opt.sentence", true),
+            "opt.exp" to (preferences.getString("opt.exp", "md") ?: "md"),
+            "labels" to (preferences.getString("labels", "auto") ?: "auto"),
             "r.status" to preferences.getBoolean("r.status", true),
             "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),
@@ -1738,7 +1773,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),
+            "r.rf.mode" to (preferences.getString("r.rf.mode", "regal") ?: "regal"),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
+            "r.speed" to preferences.getFloat("r.speed", 1.0f).toDouble().coerceIn(0.5, 3.0),
+            "r.tool.voice" to speechVoice(),
             "r.f.customPath" to preferences.getString("custom.fontPath", "").orEmpty(),
             "r.f.customName" to preferences.getString("custom.fontName", "").orEmpty(),
             "lib.view" to preferences.getString("lib.view", "cover"),
@@ -1788,7 +1826,33 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "restore" -> write { repository.restoreHidden() }
             "hide" -> write { repository.hide(selected); closeSheet() }
             "move" -> write { repository.move(selected, action.substringAfter(':').toLongOrNull()); closeSheet() }
-            "newShelf" -> write { repository.saveShelf(null, action.substringAfter(':')); closeSheet() }
+            "newShelf" -> {
+                val name = action.substringAfter(':').trim()
+                val duplicate = repository.library.value.shelves.any { it.name.equals(name, ignoreCase = true) }
+                if (duplicate) report(getApplication<Application>().getString(R.string.tools_shelf_exists))
+                else write { repository.saveShelf(null, name); closeSheet() }
+            }
+            "renameShelf" -> {
+                val rest = action.substringAfter(':')
+                val id = rest.substringBefore(':').toLongOrNull() ?: return
+                val name = rest.substringAfter(':').trim()
+                val duplicate = repository.library.value.shelves.any { it.id != id && it.name.equals(name, ignoreCase = true) }
+                if (duplicate) report(getApplication<Application>().getString(R.string.tools_shelf_exists))
+                else write {
+                    repository.saveShelf(id, name)
+                    closeSheet()
+                    report(getApplication<Application>().getString(R.string.tools_shelf_renamed))
+                }
+            }
+            "deleteShelf" -> {
+                val id = action.substringAfter(':').toLongOrNull() ?: return
+                write {
+                    repository.deleteShelf(id)
+                    state = state.update("lib.shelf" to null, "lib.page" to 0)
+                    closeSheet()
+                    report(getApplication<Application>().getString(R.string.tools_shelf_deleted))
+                }
+            }
             "favorite" -> action.substringAfter(':').toIntOrNull()?.let(::book)?.let { write { repository.favorite(it) } }
         }
     }
@@ -1931,7 +1995,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             },
             shelves = snapshot.shelves.map { DemoShelf(it.name, shelfBooks[it.id].orEmpty(), it.id) },
             recent = views.filter { it.openedAt > 0 && it.p < 100 }.sortedByDescending { it.openedAt }.take(12),
-            loading = loading, hasSources = snapshot.sources.isNotEmpty(),
+            loading = loading, hasSources = snapshot.sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
         )
         state = state.withCatalog(views, catalog)
     }

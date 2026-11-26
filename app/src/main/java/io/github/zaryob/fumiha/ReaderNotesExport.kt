@@ -136,4 +136,28 @@ internal fun Appendable.writeStudyNotebookMarkdown(title: String, entries: List<
     }
 }
 
+internal fun Appendable.writeStudyNotebookPlainText(title: String, entries: List<StudyEntryView>) {
+    append(title.ifBlank { "Çalışma Defteri" }).append("\n\n")
+    for (entry in entries) {
+        val meta = listOfNotNull(
+            entry.bookTitle.takeIf { it.isNotBlank() },
+            entry.page.takeIf { it > 0 }?.let { "s. $it" },
+        ).joinToString(" · ")
+        if (entry.quote.isNotBlank()) {
+            append("“").append(entry.quote.trim()).append("”\n")
+            if (meta.isNotEmpty()) append("[").append(meta).append("]\n")
+            append('\n')
+        } else if (meta.isNotEmpty()) {
+            append("[").append(meta).append("]\n\n")
+        }
+        if (entry.body.isNotBlank()) {
+            append(entry.body.trim()).append("\n\n")
+        }
+        if (entry.inkStrokes.isNotEmpty()) {
+            append("[El yazısı çizimi]\n\n")
+        }
+        append("---\n\n")
+    }
+}
+
 private val inkColor = Regex("#[\\da-fA-F]{3}(?:[\\da-fA-F]{3})?")

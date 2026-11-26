@@ -17,5 +17,8 @@
     <string name="catalog_favorite">Favorilere ekle</string>
     <string name="catalog_remove_favorite">Favorilerden çıkar</string>
     <string name="catalog_shelf_name">Raf adı</string>
+    <string name="catalog_rename_shelf">Rafı yeniden adlandır</string>
+    <string name="catalog_delete_shelf">Rafı sil</string>
+    <string name="catalog_delete_shelf_confirm">“%1$s” rafı silinsin mi? İçindeki kitaplar kütüphanende kalır.</string>
     <string name="catalog_save">Kaydet</string>
 </resources>

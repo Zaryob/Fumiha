@@ -477,6 +477,10 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 ) {
                     if (backAction != null) ToolbarIconButton("back", "Geri", backAction)
                     if (activeTitle.isNotEmpty()) LibraryText(tr(activeTitle), size = 20, bold = true, serif = true, color = Ink)
+                    if (live && shelf?.catalogId != null && folder.isEmpty()) {
+                        ToolbarIconButton("edit", tr("Yeniden adlandır"), "sheet:renameShelf")
+                        ToolbarIconButton("trash", tr("Sil"), "sheet:deleteShelf")
+                    }
                     if (filters.isNotEmpty()) {
                         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             filters.forEach { (group, label, value) ->

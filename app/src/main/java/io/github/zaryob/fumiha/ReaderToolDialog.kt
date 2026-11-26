@@ -65,12 +65,13 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
         "dictionary" -> R.string.tools_dictionary
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
+        "licenses" -> R.string.tools_licenses_title
         else -> return
     }
     var note by remember(tool, text, state.s("r.tool.id")) {
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
-    if (tool == "voices") {
+    if (tool == "voices" || tool == "licenses") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
                 state = state,
@@ -136,7 +137,7 @@ private fun ReaderToolCardContent(
         modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (tool != "voices") {
+        if (tool != "voices" && tool != "licenses") {
             Box(
                 Modifier
                     .align(Alignment.CenterHorizontally)
@@ -153,9 +154,10 @@ private fun ReaderToolCardContent(
                 color = Ink,
                 fontFamily = FontFamily.Serif,
                 fontSize = 18.sp,
+                lineHeight = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
-            if (tool != "voices" && text.isNotBlank()) {
+            if (tool != "voices" && tool != "licenses" && text.isNotBlank()) {
                 T(
                     stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title),
                     "liveOpen:$text",
@@ -165,7 +167,27 @@ private fun ReaderToolCardContent(
                 )
             }
         }
-            if (tool != "voices") {
+            if (tool == "licenses") {
+                Text(stringResource(R.string.tools_license_fumiha), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                Text(stringResource(R.string.tools_license_readium), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                if (text.isNotBlank()) {
+                    Text(
+                        text,
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .clip(ControlShape)
+                            .background(Paper)
+                            .border(0.75.dp, HairlineStrong, ControlShape)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        color = InkSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            } else if (tool != "voices") {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

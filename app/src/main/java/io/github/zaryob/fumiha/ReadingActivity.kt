@@ -228,7 +228,6 @@ class ReadingActivity : FragmentActivity() {
                                         }
                                     }
                                 })
-                                ReaderToolDialog(state, ::dispatch)
                                 model.bookMap?.let { BookMap(it, ::dispatch) }
                                 if (document is PdfDocument) model.pdfText?.let { snapshot ->
                                     val onPageDisplayed: ((View) -> Unit)? = if (state.b("r.epd")) {
@@ -248,6 +247,7 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        ReaderToolDialog(state, ::dispatch)
                     }
                 }
             }

@@ -43,6 +43,7 @@ data class CatalogView(
     val recent: List<DemoBook> = emptyList(),
     val loading: Boolean = false,
     val hasSources: Boolean = false,
+    val appVersion: String = "",
 )
 data class DemoStroke(val w: Float, val c: String, val pts: String)
 const val READER_INK_WIDTH = 1000
