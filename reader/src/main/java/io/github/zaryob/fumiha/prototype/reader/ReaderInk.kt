@@ -422,7 +422,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
                 PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
                 PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
-                PenCapsuleIcon("fold", "Daralt", "penSphere")
+                PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
                 PenCapsuleIcon("close", "Bitti", "pendone")
             }
             if (sub == "style" || tool == "eraser" || tool == "lasso" || tool == "shapes") {
@@ -484,7 +484,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
             PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
             PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
-            PenCapsuleIcon("fold", "Daralt", "penSphere")
+            PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
             PenCapsuleIcon("close", "Bitti", "pendone")
         }
         if (dock != "bottom" && showSub) {
@@ -984,7 +984,12 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                 ))
             }
             "other" -> state.recent.filter { it.id != book.id }.take(6).forEach {
-                EntryRow(it.t, "%${it.p}", "stub:“${it.t}” yan bölmede açılır", "open")
+                EntryRow(
+                    it.t,
+                    "%${it.p}",
+                    if (state.catalog != null) "open:${it.id}" else "stub:“${it.t}” yan bölmede açılır",
+                    "open",
+                )
             }
             else -> {
                 PaperTemplateSurface(

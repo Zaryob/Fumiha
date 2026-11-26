@@ -62,6 +62,7 @@
     <string name="reader_return_to_note">Back to %1$s</string>
     <string name="reader_return_to_study_note">Back to Study Note</string>
     <string name="reader_pen_sphere">Stylus toolbar</string>
+    <string name="reader_pen_collapse">Collapse pen bar</string>
     <string name="reader_pen_palm_lock">Palm lock</string>
     <string name="reader_pen_redo">Redo</string>
     <string name="reader_pen_lasso">Lasso</string>

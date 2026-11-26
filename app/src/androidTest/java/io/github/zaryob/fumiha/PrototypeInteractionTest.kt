@@ -104,14 +104,14 @@ class PrototypeInteractionTest {
 
         showTour(32)
         compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
-        button("Daralt", "Collapse").performClick()
+        button("Kalem çubuğunu daralt", "Collapse pen bar").performClick()
         button("Kalem araç çubuğu", "Stylus toolbar").performClick()
         button("Kalem", "Pen").assertIsDisplayed()
     }
 
     @Test fun liveNoteCardSwitchesBetweenKeyboardAndStylusPadModes() {
         showTour(20)
-        text("Not ekle", "Add note").assertDoesNotExist()
+        button("Not ekle", "Add note").assertIsDisplayed()
         button("Not ekle", "Add note").performClick()
         text("Canlı Çalışma Notu", "Live Study Note").performClick()
         compose.onNodeWithTag("reader-live-note").assertIsDisplayed()

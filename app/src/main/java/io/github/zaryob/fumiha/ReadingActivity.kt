@@ -372,7 +372,18 @@ class ReadingActivity : FragmentActivity() {
                     model.report(getString(R.string.tools_study_export_error))
                 }
             }
-            action == "boox:refresh" || action == "quick:refresh" -> if (booxDisplay != null) refreshDisplay()
+            action == "boox:refresh" || action == "quick:refresh" -> if (booxDisplay != null) {
+                refreshDisplay()
+            } else {
+                window.decorView.postInvalidate()
+                model.dispatch("refresh")
+            }
+            action == "rotateScreen" -> {
+                val landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                requestedOrientation = if (landscapeNow) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                model.dispatch("set:r.menu:false")
+            }
             action.startsWith("boox:warmLight:") -> {
                 val delta = action.substringAfterLast(':').toIntOrNull() ?: return
                 if (booxDisplay?.changeWarmLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))

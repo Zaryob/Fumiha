@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -265,7 +266,13 @@ internal fun UiState.filteredBooks(): List<DemoBook> {
 
 private fun DemoBook.seriesKey(): String = series.ifEmpty { "\uFFFF" } + sn.toString().padStart(3, '0')
 
-private data class LibraryTile(val title: String, val count: Int?, val icon: String, val action: String)
+private data class LibraryTile(
+    val title: String,
+    val count: Int?,
+    val icon: String,
+    val action: String,
+    val translate: Boolean = false,
+)
 
 private fun folderSubtreeIds(folders: List<CatalogFolder>, root: String): Set<String> {
     val result = linkedSetOf(root)
@@ -325,7 +332,7 @@ private fun UiState.libraryTiles(addFolderLabel: String): List<LibraryTile>? {
             books.groupBy { it.dir }.map { (dir, books) -> LibraryTile(dir, books.size, "folder", "dir:$dir") }
         s("lib.source") == "shelves" && i("lib.shelf", -1) < 0 ->
             shelves.mapIndexed { index, shelf -> LibraryTile(shelf.n, shelf.ids.size, "shelf", "shelf:$index") } +
-                LibraryTile("Yeni raf", null, "plus", if (catalog == null) "stub:Yeni raf: ad girişi alt kartta açılır" else "sheet:newShelf")
+                LibraryTile("Yeni raf", null, "plus", if (catalog == null) "stub:Yeni raf: ad girişi alt kartta açılır" else "sheet:newShelf", translate = true)
         else -> null
     }
 }
@@ -768,23 +775,21 @@ private fun TileGrid(tiles: List<LibraryTile>, dimensions: LibraryDimensions) {
         tiles.chunked(tileSize).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimensions.gap)) {
                 row.forEach { tile ->
-                    BoxWithConstraints(Modifier.weight(1f)) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(maxWidth / 1.35f)
-                                .clip(CardShape)
-                                .background(PaperLift)
-                                .border(1.dp, HairlineStrong, CardShape)
-                                .action(tile.action)
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(tile.icon)
-                            LibraryText(tr(tile.title), size = 15, bold = true, maxLines = 1)
-                            tile.count?.let { LibraryText(bookCount(it), color = InkSecondary) }
-                        }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .aspectRatio(1.35f)
+                            .clip(CardShape)
+                            .background(PaperLift)
+                            .border(1.dp, HairlineStrong, CardShape)
+                            .action(tile.action)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(tile.icon)
+                        LibraryText(if (tile.translate) tr(tile.title) else tile.title, size = 15, bold = true, maxLines = 1)
+                        tile.count?.let { LibraryText(bookCount(it), color = InkSecondary) }
                     }
                 }
                 repeat(tileSize - row.size) { Spacer(Modifier.weight(1f)) }

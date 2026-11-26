@@ -304,6 +304,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
         SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")),
         SettingEntry("Yazı tipi klasörü", state.s("r.f.customName").ifEmpty { "TTF / OTF" }, button("Seç", "importFont")),
+        SettingEntry("Sözlük (UTF-8 TSV)", control = button("Yükle…", "importDictionary")),
     )),
     SettingsCategory("Dokunma ve tuşlar", listOf(
         SettingEntry("El tercihi", control = options("hand", "left" to "Sol el", "right" to "Sağ el")),

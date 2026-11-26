@@ -66,7 +66,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 
     private fun createStudyNotebooks(db: SQLiteDatabase) {
         db.execSQL("""
-            CREATE TABLE study_notebooks (
+            CREATE TABLE IF NOT EXISTS study_notebooks (
                 id TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,
                 template TEXT NOT NULL DEFAULT 'dot',
@@ -75,7 +75,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             )
         """.trimIndent())
         db.execSQL("""
-            CREATE TABLE study_entries (
+            CREATE TABLE IF NOT EXISTS study_entries (
                 id TEXT PRIMARY KEY NOT NULL,
                 notebook_id TEXT NOT NULL REFERENCES study_notebooks(id) ON DELETE CASCADE,
                 kind TEXT NOT NULL,
@@ -89,11 +89,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 created_at INTEGER NOT NULL
             )
         """.trimIndent())
-        db.execSQL("CREATE INDEX study_entries_notebook ON study_entries (notebook_id, created_at DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS study_entries_notebook ON study_entries (notebook_id, created_at DESC)")
     }
 
     private fun createReadingCoverage(db: SQLiteDatabase) = db.execSQL("""
-        CREATE TABLE reading_coverage (
+        CREATE TABLE IF NOT EXISTS reading_coverage (
             book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
             revision TEXT NOT NULL, visited BLOB NOT NULL, PRIMARY KEY (book, revision)
         ) WITHOUT ROWID
@@ -127,7 +127,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     fun recordReadingSession(book: String, started: Long, duration: Long) {
         writableDatabase.execSQL("""
             INSERT INTO reading_sessions (book, started, duration) SELECT id, ?, ? FROM books WHERE id = ?
-        """.trimIndent(), arrayOf(started, duration, book))
+        """.trimIndent(), arrayOf<Any>(started, duration, book))
     }
 
     fun readingSessions(dayBoundaries: List<Long>): ReadingSessionTotals = readableDatabase.run {

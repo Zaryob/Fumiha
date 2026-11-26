@@ -741,14 +741,15 @@ private fun MorePanel(state: UiState) {
             }
             LabeledSegment(state, "Tam yenileme (sayfada bir)", "r.rf.every",
                 "1" to "1", "3" to "3", "5" to "5", "10" to "10", "30" to "30", "50" to "50", "0" to "Kapalı")
+            val live = state.catalog != null
             val tools = listOf(
                 Tool("zact:pen", "pen", "El yazısı"), Tool("set:r.more:split", "columns", "Bölünmüş görünüm"),
                 Tool("set:r.more:screen", "screen", "Ekran"), Tool("tts", "speak", "Sesli okuma"),
-                Tool("stub:Tam yenileme yapıldı", "refresh", "Şimdi tam yenile"),
-                Tool("stub:Ekran yönü: yatay", "rotate", "Döndür"), Tool("go:zones", "touch", "Dokunma bölgeleri"),
+                Tool(if (live) "boox:refresh" else "stub:Tam yenileme yapıldı", "refresh", "Şimdi tam yenile"),
+                Tool(if (live) "rotateScreen" else "stub:Ekran yönü: yatay", "rotate", "Döndür"), Tool("go:zones", "touch", "Dokunma bölgeleri"),
                 Tool("go:qbset", "quick", "Hızlı çubuk"), Tool("tog:r.status", "status", "Durum çubuğu"),
-                Tool("stub:Not için boş sayfa eklendi", "addpage", "Boş sayfa ekle"),
-                Tool("stub:Vurgu ve notlar Markdown olarak kaydedildi", "share", "Notları dışa aktar"),
+                Tool(if (live) "split:ink" else "stub:Not için boş sayfa eklendi", "addpage", "Boş sayfa ekle"),
+                Tool(if (live) "exportNotes" else "stub:Vurgu ve notlar Markdown olarak kaydedildi", "share", "Notları dışa aktar"),
                 Tool("go:settings", "settings", "Tüm ayarlar"),
             )
             ToolGrid(tools, 4) { tool, m ->
