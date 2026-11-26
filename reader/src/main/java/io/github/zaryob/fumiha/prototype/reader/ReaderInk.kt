@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -312,7 +313,8 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
     val hasInk = state.ink(split = isSplit).isNotEmpty()
     val hasRedo = state.redoInk(split = isSplit).isNotEmpty()
     val tool = state.s("r.pen.tool")
-    val expanded = state.penExpanded()
+    val penOn = state.b("r.pen.on")
+    val expanded = penOn && state.penExpanded()
     val dock = state.penDock()
     val sub = state.penSub()
     val strokeWidth = state.i("r.pen.w")
@@ -338,24 +340,24 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             overlayModifier
                 .padding(14.dp)
                 .then(dragHandleModifier)
-                .size(52.dp)
+                .shadow(3.dp, CircleShape, clip = false)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(PaperLift)
-                .border(1.5.dp, Ink, CircleShape)
+                .border(0.75.dp, HairlineStrong, CircleShape)
                 .semantics { contentDescription = sphereLabel }
                 .action("penSphere"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon("pen", Modifier.size(22.dp), Ink)
+            Icon("pen", Modifier.size(19.dp), Ink)
         }
         return
     }
 
     val colors = listOf(
         "#1E1D1B" to "Siyah",
-        "#8C867C" to "Gri",
-        "#B84336" to "Kırmızı",
         "#2E5E8E" to "Mavi",
+        "#B84336" to "Kırmızı",
         "#3D7051" to "Yeşil",
         "#D4A017" to "Sarı",
     )
@@ -368,41 +370,36 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         ) {
             Column(
                 Modifier
-                    .width(56.dp)
+                    .width(50.dp)
+                    .shadow(4.dp, PillShape, clip = false)
                     .clip(PillShape)
                     .background(PaperLift)
-                    .border(1.dp, HairlineStrong, PillShape)
+                    .border(0.75.dp, HairlineStrong, PillShape)
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Box(
-                    dragHandleModifier
-                        .size(36.dp)
-                        .clip(CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon("drag", Modifier.size(18.dp), InkTertiary)
+                Box(dragHandleModifier.size(32.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                    Icon("drag", Modifier.size(16.dp), InkTertiary)
                 }
-                PenCapsuleIcon("fold", "Daralt", "penSphere")
-                PenToolButtons(tool = tool, vertical = true)
-                PenWidthColorPill(
+                PenToolButtons(tool = tool)
+                PenColorTrigger(
                     colorHex = activeColorRaw,
                     width = strokeWidth,
                     selected = sub == "style",
-                    vertical = true,
                 )
-                PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
+                PenCapsuleDivider(vertical = true)
                 PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
                 PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
-                PenDockToggle(dock = dock)
+                PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
+                PenCapsuleIcon("fold", "Daralt", "penSphere")
                 PenCapsuleIcon("close", "Bitti", "pendone")
             }
             if (sub == "style" || tool == "eraser" || tool == "lasso") {
                 PenSecondaryCapsule(
                     state = state,
                     tool = tool,
-                    sub = sub,
+                    strokeWidth = strokeWidth,
                     hasInk = hasInk,
                     colors = colors,
                     vertical = true,
@@ -419,52 +416,67 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (dock == "bottom" && showSub) {
-            PenSecondaryCapsule(state = state, tool = tool, sub = sub, hasInk = hasInk, colors = colors, vertical = false)
+            PenSecondaryCapsule(
+                state = state,
+                tool = tool,
+                strokeWidth = strokeWidth,
+                hasInk = hasInk,
+                colors = colors,
+                vertical = false,
+            )
         }
         MirroredRow(
             Modifier
-                .heightIn(min = 50.dp)
+                .heightIn(min = 44.dp)
+                .shadow(4.dp, PillShape, clip = false)
                 .clip(PillShape)
                 .background(PaperLift)
-                .border(1.dp, HairlineStrong, PillShape)
+                .border(0.75.dp, HairlineStrong, PillShape)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Box(
                 dragHandleModifier
-                    .size(width = 30.dp, height = 40.dp)
+                    .size(width = 24.dp, height = 34.dp)
                     .clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon("drag", Modifier.size(18.dp), InkTertiary)
+                Icon("drag", Modifier.size(16.dp), InkTertiary)
             }
-            PenCapsuleDivider()
-            PenToolButtons(tool = tool, vertical = false)
-            PenWidthColorPill(
+            PenToolButtons(tool = tool)
+            PenColorTrigger(
                 colorHex = activeColorRaw,
                 width = strokeWidth,
                 selected = sub == "style",
-                vertical = false,
             )
-            PenCapsuleDivider()
+            PenCapsuleDivider(vertical = false)
             PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
             PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
             PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
-            PenDockToggle(dock = dock)
             PenCapsuleIcon("fold", "Daralt", "penSphere")
-            PenCapsuleDivider()
-            T("Bitti", "pendone", horizontalPadding = 12.dp, fontSize = 14)
+            PenCapsuleIcon("close", "Bitti", "pendone")
         }
         if (dock != "bottom" && showSub) {
-            PenSecondaryCapsule(state = state, tool = tool, sub = sub, hasInk = hasInk, colors = colors, vertical = false)
+            PenSecondaryCapsule(
+                state = state,
+                tool = tool,
+                strokeWidth = strokeWidth,
+                hasInk = hasInk,
+                colors = colors,
+                vertical = false,
+            )
         }
     }
 }
 
 @Composable
-private fun PenCapsuleDivider() {
-    Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(20.dp).background(HairlineStrong))
+private fun PenCapsuleDivider(vertical: Boolean = false) {
+    if (vertical) {
+        Box(Modifier.padding(vertical = 3.dp).width(18.dp).height(1.dp).background(HairlineStrong))
+    } else {
+        Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(18.dp).background(HairlineStrong))
+    }
 }
 
 @Composable
@@ -483,7 +495,7 @@ private fun PenCapsuleIcon(
     }
     Box(
         Modifier
-            .size(44.dp)
+            .size(34.dp)
             .clip(CircleShape)
             .background(if (selected && !disabled) Ink else Color.Transparent)
             .semantics {
@@ -493,49 +505,37 @@ private fun PenCapsuleIcon(
             .action(action, enabled = !disabled, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, Modifier.size(20.dp), fg)
+        Icon(icon, Modifier.size(18.dp), fg)
     }
 }
 
 @Composable
-private fun PenWidthColorPill(
+private fun PenColorTrigger(
     colorHex: String,
     width: Int,
     selected: Boolean,
-    vertical: Boolean,
 ) {
     val label = "${tr("Kalınlık")}: $width"
-    val fg = if (selected) Paper else Ink
-    Row(
+    Box(
         Modifier
-            .heightIn(min = 42.dp)
-            .clip(PillShape)
-            .background(if (selected) Ink else PaperTint)
-            .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (selected) PaperTint else Color.Transparent)
+            .border(1.dp, if (selected) Ink else Color.Transparent, CircleShape)
             .semantics {
                 contentDescription = label
                 if (selected) this.selected = true
             }
-            .action("penSub:style")
-            .padding(horizontal = if (vertical) 8.dp else 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .action("penSub:style", role = Role.Button),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .size(14.dp)
+                .size(18.dp)
                 .clip(CircleShape)
                 .background(swatch(colorHex))
-                .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape),
+                .border(1.dp, PaperLift, CircleShape),
         )
-        if (!vertical) {
-            Text(
-                "${width}px",
-                color = fg,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
     }
 }
 
@@ -543,22 +543,23 @@ private fun PenWidthColorPill(
 private fun PenSecondaryCapsule(
     state: UiState,
     tool: String,
-    sub: String,
+    strokeWidth: Int,
     hasInk: Boolean,
     colors: List<Pair<String, String>>,
     vertical: Boolean,
 ) {
     val modifier = Modifier
-        .clip(CardShape)
+        .shadow(3.dp, PillShape, clip = false)
+        .clip(PillShape)
         .background(PaperLift)
-        .border(1.dp, HairlineStrong, CardShape)
-        .padding(horizontal = 12.dp, vertical = 8.dp)
+        .border(0.75.dp, HairlineStrong, PillShape)
+        .padding(horizontal = 12.dp, vertical = 6.dp)
     if (vertical) {
         Column(
-            modifier.widthIn(min = 176.dp, max = 230.dp),
+            modifier.widthIn(min = 160.dp, max = 216.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PenSecondaryContent(state, tool, sub, hasInk, colors)
+            PenSecondaryContent(state, tool, strokeWidth, hasInk, colors)
         }
     } else {
         MirroredRow(
@@ -566,7 +567,7 @@ private fun PenSecondaryCapsule(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PenSecondaryContent(state, tool, sub, hasInk, colors)
+            PenSecondaryContent(state, tool, strokeWidth, hasInk, colors)
         }
     }
 }
@@ -575,42 +576,36 @@ private fun PenSecondaryCapsule(
 private fun PenSecondaryContent(
     state: UiState,
     tool: String,
-    sub: String,
+    strokeWidth: Int,
     hasInk: Boolean,
     colors: List<Pair<String, String>>,
 ) {
-    when {
-        tool == "eraser" -> {
+    when (tool) {
+        "eraser" -> {
             StateSegment(state, "r.pen.erase", "stroke" to "Çizgiyi sil", "area" to "Alanı sil")
-            T("Sayfayı temizle", "clearink", disabled = !hasInk, fontSize = 14)
+            T("Sayfayı temizle", "clearink", disabled = !hasInk, horizontalPadding = 10.dp, fontSize = 13)
         }
-        tool == "lasso" -> {
-            Caption(stringResource(R.string.reader_pen_lasso_capture))
-            T(stringResource(R.string.reader_pen_lasso_capture), "lassoNote", selected = true, fontSize = 14)
+        "lasso" -> {
+            Text(
+                tr("Kement") + ":",
+                color = InkSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            T(stringResource(R.string.reader_pen_lasso_capture), "lassoNote", selected = true, horizontalPadding = 10.dp, fontSize = 13)
+            T("İptal", "penTool:pen", horizontalPadding = 8.dp, fontSize = 13)
         }
         else -> {
-            Strong("Kalınlık")
-            T("−", "step:r.pen.w:-1:1:12", horizontalPadding = 12.dp)
-            Text(
-                state.i("r.pen.w").toString(),
-                Modifier.width(24.dp),
-                color = Ink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            T("+", "step:r.pen.w:1:1:12", horizontalPadding = 12.dp)
-            PenCapsuleDivider()
             colors.take(if (state.color) colors.size else 2).forEach { (color, label) ->
                 val activeColor = state.s("r.pen.color")
                 val selected = activeColor == color || (color == "#1E1D1B" && activeColor == "#000") || (color == "#8C867C" && activeColor == "#777")
                 val colorLabel = tr(label)
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .size(26.dp)
                         .clip(CircleShape)
                         .background(if (selected) Ink else Color.Transparent)
-                        .padding(3.dp)
+                        .padding(2.5.dp)
                         .clip(CircleShape)
                         .background(swatch(color))
                         .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape)
@@ -621,12 +616,39 @@ private fun PenSecondaryContent(
                         .action("set:r.pen.color:$color"),
                 )
             }
+            PenCapsuleDivider(vertical = false)
+            listOf("İnce" to 2, "Orta" to 4, "Kalın" to 7).forEach { (presetLabel, w) ->
+                val active = when (w) {
+                    2 -> strokeWidth <= 2
+                    4 -> strokeWidth in 3..5
+                    else -> strokeWidth >= 6
+                }
+                val display = tr(presetLabel)
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (active) PaperTint else Color.Transparent)
+                        .semantics {
+                            contentDescription = display
+                            if (active) this.selected = true
+                        }
+                        .action("set:r.pen.w:$w")
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        display,
+                        color = Ink,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PenToolButtons(tool: String, vertical: Boolean) {
+private fun PenToolButtons(tool: String) {
     val specs = listOf(
         Triple("pen", "pen", "Kalem"),
         Triple("pencil", "pencil", stringResource(R.string.reader_pen_pencil)),
@@ -638,23 +660,6 @@ private fun PenToolButtons(tool: String, vertical: Boolean) {
     specs.forEach { (key, icon, label) ->
         PenCapsuleIcon(icon = icon, label = label, action = "penTool:$key", selected = tool == key)
     }
-}
-
-@Composable
-private fun PenDockToggle(dock: String) {
-    val nextDock = when (dock) {
-        "bottom" -> "top"
-        "top" -> "right"
-        "right" -> "left"
-        else -> "bottom"
-    }
-    val label = when (nextDock) {
-        "top" -> stringResource(R.string.reader_pen_dock_top)
-        "right" -> stringResource(R.string.reader_pen_dock_right)
-        "left" -> stringResource(R.string.reader_pen_dock_left)
-        else -> stringResource(R.string.reader_pen_sphere)
-    }
-    PenCapsuleIcon(icon = "split", label = label, action = "penDock:$nextDock")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -753,57 +758,57 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clip(CardShape)
-                        .border(1.dp, HairlineStrong, CardShape)
-                        .padding(12.dp),
+                        .padding(top = 4.dp),
                 ) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         if (linkedEntries.isNotEmpty()) {
                             linkedEntries.forEach { entry ->
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(CardShape)
-                                        .background(Paper.copy(alpha = 0.92f))
-                                        .border(1.dp, HairlineStrong, CardShape)
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    if (entry.quote.isNotBlank()) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Box(Modifier.width(3.dp).height(26.dp).background(HighlightAmber))
+                                    Box(Modifier.width(2.5.dp).heightIn(min = 34.dp).background(Ink))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (entry.quote.isNotBlank()) {
                                             Text(
                                                 "“${entry.quote}”",
                                                 color = Ink,
                                                 fontFamily = FontFamily.Serif,
-                                                fontSize = 13.sp,
-                                                lineHeight = 18.sp,
+                                                fontSize = 14.sp,
+                                                lineHeight = 20.sp,
                                             )
                                         }
+                                        CitationPill(
+                                            label = "↳ ${entry.citation.ifEmpty { "S. ${entry.page}" }}",
+                                            action = "noteCiteJump:${entry.noteId}:${entry.bookKey ?: book.id}:${entry.page.coerceAtLeast(1)}",
+                                            emphasized = false,
+                                        )
+                                        if (entry.body.isNotBlank()) {
+                                            Text(entry.body, color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+                                        }
                                     }
-                                    if (entry.body.isNotBlank()) {
-                                        Text(entry.body, color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
-                                    }
-                                    CitationPill(
-                                        label = "↳ ${entry.citation.ifEmpty { "S. ${entry.page}" }}",
-                                        action = "noteCiteJump:${entry.noteId}:${entry.bookKey ?: book.id}:${entry.page.coerceAtLeast(1)}",
-                                    )
                                 }
                             }
                         }
-                        ReaderField(
-                            value = draft,
-                            onChange = { dispatch("splittext:$it") },
-                            label = "Notunu yaz",
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 92.dp),
-                            singleLine = false,
-                        )
-                        if (draft.isNotBlank() && activeNbId.isNotEmpty()) {
-                            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                T("Deftere ekle", "noteAddEntry:$activeNbId:$draft", selected = true, horizontalPadding = 12.dp, fontSize = 13)
+                        Spacer(Modifier.weight(1f))
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ReaderField(
+                                value = draft,
+                                onChange = { dispatch("splittext:$it") },
+                                label = "s. ${state.i("r.page")} için yeni not veya denklem ekle…",
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                singleLine = false,
+                            )
+                            if (draft.isNotBlank() && activeNbId.isNotEmpty()) {
+                                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    T("Deftere ekle", "noteAddEntry:$activeNbId:$draft", selected = true, horizontalPadding = 12.dp, fontSize = 13)
+                                }
                             }
                         }
                     }

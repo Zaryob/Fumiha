@@ -227,16 +227,17 @@ fun BlackSlider(
         val trackY = trackTop + (size.height - trackTop) / 2
         fun xFor(value: Double): Float =
             halfThumb + if (span > 0) ((value - min) / span).coerceIn(0.0, 1.0).toFloat() * travel else 0f
-        drawRect(HairlineStrong, Offset(0f, trackY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
-        drawRect(Ink, Offset(halfThumb, trackY - 1.dp.toPx()), Size((centerX - halfThumb).coerceAtLeast(0f), 2.dp.toPx()))
+        val thumbRadius = 9.dp.toPx().coerceAtMost(height / 2f)
+        drawRect(HairlineStrong, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
+        drawRect(Ink, Offset(halfThumb, trackY - 0.75.dp.toPx()), Size((centerX - halfThumb).coerceAtLeast(0f), 1.5.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel
             val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
-            drawRect(InkSecondary, Offset(left, size.height - 5.dp.toPx()), Size(width, 3.dp.toPx()))
+            drawRect(InkSecondary, Offset(left, size.height - 5.dp.toPx()), Size(width, 2.5.dp.toPx()))
         }
         if (span > 0) {
             ticks.forEach { tick ->
-                drawRect(HairlineStrong, Offset(xFor(tick), trackTop + 8.dp.toPx()), Size(1.5.dp.toPx(), 10.dp.toPx()))
+                drawRect(HairlineStrong, Offset(xFor(tick), trackTop + 9.dp.toPx()), Size(1.dp.toPx(), 8.dp.toPx()))
             }
         }
         val diamond = Path()
@@ -259,7 +260,6 @@ fun BlackSlider(
                 SliderMarkerShape.DOT -> drawCircle(Ink, radius = 3.dp.toPx(), center = Offset(x, 23.dp.toPx()))
             }
         }
-        val thumbRadius = halfThumb.coerceAtMost(height / 2f)
         drawCircle(
             color = PaperLift,
             radius = thumbRadius,
@@ -269,12 +269,7 @@ fun BlackSlider(
             color = Ink,
             radius = thumbRadius,
             center = Offset(centerX, trackY),
-            style = Stroke(width = 2.dp.toPx()),
-        )
-        drawCircle(
-            color = Ink,
-            radius = 3.dp.toPx(),
-            center = Offset(centerX, trackY),
+            style = Stroke(width = 1.75.dp.toPx()),
         )
     }
 }

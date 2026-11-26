@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -116,10 +117,11 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                     NotebookSidebar(
                         notebooks = notebooks,
                         activeId = activeId,
-                        modifier = Modifier.width(220.dp).fillMaxHeight().background(PaperTint),
+                        modifier = Modifier.width(232.dp).fillMaxHeight().background(Paper),
                     )
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
                     NotebookCanvasPane(
+                        notebookTitle = activeNotebook?.title.orEmpty(),
                         entries = entries,
                         template = template,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -130,9 +132,10 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                     NotebookStrip(
                         notebooks = notebooks,
                         activeId = activeId,
-                        modifier = Modifier.fillMaxWidth().background(PaperTint).bottomLine(1.dp),
+                        modifier = Modifier.fillMaxWidth().background(Paper).bottomLine(1.dp),
                     )
                     NotebookCanvasPane(
+                        notebookTitle = activeNotebook?.title.orEmpty(),
                         entries = entries,
                         template = template,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -152,12 +155,12 @@ private fun NoteTemplateChips(template: String) {
             Row(
                 Modifier
                     .clip(PillShape)
-                    .background(if (selected) Ink else Paper)
-                    .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+                    .background(if (selected) PaperTint else Color.Transparent)
+                    .border(0.75.dp, if (selected) HairlineStrong else Hairline, PillShape)
                     .action("noteTemplate:$id")
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                LibraryText(label, size = 14, bold = selected, color = if (selected) Paper else InkSecondary)
+                LibraryText(label, size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
             }
         }
     }
@@ -170,8 +173,8 @@ private fun NotebookSidebar(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(notebooks, key = { it.id }) { nb ->
             val selected = nb.id == activeId
@@ -179,16 +182,15 @@ private fun NotebookSidebar(
                 Modifier
                     .fillMaxWidth()
                     .clip(CardShape)
-                    .background(if (selected) PaperLift else Paper)
-                    .border(if (selected) 1.5.dp else 1.dp, if (selected) Ink else Hairline, CardShape)
+                    .background(if (selected) PaperTint else Color.Transparent)
                     .action("noteSelect:${nb.id}")
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                LibraryText(nb.title, size = 15, bold = true, color = Ink, maxLines = 2)
+                LibraryText(nb.title, size = 15, bold = selected, color = Ink, maxLines = 2)
                 LibraryText(
                     "${templateLabel(nb.template)} · ${stringResource(R.string.lib_notes_count, nb.count)}",
-                    size = 14,
+                    size = 12,
                     color = InkSecondary,
                 )
             }
@@ -211,12 +213,12 @@ private fun NotebookStrip(
             Column(
                 Modifier
                     .clip(ControlShape)
-                    .background(if (selected) Ink else PaperLift)
-                    .border(1.dp, if (selected) Ink else HairlineStrong, ControlShape)
+                    .background(if (selected) PaperTint else PaperLift)
+                    .border(0.75.dp, if (selected) Ink else HairlineStrong, ControlShape)
                     .action("noteSelect:${nb.id}")
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
-                LibraryText(nb.title, size = 14, bold = true, color = if (selected) Paper else Ink, maxLines = 1)
+                LibraryText(nb.title, size = 14, bold = selected, color = Ink, maxLines = 1)
             }
         }
     }
@@ -224,6 +226,7 @@ private fun NotebookStrip(
 
 @Composable
 private fun NotebookCanvasPane(
+    notebookTitle: String,
     entries: List<StudyEntryView>,
     template: String,
     modifier: Modifier = Modifier,
@@ -232,13 +235,25 @@ private fun NotebookCanvasPane(
     LaunchedEffect(entries.size) { draft = "" }
     Column(modifier) {
         PaperTemplateSurface(template = template, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (entries.isEmpty()) {
-                LibraryEmpty(stringResource(R.string.lib_notes_empty))
-            } else {
-                LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                if (notebookTitle.isNotBlank()) {
+                    item {
+                        LibraryText(notebookTitle, size = 25, bold = true, serif = true, color = Ink)
+                    }
+                }
+                if (entries.isEmpty()) {
+                    item {
+                        LibraryText(
+                            stringResource(R.string.lib_notes_empty),
+                            Modifier.padding(top = 12.dp),
+                            size = 15,
+                            color = InkSecondary,
+                        )
+                    }
+                } else {
                     items(entries, key = { it.id }) { entry ->
                         StudyEntryCard(entry)
                     }
@@ -246,7 +261,7 @@ private fun NotebookCanvasPane(
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(PaperLift).topLine(1.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(PaperLift).topLine(1.dp).padding(horizontal = 24.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -256,16 +271,16 @@ private fun NotebookCanvasPane(
                 onValueChange = { draft = it },
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 44.dp)
                     .clip(ControlShape)
                     .background(Paper)
-                    .border(1.dp, HairlineStrong, ControlShape)
+                    .border(0.75.dp, HairlineStrong, ControlShape)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .semantics { contentDescription = hint },
                 textStyle = TextStyle(color = Ink, fontSize = 15.sp),
                 cursorBrush = SolidColor(Ink),
                 decorationBox = { inner ->
-                    if (draft.isEmpty()) LibraryText(hint, size = 15, color = InkTertiary)
+                    if (draft.isEmpty()) LibraryText(hint, size = 14, color = InkTertiary)
                     inner()
                 },
             )
@@ -273,6 +288,9 @@ private fun NotebookCanvasPane(
                 stringResource(R.string.lib_notes_save),
                 action = "noteAddEntry:text:$draft",
                 disabled = draft.isBlank(),
+                selected = draft.isNotBlank(),
+                horizontalPadding = 12.dp,
+                fontSize = 14,
             )
         }
     }
@@ -309,14 +327,11 @@ private fun StudyEntryCard(entry: StudyEntryView) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(PaperLift)
-                    .border(1.dp, HairlineStrong, CardShape)
-                    .padding(14.dp),
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (entry.body.isNotBlank()) LibraryText(entry.body, size = 15, color = Ink)
-                if (entry.hasInk) LibraryText(stringResource(R.string.lib_notes_sketch_attached), size = 14, color = InkSecondary)
+                if (entry.hasInk) LibraryText(stringResource(R.string.lib_notes_sketch_attached), size = 13, color = InkSecondary)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))

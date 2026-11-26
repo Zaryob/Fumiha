@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,8 +44,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,16 +62,20 @@ import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.CitationPill
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
 import io.github.zaryob.fumiha.prototype.ui.Hairline
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.bottomRule
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
@@ -238,16 +245,22 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                     SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
                 if (tts) TtsBar(state, Modifier.align(Alignment.BottomCenter).offset(y = if (status) (-32).dp else 0.dp))
-                if (pen) {
-                    val bottomPad = if (status) 32.dp else 0.dp
+                val showFloatingPen = pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty())
+                if (showFloatingPen) {
+                    val bottomPad = when {
+                        state.b("r.quick") && (!pen || !state.penExpanded()) -> 96.dp
+                        status -> 36.dp
+                        else -> 12.dp
+                    }
+                    val expanded = pen && state.penExpanded()
                     val penAlignment = when {
-                        !state.penExpanded() -> if (state.leftHand) Alignment.TopStart else Alignment.TopEnd
+                        !expanded -> if (state.leftHand) Alignment.BottomStart else Alignment.BottomEnd
                         state.penDock() == "top" -> Alignment.TopCenter
                         state.penDock() == "left" -> Alignment.CenterStart
                         state.penDock() == "right" -> Alignment.CenterEnd
                         else -> Alignment.BottomCenter
                     }
-                    val penOffsetMod = if (state.penExpanded() && state.penDock() == "bottom") {
+                    val penOffsetMod = if (!expanded || state.penDock() == "bottom") {
                         Modifier.align(penAlignment).padding(bottom = bottomPad)
                     } else {
                         Modifier.align(penAlignment)
@@ -280,14 +293,14 @@ private fun ReaderTopBar(
     MirroredRow(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
+            .heightIn(min = 52.dp)
             .registerOverlayBounds("readerTopBar")
             .background(PaperLift)
-            .bottomRule(1.dp, HairlineStrong)
+            .bottomRule(1.dp, Hairline)
             .padding(horizontal = 14.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        B("back", "Kütüphane", "lib", io = true)
+        ReaderTopAction("back", "Kütüphane", "lib")
         Column(
             Modifier
                 .weight(1f)
@@ -298,7 +311,7 @@ private fun ReaderTopBar(
                 color = Ink,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -326,16 +339,40 @@ private fun ReaderTopBar(
                 Modifier
                     .clip(PillShape)
                     .background(Paper)
-                    .border(1.dp, HairlineStrong, PillShape)
+                    .border(0.75.dp, HairlineStrong, PillShape)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
                 Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
-        B("toc", "İçindekiler", "panel:toc", Modifier.widthIn(min = 46.dp), io = true, selected = panel == "toc")
-        B("pen", "El yazısı", "zact:pen", Modifier.widthIn(min = 46.dp), io = true, selected = penActive)
-        B("split", "Yan Masa", "split:text", Modifier.widthIn(min = 46.dp), io = true, selected = splitActive)
-        B("bookmark", "Yer imi", "bm", Modifier.widthIn(min = 46.dp), io = true, selected = bookmarked)
+        ReaderTopAction("toc", "İçindekiler", "panel:toc", selected = panel == "toc")
+        ReaderTopAction("pen", "El yazısı", "zact:pen", selected = penActive)
+        ReaderTopAction("split", "Yan Masa", "split:text", selected = splitActive)
+        ReaderTopAction("bookmark", "Yer imi", "bm", selected = bookmarked)
+    }
+}
+
+@Composable
+private fun ReaderTopAction(
+    icon: String,
+    label: String,
+    action: String,
+    selected: Boolean = false,
+) {
+    val display = tr(label)
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(ControlShape)
+            .background(if (selected) PaperTint else Color.Transparent)
+            .semantics {
+                contentDescription = display
+                if (selected) this.selected = true
+            }
+            .action(action, role = Role.Button),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, Modifier.size(18.dp), if (selected) Ink else InkSecondary)
     }
 }
 

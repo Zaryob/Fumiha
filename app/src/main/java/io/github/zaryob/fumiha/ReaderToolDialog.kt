@@ -29,8 +29,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import io.github.zaryob.fumiha.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.CardShape
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.T
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -51,20 +68,57 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     }
     Dialog(onDismissRequest = { dispatch("dismissTool") }) {
         Column(
-            Modifier.fillMaxWidth().background(Color.White).border(2.dp, Color.Black)
-                .verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier
+                .fillMaxWidth()
+                .clip(CardShape)
+                .background(PaperLift)
+                .border(0.75.dp, HairlineStrong, CardShape)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(title), color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(title),
+                    Modifier.weight(1f),
+                    color = Ink,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (tool == "selection") {
+                    T(
+                        stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title),
+                        "liveOpen:$text",
+                        selected = true,
+                        horizontalPadding = 10.dp,
+                        fontSize = 13,
+                    )
+                }
+            }
             if (tool != "voices") {
-                Text(text, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), color = Color.Black, fontSize = 16.sp)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber))
+                    Text(
+                        text,
+                        Modifier.weight(1f).heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
+                        color = Ink,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    )
+                }
             } else {
                 val voices = (state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()
                 val selected = state.s("r.tool.voice")
                 if (voices == null) {
-                    Text(stringResource(R.string.tools_voices_loading), color = Color.Black)
+                    Text(stringResource(R.string.tools_voices_loading), color = InkSecondary)
                 } else if (voices.isEmpty()) {
-                    Text(stringResource(R.string.tools_no_offline_voices), color = Color.Black)
+                    Text(stringResource(R.string.tools_no_offline_voices), color = InkSecondary)
                 } else {
                     val counts = remember(voices) { voices.groupingBy { it.locale }.eachCount() }
                     LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -83,20 +137,39 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
             if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
-                if (sources.size == 1) Text(sources.single().name, color = Color.Black, fontWeight = FontWeight.Bold)
+                if (sources.size == 1) Text(sources.single().name, color = Ink, fontWeight = FontWeight.Bold)
                 if (sources.size > 1 && !state.b("r.tool.importing")) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         sources.forEach { source -> T(source.name, "dictionarySource:${source.id}", selected = source.id == selected) }
                     }
                 }
-                Text(state.s("r.tool.definition"), Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), color = Color.Black)
+                Text(
+                    state.s("r.tool.definition"),
+                    Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                    color = Ink,
+                    lineHeight = 22.sp,
+                )
             }
             if (tool == "selection" || tool == "annotation") {
                 val label = stringResource(R.string.tools_note_hint)
-                Text(label, color = Color.Black)
-                Box(Modifier.fillMaxWidth().border(1.dp, Color.Black).padding(8.dp)) {
-                    BasicTextField(note, { note = it.take(4_000) }, Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(color = Color.Black, fontSize = 16.sp), minLines = 2, maxLines = 6)
+                Text(label, color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(ControlShape)
+                        .background(Paper)
+                        .border(0.75.dp, HairlineStrong, ControlShape)
+                        .padding(10.dp),
+                ) {
+                    BasicTextField(
+                        note,
+                        { note = it.take(4_000) },
+                        Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+                        cursorBrush = SolidColor(Ink),
+                        minLines = 2,
+                        maxLines = 6,
+                    )
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -109,9 +182,10 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
                 } else if (tool == "dictionary") {
                     if (!state.b("r.tool.importing")) T(stringResource(R.string.tools_dictionary_file), "importDictionary")
                 } else if (tool == "annotation") {
-                    T(stringResource(R.string.tools_save_note), "annotationEdit:$note")
+                    T(stringResource(R.string.tools_save_note), "annotationEdit:$note", selected = true)
                     T(stringResource(R.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
                 }
+                Spacer(Modifier.weight(1f))
                 T(stringResource(R.string.tools_close), "dismissTool")
             }
         }

@@ -423,9 +423,9 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         }
 
         Column(Modifier.fillMaxSize()) {
-            if (showHero && heroBook != null) {
+            heroBook?.takeIf { showHero }?.let { current ->
                 HeroContinueCard(
-                    now = heroBook,
+                    now = current,
                     activeNotebook = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }?.title,
                     color = state.color,
                     live = live,

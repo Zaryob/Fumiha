@@ -98,15 +98,13 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
         Tool("hl:line", "underline", "Altını çiz"),
         Tool("sel:note", "note", "Not ekle"),
         Tool("sel:dict", "dict", "Sözlük"),
-    )
-    val overflow = listOf(
         Tool("stub:Seçim panoya kopyalandı", "copy", "Kopyala"),
         Tool("findsel", "search", "Kitapta ara"),
         Tool("stub:Android paylaşım sayfası açılır", "share", "Paylaş"),
     )
     Column(
         modifier
-            .widthIn(max = 620.dp)
+            .widthIn(max = 640.dp)
             .registerOverlayBounds("selectionBar")
             .testTag("reader-selection"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -114,27 +112,52 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
     ) {
         MirroredRow(
             Modifier
+                .heightIn(min = 42.dp)
                 .clip(PillShape)
                 .background(PaperLift)
-                .border(1.dp, HairlineStrong, PillShape)
+                .border(0.75.dp, HairlineStrong, PillShape)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            actions.forEach { t ->
-                B(t.icon, t.label, t.key, Modifier.widthIn(min = 48.dp), io = true, selected = style && t.icon == "highlight")
+            actions.take(4).forEachIndexed { idx, t ->
+                val isSelected = style && t.icon == "highlight"
+                val display = tr(t.label)
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (isSelected) PaperTint else Color.Transparent)
+                        .semantics {
+                            contentDescription = display
+                            if (isSelected) this.selected = true
+                        }
+                        .action(t.key, role = Role.Button)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        display,
+                        color = Ink,
+                        fontSize = 13.sp,
+                        fontWeight = if (t.icon == "note" || isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+                if (idx < 3) {
+                    Box(Modifier.width(1.dp).height(16.dp).background(HairlineStrong))
+                }
             }
             if (state.color) {
-                Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(HairlineStrong))
+                Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
                 highlightColors.take(3).forEachIndexed { idx, (label, fill, _) ->
                     val active = state.i("r.hlc") == idx
                     val swatchLabel = tr(label)
                     Box(
                         Modifier
-                            .size(34.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                             .background(if (active) Ink else Color.Transparent)
-                            .padding(4.dp)
+                            .padding(2.5.dp)
                             .clip(CircleShape)
                             .background(fill)
                             .border(1.dp, if (active) Paper else HairlineStrong, CircleShape)
@@ -146,9 +169,19 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     )
                 }
             }
-            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(20.dp).background(HairlineStrong))
-            overflow.forEach { t ->
-                B(t.icon, t.label, t.key, Modifier.widthIn(min = 48.dp), io = true)
+            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
+            actions.drop(4).forEach { t ->
+                val display = tr(t.label)
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .semantics { contentDescription = display }
+                        .action(t.key, role = Role.Button)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(display, color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
             }
         }
         if (style) {
@@ -343,31 +376,24 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
 
         if (quote.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().clip(ControlShape).background(PaperTint).padding(10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(3.dp).height(34.dp).background(HighlightAmber))
-                Text(
-                    "“$quote”",
-                    Modifier.weight(1f),
-                    color = Ink,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 14.sp,
-                    maxLines = 2,
-                )
-                Box(
-                    Modifier
-                        .clip(PillShape)
-                        .background(PaperLift)
-                        .border(1.dp, HairlineStrong, PillShape)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
+                Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        stringResource(R.string.reader_page_short, page),
+                        "“$quote”",
+                        color = Ink,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                    )
+                    Text(
+                        stringResource(R.string.reader_page_number, page),
                         color = InkSecondary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
