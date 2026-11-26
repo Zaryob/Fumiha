@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.prototype.ui
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.DelegatableNode
@@ -174,6 +176,11 @@ fun Modifier.topRule(width: Dp = 1.dp, color: Color = HairlineStrong): Modifier 
 fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Hairline): Modifier = drawBehind {
     val px = width.toPx()
     drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - px), size = Size(size.width, px))
+}
+
+/** Prevents unconsumed background taps inside floating panels from reaching underlying page zones. */
+fun Modifier.consumeBackgroundTaps(): Modifier = pointerInput(Unit) {
+    detectTapGestures { }
 }
 
 /**

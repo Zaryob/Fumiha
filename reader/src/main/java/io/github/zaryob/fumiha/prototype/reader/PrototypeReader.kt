@@ -77,6 +77,7 @@ import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.bottomRule
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.util.Locale
@@ -122,8 +123,9 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     var livePan by remember(savedPan, page) { mutableStateOf(savedPan) }
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
+    val penSupported = book.fixed || split == "ink"
     val showMenuHint = live && zoneEnabled && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
-        !menu && !pen && !tts && split.isEmpty()
+        !menu && !pen && !tts && !state.liveNoteOpen() && split.isEmpty()
     val statusHeight = if (status) 32.dp else 0.dp
     val hintHeight = if (showMenuHint) 56.dp else 0.dp
     val footerHeight = statusHeight + hintHeight
@@ -140,7 +142,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     }
     val currentTap by rememberUpdatedState(onTap)
 
-    ReaderPageLayout(state, !menu && (selection == "bar" || selection == "style"), modifier) {
+    ReaderPageLayout(state, !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"), modifier) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
@@ -161,7 +163,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 }
                 if (status) ReadingStatus(state, Modifier)
             }
-            if (zoneEnabled && !pen && (!live || book.fixed || menu)) {
+            if (zoneEnabled && !pen && !state.liveNoteOpen() && (!live || book.fixed || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
                 val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
                     detectTapGestures(
@@ -206,8 +208,13 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 }
                 SplitPane(state, book, panelBounds, splitHorizontal)
             }
-            if (state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen())
-                QuickBar(state, bottom = if (pen && state.penDock() == "bottom" && state.penExpanded()) 176.dp else 44.dp + hintHeight)
+            val showQuickBar = state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen()
+            val quickScale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
+            val expanded = pen && state.penExpanded()
+            if (showQuickBar) {
+                val quickBottom = if (expanded && state.penDock() == "bottom") footerHeight + 144.dp else footerHeight + 12.dp
+                QuickBar(state, bottom = quickBottom, penSupported = penSupported, splitHorizontal = splitHorizontal)
+            }
             if (menu) {
                 ReaderTopBar(
                     title = book.t,
@@ -215,6 +222,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                     message = tr(state.s("msg")),
                     panel = state.s("r.panel"),
                     penActive = pen,
+                    showPen = penSupported,
                     splitActive = split.isNotEmpty(),
                     bookmarked = page in state.ints("r.bms"),
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -245,20 +253,30 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                     SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
                 if (tts) TtsBar(state, Modifier.align(Alignment.BottomCenter).offset(y = if (status) (-32).dp else 0.dp))
-                val showFloatingPen = pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty())
+                val penAllowed = penSupported || (!live && pen)
+                val hideCollapsedSphere = !expanded && (
+                    split in listOf("text", "doc", "other") ||
+                        (!pen && showQuickBar && state.b("r.quickOpen") && split != "ink")
+                    )
+                val showFloatingPen = penAllowed && !hideCollapsedSphere &&
+                    (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 if (showFloatingPen) {
+                    val wideQuick = showQuickBar && state.s("r.qbStyle") == "h"
                     val bottomPad = when {
-                        state.b("r.quick") && (!pen || !state.penExpanded()) -> 96.dp
-                        status -> 36.dp
-                        else -> 12.dp
+                        !expanded && wideQuick -> footerHeight + (76 * quickScale).dp + 16.dp
+                        !expanded || state.penDock() == "bottom" -> footerHeight + 12.dp
+                        else -> 0.dp
                     }
-                    val expanded = pen && state.penExpanded()
                     val penAlignment = when {
-                        !expanded -> if (state.leftHand) Alignment.BottomStart else Alignment.BottomEnd
-                        state.penDock() == "top" -> Alignment.TopCenter
-                        state.penDock() == "left" -> Alignment.CenterStart
-                        state.penDock() == "right" -> Alignment.CenterEnd
-                        else -> Alignment.BottomCenter
+                        expanded -> when (state.penDock()) {
+                            "top" -> Alignment.TopCenter
+                            "left" -> Alignment.CenterStart
+                            "right" -> Alignment.CenterEnd
+                            else -> Alignment.BottomCenter
+                        }
+                        splitHorizontal -> Alignment.BottomStart
+                        showQuickBar && !wideQuick -> if (state.leftHand) Alignment.BottomEnd else Alignment.BottomStart
+                        else -> if (state.leftHand) Alignment.BottomStart else Alignment.BottomEnd
                     }
                     val penOffsetMod = if (!expanded || state.penDock() == "bottom") {
                         Modifier.align(penAlignment).padding(bottom = bottomPad)
@@ -286,6 +304,7 @@ private fun ReaderTopBar(
     message: String,
     panel: String,
     penActive: Boolean,
+    showPen: Boolean,
     splitActive: Boolean,
     bookmarked: Boolean,
     modifier: Modifier = Modifier,
@@ -296,6 +315,7 @@ private fun ReaderTopBar(
             .heightIn(min = 52.dp)
             .registerOverlayBounds("readerTopBar")
             .background(PaperLift)
+            .consumeBackgroundTaps()
             .bottomRule(1.dp, Hairline)
             .padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -346,7 +366,7 @@ private fun ReaderTopBar(
             }
         }
         ReaderTopAction("toc", "İçindekiler", "panel:toc", selected = panel == "toc")
-        ReaderTopAction("pen", "El yazısı", "zact:pen", selected = penActive)
+        if (showPen) ReaderTopAction("pen", "El yazısı", "zact:pen", selected = penActive)
         ReaderTopAction("split", "Yan Masa", "split:text", selected = splitActive)
         ReaderTopAction("bookmark", "Yer imi", "bm", selected = bookmarked)
     }
@@ -457,13 +477,14 @@ private fun ZoneSemantics(state: UiState, modifier: Modifier) {
 }
 
 @Composable
-private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
+private fun BoxScope.QuickBar(state: UiState, bottom: Dp, penSupported: Boolean, splitHorizontal: Boolean) {
     val live = state.catalog != null
     val open = state.b("r.quickOpen")
     val wide = state.s("r.qbStyle") == "h"
     val scale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
     val tools = state.strings("r.qb").filter { key ->
         !live || when (key) {
+            "pen", "eraser" -> penSupported
             "zoomreset" -> !state.b("r.epub")
             "fminus", "fplus" -> state.b("r.epub")
             "find" -> state.b("r.searchSupported")
@@ -482,17 +503,21 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
         "bm".takeIf { state.i("r.page") in state.ints("r.bms") },
     )
     val alignment = when {
+        splitHorizontal && wide -> Alignment.BottomStart
         wide -> Alignment.BottomCenter
+        splitHorizontal -> Alignment.BottomStart
         state.leftHand -> Alignment.BottomStart
         else -> Alignment.BottomEnd
     }
     val wrap = Modifier
         .align(alignment)
+        .then(if (splitHorizontal && wide) Modifier.fillMaxWidth(0.5f) else Modifier)
         .padding(bottom = bottom)
         .registerOverlayBounds("quickBar")
         .clip(CardShape)
         .background(PaperLift)
         .border(1.dp, HairlineStrong, CardShape)
+        .consumeBackgroundTaps()
         .padding(2.dp)
     val visible = if (open) tools else emptyList()
     val fold = Tool("fold", "fold", if (open) "Daralt" else "Hızlı çubuğu aç")
@@ -555,7 +580,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
     if (state.catalog != null) {
         val paused = state.b("r.ttsPaused")
         val minutes = state.i("r.sleep")
-        Column(modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(PaperLift).topRule().padding(horizontal = 8.dp)) {
+        Column(modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(PaperLift).consumeBackgroundTaps().topRule().padding(horizontal = 8.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 B("minus", stringResource(R.string.tools_speech_slower), "step:r.speed:-0.1:0.5:3", io = true)
                 Text(String.format(Locale.ROOT, "%.1f×", state.n("r.speed")),

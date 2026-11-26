@@ -84,6 +84,7 @@ import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.Toggle
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.roundToInt
@@ -106,6 +107,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
         modifier
             .widthIn(max = 640.dp)
             .registerOverlayBounds("selectionBar")
+            .consumeBackgroundTaps()
             .testTag("reader-selection"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -261,7 +263,7 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
 @Composable
 internal fun SelectionCard(state: UiState, modifier: Modifier) {
     val kind = state.s("r.sel")
-    ReaderCard(modifier.testTag("reader-card-$kind")) {
+    ReaderCard(modifier.consumeBackgroundTaps().testTag("reader-card-$kind")) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             val title = when (kind) {
                 "dict" -> tr("uyku · isim")
@@ -323,6 +325,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             .clip(SheetTopShape)
             .background(PaperLift)
             .border(1.dp, HairlineStrong, SheetTopShape)
+            .consumeBackgroundTaps()
             .padding(horizontal = 20.dp, vertical = 12.dp)
             .testTag("reader-live-note"),
         verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -67,6 +67,7 @@ import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.Toggle
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.ceil
@@ -78,13 +79,7 @@ internal fun ReadingPanel(
 ) {
     val panel = state.s("r.panel")
     val live = state.catalog != null
-    val fixed = viewportHeight * .4f
-    val height = when {
-        panel.isEmpty() -> 328.dp
-        panel == "look" && flow && state.b("r.adv") -> maxOf(700.dp, fixed)
-        panel == "look" && flow -> maxOf(552.dp, fixed)
-        else -> fixed
-    }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .68f))
+    val height = (viewportHeight * .4f).coerceIn(minOf(viewportHeight, 360.dp), viewportHeight * .45f)
     Column(
         modifier
             .fillMaxWidth()
@@ -93,6 +88,7 @@ internal fun ReadingPanel(
             .clip(SheetTopShape)
             .background(PaperLift)
             .border(1.dp, HairlineStrong, SheetTopShape)
+            .consumeBackgroundTaps()
             .clipToBounds(),
     ) {
         MirroredRow(
@@ -151,7 +147,7 @@ internal fun ReadingPanel(
             }
             T("Masam", "split:text", icon = "split", selected = state.s("r.split").isNotEmpty(), horizontalPadding = 10.dp, fontSize = 13)
         }
-        val scroll = if (live && panel in listOf("look", "layout", "more")) {
+        val scroll = if (panel in listOf("look", "layout", "more")) {
             Modifier.verticalScroll(key(panel) { rememberScrollState() })
         } else Modifier
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),

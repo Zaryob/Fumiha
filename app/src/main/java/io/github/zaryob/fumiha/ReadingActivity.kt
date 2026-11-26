@@ -675,6 +675,7 @@ class ReadingActivity : FragmentActivity() {
                 }
                 fragment.addInputListener(object : InputListener {
                     override fun onTap(event: TapEvent): Boolean {
+                        if (model.state.liveNoteOpen()) return true
                         val view = fragment.view ?: return false
                         if (view.width == 0 || view.height == 0) return false
                         if (model.state.s("r.split") != "text") host.requestFocus()
@@ -725,6 +726,7 @@ class ReadingActivity : FragmentActivity() {
 
     private fun epubSelectionMenu() = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            if (model.state.liveNoteOpen()) return false
             menu.add(0, MARK_EPUB_SELECTION, 0, getString(R.string.tools_mark_selection))
             return true
         }

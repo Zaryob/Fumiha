@@ -98,6 +98,7 @@ import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.roundToInt
@@ -425,6 +426,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                     .clip(PillShape)
                     .background(PaperLift)
                     .border(0.75.dp, HairlineStrong, PillShape)
+                    .consumeBackgroundTaps()
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -482,6 +484,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 .clip(PillShape)
                 .background(PaperLift)
                 .border(0.75.dp, HairlineStrong, PillShape)
+                .consumeBackgroundTaps()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -789,6 +792,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
         modifier
             .registerOverlayBounds("splitPane")
             .background(PaperLift)
+            .consumeBackgroundTaps()
             .drawBehind {
                 val stroke = 1.dp.toPx()
                 if (horizontal) drawLine(HairlineStrong, Offset(stroke / 2, 0f), Offset(stroke / 2, size.height), stroke)
