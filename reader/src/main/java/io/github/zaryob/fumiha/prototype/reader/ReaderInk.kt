@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,8 @@ import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.NoteTemplateChoices
 import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperInkPreview
+import io.github.zaryob.fumiha.prototype.ui.PaperInkStroke
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.prototype.ui.PaperTint
@@ -756,6 +759,12 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
     val dispatch = LocalDispatch.current
     val linkedEntries = state.studyEntries().filter { it.bookId == book.id || it.bookTitle == book.t }
     val draft = state.s("r.splitText.${book.id}")
+    var addingNotebook by remember { mutableStateOf(false) }
+    var newNotebookTitle by remember { mutableStateOf("") }
+    LaunchedEffect(notebooks.size) {
+        addingNotebook = false
+        newNotebookTitle = ""
+    }
     Column(
         modifier
             .registerOverlayBounds("splitPane")
@@ -812,6 +821,66 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                notebooks.forEach { nb ->
+                    val selected = nb.id == activeNbId
+                    Row(
+                        Modifier
+                            .clip(PillShape)
+                            .background(if (selected) PaperTint else Paper)
+                            .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+                            .action("noteSelect:${nb.id}")
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            nb.title,
+                            color = Ink,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (addingNotebook) Ink else Paper)
+                        .border(1.dp, if (addingNotebook) Ink else HairlineStrong, PillShape)
+                        .clickable(role = Role.Button) { addingNotebook = !addingNotebook }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.reader_split_new_notebook),
+                        color = if (addingNotebook) Paper else InkSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (addingNotebook) {
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReaderField(
+                        value = newNotebookTitle,
+                        onChange = { newNotebookTitle = it.take(60) },
+                        label = stringResource(R.string.reader_split_notebook_hint),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                    )
+                    T(
+                        stringResource(R.string.reader_split_notebook_add),
+                        action = "noteCreate:$newNotebookTitle",
+                        disabled = newNotebookTitle.isBlank(),
+                        selected = newNotebookTitle.isNotBlank(),
+                        horizontalPadding = 10.dp,
+                        fontSize = 12,
+                    )
+                }
+            }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 NoteTemplateChoices.forEach { (id, label) ->
                     val selected = id == template
@@ -865,6 +934,22 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                                         )
                                         if (entry.body.isNotBlank()) {
                                             Text(entry.body, color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+                                        }
+                                        if (entry.inkStrokes.isNotEmpty()) {
+                                            PaperTemplateSurface(
+                                                template = template,
+                                                surfaceColor = Paper,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(110.dp)
+                                                    .clip(CardShape)
+                                                    .border(0.75.dp, HairlineStrong, CardShape),
+                                            ) {
+                                                PaperInkPreview(
+                                                    strokes = entry.inkStrokes.map { PaperInkStroke(it.w, it.c, it.pts) },
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
                                         }
                                     }
                                 }

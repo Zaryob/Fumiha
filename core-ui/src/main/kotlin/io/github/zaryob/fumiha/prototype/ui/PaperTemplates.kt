@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.ui
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -130,5 +135,67 @@ fun CitationPill(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Lightweight stroke descriptor shared across reader and notes modules without pulling :data into :core-ui. */
+data class PaperInkStroke(
+    val width: Float,
+    val colorHex: String,
+    val points: String,
+)
+
+fun parsePaperInkColor(hex: String, fallback: Color = Ink): Color {
+    val clean = hex.trim()
+    if (clean.isEmpty()) return fallback
+    return runCatching { Color(AndroidColor.parseColor(clean)) }.getOrDefault(fallback)
+}
+
+/** Renders normalized logical ink strokes scaled smoothly into any card or canvas viewport. */
+@Composable
+fun PaperInkPreview(
+    strokes: List<PaperInkStroke>,
+    modifier: Modifier = Modifier,
+    logicalWidth: Float = 1000f,
+    logicalHeight: Float = 1400f,
+) {
+    Canvas(modifier) {
+        val sx = size.width / logicalWidth.coerceAtLeast(1f)
+        val sy = size.height / logicalHeight.coerceAtLeast(1f)
+        val widthScale = sx.coerceIn(0.25f, 2f)
+        for (stroke in strokes) {
+            val pts = stroke.points.trim().split(' ').mapNotNull { token ->
+                val comma = token.indexOf(',')
+                if (comma <= 0) return@mapNotNull null
+                val x = token.substring(0, comma).toFloatOrNull() ?: return@mapNotNull null
+                val y = token.substring(comma + 1).toFloatOrNull() ?: return@mapNotNull null
+                Offset(x * sx, y * sy)
+            }
+            if (pts.isEmpty()) continue
+            val color = parsePaperInkColor(stroke.colorHex, Ink)
+            val strokePx = (stroke.width * widthScale).coerceIn(1.2.dp.toPx(), 10.dp.toPx())
+            if (pts.size == 1) {
+                drawCircle(color = color, radius = strokePx / 2f, center = pts[0])
+            } else {
+                val path = Path().apply {
+                    moveTo(pts[0].x, pts[0].y)
+                    for (i in 1 until pts.size) {
+                        val prev = pts[i - 1]
+                        val cur = pts[i]
+                        if (i == 1) {
+                            lineTo((prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+                        } else {
+                            quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+                        }
+                    }
+                    lineTo(pts.last().x, pts.last().y)
+                }
+                drawPath(
+                    path = path,
+                    color = color,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        }
     }
 }

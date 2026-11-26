@@ -40,6 +40,7 @@ import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
@@ -458,16 +459,45 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "noteAddEntry" -> {
-                val kind = payload.substringBefore(':').ifEmpty { "text" }
+                val head = payload.substringBefore(':')
+                val targetId = head.takeIf { it.startsWith("nb-") } ?: state.s("notes.active").ifEmpty { "nb-default" }
+                val kind = if (head.startsWith("nb-")) "text" else head.ifEmpty { "text" }
                 val body = payload.substringAfter(':', "").trim()
                 if (body.isNotEmpty()) {
-                    val activeId = state.s("notes.active").ifEmpty { "nb-default" }
                     reduce(action)
                     val entry = StudyNoteEntry(
                         id = "entry-${System.currentTimeMillis()}",
-                        notebookId = activeId,
+                        notebookId = targetId,
                         kind = kind,
                         body = body,
+                        createdAt = System.currentTimeMillis(),
+                    )
+                    write {
+                        repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                        repository.addStudyEntry(entry)
+                        refreshStudyNotebooks(targetId)
+                    }
+                }
+            }
+            "noteAddSketch" -> {
+                val strokes = decodeStudyInk(payload)
+                if (strokes.isNotEmpty()) {
+                    val activeId = state.s("notes.active").ifEmpty { "nb-default" }
+                    reduce(action)
+                    val json = JSONArray().apply {
+                        strokes.forEach { stroke ->
+                            put(JSONObject().apply {
+                                put("w", stroke.w.toDouble())
+                                put("c", stroke.c)
+                                put("pts", stroke.pts)
+                            })
+                        }
+                    }.toString()
+                    val entry = StudyNoteEntry(
+                        id = "entry-${System.currentTimeMillis()}",
+                        notebookId = activeId,
+                        kind = "ink",
+                        inkPayload = json,
                         createdAt = System.currentTimeMillis(),
                     )
                     write {
@@ -625,6 +655,44 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 throw error
             } catch (_: Exception) {
                 report(app.getString(R.string.tools_notes_export_error))
+            }
+        }
+    }
+
+    fun beginStudyExport(): String? {
+        if (savedState.contains(STUDY_EXPORT_NOTEBOOK)) return null
+        val app = getApplication<Application>()
+        val notebooks = state.studyNotebooks()
+        val activeId = state.s("notes.active").ifEmpty { notebooks.firstOrNull()?.id.orEmpty() }
+        val activeNotebook = notebooks.firstOrNull { it.id == activeId }
+        val entries = state.studyEntries().filter { it.noteId == activeId }
+        if (activeNotebook == null || entries.isEmpty()) {
+            report(app.getString(R.string.tools_study_export_empty))
+            return null
+        }
+        savedState[STUDY_EXPORT_NOTEBOOK] = bundleOf("id" to activeId, "title" to activeNotebook.title)
+        val clean = activeNotebook.title.ifBlank { "Calisma Defteri" }.take(80).replace(Regex("""[/\\\p{Cntrl}]"""), "_")
+        return app.getString(R.string.tools_study_export_filename, clean)
+    }
+
+    fun finishStudyExport(uri: Uri?) {
+        val pending = savedState.remove<Bundle>(STUDY_EXPORT_NOTEBOOK) ?: return
+        if (uri == null) return
+        val activeId = pending.getString("id") ?: return
+        val title = pending.getString("title").orEmpty()
+        val entries = state.studyEntries().filter { it.noteId == activeId }
+        val app = getApplication<Application>()
+        write {
+            try {
+                withContext(Dispatchers.IO) {
+                    val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open study export")
+                    output.bufferedWriter(Charsets.UTF_8).use { it.writeStudyNotebookMarkdown(title, entries) }
+                }
+                report(app.getString(R.string.tools_study_export_saved))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_study_export_error))
             }
         }
     }
@@ -2080,6 +2148,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
+private const val STUDY_EXPORT_NOTEBOOK = "studyExportNotebook"
 private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.weight")
 private val LIBRARY_FILTER_GROUPS = listOf("status", "fmt", "tag", "series", "author")
 

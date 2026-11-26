@@ -64,6 +64,12 @@
     <string name="lib_notes_template_blank">Blank</string>
     <string name="lib_notes_count">%1$d entries</string>
     <string name="lib_notes_sketch_attached">Handwritten sketch attached</string>
+    <string name="lib_notes_pen">Sketch</string>
+    <string name="lib_notes_export">Export</string>
+    <string name="lib_notes_sketch_save">Save sketch</string>
+    <string name="lib_notes_sketch_undo">Undo</string>
+    <string name="lib_notes_sketch_clear">Clear</string>
+    <string name="lib_notes_sketch_hint">Write or sketch directly on the sheet</string>
     <string name="lib_continue_pill">Continue</string>
     <string name="lib_hero_reading_label">Currently Reading</string>
     <string name="lib_hero_resume">Resume →</string>

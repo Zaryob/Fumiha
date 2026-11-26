@@ -100,4 +100,8 @@
     <string name="tools_notes_export_ink_notebook">El yazısı not defteri</string>
     <string name="tools_notes_export_page">Sayfa %1$d</string>
     <string name="tools_notes_export_position">Okuma konumu %1$d</string>
+    <string name="tools_study_export_filename">%1$s.md</string>
+    <string name="tools_study_export_saved">Çalışma defteri Markdown olarak dışa aktarıldı.</string>
+    <string name="tools_study_export_error">Çalışma defteri dışa aktarılamadı.</string>
+    <string name="tools_study_export_empty">Bu defterde dışa aktarılacak kayıt yok.</string>
 </resources>

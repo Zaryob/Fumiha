@@ -156,6 +156,26 @@ class ReducerTest {
         assertEquals("text", lassoed.s("r.live.mode"))
     }
 
+    @Test
+    fun studyNotebookAcceptsSketchEntriesAndSplitNotebookTargetedNotes() {
+        val strokes = listOf(DemoStroke(3.5f, "#1E1D1B", "100,120 240,180 320,210"))
+        val encoded = encodeStudyInk(strokes)
+        assertEquals(strokes, decodeStudyInk(encoded))
+
+        val base = initialCatalogState().reduce("go:notes").reduce("noteCreate:Optik")
+        val nbId = base.s("notes.active")
+        assertEquals("Optik", base.studyNotebooks().first { it.id == nbId }.title)
+
+        val sketched = base.reduce("noteAddSketch:$encoded")
+        val sketchEntry = sketched.studyEntries().first { it.noteId == nbId }
+        assertEquals("ink", sketchEntry.kind)
+        assertEquals(1, sketchEntry.inkStrokes.size)
+
+        val noted = sketched.reduce("noteAddEntry:$nbId:Snell kırılma formülü")
+        val textEntry = noted.studyEntries().first { it.noteId == nbId && it.kind == "text" }
+        assertEquals("Snell kırılma formülü", textEntry.body)
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(

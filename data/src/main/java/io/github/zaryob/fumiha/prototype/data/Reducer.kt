@@ -214,7 +214,12 @@ internal class Reducer(private var state: UiState) {
             }
             "noteCreate" -> createNotebook(payload)
             "noteTemplate" -> setNotebookTemplate(first)
-            "noteAddEntry" -> appendNotebookEntry(first, payload.substringAfter(':', ""))
+            "noteAddEntry" -> {
+                val targetOverride = first.takeIf { it.startsWith("nb-") }
+                val kind = if (targetOverride != null) "text" else first
+                appendNotebookEntry(kind, payload.substringAfter(':', ""), targetOverride)
+            }
+            "noteAddSketch" -> appendNotebookSketch(payload)
             "noteCiteJump" -> jumpToCitation(first, second, args.getOrElse(2) { "1" }.toIntOrNull() ?: 1)
             "noteReturn" -> {
                 val targetId = (value("r.returnNote.noteId") ?: text("notes.active")).toString()
@@ -583,10 +588,10 @@ internal class Reducer(private var state: UiState) {
         }
     }
 
-    private fun appendNotebookEntry(kind: String, body: String) {
+    private fun appendNotebookEntry(kind: String, body: String, targetNotebookId: String? = null) {
         val clean = body.trim()
         if (clean.isEmpty()) return
-        val targetId = ensureActiveNotebookId()
+        val targetId = targetNotebookId?.takeIf { it.isNotEmpty() } ?: ensureActiveNotebookId()
         val entry = mapOf(
             "id" to "entry-${list("notes.entries").size + 1}",
             "noteId" to targetId,
@@ -597,6 +602,28 @@ internal class Reducer(private var state: UiState) {
             "bookTitle" to "",
             "page" to 0,
             "citation" to "",
+            "ink" to emptyList<Any>(),
+        )
+        save("notes.entries", listOf(entry) + list("notes.entries"))
+        bumpNotebookCount(targetId)
+    }
+
+    private fun appendNotebookSketch(payload: String) {
+        val strokes = decodeStudyInk(payload)
+        if (strokes.isEmpty()) return
+        val targetId = ensureActiveNotebookId()
+        val inkMaps = strokes.map { mapOf("w" to it.w.toDouble(), "c" to it.c, "pts" to it.pts) }
+        val entry = mapOf(
+            "id" to "entry-${list("notes.entries").size + 1}",
+            "noteId" to targetId,
+            "kind" to "ink",
+            "body" to "",
+            "quote" to "",
+            "bookId" to null,
+            "bookTitle" to "",
+            "page" to 0,
+            "citation" to "",
+            "ink" to inkMaps,
         )
         save("notes.entries", listOf(entry) + list("notes.entries"))
         bumpNotebookCount(targetId)

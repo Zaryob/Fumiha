@@ -8,6 +8,7 @@ import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderResources
 import org.json.JSONArray
 import org.json.JSONObject
@@ -87,7 +88,12 @@ private fun Appendable.appendInk(label: String, strokes: List<DemoStroke>) {
     if (strokes.isEmpty()) return
     val escapedLabel = htmlEncode(label)
     append("<h3>", escapedLabel, "</h3>\n")
-    append("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"$escapedLabel\" ")
+    appendInkSvg(escapedLabel, strokes)
+}
+
+private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
+    if (strokes.isEmpty()) return
+    append("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"$label\" ")
     append("viewBox=\"0 0 $READER_INK_WIDTH $READER_INK_HEIGHT\" width=\"$READER_INK_WIDTH\" height=\"$READER_INK_HEIGHT\">\n")
     for (stroke in strokes) {
         val points = stroke.pts.splitToSequence(' ').mapNotNull { point ->
@@ -101,6 +107,33 @@ private fun Appendable.appendInk(label: String, strokes: List<DemoStroke>) {
         append("stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
     }
     append("</svg>\n")
+}
+
+internal fun Appendable.writeStudyNotebookMarkdown(title: String, entries: List<StudyEntryView>) {
+    append("# ").append(title.ifBlank { "Çalışma Defteri" }).append("\n\n")
+    for (entry in entries) {
+        val meta = listOfNotNull(
+            entry.bookTitle.takeIf { it.isNotBlank() },
+            entry.page.takeIf { it > 0 }?.let { "s. $it" },
+        ).joinToString(" · ")
+        if (entry.quote.isNotBlank()) {
+            entry.quote.lineSequence().forEach { line ->
+                append("> ").append(line).append('\n')
+            }
+            if (meta.isNotEmpty()) append("_").append(meta).append("_\n")
+            append('\n')
+        } else if (meta.isNotEmpty()) {
+            append("_").append(meta).append("_\n\n")
+        }
+        if (entry.body.isNotBlank()) {
+            append(entry.body.trim()).append("\n\n")
+        }
+        if (entry.inkStrokes.isNotEmpty()) {
+            appendInkSvg(htmlEncode(meta.ifEmpty { "Sketch" }), entry.inkStrokes)
+            append('\n')
+        }
+        append("---\n\n")
+    }
 }
 
 private val inkColor = Regex("#[\\da-fA-F]{3}(?:[\\da-fA-F]{3})?")

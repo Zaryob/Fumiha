@@ -74,4 +74,7 @@
     <string name="reader_pen_shape_rect">Rectangle</string>
     <string name="reader_pen_shape_circle">Circle</string>
     <string name="reader_pen_lasso_capture">Capture to note</string>
+    <string name="reader_split_new_notebook">+ New</string>
+    <string name="reader_split_notebook_hint">Notebook title</string>
+    <string name="reader_split_notebook_add">Add</string>
 </resources>

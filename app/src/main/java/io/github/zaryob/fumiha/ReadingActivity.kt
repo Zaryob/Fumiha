@@ -135,6 +135,9 @@ class ReadingActivity : FragmentActivity() {
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         model.finishNotesExport(uri)
     }
+    private val studyExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        model.finishStudyExport(uri)
+    }
     private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) model.backup(uri, restore = false)
     }
@@ -352,6 +355,14 @@ class ReadingActivity : FragmentActivity() {
                 } catch (_: ActivityNotFoundException) {
                     model.finishNotesExport(null)
                     model.report(getString(R.string.tools_notes_export_error))
+                }
+            }
+            action == "exportStudyNote" -> model.beginStudyExport()?.let { filename ->
+                try {
+                    studyExportPicker.launch(filename)
+                } catch (_: ActivityNotFoundException) {
+                    model.finishStudyExport(null)
+                    model.report(getString(R.string.tools_study_export_error))
                 }
             }
             action == "boox:refresh" || action == "quick:refresh" -> if (booxDisplay != null) refreshDisplay()

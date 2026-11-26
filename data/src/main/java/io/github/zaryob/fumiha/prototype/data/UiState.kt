@@ -211,6 +211,22 @@ fun parseStrokePoints(pts: String): List<Pair<Float, Float>> = pts.trim().split(
     if (x != null && y != null) x to y else null
 }
 
+fun encodeStudyInk(strokes: List<DemoStroke>): String =
+    strokes.filter { it.pts.isNotBlank() }.joinToString(";") { stroke ->
+        val cleanColor = stroke.c.replace('|', ' ').replace(';', ' ').ifBlank { "#1E1D1B" }
+        val cleanPts = stroke.pts.replace('|', ' ').replace(';', ' ').trim()
+        "${stroke.w}|$cleanColor|$cleanPts"
+    }
+
+fun decodeStudyInk(raw: String): List<DemoStroke> = raw.split(';').mapNotNull { token ->
+    val parts = token.split('|')
+    if (parts.size < 3) return@mapNotNull null
+    val w = parts[0].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 3f
+    val c = parts[1].ifBlank { "#1E1D1B" }
+    val pts = parts.drop(2).joinToString(" ").trim()
+    if (pts.isBlank()) null else DemoStroke(w = w, c = c, pts = pts)
+}
+
 fun boundingBoxOfPoints(points: List<Pair<Float, Float>>): List<Float>? {
     if (points.isEmpty()) return null
     var minX = Float.POSITIVE_INFINITY

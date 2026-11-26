@@ -64,6 +64,12 @@
     <string name="lib_notes_template_blank">Düz</string>
     <string name="lib_notes_count">%1$d kayıt</string>
     <string name="lib_notes_sketch_attached">El yazısı çizimi eklendi</string>
+    <string name="lib_notes_pen">Kalem</string>
+    <string name="lib_notes_export">Dışa aktar</string>
+    <string name="lib_notes_sketch_save">Çizimi ekle</string>
+    <string name="lib_notes_sketch_undo">Geri al</string>
+    <string name="lib_notes_sketch_clear">Temizle</string>
+    <string name="lib_notes_sketch_hint">Sayfaya doğrudan elle çiz veya not al</string>
     <string name="lib_continue_pill">Devam et</string>
     <string name="lib_hero_reading_label">Şu An Okunan</string>
     <string name="lib_hero_resume">Okumaya dön →</string>

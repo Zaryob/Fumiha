@@ -74,4 +74,7 @@
     <string name="reader_pen_shape_rect">Kare</string>
     <string name="reader_pen_shape_circle">Daire</string>
     <string name="reader_pen_lasso_capture">Nota aktar</string>
+    <string name="reader_split_new_notebook">+ Yeni</string>
+    <string name="reader_split_notebook_hint">Defter adı</string>
+    <string name="reader_split_notebook_add">Ekle</string>
 </resources>

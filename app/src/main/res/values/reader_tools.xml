@@ -100,4 +100,8 @@
     <string name="tools_notes_export_ink_notebook">Handwritten notebook</string>
     <string name="tools_notes_export_page">Page %1$d</string>
     <string name="tools_notes_export_position">Reading position %1$d</string>
+    <string name="tools_study_export_filename">%1$s.md</string>
+    <string name="tools_study_export_saved">Notebook exported as Markdown.</string>
+    <string name="tools_study_export_error">Could not export notebook.</string>
+    <string name="tools_study_export_empty">This notebook has no entries to export.</string>
 </resources>
