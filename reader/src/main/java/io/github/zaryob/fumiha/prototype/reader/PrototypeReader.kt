@@ -306,12 +306,12 @@ private fun ReaderTopBar(
     MirroredRow(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 60.dp)
             .registerOverlayBounds("readerTopBar")
             .background(PaperLift)
             .consumeBackgroundTaps()
             .bottomRule(1.dp, Hairline)
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ReaderTopAction("back", "Kütüphane", "lib")
@@ -326,6 +326,7 @@ private fun ReaderTopBar(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
+                lineHeight = 22.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -334,19 +335,12 @@ private fun ReaderTopBar(
                     detail,
                     color = InkSecondary,
                     fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box(
-                Modifier
-                    .padding(top = 3.dp)
-                    .widthIn(min = 36.dp, max = 72.dp)
-                    .fillMaxWidth(0.35f)
-                    .height(2.dp)
-                    .background(Ink),
-            )
         }
         if (message.isNotEmpty()) {
             Box(

@@ -405,12 +405,15 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         return
     }
 
-    val colors = listOf(
+    val colors = if (state.color) listOf(
         "#1E1D1B" to "Siyah",
         "#2E5E8E" to "Mavi",
         "#B84336" to "Kırmızı",
         "#3D7051" to "Yeşil",
         "#D4A017" to "Sarı",
+    ) else listOf(
+        "#1E1D1B" to "Siyah",
+        "#8C867C" to "Gri",
     )
 
     val showSub = sub == "style" || sub == "dock" || tool == "eraser" || tool == "lasso" || tool == "shapes"
@@ -872,6 +875,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                     color = Ink,
                     fontFamily = if (mode == "text" || mode == "ink") FontFamily.Serif else FontFamily.SansSerif,
                     fontSize = 15.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,

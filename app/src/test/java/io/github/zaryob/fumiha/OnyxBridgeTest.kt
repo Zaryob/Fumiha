@@ -102,6 +102,8 @@ class OnyxBridgeTest {
         val base = initialCatalogState()
         assertEquals(ReadiumFontFamily("Newsreader"), epubPreferences(base.update("r.f.family" to "newsreader")).fontFamily)
         assertEquals(ReadiumFontFamily("Bookerly"), epubPreferences(base.update("r.f.family" to "bookerly")).fontFamily)
+        assertEquals(ReadiumFontFamily.ACCESSIBLE_DFA, epubPreferences(base.update("r.f.family" to "accessible_dfa")).fontFamily)
+        assertEquals(ReadiumFontFamily.IA_WRITER_DUOSPACE, epubPreferences(base.update("r.f.family" to "ia_duospace")).fontFamily)
         assertEquals(
             ReadiumFontFamily("EB Garamond"),
             epubPreferences(base.update("r.f.family" to "custom", "r.f.customName" to "EB Garamond")).fontFamily,

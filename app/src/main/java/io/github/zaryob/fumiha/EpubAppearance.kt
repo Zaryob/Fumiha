@@ -29,6 +29,8 @@ internal fun epubPreferences(state: UiState) = EpubPreferences(
         "sans" -> FontFamily.SANS_SERIF
         "mono" -> FontFamily.MONOSPACE
         "dyslexic" -> FontFamily.OPEN_DYSLEXIC
+        "accessible_dfa" -> FontFamily.ACCESSIBLE_DFA
+        "ia_duospace" -> FontFamily.IA_WRITER_DUOSPACE
         "newsreader" -> FontFamily("Newsreader")
         "bookerly" -> FontFamily("Bookerly")
         "custom" -> state.s("r.f.customName").takeIf { it.isNotEmpty() }?.let(::FontFamily) ?: FontFamily.SERIF

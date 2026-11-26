@@ -118,8 +118,16 @@ internal fun ReaderHeading(
     ) {
         B("back", backLabel, action, io = true)
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-                fontSize = if (detail.isEmpty()) 26.sp else 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                color = Ink,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (detail.isEmpty()) 26.sp else 19.sp,
+                lineHeight = if (detail.isEmpty()) 32.sp else 24.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (detail.isNotEmpty()) Caption(detail)
         }
         if (right.isNotEmpty()) Caption(right)

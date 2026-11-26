@@ -78,6 +78,7 @@ import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
@@ -549,7 +550,8 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
     val zones = state.strings("zones")
     BoxWithConstraints(modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader-zones")) {
         val footerHeight = maxHeight * .32f
-        FlowPage(state, Modifier.fillMaxSize(), preview = true)
+        if (state.catalog == null) FlowPage(state, Modifier.fillMaxSize(), preview = true)
+        else PaperTemplateSurface(template = "blank", modifier = Modifier.fillMaxSize()) {}
         Column(Modifier.fillMaxSize().padding(top = 64.dp, bottom = footerHeight)) {
             repeat(3) { r ->
                 Row(Modifier.weight(1f).fillMaxWidth()) {

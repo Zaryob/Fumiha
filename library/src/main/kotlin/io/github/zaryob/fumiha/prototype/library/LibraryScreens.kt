@@ -50,6 +50,7 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
+import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
 import io.github.zaryob.fumiha.prototype.ui.ControlShape
@@ -201,7 +202,14 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 totals.forEach { (label, value) ->
-                    Column(Modifier.weight(1f).border(2.dp, Color.Black).padding(16.dp)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(CardShape)
+                            .background(PaperLift)
+                            .border(1.dp, HairlineStrong, CardShape)
+                            .padding(16.dp),
+                    ) {
                         LibraryText(tr(label))
                         Spacer(Modifier.height(6.dp))
                         LibraryText(value, size = 28, bold = true, serif = true)
@@ -212,7 +220,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 UpperLabel("Günlük okuma süresi (dakika)")
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(200.dp).bottomLine(2.dp)
+                    Modifier.fillMaxWidth().height(200.dp).bottomLine(1.dp)
                         .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Bottom,
@@ -225,7 +233,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                         ) {
                             LibraryText(minutes.toString(), bold = true)
                             if (minutes > 0) {
-                                Box(Modifier.height((minutes * 1.7f).coerceAtMost(154f).dp).fillMaxWidth().background(Color.Black))
+                                Box(Modifier.height((minutes * 1.7f).coerceAtMost(154f).dp).fillMaxWidth().background(Ink))
                             } else {
                                 Spacer(Modifier.height(0.dp))
                             }

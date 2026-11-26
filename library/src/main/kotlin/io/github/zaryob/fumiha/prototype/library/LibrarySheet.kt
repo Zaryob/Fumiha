@@ -216,6 +216,8 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
     )
     Sheet("Filtrele · ölçütler birleşir", close, modifier) {
         filterGroups.forEach { (group, label) ->
+            val groupValues = values.getValue(group)
+            if (groupValues.isEmpty()) return@forEach
             val active = state.strings("lib.f.$group")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LibraryText(tr(label), Modifier.width(60.dp).padding(top = 14.dp), bold = true)
@@ -224,7 +226,7 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    values.getValue(group).forEach { value ->
+                    groupValues.forEach { value ->
                         T(
                             if (group == "status") statuses.getValue(value) else value,
                             "filt:$group:$value",
@@ -290,9 +292,13 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                     T("Kapat", close)
                 }
                 LibraryText(if (book.series.isEmpty()) book.a else "${book.a} · ${book.series} #${book.sn}")
-                LibraryText(
-                    "${book.f} · ${book.fileSize()} · ${pluralStringResource(R.plurals.lib_page_count, book.pages, book.pages)} · ${book.tags.joinToString(", ")}",
-                )
+                val metaParts = buildList {
+                    add(book.f)
+                    add(book.fileSize())
+                    if (book.pages > 0) add(pluralStringResource(R.plurals.lib_page_count, book.pages, book.pages))
+                    if (book.tags.isNotEmpty()) add(book.tags.joinToString(", "))
+                }
+                LibraryText(metaParts.joinToString(" · "))
                 LibraryText(if (live) book.filename else "/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}", maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 Row(
@@ -329,6 +335,7 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
             actions.chunked(4).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { item -> B(item.icon, item.label, item.action, Modifier.weight(1f), boxed = true) }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

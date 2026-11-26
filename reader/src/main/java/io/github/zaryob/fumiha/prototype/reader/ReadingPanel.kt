@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
@@ -158,38 +160,72 @@ internal fun ReadingPanel(
                 "look" -> if (flow) LookFlow(state) else LookFixed(state)
                 "layout" -> LayoutPanel(state)
                 "more" -> if (live) {
-                    T(stringResource(R.string.tools_book_map), "bookMap", icon = "toc")
-                    if (book.fixed) {
-                        T(stringResource(R.string.tools_pdf_text_view), "pdfText")
-                        T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
-                        T(stringResource(R.string.tools_page_browser), "pdfPreview:4")
-                    }
-                    T("Dokunma bölgeleri", "go:zones", icon = "touch")
-                    T("Hızlı çubuk", "go:qbset", icon = "quick")
-                    if (book.fixed && state.b("r.searchSupported")) T(stringResource(R.string.tools_select_text), "pdfSelect", icon = "select")
-                    if (state.b("r.ttsSupported")) {
-                        T(stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud),
-                            "tts", icon = "speak")
-                        T(stringResource(R.string.tools_speech_voices), "ttsVoices")
-                    }
-                    if (book.fixed) T("El yazısı", "zact:pen", icon = "pen")
-                    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("El yazısı notu", "split:ink", selected = state.s("r.split") == "ink")
-                        T("Metin notu", "split:text", selected = state.s("r.split") == "text")
-                    }
-                    T(stringResource(R.string.tools_notes_export), "exportNotes", icon = "note")
-                    LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
                     if (state.b("r.epd")) {
-                        T("Şimdi tam yenile", "boox:refresh", icon = "refresh")
-                        LabeledSegment(state, "Tam yenileme (sayfada bir)", "r.rf.every",
-                            "0" to stringResource(R.string.tools_device_default), "5" to "5", "10" to "10", "20" to "20", "50" to "50")
+                        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Strong("Yenileme modu", Modifier.width(128.dp))
+                            StateSegment(state, "r.rf.mode", "regal" to "Kalite (Regal)", "fast" to "Hızlı", modifier = Modifier.weight(1f))
+                        }
+                        LabeledSegment(
+                            state,
+                            "Tam yenileme (sayfada bir)",
+                            "r.rf.every",
+                            "0" to stringResource(R.string.tools_device_default),
+                            "5" to "5",
+                            "10" to "10",
+                            "20" to "20",
+                            "50" to "50",
+                        )
                     }
                     if (state.b("r.frontLight")) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("Işık azalt", "boox:light:-1", icon = "dim")
-                        T("Işık artır", "boox:light:1", icon = "light")
+                        B("dim", "Işık azalt", "boox:light:-1", Modifier.weight(1f))
+                        B("light", "Işık artır", "boox:light:1", Modifier.weight(1f))
                     }
-                    T("Durum çubuğu", "tog:r.status", selected = state.b("r.status"))
-                    T("Tüm ayarlar", "go:settings", icon = "settings")
+                    LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
+                    val bookMapLabel = stringResource(R.string.tools_book_map)
+                    val pdfTextLabel = stringResource(R.string.tools_pdf_text_view)
+                    val pdfOcrLabel = stringResource(R.string.tools_pdf_ocr)
+                    val pageBrowserLabel = stringResource(R.string.tools_page_browser)
+                    val selectTextLabel = stringResource(R.string.tools_select_text)
+                    val ttsLabel = stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud)
+                    val voicesLabel = stringResource(R.string.tools_speech_voices)
+                    val exportNotesLabel = stringResource(R.string.tools_notes_export)
+                    val liveTools = buildList {
+                        add(Tool("bookMap", "toc", bookMapLabel))
+                        if (book.fixed) {
+                            add(Tool("pdfText", "notes", pdfTextLabel))
+                            add(Tool("pdfOcr", "search", pdfOcrLabel))
+                            add(Tool("pdfPreview:4", "grid", pageBrowserLabel))
+                            if (state.b("r.searchSupported")) add(Tool("pdfSelect", "select", selectTextLabel))
+                            add(Tool("zact:pen", "pen", "El yazısı"))
+                        }
+                        if (state.b("r.ttsSupported")) {
+                            add(Tool("tts", "speak", ttsLabel))
+                            add(Tool("ttsVoices", "speak", voicesLabel))
+                        }
+                        add(Tool("split:ink", "addpage", "El yazısı notu"))
+                        add(Tool("split:text", "note", "Metin notu"))
+                        add(Tool("exportNotes", "share", exportNotesLabel))
+                        if (state.b("r.epd")) add(Tool("boox:refresh", "refresh", "Şimdi tam yenile"))
+                        add(Tool("go:zones", "touch", "Dokunma bölgeleri"))
+                        add(Tool("go:qbset", "quick", "Hızlı çubuk"))
+                        add(Tool("tog:r.status", "status", "Durum çubuğu"))
+                        add(Tool("go:settings", "settings", "Tüm ayarlar"))
+                    }
+                    ToolGrid(liveTools, 4) { tool, m ->
+                        val selected = when (tool.key) {
+                            "zact:pen" -> state.b("r.pen.on")
+                            "split:ink" -> state.s("r.split") == "ink"
+                            "split:text" -> state.s("r.split") == "text"
+                            "tts" -> state.b("r.tts")
+                            "tog:r.status" -> state.b("r.status")
+                            else -> false
+                        }
+                        val sub = when (tool.key) {
+                            "tog:r.status" -> tr(if (state.b("r.status")) "Açık" else "Kapalı")
+                            else -> null
+                        }
+                        B(tool.icon, tool.label, tool.key, m, selected = selected, boxed = true, sub = sub)
+                    }
                 } else MorePanel(state)
                 else -> ReadingControls(state, book, flow)
             }
@@ -524,17 +560,38 @@ private fun LookFlow(state: UiState) {
 
 @Composable
 private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
+    val context = LocalContext.current
     val live = state.catalog != null
     val active = state.s("r.f.family")
     val customName = state.s("r.f.customName")
+    val customPath = state.s("r.f.customPath")
+    val accessibleDfa = remember(context) {
+        runCatching { FontFamily(Typeface.createFromAsset(context.assets, "readium/readium-css/fonts/AccessibleDfA.otf")) }.getOrNull()
+    }
+    val iaDuospace = remember(context) {
+        runCatching { FontFamily(Typeface.createFromAsset(context.assets, "readium/readium-css/fonts/iAWriterDuospace-Regular.ttf")) }.getOrNull()
+    }
+    val openDyslexic = remember(context) {
+        runCatching { FontFamily(Typeface.createFromAsset(context.assets, "readium/fonts/OpenDyslexic-Regular.otf")) }.getOrNull()
+    }
+    val customFont = remember(customPath) {
+        if (customPath.isEmpty()) null else runCatching {
+            val file = java.io.File(customPath)
+            if (file.isFile) FontFamily(Typeface.createFromFile(file)) else null
+        }.getOrNull()
+    }
     val cards = buildList {
-        add(Triple("serif", "Literata", FontFamily.Serif))
-        add(Triple("newsreader", "Newsreader", FontFamily.Serif))
-        add(Triple("bookerly", "Bookerly", FontFamily.Serif))
+        add(Triple("serif", "Serif", FontFamily.Serif))
         add(Triple("sans", "Sans", FontFamily.SansSerif))
         add(Triple("mono", "Mono", FontFamily.Monospace))
-        if (includeDyslexic) add(Triple("dyslexic", "OpenDyslexic", FontFamily.SansSerif))
-        if (customName.isNotEmpty()) add(Triple("custom", customName, FontFamily.Serif))
+        if (accessibleDfa != null) add(Triple("accessible_dfa", "AccessibleDfA", accessibleDfa))
+        if (iaDuospace != null) add(Triple("ia_duospace", "iA Duospace", iaDuospace))
+        if (includeDyslexic && (openDyslexic != null || !live)) {
+            add(Triple("dyslexic", "OpenDyslexic", openDyslexic ?: FontFamily.SansSerif))
+        }
+        if (customName.isNotEmpty() && (customFont != null || !live)) {
+            add(Triple("custom", customName, customFont ?: FontFamily.Serif))
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

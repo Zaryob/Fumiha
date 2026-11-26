@@ -890,7 +890,7 @@ private fun BookGrid(
                             Modifier.fillMaxWidth().height(52.dp).padding(top = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            LibraryText(book.t, size = 14, bold = true, maxLines = 1, color = Ink)
+                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 1, color = Ink)
                             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 LibraryText(book.a.ifEmpty { book.f }, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
                                 LibraryText(bookProgress(book), size = 13, color = InkSecondary)
@@ -1011,74 +1011,79 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
                 val h = size.height
                 when (book.id % 6) {
                     0 -> {
-                        val y1 = h * 0.72f
-                        val y2 = h * 0.80f
+                        val y1 = h * 0.77f
+                        val y2 = h * 0.85f
                         drawPath(Path().apply {
                             moveTo(w * 0.08f, y1)
-                            quadraticTo(w * 0.35f, y1 - h * 0.05f, w * 0.62f, y1)
-                            quadraticTo(w * 0.80f, y1 + h * 0.04f, w * 0.94f, y1 - h * 0.01f)
+                            quadraticTo(w * 0.35f, y1 - h * 0.04f, w * 0.62f, y1)
+                            quadraticTo(w * 0.80f, y1 + h * 0.03f, w * 0.94f, y1 - h * 0.01f)
                         }, motifColor, style = Stroke(stroke))
                         drawPath(Path().apply {
                             moveTo(w * 0.08f, y2)
-                            quadraticTo(w * 0.35f, y2 - h * 0.04f, w * 0.62f, y2)
-                            quadraticTo(w * 0.80f, y2 + h * 0.04f, w * 0.94f, y2)
+                            quadraticTo(w * 0.35f, y2 - h * 0.03f, w * 0.62f, y2)
+                            quadraticTo(w * 0.80f, y2 + h * 0.03f, w * 0.94f, y2)
                         }, motifColor, style = Stroke(stroke))
-                        drawCircle(motifColor, radius = w * 0.08f, center = Offset(w * 0.72f, h * 0.58f), style = Stroke(stroke))
+                        drawCircle(motifColor, radius = w * 0.07f, center = Offset(w * 0.74f, h * 0.69f), style = Stroke(stroke))
                     }
                     1 -> {
-                        drawRect(motifColor, Offset(w * 0.14f, h * 0.12f), Size(w * 0.72f, h * 0.76f), style = Stroke(stroke * 0.8f))
-                        drawCircle(motifColor, radius = w * 0.14f, center = Offset(w * 0.5f, h * 0.66f), style = Stroke(stroke))
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.52f), Offset(w * 0.5f, h * 0.80f), strokeWidth = stroke)
+                        drawRect(motifColor, Offset(w * 0.14f, h * 0.64f), Size(w * 0.72f, h * 0.25f), style = Stroke(stroke * 0.8f))
+                        drawCircle(motifColor, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.765f), style = Stroke(stroke))
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.675f), Offset(w * 0.5f, h * 0.855f), strokeWidth = stroke)
                     }
                     2 -> {
-                        drawOval(motifColor, Offset(w * 0.22f, h * 0.55f), Size(w * 0.56f, h * 0.20f), style = Stroke(stroke))
-                        drawCircle(motifColor, radius = 3.dp.toPx(), center = Offset(w * 0.5f, h * 0.65f))
-                        drawCircle(motifColor, radius = 2.dp.toPx(), center = Offset(w * 0.71f, h * 0.57f))
+                        drawOval(motifColor, Offset(w * 0.22f, h * 0.68f), Size(w * 0.56f, h * 0.17f), style = Stroke(stroke))
+                        drawCircle(motifColor, radius = 3.dp.toPx(), center = Offset(w * 0.5f, h * 0.765f))
+                        drawCircle(motifColor, radius = 2.dp.toPx(), center = Offset(w * 0.71f, h * 0.70f))
                     }
                     3 -> {
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.82f), Offset(w * 0.5f, h * 0.55f), strokeWidth = stroke)
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.68f), Offset(w * 0.34f, h * 0.54f), strokeWidth = stroke)
-                        drawLine(motifColor, Offset(w * 0.5f, h * 0.68f), Offset(w * 0.66f, h * 0.54f), strokeWidth = stroke)
-                        drawOval(motifColor, Offset(w * 0.27f, h * 0.49f), Size(w * 0.12f, h * 0.05f), style = Stroke(stroke))
-                        drawOval(motifColor, Offset(w * 0.61f, h * 0.49f), Size(w * 0.12f, h * 0.05f), style = Stroke(stroke))
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.88f), Offset(w * 0.5f, h * 0.69f), strokeWidth = stroke)
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.78f), Offset(w * 0.34f, h * 0.68f), strokeWidth = stroke)
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.78f), Offset(w * 0.66f, h * 0.68f), strokeWidth = stroke)
+                        drawOval(motifColor, Offset(w * 0.27f, h * 0.64f), Size(w * 0.12f, h * 0.045f), style = Stroke(stroke))
+                        drawOval(motifColor, Offset(w * 0.61f, h * 0.64f), Size(w * 0.12f, h * 0.045f), style = Stroke(stroke))
                     }
                     4 -> {
                         val boxW = w * 0.14f
                         val startX = w * 0.22f
-                        val y = h * 0.65f
+                        val y = h * 0.72f
                         repeat(4) { i ->
                             drawRect(motifColor, Offset(startX + i * boxW, y), Size(boxW, boxW), style = Stroke(stroke))
                         }
-                        drawLine(motifColor, Offset(w * 0.64f, y - 14.dp.toPx()), Offset(w * 0.64f, y - 3.dp.toPx()), strokeWidth = stroke)
+                        drawLine(motifColor, Offset(w * 0.64f, y - 10.dp.toPx()), Offset(w * 0.64f, y - 2.dp.toPx()), strokeWidth = stroke)
                     }
                     else -> {
                         drawPath(Path().apply {
-                            moveTo(w * 0.2f, h * 0.62f)
-                            quadraticTo(w * 0.5f, h * 0.74f, w * 0.8f, h * 0.62f)
+                            moveTo(w * 0.2f, h * 0.71f)
+                            quadraticTo(w * 0.5f, h * 0.82f, w * 0.8f, h * 0.71f)
                         }, motifColor, style = Stroke(stroke))
-                        drawCircle(motifColor, radius = w * 0.07f, center = Offset(w * 0.5f, h * 0.59f))
+                        drawCircle(motifColor, radius = w * 0.065f, center = Offset(w * 0.5f, h * 0.69f))
                     }
                 }
             }
         }
         Column(
-            Modifier.fillMaxSize().padding(start = if (!tiny) padding + 4.dp else padding, end = padding, top = padding, bottom = padding),
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(if (tiny) 1f else 0.58f)
+                .clipToBounds()
+                .padding(start = if (!tiny) padding + 4.dp else padding, end = padding, top = padding, bottom = if (tiny) padding else 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (!tiny) {
-                LibraryText(book.f, size = 10, bold = true, color = ink.copy(alpha = 0.65f), maxLines = 1)
+                LibraryText(book.f, Modifier.fillMaxWidth(), size = 10, bold = true, color = ink.copy(alpha = 0.65f), maxLines = 1)
             }
             LibraryText(
                 book.t,
+                Modifier.fillMaxWidth(),
                 size = if (tiny) 9 else 14,
                 bold = true,
                 serif = true,
                 color = ink,
-                maxLines = if (tiny) 3 else 3,
+                maxLines = if (tiny) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!tiny) {
-                LibraryText(book.a, size = 11, bold = false, maxLines = 1, color = ink.copy(alpha = 0.72f))
+                LibraryText(book.a, Modifier.fillMaxWidth(), size = 11, bold = false, maxLines = 1, color = ink.copy(alpha = 0.72f))
             }
         }
     }
