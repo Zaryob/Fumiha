@@ -508,11 +508,12 @@ private fun extractHtmlBlocks(rawHtml: String): List<TextBlock> {
     if (!rawHtml.contains('<')) return splitTextIntoBlocks(rawHtml)
     val cleanHtml = rawHtml
         .replace(STYLE_SCRIPT_RE, " ")
-        .replace(PAGEBREAK_RE, "\n\n")
+        .replace(PAGEBREAK_RE, "<br><br>")
     val headingMatches = HEADING_RE.findAll(cleanHtml).map {
         Html.fromHtml(it.groupValues[1], Html.FROM_HTML_MODE_COMPACT).toString().trim()
     }.filter { it.isNotEmpty() }.toHashSet()
-    val plain = Html.fromHtml(cleanHtml, Html.FROM_HTML_MODE_COMPACT).toString()
+    val separatedHtml = cleanHtml.replace(HTML_BLOCK_BREAK_RE, "<br><br>")
+    val plain = Html.fromHtml(separatedHtml, Html.FROM_HTML_MODE_COMPACT).toString()
     return splitTextIntoBlocks(plain).map { block ->
         if (block.text in headingMatches) block.copy(isHeading = true) else block
     }
@@ -589,5 +590,6 @@ private val BLANK_LINE_RE = Regex("\\n\\s*\\n+")
 private val MULTI_SPACE_RE = Regex("[ \\t\\n]+")
 private val STYLE_SCRIPT_RE = Regex("(?is)<(style|script|head)[^>]*>.*?</\\1>")
 private val PAGEBREAK_RE = Regex("(?i)<mbp:pagebreak\\s*/?>")
+private val HTML_BLOCK_BREAK_RE = Regex("(?is)</?(?:p|div|h[1-6]|blockquote|li)(?:\\s[^>]*)?>")
 private val HEADING_RE = Regex("(?is)<h[1-3][^>]*>(.*?)</h[1-3]>")
 private const val MAX_TEXT_FILE_BYTES = 24 * 1024 * 1024

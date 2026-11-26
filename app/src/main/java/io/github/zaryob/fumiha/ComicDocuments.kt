@@ -32,10 +32,10 @@ internal class ComicDocument private constructor(
     override val timeline = DemoDocument(archive.pageCount, emptyList(), emptyList())
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
-        override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.bitmap.allocationByteCount
+        override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
     }
     private val thumbnails = object : LruCache<PdfViewport, PdfFrame>(4 * 1024 * 1024) {
-        override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.bitmap.allocationByteCount
+        override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
     }
     private val pageBounds = LruCache<Int, RectF>(128)
     private val dimensions = LruCache<Int, Pair<Int, Int>>(256)

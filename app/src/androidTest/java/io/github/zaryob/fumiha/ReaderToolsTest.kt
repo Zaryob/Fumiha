@@ -842,7 +842,7 @@ class ReaderToolsTest {
             assertEquals(2, comic.timeline.pages)
             val frame = runBlocking { comic.render(PdfViewport(1, 300, 400, "fit", 1f, 0, 0)) }
             assertNotNull(frame)
-            frame!!.bitmap.recycle()
+            assertTrue(frame!!.bitmap.width > 0 && frame.bitmap.height > 0)
         }
 
         // 5. FB2 parse with cover & sequence

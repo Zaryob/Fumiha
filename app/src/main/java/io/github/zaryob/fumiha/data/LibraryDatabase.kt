@@ -65,15 +65,25 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         if (oldVersion < 4) createReadingSessions(db)
         if (oldVersion < 5) createReadingCoverage(db)
         if (oldVersion < 6) createStudyNotebooks(db)
-        if (oldVersion in 6..<7) {
+        if (oldVersion in 6..<7 && !db.hasColumn("study_entries", "sort_order")) {
             db.execSQL("ALTER TABLE study_entries ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
             db.execSQL("CREATE INDEX IF NOT EXISTS study_entries_notebook_order ON study_entries (notebook_id, sort_order ASC, created_at DESC)")
         }
         if (oldVersion < 8) {
-            db.execSQL("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''")
-            db.execSQL("ALTER TABLE books ADD COLUMN series_index INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+            if (!db.hasColumn("books", "series")) db.execSQL("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''")
+            if (!db.hasColumn("books", "series_index")) db.execSQL("ALTER TABLE books ADD COLUMN series_index INTEGER NOT NULL DEFAULT 0")
+            if (!db.hasColumn("books", "tags")) db.execSQL("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
         }
+    }
+
+    private fun SQLiteDatabase.hasColumn(table: String, column: String): Boolean {
+        rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            val nameIdx = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameIdx >= 0 && cursor.getString(nameIdx) == column) return true
+            }
+        }
+        return false
     }
 
     private fun createStudyNotebooks(db: SQLiteDatabase) {
