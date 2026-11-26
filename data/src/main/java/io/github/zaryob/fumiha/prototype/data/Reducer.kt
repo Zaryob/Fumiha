@@ -49,6 +49,11 @@ internal class Reducer(private var state: UiState) {
                 toggleList("lib.f.$first", payload.substringAfter(':'))
                 save("lib.page", 0)
             }
+            "tabFmt" -> {
+                save("screen", "library")
+                save("lib.f.fmt", if (first.isEmpty()) emptyList<String>() else listOf(first))
+                save("lib.page", 0)
+            }
             "clearf" -> {
                 filterGroups.forEach { save("lib.f.$it", emptyList<String>()) }
                 save("lib.page", 0)
@@ -411,6 +416,7 @@ internal class Reducer(private var state: UiState) {
         if (path.startsWith("lib.") && path != "lib.page") save("lib.page", 0)
         when (path) {
             "lib.source" -> {
+                save("screen", "library")
                 save("lib.dir", null)
                 save("lib.shelf", null)
                 save("lib.page", 0)

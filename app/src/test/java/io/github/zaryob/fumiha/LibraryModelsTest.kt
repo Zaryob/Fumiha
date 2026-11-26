@@ -17,6 +17,8 @@ class LibraryModelsTest {
 
     @Test fun filesAreDetectedByExtensionOrExactMime() {
         assertEquals(BookFormat.PDF, BookFormat.detect("long Name.PdF", "application/octet-stream"))
+        assertEquals(BookFormat.PDF, BookFormat.detect("untitled", "application/x-pdf"))
+        assertEquals(BookFormat.PDF, BookFormat.detect("untitled", "application/pdf; charset=binary"))
         assertEquals(BookFormat.EPUB, BookFormat.detect("unknown", BookFormat.EPUB.mime))
         assertNull(BookFormat.detect("pdf", "text/plain"))
         assertNull(BookFormat.detect("book.zip", "application/zip"))

@@ -5,12 +5,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,7 +24,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -53,6 +58,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -64,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
@@ -77,6 +84,7 @@ import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import io.github.zaryob.fumiha.prototype.ui.LocalLabels
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Pager
 import io.github.zaryob.fumiha.prototype.ui.Paper
@@ -93,12 +101,14 @@ import kotlin.math.floor
 
 @Composable
 fun PrototypeLibrary(state: UiState, modifier: Modifier = Modifier) {
-    when (state.s("screen")) {
-        "search" -> SearchScreen(state, modifier)
-        "stats" -> StatsScreen(state, modifier)
-        "notes" -> FumihaRailShell(state, modifier) { contentMod -> NotesWorkspace(state, contentMod) }
-        "settings" -> SettingsScreen(state, modifier)
-        else -> FumihaRailShell(state, modifier) { contentMod -> LibraryHome(state, contentMod) }
+    FumihaRailShell(state, modifier) { contentMod ->
+        when (state.s("screen")) {
+            "search" -> SearchScreen(state, contentMod)
+            "stats" -> StatsScreen(state, contentMod)
+            "notes" -> NotesWorkspace(state, contentMod)
+            "settings" -> SettingsScreen(state, contentMod)
+            else -> LibraryHome(state, contentMod)
+        }
     }
 }
 
@@ -116,66 +126,103 @@ private fun FumihaRailShell(
             Modifier
                 .width(78.dp)
                 .fillMaxHeight()
-                .background(PaperLift)
-                .padding(vertical = 18.dp, horizontal = 6.dp),
+                .background(Paper)
+                .padding(vertical = 20.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BasicText(
                 "FUMIHA",
                 style = TextStyle(
                     color = InkSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.6.sp,
                 ),
             )
-            Spacer(Modifier.height(6.dp))
-            B(
+            Spacer(Modifier.height(4.dp))
+            RailNavItem(
                 icon = "books",
                 label = stringResource(R.string.lib_rail_library),
                 action = "lib",
-                modifier = Modifier.fillMaxWidth(),
-                io = false,
                 selected = screen == "library" && source == "all",
             )
-            B(
+            RailNavItem(
                 icon = "notes",
                 label = stringResource(R.string.lib_rail_notes),
                 action = "go:notes",
-                modifier = Modifier.fillMaxWidth(),
-                io = false,
                 selected = screen == "notes",
             )
-            B(
+            RailNavItem(
                 icon = "folder",
                 label = stringResource(R.string.lib_rail_folders),
                 action = "set:lib.source:folders",
-                modifier = Modifier.fillMaxWidth(),
-                io = false,
                 selected = screen == "library" && source == "folders",
             )
-            B(
+            RailNavItem(
                 icon = "settings",
                 label = "Ayarlar",
                 action = "go:settings",
-                modifier = Modifier.fillMaxWidth(),
-                io = true,
                 selected = screen == "settings",
             )
             Spacer(Modifier.weight(1f))
             recent.firstOrNull()?.let { latest ->
-                B(
+                RailNavItem(
                     icon = "undo",
                     label = stringResource(R.string.lib_rail_last_book),
                     action = "open:${latest.id}",
-                    modifier = Modifier.fillMaxWidth(),
-                    io = false,
+                    selected = false,
                 )
             }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
         content(Modifier.weight(1f).fillMaxHeight())
+    }
+}
+
+@Composable
+private fun RailNavItem(
+    icon: String,
+    label: String,
+    action: String,
+    selected: Boolean,
+) {
+    val display = tr(label)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(ControlShape)
+            .semantics {
+                contentDescription = display
+                if (selected) this.selected = true
+            }
+            .action(action, role = Role.Button)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier
+                .width(42.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) PaperTint else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, Modifier.size(19.dp), if (selected) Ink else InkSecondary)
+        }
+        BasicText(
+            display,
+            style = TextStyle(
+                color = if (selected) Ink else InkSecondary,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -220,18 +267,61 @@ private fun DemoBook.seriesKey(): String = series.ifEmpty { "\uFFFF" } + sn.toSt
 
 private data class LibraryTile(val title: String, val count: Int?, val icon: String, val action: String)
 
-private fun UiState.libraryTiles(items: List<DemoBook>): List<LibraryTile>? {
+private fun folderSubtreeIds(folders: List<CatalogFolder>, root: String): Set<String> {
+    val result = linkedSetOf(root)
+    val queue = ArrayDeque(listOf(root))
+    while (queue.isNotEmpty()) {
+        val current = queue.removeFirst()
+        for (folder in folders) {
+            if (folder.parent == current && result.add(folder.id)) {
+                queue.addLast(folder.id)
+            }
+        }
+    }
+    return result
+}
+
+private fun UiState.folderBooks(folderId: String): Pair<List<CatalogFolder>, List<DemoBook>> {
+    val live = catalog ?: return emptyList<CatalogFolder>() to filteredBooks()
+    val subfolders = live.folders.filter { it.parent == folderId }
+    val directBooks = filteredBooks()
+    if (directBooks.isNotEmpty() || subfolders.isEmpty()) return subfolders to directBooks
+
+    // When a directory only holds subfolders, surface all PDFs/EPUBs in its subtree directly
+    // underneath the subfolder row so opening a PDF root directory immediately lists its PDFs.
+    val subtree = folderSubtreeIds(live.folders, folderId)
+    val formatFilter = strings("lib.f.fmt")
+    val nestedBooks = books.filter { book ->
+        book.folderIds.any(subtree::contains) &&
+            (formatFilter.isEmpty() || book.f in formatFilter) &&
+            (!b("lib.favorites") || book.favorite)
+    }.let { list ->
+        val collator = Collator.getInstance(turkish)
+        val sort = s("lib.sort")
+        val direction = if (b("lib.asc")) 1 else -1
+        list.sortedWith { x, y ->
+            val cmp = when (sort) {
+                "recent" -> x.openedAt.compareTo(y.openedAt)
+                "added" -> x.addedAt.compareTo(y.addedAt)
+                "title" -> collator.compare(x.t, y.t)
+                "author" -> collator.compare(x.a, y.a)
+                "size" -> x.mb.compareTo(y.mb)
+                else -> 0
+            }
+            cmp * direction
+        }
+    }
+    return subfolders to nestedBooks
+}
+
+private fun UiState.libraryTiles(addFolderLabel: String): List<LibraryTile>? {
     val live = catalog
     return when {
-        s("lib.source") == "folders" && live != null -> {
-            val parent = s("lib.dir").ifEmpty { null }
-            live.folders.filter { it.parent == parent }.map {
+        s("lib.source") == "folders" && live != null && s("lib.dir").isEmpty() ->
+            live.folders.filter { it.parent == null }.map {
                 LibraryTile(it.name, it.bookCount, "folder", "dir:${it.id}")
-            }.takeIf { it.isNotEmpty() || parent == null }?.plus(
-                if (parent == null) emptyList() else items.map { LibraryTile(it.t, null, "books", "book:${it.id}") },
-            )
-        }
-        s("lib.source") == "folders" && s("lib.dir").isEmpty() ->
+            } + LibraryTile(addFolderLabel, null, "plus", "catalog:import")
+        s("lib.source") == "folders" && live == null && s("lib.dir").isEmpty() ->
             books.groupBy { it.dir }.map { (dir, books) -> LibraryTile(dir, books.size, "folder", "dir:$dir") }
         s("lib.source") == "shelves" && i("lib.shelf", -1) < 0 ->
             shelves.mapIndexed { index, shelf -> LibraryTile(shelf.n, shelf.ids.size, "shelf", "shelf:$index") } +
@@ -251,27 +341,27 @@ private data class LibraryDimensions(
 private fun libraryDimensions(width: Dp, height: Dp, hasHero: Boolean, covers: Boolean, footerHeight: Dp): LibraryDimensions {
     val columns = when {
         width < 520.dp -> 3
-        width < 720.dp -> 4
-        width < 1020.dp -> 4
+        width < 960.dp -> 4
         else -> 5
     }
-    val compact = height < 880.dp
-    val pad = if (compact) 16.dp else 28.dp
-    val gap = if (compact) 12.dp else 18.dp
-    val hero = if (hasHero) (if (compact) 98.dp else 118.dp) else 0.dp
-    val topBar = 56.dp
-    val bodyHeight = (height - topBar - hero - footerHeight - 16.dp).coerceAtLeast(180.dp)
-    val cellWidth = (width - pad * 2 - gap * (columns - 1)).coerceAtLeast(96.dp) / columns
-    var coverHeight = cellWidth / 0.72f
-    var rows = floor((bodyHeight + gap) / (coverHeight + 56.dp + gap)).toInt()
+    val compact = height < 820.dp
+    val pad = if (compact) 18.dp else 28.dp
+    val gap = if (compact) 14.dp else 20.dp
+    val hero = if (hasHero) (if (compact) 96.dp else 116.dp) else 0.dp
+    val topBar = 52.dp
+    val bodyHeight = (height - topBar - hero - footerHeight - 20.dp).coerceAtLeast(220.dp)
+    val cellWidth = (width - pad * 2 - gap * (columns - 1)).coerceAtLeast(100.dp) / columns
+    var coverHeight = (cellWidth / 0.72f).coerceIn(124.dp, 224.dp)
+    var rows = floor((bodyHeight + gap) / (coverHeight + 52.dp + gap)).toInt()
     if (rows < 2) {
         rows = 2
-        coverHeight = ((bodyHeight - gap) / 2 - 56.dp).coerceAtLeast(64.dp)
+        coverHeight = ((bodyHeight - gap) / 2 - 52.dp).coerceAtLeast(108.dp)
     }
-    val pageSize = if (covers) rows * columns else floor(bodyHeight / 80.dp).toInt().coerceAtLeast(1)
+    val pageSize = if (covers) rows * columns else floor(bodyHeight / 76.dp).toInt().coerceAtLeast(1)
     return LibraryDimensions(columns, pad, gap, coverHeight, pageSize)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryHome(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
@@ -288,10 +378,21 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val covers = state.s("lib.view", "cover") == "cover"
         val selected = state.ints("lib.sel")
         val recent = state.recent
-        val showHero = source == "all" && !selection && recent.isNotEmpty() && !firstRun && folder.isEmpty() && shelf == null
+        val heroBook = recent.firstOrNull()
+        val showHero = source == "all" && !selection && heroBook != null && !firstRun && folder.isEmpty() && shelf == null
         val dimensions = libraryDimensions(maxWidth, maxHeight, showHero, covers, footerHeight)
-        val items = remember(state) { state.filteredBooks() }
-        val tiles = remember(state, items) { state.libraryTiles(items) }
+        val (folderSubfolders, folderEntries) = remember(state, source, folder) {
+            if (source == "folders" && folder.isNotEmpty() && live) {
+                state.folderBooks(folder)
+            } else {
+                emptyList<CatalogFolder>() to emptyList()
+            }
+        }
+        val items = remember(state, folderEntries) {
+            if (source == "folders" && folder.isNotEmpty() && live) folderEntries else state.filteredBooks()
+        }
+        val addFolderLabel = stringResource(R.string.catalog_add_folder)
+        val tiles = remember(state, items, addFolderLabel) { state.libraryTiles(addFolderLabel) }
         val pageCount = ceil((tiles?.size ?: items.size).toDouble() / dimensions.pageSize).toInt()
         val requestedPage = state.i("lib.page")
         val page = requestedPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
@@ -322,27 +423,32 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         }
 
         Column(Modifier.fillMaxSize()) {
-            if (showHero) {
+            if (showHero && heroBook != null) {
                 HeroContinueCard(
-                    now = recent.first(),
+                    now = heroBook,
                     activeNotebook = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }?.title,
                     color = state.color,
                     live = live,
+                    pad = dimensions.pad,
                 )
             }
 
             if (activeTitle.isNotEmpty() || selection || filters.isNotEmpty() || statusText.isNotEmpty()) {
                 val backAction = when {
                     source == "recent" -> "set:lib.source:all"
-                    folder.isNotEmpty() || shelf != null -> "up"
+                    folder.isNotEmpty() -> {
+                        val parentFolder = catalog?.folders?.firstOrNull { it.id == folder }?.parent
+                        if (parentFolder != null) "dir:$parentFolder" else "up"
+                    }
+                    shelf != null -> "up"
                     source != "all" -> "set:lib.source:all"
                     else -> null
                 }
                 MirroredRow(
-                    Modifier.fillMaxWidth().padding(horizontal = dimensions.pad, vertical = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = dimensions.pad, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (backAction != null) B("back", "Geri", backAction, io = true)
+                    if (backAction != null) ToolbarIconButton("back", "Geri", backAction)
                     if (activeTitle.isNotEmpty()) LibraryText(tr(activeTitle), size = 20, bold = true, serif = true, color = Ink)
                     if (filters.isNotEmpty()) {
                         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,7 +461,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                         Spacer(Modifier.weight(1f))
                     }
                     if (statusText.isNotEmpty()) {
-                        LibraryText(statusText, size = 14, color = InkSecondary, maxLines = 1)
+                        LibraryText(statusText, size = 13, color = InkSecondary, maxLines = 1)
                     }
                 }
             }
@@ -385,18 +491,70 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
 
             Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 when {
-                    firstRun -> Column(
-                        Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                    ) {
-                        LibraryText(stringResource(if (catalog?.loading == true) R.string.catalog_loading else R.string.catalog_empty),
-                            Modifier.padding(horizontal = 24.dp), align = TextAlign.Center)
-                        if (catalog?.loading == false) T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
+                    firstRun -> Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier
+                                .widthIn(max = 480.dp)
+                                .clip(CardShape)
+                                .background(PaperLift)
+                                .border(1.dp, Hairline, CardShape)
+                                .padding(horizontal = 28.dp, vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon("books", Modifier.size(32.dp), InkSecondary)
+                            LibraryText(
+                                stringResource(if (catalog?.loading == true) R.string.catalog_loading else R.string.catalog_empty),
+                                size = 18,
+                                bold = true,
+                                serif = true,
+                                align = TextAlign.Center,
+                            )
+                            if (catalog?.loading == false) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder", selected = true)
+                                    T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
+                                }
+                            }
+                        }
                     }
                     tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
-                    items.isEmpty() -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = true)
-                    covers -> BookGrid(shown, selected, selection, state.color, dimensions)
-                    else -> Column(Modifier.padding(horizontal = 8.dp)) { shown.forEach { BookListRow(it, state.color, it.id in selected) } }
+                    folderSubfolders.isNotEmpty() || items.isNotEmpty() -> Column(Modifier.fillMaxSize()) {
+                        if (folderSubfolders.isNotEmpty()) {
+                            FlowRow(
+                                Modifier.fillMaxWidth().padding(horizontal = dimensions.pad, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                folderSubfolders.forEach { child ->
+                                    Row(
+                                        Modifier
+                                            .clip(CardShape)
+                                            .background(PaperLift)
+                                            .border(1.dp, HairlineStrong, CardShape)
+                                            .action("dir:${child.id}")
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon("folder", Modifier.size(16.dp), InkSecondary)
+                                        LibraryText(child.name, size = 13, bold = true, maxLines = 1)
+                                        LibraryText(bookCount(child.bookCount), size = 12, color = InkSecondary)
+                                    }
+                                }
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            LibraryEmpty("Bu klasörde gösterilecek dosya yok.", bold = true, clear = filters.isNotEmpty())
+                        } else if (covers) {
+                            BookGrid(shown, selected, selection, state.color, dimensions)
+                        } else {
+                            Column(Modifier.padding(horizontal = 8.dp)) {
+                                shown.forEach { BookListRow(it, state.color, it.id in selected) }
+                            }
+                        }
+                    }
+                    else -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = filters.isNotEmpty())
                 }
             }
 
@@ -408,7 +566,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                         .padding(horizontal = dimensions.pad, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    LibraryText(if (tiles != null) "" else bookCount(items.size), color = InkSecondary)
+                    LibraryText(if (tiles != null) "" else bookCount(items.size), size = 13, color = InkSecondary)
                     Pager("lpage", page, pageCount)
                 }
             }
@@ -423,6 +581,7 @@ private fun HeroContinueCard(
     activeNotebook: String?,
     color: Boolean,
     live: Boolean,
+    pad: Dp,
 ) {
     MirroredRow(
         Modifier
@@ -430,10 +589,10 @@ private fun HeroContinueCard(
             .background(Paper)
             .bottomLine(1.dp)
             .action("open:${now.id}")
-            .padding(horizontal = 28.dp, vertical = 16.dp),
+            .padding(horizontal = pad, vertical = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        BookCover(now, color, Modifier.width(58.dp).height(84.dp), tiny = true, padding = 6.dp)
+        BookCover(now, color, Modifier.width(60.dp).height(88.dp), tiny = true, padding = 6.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val eyebrow = buildString {
                 append(tr("Okumaya devam et").uppercase(turkish))
@@ -442,30 +601,30 @@ private fun HeroContinueCard(
                     append(activeNotebook.uppercase(turkish))
                 }
             }
-            LibraryText(eyebrow, size = 12, bold = true, color = InkSecondary, maxLines = 1)
-            LibraryText(now.t, size = 21, bold = true, serif = true, maxLines = 1, color = Ink)
+            LibraryText(eyebrow, size = 11, bold = true, color = InkSecondary, maxLines = 1)
+            LibraryText(now.t, size = 22, bold = true, serif = true, maxLines = 1, color = Ink)
             LibraryText(
-                if (live) "${now.a} · ${bookProgress(now)}" else stringResource(R.string.lib_continue_meta, now.a, now.p),
-                size = 14,
+                if (live) "${now.a.ifBlank { now.f }} · ${bookProgress(now)}" else stringResource(R.string.lib_continue_meta, now.a, now.p),
+                size = 13,
                 color = InkSecondary,
                 maxLines = 1,
             )
-            MirroredRow(Modifier.fillMaxWidth(0.7f).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f).height(2.5.dp).clip(ControlShape).background(Hairline)) {
+            MirroredRow(Modifier.fillMaxWidth(0.72f).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f).height(2.dp).clip(ControlShape).background(Hairline)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth((now.p / 100f).coerceIn(0.03f, 1f)).background(Ink))
                 }
-                LibraryText(stringResource(R.string.lib_percent, now.p), size = 13, color = InkSecondary)
+                LibraryText(stringResource(R.string.lib_percent, now.p), size = 12, color = InkSecondary)
             }
         }
-        Row(
+        Column(
             Modifier
-                .clip(ControlShape)
-                .background(PaperLift)
-                .border(1.dp, HairlineStrong, ControlShape)
                 .action("open:${now.id}")
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             LibraryText(stringResource(R.string.lib_hero_resume), size = 14, bold = true, color = Ink)
+            Box(Modifier.width(96.dp).height(1.dp).background(Ink))
         }
     }
 }
@@ -485,31 +644,60 @@ private fun FilterTabBar(
     val isPdf = fmtFilter == listOf("PDF")
 
     MirroredRow(
-        Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             CollectionTab(stringResource(R.string.lib_tab_all), isAll, "clearf")
-            CollectionTab(stringResource(R.string.lib_tab_books), isEpub, "filt:fmt:EPUB")
-            CollectionTab(stringResource(R.string.lib_tab_papers), isPdf, "filt:fmt:PDF")
+            CollectionTab(stringResource(R.string.lib_tab_books), isEpub, "tabFmt:EPUB")
+            CollectionTab(stringResource(R.string.lib_tab_papers), isPdf, "tabFmt:PDF")
         }
         MirroredRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             if (hasBooks) {
-                B("search", "Ara", "go:search", io = true)
-                B(
+                ToolbarIconButton("search", "Ara", "go:search")
+                ToolbarIconButton(
                     if (covers) "list" else "grid",
                     if (live) stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers) else "Görünüm",
                     "view",
-                    io = true,
                 )
-                B("sort", "Sırala", "sheet:sort", io = true, selected = sheet == "sort")
-                B("filter", "Filtrele", "sheet:filter", io = true, selected = sheet == "filter")
-                B("select", "Seç", "select", io = true, selected = state.b("lib.select"))
-                B("stats", "İstatistik", "go:stats", io = true)
+                ToolbarIconButton("sort", "Sırala", "sheet:sort", selected = sheet == "sort")
+                ToolbarIconButton("filter", "Filtrele", "sheet:filter", selected = sheet == "filter")
+                ToolbarIconButton("select", "Seç", "select", selected = state.b("lib.select"))
+                ToolbarIconButton("stats", "İstatistik", "go:stats")
             }
             if (live) {
-                B("folder", stringResource(R.string.catalog_add_folder), "catalog:import", io = true)
+                ToolbarIconButton("folder", stringResource(R.string.catalog_add_folder), "catalog:import")
             }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarIconButton(
+    icon: String,
+    label: String,
+    action: String,
+    selected: Boolean = false,
+) {
+    val display = tr(label)
+    val showText = LocalLabels.current
+    Row(
+        Modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) PaperTint else Color.Transparent)
+            .semantics {
+                contentDescription = display
+                if (selected) this.selected = true
+            }
+            .action(action, role = Role.Button)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, Modifier.size(19.dp), if (selected) Ink else InkSecondary)
+        if (showText) {
+            LibraryText(display, size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
         }
     }
 }
@@ -724,8 +912,29 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
     }
     bitmap?.let { cover ->
         val image = remember(cover) { cover.asImageBitmap() }
-        Image(image, contentDescription = null,
-            modifier.clip(CoverShape).background(PaperLift).border(1.dp, HairlineStrong, CoverShape).clipToBounds(), contentScale = ContentScale.Fit)
+        Box(
+            modifier
+                .clip(CoverShape)
+                .background(PaperLift)
+                .border(0.5.dp, Hairline, CoverShape)
+                .clipToBounds()
+                .clearAndSetSemantics { },
+        ) {
+            Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            if (!tiny) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(PaperLift.copy(alpha = 0.88f))
+                        .border(0.5.dp, Hairline, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                    LibraryText(book.f, size = 10, bold = true, color = InkSecondary)
+                }
+            }
+        }
         return
     }
     val paper = if (color) coverColors[book.id % coverColors.size] else monoCoverTones[book.id % monoCoverTones.size]
@@ -734,7 +943,7 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
         modifier
             .clip(CoverShape)
             .background(paper)
-            .border(1.dp, HairlineStrong, CoverShape)
+            .border(0.5.dp, Hairline, CoverShape)
             .clipToBounds()
             .clearAndSetSemantics { },
     ) {

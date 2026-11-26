@@ -116,6 +116,21 @@ class ReducerTest {
         assertEquals("grid", state.noteTemplate())
     }
 
+    @Test fun folderNavigationFromRailAndFormatTabsWorkCleanly() {
+        val fromNotes = initialCatalogState()
+            .reduce("go:notes")
+            .reduce("set:lib.source:folders")
+        assertEquals("library", fromNotes.s("screen"))
+        assertEquals("folders", fromNotes.s("lib.source"))
+
+        val safFolderKey = "content://com.android.externalstorage.documents/tree/primary%3APDFs\nprimary:PDFs"
+        val entered = fromNotes.reduce("dir:$safFolderKey")
+        assertEquals(safFolderKey, entered.s("lib.dir"))
+
+        val pdfTab = entered.reduce("tabFmt:EPUB").reduce("tabFmt:PDF")
+        assertEquals(listOf("PDF"), pdfTab.strings("lib.f.fmt"))
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(

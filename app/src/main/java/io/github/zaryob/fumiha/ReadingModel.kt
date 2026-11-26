@@ -198,7 +198,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("msg" to message)
     }
 
-    fun addFolder(uri: android.net.Uri) = scan { repository.addFolder(uri) }
+    fun addFolder(uri: android.net.Uri) = scan(queueAfterActive = true) {
+        repository.addFolder(uri)
+        val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+        val key = folderKey(uri.toString(), docId)
+        if (state.s("lib.source") == "folders") {
+            state = state.update("lib.dir" to key, "lib.page" to 0)
+        }
+    }
 
     fun openFile(uri: Uri, mime: String?) {
         fileWork?.cancel()
@@ -1720,9 +1727,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.bms" to bookmarks.keys.sorted())
     }
 
-    private fun scan(action: suspend () -> Unit) {
-        if (folderWork?.isActive == true) return
+    private fun scan(queueAfterActive: Boolean = false, action: suspend () -> Unit) {
+        val active = folderWork
+        if (active?.isActive == true && !queueAfterActive) return
         folderWork = viewModelScope.launch {
+            if (queueAfterActive) active?.join()
             updateCatalog(repository.library.value, loading = true)
             try {
                 action()
@@ -1753,10 +1762,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         lastSnapshot = snapshot
         val current = System.currentTimeMillis()
         books = snapshot.books.associateBy { uiIds.getOrPut(it.id) { uiIds.size + 1 } }
-        val folderCounts = mutableMapOf<String, Int>()
+        val directFolderBooks = mutableMapOf<String, MutableSet<String>>()
         val views = books.map { (id, book) ->
             val folders = book.locations.mapTo(mutableSetOf()) { folderKey(it.source, it.folder) }
-            for (folder in folders) folderCounts[folder] = (folderCounts[folder] ?: 0) + 1
+            for (folder in folders) directFolderBooks.getOrPut(folder) { mutableSetOf() }.add(book.id)
             DemoBook(
                 id, book.title, book.author, book.format.label, book.progress ?: 0,
                 "", 0, emptyList(), book.size / 1048576.0, "", book.opened?.let {
@@ -1765,14 +1774,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 book.favorite, folders, book.opened ?: 0, book.added,
             )
         }
+        val parentByKey = snapshot.folders.associate { f ->
+            folderKey(f.source, f.id) to f.parent?.let { p -> folderKey(f.source, p) }
+        }
+        val cumulativeFolderBooks = mutableMapOf<String, MutableSet<String>>()
+        for ((folderId, bookSet) in directFolderBooks) {
+            var cursor: String? = folderId
+            val seen = mutableSetOf<String>()
+            while (cursor != null && seen.add(cursor)) {
+                cumulativeFolderBooks.getOrPut(cursor) { mutableSetOf() }.addAll(bookSet)
+                cursor = parentByKey[cursor]
+            }
+        }
         val shelfBooks = books.entries.groupBy({ it.value.shelfId }, { it.key })
         val catalog = CatalogView(
             folders = snapshot.folders.map {
                 val id = folderKey(it.source, it.id)
-                CatalogFolder(id, it.name, it.parent?.let { parent -> folderKey(it.source, parent) }, folderCounts[id] ?: 0)
+                CatalogFolder(id, it.name, parentByKey[id], cumulativeFolderBooks[id]?.size ?: 0)
             },
             shelves = snapshot.shelves.map { DemoShelf(it.name, shelfBooks[it.id].orEmpty(), it.id) },
-            recent = views.filter { it.openedAt > 0 && it.p in 1..99 }.sortedByDescending { it.openedAt }.take(12),
+            recent = views.filter { it.openedAt > 0 && it.p < 100 }.sortedByDescending { it.openedAt }.take(12),
             loading = loading, hasSources = snapshot.sources.isNotEmpty(),
         )
         state = state.withCatalog(views, catalog)

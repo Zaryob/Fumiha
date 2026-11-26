@@ -5,10 +5,28 @@ enum class BookFormat(val label: String, val mime: String) {
     EPUB("EPUB", "application/epub+zip");
 
     companion object {
+        private val pdfMimes = setOf(
+            "application/pdf",
+            "application/x-pdf",
+            "application/acrobat",
+            "application/vnd.pdf",
+        )
+        private val epubMimes = setOf(
+            "application/epub+zip",
+            "application/epub",
+        )
+
         fun detect(name: String, mime: String): BookFormat? {
-            val extension = name.substringAfterLast('.', missingDelimiterValue = "")
-            return entries.firstOrNull { it.label.equals(extension, ignoreCase = true) }
-                ?: entries.firstOrNull { it.mime.equals(mime, ignoreCase = true) }
+            val trimmedName = name.trim()
+            val extension = trimmedName.substringAfterLast('.', missingDelimiterValue = "")
+            val byExtension = entries.firstOrNull { it.label.equals(extension, ignoreCase = true) }
+            if (byExtension != null) return byExtension
+            val normalizedMime = mime.substringBefore(';').trim().lowercase()
+            return when {
+                normalizedMime in pdfMimes -> PDF
+                normalizedMime in epubMimes -> EPUB
+                else -> entries.firstOrNull { it.mime.equals(normalizedMime, ignoreCase = true) }
+            }
         }
     }
 }

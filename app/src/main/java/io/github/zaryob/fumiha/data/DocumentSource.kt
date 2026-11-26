@@ -19,10 +19,13 @@ internal class DocumentSource(
     private val metadata: DocumentMetadata,
 ) {
     fun describe(tree: Uri): Source {
-        val root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val docId = DocumentsContract.getTreeDocumentId(tree)
+        val root = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
         val name = resolver.query(root, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
-        } ?: throw IOException("The selected folder is unavailable")
+        }?.takeIf(String::isNotBlank)
+            ?: docId.substringAfterLast(':').substringAfterLast('/').takeIf(String::isNotBlank)
+            ?: "Klasör"
         return Source(tree.toString(), name)
     }
 
@@ -47,7 +50,9 @@ internal class DocumentSource(
                     continue
                 }
                 if (document.flags and Document.FLAG_VIRTUAL_DOCUMENT != 0) continue
-                val format = BookFormat.detect(document.name, document.mime) ?: continue
+                val format = BookFormat.detect(document.name, document.mime)
+                    ?: BookFormat.detect(document.id, document.mime)
+                    ?: continue
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, document.id)
                 val id = DocumentsContract.buildDocumentUri(tree.authority!!, document.id).toString()
                 val previous = known[id]?.takeIf {
@@ -84,18 +89,27 @@ internal class DocumentSource(
         )
     }
 
-    private fun children(tree: Uri, parent: String): List<Entry> {
+    private suspend fun children(tree: Uri, parent: String): List<Entry> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent)
-        val cursor = resolver.query(children, columns, null, null, null)
-            ?: throw IOException("Unable to list folder")
-        return cursor.use {
-            buildList {
-                while (it.moveToNext()) add(it.document())
-                if (it.extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
-                    it.extras.getString(DocumentsContract.EXTRA_ERROR) != null
-                ) throw IOException("The document provider returned an incomplete listing")
+        repeat(6) { attempt ->
+            coroutineContext.ensureActive()
+            val cursor = resolver.query(children, columns, null, null, null)
+                ?: throw IOException("Unable to list folder")
+            val (entries, loading, error) = cursor.use {
+                val rows = buildList {
+                    while (it.moveToNext()) add(it.document())
+                }
+                Triple(
+                    rows,
+                    it.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true,
+                    it.extras?.getString(DocumentsContract.EXTRA_ERROR),
+                )
             }
+            if (error != null && entries.isEmpty()) throw IOException(error)
+            if (!loading || entries.isNotEmpty() || attempt == 5) return entries
+            kotlinx.coroutines.delay(150)
         }
+        return emptyList()
     }
 
     private fun Cursor.document(): Entry = Entry(
