@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -661,14 +662,18 @@ private fun PenDockToggle(dock: String) {
 internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horizontal: Boolean) {
     val mode = state.s("r.split")
     val template = state.noteTemplate()
+    val notebooks = state.studyNotebooks()
+    val activeNb = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
+    val activeNbId = activeNb?.id.orEmpty()
     val title = when (mode) {
-        "doc" -> "${book.t} · " + stringResource(R.string.reader_page_short, state.i("r.page") + 1)
+        "doc" -> "${book.t} · " + stringResource(R.string.reader_page_short, state.i("r.page"))
         "other" -> tr("Başka belge seç")
-        "text" -> stringResource(R.string.reader_split_text, book.t)
-        else -> stringResource(R.string.reader_split_handwriting, book.t)
+        "text" -> activeNb?.title ?: stringResource(R.string.reader_split_text, book.t)
+        else -> activeNb?.title ?: stringResource(R.string.reader_split_handwriting, book.t)
     }
     val dispatch = LocalDispatch.current
-    val linkedEntries = state.studyEntries().filter { it.bookId == book.id || it.bookTitle == book.t }.take(3)
+    val linkedEntries = state.studyEntries().filter { it.bookId == book.id || it.bookTitle == book.t }
+    val draft = state.s("r.splitText.${book.id}")
     Column(
         modifier
             .registerOverlayBounds("splitPane")
@@ -683,13 +688,49 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
             .testTag("reader-split-$mode"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                overflow = TextOverflow.Ellipsis, maxLines = 1)
-            T("Kapat", "set:r.split:null")
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = Ink,
+                    fontFamily = if (mode == "text" || mode == "ink") FontFamily.Serif else FontFamily.SansSerif,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                )
+                if (mode == "text" || mode == "ink") {
+                    Text(
+                        "${book.t} · s. ${state.i("r.page")}",
+                        color = InkSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (mode == "text" || mode == "ink") {
+                Row(
+                    Modifier
+                        .clip(PillShape)
+                        .background(Paper)
+                        .border(1.dp, HairlineStrong, PillShape)
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    T("Metin", "set:r.split:text", selected = mode == "text", horizontalPadding = 8.dp, fontSize = 12)
+                    T("Çizim", "set:r.split:ink", selected = mode == "ink", horizontalPadding = 8.dp, fontSize = 12)
+                }
+                T("Tam Not", "go:notes", horizontalPadding = 8.dp, fontSize = 12)
+            }
+            T("Kapat", "set:r.split:null", horizontalPadding = 10.dp, fontSize = 12)
         }
         if (mode == "text" || mode == "ink") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 NoteTemplateChoices.forEach { (id, label) ->
                     val selected = id == template
                     Row(
@@ -700,24 +741,70 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                             .action("noteTemplate:$id")
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Text(label, color = if (selected) Paper else InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(label, color = if (selected) Paper else InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
         when (mode) {
             "text" -> {
-                PaperTemplateSurface(template = template, modifier = Modifier.weight(1f).fillMaxWidth().clip(CardShape).border(1.dp, HairlineStrong, CardShape)) {
-                    ReaderField(state.s("r.splitText.${book.id}"), { dispatch("splittext:$it") },
-                        "Notunu yaz", Modifier.fillMaxSize(), singleLine = false)
-                }
-                if (linkedEntries.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        linkedEntries.forEach { entry ->
-                            CitationPill(
-                                label = "${entry.citation.ifEmpty { "S. ${entry.page}" }} · ${entry.body.ifBlank { entry.quote }.take(24)}",
-                                action = "noteCiteJump:${entry.noteId}:${entry.bookKey ?: book.id}:${entry.page.coerceAtLeast(1)}",
-                            )
+                PaperTemplateSurface(
+                    template = template,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(CardShape)
+                        .border(1.dp, HairlineStrong, CardShape)
+                        .padding(12.dp),
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (linkedEntries.isNotEmpty()) {
+                            linkedEntries.forEach { entry ->
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(CardShape)
+                                        .background(Paper.copy(alpha = 0.92f))
+                                        .border(1.dp, HairlineStrong, CardShape)
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (entry.quote.isNotBlank()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Box(Modifier.width(3.dp).height(26.dp).background(HighlightAmber))
+                                            Text(
+                                                "“${entry.quote}”",
+                                                color = Ink,
+                                                fontFamily = FontFamily.Serif,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp,
+                                            )
+                                        }
+                                    }
+                                    if (entry.body.isNotBlank()) {
+                                        Text(entry.body, color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                                    }
+                                    CitationPill(
+                                        label = "↳ ${entry.citation.ifEmpty { "S. ${entry.page}" }}",
+                                        action = "noteCiteJump:${entry.noteId}:${entry.bookKey ?: book.id}:${entry.page.coerceAtLeast(1)}",
+                                    )
+                                }
+                            }
+                        }
+                        ReaderField(
+                            value = draft,
+                            onChange = { dispatch("splittext:$it") },
+                            label = "Notunu yaz",
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 92.dp),
+                            singleLine = false,
+                        )
+                        if (draft.isNotBlank() && activeNbId.isNotEmpty()) {
+                            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                T("Deftere ekle", "noteAddEntry:$activeNbId:$draft", selected = true, horizontalPadding = 12.dp, fontSize = 13)
+                            }
                         }
                     }
                 }

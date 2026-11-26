@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -33,6 +35,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,15 +48,20 @@ import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.BlackSlider
+import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.Hairline
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Pager
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
+import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.Segment
 import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
 import io.github.zaryob.fumiha.prototype.ui.T
@@ -70,11 +80,11 @@ internal fun ReadingPanel(
     val live = state.catalog != null
     val fixed = viewportHeight * .4f
     val height = when {
-        panel.isEmpty() -> 338.dp
-        panel == "look" && flow && state.b("r.adv") -> maxOf(728.dp, fixed)
-        panel == "look" && flow -> maxOf(512.dp, fixed)
+        panel.isEmpty() -> 328.dp
+        panel == "look" && flow && state.b("r.adv") -> maxOf(700.dp, fixed)
+        panel == "look" && flow -> maxOf(552.dp, fixed)
         else -> fixed
-    }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .64f))
+    }.coerceAtMost(viewportHeight * (if (panel.isEmpty()) .42f else .68f))
     Column(
         modifier
             .fillMaxWidth()
@@ -83,9 +93,64 @@ internal fun ReadingPanel(
             .clip(SheetTopShape)
             .background(PaperLift)
             .border(1.dp, HairlineStrong, SheetTopShape)
-            .padding(top = 2.dp)
             .clipToBounds(),
     ) {
+        MirroredRow(
+            Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .bottomRule(1.dp)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val tabs = listOf(
+                Tool("page", "open", "Sayfa") to "set:r.panel:null",
+                Tool("toc", "toc", "İçindekiler") to "panel:toc",
+                Tool("look", "aa", "Görünüm") to "panel:look",
+            ) + (if (book.fixed) listOf(Tool("layout", "layout", "Yerleşim") to "panel:layout") else emptyList()) +
+                (Tool("more", "more", "Daha fazla") to "panel:more")
+
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { (tab, action) ->
+                    val active = (tab.key == "page" && panel.isEmpty()) || tab.key == panel
+                    Column(
+                        Modifier
+                            .fillMaxHeight()
+                            .semantics { this.selected = active }
+                            .action(action)
+                            .padding(horizontal = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(
+                            Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(tab.icon, Modifier.size(16.dp), if (active) Ink else InkSecondary)
+                            Text(
+                                tr(tab.label),
+                                color = if (active) Ink else InkSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .width(28.dp)
+                                .height(2.5.dp)
+                                .background(if (active) Ink else Color.Transparent),
+                        )
+                    }
+                }
+            }
+            T("Masam", "split:text", icon = "split", selected = state.s("r.split").isNotEmpty(), horizontalPadding = 10.dp, fontSize = 13)
+        }
         val scroll = if (live && panel in listOf("look", "layout", "more")) {
             Modifier.verticalScroll(key(panel) { rememberScrollState() })
         } else Modifier
@@ -130,15 +195,6 @@ internal fun ReadingPanel(
                     T("Tüm ayarlar", "go:settings", icon = "settings")
                 } else MorePanel(state)
                 else -> ReadingControls(state, book, flow)
-            }
-        }
-        MirroredRow(Modifier.fillMaxWidth().height(70.dp).topRule().padding(top = 2.dp)) {
-            val tabs = listOf(Tool("toc", "toc", "İçindekiler"), Tool("look", "aa", "Görünüm")) +
-                (if (book.fixed) listOf(Tool("layout", "layout", "Yerleşim")) else emptyList()) +
-                Tool("more", "more", "Daha fazla")
-            tabs.forEach { tab ->
-                B(tab.icon, tab.label, "panel:${tab.key}", Modifier.weight(1f).fillMaxHeight(),
-                    selected = tab.key == panel)
             }
         }
     }
@@ -412,11 +468,11 @@ private fun LookFlow(state: UiState) {
                 val themes = listOf("Varsayılan", "Sıkı", "Ferah", "Büyük punto")
                 Segment(themes.map { Choice(it, "theme:$it", state.s("r.theme") == it) }, Modifier.weight(1f))
             }
-            LabeledSegment(state, "Yazı tipi", "r.f.family", "serif" to "Serif", "sans" to "Sans", "mono" to "Mono",
-                "dyslexic" to "OpenDyslexic")
+            FontPreviewCards(state, includeDyslexic = true)
             ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
             ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
             ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+            MarginPresetRow(state)
             ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
         }
         return
@@ -461,15 +517,87 @@ private fun LookFlow(state: UiState) {
         }
     } else {
         ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
-        MirroredRow(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Strong("Yazı tipi", Modifier.width(128.dp))
-            StateSegment(state, "r.f.family", "serif" to "Serif", "sans" to "Sans", "mono" to "Mono", equalWidths = false)
-            Spacer(Modifier.weight(1f))
-            T("Yükle…", "stub:Klasörden TTF/OTF seçilir")
-        }
+        FontPreviewCards(state, includeDyslexic = false)
         ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
         ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+        MarginPresetRow(state)
         ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+    }
+}
+
+@Composable
+private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
+    val active = state.s("r.f.family")
+    val cards = listOf(
+        Triple("serif", "Literata", FontFamily.Serif),
+        Triple("sans", "Sans", FontFamily.SansSerif),
+        Triple("mono", "Mono", FontFamily.Monospace),
+    ) + if (includeDyslexic) listOf(Triple("dyslexic", "OpenDyslexic", FontFamily.SansSerif)) else emptyList()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Strong("Yazı tipi")
+            if (!includeDyslexic) T("Yükle…", "stub:Klasörden TTF/OTF seçilir", horizontalPadding = 10.dp, fontSize = 13)
+        }
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            cards.forEach { (key, label, family) ->
+                val selected = active == key
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .height(72.dp)
+                        .clip(CardShape)
+                        .background(if (selected) Paper else PaperTint)
+                        .border(if (selected) 1.5.dp else 1.dp, if (selected) Ink else HairlineStrong, CardShape)
+                        .semantics { this.selected = selected }
+                        .action("set:r.f.family:$key")
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Aa", color = Ink, fontFamily = family, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        label,
+                        color = if (selected) Ink else InkSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarginPresetRow(state: UiState) {
+    val currentMargin = state.n("r.f.margin").roundToInt()
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Strong("Kenar", Modifier.width(128.dp))
+        listOf("Dar" to 24, "Dengeli" to 56, "Geniş" to 96).forEach { (label, dpVal) ->
+            val selected = kotlin.math.abs(currentMargin - dpVal) <= 10
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 38.dp)
+                    .clip(PillShape)
+                    .background(if (selected) Ink else PaperTint)
+                    .border(1.dp, if (selected) Ink else Hairline, PillShape)
+                    .semantics { this.selected = selected }
+                    .action("set:r.f.margin:$dpVal")
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    tr(label),
+                    color = if (selected) Paper else Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

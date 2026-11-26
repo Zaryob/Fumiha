@@ -59,14 +59,17 @@ import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.CitationPill
+import io.github.zaryob.fumiha.prototype.ui.Hairline
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.bottomRule
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.util.Locale
@@ -199,8 +202,16 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
             if (state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen())
                 QuickBar(state, bottom = if (pen && state.penDock() == "bottom" && state.penExpanded()) 176.dp else 44.dp + hintHeight)
             if (menu) {
-                ReaderHeading(book.t, Modifier.align(Alignment.TopCenter), "Kütüphane", "lib",
-                    detail = chapterLabel(state, page), right = tr(state.s("msg")))
+                ReaderTopBar(
+                    title = book.t,
+                    detail = chapterLabel(state, page),
+                    message = tr(state.s("msg")),
+                    panel = state.s("r.panel"),
+                    penActive = pen,
+                    splitActive = split.isNotEmpty(),
+                    bookmarked = page in state.ints("r.bms"),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
             } else {
                 val returnNoteId = state.s("r.returnNote.noteId")
@@ -252,6 +263,79 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReaderTopBar(
+    title: String,
+    detail: String,
+    message: String,
+    panel: String,
+    penActive: Boolean,
+    splitActive: Boolean,
+    bookmarked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    MirroredRow(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .registerOverlayBounds("readerTopBar")
+            .background(PaperLift)
+            .bottomRule(1.dp, HairlineStrong)
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        B("back", "Kütüphane", "lib", io = true)
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+        ) {
+            Text(
+                title,
+                color = Ink,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (detail.isNotEmpty()) {
+                Text(
+                    detail,
+                    color = InkSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                Modifier
+                    .padding(top = 3.dp)
+                    .widthIn(min = 36.dp, max = 72.dp)
+                    .fillMaxWidth(0.35f)
+                    .height(2.dp)
+                    .background(Ink),
+            )
+        }
+        if (message.isNotEmpty()) {
+            Box(
+                Modifier
+                    .clip(PillShape)
+                    .background(Paper)
+                    .border(1.dp, HairlineStrong, PillShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        B("toc", "İçindekiler", "panel:toc", Modifier.widthIn(min = 46.dp), io = true, selected = panel == "toc")
+        B("pen", "El yazısı", "zact:pen", Modifier.widthIn(min = 46.dp), io = true, selected = penActive)
+        B("split", "Yan Masa", "split:text", Modifier.widthIn(min = 46.dp), io = true, selected = splitActive)
+        B("bookmark", "Yer imi", "bm", Modifier.widthIn(min = 46.dp), io = true, selected = bookmarked)
     }
 }
 
