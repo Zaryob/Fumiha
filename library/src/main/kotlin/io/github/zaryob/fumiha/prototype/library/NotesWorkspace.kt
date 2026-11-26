@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -104,11 +105,14 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
                     .clip(PillShape)
                     .background(if (sketchMode) Ink else PaperLift)
                     .border(0.75.dp, if (sketchMode) Ink else HairlineStrong, PillShape)
                     .clickable(role = Role.Button) { sketchMode = !sketchMode }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 LibraryText(
                     stringResource(R.string.lib_notes_pen),
@@ -220,11 +224,14 @@ private fun NoteTemplateChips(template: String) {
             val selected = id == template
             Row(
                 Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
                     .clip(PillShape)
                     .background(if (selected) PaperTint else Color.Transparent)
                     .border(0.75.dp, if (selected) HairlineStrong else Hairline, PillShape)
                     .action("noteTemplate:$id")
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 LibraryText(tr(label), size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
             }
@@ -522,11 +529,14 @@ private fun SketchActionButton(
 ) {
     Row(
         Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
             .clip(PillShape)
             .background(if (emphasized && enabled) Ink else PaperLift)
             .border(0.75.dp, if (emphasized && enabled) Ink else HairlineStrong, PillShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         LibraryText(
             label,

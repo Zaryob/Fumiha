@@ -220,11 +220,8 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                     title = book.t,
                     detail = chapterLabel(state, page),
                     message = tr(state.s("msg")),
-                    panel = state.s("r.panel"),
                     penActive = pen,
                     showPen = penSupported,
-                    splitActive = split.isNotEmpty(),
-                    bookmarked = page in state.ints("r.bms"),
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
@@ -302,17 +299,14 @@ private fun ReaderTopBar(
     title: String,
     detail: String,
     message: String,
-    panel: String,
     penActive: Boolean,
     showPen: Boolean,
-    splitActive: Boolean,
-    bookmarked: Boolean,
     modifier: Modifier = Modifier,
 ) {
     MirroredRow(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .registerOverlayBounds("readerTopBar")
             .background(PaperLift)
             .consumeBackgroundTaps()
@@ -365,10 +359,7 @@ private fun ReaderTopBar(
                 Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
-        ReaderTopAction("toc", "İçindekiler", "panel:toc", selected = panel == "toc")
         if (showPen) ReaderTopAction("pen", "El yazısı", "zact:pen", selected = penActive)
-        ReaderTopAction("split", "Yan Masa", "split:text", selected = splitActive)
-        ReaderTopAction("bookmark", "Yer imi", "bm", selected = bookmarked)
     }
 }
 
@@ -382,7 +373,7 @@ private fun ReaderTopAction(
     val display = tr(label)
     Box(
         Modifier
-            .size(38.dp)
+            .size(48.dp)
             .clip(ControlShape)
             .background(if (selected) PaperTint else Color.Transparent)
             .semantics {
@@ -392,7 +383,7 @@ private fun ReaderTopAction(
             .action(action, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, Modifier.size(18.dp), if (selected) Ink else InkSecondary)
+        Icon(icon, Modifier.size(20.dp), if (selected) Ink else InkSecondary)
     }
 }
 

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -130,7 +131,7 @@ private fun FumihaRailShell(
                 .background(Paper)
                 .padding(vertical = 20.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             BasicText(
                 "FUMIHA",
@@ -141,32 +142,49 @@ private fun FumihaRailShell(
                     letterSpacing = 2.6.sp,
                 ),
             )
-            Spacer(Modifier.height(4.dp))
-            RailNavItem(
-                icon = "books",
-                label = stringResource(R.string.lib_rail_library),
-                action = "lib",
-                selected = screen == "library" && source == "all",
-            )
-            RailNavItem(
-                icon = "notes",
-                label = stringResource(R.string.lib_rail_notes),
-                action = "go:notes",
-                selected = screen == "notes",
-            )
-            RailNavItem(
-                icon = "folder",
-                label = stringResource(R.string.lib_rail_folders),
-                action = "set:lib.source:folders",
-                selected = screen == "library" && source == "folders",
-            )
-            RailNavItem(
-                icon = "settings",
-                label = "Ayarlar",
-                action = "go:settings",
-                selected = screen == "settings",
-            )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(2.dp))
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RailNavItem(
+                    icon = "books",
+                    label = stringResource(R.string.lib_rail_library),
+                    action = "lib",
+                    selected = screen == "library" && source == "all",
+                )
+                RailNavItem(
+                    icon = "shelf",
+                    label = "Raflar",
+                    action = "set:lib.source:shelves",
+                    selected = screen == "library" && source == "shelves",
+                )
+                RailNavItem(
+                    icon = "folder",
+                    label = stringResource(R.string.lib_rail_folders),
+                    action = "set:lib.source:folders",
+                    selected = screen == "library" && source == "folders",
+                )
+                RailNavItem(
+                    icon = "notes",
+                    label = stringResource(R.string.lib_rail_notes),
+                    action = "go:notes",
+                    selected = screen == "notes",
+                )
+                RailNavItem(
+                    icon = "stats",
+                    label = "İstatistik",
+                    action = "go:stats",
+                    selected = screen == "stats",
+                )
+                RailNavItem(
+                    icon = "settings",
+                    label = "Ayarlar",
+                    action = "go:settings",
+                    selected = screen == "settings",
+                )
+            }
             recent.firstOrNull()?.let { latest ->
                 RailNavItem(
                     icon = "undo",
@@ -192,6 +210,7 @@ private fun RailNavItem(
     Column(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(ControlShape)
             .semantics {
                 contentDescription = display
@@ -372,6 +391,7 @@ private fun libraryDimensions(width: Dp, height: Dp, hasHero: Boolean, covers: B
 @Composable
 private fun LibraryHome(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
+        val viewportWidth = maxWidth
         val source = state.s("lib.source", "all")
         val catalog = state.catalog
         val live = catalog != null
@@ -565,16 +585,41 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 }
             }
 
-            if (!firstRun && (!live || pageCount > 1)) {
-                MirroredRow(
-                    Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { measuredFooterHeight = it.height }
-                        .padding(horizontal = dimensions.pad, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    LibraryText(if (tiles != null) "" else bookCount(items.size), size = 13, color = InkSecondary)
-                    Pager("lpage", page, pageCount)
+            if (!firstRun && !selection) {
+                val thumbActions: @Composable () -> Unit = {
+                    MirroredRow(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        B("books", "Kaynak", "sheet:source", selected = sheet == "source")
+                        B("sort", "Sırala", "sheet:sort", selected = sheet == "sort")
+                        B("filter", "Filtrele", "sheet:filter", selected = sheet == "filter")
+                        B(
+                            if (covers) "list" else "grid",
+                            if (live) stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers) else "Görünüm",
+                            "view",
+                        )
+                        B("select", "Seç", "select", selected = state.b("lib.select"))
+                    }
+                }
+                Column(Modifier.fillMaxWidth().onSizeChanged { measuredFooterHeight = it.height }) {
+                    if (viewportWidth >= 680.dp) {
+                        LibraryBar(adaptive = true) {
+                            thumbActions()
+                            Spacer(Modifier.weight(1f))
+                            if (tiles == null) LibraryText(bookCount(items.size), size = 13, color = InkSecondary)
+                            if (!live || pageCount > 1) Pager("lpage", page, pageCount)
+                        }
+                    } else {
+                        LibraryBar(adaptive = true) {
+                            if (tiles == null) LibraryText(bookCount(items.size), size = 13, color = InkSecondary)
+                            Spacer(Modifier.weight(1f))
+                            if (!live || pageCount > 1) Pager("lpage", page, pageCount)
+                        }
+                        LibraryBar(border = 0.dp, adaptive = true) {
+                            thumbActions()
+                        }
+                    }
                 }
             }
         }
@@ -625,10 +670,12 @@ private fun HeroContinueCard(
         }
         Column(
             Modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = 48.dp)
                 .action("open:${now.id}")
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             LibraryText(stringResource(R.string.lib_hero_resume), size = 14, bold = true, color = Ink)
             Box(Modifier.width(96.dp).height(1.dp).background(Ink))
@@ -659,22 +706,11 @@ private fun FilterTabBar(
             CollectionTab(stringResource(R.string.lib_tab_books), isEpub, "tabFmt:EPUB")
             CollectionTab(stringResource(R.string.lib_tab_papers), isPdf, "tabFmt:PDF")
         }
-        MirroredRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        MirroredRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (hasBooks) {
                 ToolbarIconButton("search", "Ara", "go:search")
-                ToolbarIconButton(
-                    if (covers) "list" else "grid",
-                    if (live) stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers) else "Görünüm",
-                    "view",
-                )
-                ToolbarIconButton("sort", "Sırala", "sheet:sort", selected = sheet == "sort")
-                ToolbarIconButton("filter", "Filtrele", "sheet:filter", selected = sheet == "filter")
-                ToolbarIconButton("select", "Seç", "select", selected = state.b("lib.select"))
-                ToolbarIconButton("stats", "İstatistik", "go:stats")
             }
             if (live) {
-                ToolbarIconButton("folder", stringResource(R.string.catalog_add_folder), "catalog:import")
-                ToolbarIconButton("plus", stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
                 ToolbarIconButton("refresh", stringResource(R.string.lib_refresh_catalog), "catalog:refresh")
             }
         }
@@ -692,7 +728,8 @@ private fun ToolbarIconButton(
     val showText = LocalLabels.current
     Row(
         Modifier
-            .heightIn(min = 40.dp)
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) PaperTint else Color.Transparent)
             .semantics {
@@ -700,8 +737,8 @@ private fun ToolbarIconButton(
                 if (selected) this.selected = true
             }
             .action(action, role = Role.Button)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, Modifier.size(19.dp), if (selected) Ink else InkSecondary)
@@ -715,10 +752,13 @@ private fun ToolbarIconButton(
 private fun CollectionTab(label: String, selected: Boolean, action: String) {
     Column(
         Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
             .action(action)
-            .padding(vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
             .semantics { if (selected) this.selected = true },
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         LibraryText(label, size = 15, bold = selected, color = if (selected) Ink else InkSecondary)
         Spacer(Modifier.height(4.dp))

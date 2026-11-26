@@ -70,6 +70,11 @@
     <string name="reader_pen_dock_top">Üstte sabit</string>
     <string name="reader_pen_dock_left">Solda dik</string>
     <string name="reader_pen_dock_right">Sağda dik</string>
+    <string name="reader_pen_dock">Konum sabitle</string>
+    <string name="reader_pen_dock_bottom_short">Alt</string>
+    <string name="reader_pen_dock_top_short">Üst</string>
+    <string name="reader_pen_dock_left_short">Sol</string>
+    <string name="reader_pen_dock_right_short">Sağ</string>
     <string name="reader_pen_shapes">Şekiller</string>
     <string name="reader_pen_shape_line">Çizgi</string>
     <string name="reader_pen_shape_rect">Kare</string>

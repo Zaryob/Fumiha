@@ -70,6 +70,11 @@
     <string name="reader_pen_dock_top">Dock top</string>
     <string name="reader_pen_dock_left">Dock left</string>
     <string name="reader_pen_dock_right">Dock right</string>
+    <string name="reader_pen_dock">Dock position</string>
+    <string name="reader_pen_dock_bottom_short">Bottom</string>
+    <string name="reader_pen_dock_top_short">Top</string>
+    <string name="reader_pen_dock_left_short">Left</string>
+    <string name="reader_pen_dock_right_short">Right</string>
     <string name="reader_pen_shapes">Shapes</string>
     <string name="reader_pen_shape_line">Line</string>
     <string name="reader_pen_shape_rect">Rectangle</string>

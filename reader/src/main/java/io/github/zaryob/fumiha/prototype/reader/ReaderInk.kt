@@ -392,7 +392,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 .padding(14.dp)
                 .then(dragHandleModifier)
                 .shadow(3.dp, CircleShape, clip = false)
-                .size(44.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(PaperLift)
                 .border(0.75.dp, HairlineStrong, CircleShape)
@@ -400,7 +400,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 .action("penSphere"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon("pen", Modifier.size(19.dp), Ink)
+            Icon("pen", Modifier.size(20.dp), Ink)
         }
         return
     }
@@ -413,6 +413,8 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         "#D4A017" to "Sarı",
     )
 
+    val showSub = sub == "style" || sub == "dock" || tool == "eraser" || tool == "lasso" || tool == "shapes"
+
     if (verticalDock) {
         MirroredRow(
             overlayModifier.padding(horizontal = 10.dp, vertical = 12.dp),
@@ -421,7 +423,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         ) {
             Column(
                 Modifier
-                    .width(50.dp)
+                    .widthIn(min = 56.dp)
                     .shadow(4.dp, PillShape, clip = false)
                     .clip(PillShape)
                     .background(PaperLift)
@@ -431,7 +433,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Box(dragHandleModifier.size(32.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                Box(dragHandleModifier.size(48.dp, 36.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
                     Icon("drag", Modifier.size(16.dp), InkTertiary)
                 }
                 PenToolButtons(tool = tool)
@@ -444,13 +446,15 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
                 PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
                 PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
+                PenCapsuleIcon("pin", stringResource(R.string.reader_pen_dock), "penSub:dock", selected = sub == "dock")
                 PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
                 PenCapsuleIcon("close", "Bitti", "pendone")
             }
-            if (sub == "style" || tool == "eraser" || tool == "lasso" || tool == "shapes") {
+            if (showSub) {
                 PenSecondaryCapsule(
                     state = state,
                     tool = tool,
+                    sub = sub,
                     strokeWidth = strokeWidth,
                     hasInk = hasInk,
                     colors = colors,
@@ -461,7 +465,6 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         return
     }
 
-    val showSub = sub == "style" || tool == "eraser" || tool == "lasso" || tool == "shapes"
     Column(
         overlayModifier.padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -471,6 +474,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             PenSecondaryCapsule(
                 state = state,
                 tool = tool,
+                sub = sub,
                 strokeWidth = strokeWidth,
                 hasInk = hasInk,
                 colors = colors,
@@ -479,7 +483,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         }
         MirroredRow(
             Modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = 56.dp)
                 .shadow(4.dp, PillShape, clip = false)
                 .clip(PillShape)
                 .background(PaperLift)
@@ -491,7 +495,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         ) {
             Box(
                 dragHandleModifier
-                    .size(width = 24.dp, height = 34.dp)
+                    .size(width = 32.dp, height = 48.dp)
                     .clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -507,6 +511,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
             PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
             PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
+            PenCapsuleIcon("pin", stringResource(R.string.reader_pen_dock), "penSub:dock", selected = sub == "dock")
             PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
             PenCapsuleIcon("close", "Bitti", "pendone")
         }
@@ -514,6 +519,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             PenSecondaryCapsule(
                 state = state,
                 tool = tool,
+                sub = sub,
                 strokeWidth = strokeWidth,
                 hasInk = hasInk,
                 colors = colors,
@@ -548,7 +554,7 @@ private fun PenCapsuleIcon(
     }
     Box(
         Modifier
-            .size(34.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(if (selected && !disabled) Ink else Color.Transparent)
             .semantics {
@@ -558,7 +564,7 @@ private fun PenCapsuleIcon(
             .action(action, enabled = !disabled, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, Modifier.size(18.dp), fg)
+        Icon(icon, Modifier.size(20.dp), fg)
     }
 }
 
@@ -571,7 +577,7 @@ private fun PenColorTrigger(
     val label = "${tr("Kalınlık")}: $width"
     Box(
         Modifier
-            .size(34.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(if (selected) PaperTint else Color.Transparent)
             .border(1.dp, if (selected) Ink else Color.Transparent, CircleShape)
@@ -584,7 +590,7 @@ private fun PenColorTrigger(
     ) {
         Box(
             Modifier
-                .size(18.dp)
+                .size(20.dp)
                 .clip(CircleShape)
                 .background(swatch(colorHex))
                 .border(1.dp, PaperLift, CircleShape),
@@ -596,6 +602,7 @@ private fun PenColorTrigger(
 private fun PenSecondaryCapsule(
     state: UiState,
     tool: String,
+    sub: String,
     strokeWidth: Int,
     hasInk: Boolean,
     colors: List<Pair<String, String>>,
@@ -606,13 +613,14 @@ private fun PenSecondaryCapsule(
         .clip(PillShape)
         .background(PaperLift)
         .border(0.75.dp, HairlineStrong, PillShape)
+        .consumeBackgroundTaps()
         .padding(horizontal = 12.dp, vertical = 6.dp)
     if (vertical) {
         Column(
             modifier.widthIn(min = 160.dp, max = 216.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PenSecondaryContent(state, tool, strokeWidth, hasInk, colors)
+            PenSecondaryContent(state, tool, sub, strokeWidth, hasInk, colors)
         }
     } else {
         MirroredRow(
@@ -620,7 +628,7 @@ private fun PenSecondaryCapsule(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PenSecondaryContent(state, tool, strokeWidth, hasInk, colors)
+            PenSecondaryContent(state, tool, sub, strokeWidth, hasInk, colors)
         }
     }
 }
@@ -629,10 +637,44 @@ private fun PenSecondaryCapsule(
 private fun PenSecondaryContent(
     state: UiState,
     tool: String,
+    sub: String,
     strokeWidth: Int,
     hasInk: Boolean,
     colors: List<Pair<String, String>>,
 ) {
+    if (sub == "dock") {
+        listOf(
+            "bottom" to stringResource(R.string.reader_pen_dock_bottom_short),
+            "top" to stringResource(R.string.reader_pen_dock_top_short),
+            "left" to stringResource(R.string.reader_pen_dock_left_short),
+            "right" to stringResource(R.string.reader_pen_dock_right_short),
+        ).forEach { (key, dockLabel) ->
+            val active = state.penDock() == key
+            Box(
+                Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(PillShape)
+                    .background(if (active) Ink else PaperTint)
+                    .border(1.dp, if (active) Ink else HairlineStrong, PillShape)
+                    .semantics {
+                        contentDescription = dockLabel
+                        if (active) this.selected = true
+                    }
+                    .action("penDock:$key")
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    dockLabel,
+                    color = if (active) Paper else Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        return
+    }
     when (tool) {
         "eraser" -> {
             StateSegment(state, "r.pen.erase", "stroke" to "Çizgiyi sil", "area" to "Alanı sil")
@@ -658,6 +700,8 @@ private fun PenSecondaryContent(
                 val active = activeShape == key
                 Box(
                     Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(PillShape)
                         .background(if (active) PaperTint else Color.Transparent)
                         .semantics {
@@ -666,6 +710,7 @@ private fun PenSecondaryContent(
                         }
                         .action("penShape:$key")
                         .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         shapeLabel,
@@ -682,19 +727,26 @@ private fun PenSecondaryContent(
                 val colorLabel = tr(label)
                 Box(
                     Modifier
-                        .size(24.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (selected) Ink else Color.Transparent)
-                        .padding(2.dp)
-                        .clip(CircleShape)
-                        .background(swatch(color))
-                        .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape)
                         .semantics {
                             contentDescription = colorLabel
                             if (selected) this.selected = true
                         }
                         .action("set:r.pen.color:$color"),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) Ink else Color.Transparent)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(swatch(color))
+                            .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape),
+                    )
+                }
             }
         }
         else -> {
@@ -704,19 +756,26 @@ private fun PenSecondaryContent(
                 val colorLabel = tr(label)
                 Box(
                     Modifier
-                        .size(26.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(if (selected) Ink else Color.Transparent)
-                        .padding(2.5.dp)
-                        .clip(CircleShape)
-                        .background(swatch(color))
-                        .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape)
                         .semantics {
                             contentDescription = colorLabel
                             if (selected) this.selected = true
                         }
                         .action("set:r.pen.color:$color"),
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) Ink else Color.Transparent)
+                            .padding(2.5.dp)
+                            .clip(CircleShape)
+                            .background(swatch(color))
+                            .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape),
+                    )
+                }
             }
             PenCapsuleDivider(vertical = false)
             listOf("İnce" to 2, "Orta" to 4, "Kalın" to 7).forEach { (presetLabel, w) ->
@@ -728,6 +787,8 @@ private fun PenSecondaryContent(
                 val display = tr(presetLabel)
                 Box(
                     Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(PillShape)
                         .background(if (active) PaperTint else Color.Transparent)
                         .semantics {
@@ -736,6 +797,7 @@ private fun PenSecondaryContent(
                         }
                         .action("set:r.pen.w:$w")
                         .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         display,

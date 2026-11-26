@@ -1734,7 +1734,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
-            "r.pen.dock" to (preferences.getString("r.pen.dock", "top") ?: "top"),
+            "r.pen.dock" to (preferences.getString("r.pen.dock", "bottom") ?: "bottom"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),

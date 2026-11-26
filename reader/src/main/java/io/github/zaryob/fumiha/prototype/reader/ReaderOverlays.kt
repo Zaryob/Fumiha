@@ -114,12 +114,12 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
     ) {
         MirroredRow(
             Modifier
-                .heightIn(min = 42.dp)
+                .heightIn(min = 52.dp)
                 .clip(PillShape)
                 .background(PaperLift)
                 .border(0.75.dp, HairlineStrong, PillShape)
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             actions.take(4).forEachIndexed { idx, t ->
@@ -127,6 +127,8 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                 val display = tr(t.label)
                 Box(
                     Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(PillShape)
                         .background(if (isSelected) PaperTint else Color.Transparent)
                         .semantics {
@@ -156,19 +158,26 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     val swatchLabel = tr(label)
                     Box(
                         Modifier
-                            .size(26.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(if (active) Ink else Color.Transparent)
-                            .padding(2.5.dp)
-                            .clip(CircleShape)
-                            .background(fill)
-                            .border(1.dp, if (active) Paper else HairlineStrong, CircleShape)
                             .semantics {
                                 contentDescription = swatchLabel
                                 if (active) this.selected = true
                             }
                             .action("set:r.hlc:$idx"),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (active) Ink else Color.Transparent)
+                                .padding(2.5.dp)
+                                .clip(CircleShape)
+                                .background(fill)
+                                .border(1.dp, if (active) Paper else HairlineStrong, CircleShape),
+                        )
+                    }
                 }
             }
             Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
@@ -176,6 +185,8 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                 val display = tr(t.label)
                 Box(
                     Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(PillShape)
                         .semantics { contentDescription = display }
                         .action(t.key, role = Role.Button)
@@ -355,11 +366,14 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                             val selected = nb.id == activeId
                             Row(
                                 Modifier
+                                    .widthIn(min = 48.dp)
+                                    .heightIn(min = 48.dp)
                                     .clip(PillShape)
                                     .background(if (selected) Ink else PaperTint)
                                     .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
                                     .action("liveTarget:${nb.id}")
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     nb.title,
@@ -494,7 +508,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(stringResource(R.string.reader_live_note_to_desk), "liveToSplit", icon = "split", horizontalPadding = 10.dp, fontSize = 14)
                 if (mode == "ink") {
-                    B("undo", "Geri al", "liveUndoInk", Modifier.size(44.dp), io = true, disabled = strokes.isEmpty())
+                    B("undo", "Geri al", "liveUndoInk", Modifier.size(48.dp), io = true, disabled = strokes.isEmpty())
                     T("Temizle", "liveClearInk", disabled = strokes.isEmpty(), horizontalPadding = 10.dp, fontSize = 14)
                 }
                 Spacer(Modifier.weight(1f))

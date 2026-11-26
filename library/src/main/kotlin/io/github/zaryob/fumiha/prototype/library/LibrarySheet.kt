@@ -79,9 +79,15 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                     )
                 }
             }
-            if (live) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (live) FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
+                T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile", icon = "open")
                 T(stringResource(R.string.catalog_favorites), "tog:lib.favorites", selected = state.b("lib.favorites"))
+                T(stringResource(R.string.lib_refresh_catalog), "catalog:refresh", icon = "refresh")
             }
         }
         "sort" -> Sheet("Sırala", close, modifier) {

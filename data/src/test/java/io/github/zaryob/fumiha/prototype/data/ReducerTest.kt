@@ -101,7 +101,9 @@ class ReducerTest {
     }
 
     @Test fun floatingPenBarControlsDockPalmLockAndTemplates() {
-        val state = initialCatalogState()
+        val initial = initialCatalogState()
+        assertEquals("bottom", initial.penDock())
+        val state = initial
             .reduce("penSphere")
             .reduce("penDock:right")
             .reduce("penTool:pencil")

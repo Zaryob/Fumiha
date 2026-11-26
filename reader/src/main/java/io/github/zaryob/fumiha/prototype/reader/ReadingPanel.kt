@@ -116,6 +116,7 @@ internal fun ReadingPanel(
                     Column(
                         Modifier
                             .fillMaxHeight()
+                            .widthIn(min = 48.dp)
                             .semantics { this.selected = active }
                             .action(action)
                             .padding(horizontal = 10.dp),
@@ -585,7 +586,7 @@ private fun MarginPresetRow(state: UiState) {
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 38.dp)
+                    .heightIn(min = 48.dp)
                     .clip(PillShape)
                     .background(if (selected) Ink else PaperTint)
                     .border(1.dp, if (selected) Ink else Hairline, PillShape)
