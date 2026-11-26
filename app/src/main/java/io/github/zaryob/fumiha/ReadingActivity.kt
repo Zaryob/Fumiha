@@ -347,18 +347,24 @@ class ReadingActivity : FragmentActivity() {
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
-            action == "copySelection" -> model.selectedText()?.let { text ->
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                    ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
-                )
-            }
-            action == "shareSelection" -> model.selectedText()?.let { text ->
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                try {
-                    startActivity(Intent.createChooser(send, getString(R.string.tools_share_selection)))
-                } catch (_: ActivityNotFoundException) {
-                    android.widget.Toast.makeText(this, R.string.tools_share_selection_error, android.widget.Toast.LENGTH_SHORT).show()
+            action == "copySelection" -> {
+                model.selectedText()?.let { text ->
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                        ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
+                    )
                 }
+                model.dispatch("dismissTool")
+            }
+            action == "shareSelection" -> {
+                model.selectedText()?.let { text ->
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                    try {
+                        startActivity(Intent.createChooser(send, getString(R.string.tools_share_selection)))
+                    } catch (_: ActivityNotFoundException) {
+                        android.widget.Toast.makeText(this, R.string.tools_share_selection_error, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                model.dispatch("dismissTool")
             }
             action == "exportNotes" -> model.beginNotesExport()?.let { filename ->
                 try {
@@ -594,7 +600,18 @@ class ReadingActivity : FragmentActivity() {
                         else drawRect(tint, Offset(left, top), Size(width, height))
                     }
                 }
-                for (mark in marks) drawMark(mark.target, mark.underline, Color.Black.copy(alpha = if (mark.underline) 1f else .18f))
+                for (mark in marks) {
+                    val markColor = if (mark.underline) {
+                        Color.Black
+                    } else if (state.color && mark.colorIndex in 0..2) {
+                        when (mark.colorIndex) {
+                            1 -> Color(0xFF2E5E8E).copy(alpha = 0.22f)
+                            2 -> Color(0xFF3D7051).copy(alpha = 0.22f)
+                            else -> Color(0xFFD4A017).copy(alpha = 0.26f)
+                        }
+                    } else Color.Black.copy(alpha = .18f)
+                    drawMark(mark.target, mark.underline, markColor)
+                }
                 focus?.let { drawMark(it, false, Color.Black.copy(alpha = .26f)) }
             }
             if (spread) ReaderSpreadInk(state, frame.page, InkProjection(frame.offsetX, frame.offsetY,
@@ -712,7 +729,16 @@ class ReadingActivity : FragmentActivity() {
             val decorations = marks.mapNotNull { mark ->
                 val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
                 val style = if (mark.underline) Decoration.Style.Underline(android.graphics.Color.BLACK)
-                else Decoration.Style.Highlight(0xFFB6B6B6.toInt())
+                else {
+                    val argb = if (state.color && mark.colorIndex in 0..2) {
+                        when (mark.colorIndex) {
+                            1 -> 0xFFB8CFE6.toInt()
+                            2 -> 0xFFBBD7C5.toInt()
+                            else -> 0xFFF2DE9B.toInt()
+                        }
+                    } else 0xFFB6B6B6.toInt()
+                    Decoration.Style.Highlight(argb)
+                }
                 Decoration(mark.id, locator, style)
             }
             navigator?.applyDecorations(decorations, "marks")

@@ -68,8 +68,9 @@
     <string name="tools_mark_selection">Mark selection</string>
     <string name="tools_dictionary">Dictionary</string>
     <string name="tools_dictionary_default_name">Previously imported dictionary</string>
-    <string name="tools_copy_selection">Copy text</string>
-    <string name="tools_share_selection">Share text</string>
+    <string name="tools_copy_selection">Copy</string>
+    <string name="tools_search_selection">Find in book</string>
+    <string name="tools_share_selection">Share</string>
     <string name="tools_share_selection_error">Could not share the selected text.</string>
     <string name="tools_close">Close</string>
     <string name="tools_opened_files">Opened files</string>

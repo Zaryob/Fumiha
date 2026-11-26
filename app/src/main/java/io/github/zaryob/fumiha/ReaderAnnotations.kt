@@ -9,6 +9,7 @@ internal data class ReaderAnnotation(
     val target: TextTarget,
     val note: String,
     val underline: Boolean,
+    val colorIndex: Int = -1,
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", target.page)
@@ -16,6 +17,7 @@ internal data class ReaderAnnotation(
         put("locator", target.locator)
         put("note", note)
         put("underline", underline)
+        if (colorIndex >= 0) put("hlc", colorIndex)
         put("boxes", JSONArray(target.boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
     }.toString()
 
@@ -31,7 +33,7 @@ internal data class ReaderAnnotation(
             ReaderAnnotation(
                 id,
                 TextTarget(json.getInt("page"), json.getString("text"), json.optString("locator").ifEmpty { null }, boxes),
-                json.optString("note"), json.optBoolean("underline"),
+                json.optString("note"), json.optBoolean("underline"), json.optInt("hlc", -1),
             )
         }.getOrNull()
     }

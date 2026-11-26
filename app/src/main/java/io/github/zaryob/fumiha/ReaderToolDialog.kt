@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -34,8 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,9 +59,12 @@ import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.InkTertiary
+import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 
 @Composable
 internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
@@ -72,7 +83,16 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     var note by remember(tool, text, state.s("r.tool.id")) {
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
-    if (tool == "voices" || tool == "licenses" || tool == "relink") {
+    if (tool == "selection") {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            ContextualSelectionBar(state, text, dispatch)
+        }
+    } else if (tool == "voices" || tool == "licenses" || tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
                 state = state,
@@ -282,13 +302,7 @@ private fun ReaderToolCardContent(
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (tool == "selection") {
-                    T(stringResource(R.string.tools_highlight), "saveMark:$note")
-                    T(stringResource(R.string.tools_underline), "saveUnderline:$note")
-                    T(stringResource(R.string.tools_dictionary), "dictionary")
-                    T(stringResource(R.string.tools_copy_selection), "copySelection")
-                    T(stringResource(R.string.tools_share_selection), "shareSelection")
-                } else if (tool == "dictionary") {
+                if (tool == "dictionary") {
                     if (!state.b("r.tool.importing")) T(stringResource(R.string.tools_dictionary_file), "importDictionary")
                 } else if (tool == "annotation") {
                     T(stringResource(R.string.tools_save_note), "annotationEdit:$note", selected = true)
@@ -301,3 +315,86 @@ private fun ReaderToolCardContent(
             }
         }
     }
+
+@Composable
+private fun ContextualSelectionBar(
+    state: UiState,
+    text: String,
+    dispatch: (String) -> Unit,
+) {
+    val actions = listOf(
+        Triple("saveMark:", stringResource(R.string.tools_highlight), false),
+        Triple("saveUnderline:", stringResource(R.string.tools_underline), false),
+        Triple("liveOpen:$text", stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title), true),
+        Triple("dictionary", stringResource(R.string.tools_dictionary), false),
+        Triple("copySelection", stringResource(R.string.tools_copy_selection), false),
+        Triple("findSelection", stringResource(R.string.tools_search_selection), false),
+        Triple("shareSelection", stringResource(R.string.tools_share_selection), false),
+        Triple("dismissTool", stringResource(R.string.tools_close), false),
+    )
+    MirroredRow(
+        Modifier
+            .widthIn(max = 680.dp)
+            .heightIn(min = 52.dp)
+            .shadow(4.dp, PillShape)
+            .clip(PillShape)
+            .background(PaperLift)
+            .border(0.75.dp, HairlineStrong, PillShape)
+            .consumeBackgroundTaps()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        actions.forEachIndexed { idx, (action, label, emphasized) ->
+            Box(
+                Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(PillShape)
+                    .clickable(role = Role.Button) { dispatch(action) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (emphasized) Ink else InkSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+            if (idx in listOf(2, 6)) {
+                Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(16.dp).background(HairlineStrong))
+            }
+        }
+        if (state.color) {
+            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
+            listOf(Color(0xFFD4A017), Color(0xFF2E5E8E), Color(0xFF3D7051)).forEachIndexed { idx, swatchColor ->
+                val active = state.i("r.hlc") == idx
+                val desc = "Highlight color ${idx + 1}"
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .semantics {
+                            contentDescription = desc
+                            if (active) selected = true
+                        }
+                        .clickable(role = Role.Button) { dispatch("set:r.hlc:$idx") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (active) Ink else Color.Transparent)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(1.dp, if (active) Paper else HairlineStrong, CircleShape),
+                    )
+                }
+            }
+        }
+    }
+}

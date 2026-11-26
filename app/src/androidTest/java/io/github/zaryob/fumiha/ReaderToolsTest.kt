@@ -367,6 +367,61 @@ class ReaderToolsTest {
     }
 
     @OptIn(ExperimentalReadiumApi::class)
+    @Test fun turkishEpubTypographyPreservesLocaleHyphensWeightItalicsAndKerning() = runBlocking {
+        val file = files.newFile("turkish-typography.epub")
+        ZipOutputStream(file.outputStream()).use { output ->
+            fun add(path: String, text: String) {
+                output.putNextEntry(ZipEntry(path))
+                output.write(text.toByteArray(Charsets.UTF_8))
+                output.closeEntry()
+            }
+            add("mimetype", "application/epub+zip")
+            add("META-INF/container.xml", """
+                <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+                    <rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>
+            """.trimIndent())
+            add("content.opf", """
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+                    <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                        <dc:identifier id="id">urn:fumiha:tr-typo</dc:identifier>
+                        <dc:title>İstanbul Tipografisi</dc:title><dc:language>tr</dc:language>
+                    </metadata>
+                    <manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
+                    <spine><itemref idref="chapter"/></spine>
+                </package>
+            """.trimIndent())
+            add("chapter.xhtml", """
+                <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="tr" lang="tr"><body>
+                <h1>Bölüm Bir</h1>
+                <p>Türkçe <i>italik</i> ve <b>kalın</b> sözcükler: çağdaş, güçlendirme, İstanbul, öğretmen.</p>
+                </body></html>
+            """.trimIndent())
+        }
+        EpubDocument.open(context, Uri.fromFile(file)).use { epub ->
+            assertEquals("tr", epub.publication.metadata.languages.firstOrNull())
+            assertTrue(epub.search("İstanbul").isNotEmpty())
+            assertTrue(epub.search("güçlendirme").isNotEmpty())
+            assertTrue(epub.search("italik").isNotEmpty())
+            val prefs = epubPreferences(
+                initialCatalogState().update(
+                    "r.f.family" to "ia_duospace",
+                    "r.f.weight" to 700.0,
+                    "r.a.hyph" to true,
+                    "r.a.letter" to 0.08,
+                ),
+            )
+            assertEquals(FontFamily.IA_WRITER_DUOSPACE, prefs.fontFamily)
+            assertEquals(1.75, checkNotNull(prefs.fontWeight), 0.001)
+            assertEquals(true, prefs.hyphens)
+            assertEquals(0.16, checkNotNull(prefs.letterSpacing), 0.001)
+
+            val colored = ReaderAnnotation("color-mark", TextTarget(1, "İstanbul"), "", underline = false, colorIndex = 2)
+            assertEquals(colored, ReaderAnnotation.decode(colored.id, colored.encode()))
+        }
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
     @Test fun epubSearchAndSpeechReadLocalText() = runBlocking {
         val file = files.newFile("tools.epub")
         ZipOutputStream(file.outputStream()).use { output ->

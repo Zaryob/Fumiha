@@ -435,6 +435,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationDelete" -> deleteMark(payload)
             "inkGo" -> openInk(payload)
             "dictionary" -> lookupDefinition()
+            "findSelection" -> findSelection()
             "dictionarySource" -> payload.toLongOrNull()?.let { id ->
                 preferences.edit { putLong("dictionary.source", id) }
                 lookupDefinition()
@@ -1446,10 +1447,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun saveMark(note: String, underline: Boolean) {
         val book = readingBook ?: return
         val selected = draftSelection ?: return
-        val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)), note.trim().take(4_000), underline)
+        val colorIdx = if (!underline && state.color) state.i("r.hlc") else -1
+        val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)), note.trim().take(4_000), underline, colorIdx)
         updateAnnotations(annotations + mark)
         dismissTool()
         write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
+    }
+
+    private fun findSelection() {
+        val query = draftSelection?.text?.trim()?.take(120).orEmpty()
+        dismissTool()
+        if (query.isNotEmpty() && state.b("r.searchSupported")) {
+            state = state.update("r.menu" to true, "r.panel" to "toc", "r.toc" to "find", "r.find" to query)
+            searchBook()
+        }
     }
 
     private fun deleteMark(id: String) {
