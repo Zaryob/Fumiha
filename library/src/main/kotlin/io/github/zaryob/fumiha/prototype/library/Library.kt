@@ -667,6 +667,8 @@ private fun FilterTabBar(
             }
             if (live) {
                 ToolbarIconButton("folder", stringResource(R.string.catalog_add_folder), "catalog:import")
+                ToolbarIconButton("plus", stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
+                ToolbarIconButton("refresh", stringResource(R.string.lib_refresh_catalog), "catalog:refresh")
             }
         }
     }

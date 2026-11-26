@@ -104,4 +104,6 @@
     <string name="tools_study_export_saved">Notebook exported as Markdown.</string>
     <string name="tools_study_export_error">Could not export notebook.</string>
     <string name="tools_study_export_empty">This notebook has no entries to export.</string>
+    <string name="tools_font_imported">Font loaded: %1$s</string>
+    <string name="tools_font_import_error">Could not load font file (use TTF or OTF).</string>
 </resources>

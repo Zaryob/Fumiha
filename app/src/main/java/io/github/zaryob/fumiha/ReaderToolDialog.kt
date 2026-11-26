@@ -2,17 +2,26 @@ package io.github.zaryob.fumiha
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -21,23 +30,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.Alignment
 import io.github.zaryob.fumiha.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.CardShape
@@ -46,11 +50,11 @@ import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.T
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     val tool = state.s("r.tool.mode")
@@ -66,36 +70,101 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     var note by remember(tool, text, state.s("r.tool.id")) {
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
-    Dialog(onDismissRequest = { dispatch("dismissTool") }) {
-        Column(
+    if (tool == "voices") {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+            ReaderToolCardContent(
+                state = state,
+                tool = tool,
+                text = text,
+                title = title,
+                note = note,
+                onNoteChange = { note = it },
+                dispatch = dispatch,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(PaperLift)
+                    .border(0.75.dp, HairlineStrong, CardShape)
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+            )
+        }
+    } else {
+        Box(
             Modifier
-                .fillMaxWidth()
-                .clip(CardShape)
-                .background(PaperLift)
-                .border(0.75.dp, HairlineStrong, CardShape)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(title),
-                    Modifier.weight(1f),
-                    color = Ink,
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
+            val interactionSource = remember { MutableInteractionSource() }
+            ReaderToolCardContent(
+                state = state,
+                tool = tool,
+                text = text,
+                title = title,
+                note = note,
+                onNoteChange = { note = it },
+                dispatch = dispatch,
+                modifier = Modifier
+                    .widthIn(max = 580.dp)
+                    .fillMaxWidth()
+                    .shadow(8.dp, CardShape)
+                    .clip(CardShape)
+                    .background(PaperLift)
+                    .border(1.dp, Ink, CardShape)
+                    .clickable(interactionSource = interactionSource, indication = null) {}
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReaderToolCardContent(
+    state: UiState,
+    tool: String,
+    text: String,
+    title: Int,
+    note: String,
+    onNoteChange: (String) -> Unit,
+    dispatch: (String) -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (tool != "voices") {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(34.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(InkTertiary.copy(alpha = 0.45f)),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(title),
+                Modifier.weight(1f),
+                color = Ink,
+                fontFamily = FontFamily.Serif,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (tool != "voices" && text.isNotBlank()) {
+                T(
+                    stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title),
+                    "liveOpen:$text",
+                    selected = true,
+                    horizontalPadding = 10.dp,
+                    fontSize = 13,
                 )
-                if (tool == "selection") {
-                    T(
-                        stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title),
-                        "liveOpen:$text",
-                        selected = true,
-                        horizontalPadding = 10.dp,
-                        fontSize = 13,
-                    )
-                }
             }
+        }
             if (tool != "voices") {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -163,7 +232,7 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
                 ) {
                     BasicTextField(
                         note,
-                        { note = it.take(4_000) },
+                        { onNoteChange(it.take(4_000)) },
                         Modifier.fillMaxWidth(),
                         textStyle = TextStyle(color = Ink, fontSize = 15.sp),
                         cursorBrush = SolidColor(Ink),
@@ -190,4 +259,3 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
             }
         }
     }
-}

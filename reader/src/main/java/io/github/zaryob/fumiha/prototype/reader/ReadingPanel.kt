@@ -527,44 +527,53 @@ private fun LookFlow(state: UiState) {
 
 @Composable
 private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
+    val live = state.catalog != null
     val active = state.s("r.f.family")
-    val cards = listOf(
-        Triple("serif", "Literata", FontFamily.Serif),
-        Triple("sans", "Sans", FontFamily.SansSerif),
-        Triple("mono", "Mono", FontFamily.Monospace),
-    ) + if (includeDyslexic) listOf(Triple("dyslexic", "OpenDyslexic", FontFamily.SansSerif)) else emptyList()
+    val customName = state.s("r.f.customName")
+    val cards = buildList {
+        add(Triple("serif", "Literata", FontFamily.Serif))
+        add(Triple("newsreader", "Newsreader", FontFamily.Serif))
+        add(Triple("bookerly", "Bookerly", FontFamily.Serif))
+        add(Triple("sans", "Sans", FontFamily.SansSerif))
+        add(Triple("mono", "Mono", FontFamily.Monospace))
+        if (includeDyslexic) add(Triple("dyslexic", "OpenDyslexic", FontFamily.SansSerif))
+        if (customName.isNotEmpty()) add(Triple("custom", customName, FontFamily.Serif))
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Strong("Yazı tipi")
-            if (!includeDyslexic) T("Yükle…", "stub:Klasörden TTF/OTF seçilir", horizontalPadding = 10.dp, fontSize = 13)
+            T("Yükle…", if (live) "importFont" else "stub:Klasörden TTF/OTF seçilir", horizontalPadding = 10.dp, fontSize = 13)
         }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            cards.forEach { (key, label, family) ->
-                val selected = active == key
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .height(72.dp)
-                        .clip(CardShape)
-                        .background(if (selected) Paper else PaperTint)
-                        .border(if (selected) 1.5.dp else 1.dp, if (selected) Ink else HairlineStrong, CardShape)
-                        .semantics { this.selected = selected }
-                        .action("set:r.f.family:$key")
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Aa", color = Ink, fontFamily = family, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        label,
-                        color = if (selected) Ink else InkSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        cards.chunked(3).forEach { rowCards ->
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowCards.forEach { (key, label, family) ->
+                    val selected = active == key
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .height(68.dp)
+                            .clip(CardShape)
+                            .background(if (selected) Paper else PaperTint)
+                            .border(if (selected) 1.5.dp else 1.dp, if (selected) Ink else HairlineStrong, CardShape)
+                            .semantics { this.selected = selected }
+                            .action("set:r.f.family:$key")
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Aa", color = Ink, fontFamily = family, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            label,
+                            color = if (selected) Ink else InkSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                repeat(3 - rowCards.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

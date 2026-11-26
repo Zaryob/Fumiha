@@ -7,10 +7,12 @@ import com.onyx.android.sdk.utils.BroadcastHelper
 import com.onyx.android.sdk.utils.DeviceReceiver
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
+import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.readium.r2.navigator.preferences.FontFamily as ReadiumFontFamily
 
 class OnyxBridgeTest {
     @Test fun clipsExcludeRegionsToSurfaceBoundsForToolbarAndSheetOverlays() {
@@ -94,5 +96,19 @@ class OnyxBridgeTest {
         )
         val erased = findErasedStrokeIndices(strokes, listOf(140f to 55f, 160f to 48f), radius = 24f)
         assertEquals(setOf(0), erased)
+    }
+
+    @Test fun epubAppearanceMapsExtendedAndCustomFonts() {
+        val base = initialCatalogState()
+        assertEquals(ReadiumFontFamily("Newsreader"), epubPreferences(base.update("r.f.family" to "newsreader")).fontFamily)
+        assertEquals(ReadiumFontFamily("Bookerly"), epubPreferences(base.update("r.f.family" to "bookerly")).fontFamily)
+        assertEquals(
+            ReadiumFontFamily("EB Garamond"),
+            epubPreferences(base.update("r.f.family" to "custom", "r.f.customName" to "EB Garamond")).fontFamily,
+        )
+        assertEquals(
+            ReadiumFontFamily.SERIF,
+            epubPreferences(base.update("r.f.family" to "custom", "r.f.customName" to "")).fontFamily,
+        )
     }
 }

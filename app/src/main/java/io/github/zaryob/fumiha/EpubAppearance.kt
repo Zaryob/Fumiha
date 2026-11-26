@@ -29,6 +29,9 @@ internal fun epubPreferences(state: UiState) = EpubPreferences(
         "sans" -> FontFamily.SANS_SERIF
         "mono" -> FontFamily.MONOSPACE
         "dyslexic" -> FontFamily.OPEN_DYSLEXIC
+        "newsreader" -> FontFamily("Newsreader")
+        "bookerly" -> FontFamily("Bookerly")
+        "custom" -> state.s("r.f.customName").takeIf { it.isNotEmpty() }?.let(::FontFamily) ?: FontFamily.SERIF
         else -> FontFamily.SERIF
     },
     fontSize = state.n("r.f.size", 19.0) / 19,

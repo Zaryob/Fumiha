@@ -92,9 +92,12 @@ import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.FontFamily as ReadiumFontFamily
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.toAbsoluteUrl
+import java.io.File
 
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
@@ -131,6 +134,9 @@ class ReadingActivity : FragmentActivity() {
     }
     private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.openFile(uri, null)
+    }
+    private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.importCustomFont(uri)
     }
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         model.finishNotesExport(uri)
@@ -336,6 +342,7 @@ class ReadingActivity : FragmentActivity() {
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
+            action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> model.selectedText()?.let { text ->
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(
                     ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
@@ -606,11 +613,33 @@ class ReadingActivity : FragmentActivity() {
             modifier = modifier,
         )
         val host = container ?: return
-        DisposableEffect(host, document) {
+        val customFontName = state.s("r.f.customName")
+        val customFontPath = state.s("r.f.customPath")
+        DisposableEffect(host, document, customFontPath) {
             var observe: Job? = null
             val attach = Runnable {
                 if (!host.isAttachedToWindow || isDestroyed) return@Runnable
                 val fragment = try {
+                    val config = EpubNavigatorFragment.Configuration(
+                        shouldApplyInsetsPadding = false,
+                        selectionActionModeCallback = epubSelectionMenu(),
+                    ).apply {
+                        if (customFontName.isNotEmpty() && customFontPath.isNotEmpty()) {
+                            val file = File(customFontPath)
+                            if (file.isFile) {
+                                android.net.Uri.fromFile(file).toAbsoluteUrl()?.let { fontUrl ->
+                                    addFontFamilyDeclaration(
+                                        fontFamily = ReadiumFontFamily(customFontName),
+                                        alternates = listOf(ReadiumFontFamily.SERIF),
+                                    ) {
+                                        addFontFace {
+                                            addSource(fontUrl)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
                         initialLocator = document.current,
                         initialPreferences = preferences,
@@ -623,10 +652,7 @@ class ReadingActivity : FragmentActivity() {
                                 return false
                             }
                         },
-                        configuration = EpubNavigatorFragment.Configuration(
-                            shouldApplyInsetsPadding = false,
-                            selectionActionModeCallback = epubSelectionMenu(),
-                        ),
+                        configuration = config,
                     )
                     (factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment).also {
                         supportFragmentManager.commitNow(allowStateLoss = true) { add(host.id, it) }

@@ -80,4 +80,5 @@
     <string name="lib_tab_all">Tümü</string>
     <string name="lib_tab_books">Kitaplar</string>
     <string name="lib_tab_papers">Makaleler (PDF)</string>
+    <string name="lib_refresh_catalog">Klasörleri tara</string>
 </resources>

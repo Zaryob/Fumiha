@@ -80,4 +80,5 @@
     <string name="lib_tab_all">All</string>
     <string name="lib_tab_books">Books</string>
     <string name="lib_tab_papers">Papers (PDF)</string>
+    <string name="lib_refresh_catalog">Rescan folders</string>
 </resources>
