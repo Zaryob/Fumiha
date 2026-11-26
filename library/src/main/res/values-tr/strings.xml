@@ -70,6 +70,15 @@
     <string name="lib_notes_sketch_undo">Geri al</string>
     <string name="lib_notes_sketch_clear">Temizle</string>
     <string name="lib_notes_sketch_hint">Sayfaya doğrudan elle çiz veya not al</string>
+    <string name="lib_notes_rename">Yeniden adlandır</string>
+    <string name="lib_notes_delete">Sil</string>
+    <string name="lib_notes_delete_confirm">“%1$s” defteri ve içindeki tüm kayıtlar silinsin mi?</string>
+    <string name="lib_notes_edit">Düzenle</string>
+    <string name="lib_notes_move_up">Yukarı</string>
+    <string name="lib_notes_move_down">Aşağı</string>
+    <string name="lib_notes_save_changes">Kaydet</string>
+    <string name="lib_notes_cancel">Vazgeç</string>
+    <string name="lib_notes_edit_hint">Not metnini düzenle…</string>
     <string name="lib_continue_pill">Devam et</string>
     <string name="lib_hero_reading_label">Şu An Okunan</string>
     <string name="lib_hero_resume">Okumaya dön →</string>

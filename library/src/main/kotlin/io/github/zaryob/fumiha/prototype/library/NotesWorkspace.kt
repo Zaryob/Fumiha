@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -317,9 +319,17 @@ private fun NotebookCanvasPane(
     modifier: Modifier = Modifier,
 ) {
     var draft by remember { mutableStateOf("") }
+    var renamingNotebook by remember(activeId, notebookTitle) { mutableStateOf(false) }
+    var editedTitle by remember(activeId, notebookTitle) { mutableStateOf(notebookTitle) }
+    var confirmDeleteNotebook by remember(activeId) { mutableStateOf(false) }
     val sketchStrokes = remember { mutableStateListOf<DemoStroke>() }
+    val activePoints = remember { mutableStateListOf<Offset>() }
+    var padSize by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(entries.size) { draft = "" }
-    LaunchedEffect(activeId) { sketchStrokes.clear() }
+    LaunchedEffect(activeId) {
+        sketchStrokes.clear()
+        activePoints.clear()
+    }
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().background(Paper).bottomLine(1.dp).padding(horizontal = 24.dp, vertical = 8.dp),
@@ -330,192 +340,282 @@ private fun NotebookCanvasPane(
             LibraryText(stringResource(R.string.lib_notes_count, entries.size), size = 12, color = InkTertiary)
         }
         PaperTemplateSurface(template = template, modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                if (notebookTitle.isNotBlank()) {
-                    item {
-                        LibraryText(notebookTitle, size = 25, bold = true, serif = true, color = Ink)
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    if (notebookTitle.isNotBlank() && activeId.isNotEmpty()) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (renamingNotebook) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        BasicTextField(
+                                            value = editedTitle,
+                                            onValueChange = { editedTitle = it.take(60) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .clip(ControlShape)
+                                                .background(PaperLift)
+                                                .border(1.dp, Ink, ControlShape)
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            singleLine = true,
+                                            textStyle = TextStyle(color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                            cursorBrush = SolidColor(Ink),
+                                        )
+                                        SketchActionButton(
+                                            label = stringResource(R.string.lib_notes_save_changes),
+                                            enabled = editedTitle.isNotBlank(),
+                                            emphasized = true,
+                                            onClick = {
+                                                dispatch("noteRename:$activeId:${editedTitle.trim()}")
+                                                renamingNotebook = false
+                                            },
+                                        )
+                                        SketchActionButton(
+                                            label = stringResource(R.string.lib_notes_cancel),
+                                            enabled = true,
+                                            emphasized = false,
+                                            onClick = {
+                                                editedTitle = notebookTitle
+                                                renamingNotebook = false
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        LibraryText(notebookTitle, Modifier.weight(1f), size = 25, bold = true, serif = true, color = Ink)
+                                        Row(
+                                            Modifier
+                                                .widthIn(min = 48.dp)
+                                                .heightIn(min = 48.dp)
+                                                .clip(PillShape)
+                                                .clickable(role = Role.Button) {
+                                                    editedTitle = notebookTitle
+                                                    renamingNotebook = true
+                                                    confirmDeleteNotebook = false
+                                                }
+                                                .padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            io.github.zaryob.fumiha.prototype.ui.Icon("edit", Modifier.size(18.dp), InkSecondary)
+                                        }
+                                        Row(
+                                            Modifier
+                                                .widthIn(min = 48.dp)
+                                                .heightIn(min = 48.dp)
+                                                .clip(PillShape)
+                                                .clickable(role = Role.Button) { confirmDeleteNotebook = !confirmDeleteNotebook }
+                                                .padding(horizontal = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            io.github.zaryob.fumiha.prototype.ui.Icon("trash", Modifier.size(18.dp), InkSecondary)
+                                        }
+                                    }
+                                }
+                                if (confirmDeleteNotebook) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(ControlShape)
+                                            .background(PaperLift)
+                                            .border(1.dp, Ink, ControlShape)
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        LibraryText(stringResource(R.string.lib_notes_delete_confirm, notebookTitle), Modifier.weight(1f), color = Ink)
+                                        SketchActionButton(
+                                            label = stringResource(R.string.lib_notes_delete),
+                                            enabled = true,
+                                            emphasized = true,
+                                            onClick = {
+                                                confirmDeleteNotebook = false
+                                                dispatch("noteDelete:$activeId")
+                                            },
+                                        )
+                                        SketchActionButton(
+                                            label = stringResource(R.string.lib_notes_cancel),
+                                            enabled = true,
+                                            emphasized = false,
+                                            onClick = { confirmDeleteNotebook = false },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (entries.isEmpty()) {
+                        item {
+                            LibraryText(
+                                stringResource(R.string.lib_notes_empty),
+                                Modifier.padding(top = 12.dp),
+                                size = 15,
+                                color = InkSecondary,
+                            )
+                        }
+                    } else {
+                        itemsIndexed(entries, key = { _, e -> e.id }) { index, entry ->
+                            StudyEntryCard(
+                                entry = entry,
+                                template = template,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < entries.lastIndex,
+                                dispatch = dispatch,
+                            )
+                        }
                     }
                 }
-                if (entries.isEmpty()) {
-                    item {
-                        LibraryText(
-                            stringResource(R.string.lib_notes_empty),
-                            Modifier.padding(top = 12.dp),
-                            size = 15,
-                            color = InkSecondary,
+                if (sketchMode) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Paper.copy(alpha = 0.72f))
+                            .onSizeChanged { padSize = it }
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        val w = padSize.width.coerceAtLeast(1).toFloat()
+                                        val h = padSize.height.coerceAtLeast(1).toFloat()
+                                        activePoints.clear()
+                                        activePoints.add(
+                                            Offset(
+                                                (start.x / w * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat()),
+                                                (start.y / h * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat()),
+                                            ),
+                                        )
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val w = padSize.width.coerceAtLeast(1).toFloat()
+                                        val h = padSize.height.coerceAtLeast(1).toFloat()
+                                        activePoints.add(
+                                            Offset(
+                                                (change.position.x / w * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat()),
+                                                (change.position.y / h * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat()),
+                                            ),
+                                        )
+                                    },
+                                    onDragEnd = {
+                                        if (activePoints.size > 1) {
+                                            val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
+                                            sketchStrokes.add(DemoStroke(w = 3.5f, c = "#1E1D1B", pts = pts))
+                                        }
+                                        activePoints.clear()
+                                    },
+                                    onDragCancel = { activePoints.clear() },
+                                )
+                            },
+                    ) {
+                        if (sketchStrokes.isEmpty() && activePoints.isEmpty()) {
+                            LibraryText(
+                                stringResource(R.string.lib_notes_sketch_hint),
+                                Modifier.align(Alignment.Center),
+                                size = 15,
+                                color = InkSecondary,
+                            )
+                        }
+                        PaperInkPreview(
+                            strokes = sketchStrokes.map { PaperInkStroke(it.w, it.c, it.pts) },
+                            modifier = Modifier.fillMaxSize(),
                         )
-                    }
-                } else {
-                    items(entries, key = { it.id }) { entry ->
-                        StudyEntryCard(entry, template)
+                        Canvas(Modifier.fillMaxSize()) {
+                            if (activePoints.size > 1) {
+                                val sx = size.width / READER_INK_WIDTH.toFloat()
+                                val sy = size.height / READER_INK_HEIGHT.toFloat()
+                                val path = Path().apply {
+                                    moveTo(activePoints[0].x * sx, activePoints[0].y * sy)
+                                    for (i in 1 until activePoints.size) {
+                                        lineTo(activePoints[i].x * sx, activePoints[i].y * sy)
+                                    }
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = Ink,
+                                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
         if (sketchMode) {
-            StudySketchComposer(
-                template = template,
-                strokes = sketchStrokes,
-                onSave = {
-                    val encoded = encodeStudyInk(sketchStrokes.toList())
-                    if (encoded.isNotEmpty()) {
-                        dispatch("noteAddSketch:$encoded")
-                        sketchStrokes.clear()
-                    }
-                },
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().background(PaperLift).topLine(1.dp).padding(horizontal = 24.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val hint = stringResource(R.string.lib_notes_input_hint)
-            BasicTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(ControlShape)
-                    .background(Paper)
-                    .border(0.75.dp, HairlineStrong, ControlShape)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .semantics { contentDescription = hint },
-                textStyle = TextStyle(color = Ink, fontSize = 15.sp),
-                cursorBrush = SolidColor(Ink),
-                decorationBox = { inner ->
-                    if (draft.isEmpty()) LibraryText(hint, size = 14, color = InkTertiary)
-                    inner()
-                },
-            )
-            T(
-                stringResource(R.string.lib_notes_save),
-                action = "noteAddEntry:text:$draft",
-                disabled = draft.isBlank(),
-                selected = draft.isNotBlank(),
-                horizontalPadding = 12.dp,
-                fontSize = 14,
-            )
-        }
-    }
-}
-
-@Composable
-private fun StudySketchComposer(
-    template: String,
-    strokes: MutableList<DemoStroke>,
-    onSave: () -> Unit,
-) {
-    val activePoints = remember { mutableStateListOf<Offset>() }
-    var padSize by remember { mutableStateOf(IntSize.Zero) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Paper)
-            .topLine(1.dp)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        PaperTemplateSurface(
-            template = template,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-                .clip(ControlShape)
-                .border(1.dp, HairlineStrong, ControlShape),
-        ) {
-            if (strokes.isEmpty() && activePoints.isEmpty()) {
-                LibraryText(
-                    stringResource(R.string.lib_notes_sketch_hint),
-                    Modifier.align(Alignment.Center),
-                    size = 13,
-                    color = InkTertiary,
+            Row(
+                Modifier.fillMaxWidth().background(PaperLift).topLine(1.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SketchActionButton(
+                    label = stringResource(R.string.lib_notes_sketch_undo),
+                    enabled = sketchStrokes.isNotEmpty(),
+                    emphasized = false,
+                    onClick = { if (sketchStrokes.isNotEmpty()) sketchStrokes.removeAt(sketchStrokes.lastIndex) },
+                )
+                SketchActionButton(
+                    label = stringResource(R.string.lib_notes_sketch_clear),
+                    enabled = sketchStrokes.isNotEmpty(),
+                    emphasized = false,
+                    onClick = { sketchStrokes.clear() },
+                )
+                Spacer(Modifier.weight(1f))
+                SketchActionButton(
+                    label = stringResource(R.string.lib_notes_sketch_save),
+                    enabled = sketchStrokes.isNotEmpty(),
+                    emphasized = true,
+                    onClick = {
+                        val encoded = encodeStudyInk(sketchStrokes.toList())
+                        if (encoded.isNotEmpty()) {
+                            dispatch("noteAddSketch:$encoded")
+                            sketchStrokes.clear()
+                        }
+                    },
                 )
             }
-            PaperInkPreview(
-                strokes = strokes.map { PaperInkStroke(it.w, it.c, it.pts) },
-                modifier = Modifier.fillMaxSize(),
-            )
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { padSize = it }
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = { start ->
-                                val w = padSize.width.coerceAtLeast(1).toFloat()
-                                val h = padSize.height.coerceAtLeast(1).toFloat()
-                                activePoints.clear()
-                                activePoints.add(
-                                    Offset(
-                                        (start.x / w * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat()),
-                                        (start.y / h * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat()),
-                                    ),
-                                )
-                            },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                val w = padSize.width.coerceAtLeast(1).toFloat()
-                                val h = padSize.height.coerceAtLeast(1).toFloat()
-                                activePoints.add(
-                                    Offset(
-                                        (change.position.x / w * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat()),
-                                        (change.position.y / h * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat()),
-                                    ),
-                                )
-                            },
-                            onDragEnd = {
-                                if (activePoints.size > 1) {
-                                    val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                                    strokes.add(DemoStroke(w = 3.5f, c = "#1E1D1B", pts = pts))
-                                }
-                                activePoints.clear()
-                            },
-                            onDragCancel = { activePoints.clear() },
-                        )
-                    },
+        } else {
+            Row(
+                Modifier.fillMaxWidth().background(PaperLift).topLine(1.dp).padding(horizontal = 24.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (activePoints.size > 1) {
-                    val sx = size.width / READER_INK_WIDTH.toFloat()
-                    val sy = size.height / READER_INK_HEIGHT.toFloat()
-                    val path = Path().apply {
-                        moveTo(activePoints[0].x * sx, activePoints[0].y * sy)
-                        for (i in 1 until activePoints.size) {
-                            lineTo(activePoints[i].x * sx, activePoints[i].y * sy)
-                        }
-                    }
-                    drawPath(
-                        path = path,
-                        color = Ink,
-                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
+                val hint = stringResource(R.string.lib_notes_input_hint)
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(ControlShape)
+                        .background(Paper)
+                        .border(0.75.dp, HairlineStrong, ControlShape)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .semantics { contentDescription = hint },
+                    textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Ink),
+                    decorationBox = { inner ->
+                        if (draft.isEmpty()) LibraryText(hint, size = 14, color = InkTertiary)
+                        inner()
+                    },
+                )
+                T(
+                    stringResource(R.string.lib_notes_save),
+                    action = "noteAddEntry:text:$draft",
+                    disabled = draft.isBlank(),
+                    selected = draft.isNotBlank(),
+                    horizontalPadding = 12.dp,
+                    fontSize = 14,
+                )
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SketchActionButton(
-                label = stringResource(R.string.lib_notes_sketch_undo),
-                enabled = strokes.isNotEmpty(),
-                emphasized = false,
-                onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
-            )
-            SketchActionButton(
-                label = stringResource(R.string.lib_notes_sketch_clear),
-                enabled = strokes.isNotEmpty(),
-                emphasized = false,
-                onClick = { strokes.clear() },
-            )
-            Spacer(Modifier.weight(1f))
-            SketchActionButton(
-                label = stringResource(R.string.lib_notes_sketch_save),
-                enabled = strokes.isNotEmpty(),
-                emphasized = true,
-                onClick = onSave,
-            )
         }
     }
 }
@@ -552,7 +652,15 @@ private fun SketchActionButton(
 }
 
 @Composable
-private fun StudyEntryCard(entry: StudyEntryView, template: String) {
+private fun StudyEntryCard(
+    entry: StudyEntryView,
+    template: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    dispatch: (String) -> Unit,
+) {
+    var editing by remember(entry.id) { mutableStateOf(false) }
+    var editedBody by remember(entry.id, entry.body) { mutableStateOf(entry.body) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -573,12 +681,12 @@ private fun StudyEntryCard(entry: StudyEntryView, template: String) {
                             emphasized = false,
                         )
                     }
-                    if (entry.body.isNotBlank()) {
+                    if (!editing && entry.body.isNotBlank()) {
                         LibraryText(entry.body, size = 15, color = InkSecondary)
                     }
                 }
             }
-        } else {
+        } else if (!editing) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -586,6 +694,49 @@ private fun StudyEntryCard(entry: StudyEntryView, template: String) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (entry.body.isNotBlank()) LibraryText(entry.body, size = 15, color = Ink)
+            }
+        }
+        if (editing) {
+            val editHint = stringResource(R.string.lib_notes_edit_hint)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicTextField(
+                    value = editedBody,
+                    onValueChange = { editedBody = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(ControlShape)
+                        .background(PaperLift)
+                        .border(1.dp, Ink, ControlShape)
+                        .padding(12.dp)
+                        .semantics { contentDescription = editHint },
+                    textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Ink),
+                    decorationBox = { inner ->
+                        if (editedBody.isEmpty()) LibraryText(editHint, color = InkTertiary)
+                        inner()
+                    },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SketchActionButton(
+                        label = stringResource(R.string.lib_notes_save_changes),
+                        enabled = editedBody.isNotBlank(),
+                        emphasized = true,
+                        onClick = {
+                            dispatch("noteEntryEdit:${entry.id}:${editedBody.trim()}")
+                            editing = false
+                        },
+                    )
+                    SketchActionButton(
+                        label = stringResource(R.string.lib_notes_cancel),
+                        enabled = true,
+                        emphasized = false,
+                        onClick = {
+                            editedBody = entry.body
+                            editing = false
+                        },
+                    )
+                }
             }
         }
         if (entry.inkStrokes.isNotEmpty()) {
@@ -605,6 +756,26 @@ private fun StudyEntryCard(entry: StudyEntryView, template: String) {
             }
         } else if (entry.hasInk) {
             LibraryText(stringResource(R.string.lib_notes_sketch_attached), size = 13, color = InkSecondary)
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.weight(1f))
+            if (canMoveUp) {
+                T(stringResource(R.string.lib_notes_move_up), "noteEntryMove:${entry.id}:-1", horizontalPadding = 10.dp, fontSize = 12)
+            }
+            if (canMoveDown) {
+                T(stringResource(R.string.lib_notes_move_down), "noteEntryMove:${entry.id}:1", horizontalPadding = 10.dp, fontSize = 12)
+            }
+            SketchActionButton(
+                label = stringResource(R.string.lib_notes_edit),
+                enabled = !editing,
+                emphasized = false,
+                onClick = { editing = true },
+            )
+            T(stringResource(R.string.lib_notes_delete), "noteEntryDelete:${entry.id}", horizontalPadding = 10.dp, fontSize = 12)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
     }

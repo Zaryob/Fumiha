@@ -150,4 +150,5 @@ data class StudyNoteEntry(
     val location: String? = null,
     val inkPayload: String? = null,
     val createdAt: Long,
+    val sortOrder: Int = 0,
 )

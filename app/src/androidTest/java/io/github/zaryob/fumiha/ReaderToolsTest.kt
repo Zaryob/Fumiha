@@ -552,6 +552,57 @@ class ReaderToolsTest {
             val entries = library.studyEntries("nb-typo")
             assertEquals(42, entries.single().page)
             assertEquals("book-1", entries.single().bookId)
+
+            library.addStudyEntry(
+                io.github.zaryob.fumiha.data.StudyNoteEntry(
+                    id = "entry-2",
+                    notebookId = created.id,
+                    kind = "text",
+                    body = "İkinci not",
+                    bookId = "book-1",
+                    bookTitle = "Tipografi İlkeleri",
+                    page = 45,
+                    createdAt = 130L,
+                ),
+            )
+            assertEquals(listOf("entry-2", "entry-1"), library.studyEntries(created.id).map { it.id })
+            library.reorderStudyEntry(created.id, "entry-1", -1)
+            assertEquals(listOf("entry-1", "entry-2"), library.studyEntries(created.id).map { it.id })
+            library.updateStudyEntry("entry-1", "Güncellenmiş kenar notu", 140L)
+            assertEquals("Güncellenmiş kenar notu", library.studyEntries(created.id).first().body)
+            library.renameStudyNotebook(created.id, "Güncel Tipografi", 150L)
+            assertEquals("Güncel Tipografi", library.studyNotebooks().first().title)
+
+            val backupWriter = StringWriter()
+            library.backup().writeTo(backupWriter)
+            val parsedBackup = LibraryBackup.readFrom(StringReader(backupWriter.toString()))
+            LibraryDatabase(context, files.root.resolve("study-restored.db").absolutePath).use { restored ->
+                val movedSource = Source("test", "Books")
+                val movedFolder = Folder(movedSource.uri, "folder", null, "Books")
+                restored.replaceSource(
+                    movedSource,
+                    ScannedSource(
+                        listOf(movedFolder),
+                        listOf(
+                            FoundBook(
+                                Book("book-moved", "Tipografi.pdf", BookFormat.PDF, "Tipografi İlkeleri", "S. Yazar", size = 1),
+                                BookLocation(movedSource.uri, movedFolder.id, "content://test/moved"),
+                            ),
+                        ),
+                    ),
+                    200L,
+                )
+                restored.restoreBackup(parsedBackup)
+                val restoredNotebooks = restored.studyNotebooks()
+                assertEquals(1, restoredNotebooks.size)
+                assertEquals("Güncel Tipografi", restoredNotebooks.single().title)
+                val restoredEntries = restored.studyEntries(created.id)
+                assertEquals(listOf("entry-1", "entry-2"), restoredEntries.map { it.id })
+                assertEquals("book-moved", restoredEntries.first().bookId)
+            }
+            library.deleteStudyNotebook(created.id)
+            assertTrue(library.studyNotebooks().isEmpty())
+            assertTrue(library.studyEntries(created.id).isEmpty())
         }
     }
 }

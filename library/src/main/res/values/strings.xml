@@ -70,6 +70,15 @@
     <string name="lib_notes_sketch_undo">Undo</string>
     <string name="lib_notes_sketch_clear">Clear</string>
     <string name="lib_notes_sketch_hint">Write or sketch directly on the sheet</string>
+    <string name="lib_notes_rename">Rename</string>
+    <string name="lib_notes_delete">Delete</string>
+    <string name="lib_notes_delete_confirm">Delete “%1$s” and all entries inside?</string>
+    <string name="lib_notes_edit">Edit</string>
+    <string name="lib_notes_move_up">Up</string>
+    <string name="lib_notes_move_down">Down</string>
+    <string name="lib_notes_save_changes">Save</string>
+    <string name="lib_notes_cancel">Cancel</string>
+    <string name="lib_notes_edit_hint">Edit note text…</string>
     <string name="lib_continue_pill">Continue</string>
     <string name="lib_hero_reading_label">Currently Reading</string>
     <string name="lib_hero_resume">Resume →</string>

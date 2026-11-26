@@ -183,6 +183,41 @@ class ReducerTest {
         assertEquals("", returned.s("lib.dir"))
     }
 
+    @Test
+    fun studyNotebookSupportsRenameEntryEditReorderDeleteAndInkLiveToSplit() {
+        val base = initialCatalogState().reduce("go:notes").reduce("noteCreate:İlk Adım")
+        val nbId = base.s("notes.active")
+        val renamed = base.reduce("noteRename:$nbId:Tez Notları")
+        assertEquals("Tez Notları", renamed.studyNotebooks().first { it.id == nbId }.title)
+
+        val withEntries = renamed
+            .reduce("noteAddEntry:$nbId:Birinci madde")
+            .reduce("noteAddEntry:$nbId:İkinci madde")
+        val firstId = withEntries.studyEntries().first { it.body == "İkinci madde" }.id
+        val secondId = withEntries.studyEntries().first { it.body == "Birinci madde" }.id
+
+        val edited = withEntries.reduce("noteEntryEdit:$firstId:Güncel: ikinci madde")
+        assertEquals("Güncel: ikinci madde", edited.studyEntries().first { it.id == firstId }.body)
+
+        val moved = edited.reduce("noteEntryMove:$firstId:1")
+        val orderedIds = moved.studyEntries().filter { it.noteId == nbId }.map { it.id }
+        assertEquals(listOf(secondId, firstId), orderedIds)
+
+        val entryDeleted = moved.reduce("noteEntryDelete:$firstId")
+        assertEquals(listOf(secondId), entryDeleted.studyEntries().filter { it.noteId == nbId }.map { it.id })
+
+        val inkLiveSplit = reader(emptyMap())
+            .reduce("noteCreate:Çizim Defteri")
+            .reduce("lassoNote:Alıntı")
+            .reduce("liveInk:3:#1E1D1B:10,10 100,100")
+            .reduce("liveToSplit")
+        assertEquals("text", inkLiveSplit.s("r.split"))
+        assertFalse(inkLiveSplit.b("r.pen.on"))
+
+        val notebookDeleted = entryDeleted.reduce("noteDelete:$nbId")
+        assertFalse(notebookDeleted.studyNotebooks().any { it.id == nbId })
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(

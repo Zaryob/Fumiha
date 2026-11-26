@@ -84,4 +84,6 @@
     <string name="reader_split_notebook_hint">Notebook title</string>
     <string name="reader_split_notebook_add">Add</string>
     <string name="reader_split_note_hint">Add a note or formula for p. %1$d…</string>
+    <string name="reader_split_ratio_60_40">60/40</string>
+    <string name="reader_split_ratio_50_50">50/50</string>
 </resources>

@@ -213,6 +213,8 @@ internal class Reducer(private var state: UiState) {
                 save("notes.query", "")
             }
             "noteCreate" -> createNotebook(payload)
+            "noteRename" -> renameNotebook(first, payload.substringAfter(':', ""))
+            "noteDelete" -> deleteNotebook(first)
             "noteTemplate" -> setNotebookTemplate(first)
             "noteAddEntry" -> {
                 val targetOverride = first.takeIf { it.startsWith("nb-") }
@@ -220,6 +222,9 @@ internal class Reducer(private var state: UiState) {
                 appendNotebookEntry(kind, payload.substringAfter(':', ""), targetOverride)
             }
             "noteAddSketch" -> appendNotebookSketch(payload)
+            "noteEntryEdit" -> editNotebookEntry(first, payload.substringAfter(':', ""))
+            "noteEntryDelete" -> deleteNotebookEntry(first)
+            "noteEntryMove" -> moveNotebookEntry(first, second.toIntOrNull() ?: 0)
             "noteCiteJump" -> jumpToCitation(first, second, args.getOrElse(2) { "1" }.toIntOrNull() ?: 1)
             "noteReturn" -> {
                 val targetId = (value("r.returnNote.noteId") ?: text("notes.active")).toString()
@@ -561,12 +566,75 @@ internal class Reducer(private var state: UiState) {
         save("r.live.text", "")
         save("r.live.ink", emptyList<Any>())
         if (openSplitAfter) {
-            save("r.split", if (mode == "ink") "ink" else "text")
-            save("r.pen.on", mode == "ink")
+            save("r.split", "text")
+            save("r.pen.on", false)
             save("r.menu", false)
         } else {
             save("msg", "Çalışma notuna kaydedildi")
         }
+    }
+
+    private fun renameNotebook(id: String, rawTitle: String) {
+        val clean = rawTitle.trim()
+        if (id.isEmpty() || clean.isEmpty()) return
+        save("notes.list", list("notes.list").map { item ->
+            val map = item as? Map<*, *> ?: return@map item
+            if (map["id"] == id) map + ("title" to clean) else map
+        })
+    }
+
+    private fun deleteNotebook(id: String) {
+        if (id.isEmpty()) return
+        val remaining = list("notes.list").filterNot { (it as? Map<*, *>)?.get("id") == id }
+        save("notes.list", remaining)
+        save("notes.entries", list("notes.entries").filterNot { (it as? Map<*, *>)?.get("noteId") == id })
+        if (text("notes.active") == id) {
+            val next = remaining.firstOrNull() as? Map<*, *>
+            save("notes.active", next?.get("id")?.toString().orEmpty())
+            next?.get("template")?.toString()?.let { save("notes.template", it) }
+        }
+    }
+
+    private fun editNotebookEntry(entryId: String, rawBody: String) {
+        val clean = rawBody.trim()
+        if (entryId.isEmpty() || clean.isEmpty()) return
+        save("notes.entries", list("notes.entries").map { item ->
+            val map = item as? Map<*, *> ?: return@map item
+            if (map["id"] == entryId) map + ("body" to clean) else map
+        })
+    }
+
+    private fun deleteNotebookEntry(entryId: String) {
+        if (entryId.isEmpty()) return
+        val entries = list("notes.entries")
+        val targetNoteId = entries.filterIsInstance<Map<*, *>>().firstOrNull { it["id"] == entryId }?.get("noteId")?.toString()
+        save("notes.entries", entries.filterNot { (it as? Map<*, *>)?.get("id") == entryId })
+        if (!targetNoteId.isNullOrEmpty()) {
+            save("notes.list", list("notes.list").map { item ->
+                val map = item as? Map<*, *> ?: return@map item
+                if (map["id"] == targetNoteId) {
+                    val count = ((map["count"] as? Number)?.toInt() ?: 0) - 1
+                    map + ("count" to count.coerceAtLeast(0))
+                } else map
+            })
+        }
+    }
+
+    private fun moveNotebookEntry(entryId: String, delta: Int) {
+        if (entryId.isEmpty() || delta == 0) return
+        val all = list("notes.entries").toMutableList()
+        val target = all.getOrNull(all.indexOfFirst { (it as? Map<*, *>)?.get("id") == entryId }) as? Map<*, *> ?: return
+        val noteId = target["noteId"]
+        val indicesInNote = all.indices.filter { (all[it] as? Map<*, *>)?.get("noteId") == noteId }
+        val pos = indicesInNote.indexOfFirst { (all[it] as? Map<*, *>)?.get("id") == entryId }
+        val nextPos = (pos + delta).coerceIn(0, (indicesInNote.size - 1).coerceAtLeast(0))
+        if (pos < 0 || pos == nextPos) return
+        val a = indicesInNote[pos]
+        val b = indicesInNote[nextPos]
+        val tmp = all[a]
+        all[a] = all[b]
+        all[b] = tmp
+        save("notes.entries", all)
     }
 
     private fun createNotebook(rawTitle: String) {

@@ -451,6 +451,28 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     refreshStudyNotebooks(id)
                 }
             }
+            "noteRename" -> {
+                val targetId = payload.substringBefore(':')
+                val title = payload.substringAfter(':', "").trim()
+                if (targetId.isNotEmpty() && title.isNotEmpty()) {
+                    reduce(action)
+                    write {
+                        repository.renameStudyNotebook(targetId, title)
+                        refreshStudyNotebooks(targetId)
+                    }
+                }
+            }
+            "noteDelete" -> {
+                val targetId = payload.trim()
+                if (targetId.isNotEmpty()) {
+                    reduce(action)
+                    val nextId = state.s("notes.active").ifEmpty { null }
+                    write {
+                        repository.deleteStudyNotebook(targetId)
+                        refreshStudyNotebooks(nextId)
+                    }
+                }
+            }
             "noteTemplate" -> {
                 val template = NotePaperTemplate.fromId(payload)
                 val activeId = state.s("notes.active")
@@ -469,17 +491,57 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val body = payload.substringAfter(':', "").trim()
                 if (body.isNotEmpty()) {
                     reduce(action)
+                    val currentBook = readingBook
                     val entry = StudyNoteEntry(
                         id = "entry-${System.currentTimeMillis()}",
                         notebookId = targetId,
                         kind = kind,
                         body = body,
+                        bookId = currentBook?.id,
+                        bookTitle = currentBook?.title.orEmpty(),
+                        page = if (currentBook != null) state.i("r.page").takeIf { it > 0 } else null,
+                        location = if (currentBook != null) currentLocation else null,
                         createdAt = System.currentTimeMillis(),
                     )
                     write {
                         repository.ensureDefaultStudyNotebook("Çalışma Defteri")
                         repository.addStudyEntry(entry)
                         refreshStudyNotebooks(targetId)
+                    }
+                }
+            }
+            "noteEntryEdit" -> {
+                val entryId = payload.substringBefore(':')
+                val body = payload.substringAfter(':', "").trim()
+                val activeId = state.s("notes.active").ifEmpty { null }
+                if (entryId.isNotEmpty() && body.isNotEmpty()) {
+                    reduce(action)
+                    write {
+                        repository.updateStudyEntry(entryId, body)
+                        refreshStudyNotebooks(activeId)
+                    }
+                }
+            }
+            "noteEntryDelete" -> {
+                val entryId = payload.trim()
+                val activeId = state.s("notes.active").ifEmpty { null }
+                if (entryId.isNotEmpty()) {
+                    reduce(action)
+                    write {
+                        repository.deleteStudyEntry(entryId)
+                        refreshStudyNotebooks(activeId)
+                    }
+                }
+            }
+            "noteEntryMove" -> {
+                val entryId = payload.substringBefore(':')
+                val delta = payload.substringAfter(':', "").toIntOrNull() ?: 0
+                val activeId = state.s("notes.active")
+                if (entryId.isNotEmpty() && activeId.isNotEmpty() && delta != 0) {
+                    reduce(action)
+                    write {
+                        repository.reorderStudyEntry(activeId, entryId, delta)
+                        refreshStudyNotebooks(activeId)
                     }
                 }
             }
@@ -1663,7 +1725,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
             "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
-            "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.speed")
+            "r.splitRatio", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.speed")
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -1770,6 +1832,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
             "r.pen.dock" to (preferences.getString("r.pen.dock", "bottom") ?: "bottom"),
+            "r.splitRatio" to (preferences.getString("r.splitRatio", "50") ?: "50"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),

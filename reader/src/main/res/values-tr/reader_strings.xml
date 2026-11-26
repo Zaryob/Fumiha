@@ -84,4 +84,6 @@
     <string name="reader_split_notebook_hint">Defter adı</string>
     <string name="reader_split_notebook_add">Ekle</string>
     <string name="reader_split_note_hint">s. %1$d için yeni not veya denklem ekle…</string>
+    <string name="reader_split_ratio_60_40">60/40</string>
+    <string name="reader_split_ratio_50_50">50/50</string>
 </resources>

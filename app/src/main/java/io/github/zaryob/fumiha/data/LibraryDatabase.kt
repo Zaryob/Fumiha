@@ -9,7 +9,7 @@ import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 6) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 7) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -56,12 +56,16 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..5 && newVersion == 6)
+        check(oldVersion in 1..6 && newVersion == 7)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
         if (oldVersion < 4) createReadingSessions(db)
         if (oldVersion < 5) createReadingCoverage(db)
         if (oldVersion < 6) createStudyNotebooks(db)
+        if (oldVersion in 6..<7) {
+            db.execSQL("ALTER TABLE study_entries ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE INDEX IF NOT EXISTS study_entries_notebook_order ON study_entries (notebook_id, sort_order ASC, created_at DESC)")
+        }
     }
 
     private fun createStudyNotebooks(db: SQLiteDatabase) {
@@ -86,10 +90,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 page INTEGER,
                 location TEXT,
                 ink_payload TEXT,
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX IF NOT EXISTS study_entries_notebook ON study_entries (notebook_id, created_at DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS study_entries_notebook_order ON study_entries (notebook_id, sort_order ASC, created_at DESC)")
     }
 
     private fun createReadingCoverage(db: SQLiteDatabase) = db.execSQL("""
@@ -249,14 +255,52 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         """.trimIndent()) {
             getString(0) to BackupAttachment(getString(1), getString(2), getString(3))
         }.groupBy({ it.first }, { it.second })
-        val books = readBooks().mapNotNull { book ->
+        val allBooks = readBooks()
+        val booksById = allBooks.associateBy(Book::id)
+        val books = allBooks.mapNotNull { book ->
             val shelf = shelves[book.shelfId]
             val position = positions[book.id]
             val notes = attachments[book.id].orEmpty()
             if (shelf == null && position == null && book.progress == null && notes.isEmpty()) return@mapNotNull null
             BackupBook(book.id.digest(), BackupBookKey(book), shelf, book.progress, position, book.opened, notes)
         }
-        LibraryBackup(shelves.values.toList(), books)
+        val studyNotebooks = rows("SELECT id, title, template, book_id, updated_at FROM study_notebooks") {
+            val rawBookId = if (isNull(3)) null else getString(3)
+            val resolvedBook = rawBookId?.let(booksById::get)
+            BackupStudyNotebook(
+                id = getString(0),
+                title = getString(1),
+                template = getString(2),
+                bookId = rawBookId?.digest(),
+                bookKey = resolvedBook?.let(::BackupBookKey),
+                updatedAt = getLong(4),
+            )
+        }
+        val studyEntries = rows(
+            """
+            SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+            FROM study_entries
+            """.trimIndent(),
+        ) {
+            val rawBookId = if (isNull(5)) null else getString(5)
+            val resolvedBook = rawBookId?.let(booksById::get)
+            BackupStudyEntry(
+                id = getString(0),
+                notebookId = getString(1),
+                kind = getString(2),
+                body = getString(3),
+                quote = getString(4),
+                bookId = rawBookId?.digest(),
+                bookKey = resolvedBook?.let(::BackupBookKey),
+                bookTitle = getString(6),
+                page = if (isNull(7)) null else getInt(7),
+                location = if (isNull(8)) null else getString(8),
+                inkPayload = if (isNull(9)) null else getString(9),
+                createdAt = getLong(10),
+                sortOrder = getInt(11),
+            )
+        }
+        LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries)
     }
 
     fun restoreBackup(backup: LibraryBackup): RestoreResult {
@@ -274,10 +318,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             for (name in shelfNames) {
                 execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
             }
+            val resolvedBookByDigest = mutableMapOf<String, Book>()
             for (record in backup.books) {
                 val book = exactMatches[record.id] ?: byKey[record.key]?.singleOrNull()?.takeIf {
                     record.key.size > 0 && incomingKeys[record.key] == 1 && restored.add(it.id)
                 } ?: continue
+                resolvedBookByDigest[record.id] = book
                 matched++
                 if (record.shelf != null && book.shelfId == null) {
                     execSQL("UPDATE books SET shelf_id = (SELECT id FROM shelves WHERE name_key = ?) WHERE id = ?",
@@ -293,6 +339,33 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                     }
                 }
                 record.attachments.forEach { insertBackupAttachment(book.id, it) }
+            }
+            fun resolveStudyBookId(digestId: String?, key: BackupBookKey?): String? {
+                if (digestId != null) {
+                    resolvedBookByDigest[digestId]?.let { return it.id }
+                    byId[digestId]?.let { return it.id }
+                }
+                return key?.let { byKey[it]?.singleOrNull()?.id }
+            }
+            for (nb in backup.studyNotebooks) {
+                execSQL(
+                    "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(nb.id, nb.title, nb.template, resolveStudyBookId(nb.bookId, nb.bookKey), nb.updatedAt),
+                )
+            }
+            for (entry in backup.studyEntries) {
+                execSQL(
+                    """
+                    INSERT OR IGNORE INTO study_entries (
+                        id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                    arrayOf<Any?>(
+                        entry.id, entry.notebookId, entry.kind, entry.body, entry.quote,
+                        resolveStudyBookId(entry.bookId, entry.bookKey), entry.bookTitle, entry.page,
+                        entry.location, entry.inkPayload, entry.createdAt, entry.sortOrder,
+                    ),
+                )
             }
         }
         return RestoreResult(matched, backup.books.size - matched)
@@ -404,10 +477,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
 
     fun studyEntries(notebookId: String): List<StudyNoteEntry> = readableDatabase.rows(
         """
-        SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at
+        SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
         FROM study_entries
         WHERE notebook_id = ?
-        ORDER BY created_at DESC
+        ORDER BY sort_order ASC, created_at DESC
         """.trimIndent(),
         arrayOf(notebookId),
     ) {
@@ -423,6 +496,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             location = if (isNull(8)) null else getString(8),
             inkPayload = if (isNull(9)) null else getString(9),
             createdAt = getLong(10),
+            sortOrder = getInt(11),
         )
     }
 
@@ -434,6 +508,22 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         now: Long,
     ): StudyNotebook = writableDatabase.transaction {
         createStudyNotebookInDb(id, title, template, bookId, now)
+    }
+
+    fun renameStudyNotebook(notebookId: String, title: String, now: Long) = writableDatabase.transaction {
+        update(
+            "study_notebooks",
+            ContentValues().apply {
+                put("title", title)
+                put("updated_at", now)
+            },
+            "id = ?",
+            arrayOf(notebookId),
+        )
+    }
+
+    fun deleteStudyNotebook(notebookId: String) = writableDatabase.transaction {
+        delete("study_notebooks", "id = ?", arrayOf(notebookId))
     }
 
     fun updateStudyNotebookTemplate(notebookId: String, template: NotePaperTemplate, now: Long) = writableDatabase.transaction {
@@ -449,6 +539,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     fun addStudyEntry(entry: StudyNoteEntry) = writableDatabase.transaction {
+        val nextSortOrder = if (entry.sortOrder != 0) entry.sortOrder else {
+            val currentMin = rawQuery("SELECT MIN(sort_order) FROM study_entries WHERE notebook_id = ?", arrayOf(entry.notebookId)).use {
+                if (it.moveToFirst() && !it.isNull(0)) it.getInt(0) else 1
+            }
+            minOf(0, currentMin) - 1
+        }
         insertWithOnConflict(
             "study_entries",
             null,
@@ -464,6 +560,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 put("location", entry.location)
                 put("ink_payload", entry.inkPayload)
                 put("created_at", entry.createdAt)
+                put("sort_order", nextSortOrder)
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
@@ -473,6 +570,32 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             "id = ?",
             arrayOf(entry.notebookId),
         )
+    }
+
+    fun updateStudyEntry(entryId: String, body: String, now: Long) = writableDatabase.transaction {
+        update("study_entries", ContentValues().apply { put("body", body) }, "id = ?", arrayOf(entryId))
+        rawQuery("SELECT notebook_id FROM study_entries WHERE id = ?", arrayOf(entryId)).use {
+            if (it.moveToFirst()) {
+                val nbId = it.getString(0)
+                update("study_notebooks", ContentValues().apply { put("updated_at", now) }, "id = ?", arrayOf(nbId))
+            }
+        }
+    }
+
+    fun reorderStudyEntry(notebookId: String, entryId: String, delta: Int) = writableDatabase.transaction {
+        if (delta == 0) return@transaction
+        val ids = rows(
+            "SELECT id FROM study_entries WHERE notebook_id = ? ORDER BY sort_order ASC, created_at DESC",
+            arrayOf(notebookId),
+        ) { getString(0) }.toMutableList()
+        val index = ids.indexOf(entryId)
+        val target = (index + delta).coerceIn(0, (ids.size - 1).coerceAtLeast(0))
+        if (index < 0 || index == target) return@transaction
+        val item = ids.removeAt(index)
+        ids.add(target, item)
+        ids.forEachIndexed { order, id ->
+            update("study_entries", ContentValues().apply { put("sort_order", order) }, "id = ?", arrayOf(id))
+        }
     }
 
     fun deleteStudyEntry(entryId: String) = writableDatabase.transaction {

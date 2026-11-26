@@ -289,9 +289,28 @@ class LibraryRepository private constructor(private val context: Context) {
             mutex.withLock { database.updateStudyNotebookTemplate(notebookId, template, System.currentTimeMillis()) }
         }
 
+    internal suspend fun renameStudyNotebook(notebookId: String, title: String) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock { database.renameStudyNotebook(notebookId, title.trim(), System.currentTimeMillis()) }
+        }
+
+    internal suspend fun deleteStudyNotebook(notebookId: String) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock { database.deleteStudyNotebook(notebookId) }
+        }
+
     internal suspend fun addStudyEntry(entry: StudyNoteEntry) = withContext(Dispatchers.IO) {
         mutex.withLock { database.addStudyEntry(entry) }
     }
+
+    internal suspend fun updateStudyEntry(entryId: String, body: String) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.updateStudyEntry(entryId, body.trim(), System.currentTimeMillis()) }
+    }
+
+    internal suspend fun reorderStudyEntry(notebookId: String, entryId: String, delta: Int) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock { database.reorderStudyEntry(notebookId, entryId, delta) }
+        }
 
     internal suspend fun deleteStudyEntry(entryId: String) = withContext(Dispatchers.IO) {
         mutex.withLock { database.deleteStudyEntry(entryId) }

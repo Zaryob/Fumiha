@@ -115,6 +115,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     val tts = state.b("r.tts")
     val split = state.s("r.split")
     val splitHorizontal = state.s("r.splitStyle") == "h"
+    val splitFraction = if (state.s("r.splitRatio") == "40") 0.40f else 0.50f
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
     var marks by remember(book.id, page, flow) { mutableStateOf<MarkBounds?>(null) }
@@ -149,8 +150,8 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
             val viewportWidth = maxWidth
             val pageSurface = when {
                 split.isEmpty() -> Modifier.fillMaxSize()
-                splitHorizontal -> Modifier.fillMaxWidth(.5f).fillMaxHeight()
-                else -> Modifier.fillMaxHeight(.5f).fillMaxWidth()
+                splitHorizontal -> Modifier.fillMaxWidth(1f - splitFraction).fillMaxHeight()
+                else -> Modifier.fillMaxHeight(1f - splitFraction).fillMaxWidth()
             }
             val documentSurface = if (live) pageSurface.padding(bottom = footerHeight) else pageSurface
             if (pageContent != null) pageContent(documentSurface)
@@ -202,9 +203,9 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
             }
             if (split.isNotEmpty()) {
                 val panelBounds = if (splitHorizontal) {
-                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(.5f).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
+                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
                 } else {
-                    Modifier.align(Alignment.BottomCenter).fillMaxHeight(.5f).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
+                    Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
                 }
                 SplitPane(state, book, panelBounds, splitHorizontal)
             }

@@ -845,7 +845,9 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
         else -> activeNb?.title ?: stringResource(R.string.reader_split_handwriting, book.t)
     }
     val dispatch = LocalDispatch.current
-    val linkedEntries = state.studyEntries().filter { it.bookId == book.id || it.bookTitle == book.t }
+    val activeEntries = state.studyEntries().filter { it.noteId == activeNbId }
+    val splitRatio = if (state.s("r.splitRatio") == "40") "40" else "50"
+    val nextRatio = if (splitRatio == "40") "50" else "40"
     val draft = state.s("r.splitText.${book.id}")
     var addingNotebook by remember { mutableStateOf(false) }
     var newNotebookTitle by remember { mutableStateOf("") }
@@ -866,7 +868,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .clipToBounds()
             .testTag("reader-split-$mode"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.weight(1f)) {
@@ -892,6 +894,12 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                 }
             }
             if (mode == "text" || mode == "ink") {
+                T(
+                    stringResource(if (splitRatio == "40") R.string.reader_split_ratio_60_40 else R.string.reader_split_ratio_50_50),
+                    "set:r.splitRatio:$nextRatio",
+                    horizontalPadding = 8.dp,
+                    fontSize = 12,
+                )
                 Row(
                     Modifier
                         .clip(PillShape)
@@ -948,6 +956,20 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                Box(Modifier.width(1.dp).height(18.dp).background(HairlineStrong))
+                NoteTemplateChoices.forEach { (id, label) ->
+                    val selected = id == template
+                    Row(
+                        Modifier
+                            .clip(PillShape)
+                            .background(if (selected) Ink else Paper)
+                            .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+                            .action("noteTemplate:$id")
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(tr(label), color = if (selected) Paper else InkSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
             if (addingNotebook) {
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -968,24 +990,6 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                     )
                 }
             }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                NoteTemplateChoices.forEach { (id, label) ->
-                    val selected = id == template
-                    Row(
-                        Modifier
-                            .clip(PillShape)
-                            .background(if (selected) Ink else Paper)
-                            .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
-                            .action("noteTemplate:$id")
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(tr(label), color = if (selected) Paper else InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
         }
         when (mode) {
             "text" -> {
@@ -1000,8 +1004,8 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        if (linkedEntries.isNotEmpty()) {
-                            linkedEntries.forEach { entry ->
+                        if (activeEntries.isNotEmpty()) {
+                            activeEntries.forEach { entry ->
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1017,11 +1021,15 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                                                 lineHeight = 20.sp,
                                             )
                                         }
-                                        CitationPill(
-                                            label = "↳ ${entry.citation.ifEmpty { "S. ${entry.page}" }}",
-                                            action = "noteCiteJump:${entry.noteId}:${entry.bookKey ?: book.id}:${entry.page.coerceAtLeast(1)}",
-                                            emphasized = false,
-                                        )
+                                        if (entry.bookTitle.isNotBlank() || entry.page > 0) {
+                                            val targetBook = entry.bookKey ?: entry.bookId?.toString() ?: book.id.toString()
+                                            val citeBook = entry.bookTitle.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
+                                            CitationPill(
+                                                label = "↳ $citeBook${entry.citation.ifEmpty { "S. ${entry.page.coerceAtLeast(1)}" }}",
+                                                action = "noteCiteJump:${entry.noteId}:$targetBook:${entry.page.coerceAtLeast(1)}",
+                                                emphasized = false,
+                                            )
+                                        }
                                         if (entry.body.isNotBlank()) {
                                             Text(entry.body, color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
                                         }
