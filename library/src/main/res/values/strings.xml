@@ -65,4 +65,13 @@
     <string name="lib_notes_count">%1$d entries</string>
     <string name="lib_notes_sketch_attached">Handwritten sketch attached</string>
     <string name="lib_continue_pill">Continue</string>
+    <string name="lib_hero_reading_label">Currently Reading</string>
+    <string name="lib_hero_resume">Resume →</string>
+    <string name="lib_rail_library">Library</string>
+    <string name="lib_rail_notes">Notes</string>
+    <string name="lib_rail_folders">Folders</string>
+    <string name="lib_rail_last_book">Last Book</string>
+    <string name="lib_tab_all">All</string>
+    <string name="lib_tab_books">Books</string>
+    <string name="lib_tab_papers">Papers (PDF)</string>
 </resources>

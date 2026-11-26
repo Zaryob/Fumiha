@@ -26,6 +26,7 @@ import io.github.zaryob.fumiha.prototype.data.FakePrototypeRepository
 import io.github.zaryob.fumiha.prototype.data.PrototypeRepository
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
 
 class PrototypeActivity : ComponentActivity() {
@@ -45,7 +46,7 @@ class PrototypeActivity : ComponentActivity() {
             val screen = state.s("screen")
             BackHandler { model.dispatch("back") }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, model::dispatch) {
-                Box(Modifier.fillMaxSize().background(Color.White).testTag("prototype:$screen")) {
+                Box(Modifier.fillMaxSize().background(Paper).testTag("prototype:$screen")) {
                     when (screen) {
                         "reader", "zones", "qbset" -> PrototypeReader(state)
                         else -> PrototypeLibrary(state)

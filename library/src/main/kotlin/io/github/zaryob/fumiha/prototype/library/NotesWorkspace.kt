@@ -48,7 +48,6 @@ import io.github.zaryob.fumiha.prototype.ui.CitationPill
 import io.github.zaryob.fumiha.prototype.ui.ControlShape
 import io.github.zaryob.fumiha.prototype.ui.Hairline
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
-import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.InkTertiary
@@ -78,30 +77,23 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
             title = stringResource(R.string.lib_notes_workspace),
             backAction = "back",
             meta = activeNotebook?.title.orEmpty(),
-        )
-        Row(
-            Modifier.fillMaxWidth().background(PaperLift).bottomLine(1.dp).padding(horizontal = 20.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             NoteTemplateChips(template = template)
             Spacer(Modifier.weight(1f))
+            val hintLabel = stringResource(R.string.lib_notes_new_hint)
             Row(
                 Modifier
                     .clip(ControlShape)
-                    .background(PaperTint)
+                    .background(PaperLift)
                     .border(1.dp, HairlineStrong, ControlShape)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val hintLabel = stringResource(R.string.lib_notes_new_hint)
                 BasicTextField(
                     value = newNotebookTitle,
                     onValueChange = { newNotebookTitle = it.take(60) },
-                    modifier = Modifier.width(148.dp).semantics {
-                        contentDescription = hintLabel
-                    },
+                    modifier = Modifier.width(120.dp).semantics { contentDescription = hintLabel },
                     singleLine = true,
                     textStyle = TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                     cursorBrush = SolidColor(Ink),
@@ -119,12 +111,12 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
         }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            if (maxWidth >= 680.dp) {
+            if (maxWidth >= 560.dp) {
                 Row(Modifier.fillMaxSize()) {
                     NotebookSidebar(
                         notebooks = notebooks,
                         activeId = activeId,
-                        modifier = Modifier.width(248.dp).fillMaxHeight().background(PaperTint),
+                        modifier = Modifier.width(220.dp).fillMaxHeight().background(PaperTint),
                     )
                     Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
                     NotebookCanvasPane(
@@ -291,40 +283,43 @@ private fun StudyEntryCard(entry: StudyEntryView) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(Paper)
-            .border(1.dp, HairlineStrong, CardShape)
-            .padding(16.dp),
+            .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (entry.quote.isNotBlank()) {
-            Row(
-                Modifier.fillMaxWidth().clip(ControlShape).background(PaperTint).padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.width(2.5.dp).heightIn(min = 32.dp).background(Ink))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LibraryText("“${entry.quote}”", size = 16, serif = true, bold = true, color = Ink)
+                    if (entry.bookTitle.isNotBlank() || entry.page > 0) {
+                        val targetBook = entry.bookKey ?: entry.bookId?.toString() ?: "0"
+                        val targetPage = entry.page.coerceAtLeast(1)
+                        CitationPill(
+                            label = "↳ ${stringResource(R.string.lib_notes_jump_source, entry.bookTitle.ifBlank { "Kaynak" }, targetPage)}",
+                            action = "noteCiteJump:${entry.noteId}:$targetBook:$targetPage",
+                            emphasized = false,
+                        )
+                    }
+                    if (entry.body.isNotBlank()) {
+                        LibraryText(entry.body, size = 15, color = InkSecondary)
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CardShape)
+                    .background(PaperLift)
+                    .border(1.dp, HairlineStrong, CardShape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(Modifier.width(3.dp).heightIn(min = 24.dp).background(HighlightAmber))
-                LibraryText(entry.quote, size = 15, serif = true, color = Ink)
+                if (entry.body.isNotBlank()) LibraryText(entry.body, size = 15, color = Ink)
+                if (entry.hasInk) LibraryText(stringResource(R.string.lib_notes_sketch_attached), size = 14, color = InkSecondary)
             }
         }
-        if (entry.body.isNotBlank()) {
-            LibraryText(entry.body, size = 15, color = Ink)
-        }
-        if (entry.hasInk) {
-            LibraryText(stringResource(R.string.lib_notes_sketch_attached), size = 14, color = InkSecondary)
-        }
-        if (entry.bookTitle.isNotBlank() || entry.page > 0) {
-            val targetBook = entry.bookKey ?: entry.bookId?.toString() ?: "0"
-            val targetPage = entry.page.coerceAtLeast(1)
-            CitationPill(
-                label = stringResource(
-                    R.string.lib_notes_jump_source,
-                    entry.bookTitle.ifBlank { "Kaynak" },
-                    targetPage,
-                ),
-                action = "noteCiteJump:${entry.noteId}:$targetBook:$targetPage",
-                emphasized = true,
-            )
-        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
     }
 }
 

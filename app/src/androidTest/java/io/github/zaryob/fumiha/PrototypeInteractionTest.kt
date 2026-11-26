@@ -33,7 +33,7 @@ class PrototypeInteractionTest {
         showTour(1)
         val search = button("Ara", "Search")
         val settings = button("Ayarlar", "Settings")
-        assertTrue(search.centerX() < settings.centerX())
+        assertTrue(settings.centerX() < search.centerX())
 
         settings.performClick()
         text("Dokunma ve tuşlar", "Touch and buttons").performClick()
@@ -41,7 +41,7 @@ class PrototypeInteractionTest {
         back()
 
         compose.onNodeWithTag("prototype:library").assertIsDisplayed()
-        assertTrue(search.centerX() > settings.centerX())
+        assertTrue(settings.centerX() > search.centerX())
         val previous = button("Önceki", "Previous")
         val next = button("Sonraki", "Next")
         assertTrue(previous.centerX() < next.centerX())
@@ -94,7 +94,7 @@ class PrototypeInteractionTest {
 
     @Test fun studyNotesWorkspaceAndBooxFloatingPenBarOperateTogether() {
         showTour(1)
-        button("Çalışma Notları", "Study Notes").performClick()
+        button("Notlar", "Notes").performClick()
         compose.onNodeWithTag("prototype:notes").assertIsDisplayed()
         text("Noktalı", "Dotted").assertIsDisplayed()
         text("Kareli", "Grid").performClick()
