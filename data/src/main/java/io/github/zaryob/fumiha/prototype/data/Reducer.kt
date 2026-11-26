@@ -269,6 +269,10 @@ internal class Reducer(private var state: UiState) {
 
     private fun library() {
         save("screen", "library")
+        save("lib.source", "all")
+        save("lib.dir", null)
+        save("lib.shelf", null)
+        save("lib.page", 0)
         save("stack", emptyList<String>())
         mapOf("menu" to false, "panel" to null, "sel" to null, "tts" to false, "err" to false)
             .forEach { (key, value) -> save("r.$key", value) }

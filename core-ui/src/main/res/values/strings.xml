@@ -400,4 +400,15 @@
     <string name="p_yakinlastirilacak_alani_sayfada_ciz">"Draw an area on the page to zoom in"</string>
     <string name="p_otomatik_sayfa_cevirme_30_sn">"Auto page turn: 30 sec"</string>
     <string name="p_ekran_goruntusu_kaydedildi">"Screenshot saved"</string>
+    <string name="p_noktali">"Dotted"</string>
+    <string name="p_cizgili">"Ruled"</string>
+    <string name="p_kareli">"Grid"</string>
+    <string name="p_duz">"Blank"</string>
+    <string name="p_masam">"My Desk"</string>
+    <string name="p_yan_masa">"Study Desk"</string>
+    <string name="p_split_metin">"Text"</string>
+    <string name="p_split_cizim">"Draw"</string>
+    <string name="p_tam_not">"Full Notes"</string>
+    <string name="p_deftere_ekle">"Add to notebook"</string>
+    <string name="p_sozluk_tsv">"Dictionary (UTF-8 TSV)"</string>
 </resources>

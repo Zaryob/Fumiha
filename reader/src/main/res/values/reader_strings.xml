@@ -78,4 +78,5 @@
     <string name="reader_split_new_notebook">+ New</string>
     <string name="reader_split_notebook_hint">Notebook title</string>
     <string name="reader_split_notebook_add">Add</string>
+    <string name="reader_split_note_hint">Add a note or formula for p. %1$d…</string>
 </resources>

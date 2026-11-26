@@ -80,6 +80,7 @@ import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.roundToInt
 
 @Composable
@@ -98,16 +99,16 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
         LibraryHeader(
             title = stringResource(R.string.lib_notes_workspace),
             backAction = "back",
-            meta = activeNotebook?.title.orEmpty(),
+            meta = "",
         ) {
-            NoteTemplateChips(template = template)
+            Spacer(Modifier.weight(1f))
             Row(
                 Modifier
                     .clip(PillShape)
                     .background(if (sketchMode) Ink else PaperLift)
                     .border(0.75.dp, if (sketchMode) Ink else HairlineStrong, PillShape)
                     .clickable(role = Role.Button) { sketchMode = !sketchMode }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
                 LibraryText(
                     stringResource(R.string.lib_notes_pen),
@@ -120,38 +121,9 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                 stringResource(R.string.lib_notes_export),
                 action = "exportStudyNote",
                 disabled = entries.isEmpty(),
-                horizontalPadding = 12.dp,
+                horizontalPadding = 14.dp,
                 fontSize = 13,
             )
-            Spacer(Modifier.weight(1f))
-            val hintLabel = stringResource(R.string.lib_notes_new_hint)
-            Row(
-                Modifier
-                    .clip(ControlShape)
-                    .background(PaperLift)
-                    .border(1.dp, HairlineStrong, ControlShape)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicTextField(
-                    value = newNotebookTitle,
-                    onValueChange = { newNotebookTitle = it.take(60) },
-                    modifier = Modifier.width(120.dp).semantics { contentDescription = hintLabel },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                    cursorBrush = SolidColor(Ink),
-                    decorationBox = { inner ->
-                        if (newNotebookTitle.isEmpty()) LibraryText(hintLabel, color = InkTertiary)
-                        inner()
-                    },
-                )
-                T(
-                    stringResource(R.string.lib_notes_create),
-                    action = "noteCreate:$newNotebookTitle",
-                    disabled = newNotebookTitle.isBlank(),
-                )
-            }
         }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -160,7 +132,9 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                     NotebookSidebar(
                         notebooks = notebooks,
                         activeId = activeId,
-                        modifier = Modifier.width(232.dp).fillMaxHeight().background(Paper),
+                        newNotebookTitle = newNotebookTitle,
+                        onTitleChange = { newNotebookTitle = it },
+                        modifier = Modifier.width(256.dp).fillMaxHeight().background(Paper),
                     )
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
                     NotebookCanvasPane(
@@ -175,6 +149,11 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
+                    NewNotebookComposer(
+                        title = newNotebookTitle,
+                        onTitleChange = { newNotebookTitle = it },
+                        modifier = Modifier.fillMaxWidth().background(Paper).padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                     NotebookStrip(
                         notebooks = notebooks,
                         activeId = activeId,
@@ -195,6 +174,44 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun NewNotebookComposer(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hintLabel = stringResource(R.string.lib_notes_new_hint)
+    Row(
+        modifier
+            .clip(ControlShape)
+            .background(PaperLift)
+            .border(1.dp, HairlineStrong, ControlShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = title,
+            onValueChange = { onTitleChange(it.take(60)) },
+            modifier = Modifier.weight(1f).semantics { contentDescription = hintLabel },
+            singleLine = true,
+            textStyle = TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            cursorBrush = SolidColor(Ink),
+            decorationBox = { inner ->
+                if (title.isEmpty()) LibraryText(hintLabel, color = InkTertiary, maxLines = 1)
+                inner()
+            },
+        )
+        T(
+            stringResource(R.string.lib_notes_create),
+            action = "noteCreate:$title",
+            disabled = title.isBlank(),
+            horizontalPadding = 10.dp,
+            fontSize = 13,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoteTemplateChips(template: String) {
@@ -209,7 +226,7 @@ private fun NoteTemplateChips(template: String) {
                     .action("noteTemplate:$id")
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                LibraryText(label, size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
+                LibraryText(tr(label), size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
             }
         }
     }
@@ -219,12 +236,21 @@ private fun NoteTemplateChips(template: String) {
 private fun NotebookSidebar(
     notebooks: List<StudyNotebookView>,
     activeId: String,
+    newNotebookTitle: String,
+    onTitleChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        item {
+            NewNotebookComposer(
+                title = newNotebookTitle,
+                onTitleChange = onTitleChange,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            )
+        }
         items(notebooks, key = { it.id }) { nb ->
             val selected = nb.id == activeId
             Column(
@@ -288,6 +314,14 @@ private fun NotebookCanvasPane(
     LaunchedEffect(entries.size) { draft = "" }
     LaunchedEffect(activeId) { sketchStrokes.clear() }
     Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().background(Paper).bottomLine(1.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NoteTemplateChips(template = template)
+            LibraryText(stringResource(R.string.lib_notes_count, entries.size), size = 12, color = InkTertiary)
+        }
         PaperTemplateSurface(template = template, modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
@@ -295,14 +329,7 @@ private fun NotebookCanvasPane(
             ) {
                 if (notebookTitle.isNotBlank()) {
                     item {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            LibraryText(notebookTitle, size = 25, bold = true, serif = true, color = Ink)
-                            LibraryText(stringResource(R.string.lib_notes_count, entries.size), size = 12, color = InkTertiary)
-                        }
+                        LibraryText(notebookTitle, size = 25, bold = true, serif = true, color = Ink)
                     }
                 }
                 if (entries.isEmpty()) {

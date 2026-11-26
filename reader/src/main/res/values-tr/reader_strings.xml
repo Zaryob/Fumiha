@@ -78,4 +78,5 @@
     <string name="reader_split_new_notebook">+ Yeni</string>
     <string name="reader_split_notebook_hint">Defter adı</string>
     <string name="reader_split_notebook_add">Ekle</string>
+    <string name="reader_split_note_hint">s. %1$d için yeni not veya denklem ekle…</string>
 </resources>

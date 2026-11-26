@@ -174,6 +174,11 @@ class ReducerTest {
         val noted = sketched.reduce("noteAddEntry:$nbId:Snell kırılma formülü")
         val textEntry = noted.studyEntries().first { it.noteId == nbId && it.kind == "text" }
         assertEquals("Snell kırılma formülü", textEntry.body)
+
+        val returned = initialCatalogState().reduce("set:lib.source:folders").reduce("dir:Roman").reduce("lib")
+        assertEquals("library", returned.s("screen"))
+        assertEquals("all", returned.s("lib.source"))
+        assertEquals("", returned.s("lib.dir"))
     }
 
     private fun reader(fields: Map<String, Any?>): UiState {

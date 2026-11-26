@@ -405,6 +405,17 @@ private val prototypeLabels = mapOf(
     "Yakınlaştırılacak alanı sayfada çiz" to R.string.p_yakinlastirilacak_alani_sayfada_ciz,
     "Otomatik sayfa çevirme: 30 sn" to R.string.p_otomatik_sayfa_cevirme_30_sn,
     "Ekran görüntüsü kaydedildi" to R.string.p_ekran_goruntusu_kaydedildi,
+    "Noktalı" to R.string.p_noktali,
+    "Çizgili" to R.string.p_cizgili,
+    "Kareli" to R.string.p_kareli,
+    "Düz" to R.string.p_duz,
+    "Masam" to R.string.p_masam,
+    "Yan Masa" to R.string.p_yan_masa,
+    "Metin" to R.string.p_split_metin,
+    "Çizim" to R.string.p_split_cizim,
+    "Tam Not" to R.string.p_tam_not,
+    "Deftere ekle" to R.string.p_deftere_ekle,
+    "Sözlük (UTF-8 TSV)" to R.string.p_sozluk_tsv,
 )
 
 @Composable

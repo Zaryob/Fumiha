@@ -108,6 +108,8 @@ private class PenGesture {
     var pointer = -1
     var fingerStart = Offset.Zero
     var fingerMoved = false
+    var fingerDrawPending = false
+    var pointerStartPoint = Offset.Zero
     var erasing = false
     var eraseArea = false
     var lasso = false
@@ -199,8 +201,13 @@ internal fun InkLayer(
                 gesture.points.clear()
                 gesture.erased.clear()
                 val type = event.getToolType(0)
-                gesture.penTool = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER ||
-                    state.catalog == null || !touch
+                val stylusOrEraser = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
+                if (!stylusOrEraser && state.penPalmLock()) {
+                    gesture.pointer = -1
+                    gesture.penTool = false
+                    gesture.fingerDrawPending = false
+                    return@pointerInteropFilter false
+                }
                 gesture.erasing = tool == "eraser" || type == MotionEvent.TOOL_TYPE_ERASER
                 gesture.lasso = tool == "lasso" && !gesture.erasing
                 gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
@@ -213,8 +220,12 @@ internal fun InkLayer(
                     "lasso" -> 1.1f
                     else -> 1f
                 }
+                val startPt = paperPoint(event.x, event.y)
+                gesture.pointerStartPoint = startPt
+                val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch
+                gesture.penTool = !deferToTapCheck
+                gesture.fingerDrawPending = deferToTapCheck
                 if (gesture.penTool) {
-                    val startPt = paperPoint(event.x, event.y)
                     gesture.shapeStart = startPt
                     visit(startPt)
                 }
@@ -225,6 +236,13 @@ internal fun InkLayer(
                 if (idx >= 0) {
                     val x = event.getX(idx)
                     val y = event.getY(idx)
+                    if (!gesture.penTool && gesture.fingerDrawPending && (Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
+                        gesture.penTool = true
+                        gesture.fingerDrawPending = false
+                        gesture.fingerMoved = true
+                        gesture.shapeStart = gesture.pointerStartPoint
+                        visit(gesture.pointerStartPoint)
+                    }
                     if (gesture.penTool) {
                         if (gesture.shapeMode == null) {
                             repeat(event.historySize) { h -> visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h))) }
@@ -265,6 +283,7 @@ internal fun InkLayer(
                 gesture.points.clear()
                 gesture.erased.clear()
                 gesture.lasso = false
+                gesture.fingerDrawPending = false
                 gesture.shapeMode = null
                 gesture.pointer = -1
                 true
@@ -273,6 +292,7 @@ internal fun InkLayer(
                 gesture.points.clear()
                 gesture.erased.clear()
                 gesture.lasso = false
+                gesture.fingerDrawPending = false
                 gesture.shapeMode = null
                 gesture.pointer = -1
                 true
@@ -792,7 +812,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                 )
                 if (mode == "text" || mode == "ink") {
                     Text(
-                        "${book.t} · s. ${state.i("r.page")}",
+                        "${book.t} · " + stringResource(R.string.reader_page_short, state.i("r.page")),
                         color = InkSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -892,7 +912,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                             .action("noteTemplate:$id")
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Text(label, color = if (selected) Paper else InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr(label), color = if (selected) Paper else InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -963,7 +983,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                             ReaderField(
                                 value = draft,
                                 onChange = { dispatch("splittext:$it") },
-                                label = "s. ${state.i("r.page")} için yeni not veya denklem ekle…",
+                                label = stringResource(R.string.reader_split_note_hint, state.i("r.page")),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                 singleLine = false,
                             )

@@ -400,4 +400,15 @@
     <string name="p_yakinlastirilacak_alani_sayfada_ciz">"Yakınlaştırılacak alanı sayfada çiz"</string>
     <string name="p_otomatik_sayfa_cevirme_30_sn">"Otomatik sayfa çevirme: 30 sn"</string>
     <string name="p_ekran_goruntusu_kaydedildi">"Ekran görüntüsü kaydedildi"</string>
+    <string name="p_noktali">"Noktalı"</string>
+    <string name="p_cizgili">"Çizgili"</string>
+    <string name="p_kareli">"Kareli"</string>
+    <string name="p_duz">"Düz"</string>
+    <string name="p_masam">"Masam"</string>
+    <string name="p_yan_masa">"Yan Masa"</string>
+    <string name="p_split_metin">"Metin"</string>
+    <string name="p_split_cizim">"Çizim"</string>
+    <string name="p_tam_not">"Tam Not"</string>
+    <string name="p_deftere_ekle">"Deftere ekle"</string>
+    <string name="p_sozluk_tsv">"Sözlük (UTF-8 TSV)"</string>
 </resources>
