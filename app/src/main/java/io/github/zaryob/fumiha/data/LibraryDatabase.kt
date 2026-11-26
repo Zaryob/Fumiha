@@ -602,6 +602,54 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         delete("study_entries", "id = ?", arrayOf(entryId))
     }
 
+    fun relinkStudyBook(
+        oldBookId: String?,
+        newBookId: String,
+        newBookTitle: String,
+        oldBookTitle: String = "",
+        entryId: String? = null,
+    ) = writableDatabase.transaction {
+        if (!oldBookId.isNullOrBlank()) {
+            update(
+                "study_notebooks",
+                ContentValues().apply { put("book_id", newBookId) },
+                "book_id = ?",
+                arrayOf(oldBookId),
+            )
+            update(
+                "study_entries",
+                ContentValues().apply {
+                    put("book_id", newBookId)
+                    if (newBookTitle.isNotBlank()) put("book_title", newBookTitle)
+                },
+                "book_id = ?",
+                arrayOf(oldBookId),
+            )
+        }
+        if (oldBookTitle.isNotBlank()) {
+            update(
+                "study_entries",
+                ContentValues().apply {
+                    put("book_id", newBookId)
+                    if (newBookTitle.isNotBlank()) put("book_title", newBookTitle)
+                },
+                "(book_id IS NULL OR book_id = '') AND book_title = ?",
+                arrayOf(oldBookTitle),
+            )
+        }
+        if (!entryId.isNullOrBlank()) {
+            update(
+                "study_entries",
+                ContentValues().apply {
+                    put("book_id", newBookId)
+                    if (newBookTitle.isNotBlank()) put("book_title", newBookTitle)
+                },
+                "id = ?",
+                arrayOf(entryId),
+            )
+        }
+    }
+
     private fun SQLiteDatabase.createStudyNotebookInDb(
         id: String,
         title: String,

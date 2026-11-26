@@ -677,7 +677,7 @@ private fun StudyEntryCard(
                         val targetPage = entry.page.coerceAtLeast(1)
                         CitationPill(
                             label = "↳ ${stringResource(R.string.lib_notes_jump_source, entry.bookTitle.ifBlank { "Kaynak" }, targetPage)}",
-                            action = "noteCiteJump:${entry.noteId}:$targetBook:$targetPage",
+                            action = "noteCiteJump:${entry.noteId}:$targetBook:$targetPage:${entry.id}",
                             emphasized = false,
                         )
                     }

@@ -114,4 +114,9 @@
     <string name="tools_shelf_deleted">Shelf deleted.</string>
     <string name="tools_study_export_txt_filename">%1$s.txt</string>
     <string name="tools_study_export_saved_txt">Study notebook exported as plain text.</string>
+    <string name="tools_relink_title">Relink cited source</string>
+    <string name="tools_relink_missing">The source book “%1$s” was moved or is unavailable. Choose a library match or pick its file again.</string>
+    <string name="tools_relink_matches">Library matches</string>
+    <string name="tools_relink_choose_file">Relink / Choose file</string>
+    <string name="tools_relink_success">Source book relinked.</string>
 </resources>

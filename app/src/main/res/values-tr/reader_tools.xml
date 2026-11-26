@@ -114,4 +114,9 @@
     <string name="tools_shelf_deleted">Raf silindi.</string>
     <string name="tools_study_export_txt_filename">%1$s.txt</string>
     <string name="tools_study_export_saved_txt">Çalışma defteri düz metin olarak dışa aktarıldı.</string>
+    <string name="tools_relink_title">Alıntı kaynağını yeniden bağla</string>
+    <string name="tools_relink_missing">“%1$s” kitabı taşınmış, yeniden adlandırılmış veya silinmiş görünüyor. Kütüphaneden eşleşen bir kitap seçin veya dosyayı yeniden gösterin.</string>
+    <string name="tools_relink_matches">Kütüphane eşleşmeleri</string>
+    <string name="tools_relink_choose_file">Yeniden ilişkilendir / Dosya seç</string>
+    <string name="tools_relink_success">Kaynak kitap yeniden ilişkilendirildi.</string>
 </resources>

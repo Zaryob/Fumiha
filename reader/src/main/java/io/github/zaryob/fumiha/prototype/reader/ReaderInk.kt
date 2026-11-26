@@ -1026,7 +1026,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                                             val citeBook = entry.bookTitle.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
                                             CitationPill(
                                                 label = "↳ $citeBook${entry.citation.ifEmpty { "S. ${entry.page.coerceAtLeast(1)}" }}",
-                                                action = "noteCiteJump:${entry.noteId}:$targetBook:${entry.page.coerceAtLeast(1)}",
+                                                action = "noteCiteJump:${entry.noteId}:$targetBook:${entry.page.coerceAtLeast(1)}:${entry.id}",
                                                 emphasized = false,
                                             )
                                         }

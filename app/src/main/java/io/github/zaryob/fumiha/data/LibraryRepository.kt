@@ -316,6 +316,16 @@ class LibraryRepository private constructor(private val context: Context) {
         mutex.withLock { database.deleteStudyEntry(entryId) }
     }
 
+    internal suspend fun relinkStudyBook(
+        oldBookId: String?,
+        newBookId: String,
+        newBookTitle: String,
+        oldBookTitle: String = "",
+        entryId: String? = null,
+    ) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.relinkStudyBook(oldBookId, newBookId, newBookTitle, oldBookTitle, entryId) }
+    }
+
     private suspend fun scan(source: Source) {
         val known = mutex.withLock { database.knownBooks() }
         val result = documents.scan(source, known)

@@ -600,6 +600,27 @@ class ReaderToolsTest {
                 assertEquals(listOf("entry-1", "entry-2"), restoredEntries.map { it.id })
                 assertEquals("book-moved", restoredEntries.first().bookId)
             }
+
+            library.relinkStudyBook(
+                oldBookId = "book-1",
+                newBookId = "book-relinked",
+                newBookTitle = "Tipografi Yeni Baskı",
+                oldBookTitle = "Tipografi İlkeleri",
+            )
+            assertEquals("book-relinked", library.studyNotebooks().single().bookId)
+            assertEquals("book-relinked", library.studyEntries(created.id).first().bookId)
+            assertEquals("Tipografi Yeni Baskı", library.studyEntries(created.id).first().bookTitle)
+
+            val pdfCitation = TextTarget(
+                page = 14,
+                text = "Kenar oranları",
+                boxes = listOf(android.graphics.RectF(12f, 34f, 120f, 56f)),
+            )
+            val decodedPdfCitation = decodeCitation(pdfCitation.encodeCitation())
+            assertEquals(pdfCitation, decodedPdfCitation)
+            val bareLocator = """{"href":"chapter1.xhtml","type":"application/xhtml+xml","locations":{"position":7}}"""
+            assertEquals(bareLocator, decodeCitation(bareLocator, fallbackPage = 7)?.locator)
+
             library.deleteStudyNotebook(created.id)
             assertTrue(library.studyNotebooks().isEmpty())
             assertTrue(library.studyEntries(created.id).isEmpty())

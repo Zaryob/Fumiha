@@ -66,12 +66,13 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
         "licenses" -> R.string.tools_licenses_title
+        "relink" -> R.string.tools_relink_title
         else -> return
     }
     var note by remember(tool, text, state.s("r.tool.id")) {
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
-    if (tool == "voices" || tool == "licenses") {
+    if (tool == "voices" || tool == "licenses" || tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
                 state = state,
@@ -137,7 +138,7 @@ private fun ReaderToolCardContent(
         modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (tool != "voices" && tool != "licenses") {
+        if (tool != "voices" && tool != "licenses" && tool != "relink") {
             Box(
                 Modifier
                     .align(Alignment.CenterHorizontally)
@@ -157,7 +158,7 @@ private fun ReaderToolCardContent(
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
-            if (tool != "voices" && tool != "licenses" && text.isNotBlank()) {
+            if (tool != "voices" && tool != "licenses" && tool != "relink" && text.isNotBlank()) {
                 T(
                     stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title),
                     "liveOpen:$text",
@@ -167,7 +168,24 @@ private fun ReaderToolCardContent(
                 )
             }
         }
-            if (tool == "licenses") {
+            if (tool == "relink") {
+                val missingLabel = text.ifBlank { stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_return_to_study_note) }
+                Text(stringResource(R.string.tools_relink_missing, missingLabel), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                val matches = (state.value("r.tool.relinkMatches") as? List<*>).orEmpty()
+                    .filterIsInstance<Pair<*, *>>()
+                if (matches.isNotEmpty()) {
+                    Text(stringResource(R.string.tools_relink_matches), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    LazyColumn(Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(matches) { (bookId, bookTitle) ->
+                            val id = bookId?.toString().orEmpty()
+                            val label = bookTitle?.toString().orEmpty()
+                            if (id.isNotEmpty() && label.isNotEmpty()) {
+                                T(label, "relinkSelect:$id", Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            } else if (tool == "licenses") {
                 Text(stringResource(R.string.tools_license_fumiha), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
                 Text(stringResource(R.string.tools_license_readium), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 if (text.isNotBlank()) {
@@ -275,6 +293,8 @@ private fun ReaderToolCardContent(
                 } else if (tool == "annotation") {
                     T(stringResource(R.string.tools_save_note), "annotationEdit:$note", selected = true)
                     T(stringResource(R.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
+                } else if (tool == "relink") {
+                    T(stringResource(R.string.tools_relink_choose_file), "relinkPickFile", selected = true)
                 }
                 Spacer(Modifier.weight(1f))
                 T(stringResource(R.string.tools_close), "dismissTool")

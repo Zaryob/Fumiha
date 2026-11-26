@@ -135,6 +135,9 @@ class ReadingActivity : FragmentActivity() {
     private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.openFile(uri, null)
     }
+    private val relinkPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.relinkFile(uri)
+    }
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importCustomFont(uri)
     }
@@ -339,6 +342,7 @@ class ReadingActivity : FragmentActivity() {
         when {
             action == "catalog:import" -> folderPicker.launch(null)
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
+            action == "relinkPickFile" -> relinkPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))

@@ -110,6 +110,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var catalogNotes = emptyMap<String, CatalogNoteMatch>()
     private val dictionary by lazy { LocalDictionary(application) }
     private var draftSelection: TextTarget? = null
+    private var pendingRelink: PendingRelink? = null
     private var dictionaryImport: Job? = null
     private var dictionaryLookup: Job? = null
     private var narration: Job? = null
@@ -574,6 +575,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "noteCiteJump" -> openCitationSource(payload)
+            "relinkSelect" -> relinkToBook(payload)
             "noteReturn" -> {
                 val targetNoteId = state.s("r.returnNote.noteId").ifEmpty { state.s("notes.active") }
                 closeDocument()
@@ -821,11 +823,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         id: Int,
         note: CatalogNoteMatch? = null,
         citationPage: Int? = null,
+        citationTarget: TextTarget? = null,
+        relinkOnFailure: PendingRelink? = null,
     ) {
         clearCatalogNotes()
         if (note == null && readingBook?.id == book.id && document != null) {
             state = state.reduce("open:$id")
-            if (citationPage != null) navigate("jump:$citationPage")
+            if (citationTarget != null) openSearchResult(citationTarget)
+            else if (citationPage != null) navigate("jump:$citationPage")
             return
         }
         closeDocument()
@@ -876,12 +881,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val opened = checkNotNull(created)
                 val marks = savedMarks.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) }
                 val mark = note?.mark?.let { requested -> marks.firstOrNull { it.id == requested.id } }
+                val focusTarget = mark?.target ?: citationTarget
+                val resolvedCitationPage = citationTarget?.page?.takeIf { it > 0 } ?: citationPage
                 val pdfPosition = if (opened is PdfDocument) PdfReadingPosition.decode(location) else null
                 val previous = when (opened) {
-                    is PdfDocument -> citationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
+                    is PdfDocument -> resolvedCitationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
                     is EpubDocument -> {
                         val saved = opened.restore(location)
-                        val target = mark?.target?.let { opened.restore(it.locator) ?: opened.locator(it.page) }
+                        val target = focusTarget?.let { opened.restore(it.locator) ?: opened.locator(it.page) }
                             ?: citationPage?.let { opened.locator(it) }
                         opened.current = target ?: saved
                         if (target != null && target != saved) opened.previous = saved
@@ -889,7 +896,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     }
                 }
                 val page = when (opened) {
-                    is PdfDocument -> citationPage ?: mark?.target?.page ?: previous
+                    is PdfDocument -> focusTarget?.page?.takeIf { it > 0 } ?: resolvedCitationPage ?: previous
                     is EpubDocument -> opened.current?.locations?.position ?: previous
                 }
                 currentLocation = location
@@ -902,7 +909,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 document = opened
                 created = null
                 val view = when {
-                    opened is PdfDocument && mark != null -> state.update("r.pdf.layout" to "page", "r.pdf.zoom" to "fit")
+                    opened is PdfDocument && (mark != null || citationTarget?.boxes?.isNotEmpty() == true) ->
+                        state.update("r.pdf.layout" to "page", "r.pdf.zoom" to "fit")
                     pdfPosition != null -> pdfPosition.restore(state,
                         preferAppearance = pdfPosition.usesAppearance || pdfAppearance.hasLayout(book.id, pdfFolder))
                     else -> state
@@ -917,20 +925,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.searchSupported" to true,
                     "r.ttsSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
                 )
-                textFocus = mark?.target
-                if (opened is PdfDocument) pendingPdfReveal = mark?.target
+                textFocus = focusTarget
+                if (opened is PdfDocument) pendingPdfReveal = focusTarget
                 updateReadingSession()
                 write { repository.markOpened(book.id) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 android.util.Log.w("Fumiha", "Could not open document", error)
-                state = state.update(
-                    "r.loading" to false, "r.err" to true,
-                    "msg" to getApplication<Application>().getString(
-                        if (error is SecurityException) R.string.catalog_access_error else R.string.document_open_error,
-                    ),
-                )
+                if (relinkOnFailure != null) {
+                    readingBook = null
+                    showRelinkDialog(relinkOnFailure.copy(oldBookId = book.id, oldBookTitle = book.title))
+                } else {
+                    state = state.update(
+                        "r.loading" to false, "r.err" to true,
+                        "msg" to getApplication<Application>().getString(
+                            if (error is SecurityException) R.string.catalog_access_error else R.string.document_open_error,
+                        ),
+                    )
+                }
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { created?.close() }
             }
@@ -1314,6 +1327,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         voiceLookup?.cancel()
         if (state.s("r.tool.mode") in listOf("selection", "dictionary")) textFocus = null
         draftSelection = null
+        pendingRelink = null
         state = state.update("r.tool.mode" to null)
     }
 
@@ -2194,6 +2208,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "page" to (entry.page ?: 0),
                     "citation" to (entry.page?.let { "S. $it" } ?: ""),
                     "ink" to inkList,
+                    "location" to entry.location.orEmpty(),
                 )
             }
             state = state.update(
@@ -2234,14 +2249,22 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             openLiveFromSelection(
                 mode = if (quote.isNotEmpty()) "text" else "ink",
                 explicitQuote = quote.ifEmpty { "Kement bölgesi · S. $page" },
+                explicitTarget = extracted,
             )
         }
     }
 
-    private fun openLiveFromSelection(mode: String, explicitQuote: String = "") {
-        val quote = explicitQuote.trim().ifEmpty { draftSelection?.text.orEmpty().trim() }
-        val page = draftSelection?.page?.takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
+    private fun openLiveFromSelection(mode: String, explicitQuote: String = "", explicitTarget: TextTarget? = null) {
+        val target = explicitTarget ?: draftSelection?.takeIf {
+            explicitQuote.trim().isEmpty() || it.text.trim() == explicitQuote.trim()
+        }
+        val quote = explicitQuote.trim().ifEmpty { target?.text.orEmpty().trim() }
+        val page = target?.page?.takeIf { it > 0 } ?: draftSelection?.page?.takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
         val book = readingBook
+        val epubLocator = (document as? EpubDocument)?.current?.toJSON()?.toString()
+        val citationLocation = target?.encodeCitation()
+            ?: epubLocator?.let { TextTarget(page, quote, it).encodeCitation() }
+            ?: currentLocation.orEmpty()
         dismissTool()
         val uiBookId = state.i("r.book")
         val bookTitle = book?.title.orEmpty()
@@ -2253,6 +2276,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "quote" to quote,
                 "text" to "",
                 "page" to page,
+                "location" to citationLocation,
                 "bookId" to uiBookId,
                 "bookTitle" to bookTitle,
                 "ink" to emptyList<Any>(),
@@ -2269,6 +2293,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val body = state.s("r.live.text").trim()
         val ink = state.list("r.live.ink")
         val page = state.i("r.live.page").takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
+        val capturedLocation = state.s("r.live.location").ifEmpty { currentLocation.orEmpty() }.takeIf { it.isNotEmpty() }
         val book = readingBook
         val entry = if (quote.isNotEmpty() || body.isNotEmpty() || ink.isNotEmpty()) {
             StudyNoteEntry(
@@ -2284,7 +2309,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 bookId = book?.id,
                 bookTitle = book?.title.orEmpty().ifEmpty { state.s("r.live.bookTitle") },
                 page = page,
-                location = currentLocation,
+                location = capturedLocation,
                 inkPayload = ink.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() },
                 createdAt = System.currentTimeMillis(),
             )
@@ -2300,15 +2325,33 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun openCitationSource(payload: String) {
+        if (state.catalog == null) {
+            reduce("noteCiteJump:$payload")
+            return
+        }
         val parts = payload.split(':')
         val noteId = parts.getOrElse(0) { "" }
         val bookRef = parts.getOrElse(1) { "" }
         val page = parts.getOrElse(2) { "1" }.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val entryId = parts.getOrElse(3) { "" }
+        val studyEntry = state.studyEntries().firstOrNull {
+            if (entryId.isNotEmpty()) it.id == entryId
+            else it.noteId == noteId && (it.bookKey == bookRef || it.bookId?.toString() == bookRef) && it.page == page
+        }
+        val citationTarget = decodeCitation(studyEntry?.location, page)
         val targetEntry = books.entries.firstOrNull { (uiId, b) ->
             uiId.toString() == bookRef || b.id == bookRef
         }
+        val relinkRequest = PendingRelink(
+            noteId = noteId,
+            oldBookId = studyEntry?.bookKey ?: bookRef,
+            oldBookTitle = studyEntry?.bookTitle.orEmpty(),
+            page = citationTarget?.page ?: page,
+            entryId = entryId,
+            target = citationTarget,
+        )
         if (targetEntry == null) {
-            reduce("noteCiteJump:$payload")
+            showRelinkDialog(relinkRequest)
             return
         }
         val (uiId, book) = targetEntry
@@ -2316,8 +2359,87 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update(
             "r.returnNote" to mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to page),
         )
-        open(book, uiId, citationPage = page)
+        open(book, uiId, citationPage = page, citationTarget = citationTarget, relinkOnFailure = relinkRequest)
     }
+
+    private fun showRelinkDialog(request: PendingRelink) {
+        pendingRelink = request
+        val needle = request.oldBookTitle.trim()
+        val candidateMatches = books.values
+            .filter { candidate ->
+                candidate.id != request.oldBookId &&
+                    (needle.isEmpty() || candidate.title.contains(needle, ignoreCase = true) || needle.contains(candidate.title, ignoreCase = true))
+            }
+            .ifEmpty { books.values.filter { it.id != request.oldBookId } }
+            .take(12)
+            .map { it.id to it.title }
+        state = state.update(
+            "r.loading" to false,
+            "r.err" to false,
+            "screen" to if (state.s("screen") == "reader") "notes" else state.s("screen"),
+            "r.tool.mode" to "relink",
+            "r.tool.id" to request.noteId,
+            "r.tool.text" to needle,
+            "r.tool.relinkMatches" to candidateMatches,
+        )
+    }
+
+    private fun relinkToBook(newBookId: String) {
+        val request = pendingRelink ?: return
+        val match = books.entries.firstOrNull { (_, book) -> book.id == newBookId } ?: return
+        val (uiId, chosenBook) = match
+        finishRelink(request, chosenBook, uiId)
+    }
+
+    fun relinkFile(uri: Uri) {
+        val request = pendingRelink ?: return
+        val app = getApplication<Application>()
+        fileWork?.cancel()
+        fileWork = viewModelScope.launch {
+            report(app.getString(R.string.tools_open_file_loading))
+            try {
+                val chosenBook = repository.openFile(uri, null)
+                updateCatalog(repository.library.value, loading = false)
+                val uiId = checkNotNull(uiIds[chosenBook.id])
+                finishRelink(request, chosenBook, uiId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_open_file_error))
+            }
+        }
+    }
+
+    private fun finishRelink(request: PendingRelink, chosenBook: Book, uiId: Int) {
+        pendingRelink = null
+        dismissTool()
+        val app = getApplication<Application>()
+        val noteTitle = state.studyNotebooks().firstOrNull { it.id == request.noteId }?.title.orEmpty()
+        write {
+            repository.relinkStudyBook(
+                oldBookId = request.oldBookId.ifBlank { null },
+                newBookId = chosenBook.id,
+                newBookTitle = chosenBook.title,
+                oldBookTitle = request.oldBookTitle,
+                entryId = request.entryId.ifBlank { null },
+            )
+            refreshStudyNotebooks(request.noteId.ifEmpty { null })
+        }
+        report(app.getString(R.string.tools_relink_success))
+        state = state.update(
+            "r.returnNote" to mapOf("noteId" to request.noteId, "noteTitle" to noteTitle, "page" to request.page),
+        )
+        open(chosenBook, uiId, citationPage = request.page, citationTarget = request.target)
+    }
+
+    private data class PendingRelink(
+        val noteId: String,
+        val oldBookId: String,
+        val oldBookTitle: String,
+        val page: Int,
+        val entryId: String,
+        val target: TextTarget?,
+    )
 
     private data class ReadingPosition(val location: String, val progress: Int)
     private data class ReadingSession(val book: String, val started: Long, val elapsedStarted: Long)

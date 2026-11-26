@@ -36,3 +36,37 @@ internal data class ReaderAnnotation(
         }.getOrNull()
     }
 }
+
+internal fun TextTarget.encodeCitation(): String = JSONObject().apply {
+    put("page", page)
+    put("text", text)
+    put("locator", locator)
+    put("boxes", JSONArray(boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
+}.toString()
+
+internal fun decodeCitation(raw: String?, fallbackPage: Int = 1): TextTarget? {
+    val clean = raw?.trim().orEmpty()
+    if (clean.isEmpty()) return null
+    val json = runCatching { JSONObject(clean) }.getOrNull() ?: return null
+    if (json.has("href")) {
+        return TextTarget(fallbackPage.coerceAtLeast(1), "", clean)
+    }
+    if (!json.has("page") && !json.has("locator") && !json.has("boxes")) return null
+    val bounds = json.optJSONArray("boxes")
+    val boxes = List(bounds?.length() ?: 0) { index ->
+        val array = checkNotNull(bounds).getJSONArray(index)
+        RectF(
+            array.getDouble(0).toFloat(),
+            array.getDouble(1).toFloat(),
+            array.getDouble(2).toFloat(),
+            array.getDouble(3).toFloat(),
+        )
+    }
+    val page = json.optInt("page", fallbackPage).coerceAtLeast(1)
+    return TextTarget(
+        page = page,
+        text = json.optString("text"),
+        locator = json.optString("locator").ifEmpty { null },
+        boxes = boxes,
+    )
+}

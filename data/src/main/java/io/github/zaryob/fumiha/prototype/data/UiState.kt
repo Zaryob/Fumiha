@@ -159,6 +159,7 @@ data class UiState internal constructor(
                 bookTitle = it["bookTitle"]?.toString().orEmpty(),
                 page = (it["page"] as? Number)?.toInt() ?: 0,
                 citation = it["citation"]?.toString().orEmpty(),
+                location = it["location"]?.toString().orEmpty(),
                 hasInk = parsedStrokes.isNotEmpty(),
                 inkStrokes = parsedStrokes,
             )
@@ -201,6 +202,7 @@ data class StudyEntryView(
     val bookTitle: String,
     val page: Int,
     val citation: String,
+    val location: String = "",
     val hasInk: Boolean = false,
     val inkStrokes: List<DemoStroke> = emptyList(),
 )
