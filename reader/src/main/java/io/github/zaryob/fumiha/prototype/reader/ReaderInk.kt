@@ -72,6 +72,8 @@ import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
+import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.CardShape
@@ -106,6 +108,8 @@ private class PenGesture {
     var erasing = false
     var eraseArea = false
     var lasso = false
+    var shapeMode: String? = null
+    var shapeStart = Offset.Zero
     var penTool = false
     var activeColor = "#1E1D1B"
     var activeWidth = 3f
@@ -151,7 +155,7 @@ internal fun InkLayer(
             )
         }
     }
-    val gesture = remember(book, if (split) 0 else page, enabled, tool) { PenGesture() }
+    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape()) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val pointerInput = if (enabled) Modifier.pointerInteropFilter { event ->
         val size = canvasSize
@@ -166,7 +170,16 @@ internal fun InkLayer(
             )
         }
         fun visit(point: Offset) {
-            if (gesture.erasing) {
+            val shape = gesture.shapeMode
+            if (shape != null) {
+                val shapePts = buildShapeStrokePoints(
+                    shape,
+                    gesture.shapeStart.x to gesture.shapeStart.y,
+                    point.x to point.y,
+                )
+                gesture.points.clear()
+                shapePts.forEach { (sx, sy) -> gesture.points.add(Offset(sx, sy)) }
+            } else if (gesture.erasing) {
                 val radius = if (gesture.eraseArea) 34f else 18f
                 strokes.forEachIndexed { index, stroke ->
                     if (index !in gesture.erased && onStroke(stroke, point, radius)) gesture.erased.add(index)
@@ -187,6 +200,7 @@ internal fun InkLayer(
                     state.catalog == null || !touch
                 gesture.erasing = tool == "eraser" || type == MotionEvent.TOOL_TYPE_ERASER
                 gesture.lasso = tool == "lasso" && !gesture.erasing
+                gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
                 gesture.eraseArea = state.s("r.pen.erase") == "area"
                 gesture.activeColor = if (tool == "marker") "#E4C680" else state.s("r.pen.color", "#1E1D1B")
                 gesture.activeWidth = state.i("r.pen.w", 3).toFloat() * when (tool) {
@@ -196,7 +210,11 @@ internal fun InkLayer(
                     "lasso" -> 1.1f
                     else -> 1f
                 }
-                if (gesture.penTool) visit(paperPoint(event.x, event.y))
+                if (gesture.penTool) {
+                    val startPt = paperPoint(event.x, event.y)
+                    gesture.shapeStart = startPt
+                    visit(startPt)
+                }
                 true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -205,7 +223,9 @@ internal fun InkLayer(
                     val x = event.getX(idx)
                     val y = event.getY(idx)
                     if (gesture.penTool) {
-                        repeat(event.historySize) { h -> visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h))) }
+                        if (gesture.shapeMode == null) {
+                            repeat(event.historySize) { h -> visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h))) }
+                        }
                         visit(paperPoint(x, y))
                     } else if ((Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
                         gesture.fingerMoved = true
@@ -224,7 +244,12 @@ internal fun InkLayer(
                             gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
                         }
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
-                        dispatch("lassoNote")
+                        val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
+                        if (box != null) {
+                            dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
+                        } else {
+                            dispatch("lassoNote")
+                        }
                     } else if (gesture.points.distinct().size > 1) {
                         val key = if (split) "inksplit" else "ink"
                         val points = gesture.points.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
@@ -237,6 +262,7 @@ internal fun InkLayer(
                 gesture.points.clear()
                 gesture.erased.clear()
                 gesture.lasso = false
+                gesture.shapeMode = null
                 gesture.pointer = -1
                 true
             }
@@ -244,6 +270,7 @@ internal fun InkLayer(
                 gesture.points.clear()
                 gesture.erased.clear()
                 gesture.lasso = false
+                gesture.shapeMode = null
                 gesture.pointer = -1
                 true
             }
@@ -395,7 +422,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 PenCapsuleIcon("fold", "Daralt", "penSphere")
                 PenCapsuleIcon("close", "Bitti", "pendone")
             }
-            if (sub == "style" || tool == "eraser" || tool == "lasso") {
+            if (sub == "style" || tool == "eraser" || tool == "lasso" || tool == "shapes") {
                 PenSecondaryCapsule(
                     state = state,
                     tool = tool,
@@ -409,7 +436,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
         return
     }
 
-    val showSub = sub == "style" || tool == "eraser" || tool == "lasso"
+    val showSub = sub == "style" || tool == "eraser" || tool == "lasso" || tool == "shapes"
     Column(
         overlayModifier.padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -595,6 +622,55 @@ private fun PenSecondaryContent(
             T(stringResource(R.string.reader_pen_lasso_capture), "lassoNote", selected = true, horizontalPadding = 10.dp, fontSize = 13)
             T("İptal", "penTool:pen", horizontalPadding = 8.dp, fontSize = 13)
         }
+        "shapes" -> {
+            val activeShape = state.penShape()
+            listOf(
+                "line" to stringResource(R.string.reader_pen_shape_line),
+                "rect" to stringResource(R.string.reader_pen_shape_rect),
+                "circle" to stringResource(R.string.reader_pen_shape_circle),
+            ).forEach { (key, shapeLabel) ->
+                val active = activeShape == key
+                Box(
+                    Modifier
+                        .clip(PillShape)
+                        .background(if (active) PaperTint else Color.Transparent)
+                        .semantics {
+                            contentDescription = shapeLabel
+                            if (active) this.selected = true
+                        }
+                        .action("penShape:$key")
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        shapeLabel,
+                        color = Ink,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    )
+                }
+            }
+            PenCapsuleDivider(vertical = false)
+            colors.take(if (state.color) colors.size else 2).forEach { (color, label) ->
+                val activeColor = state.s("r.pen.color")
+                val selected = activeColor == color || (color == "#1E1D1B" && activeColor == "#000") || (color == "#8C867C" && activeColor == "#777")
+                val colorLabel = tr(label)
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Ink else Color.Transparent)
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(swatch(color))
+                        .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape)
+                        .semantics {
+                            contentDescription = colorLabel
+                            if (selected) this.selected = true
+                        }
+                        .action("set:r.pen.color:$color"),
+                )
+            }
+        }
         else -> {
             colors.take(if (state.color) colors.size else 2).forEach { (color, label) ->
                 val activeColor = state.s("r.pen.color")
@@ -654,6 +730,7 @@ private fun PenToolButtons(tool: String) {
         Triple("pencil", "pencil", stringResource(R.string.reader_pen_pencil)),
         Triple("brush", "brush", "Fırça"),
         Triple("marker", "highlighter", "İşaretleyici"),
+        Triple("shapes", "shapes", stringResource(R.string.reader_pen_shapes)),
         Triple("lasso", "lasso", stringResource(R.string.reader_pen_lasso)),
         Triple("eraser", "eraser", "Silgi"),
     )

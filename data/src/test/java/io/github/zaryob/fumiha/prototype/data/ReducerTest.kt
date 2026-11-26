@@ -131,6 +131,31 @@ class ReducerTest {
         assertEquals(listOf("PDF"), pdfTab.strings("lib.f.fmt"))
     }
 
+    @Test fun shapesGeometricEraseAndLassoRectWorkCleanly() {
+        val shapePts = buildShapeStrokePoints("rect", 100f to 200f, 300f to 400f)
+        assertEquals(5, shapePts.size)
+        val circlePts = buildShapeStrokePoints("circle", 100f to 100f, 200f to 200f)
+        assertEquals(33, circlePts.size)
+
+        val drawn = initialCatalogState()
+            .reduce("open:0")
+            .reduce("penShape:rect")
+            .reduce("ink:3:#1E1D1B:100,100 300,100 300,300 100,300 100,100")
+            .reduce("ink:3:#B84336:700,700 800,800")
+        assertEquals("shapes", drawn.s("r.pen.tool"))
+        assertEquals("rect", drawn.penShape())
+        assertEquals(2, drawn.ink().size)
+
+        val erased = drawn.reduce("eraseInkAt:page:25:150,100 155,102")
+        assertEquals(1, erased.ink().size)
+        assertEquals("#B84336", erased.ink().single().c)
+
+        val lassoed = erased.reduce("lassoRect:100:120:420:280:Seçili kement metni")
+        assertTrue(lassoed.liveNoteOpen())
+        assertEquals("Seçili kement metni", lassoed.s("r.live.quote"))
+        assertEquals("text", lassoed.s("r.live.mode"))
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(

@@ -119,6 +119,7 @@ data class UiState internal constructor(
     fun penExpanded(): Boolean = value("r.pen.expanded") != false
     fun penDock(): String = s("r.pen.dock", "bottom")
     fun penSub(): String = s("r.pen.sub")
+    fun penShape(): String = s("r.pen.shape", "line")
     fun penPalmLock(): Boolean = b("r.pen.palm")
     fun liveNoteOpen(): Boolean = b("r.live.open")
     fun noteTemplate(): String = s("notes.template", "dot")
@@ -136,6 +137,16 @@ data class UiState internal constructor(
 
     fun studyEntries(): List<StudyEntryView> = list("notes.entries").mapNotNull { item ->
         (item as? Map<*, *>)?.let {
+            val parsedStrokes = (it["ink"] as? List<*>)?.mapNotNull { raw ->
+                (raw as? Map<*, *>)?.let { stroke ->
+                    val pts = stroke["pts"]?.toString().orEmpty()
+                    if (pts.isBlank()) null else DemoStroke(
+                        (stroke["w"] as? Number)?.toFloat() ?: 3f,
+                        stroke["c"]?.toString() ?: "#1E1D1B",
+                        pts,
+                    )
+                }
+            }.orEmpty()
             StudyEntryView(
                 id = it["id"]?.toString().orEmpty(),
                 noteId = it["noteId"]?.toString().orEmpty(),
@@ -147,7 +158,8 @@ data class UiState internal constructor(
                 bookTitle = it["bookTitle"]?.toString().orEmpty(),
                 page = (it["page"] as? Number)?.toInt() ?: 0,
                 citation = it["citation"]?.toString().orEmpty(),
-                hasInk = (it["ink"] as? List<*>)?.isNotEmpty() == true,
+                hasInk = parsedStrokes.isNotEmpty(),
+                inkStrokes = parsedStrokes,
             )
         }?.takeIf { it.id.isNotEmpty() }
     }
@@ -189,7 +201,92 @@ data class StudyEntryView(
     val page: Int,
     val citation: String,
     val hasInk: Boolean = false,
+    val inkStrokes: List<DemoStroke> = emptyList(),
 )
+
+fun parseStrokePoints(pts: String): List<Pair<Float, Float>> = pts.trim().split(' ').mapNotNull { raw ->
+    val p = raw.split(',')
+    val x = p.getOrNull(0)?.toFloatOrNull()
+    val y = p.getOrNull(1)?.toFloatOrNull()
+    if (x != null && y != null) x to y else null
+}
+
+fun boundingBoxOfPoints(points: List<Pair<Float, Float>>): List<Float>? {
+    if (points.isEmpty()) return null
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    for ((x, y) in points) {
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (x > maxX) maxX = x
+        if (y > maxY) maxY = y
+    }
+    return listOf(minX, minY, maxX, maxY)
+}
+
+fun findErasedStrokeIndices(
+    strokes: List<DemoStroke>,
+    eraserPoints: List<Pair<Float, Float>>,
+    radius: Float,
+): Set<Int> {
+    if (strokes.isEmpty() || eraserPoints.isEmpty()) return emptySet()
+    fun pointNearSegment(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float, maxDistSq: Float): Boolean {
+        val dx = bx - ax
+        val dy = by - ay
+        val lenSq = dx * dx + dy * dy
+        val t = if (lenSq == 0f) 0f else (((px - ax) * dx + (py - ay) * dy) / lenSq).coerceIn(0f, 1f)
+        val cx = ax + t * dx
+        val cy = ay + t * dy
+        val rx = px - cx
+        val ry = py - cy
+        return rx * rx + ry * ry <= maxDistSq
+    }
+    val hit = linkedSetOf<Int>()
+    strokes.forEachIndexed { index, stroke ->
+        val pts = parseStrokePoints(stroke.pts)
+        if (pts.isEmpty()) return@forEachIndexed
+        val maxD = radius + stroke.w / 2f
+        val maxDSq = maxD * maxD
+        val intersects = eraserPoints.any { (ex, ey) ->
+            if (pts.size == 1) {
+                val rx = ex - pts[0].first
+                val ry = ey - pts[0].second
+                rx * rx + ry * ry <= maxDSq
+            } else {
+                pts.zipWithNext().any { (a, b) ->
+                    pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq)
+                }
+            }
+        }
+        if (intersects) hit.add(index)
+    }
+    return hit
+}
+
+fun buildShapeStrokePoints(
+    shape: String,
+    start: Pair<Float, Float>,
+    end: Pair<Float, Float>,
+): List<Pair<Float, Float>> {
+    val (x1, y1) = start
+    val (x2, y2) = end
+    return when (shape) {
+        "rect" -> listOf(x1 to y1, x2 to y1, x2 to y2, x1 to y2, x1 to y1)
+        "circle" -> {
+            val cx = (x1 + x2) / 2f
+            val cy = (y1 + y2) / 2f
+            val rx = kotlin.math.abs(x2 - x1) / 2f
+            val ry = kotlin.math.abs(y2 - y1) / 2f
+            (0..32).map { step ->
+                val theta = (step / 32.0) * 2.0 * kotlin.math.PI
+                (cx + rx * kotlin.math.cos(theta)).toFloat() to (cy + ry * kotlin.math.sin(theta)).toFloat()
+            }
+        }
+        else -> listOf(start, end)
+    }
+}
 
 private val emptyDocument = DemoDocument(1, emptyList(), emptyList())
 
@@ -222,7 +319,7 @@ fun initialCatalogState(): UiState {
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
-            "pen" to mapOf("on" to false, "tool" to "pen", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "dock" to "bottom", "palm" to false, "sub" to null),
+            "pen" to mapOf("on" to false, "tool" to "pen", "shape" to "line", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "dock" to "bottom", "palm" to false, "sub" to null),
             "live" to mapOf("open" to false, "mode" to "text", "quote" to "", "text" to "", "page" to 1, "ink" to emptyList<Any>()),
         ),
     )

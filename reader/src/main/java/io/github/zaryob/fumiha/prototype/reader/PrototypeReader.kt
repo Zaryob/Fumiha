@@ -195,7 +195,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 } else Modifier)
                 ZoneSemantics(state, zones)
             }
-            if (!spread && (pen || state.ink().isNotEmpty()) && (!live || (book.fixed && state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+            if (!spread && (pen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
             if (split.isNotEmpty()) {
@@ -464,7 +464,7 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp) {
     val scale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
     val tools = state.strings("r.qb").filter { key ->
         !live || when (key) {
-            "pen", "eraser", "zoomreset" -> !state.b("r.epub")
+            "zoomreset" -> !state.b("r.epub")
             "fminus", "fplus" -> state.b("r.epub")
             "find" -> state.b("r.searchSupported")
             "tts" -> state.b("r.ttsSupported")

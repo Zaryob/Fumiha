@@ -132,6 +132,12 @@ internal class Reducer(private var state: UiState) {
                 if (first.isNotEmpty()) save("r.pen.tool", first)
                 save("r.pen.sub", null)
             }
+            "penShape" -> {
+                save("r.pen.on", true)
+                save("r.pen.tool", "shapes")
+                if (first in listOf("line", "rect", "circle")) save("r.pen.shape", first)
+                save("r.pen.sub", null)
+            }
             "penPalm" -> {
                 val next = !flag("r.pen.palm")
                 save("r.pen.palm", next)
@@ -171,6 +177,18 @@ internal class Reducer(private var state: UiState) {
                 val key = strokeKey(command == "erasesplit")
                 save(key, list(key).filterIndexed { index, _ -> index != delta })
             }
+            "eraseInkAt" -> {
+                val splitMode = first == "split"
+                val radius = second.toFloatOrNull() ?: 26f
+                val pts = parseStrokePoints(args.getOrElse(2) { "" })
+                val ui = state.copy(fields = fields)
+                val strokes = ui.ink(split = splitMode)
+                val hit = findErasedStrokeIndices(strokes, pts, radius)
+                if (hit.isNotEmpty()) {
+                    val key = strokeKey(splitMode)
+                    save(key, list(key).filterIndexed { index, _ -> index !in hit })
+                }
+            }
             "liveOpen" -> openLiveNote(payload, "text")
             "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
             "liveText" -> save("r.live.text", payload)
@@ -185,6 +203,11 @@ internal class Reducer(private var state: UiState) {
             "liveToSplit" -> commitLiveNote(openSplitAfter = true)
             "liveClose" -> save("r.live.open", false)
             "lassoNote" -> openLiveNote(payload.ifBlank { "Kement alıntısı · S. $page" }, "ink")
+            "lassoRect" -> {
+                val extracted = args.drop(4).joinToString(":").trim()
+                val label = extracted.ifEmpty { "Kement bölgesi · S. $page" }
+                openLiveNote(label, if (extracted.isNotEmpty()) "text" else "ink")
+            }
             "noteSelect" -> {
                 save("notes.active", first)
                 save("notes.query", "")

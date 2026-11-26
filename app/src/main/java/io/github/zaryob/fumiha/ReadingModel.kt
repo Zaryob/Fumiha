@@ -34,11 +34,16 @@ import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
+import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import java.util.concurrent.TimeUnit
 import java.util.UUID
@@ -415,7 +420,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val next = if (mode == state.s("r.split")) null else mode
                 state = state.update("r.split" to next, "r.pen.on" to (next == "ink"), "r.menu" to false)
             }
-            "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "undo", "redo", "clearink" -> changeInk(command, payload)
+            "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
             "splittext" -> changeNotebook(action, payload)
             "sel" -> if (payload == "note" && readingBook != null) {
                 openLiveFromSelection("text")
@@ -424,6 +429,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "liveOpen" -> openLiveFromSelection("text", payload)
             "lassoNote" -> openLiveFromSelection("ink", payload)
+            "lassoRect" -> captureLassoRegion(payload)
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
             "noteSelect" -> {
                 reduce(action)
@@ -1337,9 +1343,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun changeInk(command: String, payload: String) {
         val book = readingBook ?: return
         val split = command in listOf("inksplit", "erasesplit") ||
-            (command == "eraseInkBatch" && payload.startsWith("split:")) ||
+            ((command == "eraseInkBatch" || command == "eraseInkAt") && payload.startsWith("split:")) ||
             (command in listOf("undo", "redo", "clearink") && state.s("r.split") == "ink")
-        if (!split && document !is PdfDocument) return
         val id = state.i("r.book")
         val page = state.i("r.page")
         val slot = if (split) "notebook" else page.toString()
@@ -1365,6 +1370,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "eraseInkBatch" -> {
                 val removed = payload.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }.toSet()
                 before.filterIndexed { index, _ -> index !in removed }
+            }
+            "eraseInkAt" -> {
+                val rest = payload.substringAfter(':')
+                val radius = rest.substringBefore(':').toFloatOrNull() ?: 28f
+                val pts = parseStrokePoints(rest.substringAfter(':', ""))
+                val strokes = before.mapNotNull { item ->
+                    (item as? Map<*, *>)?.let {
+                        DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"]?.toString() ?: "#1E1D1B", it["pts"]?.toString().orEmpty())
+                    }
+                }
+                val removed = findErasedStrokeIndices(strokes, pts, radius)
+                if (removed.isEmpty()) before else before.filterIndexed { index, _ -> index !in removed }
             }
             else -> {
                 state = state.update(rKey to emptyList<Any>())
@@ -1937,6 +1954,39 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "notes.active" to activeId,
                 "notes.template" to (activeNotebook?.template?.id ?: "dot"),
                 "notes.entries" to entryMaps,
+            )
+        }
+    }
+
+    private fun captureLassoRegion(payload: String) {
+        val coords = payload.split(':').mapNotNull { it.toFloatOrNull() }
+        val pdf = document as? PdfDocument
+        val book = readingBook
+        val shown = currentPdf(includePan = false)?.frame
+        val page = state.i("r.page").coerceAtLeast(1)
+        if (coords.size < 4 || pdf == null || book == null || shown == null) {
+            openLiveFromSelection("ink", "Kement bölgesi · S. $page")
+            return
+        }
+        val from = Point(
+            ((coords[0] / READER_INK_WIDTH) * shown.pageWidth).coerceIn(0f, shown.pageWidth.toFloat()).roundToInt(),
+            ((coords[1] / READER_INK_HEIGHT) * shown.pageHeight).coerceIn(0f, shown.pageHeight.toFloat()).roundToInt(),
+        )
+        val to = Point(
+            ((coords[2] / READER_INK_WIDTH) * shown.pageWidth).coerceIn(0f, shown.pageWidth.toFloat()).roundToInt(),
+            ((coords[3] / READER_INK_HEIGHT) * shown.pageHeight).coerceIn(0f, shown.pageHeight.toFloat()).roundToInt(),
+        )
+        pdfSelectionJob?.cancel()
+        pdfSelectionJob = viewModelScope.launch {
+            val extracted = withContext(Dispatchers.IO) {
+                val native = if (Build.VERSION.SDK_INT >= 35) runCatching { pdf.select(page, from, to) }.getOrNull() else null
+                native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
+            }
+            if (document !== pdf || state.i("r.page") != page) return@launch
+            val quote = extracted?.text?.trim().orEmpty()
+            openLiveFromSelection(
+                mode = if (quote.isNotEmpty()) "text" else "ink",
+                explicitQuote = quote.ifEmpty { "Kement bölgesi · S. $page" },
             )
         }
     }

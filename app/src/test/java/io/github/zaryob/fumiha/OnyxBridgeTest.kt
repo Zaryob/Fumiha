@@ -5,6 +5,8 @@ import com.onyx.android.sdk.api.device.epd.UpdateOption
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.utils.BroadcastHelper
 import com.onyx.android.sdk.utils.DeviceReceiver
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -83,5 +85,14 @@ class OnyxBridgeTest {
             floatMenuOpen = false,
         )
         assertTrue(screenOn is OnyxSystemEvent.ScreenTurnedOn)
+    }
+
+    @Test fun geometricEraserOnlyMatchesIntersectedStrokes() {
+        val strokes = listOf(
+            DemoStroke(3f, "#1E1D1B", "50,50 250,50"),
+            DemoStroke(3f, "#2E5E8E", "600,800 700,900"),
+        )
+        val erased = findErasedStrokeIndices(strokes, listOf(140f to 55f, 160f to 48f), radius = 24f)
+        assertEquals(setOf(0), erased)
     }
 }

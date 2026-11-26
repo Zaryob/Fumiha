@@ -68,6 +68,8 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
+import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
@@ -430,18 +432,36 @@ class ReadingActivity : FragmentActivity() {
                 surfaceView = host,
                 booxDisplay = boox,
                 onStrokeCommit = { points, committedTool ->
-                    if (committedTool == OnyxPenTool.LASSO) {
-                        dispatch("lassoNote")
-                    } else {
-                        val pts = points.joinToString(" ") { (nx, ny) ->
-                            "${(nx * READER_INK_WIDTH).roundToInt()},${(ny * READER_INK_HEIGHT).roundToInt()}"
+                    val scaled = points.map { (nx, ny) ->
+                        (nx * READER_INK_WIDTH) to (ny * READER_INK_HEIGHT)
+                    }
+                    when {
+                        committedTool == OnyxPenTool.LASSO -> {
+                            val box = boundingBoxOfPoints(scaled)
+                            if (box != null) {
+                                dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
+                            } else {
+                                dispatch("lassoNote")
+                            }
                         }
-                        val cmd = if (split) "inksplit" else "ink"
-                        dispatch("$cmd:$widthPx:$rawColor:$pts")
+                        state.s("r.pen.tool") == "shapes" && scaled.size >= 2 -> {
+                            val shapePts = buildShapeStrokePoints(state.s("r.pen.shape", "line"), scaled.first(), scaled.last())
+                            val pts = shapePts.joinToString(" ") { (x, y) -> "${x.roundToInt()},${y.roundToInt()}" }
+                            val cmd = if (split) "inksplit" else "ink"
+                            dispatch("$cmd:$widthPx:$rawColor:$pts")
+                        }
+                        else -> {
+                            val pts = scaled.joinToString(" ") { (x, y) -> "${x.roundToInt()},${y.roundToInt()}" }
+                            val cmd = if (split) "inksplit" else "ink"
+                            dispatch("$cmd:$widthPx:$rawColor:$pts")
+                        }
                     }
                 },
-                onEraseCommit = { _ ->
-                    dispatch("undo")
+                onEraseCommit = { eraserPoints ->
+                    val pts = eraserPoints.joinToString(" ") { (nx, ny) ->
+                        "${(nx * READER_INK_WIDTH).roundToInt()},${(ny * READER_INK_HEIGHT).roundToInt()}"
+                    }
+                    dispatch("eraseInkAt:${if (split) "split" else "page"}:28:$pts")
                 },
             )
         }
