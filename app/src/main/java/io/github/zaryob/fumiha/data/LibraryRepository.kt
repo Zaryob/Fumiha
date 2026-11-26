@@ -188,6 +188,10 @@ class LibraryRepository private constructor(private val context: Context) {
         mutex.withLock { database.readingCoverage(book) }
     }
 
+    internal suspend fun copyToLocalTemp(uri: Uri): java.io.File = withContext(Dispatchers.IO) {
+        metadata.copyToLocalTemp(uri)
+    }
+
     internal suspend fun addReadingCoverage(book: Book, changes: BitSet) = withContext(Dispatchers.IO) {
         mutex.withLock { database.addReadingCoverage(book, changes) }
     }

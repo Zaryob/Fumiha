@@ -1,0 +1,348 @@
+package io.github.zaryob.fumiha
+
+import android.graphics.Typeface
+import android.os.Build
+import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.style.StyleSpan
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+internal class PagedTextRenderHandle {
+    var pageRange: IntRange = 0..0
+    var fullText: String = ""
+    var layoutResult: TextLayoutResult? = null
+    var padXPx: Float = 0f
+    var padYPx: Float = 0f
+
+    fun extractTargetAt(page: Int, x: Float, y: Float): TextTarget? {
+        val layout = layoutResult ?: return null
+        if (fullText.isEmpty() || pageRange.first > pageRange.last) return null
+        val localX = (x - padXPx).coerceIn(0f, layout.size.width.toFloat().coerceAtLeast(1f))
+        val localY = (y - padYPx).coerceIn(0f, layout.size.height.toFloat().coerceAtLeast(1f))
+        val localOffset = layout.getOffsetForPosition(Offset(localX, localY))
+            .coerceIn(0, (pageRange.last - pageRange.first).coerceAtLeast(0))
+        val sliceText = layout.layoutInput.text.text
+        if (sliceText.isBlank()) return null
+
+        var start = localOffset
+        while (start > 0 && !sliceText[start - 1].isWhitespace() && sliceText[start - 1] !in SENTENCE_BREAKS) {
+            start--
+        }
+        var end = localOffset
+        while (end < sliceText.length && !sliceText[end].isWhitespace() && sliceText[end] !in SENTENCE_BREAKS) {
+            end++
+        }
+        val quote = sliceText.substring(start, end).trim()
+        val finalQuote = if (quote.isNotEmpty()) quote else {
+            val wStart = (localOffset - 24).coerceAtLeast(0)
+            val wEnd = (localOffset + 24).coerceAtMost(sliceText.length)
+            sliceText.substring(wStart, wEnd).trim()
+        }
+        if (finalQuote.isBlank()) return null
+        val globalStart = pageRange.first + start
+        return TextTarget(
+            page = page,
+            text = finalQuote,
+            locator = encodePagedLocation(globalStart, page),
+        )
+    }
+}
+
+@Composable
+internal fun PagedTextPage(
+    document: PagedTextDocument,
+    state: UiState,
+    marks: List<ReaderAnnotation>,
+    focus: TextTarget?,
+    renderHandle: PagedTextRenderHandle,
+    onMetrics: (PagedTextDocument, List<IntRange>) -> Unit,
+    onPageDisplayed: (PagedTextDocument, Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val fontKey = state.s("r.f.family", "serif")
+    val customPath = state.s("r.f.customPath")
+    val fontSize = state.n("r.f.size", 19.0).coerceIn(12.0, 36.0).toFloat()
+    val weightNum = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
+    val lineMult = state.n("r.f.line", 1.55).coerceIn(1.0, 2.2).toFloat()
+    val marginDpVal = state.n("r.f.margin", 56.0).coerceIn(8.0, 140.0).dp
+    val vertPadDp = maxOf(22.dp, marginDpVal * 0.55f)
+    val alignLeft = state.s("r.a.align") == "left"
+    val hyphenate = state.b("r.a.hyph")
+    val indent = state.b("r.a.indent")
+    val letterSpacingEm = (state.n("r.a.letter", 0.0) * 0.5).coerceIn(0.0, 0.25).toFloat()
+
+    val typeface = remember(context, fontKey, customPath, weightNum) {
+        val base = when (fontKey) {
+            "sans" -> Typeface.SANS_SERIF
+            "mono" -> Typeface.MONOSPACE
+            "accessible_dfa" -> runCatching {
+                Typeface.createFromAsset(context.assets, "readium/readium-css/fonts/AccessibleDfA.otf")
+            }.getOrElse { Typeface.SANS_SERIF }
+            "ia_duospace" -> runCatching {
+                Typeface.createFromAsset(context.assets, "readium/readium-css/fonts/iAWriterDuospace-Regular.ttf")
+            }.getOrElse { Typeface.MONOSPACE }
+            "dyslexic" -> runCatching {
+                Typeface.createFromAsset(context.assets, "readium/fonts/OpenDyslexic-Regular.otf")
+            }.getOrElse { Typeface.SANS_SERIF }
+            "custom" -> customPath.takeIf { it.isNotEmpty() }?.let { path ->
+                runCatching { File(path).takeIf(File::isFile)?.let(Typeface::createFromFile) }.getOrNull()
+            } ?: Typeface.SERIF
+            else -> Typeface.SERIF
+        }
+        if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, weightNum, false) else base
+    }
+    val composeFont = remember(typeface) { FontFamily(typeface) }
+
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .background(Paper)
+            .padding(horizontal = marginDpVal, vertical = vertPadDp),
+    ) {
+        val contentWidthPx = with(density) { maxWidth.toPx().roundToInt() }.coerceAtLeast(64)
+        val contentHeightPx = with(density) { maxHeight.toPx().roundToInt() }.coerceAtLeast(64)
+        val textSizePx = with(density) { fontSize.sp.toPx() }
+        val padXPx = with(density) { marginDpVal.toPx() }
+        val padYPx = with(density) { vertPadDp.toPx() }
+
+        val pages by produceState<List<IntRange>?>(
+            null,
+            document,
+            contentWidthPx,
+            contentHeightPx,
+            fontKey,
+            customPath,
+            fontSize,
+            weightNum,
+            lineMult,
+            alignLeft,
+            hyphenate,
+            indent,
+            letterSpacingEm,
+        ) {
+            value = withContext(Dispatchers.Default) {
+                paginateWithStaticLayout(
+                    document = document,
+                    typeface = typeface,
+                    textSizePx = textSizePx,
+                    lineMult = lineMult,
+                    letterSpacingEm = letterSpacingEm,
+                    widthPx = contentWidthPx,
+                    heightPx = contentHeightPx,
+                    alignLeft = alignLeft,
+                    hyphenate = hyphenate,
+                )
+            }
+        }
+
+        val visualPages = pages ?: document.canonicalPages
+        LaunchedEffect(document, pages) {
+            if (pages != null) onMetrics(document, pages!!)
+        }
+
+        val currentPage = state.i("r.page", 1).coerceIn(1, visualPages.size.coerceAtLeast(1))
+        val range = visualPages.getOrElse(currentPage - 1) { 0..0 }
+        val safeStart = range.first.coerceIn(0, document.fullText.length)
+        val safeEndExclusive = (range.last + 1).coerceIn(safeStart, document.fullText.length)
+        val slice = document.fullText.substring(safeStart, safeEndExclusive)
+
+        LaunchedEffect(document, currentPage, safeStart) {
+            renderHandle.pageRange = safeStart until safeEndExclusive
+            renderHandle.fullText = document.fullText
+            renderHandle.padXPx = padXPx
+            renderHandle.padYPx = padYPx
+            onPageDisplayed(document, currentPage, safeStart)
+        }
+
+        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, state.color) {
+            buildPagedAnnotatedString(
+                document = document,
+                slice = slice,
+                sliceStart = safeStart,
+                sliceEnd = safeEndExclusive,
+                marks = marks,
+                focus = focus,
+                colorEnabled = state.color,
+            )
+        }
+
+        Text(
+            text = annotated,
+            modifier = Modifier.fillMaxSize(),
+            color = Ink,
+            fontFamily = composeFont,
+            fontSize = fontSize.sp,
+            fontWeight = FontWeight(weightNum),
+            lineHeight = (fontSize * lineMult).sp,
+            letterSpacing = (fontSize * letterSpacingEm).sp,
+            textAlign = if (alignLeft) TextAlign.Start else TextAlign.Justify,
+            style = androidx.compose.ui.text.TextStyle(
+                hyphens = if (hyphenate) Hyphens.Auto else Hyphens.None,
+            ),
+            onTextLayout = { result ->
+                renderHandle.layoutResult = result
+                renderHandle.pageRange = safeStart until safeEndExclusive
+                renderHandle.fullText = document.fullText
+                renderHandle.padXPx = padXPx
+                renderHandle.padYPx = padYPx
+            },
+        )
+    }
+}
+
+private fun paginateWithStaticLayout(
+    document: PagedTextDocument,
+    typeface: Typeface,
+    textSizePx: Float,
+    lineMult: Float,
+    letterSpacingEm: Float,
+    widthPx: Int,
+    heightPx: Int,
+    alignLeft: Boolean,
+    hyphenate: Boolean,
+): List<IntRange> {
+    val full = document.fullText
+    if (full.isEmpty()) return listOf(0..0)
+
+    val paint = TextPaint().apply {
+        isAntiAlias = true
+        this.typeface = typeface
+        this.textSize = textSizePx
+        this.letterSpacing = letterSpacingEm
+    }
+    val headingSet = HashSet<Int>()
+    document.blocks.forEachIndexed { idx, block -> if (block.isHeading) headingSet.add(idx) }
+
+    val spannable = SpannableStringBuilder(full)
+    document.blockOffsets.forEachIndexed { idx, r ->
+        if (idx in headingSet && r.first < r.last) {
+            spannable.setSpan(StyleSpan(Typeface.BOLD), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    val pages = mutableListOf<IntRange>()
+    var cursor = 0
+    val len = full.length
+    val maxWindowChars = 6000
+    while (cursor < len) {
+        while (cursor < len && full[cursor].isWhitespace()) cursor++
+        if (cursor >= len) break
+        val windowEnd = (cursor + maxWindowChars).coerceAtMost(len)
+        val layout = StaticLayout.Builder.obtain(spannable, cursor, windowEnd, paint, widthPx)
+            .setLineSpacing(0f, lineMult)
+            .setIncludePad(false)
+            .setAlignment(
+                if (alignLeft) Layout.Alignment.ALIGN_NORMAL
+                else if (Build.VERSION.SDK_INT >= 26) Layout.Alignment.ALIGN_NORMAL
+                else Layout.Alignment.ALIGN_NORMAL,
+            )
+            .setHyphenationFrequency(
+                if (hyphenate) Layout.HYPHENATION_FREQUENCY_NORMAL else Layout.HYPHENATION_FREQUENCY_NONE,
+            )
+            .build()
+
+        var lastLine = 0
+        for (line in 0 until layout.lineCount) {
+            if (layout.getLineBottom(line) <= heightPx) lastLine = line else break
+        }
+        var endExclusive = layout.getLineEnd(lastLine).coerceIn(cursor + 1, windowEnd)
+        while (endExclusive > cursor + 1 && full[endExclusive - 1].isWhitespace()) endExclusive--
+        pages += cursor until endExclusive
+        cursor = endExclusive
+    }
+    return pages.ifEmpty { listOf(0 until len) }
+}
+
+private fun buildPagedAnnotatedString(
+    document: PagedTextDocument,
+    slice: String,
+    sliceStart: Int,
+    sliceEnd: Int,
+    marks: List<ReaderAnnotation>,
+    focus: TextTarget?,
+    colorEnabled: Boolean,
+): AnnotatedString = buildAnnotatedString {
+    append(slice)
+    document.blocks.forEachIndexed { index, block ->
+        if (!block.isHeading) return@forEachIndexed
+        val range = document.blockOffsets.getOrNull(index) ?: return@forEachIndexed
+        val localStart = (range.first - sliceStart).coerceIn(0, slice.length)
+        val localEnd = ((range.last + 1) - sliceStart).coerceIn(0, slice.length)
+        if (localEnd > localStart) {
+            addStyle(SpanStyle(fontWeight = FontWeight.Bold), localStart, localEnd)
+        }
+    }
+    for (mark in marks) {
+        val quote = mark.target.text.trim()
+        if (quote.isEmpty()) continue
+        var from = 0
+        while (true) {
+            val hit = slice.indexOf(quote, from, ignoreCase = true)
+            if (hit < 0) break
+            val style = if (mark.underline) {
+                SpanStyle(textDecoration = TextDecoration.Underline)
+            } else {
+                val bg = if (colorEnabled && mark.colorIndex in 0..2) {
+                    when (mark.colorIndex) {
+                        1 -> Color(0xFFB8CFE6)
+                        2 -> Color(0xFFBBD7C5)
+                        else -> Color(0xFFF2DE9B)
+                    }
+                } else {
+                    Color(0xFFD6D2C9)
+                }
+                SpanStyle(background = bg)
+            }
+            addStyle(style, hit, hit + quote.length)
+            from = hit + quote.length
+        }
+    }
+    val needle = focus?.text?.trim().orEmpty()
+    if (needle.isNotEmpty() && needle.length <= 200) {
+        val hit = slice.indexOf(needle, ignoreCase = true)
+        if (hit >= 0) {
+            addStyle(SpanStyle(background = Color(0xFFCBC6BC), textDecoration = TextDecoration.Underline), hit, hit + needle.length)
+        }
+    }
+}
+
+private val SENTENCE_BREAKS = setOf('.', ',', ';', ':', '!', '?', '(', ')', '"', '\'', '“', '”')

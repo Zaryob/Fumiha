@@ -104,6 +104,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var shownPdf: ShownPdf? = null
     private var pendingPdfReveal: TextTarget? = null
     private var pdfSelectionJob: Job? = null
+    private var pendingPagedCharOffset: Int? = null
+    private var pagedVisualPages: List<IntRange>? = null
+    private var pagedBeforeJump: Pair<Int, Int>? = null
     private var searchJob: Job? = null
     private var searchHits = emptyList<TextTarget>()
     private var catalogNotesJob: Job? = null
@@ -319,7 +322,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "nextch" -> dispatch("ch:1")
                     "prevch" -> dispatch("ch:-1")
                     "backpos", "bm" -> dispatch(zone)
-                    "fplus", "fminus" -> if (document is EpubDocument) {
+                    "fplus", "fminus" -> if (document is EpubDocument || document is PagedTextDocument) {
                         reduce("step:r.f.size:${if (zone == "fplus") 1 else -1}:12:36")
                     }
                     "menu", "goto", "toc" -> reduce("zact:$zone")
@@ -363,7 +366,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "find" -> if (state.b("r.searchSupported")) reduce(action)
             "searchBook" -> searchBook()
             "searchHit" -> searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
-            "pdfPreview" -> if (document is PdfDocument) {
+            "pdfPreview" -> if (document is FixedPageDocument) {
                 bookMap = null
                 pdfPreviewFirstPage = state.i("r.page")
                 state = state.update("r.pdf.grid" to (payload.toIntOrNull()?.takeIf { it == 4 || it == 9 } ?: 1),
@@ -383,7 +386,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 navigate("jump:$payload")
             }
             "pdfSelect" -> startPdfSelection()
-            "pdfCropSelect" -> if (document is PdfDocument) {
+            "pdfCropSelect" -> if (document is FixedPageDocument) {
                 state = state.update(
                     "r.pdf.cropSelect" to true,
                     "r.pdf.regionSelect" to false,
@@ -392,7 +395,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.tools_pdf_draw_crop_hint),
                 )
             }
-            "pdfRegionSelect" -> if (document is PdfDocument) {
+            "pdfRegionSelect" -> if (document is FixedPageDocument) {
                 state = state.update(
                     "r.pdf.regionSelect" to true,
                     "r.pdf.cropSelect" to false,
@@ -401,10 +404,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.tools_pdf_draw_region_hint),
                 )
             }
-            "pdfRegionClear" -> if (document is PdfDocument) {
+            "pdfRegionClear" -> if (document is FixedPageDocument) {
                 state = state.update("r.pdf.regions" to emptyList<String>(), "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
             }
-            "pdfManualCropReset" -> if (document is PdfDocument) {
+            "pdfManualCropReset" -> if (document is FixedPageDocument) {
                 state = state.update("r.pdf.cropRect" to "", "r.pdf.cropRectOdd" to "", "r.pdf.panX" to 0, "r.pdf.panY" to 0)
             }
             "back" -> when {
@@ -620,8 +623,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun onPdfPageRendered(document: PdfDocument, viewport: PdfViewport, rendered: PdfFrame, lastPage: Int = viewport.page): Boolean {
-        if (this.document !== document || pdfText != null ||
+    fun onPdfPageRendered(document: FixedPageDocument, viewport: PdfViewport, rendered: PdfFrame, lastPage: Int = viewport.page): Boolean {
+        if (this.document !== document || (document is PdfDocument && pdfText != null) ||
             viewport != state.pdfViewport(viewport.width, viewport.height)) return false
         if (revealPdfAnchor(viewport, rendered)) return false
         shownPdf = ShownPdf(viewport, rendered)
@@ -635,6 +638,40 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         return true
     }
 
+    fun selectPagedText(target: TextTarget) {
+        if (document !is PagedTextDocument) return
+        beginSelection(target)
+    }
+
+    fun onPagedTextMetrics(doc: PagedTextDocument, pageRanges: List<IntRange>) {
+        if (this.document !== doc || pageRanges.isEmpty()) return
+        val prevCount = doc.timeline.pages
+        val anchorOffset = pendingPagedCharOffset ?: pagedVisualPages?.getOrNull(state.i("r.page") - 1)?.first
+        doc.updateVisualTimeline(pageRanges)
+        pagedVisualPages = pageRanges
+        val targetPage = if (anchorOffset != null) {
+            pendingPagedCharOffset = null
+            (pageRanges.indexOfFirst { anchorOffset <= it.last }.takeIf { it >= 0 } ?: pageRanges.lastIndex) + 1
+        } else {
+            state.i("r.page", 1).coerceIn(1, pageRanges.size)
+        }
+        val progress = (targetPage * 100.0 / pageRanges.size).roundToInt().coerceIn(1, if (targetPage == pageRanges.size) 100 else 99)
+        if (prevCount != pageRanges.size || state.i("r.page") != targetPage || state.document.pages != pageRanges.size) {
+            state = state.withDocument(doc.timeline).update("r.page" to targetPage, "r.progress" to progress)
+        }
+    }
+
+    fun onPagedTextShown(doc: PagedTextDocument, page: Int, charOffset: Int) {
+        if (this.document !== doc) return
+        val total = doc.timeline.pages.coerceAtLeast(1)
+        val safePage = page.coerceIn(1, total)
+        val progress = (safePage * 100.0 / total).roundToInt().coerceIn(1, if (safePage == total) 100 else 99)
+        if (state.i("r.progress") != progress) state = state.update("r.progress" to progress)
+        savePosition(encodePagedLocation(charOffset, safePage), progress)
+        displayedCoverage = (safePage - 1) until safePage
+        updateCoverage()
+    }
+
     private fun quickTool(tool: String) {
         if (document == null) return
         when (tool) {
@@ -644,8 +681,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "nextch" -> navigate("ch:1")
             "bm", "find", "backpos", "tts" -> dispatch(tool)
             "split" -> dispatch("split:text")
-            "zoomreset", "pen", "eraser" -> if (document is PdfDocument) reduce("zact:$tool")
-            "fminus", "fplus" -> if (document is EpubDocument) reduce("zact:$tool")
+            "zoomreset", "pen", "eraser" -> if (document is FixedPageDocument) reduce("zact:$tool")
+            "fminus", "fplus" -> if (document is EpubDocument || document is PagedTextDocument) reduce("zact:$tool")
             "menu", "toc", "touchx" -> reduce("zact:$tool")
         }
     }
@@ -771,7 +808,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         flushNotebook()
         savedState[NOTES_EXPORT_BOOK] = bundleOf(
             "id" to book.id, "title" to book.title, "file" to book.filename, "author" to book.author,
-            "epub" to (book.format == BookFormat.EPUB),
+            "format" to book.format.name,
         )
         val name = book.title.ifBlank { book.filename.substringBeforeLast('.') }.take(100)
             .replace(Regex("""[/\\\p{Cntrl}]"""), "_")
@@ -784,7 +821,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = Book(
             id = pending.getString("id") ?: return,
             filename = pending.getString("file").orEmpty(),
-            format = if (pending.getBoolean("epub")) BookFormat.EPUB else BookFormat.PDF,
+            format = pending.getString("format")?.let { runCatching { BookFormat.valueOf(it) }.getOrNull() }
+                ?: BookFormat.PDF,
             title = pending.getString("title").orEmpty(),
             author = pending.getString("author").orEmpty(),
         )
@@ -873,7 +911,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to "pen", "r.inkProjection" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
-        if (book.format == BookFormat.EPUB) {
+        val flowText = book.format == BookFormat.EPUB || book.format == BookFormat.TXT ||
+            book.format == BookFormat.FB2 || book.format == BookFormat.MOBI
+        val fixedFormat = book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR
+        if (flowText) {
             val prefix = typographyPrefix(book)
             val custom = epubAppearanceDefaults.keys.any { preferences.contains(prefix + it) }
             state = state.update("r.scope" to if (custom) "book" else "all")
@@ -888,7 +929,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val file = accessibleBookLocation(getApplication<Application>(), book, source, folder)
                     ?: throw SecurityException("Folder access unavailable")
                 val uri = file.uri.toUri()
-                if (book.format == BookFormat.PDF) {
+                if (fixedFormat) {
                     pdfFolder = file.takeUnless { it.source == OPENED_BOOKS }?.let { folderKey(it.source, it.folder) }
                     state = pdfAppearance.restore(state, book.id, pdfFolder).update(
                         "r.pdf.zoom" to "fit", "r.pdf.manual" to 100, "r.pdf.folderAvailable" to (pdfFolder != null),
@@ -902,10 +943,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val ink = repository.readerAttachments(book, "ink")
                 val notebook = repository.readerAttachments(book, "notebook")["text"].orEmpty()
                 val savedBookmarks = repository.readerAttachments(book, "bookmark")
+                val encoding = state.s("r.a.enc", "UTF-8")
                 withContext(Dispatchers.IO) {
                     created = when (book.format) {
                         BookFormat.PDF -> PdfDocument.open(getApplication(), uri)
                         BookFormat.EPUB -> EpubDocument.open(getApplication(), uri)
+                        BookFormat.CBZ, BookFormat.CBR -> {
+                            val local = repository.copyToLocalTemp(uri)
+                            ComicDocument.openFile(local, deleteOnClose = true)
+                        }
+                        BookFormat.TXT, BookFormat.FB2, BookFormat.MOBI -> {
+                            val local = repository.copyToLocalTemp(uri)
+                            PagedTextDocument.openFile(local, book.format, encoding, deleteOnClose = true)
+                        }
                     }
                 }
                 val opened = checkNotNull(created)
@@ -913,9 +963,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val mark = note?.mark?.let { requested -> marks.firstOrNull { it.id == requested.id } }
                 val focusTarget = mark?.target ?: citationTarget
                 val resolvedCitationPage = citationTarget?.page?.takeIf { it > 0 } ?: citationPage
-                val pdfPosition = if (opened is PdfDocument) PdfReadingPosition.decode(location) else null
+                val pdfPosition = if (opened is FixedPageDocument) PdfReadingPosition.decode(location) else null
+                val decodedPaged = if (opened is PagedTextDocument) decodePagedOffset(location) else null
+                val citationPagedOffset = if (opened is PagedTextDocument) {
+                    decodePagedOffset(focusTarget?.locator)?.first
+                } else null
+                pendingPagedCharOffset = citationPagedOffset ?: decodedPaged?.first
                 val previous = when (opened) {
-                    is PdfDocument -> resolvedCitationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
+                    is FixedPageDocument -> resolvedCitationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
                     is EpubDocument -> {
                         val saved = opened.restore(location)
                         val target = focusTarget?.let { opened.restore(it.locator) ?: opened.locator(it.page) }
@@ -924,10 +979,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         if (target != null && target != saved) opened.previous = saved
                         saved?.locations?.position ?: 1
                     }
+                    is PagedTextDocument -> decodedPaged?.second ?: location?.toIntOrNull() ?: 1
                 }
                 val page = when (opened) {
-                    is PdfDocument -> focusTarget?.page?.takeIf { it > 0 } ?: resolvedCitationPage ?: previous
+                    is FixedPageDocument -> focusTarget?.page?.takeIf { it > 0 } ?: resolvedCitationPage ?: previous
                     is EpubDocument -> opened.current?.locations?.position ?: previous
+                    is PagedTextDocument -> {
+                        val off = citationPagedOffset
+                        when {
+                            off != null -> opened.canonicalPageForOffset(off)
+                            focusTarget?.page?.takeIf { it > 0 } != null -> focusTarget.page
+                            resolvedCitationPage != null -> resolvedCitationPage
+                            else -> previous
+                        }
+                    }
                 }
                 currentLocation = location
                 queuedPosition = book.progress?.let { progress -> location?.let { ReadingPosition(it, progress) } }
@@ -939,7 +1004,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 document = opened
                 created = null
                 val view = when {
-                    opened is PdfDocument && (mark != null || citationTarget?.boxes?.isNotEmpty() == true) ->
+                    opened is FixedPageDocument && (mark != null || citationTarget?.boxes?.isNotEmpty() == true) ->
                         state.update("r.pdf.layout" to "page", "r.pdf.zoom" to "fit")
                     pdfPosition != null -> pdfPosition.restore(state,
                         preferAppearance = pdfPosition.usesAppearance || pdfAppearance.hasLayout(book.id, pdfFolder))
@@ -952,11 +1017,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.progress" to ((opened as? EpubDocument)?.let { epub -> epub.current?.let(epub::progress) } ?: book.progress ?: 0),
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
-                    "r.searchSupported" to true,
-                    "r.ttsSupported" to (opened is EpubDocument || Build.VERSION.SDK_INT >= 35),
+                    "r.searchSupported" to (opened !is ComicDocument),
+                    "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || Build.VERSION.SDK_INT >= 35),
                 )
                 textFocus = focusTarget
-                if (opened is PdfDocument) pendingPdfReveal = focusTarget
+                if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
                 updateReadingSession()
                 write { repository.markOpened(book.id) }
             } catch (error: CancellationException) {
@@ -967,11 +1032,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     readingBook = null
                     showRelinkDialog(relinkOnFailure.copy(oldBookId = book.id, oldBookTitle = book.title))
                 } else {
+                    val errorRes = when (error) {
+                        is SecurityException -> R.string.catalog_access_error
+                        is CompressedRarUnsupportedException -> R.string.document_cbr_compressed_error
+                        is DrmProtectedDocumentException -> R.string.document_drm_error
+                        is UnsupportedCompressionException -> R.string.document_mobi_compression_error
+                        else -> R.string.document_open_error
+                    }
                     state = state.update(
                         "r.loading" to false, "r.err" to true,
-                        "msg" to getApplication<Application>().getString(
-                            if (error is SecurityException) R.string.catalog_access_error else R.string.document_open_error,
-                        ),
+                        "msg" to getApplication<Application>().getString(errorRes),
                     )
                 }
             } finally {
@@ -1006,7 +1076,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     if (target != null) jumpEpub(epub, target)
                 }
             }
-        } else if (document is PdfDocument) {
+        } else if (document is FixedPageDocument) {
             if (command == "turn" && state.i("r.pdf.grid") > 1) {
                 val grid = state.i("r.pdf.grid")
                 val target = state.i("r.pdf.previewTarget", pdfPreviewFirstPage)
@@ -1039,6 +1109,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             )
             if (returnView != null) state = returnView.restore(state)
             displayedCoverage = null
+        } else if (document is PagedTextDocument) {
+            val page = state.i("r.page")
+            val navigation = if (command == "bookmarkGo") {
+                val targetOffset = decodePagedOffset(bookmarks[delta])?.first
+                val resolvedPage = if (targetOffset != null && !pagedVisualPages.isNullOrEmpty()) {
+                    (pagedVisualPages!!.indexOfFirst { targetOffset <= it.last }.takeIf { it >= 0 } ?: pagedVisualPages!!.lastIndex) + 1
+                } else delta
+                "jump:$resolvedPage"
+            } else action
+            val next = state.reduce(navigation)
+            if (next.i("r.page") == page) return
+            val canReturn = state.b("r.canReturn") || command != "turn"
+            val prevOffset = pagedVisualPages?.getOrNull(page - 1)?.first ?: 0
+            val savedBack = pagedBeforeJump.takeIf { command == "backpos" && it?.first == next.i("r.page") }
+            if (command != "turn") pagedBeforeJump = page to prevOffset
+            if (savedBack != null) pendingPagedCharOffset = savedBack.second
+            state = next.update(
+                "r.canReturn" to canReturn,
+                "r.prev" to if (command == "turn") state.i("r.prev") else page,
+            )
+            displayedCoverage = null
         }
     }
 
@@ -1068,6 +1159,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             if (epub != null) {
                 epub.mapChapters.forEach { (label, locator) ->
                     add(BookMapEntry(MapMark.SECTION, epub.progressFraction(locator), locator.locations.position ?: 1, label, locator))
+                }
+            } else if (active is PagedTextDocument) {
+                if (active.timeline.chapters.isNotEmpty()) {
+                    active.timeline.chapters.forEach { chapter ->
+                        add(BookMapEntry(MapMark.SECTION, fraction(chapter.page, null), chapter.page, chapter.title))
+                    }
+                } else {
+                    for (page in 1..total step 10) {
+                        add(BookMapEntry(MapMark.PAGES, fraction(page, null), page, endPage = minOf(total, page + 9)))
+                    }
                 }
             } else {
                 for (page in 1..total step 25) {
@@ -1289,6 +1390,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             (native + recognized).sortedBy { it.page }
                         }
                         is EpubDocument -> book.search(query)
+                        is PagedTextDocument -> book.search(query)
+                        is ComicDocument -> emptyList()
                     }
                 }
                 if (document !== book) return@launch
@@ -1307,16 +1410,28 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun openSearchResult(target: TextTarget) {
         val epub = document as? EpubDocument
-        if (epub != null) {
-            val location = epub.restore(target.locator) ?: return
-            if (!jumpEpub(epub, location)) return
-        } else {
-            navigate("jump:${target.page}")
-            if (state.s("r.pdf.layout") == "columns" && target.boxes.isNotEmpty()) {
-                state = state.update("r.pdf.layout" to "crop", "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+        val paged = document as? PagedTextDocument
+        when {
+            epub != null -> {
+                val location = epub.restore(target.locator) ?: return
+                if (!jumpEpub(epub, location)) return
             }
-            focusPdfTarget(target)
-            if (target.needsOcrAnchor) resolveLegacyOcrAnchor(target)
+            paged != null -> {
+                val offset = decodePagedOffset(target.locator)?.first
+                val resolvedPage = if (offset != null && !pagedVisualPages.isNullOrEmpty()) {
+                    (pagedVisualPages!!.indexOfFirst { offset <= it.last }.takeIf { it >= 0 } ?: pagedVisualPages!!.lastIndex) + 1
+                } else target.page.coerceIn(1, paged.timeline.pages)
+                if (offset != null && pagedVisualPages.isNullOrEmpty()) pendingPagedCharOffset = offset
+                navigate("jump:$resolvedPage")
+            }
+            else -> {
+                navigate("jump:${target.page}")
+                if (state.s("r.pdf.layout") == "columns" && target.boxes.isNotEmpty()) {
+                    state = state.update("r.pdf.layout" to "crop", "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+                }
+                focusPdfTarget(target)
+                if (target.needsOcrAnchor) resolveLegacyOcrAnchor(target)
+            }
         }
         textFocus = target
         state = state.update("r.menu" to false, "r.panel" to null)
@@ -1564,6 +1679,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                                 speak(text)
                             }
                         }
+                        is ComicDocument -> Unit
+                        is PagedTextDocument -> {
+                            val visual = pagedVisualPages
+                            val pagesCount = visual?.size ?: active.timeline.pages
+                            for (page in firstPage..pagesCount) {
+                                speechPaused.first { !it }
+                                val text = if (visual != null) {
+                                    val range = visual[page - 1]
+                                    active.fullText.substring(
+                                        range.first.coerceIn(0, active.fullText.length),
+                                        (range.last + 1).coerceIn(0, active.fullText.length),
+                                    )
+                                } else {
+                                    active.pageText(page)
+                                }
+                                if (text.isBlank()) continue
+                                if (page != state.i("r.page")) navigate("jump:$page")
+                                speak(text)
+                            }
+                        }
                         is EpubDocument -> {
                             val iterator = active.speechIterator() ?: return@use
                             var href = active.current?.href
@@ -1695,7 +1830,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             state = state.update("r.split" to "ink", "r.pen.on" to true, "r.menu" to false, "r.panel" to null)
             return
         }
-        val pdf = document as? PdfDocument ?: return
+        val pdf = document as? FixedPageDocument ?: return
         val page = slot.toIntOrNull()?.takeIf { it in 1..pdf.timeline.pages } ?: return
         navigate("jump:$page")
         textFocus = null
@@ -1799,17 +1934,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             write { repository.load() }
         }
         updateCatalogNotes(before)
-        val epub = readingBook?.takeIf { it.format == BookFormat.EPUB }
-        if (epub != null) {
-            if (before.s("r.scope") != state.s("r.scope")) loadTypography(epub.takeIf { state.s("r.scope") == "book" })
-            else if (action.startsWith("theme:")) saveTypography(epub, EPUB_PRESET_KEYS + "r.theme")
+        if (before.s("r.a.enc", "UTF-8") != state.s("r.a.enc", "UTF-8")) {
+            reloadTxtEncoding(state.s("r.a.enc", "UTF-8"))
+        }
+        val flowBook = readingBook?.takeIf {
+            it.format == BookFormat.EPUB || it.format == BookFormat.TXT ||
+                it.format == BookFormat.FB2 || it.format == BookFormat.MOBI
+        }
+        if (flowBook != null) {
+            if (before.s("r.scope") != state.s("r.scope")) loadTypography(flowBook.takeIf { state.s("r.scope") == "book" })
+            else if (action.startsWith("theme:")) saveTypography(flowBook, EPUB_PRESET_KEYS + "r.theme")
             else {
                 val changes = epubAppearanceDefaults.keys.filter { before.value(it) != state.value(it) }.toMutableList()
                 if (changes.any { it in EPUB_PRESET_KEYS } && state.s("r.theme").isNotEmpty()) {
                     state = state.update("r.theme" to "")
                     changes += "r.theme"
                 }
-                if (changes.isNotEmpty()) saveTypography(epub, changes)
+                if (changes.isNotEmpty()) saveTypography(flowBook, changes)
             }
         } else {
             val globalChanges = epubAppearanceDefaults.keys.filter { before.value(it) != state.value(it) }
@@ -1820,9 +1961,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
-        readingBook?.takeIf { it.format == BookFormat.PDF }?.let { pdfAppearance.remember(it.id, before, state) }
+        readingBook?.takeIf {
+            it.format == BookFormat.PDF || it.format == BookFormat.CBZ || it.format == BookFormat.CBR
+        }?.let { pdfAppearance.remember(it.id, before, state) }
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
-            "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc",
+            "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
             "r.splitRatio", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.speed")
         val changed = stored.filter { before.value(it) != state.value(it) }
@@ -1858,15 +2001,33 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun resetBookAppearance() {
-        val book = readingBook?.takeIf { it.format == BookFormat.EPUB } ?: return
+        val book = readingBook?.takeIf {
+            it.format == BookFormat.EPUB || it.format == BookFormat.TXT ||
+                it.format == BookFormat.FB2 || it.format == BookFormat.MOBI
+        } ?: return
         val prefix = typographyPrefix(book)
         preferences.edit { epubAppearanceDefaults.keys.forEach { remove(prefix + it) } }
         state = state.update("r.scope" to "all")
         loadTypography(null)
     }
 
+    private fun reloadTxtEncoding(encoding: String) {
+        val active = document as? PagedTextDocument ?: return
+        if (active.format != BookFormat.TXT || active.initialEncoding == encoding) return
+        viewModelScope.launch {
+            val reloaded = withContext(Dispatchers.IO) { active.reloadEncoding(encoding) } ?: return@launch
+            if (document !== active) return@launch
+            val oldPage = state.i("r.page", 1)
+            val oldOffset = pagedVisualPages?.getOrNull(oldPage - 1)?.first ?: 0
+            pendingPagedCharOffset = oldOffset.coerceAtMost((reloaded.fullText.length - 1).coerceAtLeast(0))
+            pagedVisualPages = null
+            document = reloaded
+            state = state.withDocument(reloaded.timeline).update("r.search.results" to emptyList<ReaderResult>(), "r.search.status" to "")
+        }
+    }
+
     private fun resetPdfAppearance() {
-        if (document !is PdfDocument) return
+        if (document !is FixedPageDocument) return
         val book = readingBook ?: return
         pdfAppearance.reset(book.id)
         state = pdfAppearance.restore(state, folder = pdfFolder).update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
@@ -1875,14 +2036,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun savePdfFolderAppearance() {
         val folder = pdfFolder ?: return
-        if (document !is PdfDocument) return
+        if (document !is FixedPageDocument) return
         pdfAppearance.saveFolder(folder, state)
         state = state.update("r.pdf.folderProfile" to true)
     }
 
     private fun resetPdfFolderAppearance() {
         val folder = pdfFolder ?: return
-        if (document !is PdfDocument) return
+        if (document !is FixedPageDocument) return
         val book = readingBook ?: return
         val layout = state.s("r.pdf.layout")
         pdfAppearance.resetFolder(folder)
@@ -1923,6 +2084,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
             "opt.exp" to (preferences.getString("opt.exp", "md") ?: "md"),
             "labels" to (preferences.getString("labels", "auto") ?: "auto"),
+            "r.a.enc" to (preferences.getString("r.a.enc", "UTF-8") ?: "UTF-8"),
             "r.status" to preferences.getBoolean("r.status", true),
             "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),
@@ -2084,7 +2246,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun toggleBookmark() {
         val book = readingBook ?: return
         val page = state.i("r.page")
-        val location = if (document is PdfDocument) page.toString() else currentLocation ?: return
+        val location = when (document) {
+            is FixedPageDocument -> page.toString()
+            is PagedTextDocument -> {
+                val offset = pagedVisualPages?.getOrNull(page - 1)?.first ?: 0
+                encodePagedLocation(offset, page)
+            }
+            is EpubDocument -> currentLocation ?: return
+            null -> return
+        }
         val saved = if (bookmarks.remove(page) == null) location.also { bookmarks[page] = it } else null
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), saved) }
         state = state.update("r.bms" to bookmarks.keys.sorted())
@@ -2130,11 +2300,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val folders = book.locations.mapTo(mutableSetOf()) { folderKey(it.source, it.folder) }
             for (folder in folders) directFolderBooks.getOrPut(folder) { mutableSetOf() }.add(book.id)
             DemoBook(
-                id, book.title, book.author, book.format.label, book.progress ?: 0,
-                "", 0, emptyList(), book.size / 1048576.0, "", book.opened?.let {
+                id = id,
+                t = book.title,
+                a = book.author,
+                f = book.format.label,
+                p = book.progress ?: 0,
+                series = book.series,
+                sn = book.seriesIndex,
+                tags = book.tags,
+                mb = book.size / 1048576.0,
+                dir = "",
+                last = book.opened?.let {
                     TimeUnit.MILLISECONDS.toDays((current - it).coerceAtLeast(0)).coerceAtMost(998).toInt()
-                } ?: 999, 0, book.pages ?: 0, book.format == BookFormat.PDF, book.filename,
-                book.favorite, folders, book.opened ?: 0, book.added,
+                } ?: 999,
+                added = 0,
+                pages = book.pages ?: 0,
+                fixed = book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR,
+                filename = book.filename,
+                favorite = book.favorite,
+                folderIds = folders,
+                openedAt = book.opened ?: 0,
+                addedAt = book.added,
             )
         }
         val parentByKey = snapshot.folders.associate { f ->
@@ -2243,6 +2429,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         queuedPosition = null
         lastPositionWriteAt = 0L
         shownPdf = null
+        pendingPagedCharOffset = null
+        pagedVisualPages = null
+        pagedBeforeJump = null
         state = state.withDocument(null).update("r.pdf.folderAvailable" to false, "r.pdf.folderProfile" to false)
         if (old != null) viewModelScope.launch(Dispatchers.IO) { old.close() }
     }

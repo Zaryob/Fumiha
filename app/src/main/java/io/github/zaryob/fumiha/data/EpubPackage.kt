@@ -15,6 +15,9 @@ internal data class EpubPackage(
     val title: String,
     val author: String,
     val covers: List<EpubResource>,
+    val series: String = "",
+    val seriesIndex: Int = 0,
+    val tags: List<String> = emptyList(),
 )
 
 private data class ManifestItem(val resource: EpubResource, val isCover: Boolean)
@@ -38,11 +41,47 @@ internal fun epubPackage(archive: ZipFile): EpubPackage {
     var author = ""
     var legacyCover: String? = null
     var guideCover: String? = null
+    var calibreSeries = ""
+    var calibreSeriesIndex = 0
+    val tags = linkedSetOf<String>()
+    val collections = linkedMapOf<String, String>()
+    val collectionTypes = mutableMapOf<String, String>()
+    val groupPositions = mutableMapOf<String, Int>()
+    var anonCollectionSeq = 0
     opf.inputStream().eachTag { tag ->
         when (tag.name) {
             "title" -> if (title.isEmpty()) title = tag.nextText().cleanMetadata()
             "creator" -> if (author.isEmpty()) author = tag.nextText().cleanMetadata()
-            "meta" -> if (tag.attr("name") == "cover") legacyCover = tag.attr("content")
+            "subject" -> {
+                val subject = tag.nextText().cleanMetadata().take(48)
+                if (subject.isNotBlank() && tags.size < MAX_TAGS) tags.add(subject)
+            }
+            "meta" -> {
+                val name = tag.attr("name")
+                val property = tag.attr("property")
+                when {
+                    name == "cover" -> legacyCover = tag.attr("content")
+                    name == "calibre:series" && calibreSeries.isEmpty() ->
+                        calibreSeries = tag.attr("content").orEmpty().cleanMetadata()
+                    name == "calibre:series_index" && calibreSeriesIndex == 0 ->
+                        calibreSeriesIndex = tag.attr("content").orEmpty().parseSeriesIndex()
+                    property == "belongs-to-collection" -> {
+                        val id = tag.attr("id").orEmpty().ifBlank { "_anon_${anonCollectionSeq++}" }
+                        val value = tag.nextText().cleanMetadata()
+                        if (value.isNotEmpty()) collections[id] = value
+                    }
+                    property == "collection-type" -> {
+                        val target = tag.attr("refines").orEmpty().removePrefix("#")
+                        val value = tag.nextText().cleanMetadata().lowercase()
+                        if (target.isNotEmpty() && value.isNotEmpty()) collectionTypes[target] = value
+                    }
+                    property == "group-position" -> {
+                        val target = tag.attr("refines").orEmpty().removePrefix("#")
+                        val index = tag.nextText().parseSeriesIndex()
+                        if (target.isNotEmpty() && index > 0) groupPositions[target] = index
+                    }
+                }
+            }
             "reference" -> if (tag.attr("type") == "cover") guideCover = tag.attr("href")
             "item" -> {
                 val id = tag.attr("id")
@@ -56,6 +95,17 @@ internal fun epubPackage(archive: ZipFile): EpubPackage {
         }
     }
 
+    val chosenCollectionId = collections.keys.firstOrNull { collectionTypes[it] == "series" }
+        ?: collections.keys.firstOrNull { it !in collectionTypes }
+    val resolvedSeries = (chosenCollectionId?.let(collections::get) ?: calibreSeries).trim()
+    val resolvedSeriesIndex = when {
+        chosenCollectionId != null && (groupPositions[chosenCollectionId] ?: 0) > 0 ->
+            groupPositions.getValue(chosenCollectionId)
+        resolvedSeries == calibreSeries && calibreSeriesIndex > 0 -> calibreSeriesIndex
+        chosenCollectionId != null -> groupPositions[chosenCollectionId] ?: calibreSeriesIndex
+        else -> calibreSeriesIndex
+    }
+
     val covers = buildList {
         items.values.filter(ManifestItem::isCover).forEach { add(it.resource) }
         items[legacyCover]?.let { add(it.resource) }
@@ -65,7 +115,7 @@ internal fun epubPackage(archive: ZipFile): EpubPackage {
             add(declared ?: EpubResource(guidePath, ""))
         }
     }
-    return EpubPackage(title, author, covers)
+    return EpubPackage(title, author, covers, resolvedSeries, resolvedSeriesIndex, tags.toList())
 }
 
 internal fun ZipFile.coverCandidates(pkg: EpubPackage): Sequence<String> = sequence {
@@ -147,8 +197,11 @@ private fun InputStream.eachTag(block: (XmlPullParser) -> Unit) {
 private fun XmlPullParser.attr(name: String): String? = getAttributeValue(null, name)
 
 private fun String.cleanMetadata(): String = trim().replace(WHITESPACE, " ").take(512)
+private fun String.parseSeriesIndex(): Int =
+    trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { kotlin.math.round(it).toInt() } ?: 0
 
 private val WHITESPACE = Regex("\\s+")
+private const val MAX_TAGS = 8
 private val MARKUP_TYPES = setOf("application/xhtml+xml", "text/html", "image/svg+xml")
 private val MARKUP_SUFFIXES = setOf("xhtml", "html", "htm", "svg")
 private val HTML_NAMESPACES = setOf("", "http://www.w3.org/1999/xhtml")

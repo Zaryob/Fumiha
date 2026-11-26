@@ -9,23 +9,51 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
+import android.util.Xml
+import io.github.zaryob.fumiha.openComicArchive
+import io.github.zaryob.fumiha.parseTextDocument
 import kotlinx.coroutines.ensureActive
+import org.xmlpull.v1.XmlPullParser
 import java.io.Closeable
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
-internal data class Metadata(val title: String = "", val author: String = "", val pages: Int? = null)
+internal data class Metadata(
+    val title: String = "",
+    val author: String = "",
+    val pages: Int? = null,
+    val series: String = "",
+    val seriesIndex: Int = 0,
+    val tags: List<String> = emptyList(),
+)
 
 internal class DocumentMetadata(private val resolver: ContentResolver, private val cache: File) {
     suspend fun read(uri: Uri, format: BookFormat): Metadata = when (format) {
-        BookFormat.PDF -> withPdf(uri) { Metadata(pages = it.pageCount) }
+        BookFormat.PDF -> {
+            val pages = withPdf(uri) { it.pageCount }
+            val extra = runCatching { readPdfEmbeddedMetadata(uri) }.getOrNull() ?: Metadata()
+            extra.copy(pages = pages)
+        }
         BookFormat.EPUB -> withEpub(uri) { archive ->
             val pkg = epubPackage(archive)
-            Metadata(pkg.title, pkg.author)
+            Metadata(
+                title = pkg.title,
+                author = pkg.author,
+                series = pkg.series,
+                seriesIndex = pkg.seriesIndex,
+                tags = pkg.tags,
+            )
+        }
+        BookFormat.CBZ, BookFormat.CBR -> withLocalCopy(uri) { file ->
+            openComicArchive(file).use { it.readMetadata() }
+        }
+        BookFormat.TXT, BookFormat.FB2, BookFormat.MOBI -> withLocalCopy(uri) { file ->
+            parseTextDocument(file, format).metadata
         }
     }
 
@@ -48,6 +76,37 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
             archive.coverCandidates(pkg).firstNotNullOfOrNull { path ->
                 archive.readEntry(path, 16 * 1024 * 1024)?.let(::decodeCover)
             }
+        }
+        BookFormat.CBZ, BookFormat.CBR -> withLocalCopy(uri) { file ->
+            openComicArchive(file).use { archive ->
+                archive.readPageBytes(0)?.let(::decodeCover)
+            }
+        }
+        BookFormat.TXT -> null
+        BookFormat.FB2, BookFormat.MOBI -> withLocalCopy(uri) { file ->
+            parseTextDocument(file, format).coverBytes?.let(::decodeCover)
+        }
+    }
+
+    suspend fun copyToLocalTemp(uri: Uri): File = localCopy(uri)
+
+    private fun readPdfEmbeddedMetadata(uri: Uri): Metadata {
+        val descriptor = resolver.openFileDescriptor(uri, "r") ?: return Metadata()
+        return descriptor.use { pfd ->
+            val length = pfd.statSize.takeIf { it > 0 } ?: 0L
+            val chunk = 65536
+            val buf = FileInputStream(pfd.fileDescriptor).use { input ->
+                val head = input.readUpTo(chunk)
+                if (length <= chunk * 2) {
+                    val rest = if (head.size == chunk) input.readUpTo(chunk) else ByteArray(0)
+                    String(head, Charsets.ISO_8859_1) + String(rest, Charsets.ISO_8859_1)
+                } else {
+                    input.channel.position((length - chunk).coerceAtLeast(0L))
+                    val tail = input.readUpTo(chunk)
+                    String(head, Charsets.ISO_8859_1) + "\n" + String(tail, Charsets.ISO_8859_1)
+                }
+            }
+            parsePdfMetadataText(buf)
         }
     }
 
@@ -149,6 +208,154 @@ internal class OpenPdf(val renderer: PdfRenderer, private val copy: File? = null
 
 private const val THUMB_EDGE = 480
 private const val MAX_COPY_BYTES = 256L * 1024 * 1024
+
+internal fun parsePdfMetadataText(raw: String): Metadata {
+    var title = ""
+    var author = ""
+    var series = ""
+    var seriesIndex = 0
+    val tags = linkedSetOf<String>()
+
+    val xmpStart = raw.indexOf("<x:xmpmeta")
+    val xmpEnd = if (xmpStart >= 0) raw.indexOf("</x:xmpmeta>", xmpStart) else -1
+    if (xmpStart >= 0 && xmpEnd > xmpStart) {
+        val xmp = raw.substring(xmpStart, xmpEnd + "</x:xmpmeta>".length)
+        runCatching {
+            val parser = Xml.newPullParser().apply {
+                setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+                setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+                setInput(xmp.byteInputStream(Charsets.UTF_8), "UTF-8")
+            }
+            var section = ""
+            while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                when (parser.eventType) {
+                    XmlPullParser.START_TAG -> when (parser.name) {
+                        "title", "creator", "subject" -> section = parser.name
+                        "li" -> {
+                            val text = parser.nextText().trim()
+                            if (text.isNotEmpty()) when (section) {
+                                "title" -> if (title.isEmpty()) title = text
+                                "creator" -> if (author.isEmpty()) author = text
+                                "subject" -> if (tags.size < 8) tags.add(text.take(48))
+                            }
+                        }
+                        "Keywords" -> parser.nextText().split(',', ';').map { it.trim() }
+                            .filter { it.isNotEmpty() }.forEach { if (tags.size < 8) tags.add(it.take(48)) }
+                        "series" -> if (series.isEmpty()) series = parser.nextText().trim()
+                        "series_index" -> if (seriesIndex == 0) {
+                            seriesIndex = parser.nextText().trim().toDoubleOrNull()?.roundToInt()?.coerceAtLeast(0) ?: 0
+                        }
+                    }
+                    XmlPullParser.END_TAG -> if (parser.name in setOf("title", "creator", "subject")) section = ""
+                }
+            }
+        }
+    }
+
+    if (title.isEmpty()) title = extractPdfDictValue(raw, "Title")
+    if (author.isEmpty()) author = extractPdfDictValue(raw, "Author")
+    if (series.isEmpty()) series = extractPdfDictValue(raw, "Series")
+    if (seriesIndex == 0) {
+        seriesIndex = extractPdfDictValue(raw, "SeriesIndex").toDoubleOrNull()?.roundToInt()?.coerceAtLeast(0) ?: 0
+    }
+    if (tags.isEmpty()) {
+        val kw = extractPdfDictValue(raw, "Keywords").ifEmpty { extractPdfDictValue(raw, "Subject") }
+        kw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach {
+            if (tags.size < 8) tags.add(it.take(48))
+        }
+    }
+    return Metadata(
+        title = title.take(512),
+        author = author.take(512),
+        series = series.take(256),
+        seriesIndex = seriesIndex,
+        tags = tags.toList(),
+    )
+}
+
+private fun extractPdfDictValue(raw: String, key: String): String {
+    val needle = "/$key"
+    var searchFrom = 0
+    while (true) {
+        val idx = raw.indexOf(needle, searchFrom)
+        if (idx < 0) return ""
+        var pos = idx + needle.length
+        while (pos < raw.length && raw[pos].isWhitespace()) pos++
+        if (pos >= raw.length) return ""
+        when (raw[pos]) {
+            '(' -> {
+                val sb = StringBuilder()
+                pos++
+                var depth = 1
+                while (pos < raw.length && depth > 0) {
+                    val ch = raw[pos++]
+                    when (ch) {
+                        '\\' -> if (pos < raw.length) {
+                            val esc = raw[pos++]
+                            when (esc) {
+                                'n' -> sb.append('\n')
+                                'r' -> sb.append('\r')
+                                't' -> sb.append('\t')
+                                '(', ')', '\\' -> sb.append(esc)
+                                else -> sb.append(esc)
+                            }
+                        }
+                        '(' -> {
+                            depth++
+                            sb.append('(')
+                        }
+                        ')' -> if (--depth > 0) sb.append(')')
+                        else -> sb.append(ch)
+                    }
+                }
+                val candidate = decodePdfBytes(sb.toString())
+                if (candidate.isNotBlank()) return candidate
+            }
+            '<' -> if (pos + 1 < raw.length && raw[pos + 1] != '<') {
+                val close = raw.indexOf('>', pos + 1)
+                if (close > pos + 1) {
+                    val hex = raw.substring(pos + 1, close).filter { !it.isWhitespace() }
+                    val decoded = decodePdfHex(hex)
+                    if (decoded.isNotBlank()) return decoded
+                }
+            }
+        }
+        searchFrom = pos + 1
+    }
+}
+
+private fun decodePdfBytes(raw: String): String {
+    if (raw.length >= 2 && raw[0].code == 0xFE && raw[1].code == 0xFF) {
+        val bytes = ByteArray(raw.length) { raw[it].code.toByte() }
+        return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).trim()
+    }
+    return raw.trim()
+}
+
+private fun decodePdfHex(hex: String): String {
+    if (hex.length < 2) return ""
+    val even = if (hex.length % 2 == 1) "${hex}0" else hex
+    val bytes = ByteArray(even.length / 2) { i ->
+        even.substring(i * 2, i * 2 + 2).toIntOrNull(16)?.toByte() ?: 0
+    }
+    return if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+        String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).trim()
+    } else {
+        String(bytes, Charsets.ISO_8859_1).trim()
+    }
+}
+
+private fun FileInputStream.readUpTo(limit: Int): ByteArray {
+    val buffer = ByteArray(limit)
+    var total = 0
+    while (total < limit) {
+        val read = read(buffer, total, limit - total)
+        if (read <= 0) break
+        total += read
+    }
+    return if (total == limit) buffer else buffer.copyOf(total)
+}
+
 internal fun String.digest(): String {
     val bytes = MessageDigest.getInstance("SHA-256").digest(toByteArray())
     val hex = "0123456789abcdef"

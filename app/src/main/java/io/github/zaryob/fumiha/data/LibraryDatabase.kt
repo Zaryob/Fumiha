@@ -9,7 +9,7 @@ import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 7) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 8) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -29,7 +29,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 title TEXT NOT NULL, author TEXT NOT NULL, pages INTEGER, size INTEGER NOT NULL,
                 modified INTEGER NOT NULL, added INTEGER NOT NULL, opened INTEGER,
                 favorite INTEGER NOT NULL DEFAULT 0, progress INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
-                shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL
+                shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL,
+                series TEXT NOT NULL DEFAULT '',
+                series_index INTEGER NOT NULL DEFAULT 0,
+                tags TEXT NOT NULL DEFAULT ''
             )
         """.trimIndent())
         db.execSQL("""
@@ -56,7 +59,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..6 && newVersion == 7)
+        check(oldVersion in 1..7 && newVersion == 8)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
         if (oldVersion < 4) createReadingSessions(db)
@@ -65,6 +68,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         if (oldVersion in 6..<7) {
             db.execSQL("ALTER TABLE study_entries ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
             db.execSQL("CREATE INDEX IF NOT EXISTS study_entries_notebook_order ON study_entries (notebook_id, sort_order ASC, created_at DESC)")
+        }
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE books ADD COLUMN series_index INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
         }
     }
 
@@ -409,6 +417,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             put("pages", book.pages)
             put("size", book.size)
             put("modified", book.modified)
+            put("series", book.series)
+            put("series_index", book.seriesIndex)
+            put("tags", encodeTags(book.tags))
         }
         if (update("books", fields, "id = ?", arrayOf(book.id)) == 0) {
             fields.put("id", book.id)
@@ -692,14 +703,35 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     private fun SQLiteDatabase.readBooks(where: String = "") = rows(
-        "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id FROM books $where",
+        "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id, series, series_index, tags FROM books $where",
     ) {
         Book(
             getString(0), getString(1), BookFormat.valueOf(getString(2)), getString(3), getString(4),
             if (isNull(5)) null else getInt(5), getLong(6), getLong(7), getLong(8),
             if (isNull(9)) null else getLong(9), getInt(10) != 0,
             if (isNull(11)) null else getInt(11), if (isNull(12)) null else getLong(12),
+            series = getString(13).orEmpty(),
+            seriesIndex = getInt(14),
+            tags = decodeTags(getString(15).orEmpty()),
         )
+    }
+
+    private fun encodeTags(tags: List<String>): String =
+        if (tags.isEmpty()) "" else org.json.JSONArray(tags).toString()
+
+    private fun decodeTags(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i).trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+        }.getOrElse {
+            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        }
     }
 
     private inline fun <T> SQLiteDatabase.rows(sql: String, arguments: Array<String>? = null, read: Cursor.() -> T): List<T> =

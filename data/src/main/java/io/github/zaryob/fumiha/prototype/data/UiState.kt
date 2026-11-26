@@ -312,9 +312,12 @@ private val emptyDocument = DemoDocument(1, emptyList(), emptyList())
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
     "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split")
 
-fun UiState.pdfSpread() = catalog != null && !b("r.epub") && b("r.landscape") && b("r.pdf.spread") &&
-    s("r.pdf.layout", "page") == "page" && s("r.pdf.zoom") == "fit" && i("r.pdf.grid", 1) == 1 &&
-    s("r.split").isEmpty() && !b("r.pen.on") && !b("r.pdf.select")
+fun UiState.pdfSpread(): Boolean {
+    val book = books.firstOrNull { it.id == i("r.book") }
+    return catalog != null && book?.fixed == true && b("r.landscape") && b("r.pdf.spread") &&
+        s("r.pdf.layout", "page") == "page" && s("r.pdf.zoom") == "fit" && i("r.pdf.grid", 1) == 1 &&
+        s("r.split").isEmpty() && !b("r.pen.on") && !b("r.pdf.select")
+}
 
 fun initialCatalogState(): UiState {
     val defaults = mapOf(

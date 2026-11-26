@@ -20,8 +20,24 @@ class LibraryModelsTest {
         assertEquals(BookFormat.PDF, BookFormat.detect("untitled", "application/x-pdf"))
         assertEquals(BookFormat.PDF, BookFormat.detect("untitled", "application/pdf; charset=binary"))
         assertEquals(BookFormat.EPUB, BookFormat.detect("unknown", BookFormat.EPUB.mime))
+        assertEquals(BookFormat.CBZ, BookFormat.detect("issue-01.CBZ", "application/octet-stream"))
+        assertEquals(BookFormat.CBR, BookFormat.detect("issue-02.cbr", "application/octet-stream"))
+        assertEquals(BookFormat.TXT, BookFormat.detect("notes.txt", "text/plain"))
+        assertEquals(BookFormat.FB2, BookFormat.detect("novel.fb2", "application/octet-stream"))
+        assertEquals(BookFormat.MOBI, BookFormat.detect("reader.mobi", "application/octet-stream"))
+        assertEquals(BookFormat.MOBI, BookFormat.detect("reader.azw", "application/octet-stream"))
+        assertEquals(BookFormat.MOBI, BookFormat.detect("reader.prc", "application/octet-stream"))
         assertNull(BookFormat.detect("pdf", "text/plain"))
         assertNull(BookFormat.detect("book.zip", "application/zip"))
+        assertNull(BookFormat.detect("archive.bin", "application/octet-stream"))
+    }
+
+    @Test fun queryMatchesSeriesAndTags() {
+        val tagged = alpha.copy(series = "Yolculuk Defteri", seriesIndex = 2, tags = listOf("tarih", "mimari"))
+        val second = beta.copy(series = "Yolculuk Defteri", seriesIndex = 1, tags = listOf("roman"))
+        val items = listOf(tagged, second, gamma)
+        assertEquals(listOf(tagged, second), items.matching("yolculuk", null, SortOrder.TITLE))
+        assertEquals(listOf(tagged), items.matching("mimari", null, SortOrder.TITLE))
     }
 
     @Test fun queryMatchesAcrossTitleAuthorAndFilename() {

@@ -150,7 +150,7 @@ def main(destination):
     make_epub(nested / "under-a-low-sky.epub", "Under a Low Sky", "Nora Vale", 4, cover_mode="svg")
     long_title = "Wide Margins and a Very Long Filename for Testing How Titles Wrap and Truncate in a Crowded Book Catalog"
     make_pdf(small / (long_title + ".pdf"), long_title, "Mira Chen", 2)
-    (small / "ignore.txt").write_text("Unsupported test document", encoding="utf-8")
+    (small / "ignore.bin").write_text("Unsupported test document", encoding="utf-8")
     for index in range(1, 57):
         title = f"Working Papers {index:02d}"
         make_pdf(large / (title + ".pdf"), title, "Fumiha Press", index)

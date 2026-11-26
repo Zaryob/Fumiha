@@ -166,13 +166,15 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 }
                 if (status) ReadingStatus(state, Modifier)
             }
-            if (zoneEnabled && !pen && !state.liveNoteOpen() && (!live || book.fixed || menu)) {
+            if (zoneEnabled && !pen && !state.liveNoteOpen() && (!live || !state.b("r.epub") || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
                 val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
                         onLongPress = if (!menu && live && book.fixed && !spread && state.b("r.searchSupported")) {
                             { at -> dispatch("reader:select:${at.x}:${at.y}") }
+                        } else if (!menu && live && !state.b("r.epub") && !book.fixed) {
+                            { at -> dispatch("reader:selectText:${at.x}:${at.y}") }
                         } else if (!live && flow && !menu) ({ onLongPress() }) else null,
                     )
                 }.then(if (canPan && !live) Modifier.pointerInput(savedPan, page, state.zoom()) {
@@ -537,11 +539,12 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp, penSupported: Boolean,
     val open = state.b("r.quickOpen")
     val wide = state.s("r.qbStyle") == "h"
     val scale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
+    val activeBookFixed = state.books.firstOrNull { it.id == state.i("r.book") }?.fixed == true
     val tools = state.strings("r.qb").filter { key ->
         !live || when (key) {
             "pen", "eraser" -> penSupported
-            "zoomreset" -> !state.b("r.epub")
-            "fminus", "fplus" -> state.b("r.epub")
+            "zoomreset" -> activeBookFixed
+            "fminus", "fplus" -> !activeBookFixed
             "find" -> state.b("r.searchSupported")
             "tts" -> state.b("r.ttsSupported")
             "prevch", "nextch" -> state.document.chapters.isNotEmpty()

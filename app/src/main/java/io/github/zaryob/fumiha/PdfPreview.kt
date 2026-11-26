@@ -69,7 +69,7 @@ private val thumbnailWorker = Dispatchers.IO.limitedParallelism(1)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PdfPreview(
-    document: PdfDocument,
+    document: FixedPageDocument,
     state: UiState,
     modifier: Modifier,
     dispatch: (String) -> Unit,
@@ -170,7 +170,7 @@ private fun PageBrowserSearch(pages: Int, onJump: (Int) -> Unit) {
 }
 
 @Composable
-private fun PdfThumbnail(document: PdfDocument, page: Int, visible: Boolean, current: Boolean, target: Boolean, onOpen: () -> Unit) {
+private fun PdfThumbnail(document: FixedPageDocument, page: Int, visible: Boolean, current: Boolean, target: Boolean, onOpen: () -> Unit) {
     val bitmap by produceState<Bitmap?>(null, document, page, visible) {
         if (!visible || value != null) return@produceState
         value = withContext(thumbnailWorker) {

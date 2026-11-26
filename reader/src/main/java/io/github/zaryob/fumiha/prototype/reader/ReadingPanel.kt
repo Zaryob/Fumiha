@@ -406,7 +406,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
     val focus = LocalFocusManager.current
     val query = state.s("r.find")
     val items = state.list("r.search.results").filterIsInstance<ReaderResult>()
-    val pdf = !state.b("r.epub")
+    val pdf = state.catalog != null && state.books.firstOrNull { it.id == state.i("r.book") }?.f == "PDF"
     val controlsHeight = if (pdf) 244f else 196f
     val perPage = ((height.value * .4f - controlsHeight) / 50).toInt().coerceAtLeast(1)
     val pages = ceil(items.size.toDouble() / perPage).toInt()
@@ -495,6 +495,11 @@ private fun LookFlow(state: UiState) {
             Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
             ReaderControl(state, "r.a.para", "Paragraf aralığı", 0.0, 1.5, .1, "rem")
             ReaderControl(state, "r.a.letter", "Karakter aralığı", 0.0, .15, .01, "rem")
+            if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT") {
+                Option("Karakter kodlaması", Modifier.fillMaxWidth()) {
+                    StateSegment(state, "r.a.enc", "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
+                }
+            }
         } else {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Strong("Tema", Modifier.width(128.dp))

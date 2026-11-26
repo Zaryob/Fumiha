@@ -103,6 +103,7 @@ class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
     private val refreshCadence = ReaderRefreshCadence()
+    private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
     private var onyxSystemConflict by mutableStateOf(false)
     private val onyxReceiver by lazy {
@@ -172,7 +173,7 @@ class ReadingActivity : FragmentActivity() {
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             LaunchedEffect(landscape) { model.setLandscape(landscape) }
             val direction = state.s("r.pdf.direction").takeIf {
-                model.document is PdfDocument && state.s("screen") in listOf("reader", "zones", "qbset")
+                model.document is FixedPageDocument && state.s("screen") in listOf("reader", "zones", "qbset")
             }
             LaunchedEffect(direction) {
                 val orientation = when (direction) {
@@ -209,7 +210,7 @@ class ReadingActivity : FragmentActivity() {
                         when (state.s("screen")) {
                             "reader", "zones", "qbset" -> {
                                 val document = model.document
-                                if (booxDisplay != null && document is PdfDocument && state.s("screen") == "reader") {
+                                if (booxDisplay != null && document is FixedPageDocument && state.s("screen") == "reader") {
                                     OnyxHardwarePenHost(
                                         boox = booxDisplay!!,
                                         state = state,
@@ -220,13 +221,28 @@ class ReadingActivity : FragmentActivity() {
                                 PrototypeReader(state, pageContent = { modifier ->
                                     key(document) {
                                         when (document) {
-                                            is PdfDocument -> when {
-                                                model.pdfText != null -> Box(modifier)
+                                            is FixedPageDocument -> when {
+                                                document is PdfDocument && model.pdfText != null -> Box(modifier)
                                                 state.i("r.pdf.grid") > 1 ->
-                                                    PdfPreview(document, state, modifier, ::dispatch, model::onPreviewFirstVisible)
+                                                    PdfPreview(document, state, modifier, { action ->
+                                                        dispatch(action)
+                                                    }, model::onPreviewFirstVisible)
                                                 else -> PdfPage(document, state, modifier)
                                             }
                                             is EpubDocument -> EpubPage(document, state, modifier)
+                                            is PagedTextDocument -> PagedTextPage(
+                                                document = document,
+                                                state = state,
+                                                marks = model.annotations,
+                                                focus = model.textFocus,
+                                                renderHandle = pagedRenderHandle,
+                                                onMetrics = model::onPagedTextMetrics,
+                                                onPageDisplayed = { doc, pg, offset ->
+                                                    model.onPagedTextShown(doc, pg, offset)
+                                                    onDisplayPage(doc, pg.toString())
+                                                },
+                                                modifier = modifier,
+                                            )
                                             null -> Box(modifier)
                                         }
                                     }
@@ -340,9 +356,17 @@ class ReadingActivity : FragmentActivity() {
 
     private fun dispatch(action: String) {
         when {
+            action.startsWith("reader:selectText:") -> {
+                val parts = action.removePrefix("reader:selectText:").split(':')
+                val x = parts.getOrNull(0)?.toFloatOrNull()
+                val y = parts.getOrNull(1)?.toFloatOrNull()
+                if (x != null && y != null) {
+                    pagedRenderHandle.extractTargetAt(model.state.i("r.page"), x, y)?.let(model::selectPagedText)
+                }
+            }
             action == "catalog:import" -> folderPicker.launch(null)
-            action == "catalog:openFile" -> bookPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
-            action == "relinkPickFile" -> relinkPicker.launch(arrayOf("application/pdf", "application/epub+zip"))
+            action == "catalog:openFile" -> bookPicker.launch(arrayOf("*/*"))
+            action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
@@ -520,7 +544,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     @Composable
-    private fun PdfPage(document: PdfDocument, state: UiState, modifier: Modifier) {
+    private fun PdfPage(document: FixedPageDocument, state: UiState, modifier: Modifier) {
         var size by remember { mutableStateOf(IntSize.Zero) }
         val spread = state.pdfSpread() && state.i("r.page") < document.timeline.pages
         val viewport = state.pdfViewport(if (spread) size.width / 2 else size.width, size.height)

@@ -332,6 +332,7 @@ private fun UiState.folderBooks(folderId: String): Pair<List<CatalogFolder>, Lis
                 "title" -> collator.compare(x.t, y.t)
                 "author" -> collator.compare(x.a, y.a)
                 "size" -> x.mb.compareTo(y.mb)
+                "series" -> collator.compare(x.seriesKey(), y.seriesKey())
                 else -> 0
             }
             cmp * direction

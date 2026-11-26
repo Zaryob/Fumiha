@@ -712,4 +712,241 @@ class ReaderToolsTest {
             assertTrue(library.studyEntries(created.id).isEmpty())
         }
     }
+
+    @Test fun extractsSeriesTagsAndOpensCbzTxtFb2MobiFormats() {
+        val dir = files.newFolder("faz-d3")
+
+        // 1. EPUB series + tags extraction (EPUB 2 Calibre + EPUB 3 belongs-to-collection + dc:subject)
+        val epubFile = dir.resolve("tagged-series.epub")
+        ZipOutputStream(epubFile.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("mimetype"))
+            zip.write("application/epub+zip".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+            zip.write(
+                """
+                <?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>
+                """.trimIndent().toByteArray(),
+            )
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("OEBPS/content.opf"))
+            zip.write(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>Kayıp Kentler</dc:title>
+                    <dc:creator>Zeynep Aras</dc:creator>
+                    <dc:subject>Tarih</dc:subject>
+                    <dc:subject>Akdeniz</dc:subject>
+                    <meta property="belongs-to-collection" id="col1">Doğu Üçlemesi</meta>
+                    <meta refines="#col1" property="collection-type">series</meta>
+                    <meta refines="#col1" property="group-position">2</meta>
+                  </metadata>
+                  <manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest>
+                  <spine><itemref idref="c1"/></spine>
+                </package>
+                """.trimIndent().toByteArray(),
+            )
+            zip.closeEntry()
+        }
+        java.util.zip.ZipFile(epubFile).use { zip ->
+            val pkg = io.github.zaryob.fumiha.data.epubPackage(zip)
+            assertEquals("Doğu Üçlemesi", pkg.series)
+            assertEquals(2, pkg.seriesIndex)
+            assertEquals(listOf("Tarih", "Akdeniz"), pkg.tags)
+        }
+
+        // 2. PDF XMP/Info metadata extraction
+        val pdfXmp = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <rdf:Description>
+                  <dc:title><rdf:Alt><rdf:li>Ölçü ve Oran</rdf:li></rdf:Alt></dc:title>
+                  <dc:creator><rdf:Seq><rdf:li>K. Mimar</rdf:li></rdf:Seq></dc:creator>
+                  <dc:subject><rdf:Bag><rdf:li>Tipografi</rdf:li><rdf:li>Baskı</rdf:li></rdf:Bag></dc:subject>
+                </rdf:Description>
+              </rdf:RDF>
+            </x:xmpmeta>
+            /Series (Tasarım Dizisi) /SeriesIndex (4)
+        """.trimIndent()
+        val parsedPdfMeta = io.github.zaryob.fumiha.data.parsePdfMetadataText(pdfXmp)
+        assertEquals("Ölçü ve Oran", parsedPdfMeta.title)
+        assertEquals("K. Mimar", parsedPdfMeta.author)
+        assertEquals("Tasarım Dizisi", parsedPdfMeta.series)
+        assertEquals(4, parsedPdfMeta.seriesIndex)
+        assertEquals(listOf("Tipografi", "Baskı"), parsedPdfMeta.tags)
+
+        // 3. DB v8 persists series, seriesIndex, tags
+        LibraryDatabase(context, "faz-d3-db.db").use { db ->
+            context.deleteDatabase("faz-d3-db.db")
+        }
+        LibraryDatabase(context, "faz-d3-db.db").use { db ->
+            val book = Book(
+                id = "b-d3",
+                filename = "kentler.epub",
+                format = BookFormat.EPUB,
+                title = "Kayıp Kentler",
+                author = "Zeynep Aras",
+                size = 2048L,
+                series = "Doğu Üçlemesi",
+                seriesIndex = 2,
+                tags = listOf("Tarih", "Akdeniz"),
+            )
+            val source = Source("tree://test", "Kitaplar")
+            val scanned = ScannedSource(
+                folders = listOf(Folder(source.uri, "root", null, "Kitaplar")),
+                books = listOf(FoundBook(book, BookLocation(source.uri, "root", "content://kentler"))),
+            )
+            db.replaceSource(source, scanned, 100L)
+            val stored = db.snapshot().books.single()
+            assertEquals("Doğu Üçlemesi", stored.series)
+            assertEquals(2, stored.seriesIndex)
+            assertEquals(listOf("Tarih", "Akdeniz"), stored.tags)
+        }
+        context.deleteDatabase("faz-d3-db.db")
+
+        // 4. CBZ open & ComicInfo.xml metadata + render
+        val pngBytes = java.io.ByteArrayOutputStream().also { out ->
+            val bmp = Bitmap.createBitmap(120, 160, Bitmap.Config.ARGB_8888)
+            Canvas(bmp).drawColor(Color.WHITE)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bmp.recycle()
+        }.toByteArray()
+        val cbzFile = dir.resolve("comic-01.cbz")
+        ZipOutputStream(cbzFile.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+            zip.write(
+                "<ComicInfo><Title>Sayı 1</Title><Writer>Çizer</Writer><Series>Yolculuk</Series><Number>1</Number><Genre>Macera, Bilim</Genre></ComicInfo>".toByteArray(),
+            )
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("02.png"))
+            zip.write(pngBytes)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("01.png"))
+            zip.write(pngBytes)
+            zip.closeEntry()
+        }
+        io.github.zaryob.fumiha.openComicArchive(cbzFile).use { archive ->
+            val meta = archive.readMetadata()
+            assertEquals("Sayı 1", meta.title)
+            assertEquals("Yolculuk", meta.series)
+            assertEquals(1, meta.seriesIndex)
+            assertEquals(2, meta.pages)
+            assertEquals(listOf("Macera", "Bilim"), meta.tags)
+        }
+        ComicDocument.openFile(cbzFile, deleteOnClose = false).use { comic ->
+            assertEquals(2, comic.timeline.pages)
+            val frame = runBlocking { comic.render(PdfViewport(1, 300, 400, "fit", 1f, 0, 0)) }
+            assertNotNull(frame)
+            frame!!.bitmap.recycle()
+        }
+
+        // 5. FB2 parse with cover & sequence
+        val fb2File = dir.resolve("roman.fb2")
+        val coverB64 = android.util.Base64.encodeToString(pngBytes, android.util.Base64.NO_WRAP)
+        fb2File.writeText(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+              <description>
+                <title-info>
+                  <genre>klasik</genre>
+                  <author><first-name>Ahmet</first-name><last-name>Hamdi</last-name></author>
+                  <book-title>Saatleri Ayarlama Enstitüsü</book-title>
+                  <coverpage><image l:href="#c.png"/></coverpage>
+                  <sequence name="Cumhuriyet Klasikleri" number="3"/>
+                </title-info>
+              </description>
+              <body>
+                <section><title><p>Birinci Kısım</p></title><p>Büyüklerimiz hakikaten enteresan adamlardı.</p></section>
+              </body>
+              <binary id="c.png" content-type="image/png">$coverB64</binary>
+            </FictionBook>
+            """.trimIndent(),
+        )
+        val fb2Parsed = parseTextDocument(fb2File, BookFormat.FB2)
+        assertEquals("Saatleri Ayarlama Enstitüsü", fb2Parsed.metadata.title)
+        assertEquals("Ahmet Hamdi", fb2Parsed.metadata.author)
+        assertEquals("Cumhuriyet Klasikleri", fb2Parsed.metadata.series)
+        assertEquals(3, fb2Parsed.metadata.seriesIndex)
+        assertNotNull(fb2Parsed.coverBytes)
+        PagedTextDocument.openFile(fb2File, BookFormat.FB2, null, deleteOnClose = false).use { doc ->
+            assertEquals(1, doc.timeline.chapters.size)
+            assertEquals("Birinci Kısım", doc.timeline.chapters.first().title)
+            assertTrue(doc.search("enteresan").isNotEmpty())
+        }
+
+        // 6. Uncompressed MOBI parse + EXTH metadata
+        val mobiFile = dir.resolve("sample.mobi")
+        val htmlText = "<h1>Giriş</h1><p>İstanbul sabahı serin başladı.</p>".toByteArray(Charsets.UTF_8)
+        val exthTitleBytes = "İstanbul Notları".toByteArray(Charsets.UTF_8)
+        val rec0Out = java.io.ByteArrayOutputStream().apply {
+            val header = ByteArray(16 + 232) // PalmDOC 16 + MOBI 232
+            fun putBe16(arr: ByteArray, off: Int, v: Int) {
+                arr[off] = ((v ushr 8) and 0xFF).toByte()
+                arr[off + 1] = (v and 0xFF).toByte()
+            }
+            fun putBe32(arr: ByteArray, off: Int, v: Int) {
+                arr[off] = ((v ushr 24) and 0xFF).toByte()
+                arr[off + 1] = ((v ushr 16) and 0xFF).toByte()
+                arr[off + 2] = ((v ushr 8) and 0xFF).toByte()
+                arr[off + 3] = (v and 0xFF).toByte()
+            }
+            putBe16(header, 0, 1) // uncompressed
+            putBe32(header, 4, htmlText.size)
+            putBe16(header, 8, 1) // 1 text record
+            putBe16(header, 10, 4096)
+            putBe16(header, 12, 0) // no DRM
+            System.arraycopy("MOBI".toByteArray(Charsets.US_ASCII), 0, header, 16, 4)
+            putBe32(header, 20, 232)
+            putBe32(header, 28, 65001) // UTF-8
+            putBe32(header, 128, 0x40) // EXTH flag
+            write(header)
+            // EXTH header
+            write("EXTH".toByteArray(Charsets.US_ASCII))
+            val recLen = 8 + exthTitleBytes.size
+            val exthTotalLen = 12 + recLen
+            val exthMeta = ByteArray(8)
+            putBe32(exthMeta, 0, exthTotalLen)
+            putBe32(exthMeta, 4, 1) // 1 record
+            write(exthMeta)
+            val recHead = ByteArray(8)
+            putBe32(recHead, 0, 503) // title
+            putBe32(recHead, 4, recLen)
+            write(recHead)
+            write(exthTitleBytes)
+        }.toByteArray()
+        val pdbOut = java.io.ByteArrayOutputStream().apply {
+            val pdb = ByteArray(78 + 16)
+            fun putBe16(arr: ByteArray, off: Int, v: Int) {
+                arr[off] = ((v ushr 8) and 0xFF).toByte()
+                arr[off + 1] = (v and 0xFF).toByte()
+            }
+            fun putBe32(arr: ByteArray, off: Int, v: Int) {
+                arr[off] = ((v ushr 24) and 0xFF).toByte()
+                arr[off + 1] = ((v ushr 16) and 0xFF).toByte()
+                arr[off + 2] = ((v ushr 8) and 0xFF).toByte()
+                arr[off + 3] = (v and 0xFF).toByte()
+            }
+            putBe16(pdb, 76, 2) // 2 records
+            val rec0Off = 78 + 16
+            val rec1Off = rec0Off + rec0Out.size
+            putBe32(pdb, 78, rec0Off)
+            putBe32(pdb, 86, rec1Off)
+            write(pdb)
+            write(rec0Out)
+            write(htmlText)
+        }.toByteArray()
+        mobiFile.writeBytes(pdbOut)
+        val mobiParsed = parseTextDocument(mobiFile, BookFormat.MOBI)
+        assertEquals("İstanbul Notları", mobiParsed.metadata.title)
+        PagedTextDocument.openFile(mobiFile, BookFormat.MOBI, null, deleteOnClose = false).use { mobiDoc ->
+            assertTrue(mobiDoc.search("serin").isNotEmpty())
+            assertTrue(mobiDoc.timeline.chapters.any { it.title == "Giriş" })
+        }
+    }
 }

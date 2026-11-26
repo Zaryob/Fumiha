@@ -84,8 +84,17 @@ internal class DocumentSource(
             Metadata()
         }
         return Book(
-            id, doc.name, format, info.title.ifBlank { doc.name.substringBeforeLast('.').ifBlank { doc.name } },
-            info.author, info.pages, doc.size, doc.modified,
+            id = id,
+            filename = doc.name,
+            format = format,
+            title = info.title.ifBlank { doc.name.substringBeforeLast('.').ifBlank { doc.name } },
+            author = info.author,
+            pages = info.pages,
+            size = doc.size,
+            modified = doc.modified,
+            series = info.series,
+            seriesIndex = info.seriesIndex,
+            tags = info.tags,
         )
     }
 

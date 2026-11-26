@@ -60,7 +60,7 @@ class LibraryFlowTest {
         assertEquals("Lina Stone", repository.library.value.books.first { it.title == epubTitle }.author)
         assertEquals(1, repository.library.value.books.first { it.title == pdfTitle }.pages)
         assertTrue(repository.library.value.books.any { it.filename.length > 100 })
-        assertTrue(repository.library.value.books.none { it.filename == "ignore.txt" })
+        assertTrue(repository.library.value.books.none { it.filename == "ignore.bin" })
         assertCovers(listOf(pdfTitle, epubTitle, "Coastal Notes", "Garland of Moss", "Under a Low Sky"))
         dismissMessage()
         capture("02-cover-grid")

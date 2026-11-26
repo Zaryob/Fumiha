@@ -90,7 +90,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
             if (tab == "books") {
                 val found = remember(state.books, terms) {
                     state.books.filter { book ->
-                        val searchable = "${book.t} ${book.a} ${book.filename} ${book.f}"
+                        val searchable = "${book.t} ${book.a} ${book.series} ${book.tags.joinToString(" ")} ${book.filename} ${book.f}"
                         terms.all { searchable.contains(it, ignoreCase = true) }
                     }
                 }

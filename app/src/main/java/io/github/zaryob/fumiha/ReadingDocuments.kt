@@ -51,6 +51,90 @@ internal sealed interface ReadingDocument : Closeable {
     val timeline: DemoDocument
 }
 
+internal sealed interface FixedPageDocument : ReadingDocument {
+    suspend fun render(viewport: PdfViewport): PdfFrame?
+    suspend fun thumbnail(page: Int): Bitmap?
+}
+
+internal data class ResolvedViewportFrame(
+    val region: RectF,
+    val scale: Float,
+    val maxX: Int,
+    val maxY: Int,
+    val density: Float,
+    val clip: Rect,
+    val area: Rect,
+    val offsetX: Float,
+    val offsetY: Float,
+    val rasterBounds: RectF,
+)
+
+internal fun resolveViewportFrame(
+    viewport: PdfViewport,
+    fullPage: RectF,
+    trimMargins: Boolean,
+    cachedBounds: () -> RectF?,
+    computeBounds: () -> RectF,
+): ResolvedViewportFrame {
+    val manualRegion = viewport.cropRect.takeIf { it.isNotEmpty() }
+        ?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
+    val customRegion = if (viewport.layout == "custom") {
+        viewport.customRegions.getOrNull(viewport.column)
+            ?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
+    } else null
+    val region = when (viewport.layout) {
+        "page" -> RectF(fullPage)
+        "custom" -> RectF(customRegion ?: fullPage)
+        "comic" -> {
+            val base = RectF(cachedBounds() ?: computeBounds())
+            if (fullPage.width() > fullPage.height() * 1.05f) {
+                val center = base.centerX()
+                if (viewport.column % 2 == 0) base.left = center else base.right = center
+            }
+            base
+        }
+        else -> RectF(manualRegion ?: cachedBounds() ?: computeBounds())
+    }
+    if (viewport.layout == "columns") {
+        val center = region.centerX()
+        if (viewport.column == 0) region.right = center else region.left = center
+    }
+    val width = viewport.width.toFloat()
+    val height = viewport.height.toFloat()
+    val widthScale = width / region.width()
+    val fit = min(widthScale, height / region.height())
+    val scale = when (viewport.mode) {
+        "width" -> widthScale
+        "manual" -> fit * viewport.zoom
+        else -> if (viewport.layout == "columns") widthScale else fit
+    }
+    val contentWidth = region.width() * scale
+    val contentHeight = region.height() * scale
+    val maxX = (contentWidth - width).roundToInt().coerceAtLeast(0)
+    val maxY = (contentHeight - height).roundToInt().coerceAtLeast(0)
+    val x = if (maxX == 0) (width - contentWidth) / 2 else -viewport.panX.coerceIn(0, maxX).toFloat()
+    val y = if (maxY == 0) (height - contentHeight) / 2 else -viewport.panY.coerceIn(0, maxY).toFloat()
+    val density = min(1f, sqrt(viewport.pixelBudget / (width * height)))
+    val rasterWidth = (width * density).roundToInt().coerceAtLeast(1)
+    val rasterHeight = (height * density).roundToInt().coerceAtLeast(1)
+    val clip = Rect(
+        floor(x * density).toInt().coerceIn(0, rasterWidth - 1),
+        floor(y * density).toInt().coerceIn(0, rasterHeight - 1),
+        ceil((x + contentWidth) * density).toInt().coerceIn(1, rasterWidth),
+        ceil((y + contentHeight) * density).toInt().coerceIn(1, rasterHeight),
+    )
+    val area = if (trimMargins) clip else Rect(0, 0, rasterWidth, rasterHeight)
+    val offsetX = x - region.left * scale
+    val offsetY = y - region.top * scale
+    val rasterBounds = RectF(
+        area.left.toFloat() / rasterWidth,
+        area.top.toFloat() / rasterHeight,
+        area.right.toFloat() / rasterWidth,
+        area.bottom.toFloat() / rasterHeight,
+    )
+    return ResolvedViewportFrame(region, scale, maxX, maxY, density, clip, area, offsetX, offsetY, rasterBounds)
+}
+
 internal data class PdfViewport(
     val page: Int,
     val width: Int,
@@ -97,7 +181,7 @@ internal data class PdfRaster(val bitmap: Bitmap, val width: Int, val height: In
 
 internal const val READER_SEARCH_LIMIT = 120
 
-internal class PdfDocument private constructor(private val source: OpenPdf) : ReadingDocument {
+internal class PdfDocument private constructor(private val source: OpenPdf) : FixedPageDocument {
     val sourceRevision get() = source.revision
     val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
     override val timeline = DemoDocument(source.renderer.pageCount, emptyList(), emptyList())
@@ -113,9 +197,9 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         override fun sizeOf(key: Pair<Int, PageBox>, value: Bitmap) = value.allocationByteCount
     }
 
-    suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames, trimMargins = true)
+    override suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames, trimMargins = true)
 
-    suspend fun thumbnail(page: Int): Bitmap? =
+    override suspend fun thumbnail(page: Int): Bitmap? =
         render(PdfViewport(page, 192, 256, "fit", 1f, 0, 0), thumbnails, trimMargins = false)?.bitmap
 
     private suspend fun render(
@@ -125,72 +209,29 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         cache.get(viewport)?.let { return@withActiveRenderer it }
         source.renderer.openPage(viewport.page - 1).use { page ->
             val fullPage = RectF(0f, 0f, page.width.toFloat(), page.height.toFloat())
-            val manualRegion = viewport.cropRect.takeIf { it.isNotEmpty() }?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
-            val customRegion = if (viewport.layout == "custom") {
-                viewport.customRegions.getOrNull(viewport.column)?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
-            } else null
-            val region = when (viewport.layout) {
-                "page" -> RectF(fullPage)
-                "custom" -> RectF(customRegion ?: fullPage)
-                "comic" -> {
-                    val base = RectF(pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
-                    if (fullPage.width() > fullPage.height() * 1.05f) {
-                        val center = base.centerX()
-                        if (viewport.column % 2 == 0) base.left = center else base.right = center
-                    }
-                    base
-                }
-                else -> RectF(manualRegion ?: pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
-            }
-            if (viewport.layout == "columns") {
-                val center = region.centerX()
-                if (viewport.column == 0) region.right = center else region.left = center
-            }
-            val width = viewport.width.toFloat()
-            val height = viewport.height.toFloat()
-            val widthScale = width / region.width()
-            val fit = min(widthScale, height / region.height())
-            val scale = when (viewport.mode) {
-                "width" -> widthScale
-                "manual" -> fit * viewport.zoom
-                else -> if (viewport.layout == "columns") widthScale else fit
-            }
-            val contentWidth = region.width() * scale
-            val contentHeight = region.height() * scale
-            val maxX = (contentWidth - width).roundToInt().coerceAtLeast(0)
-            val maxY = (contentHeight - height).roundToInt().coerceAtLeast(0)
-            val x = if (maxX == 0) (width - contentWidth) / 2 else -viewport.panX.coerceIn(0, maxX).toFloat()
-            val y = if (maxY == 0) (height - contentHeight) / 2 else -viewport.panY.coerceIn(0, maxY).toFloat()
-            val density = min(1f, sqrt(viewport.pixelBudget / (width * height)))
-            val rasterWidth = (width * density).roundToInt().coerceAtLeast(1)
-            val rasterHeight = (height * density).roundToInt().coerceAtLeast(1)
-            val clip = Rect(
-                floor(x * density).toInt().coerceIn(0, rasterWidth - 1),
-                floor(y * density).toInt().coerceIn(0, rasterHeight - 1),
-                ceil((x + contentWidth) * density).toInt().coerceIn(1, rasterWidth),
-                ceil((y + contentHeight) * density).toInt().coerceIn(1, rasterHeight),
+            val layout = resolveViewportFrame(
+                viewport = viewport,
+                fullPage = fullPage,
+                trimMargins = trimMargins,
+                cachedBounds = { pageBounds.get(viewport.page) },
+                computeBounds = { page.contentBounds().also { pageBounds.put(viewport.page, it) } },
             )
-            val area = if (trimMargins) clip else Rect(0, 0, rasterWidth, rasterHeight)
-            val offsetX = x - region.left * scale
-            val offsetY = y - region.top * scale
             val matrix = Matrix().apply {
-                setScale(scale * density, scale * density)
-                postTranslate(offsetX * density - area.left, offsetY * density - area.top)
+                setScale(layout.scale * layout.density, layout.scale * layout.density)
+                postTranslate(layout.offsetX * layout.density - layout.area.left, layout.offsetY * layout.density - layout.area.top)
             }
-            val bitmap = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(layout.area.width(), layout.area.height(), Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(Color.WHITE)
-                page.render(bitmap, if (trimMargins) null else clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                page.render(bitmap, if (trimMargins) null else layout.clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             } catch (error: Exception) {
                 bitmap.recycle()
                 throw error
             }
-            val rasterBounds = RectF(
-                area.left.toFloat() / rasterWidth, area.top.toFloat() / rasterHeight,
-                area.right.toFloat() / rasterWidth, area.bottom.toFloat() / rasterHeight,
+            PdfFrame(
+                viewport.page, bitmap, layout.rasterBounds, layout.maxX, layout.maxY, layout.scale,
+                layout.offsetX, layout.offsetY, layout.region, page.width.toFloat(), page.height.toFloat(),
             )
-            PdfFrame(viewport.page, bitmap, rasterBounds, maxX, maxY, scale, offsetX, offsetY,
-                region, page.width.toFloat(), page.height.toFloat())
         }.also { cache.put(viewport, it) }
     }
 
