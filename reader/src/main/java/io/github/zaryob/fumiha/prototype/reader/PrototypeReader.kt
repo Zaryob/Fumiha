@@ -122,6 +122,8 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     var topLeft by remember { mutableStateOf(Offset.Zero) }
     val savedPan = Offset(state.n("r.pdf.panX").toFloat(), state.n("r.pdf.panY").toFloat())
     var livePan by remember(savedPan, page) { mutableStateOf(savedPan) }
+    var drawBoxStart by remember { mutableStateOf<Offset?>(null) }
+    var drawBoxEnd by remember { mutableStateOf<Offset?>(null) }
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
     val penSupported = book.fixed || split == "ink"
@@ -182,21 +184,88 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                         val next = livePan + delta / density.density
                         livePan = Offset(next.x.coerceIn(-dx, 0f), next.y.coerceIn(-dy, 0f))
                     }
-                } else if (live && !menu && book.fixed) Modifier.pointerInput(page, state.s("r.pdf.zoom"), state.s("r.pdf.layout"), state.b("r.pdf.select")) {
+                } else if (live && !menu && book.fixed) Modifier.pointerInput(
+                    page,
+                    state.s("r.pdf.zoom"),
+                    state.s("r.pdf.layout"),
+                    state.b("r.pdf.select"),
+                    state.b("r.pdf.cropSelect"),
+                    state.b("r.pdf.regionSelect"),
+                ) {
                     var delta = Offset.Zero
                     var start = Offset.Zero
                     var end = Offset.Zero
-                    detectDragGestures(onDragStart = { delta = Offset.Zero; start = it; end = it }, onDragEnd = {
-                        if (state.b("r.pdf.select")) {
-                            dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
-                        } else if (state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") == "columns") {
-                            dispatch("reader:pan:${delta.x}:${delta.y}")
-                        } else if (kotlin.math.abs(delta.x) > size.width * .12f) {
-                            dispatch("turn:${if (delta.x < 0) 1 else -1}")
-                        }
-                    }) { change, amount -> change.consume(); delta += amount; end = change.position }
+                    val drawingBox = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect")
+                    detectDragGestures(
+                        onDragStart = {
+                            delta = Offset.Zero
+                            start = it
+                            end = it
+                            if (drawingBox) {
+                                drawBoxStart = it
+                                drawBoxEnd = it
+                            }
+                        },
+                        onDragEnd = {
+                            drawBoxStart = null
+                            drawBoxEnd = null
+                            when {
+                                drawingBox -> {
+                                    val w = size.width.coerceAtLeast(1).toFloat()
+                                    val h = size.height.coerceAtLeast(1).toFloat()
+                                    val l = (minOf(start.x, end.x) / w).coerceIn(0f, 1f)
+                                    val t = (minOf(start.y, end.y) / h).coerceIn(0f, 1f)
+                                    val r = (maxOf(start.x, end.x) / w).coerceIn(0f, 1f)
+                                    val b = (maxOf(start.y, end.y) / h).coerceIn(0f, 1f)
+                                    val cmd = if (state.b("r.pdf.cropSelect")) "cropRect" else "customRegion"
+                                    dispatch("reader:$cmd:$l:$t:$r:$b")
+                                }
+                                state.b("r.pdf.select") -> dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
+                                state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") in listOf("columns", "comic", "custom") ->
+                                    dispatch("reader:pan:${delta.x}:${delta.y}")
+                                kotlin.math.abs(delta.x) > size.width * .12f -> {
+                                    val swipeDir = if (state.s("r.pdf.layout") == "comic") {
+                                        if (delta.x < 0) -1 else 1
+                                    } else {
+                                        if (delta.x < 0) 1 else -1
+                                    }
+                                    dispatch("turn:$swipeDir")
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            drawBoxStart = null
+                            drawBoxEnd = null
+                        },
+                    ) { change, amount ->
+                        change.consume()
+                        delta += amount
+                        end = change.position
+                        if (drawingBox) drawBoxEnd = change.position
+                    }
                 } else Modifier)
                 ZoneSemantics(state, zones)
+            }
+            val activeBoxStart = drawBoxStart
+            val activeBoxEnd = drawBoxEnd
+            if (activeBoxStart != null && activeBoxEnd != null) {
+                androidx.compose.foundation.Canvas(if (live) documentSurface else Modifier.fillMaxSize()) {
+                    val left = minOf(activeBoxStart.x, activeBoxEnd.x)
+                    val top = minOf(activeBoxStart.y, activeBoxEnd.y)
+                    val w = kotlin.math.abs(activeBoxEnd.x - activeBoxStart.x)
+                    val h = kotlin.math.abs(activeBoxEnd.y - activeBoxStart.y)
+                    drawRect(
+                        color = Ink.copy(alpha = 0.08f),
+                        topLeft = Offset(left, top),
+                        size = androidx.compose.ui.geometry.Size(w, h),
+                    )
+                    drawRect(
+                        color = Ink,
+                        topLeft = Offset(left, top),
+                        size = androidx.compose.ui.geometry.Size(w, h),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
+                    )
+                }
             }
             if (!spread && (pen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)

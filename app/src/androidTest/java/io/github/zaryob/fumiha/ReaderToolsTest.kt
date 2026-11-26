@@ -200,6 +200,37 @@ class ReaderToolsTest {
             assertTrue(anchor.panY > 0)
             val restored = checkNotNull(PdfReadingPosition.decode(anchor.encode())).restore(initialCatalogState())
             assertEquals(panned.copy(panY = pannedFrame.maxPanY), restored.pdfViewport(panned.width, panned.height))
+
+            val manualCrop = checkNotNull(pdf.render(viewport.copy(layout = "crop", cropRect = "0.1,0.1,0.6,0.6")))
+            assertTrue(manualCrop.region.width() < whole.region.width() * 0.6f)
+            assertTrue(manualCrop.region.height() < whole.region.height() * 0.6f)
+            val customRegions = listOf("0.0,0.0,0.5,1.0", "0.5,0.0,1.0,1.0")
+            val reg0 = checkNotNull(pdf.render(viewport.copy(layout = "custom", column = 0, customRegions = customRegions)))
+            val reg1 = checkNotNull(pdf.render(viewport.copy(layout = "custom", column = 1, customRegions = customRegions)))
+            assertEquals(0f, reg0.region.left, 1f)
+            assertEquals(whole.region.width() / 2f, reg1.region.left, 2f)
+
+            val landscapeSpread = files.newFile("comic-spread.pdf")
+            val comicOut = AndroidPdfDocument()
+            val comicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 32f
+            }
+            try {
+                comicOut.startPage(AndroidPdfDocument.PageInfo.Builder(800, 400, 1).create()).apply {
+                    canvas.drawText("LEFT", 80f, 200f, comicPaint)
+                    canvas.drawText("RIGHT", 620f, 200f, comicPaint)
+                    comicOut.finishPage(this)
+                }
+                landscapeSpread.outputStream().use(comicOut::writeTo)
+            } finally {
+                comicOut.close()
+            }
+            PdfDocument.open(context, Uri.fromFile(landscapeSpread)).use { comicPdf ->
+                val rtlRightFirst = checkNotNull(comicPdf.render(viewport.copy(layout = "comic", column = 0)))
+                val rtlLeftSecond = checkNotNull(comicPdf.render(viewport.copy(layout = "comic", column = 1)))
+                assertTrue(rtlRightFirst.region.left >= rtlLeftSecond.region.right - 2f)
+            }
             val hit = pdf.search("Rain").single()
             assertEquals(1, hit.page)
             assertTrue(hit.text.contains("Rain"))

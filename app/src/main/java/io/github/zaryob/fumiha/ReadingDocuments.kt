@@ -62,6 +62,8 @@ internal data class PdfViewport(
     val layout: String = "page",
     val column: Int = 0,
     val pixelBudget: Int = PDF_PIXEL_BUDGET,
+    val cropRect: String = "",
+    val customRegions: List<String> = emptyList(),
 )
 
 internal const val PDF_PIXEL_BUDGET = 4_000_000
@@ -122,8 +124,24 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Re
         if (closed) return@withActiveRenderer null
         cache.get(viewport)?.let { return@withActiveRenderer it }
         source.renderer.openPage(viewport.page - 1).use { page ->
-            val region = if (viewport.layout == "page") RectF(0f, 0f, page.width.toFloat(), page.height.toFloat())
-            else RectF(pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
+            val fullPage = RectF(0f, 0f, page.width.toFloat(), page.height.toFloat())
+            val manualRegion = viewport.cropRect.takeIf { it.isNotEmpty() }?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
+            val customRegion = if (viewport.layout == "custom") {
+                viewport.customRegions.getOrNull(viewport.column)?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
+            } else null
+            val region = when (viewport.layout) {
+                "page" -> RectF(fullPage)
+                "custom" -> RectF(customRegion ?: fullPage)
+                "comic" -> {
+                    val base = RectF(pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
+                    if (fullPage.width() > fullPage.height() * 1.05f) {
+                        val center = base.centerX()
+                        if (viewport.column % 2 == 0) base.left = center else base.right = center
+                    }
+                    base
+                }
+                else -> RectF(manualRegion ?: pageBounds.get(viewport.page) ?: page.contentBounds().also { pageBounds.put(viewport.page, it) })
+            }
             if (viewport.layout == "columns") {
                 val center = region.centerX()
                 if (viewport.column == 0) region.right = center else region.left = center
@@ -509,6 +527,17 @@ internal class EpubDocument private constructor(
             }
         }
     }
+}
+
+private fun parseNormalizedRegion(raw: String, pageWidth: Float, pageHeight: Float): RectF? {
+    val parts = raw.split(',').mapNotNull { it.trim().toFloatOrNull() }
+    if (parts.size != 4) return null
+    val l = (parts[0].coerceIn(0f, 1f) * pageWidth)
+    val t = (parts[1].coerceIn(0f, 1f) * pageHeight)
+    val r = (parts[2].coerceIn(0f, 1f) * pageWidth)
+    val b = (parts[3].coerceIn(0f, 1f) * pageHeight)
+    if (r - l < 4f || b - t < 4f) return null
+    return RectF(l, t, r, b)
 }
 
 private fun org.readium.r2.shared.publication.Link.withChildren(): List<org.readium.r2.shared.publication.Link> =

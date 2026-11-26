@@ -383,10 +383,37 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 navigate("jump:$payload")
             }
             "pdfSelect" -> startPdfSelection()
+            "pdfCropSelect" -> if (document is PdfDocument) {
+                state = state.update(
+                    "r.pdf.cropSelect" to true,
+                    "r.pdf.regionSelect" to false,
+                    "r.menu" to false,
+                    "r.panel" to null,
+                    "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.tools_pdf_draw_crop_hint),
+                )
+            }
+            "pdfRegionSelect" -> if (document is PdfDocument) {
+                state = state.update(
+                    "r.pdf.regionSelect" to true,
+                    "r.pdf.cropSelect" to false,
+                    "r.menu" to false,
+                    "r.panel" to null,
+                    "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.tools_pdf_draw_region_hint),
+                )
+            }
+            "pdfRegionClear" -> if (document is PdfDocument) {
+                state = state.update("r.pdf.regions" to emptyList<String>(), "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+            }
+            "pdfManualCropReset" -> if (document is PdfDocument) {
+                state = state.update("r.pdf.cropRect" to "", "r.pdf.cropRectOdd" to "", "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+            }
             "back" -> when {
                 pdfOcr != null -> closePdfOcr()
                 pdfText != null -> closePdfText()
                 bookMap != null -> bookMap = null
+                state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect") -> {
+                    state = state.update("r.pdf.cropSelect" to false, "r.pdf.regionSelect" to false, "msg" to "")
+                }
                 state.b("r.pdf.select") -> {
                     pdfSelectionJob?.cancel()
                     state = state.update("r.pdf.select" to false, "msg" to "")
@@ -398,6 +425,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "reader" -> when (payload.substringBefore(':')) {
                 "pan" -> movePdf(payload)
                 "select" -> selectPdf(payload.substringAfter(':'))
+                "cropRect" -> applyPdfDrawRect(payload.substringAfter(':'), regionMode = false)
+                "customRegion" -> applyPdfDrawRect(payload.substringAfter(':'), regionMode = true)
             }
             "saveMark", "saveUnderline" -> saveMark(payload, command == "saveUnderline")
             "annotationInspect" -> inspectMark(payload)
@@ -983,8 +1012,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = state.update("r.pdf.previewTarget" to (target + delta * grid).coerceIn(1, state.document.pages))
                 return
             }
-            val columns = state.s("r.pdf.layout") == "columns"
-            if (command == "turn" && columns && moveColumn(delta)) return
+            val layout = state.s("r.pdf.layout", "page")
+            val steppedLayout = layout in listOf("columns", "comic", "custom")
+            if (command == "turn" && steppedLayout && moveColumn(delta)) return
             val page = state.i("r.page")
             val navigation = when {
                 command == "bookmarkGo" -> "jump:$delta"
@@ -999,11 +1029,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val canReturn = state.b("r.canReturn") || command != "turn"
             val returnView = pdfBeforeJump.takeIf { command == "backpos" && it?.page == next.i("r.page") }
             if (command != "turn") pdfBeforeJump = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page }
+            val lastColumnIndex = (pdfRegionCount(shownPdf?.frame) - 1).coerceAtLeast(0)
             state = next.update(
                 "r.canReturn" to canReturn,
                 "r.prev" to if (command == "turn") state.i("r.prev") else page,
-                "r.pdf.panX" to 0, "r.pdf.panY" to if (columns && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
-                "r.pdf.column" to if (columns && command == "turn" && delta < 0) 1 else 0,
+                "r.pdf.panX" to 0, "r.pdf.panY" to if (steppedLayout && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
+                "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
             )
             if (returnView != null) state = returnView.restore(state)
             displayedCoverage = null
@@ -1181,19 +1212,62 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (document === active) pdfOcr = pdfOcr?.copy(searchable = searchable, coverageFailed = searchable == null)
     }
 
+    private fun pdfRegionCount(frame: PdfFrame?): Int = when (state.s("r.pdf.layout", "page")) {
+        "columns" -> 2
+        "comic" -> if (frame != null && frame.pageWidth > frame.pageHeight * 1.05f) 2 else 1
+        "custom" -> state.strings("r.pdf.regions").size.coerceAtLeast(1)
+        else -> 1
+    }
+
     private fun moveColumn(direction: Int): Boolean {
         val (viewport, shown) = currentPdf() ?: return true
-        val column = state.i("r.pdf.column")
+        val count = pdfRegionCount(shown)
+        val column = state.i("r.pdf.column").coerceIn(0, count - 1)
         val pan = state.i("r.pdf.panY").coerceIn(0, shown.maxPanY)
         val step = (viewport.height * .9f).roundToInt().coerceAtLeast(1)
         when {
             direction > 0 && pan < shown.maxPanY -> state = state.update("r.pdf.panY" to (pan + step).coerceAtMost(shown.maxPanY))
             direction < 0 && pan > 0 -> state = state.update("r.pdf.panY" to (pan - step).coerceAtLeast(0))
-            direction > 0 && column == 0 -> state = state.update("r.pdf.column" to 1, "r.pdf.panY" to 0)
-            direction < 0 && column == 1 -> state = state.update("r.pdf.column" to 0, "r.pdf.panY" to shown.maxPanY)
+            direction > 0 && column + 1 < count -> state = state.update("r.pdf.column" to column + 1, "r.pdf.panY" to 0)
+            direction < 0 && column > 0 -> state = state.update("r.pdf.column" to column - 1, "r.pdf.panY" to shown.maxPanY)
             else -> return false
         }
         return true
+    }
+
+    private fun applyPdfDrawRect(coordsRaw: String, regionMode: Boolean) {
+        val values = coordsRaw.split(':').mapNotNull { it.toFloatOrNull() }
+        if (values.size != 4) {
+            state = state.update("r.pdf.cropSelect" to false, "r.pdf.regionSelect" to false, "msg" to "")
+            return
+        }
+        val (l, t, r, b) = values.map { it.coerceIn(0f, 1f) }
+        if (r - l < 0.05f || b - t < 0.05f) {
+            state = state.update("r.pdf.cropSelect" to false, "r.pdf.regionSelect" to false, "msg" to "")
+            return
+        }
+        val rectSpec = String.format(Locale.ROOT, "%.3f,%.3f,%.3f,%.3f", l, t, r, b)
+        val before = state
+        if (regionMode) {
+            val updated = (state.strings("r.pdf.regions") + rectSpec).take(8)
+            state = state.update(
+                "r.pdf.layout" to "custom",
+                "r.pdf.regions" to updated,
+                "r.pdf.column" to 0,
+                "r.pdf.regionSelect" to false,
+                "msg" to "",
+            )
+        } else {
+            val key = if (state.b("r.pdf.odd") && state.i("r.page") % 2 == 1) "r.pdf.cropRectOdd" else "r.pdf.cropRect"
+            state = state.update(
+                "r.pdf.layout" to "crop",
+                "r.pdf.crop" to "manual",
+                key to rectSpec,
+                "r.pdf.cropSelect" to false,
+                "msg" to "",
+            )
+        }
+        readingBook?.takeIf { it.format == BookFormat.PDF }?.let { pdfAppearance.remember(it.id, before, state) }
     }
 
     private fun searchBook() {

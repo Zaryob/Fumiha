@@ -30,6 +30,12 @@
     <string name="tools_sleep_minutes">%1$d min</string>
     <string name="tools_device_default">Device</string>
     <string name="tools_reset_book_appearance">Reset book appearance</string>
+    <string name="tools_pdf_draw_crop">Draw crop area</string>
+    <string name="tools_pdf_clear_crop">Reset crop</string>
+    <string name="tools_pdf_clear_regions">Clear regions</string>
+    <string name="tools_pdf_regions_count">%1$d regions defined</string>
+    <string name="tools_pdf_draw_crop_hint">Drag on the page to set the crop area.</string>
+    <string name="tools_pdf_draw_region_hint">Drag on the page to add a reading region.</string>
     <plurals name="tools_ink_strokes">
         <item quantity="one">%1$d stroke</item>
         <item quantity="other">%1$d strokes</item>

@@ -691,6 +691,8 @@ private fun LookFixed(state: UiState) {
         LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
         ReaderControl(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, "%")
         ReaderControl(state, "r.pdf.contrast", "Kontrast", 0.0, 100.0, 5.0, "%")
+        ReaderControl(state, "r.pdf.enh", "Koyu güçlendirme", 0.0, 100.0, 5.0, "%")
+        ReaderControl(state, "r.pdf.bleach", "Açık renk ağartma", 0.0, 100.0, 5.0, "%")
         return
     }
     LabeledSegment(state, "Okuma teması", "r.pdf.theme", "orig" to "Orijinal", "net" to "Net görünüm",
@@ -706,7 +708,42 @@ private fun LookFixed(state: UiState) {
 @Composable
 private fun LayoutPanel(state: UiState) {
     if (state.catalog != null) {
-        LabeledSegment(state, "Yerleşim", "r.pdf.layout", "page" to "Orijinal", "crop" to "Kenar kırpma", "columns" to "Sütun")
+        val mode = state.s("r.pdf.layout", "page")
+        val layouts = listOf(
+            Tool("page", "page", "Orijinal"),
+            Tool("crop", "crop", "Kenar kırpma"),
+            Tool("columns", "columns", "Sütun"),
+            Tool("comic", "comic", "Çizgi roman"),
+            Tool("custom", "custom", "Özel bölgeler"),
+        )
+        ToolGrid(layouts, 5) { tool, m ->
+            B(tool.icon, tool.label, "set:r.pdf.layout:${tool.key}", m, selected = mode == tool.key, boxed = true)
+        }
+        when (mode) {
+            "crop" -> {
+                MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StateSegment(state, "r.pdf.crop", "auto" to "Otomatik", "manual" to "Elle", modifier = Modifier.weight(1f))
+                    T("Tek ve çift sayfa ayrı", "tog:r.pdf.odd", selected = state.b("r.pdf.odd"))
+                }
+                if (state.s("r.pdf.crop") == "manual") {
+                    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        T(stringResource(R.string.tools_pdf_draw_crop), "pdfCropSelect", selected = state.b("r.pdf.cropSelect"))
+                        T(stringResource(R.string.tools_pdf_clear_crop), "pdfManualCropReset",
+                            disabled = state.s("r.pdf.cropRect").isEmpty() && state.s("r.pdf.cropRectOdd").isEmpty())
+                    }
+                }
+            }
+            "comic" -> Caption(tr("Paneller ve sayfa çevirme sağdan sola sıralanır."))
+            "custom" -> {
+                val regionCount = state.strings("r.pdf.regions").size
+                MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Caption(stringResource(R.string.tools_pdf_regions_count, regionCount), Modifier.weight(1f))
+                    T("Bölge çiz", "pdfRegionSelect", selected = state.b("r.pdf.regionSelect"))
+                    T(stringResource(R.string.tools_pdf_clear_regions), "pdfRegionClear", disabled = regionCount == 0)
+                }
+            }
+            else -> Unit
+        }
         LabeledSegment(state, stringResource(R.string.tools_pdf_direction), "r.pdf.direction",
             "system" to stringResource(R.string.tools_device_default), "portrait" to stringResource(R.string.tools_pdf_portrait),
             "landscape" to stringResource(R.string.tools_pdf_landscape))

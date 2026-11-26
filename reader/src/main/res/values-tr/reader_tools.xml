@@ -30,6 +30,12 @@
     <string name="tools_sleep_minutes">%1$d dk</string>
     <string name="tools_device_default">Cihaz</string>
     <string name="tools_reset_book_appearance">Kitap görünümünü sıfırla</string>
+    <string name="tools_pdf_draw_crop">Kırpma alanı çiz</string>
+    <string name="tools_pdf_clear_crop">Kırpmayı sıfırla</string>
+    <string name="tools_pdf_clear_regions">Bölgeleri temizle</string>
+    <string name="tools_pdf_regions_count">%1$d bölge tanımlı</string>
+    <string name="tools_pdf_draw_crop_hint">Kırpma çerçevesi çizmek için sayfa üzerinde sürükle.</string>
+    <string name="tools_pdf_draw_region_hint">Okuma bölgesi eklemek için sayfa üzerinde sürükle.</string>
     <plurals name="tools_ink_strokes">
         <item quantity="one">%1$d çizgi</item>
         <item quantity="other">%1$d çizgi</item>

@@ -541,15 +541,10 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         val contrast = state.i("r.pdf.contrast").coerceIn(0, 100)
-        val filter = remember(contrast) {
-            if (contrast == 0) null else {
-                val scale = 1 + contrast / 100f
-                val offset = (1 - scale) * 127.5f
-                ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-                    scale, 0f, 0f, 0f, offset, 0f, scale, 0f, 0f, offset,
-                    0f, 0f, scale, 0f, offset, 0f, 0f, 0f, 1f, 0f,
-                )))
-            }
+        val enh = state.i("r.pdf.enh").coerceIn(0, 100)
+        val bleach = state.i("r.pdf.bleach").coerceIn(0, 100)
+        val filter = remember(contrast, enh, bleach) {
+            buildPdfToneMatrix(contrast, enh, bleach)?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
         }
         Box(modifier.onSizeChanged { size = it }) {
             image?.let { pages ->
