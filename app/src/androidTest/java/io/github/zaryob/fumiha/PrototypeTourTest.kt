@@ -95,8 +95,14 @@ class PrototypeStylusTest {
     @Test fun stylusStrokeCanBeUndone() {
         compose.runOnIdle { compose.activity.selectTour(32) }
         compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
-        compose.onNode(hasText("Kalem") or hasText("Pen")).performClick()
-        val undo = compose.onNode(hasText("Geri al") or hasText("Undo"))
+        compose.onNode(
+            hasText("Kalem") or hasText("Pen") or
+                hasContentDescription("Kalem") or hasContentDescription("Pen"),
+        ).performClick()
+        val undo = compose.onNode(
+            hasText("Geri al") or hasText("Undo") or
+                hasContentDescription("Geri al") or hasContentDescription("Undo"),
+        )
         undo.assertIsNotEnabled()
         compose.runOnIdle {
             val activity = compose.activity

@@ -4,6 +4,8 @@ import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,17 +45,23 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,10 +74,13 @@ import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.CitationPill
+import io.github.zaryob.fumiha.prototype.ui.DisabledInk
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
+import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.NoteTemplateChoices
@@ -289,9 +301,9 @@ private fun onStroke(stroke: StrokeData, point: Offset, radius: Float): Boolean 
 }
 
 /**
- * Onyx BOOX style floating stylus sphere <-> repositionable floating toolbar.
- * Automatically reports its screen bounds via [registerOverlayBounds] so hardware `TouchHelper`
- * adds it to `excludeRectList`.
+ * Onyx BOOX style floating stylus sphere <-> freely draggable floating Pill capsule (`02-kayan-kalem-cubugu.png`).
+ * Uses [Modifier.offset] before [registerOverlayBounds] so dragging updates hardware `TouchHelper`
+ * `excludeRectList` bounds in real time.
  */
 @Composable
 internal fun PenBar(state: UiState, modifier: Modifier) {
@@ -301,25 +313,40 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
     val tool = state.s("r.pen.tool")
     val expanded = state.penExpanded()
     val dock = state.penDock()
+    val sub = state.penSub()
+    val strokeWidth = state.i("r.pen.w")
+    val activeColorRaw = state.s("r.pen.color")
     val verticalDock = dock == "left" || dock == "right"
 
+    var dragOffset by remember(dock, expanded) { mutableStateOf(Offset.Zero) }
     val overlayModifier = modifier
+        .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
         .registerOverlayBounds("penBar")
         .testTag(if (tool == "eraser") "reader-eraser" else "reader-pen")
 
+    val dragHandleModifier = Modifier.pointerInput(dock, expanded) {
+        detectDragGestures { change, dragAmount ->
+            change.consume()
+            dragOffset += dragAmount
+        }
+    }
+
     if (!expanded) {
-        B(
-            icon = "pen",
-            label = stringResource(R.string.reader_pen_sphere),
-            action = "penSphere",
-            modifier = overlayModifier
-                .padding(12.dp)
-                .size(54.dp)
+        val sphereLabel = stringResource(R.string.reader_pen_sphere)
+        Box(
+            overlayModifier
+                .padding(14.dp)
+                .then(dragHandleModifier)
+                .size(52.dp)
                 .clip(CircleShape)
                 .background(PaperLift)
-                .border(1.5.dp, Ink, CircleShape),
-            io = true,
-        )
+                .border(1.5.dp, Ink, CircleShape)
+                .semantics { contentDescription = sphereLabel }
+                .action("penSphere"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon("pen", Modifier.size(22.dp), Ink)
+        }
         return
     }
 
@@ -333,82 +360,266 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
     )
 
     if (verticalDock) {
-        Column(
-            overlayModifier
-                .padding(horizontal = 10.dp, vertical = 12.dp)
-                .width(68.dp)
-                .clip(CardShape)
-                .background(PaperLift)
-                .border(1.dp, HairlineStrong, CardShape)
-                .padding(vertical = 6.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        MirroredRow(
+            overlayModifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            B("collapse", "Daralt", "penSphere", Modifier.size(52.dp), io = true)
-            PenToolButtons(tool = tool, vertical = true)
-            B("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", Modifier.size(52.dp), io = true, selected = state.penPalmLock())
-            B("undo", "Geri al", "undo", Modifier.size(52.dp), io = true, disabled = !hasInk)
-            B("redo", stringResource(R.string.reader_pen_redo), "redo", Modifier.size(52.dp), io = true, disabled = !hasRedo)
-            B("split", "Konum", "penDock:bottom", Modifier.size(52.dp), io = true)
-            T("Bitti", "pendone")
+            Column(
+                Modifier
+                    .width(56.dp)
+                    .clip(PillShape)
+                    .background(PaperLift)
+                    .border(1.dp, HairlineStrong, PillShape)
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    dragHandleModifier
+                        .size(36.dp)
+                        .clip(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon("drag", Modifier.size(18.dp), InkTertiary)
+                }
+                PenCapsuleIcon("fold", "Daralt", "penSphere")
+                PenToolButtons(tool = tool, vertical = true)
+                PenWidthColorPill(
+                    colorHex = activeColorRaw,
+                    width = strokeWidth,
+                    selected = sub == "style",
+                    vertical = true,
+                )
+                PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
+                PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
+                PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
+                PenDockToggle(dock = dock)
+                PenCapsuleIcon("close", "Bitti", "pendone")
+            }
+            if (sub == "style" || tool == "eraser" || tool == "lasso") {
+                PenSecondaryCapsule(
+                    state = state,
+                    tool = tool,
+                    sub = sub,
+                    hasInk = hasInk,
+                    colors = colors,
+                    vertical = true,
+                )
+            }
         }
         return
     }
 
+    val showSub = sub == "style" || tool == "eraser" || tool == "lasso"
     Column(
-        overlayModifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(CardShape)
-            .background(PaperLift)
-            .border(1.dp, HairlineStrong, CardShape)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        overlayModifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            B("collapse", "Daralt", "penSphere", Modifier.heightIn(min = 48.dp), io = true)
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                PenToolButtons(tool = tool, vertical = false)
-            }
-            B("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", io = true, selected = state.penPalmLock())
-            T("Geri al", "undo", disabled = !hasInk)
-            T(stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
-            T("Bitti", "pendone")
+        if (dock == "bottom" && showSub) {
+            PenSecondaryCapsule(state = state, tool = tool, sub = sub, hasInk = hasInk, colors = colors, vertical = false)
         }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (tool == "eraser") {
-                StateSegment(state, "r.pen.erase", "stroke" to "Çizgiyi sil", "area" to "Alanı sil", modifier = Modifier.weight(1f))
-                T("Sayfayı temizle", "clearink", disabled = !hasInk)
-            } else if (tool == "lasso") {
-                Caption(stringResource(R.string.reader_pen_lasso_capture), Modifier.weight(1f))
-                T(stringResource(R.string.reader_pen_lasso_capture), "lassoNote")
-            } else {
-                Strong("Kalınlık")
-                T("−", "step:r.pen.w:-1:1:12")
-                Text(state.i("r.pen.w").toString(), Modifier.width(26.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                T("+", "step:r.pen.w:1:1:12")
-                MirroredRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    colors.take(if (state.color) colors.size else 2).forEach { (color, label) ->
-                        val activeColor = state.s("r.pen.color")
-                        val selected = activeColor == color || (color == "#1E1D1B" && activeColor == "#000") || (color == "#8C867C" && activeColor == "#777")
-                        val ink = if (selected) Paper else Ink
-                        MirroredRow(
-                            Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(PillShape)
-                                .background(if (selected) Ink else Paper)
-                                .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
-                                .action("set:r.pen.color:$color"),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        ) {
-                            Box(Modifier.size(12.dp).clip(CircleShape).background(swatch(color)).border(1.dp, HairlineStrong, CircleShape))
-                            Text(tr(label), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        }
-                    }
-                }
+        MirroredRow(
+            Modifier
+                .heightIn(min = 50.dp)
+                .clip(PillShape)
+                .background(PaperLift)
+                .border(1.dp, HairlineStrong, PillShape)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                dragHandleModifier
+                    .size(width = 30.dp, height = 40.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon("drag", Modifier.size(18.dp), InkTertiary)
             }
+            PenCapsuleDivider()
+            PenToolButtons(tool = tool, vertical = false)
+            PenWidthColorPill(
+                colorHex = activeColorRaw,
+                width = strokeWidth,
+                selected = sub == "style",
+                vertical = false,
+            )
+            PenCapsuleDivider()
+            PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
+            PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
+            PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
             PenDockToggle(dock = dock)
+            PenCapsuleIcon("fold", "Daralt", "penSphere")
+            PenCapsuleDivider()
+            T("Bitti", "pendone", horizontalPadding = 12.dp, fontSize = 14)
+        }
+        if (dock != "bottom" && showSub) {
+            PenSecondaryCapsule(state = state, tool = tool, sub = sub, hasInk = hasInk, colors = colors, vertical = false)
+        }
+    }
+}
+
+@Composable
+private fun PenCapsuleDivider() {
+    Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(20.dp).background(HairlineStrong))
+}
+
+@Composable
+private fun PenCapsuleIcon(
+    icon: String,
+    label: String,
+    action: String,
+    selected: Boolean = false,
+    disabled: Boolean = false,
+) {
+    val display = tr(label)
+    val fg = when {
+        disabled -> DisabledInk
+        selected -> Paper
+        else -> Ink
+    }
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (selected && !disabled) Ink else Color.Transparent)
+            .semantics {
+                contentDescription = display
+                if (selected) this.selected = true
+            }
+            .action(action, enabled = !disabled, role = Role.Button),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, Modifier.size(20.dp), fg)
+    }
+}
+
+@Composable
+private fun PenWidthColorPill(
+    colorHex: String,
+    width: Int,
+    selected: Boolean,
+    vertical: Boolean,
+) {
+    val label = "${tr("Kalınlık")}: $width"
+    val fg = if (selected) Paper else Ink
+    Row(
+        Modifier
+            .heightIn(min = 42.dp)
+            .clip(PillShape)
+            .background(if (selected) Ink else PaperTint)
+            .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+            .semantics {
+                contentDescription = label
+                if (selected) this.selected = true
+            }
+            .action("penSub:style")
+            .padding(horizontal = if (vertical) 8.dp else 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(swatch(colorHex))
+                .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape),
+        )
+        if (!vertical) {
+            Text(
+                "${width}px",
+                color = fg,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PenSecondaryCapsule(
+    state: UiState,
+    tool: String,
+    sub: String,
+    hasInk: Boolean,
+    colors: List<Pair<String, String>>,
+    vertical: Boolean,
+) {
+    val modifier = Modifier
+        .clip(CardShape)
+        .background(PaperLift)
+        .border(1.dp, HairlineStrong, CardShape)
+        .padding(horizontal = 12.dp, vertical = 8.dp)
+    if (vertical) {
+        Column(
+            modifier.widthIn(min = 176.dp, max = 230.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PenSecondaryContent(state, tool, sub, hasInk, colors)
+        }
+    } else {
+        MirroredRow(
+            modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PenSecondaryContent(state, tool, sub, hasInk, colors)
+        }
+    }
+}
+
+@Composable
+private fun PenSecondaryContent(
+    state: UiState,
+    tool: String,
+    sub: String,
+    hasInk: Boolean,
+    colors: List<Pair<String, String>>,
+) {
+    when {
+        tool == "eraser" -> {
+            StateSegment(state, "r.pen.erase", "stroke" to "Çizgiyi sil", "area" to "Alanı sil")
+            T("Sayfayı temizle", "clearink", disabled = !hasInk, fontSize = 14)
+        }
+        tool == "lasso" -> {
+            Caption(stringResource(R.string.reader_pen_lasso_capture))
+            T(stringResource(R.string.reader_pen_lasso_capture), "lassoNote", selected = true, fontSize = 14)
+        }
+        else -> {
+            Strong("Kalınlık")
+            T("−", "step:r.pen.w:-1:1:12", horizontalPadding = 12.dp)
+            Text(
+                state.i("r.pen.w").toString(),
+                Modifier.width(24.dp),
+                color = Ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            T("+", "step:r.pen.w:1:1:12", horizontalPadding = 12.dp)
+            PenCapsuleDivider()
+            colors.take(if (state.color) colors.size else 2).forEach { (color, label) ->
+                val activeColor = state.s("r.pen.color")
+                val selected = activeColor == color || (color == "#1E1D1B" && activeColor == "#000") || (color == "#8C867C" && activeColor == "#777")
+                val colorLabel = tr(label)
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Ink else Color.Transparent)
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                        .background(swatch(color))
+                        .border(1.dp, if (selected) Paper else HairlineStrong, CircleShape)
+                        .semantics {
+                            contentDescription = colorLabel
+                            if (selected) this.selected = true
+                        }
+                        .action("set:r.pen.color:$color"),
+                )
+            }
         }
     }
 }
@@ -424,11 +635,7 @@ private fun PenToolButtons(tool: String, vertical: Boolean) {
         Triple("eraser", "eraser", "Silgi"),
     )
     specs.forEach { (key, icon, label) ->
-        if (vertical) {
-            B(icon, label, "penTool:$key", Modifier.size(52.dp), io = true, selected = tool == key)
-        } else {
-            T(label, "penTool:$key", icon = icon, selected = tool == key)
-        }
+        PenCapsuleIcon(icon = icon, label = label, action = "penTool:$key", selected = tool == key)
     }
 }
 
@@ -446,7 +653,7 @@ private fun PenDockToggle(dock: String) {
         "left" -> stringResource(R.string.reader_pen_dock_left)
         else -> stringResource(R.string.reader_pen_sphere)
     }
-    B("split", label, "penDock:$nextDock", Modifier.size(48.dp), io = true)
+    PenCapsuleIcon(icon = "split", label = label, action = "penDock:$nextDock")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
