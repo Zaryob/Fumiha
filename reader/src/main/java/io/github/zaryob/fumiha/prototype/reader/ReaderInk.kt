@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -158,7 +159,7 @@ data class NativeInkPreview(
     val points: List<InkSample>,
 )
 
-val LocalNativeLiveInkPreview = staticCompositionLocalOf<NativeInkPreview?> { null }
+val LocalNativeLiveInkPreview = staticCompositionLocalOf<State<NativeInkPreview?>?> { null }
 val LocalMarkSnapper = staticCompositionLocalOf<((List<InkSample>, String) -> List<List<InkSample>>)? > { null }
 
 private class PenGesture {
@@ -408,7 +409,7 @@ internal fun InkLayer(
             (projection?.left ?: 0f) + paper.x / READER_INK_WIDTH * (projection?.width ?: size.width),
             (projection?.top ?: 0f) + paper.y / READER_INK_HEIGHT * (projection?.height ?: size.height),
         )
-        val hwPreview = nativePreview?.takeIf { it.points.isNotEmpty() && gesture.points.isEmpty() }
+        val hwPreview = nativePreview?.value?.takeIf { it.points.isNotEmpty() && gesture.points.isEmpty() }
         val previewStroke = when {
             gesture.points.isNotEmpty() && !gesture.erasing ->
                 listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points, tool))
@@ -437,16 +438,17 @@ internal fun InkLayer(
         clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
             entries.forEachIndexed { idxInList, entry ->
                 if (entry.points.isEmpty()) return@forEachIndexed
-                val isLivePreview = previewStroke.isNotEmpty() && idxInList == entries.lastIndex &&
-                    (gesture.lasso || hwPreview?.tool == "lasso")
+                val isPreview = previewStroke.isNotEmpty() && idxInList == entries.lastIndex
+                val isLassoPreview = isPreview && (gesture.lasso || hwPreview?.tool == "lasso")
                 val rawColor = if (state.color || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
-                val color = if (isLivePreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
-                val effect = if (isLivePreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
+                val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
+                val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
                 val displayWidth = if (entry.pageWidth > 0f && projection != null) {
                     entry.pageWidth / READER_INK_WIDTH * projection.width
                 } else entry.width.dp.toPx()
                 val displayed = entry.points.map { sample -> displayPoint(sample) to sample.pressure }
-                if (nativeRenderer != null && !isLivePreview && displayed.size > 1) {
+                // In-progress marker paths change every frame and would fill the native bitmap cache.
+                if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
                     val packed = FloatArray(displayed.size * 3)
                     displayed.forEachIndexed { index, (point, pressure) ->
                         packed[index * 3] = point.x
@@ -472,7 +474,7 @@ internal fun InkLayer(
                         color,
                         style = Stroke(width = displayWidth, cap = StrokeCap.Round,
                             join = StrokeJoin.Round, pathEffect = effect),
-                        blendMode = if (!isLivePreview && inkMultipliesOntoPage(entry.kind)) BlendMode.Multiply else BlendMode.SrcOver,
+                        blendMode = if (!isLassoPreview && inkMultipliesOntoPage(entry.kind)) BlendMode.Multiply else BlendMode.SrcOver,
                     )
                 }
             }

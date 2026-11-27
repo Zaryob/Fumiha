@@ -135,6 +135,7 @@ internal class OnyxPenController(
     private val onStroke: (OnyxPenTarget, List<InkSample>, Boolean) -> Unit,
     private val onAvailabilityChanged: (Boolean) -> Unit,
     private val onLivePreview: (NativeInkPreview?) -> Unit = {},
+    private val useHardwareInkPreview: Boolean = true,
 ) {
     private var attached = false
     private var foreground = false
@@ -154,6 +155,7 @@ internal class OnyxPenController(
     private var debugLogged = false
     private var livePreviewTarget: OnyxPenTarget? = null
     private val livePreviewPoints = mutableListOf<InkSample>()
+    private var livePreviewPosted = false
 
     @Volatile private var target: OnyxPenTarget? = null
     @Volatile private var activeStroke: OnyxPenTarget? = null
@@ -169,30 +171,28 @@ internal class OnyxPenController(
         override fun onRawErasingTouchPointListReceived(points: List<InkSample>) = commit(points, true)
     }
 
-    private fun currentToolUsesRawPreview(): Boolean =
-        target?.let { OnyxPenTool.fromToolId(it.tool).usesRawPreview } == true
+    private fun usesHardwarePreview(page: OnyxPenTarget): Boolean =
+        useHardwareInkPreview && OnyxPenTool.fromToolId(page.tool).usesRawPreview
 
     private fun beginStroke(startPoint: InkSample?, allowLivePreview: Boolean) {
         isDrawingActive = true
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
         val page = target
-        if (rawRenderPausedForFlush && page != null && OnyxPenTool.fromToolId(page.tool).usesRawPreview) {
+        if (rawRenderPausedForFlush && page != null && usesHardwarePreview(page)) {
             ops.setRawDrawingRenderEnabled(true)
             applyHardwareStyle(page)
             rawRenderPausedForFlush = false
         }
         val captured = page.takeIf { inputEnabled }
         activeStroke = captured
-        livePreviewPoints.clear()
-        if (allowLivePreview && captured != null && !OnyxPenTool.fromToolId(captured.tool).usesRawPreview && captured.tool != "eraser") {
+        clearLivePreview()
+        if (allowLivePreview && captured != null && !usesHardwarePreview(captured) && captured.tool != "eraser") {
             livePreviewTarget = captured
             if (startPoint != null) {
                 livePreviewPoints += startPoint
                 emitLivePreview()
             }
-        } else {
-            clearLivePreview()
         }
     }
 
@@ -206,7 +206,8 @@ internal class OnyxPenController(
             val dy = point.y - last.y
             if (dx * dx + dy * dy < thresholdSq) return
         }
-        if (page.tool == "lasso" || livePreviewPoints.isEmpty()) {
+        val freehand = OnyxPenTool.fromToolId(page.tool).usesRawPreview
+        if (freehand || page.tool == "lasso" || livePreviewPoints.isEmpty()) {
             livePreviewPoints += point
         } else {
             val anchor = livePreviewPoints.first()
@@ -214,7 +215,17 @@ internal class OnyxPenController(
             livePreviewPoints += anchor
             livePreviewPoints += point
         }
-        emitLivePreview()
+        if (freehand) {
+            if (!livePreviewPosted) {
+                livePreviewPosted = true
+                ops.postDelayed(PREVIEW_TOKEN, 16L) {
+                    livePreviewPosted = false
+                    emitLivePreview()
+                }
+            }
+        } else {
+            emitLivePreview()
+        }
     }
 
     private fun emitLivePreview() {
@@ -225,6 +236,10 @@ internal class OnyxPenController(
 
     private fun clearLivePreview() {
         if (livePreviewTarget != null || livePreviewPoints.isNotEmpty()) {
+            if (livePreviewPosted) {
+                ops.cancelPosted(PREVIEW_TOKEN)
+                livePreviewPosted = false
+            }
             livePreviewTarget = null
             livePreviewPoints.clear()
             onLivePreview(null)
@@ -250,9 +265,8 @@ internal class OnyxPenController(
         ops.logInfo("stroke tool=${captured.tool} pts=${points.size} erasing=$effectiveErasing")
         onStroke(captured, points, effectiveErasing)
         if (!effectiveErasing) {
-            val penTool = OnyxPenTool.fromToolId(captured.tool)
-            if (penTool.usesRawPreview) {
-                val idleMs = when (penTool) {
+            if (usesHardwarePreview(captured)) {
+                val idleMs = when (OnyxPenTool.fromToolId(captured.tool)) {
                     OnyxPenTool.MARKER, OnyxPenTool.PENCIL, OnyxPenTool.CHARCOAL -> MARKER_FLUSH_IDLE_MS
                     else -> PEN_FLUSH_IDLE_MS
                 }
@@ -268,7 +282,7 @@ internal class OnyxPenController(
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
         ops.postDelayed(FLUSH_TOKEN, delayMs) {
-            if (!isDrawingActive && attached && foreground && target != null && currentToolUsesRawPreview()) {
+            if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
                 performPanelFlush(fullClear = false)
             }
         }
@@ -283,7 +297,7 @@ internal class OnyxPenController(
 
     private fun performPanelFlush(fullClear: Boolean) {
         val page = target ?: return
-        val usesRaw = OnyxPenTool.fromToolId(page.tool).usesRawPreview
+        val usesRaw = usesHardwarePreview(page)
         ops.setRawDrawingRenderEnabled(false)
         ops.enableUiPost()
         if (fullClear) ops.refreshPanel() else ops.invalidatePanel()
@@ -295,7 +309,7 @@ internal class OnyxPenController(
         ops.postDelayed(REARM_TOKEN, PANEL_FLUSH_REARM_MS) {
             val latest = target
             if (!isDrawingActive && attached && foreground && latest != null &&
-                OnyxPenTool.fromToolId(latest.tool).usesRawPreview && ops.isRawDrawingCreated()
+                usesHardwarePreview(latest) && ops.isRawDrawingCreated()
             ) {
                 ops.setRawDrawingRenderEnabled(true)
                 applyHardwareStyle(latest)
@@ -416,12 +430,11 @@ internal class OnyxPenController(
                     ops.hardwareInkDebugSummary().takeIf { it.isNotEmpty() }?.let(ops::logInfo)
                 }
             }
-            val tool = OnyxPenTool.fromToolId(page.tool)
-            val renderPreview = tool.usesRawPreview
+            val renderPreview = usesHardwarePreview(page)
             ops.enableFingerTouch(false)
             ops.setLimitRect(region.first, region.second)
             if (!wasInputEnabled) {
-                applyHardwareStyle(page)
+                if (renderPreview) applyHardwareStyle(page)
                 ops.setRawDrawingEnabled(true)
             }
             // TouchHelper.setRawDrawingEnabled(true) resets rawDrawingRenderEnabled to true and calls
@@ -527,6 +540,7 @@ internal class OnyxPenController(
         private val REPAINT_TOKEN = Any()
         private val FLUSH_TOKEN = Any()
         private val REARM_TOKEN = Any()
+        private val PREVIEW_TOKEN = Any()
     }
 }
 
@@ -545,7 +559,8 @@ internal class OnyxPenSession(
     private fun projectPoint(touchPoint: TouchPoint): InkSample? {
         val page = currentTargetForProjection ?: return null
         if (!touchPoint.x.isFinite() || !touchPoint.y.isFinite()) return null
-        return projectOnyxSample(touchPoint.x, touchPoint.y, null, page.projection)
+        val pressure = if (recordsInkPressure(page.tool)) normalizeInkPressure(touchPoint.pressure, maxPressure) else null
+        return projectOnyxSample(touchPoint.x, touchPoint.y, pressure, page.projection)
     }
 
     private val rawCallback = object : RawInputCallback() {
@@ -598,7 +613,11 @@ internal class OnyxPenSession(
 
         override fun isRawDrawingCreated(): Boolean = helper?.isRawDrawingCreated == true
         override fun isRawDrawingInputEnabled(): Boolean = helper?.isRawDrawingInputEnabled == true
-        override fun openRawDrawing() { ensureHelper().openRawDrawing() }
+        override fun openRawDrawing() {
+            val touchHelper = ensureHelper().openRawDrawing()
+            // Explicitly pause the EPD pen started by openRawDrawing, even if the SDK's render flag is false.
+            if (!booxDisplay.useHardwareInkPreview) touchHelper.forceSetRawDrawingEnabled(false)
+        }
         override fun closeRawDrawing() {
             helper?.closeRawDrawing()
             helper = null
@@ -608,7 +627,13 @@ internal class OnyxPenSession(
             ensureHelper().setLimitRect(limit.toAndroidRect(), excludes.map(BooxRect::toAndroidRect))
         }
 
-        override fun setRawDrawingEnabled(enabled: Boolean) { helper?.setRawDrawingEnabled(enabled) }
+        override fun setRawDrawingEnabled(enabled: Boolean) {
+            if (booxDisplay.useHardwareInkPreview) {
+                helper?.setRawDrawingEnabled(enabled)
+            } else {
+                helper?.setRawInputReaderEnable(enabled)
+            }
+        }
         override fun setRawDrawingRenderEnabled(enabled: Boolean) { helper?.setRawDrawingRenderEnabled(enabled) }
         override fun enableFingerTouch(enabled: Boolean) { ensureHelper().enableFingerTouch(enabled) }
         @Suppress("DEPRECATION")
@@ -646,7 +671,7 @@ internal class OnyxPenSession(
         }
     }
 
-    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview)
+    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview, booxDisplay.useHardwareInkPreview)
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) = controller.sync()

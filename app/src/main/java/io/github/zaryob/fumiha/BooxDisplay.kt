@@ -65,6 +65,9 @@ internal fun computeDisableAndExcludeBounds(
  * `FrontLightController` / `BrightnessController`) following OnyxAndroidDemo guidelines.
  */
 internal class BooxDisplay private constructor(private val context: Context) {
+    // The Note Air6 C can keep drawing with the previous firmware brush after a tool change.
+    val useHardwareInkPreview: Boolean = !Build.DEVICE.equals("NoteAir6C", ignoreCase = true)
+
     val usesTemperatureControl: Boolean
         get() = runCatching { BrightnessController.getBrightnessType(context) == BrightnessType.CTM }.getOrDefault(false)
 

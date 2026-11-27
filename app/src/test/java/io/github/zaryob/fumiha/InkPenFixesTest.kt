@@ -8,6 +8,7 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.applyEraseInkAtPayload
 import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.parseInkFieldsList
+import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -289,6 +290,56 @@ class InkPenFixesTest {
         val (afterMiss, changedMiss) = applyEraseInkAtPayload(before, "page:stroke:18:900,900 920,920", "stroke")
         assertFalse(changedMiss)
         assertEquals(before, afterMiss)
+    }
+
+    @Test
+    fun softwarePreviewSwitchesFromYellowMarkerToSelectedPenAndRetainsPressure() {
+        val fake = FakePenOps()
+        val previews = mutableListOf<NativeInkPreview?>()
+        val delivered = mutableListOf<OnyxPenTarget>()
+        val controller = OnyxPenController(
+            ops = fake,
+            onStroke = { target, _, _ -> delivered += target },
+            onAvailabilityChanged = {},
+            onLivePreview = { previews += it },
+            useHardwareInkPreview = false,
+        )
+        val marker = OnyxPenTarget(
+            book = 1, page = 1, projection = InkProjection(0f, 0f, 1000f, 1333f),
+            bounds = BooxRect(0, 0, 1000, 1333), tool = "marker", shape = "",
+            color = "#D4A017", colorArgb = 0xFFD4A017.toInt(), widthDp = 14.4f, widthPx = 31f,
+            palmLock = false,
+        )
+        val pen = marker.copy(
+            tool = "pen", color = "#1E1D1B", colorArgb = 0xFF1E1D1B.toInt(), widthDp = 3f, widthPx = 6.5f,
+        )
+        val start = InkSample(110f, 100f, .2f)
+        val middle = InkSample(120f, 150f, .8f)
+        val end = InkSample(140f, 110f, .5f)
+
+        controller.attach()
+        controller.setForeground(true)
+        for (target in listOf(marker, pen)) {
+            controller.configure(target, emptyList())
+            controller.callbacks.onBeginRawDrawing(false, start)
+            assertEquals(target.color, previews.last()?.color)
+            controller.callbacks.onRawDrawingTouchPointMove(middle)
+            controller.callbacks.onRawDrawingTouchPointMove(end)
+            fake.advanceBy(16)
+            assertEquals(
+                NativeInkPreview(target.tool, target.shape, target.widthDp, target.color, listOf(start, middle, end)),
+                previews.last(),
+            )
+            controller.callbacks.onRawDrawingTouchPointMove(InkSample(170f, 170f, .6f))
+            controller.callbacks.onRawDrawingTouchPointListReceived(listOf(start, middle, end), isErasing = false)
+            controller.callbacks.onEndRawDrawing(false)
+            fake.advanceBy(500)
+            assertEquals(null, previews.last())
+        }
+        assertEquals(listOf(marker, pen), delivered)
+        assertTrue(fake.ops.contains("setRawDrawingEnabled(true)"))
+        assertFalse(fake.ops.contains("setRawDrawingRenderEnabled(true)"))
+        assertFalse(fake.ops.any { it.startsWith("setStroke") })
     }
 
     private class FakePenOps : PenSessionOps {

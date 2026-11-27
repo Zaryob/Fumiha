@@ -230,7 +230,7 @@ class ReadingActivity : FragmentActivity() {
                 onDispose { readerMode?.restoreUpdateMode(view) }
             }
             var nativeStylusActive by remember { mutableStateOf(false) }
-            var nativeLivePreview by remember { mutableStateOf<NativeInkPreview?>(null) }
+            val nativeLivePreview = remember { mutableStateOf<NativeInkPreview?>(null) }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
                 CompositionLocalProvider(
                     LocalNativeStylusInput provides nativeStylusActive,
@@ -262,7 +262,7 @@ class ReadingActivity : FragmentActivity() {
                                         overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
                                         hasModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible,
                                         onAvailabilityChanged = { nativeStylusActive = it },
-                                        onLivePreview = { nativeLivePreview = it },
+                                        onLivePreview = { nativeLivePreview.value = it },
                                     )
                                 }
                                 PrototypeReader(state, comparisonContent = { modifier ->
