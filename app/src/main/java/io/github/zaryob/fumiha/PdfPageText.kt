@@ -21,6 +21,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -149,6 +150,14 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
             pages.put(page, result)
             result
         }
+    }
+
+    suspend fun speechText(book: Book, document: PdfDocument, page: Int): String = try {
+        read(book, document, page).speechText()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        ""
     }
 
     suspend fun cachedPage(book: Book, document: PdfDocument, page: Int): PdfPageText? = withContext(Dispatchers.IO) {

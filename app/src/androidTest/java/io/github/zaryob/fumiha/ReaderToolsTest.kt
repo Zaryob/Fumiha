@@ -27,6 +27,7 @@ import io.github.zaryob.fumiha.data.ScannedSource
 import io.github.zaryob.fumiha.data.Source
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import java.io.File
 import java.io.IOException
 import java.io.StringReader
 import java.io.StringWriter
@@ -291,35 +292,7 @@ class ReaderToolsTest {
     }
 
     @Test fun imageOnlyPdfUsesOnDeviceRecognitionAndReusesItsCache() = runBlocking {
-        val fixture = files.newFile("scanned.pdf")
-        val scan = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
-        scan.eraseColor(Color.WHITE)
-        Canvas(scan).drawText("Weather report from the coast", 42f, 145f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 32f
-        })
-        val output = AndroidPdfDocument()
-        try {
-            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
-            page.canvas.drawBitmap(scan, 0f, 0f, null)
-            output.finishPage(page)
-            val mixed = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 2).create())
-            mixed.canvas.save()
-            mixed.canvas.rotate(3f, 300f, 400f)
-            mixed.canvas.drawBitmap(scan, 0f, 0f, null)
-            mixed.canvas.restore()
-            mixed.canvas.drawText("Coast schedule", 42f, 580f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.BLACK
-                textSize = 32f
-            })
-            output.finishPage(mixed)
-            output.finishPage(output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 3).create()))
-            fixture.outputStream().use(output::writeTo)
-        } finally {
-            output.close()
-            scan.recycle()
-        }
-        val book = Book("scan", fixture.name, BookFormat.PDF, "Scan", size = fixture.length())
+        val (fixture, book) = scannedPdf()
         val cache = files.newFolder()
         val result = PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
             PdfPageTextReader(context, cache).read(book, pdf, 1)
@@ -367,6 +340,54 @@ class ReaderToolsTest {
         }
     }
 
+    @Test fun scannedPdfSpeechUsesRecognizedTextAndSkipsFailures() = runBlocking {
+        val (fixture, book) = scannedPdf()
+        val pdf = PdfDocument.open(context, Uri.fromFile(fixture))
+        try {
+            val reader = PdfPageTextReader(context, files.newFolder())
+            val first = reader.speechText(book, pdf, 1)
+            assertTrue(first, first.contains("report", ignoreCase = true))
+            assertEquals(listOf(1..1), reader.ocrCoverage(book, pdf))
+            assertEquals(first, reader.speechText(book, pdf, 1))
+            pdf.close()
+            assertEquals("", reader.speechText(book, pdf, 2))
+        } finally {
+            pdf.close()
+        }
+    }
+
+    private fun scannedPdf(): Pair<File, Book> {
+        val fixture = files.newFile("scanned.pdf")
+        val scan = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        scan.eraseColor(Color.WHITE)
+        Canvas(scan).drawText("Weather report from the coast", 42f, 145f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 32f
+        })
+        val output = AndroidPdfDocument()
+        try {
+            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+            page.canvas.drawBitmap(scan, 0f, 0f, null)
+            output.finishPage(page)
+            val mixed = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 2).create())
+            mixed.canvas.save()
+            mixed.canvas.rotate(3f, 300f, 400f)
+            mixed.canvas.drawBitmap(scan, 0f, 0f, null)
+            mixed.canvas.restore()
+            mixed.canvas.drawText("Coast schedule", 42f, 580f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 32f
+            })
+            output.finishPage(mixed)
+            output.finishPage(output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 3).create()))
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+            scan.recycle()
+        }
+        return fixture to Book("scan", fixture.name, BookFormat.PDF, "Scan", size = fixture.length())
+    }
+
     @SdkSuppress(minSdkVersion = 35)
     @Test fun articleReflowKeepsColumnsFigureAndCaption() = runBlocking {
         val fixture = files.newFile("article.pdf")
@@ -395,7 +416,7 @@ class ReaderToolsTest {
             val caption = result.blocks.indexOfFirst { it.text.contains("Figure 1.") }
             val right = result.blocks.indexOfFirst { it.text.contains("Right column starts") }
             val footnote = result.blocks.indexOfFirst { it.text.contains("Footnote") }
-            assertTrue("${pdf.pageText(1)}\n${result.blocks}", figure >= 0 && figure < caption && caption < right && right < footnote)
+            assertTrue("${result.text}\n${result.blocks}", figure >= 0 && figure < caption && caption < right && right < footnote)
             val image = checkNotNull(pdf.renderFigure(1, checkNotNull(result.blocks[figure].figure)))
             assertTrue(image.width > image.height)
         }

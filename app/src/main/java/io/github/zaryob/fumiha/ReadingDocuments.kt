@@ -335,13 +335,6 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
     }
 
     @RequiresApi(35)
-    @Synchronized
-    fun pageText(index: Int): String {
-        if (closed) return ""
-        return source.renderer.openPage(index - 1).use { page -> page.textContents.joinToString("\n") { it.text } }
-    }
-
-    @RequiresApi(35)
     suspend fun embeddedLayout(index: Int): PdfTextLayout? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         source.renderer.openPage(index - 1).use { page ->

@@ -62,8 +62,10 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -1131,7 +1133,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.searchSupported" to (opened !is ComicDocument),
-                    "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || Build.VERSION.SDK_INT >= 35),
+                    "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument),
                 )
                 textFocus = focusTarget
                 if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
@@ -1870,7 +1872,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     @OptIn(ExperimentalReadiumApi::class)
     private fun startSpeech() {
         val active = document ?: return
-        if (active is PdfDocument && Build.VERSION.SDK_INT < 35) return
         val app = getApplication<Application>()
         val locale = (active as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
             ?.let(Locale::forLanguageTag) ?: app.resources.configuration.locales[0]
@@ -1906,10 +1907,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         }
                     }
                     when (active) {
-                        is PdfDocument -> if (Build.VERSION.SDK_INT >= 35) {
-                            for (page in firstPage..active.timeline.pages) {
+                        is PdfDocument -> readingBook?.let { book ->
+                            val pages = active.timeline.pages
+                            var next: Deferred<String>? = null
+                            for (page in firstPage..pages) {
                                 speechPaused.first { !it }
-                                val text = withContext(Dispatchers.IO) { active.pageText(page) }
+                                val text = next?.await() ?: pdfTextReader.speechText(book, active, page)
+                                next = if (page < pages) async { pdfTextReader.speechText(book, active, page + 1) } else null
                                 speechPaused.first { !it }
                                 if (text.isBlank()) continue
                                 if (page != state.i("r.page")) navigate("jump:$page")
