@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
+import io.github.zaryob.fumiha.prototype.data.inkPaperExit
+import io.github.zaryob.fumiha.prototype.data.isOnInkPaper
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -114,6 +117,8 @@ private class PenGesture {
     var fingerMoved = false
     var fingerDrawPending = false
     var pointerStartPoint = Offset.Zero
+    var lastPaperPoint: Offset? = null
+    var leftPaper = false
     var erasing = false
     var eraseArea = false
     var lasso = false
@@ -165,22 +170,37 @@ internal fun InkLayer(
             )
         }
     }
-    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape()) { PenGesture() }
+    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val pointerInput = if (enabled) Modifier.pointerInteropFilter { event ->
         val size = canvasSize
         fun paperPoint(x: Float, y: Float): Offset {
             val inkW = READER_INK_WIDTH.toFloat()
             val inkH = READER_INK_HEIGHT.toFloat()
-            return Offset(
-                ((x - (projection?.left ?: 0f)) / (projection?.width ?: size.width.coerceAtLeast(1).toFloat()) * inkW)
-                    .coerceIn(0f, inkW),
-                ((y - (projection?.top ?: 0f)) / (projection?.height ?: size.height.coerceAtLeast(1).toFloat()) * inkH)
-                    .coerceIn(0f, inkH),
+            val point = Offset(
+                (x - (projection?.left ?: 0f)) / (projection?.width ?: size.width.coerceAtLeast(1).toFloat()) * inkW,
+                (y - (projection?.top ?: 0f)) / (projection?.height ?: size.height.coerceAtLeast(1).toFloat()) * inkH,
             )
+            return if (projection == null) Offset(point.x.coerceIn(0f, inkW), point.y.coerceIn(0f, inkH)) else point
         }
-        fun visit(point: Offset) {
+        fun visit(raw: Offset) {
             val shape = gesture.shapeMode
+            val point = when {
+                projection == null -> raw
+                gesture.leftPaper -> return
+                isOnInkPaper(raw.x, raw.y) -> raw
+                shape != null -> Offset(
+                    raw.x.coerceIn(0f, READER_INK_WIDTH.toFloat()), raw.y.coerceIn(0f, READER_INK_HEIGHT.toFloat()),
+                )
+                gesture.erasing -> return
+                else -> {
+                    gesture.leftPaper = true
+                    val previous = gesture.lastPaperPoint ?: return
+                    val (x, y) = inkPaperExit(previous.x, previous.y, raw.x, raw.y)
+                    Offset(x, y)
+                }
+            }
+            gesture.lastPaperPoint = point
             if (shape != null) {
                 val shapePts = buildShapeStrokePoints(
                     shape,
@@ -227,6 +247,8 @@ internal fun InkLayer(
                 }
                 val startPt = paperPoint(event.x, event.y)
                 gesture.pointerStartPoint = startPt
+                gesture.lastPaperPoint = null
+                gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
                 val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch
                 gesture.penTool = !deferToTapCheck
                 gesture.fingerDrawPending = deferToTapCheck
@@ -315,27 +337,31 @@ internal fun InkLayer(
             listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points, tool))
         } else emptyList()
         val entries = strokes.filterIndexed { index, _ -> index !in gesture.erased } + previewStroke
-        entries.forEachIndexed { idxInList, entry ->
-            if (entry.points.isEmpty()) return@forEachIndexed
-            val isLivePreview = gesture.points.isNotEmpty() && idxInList == entries.lastIndex && gesture.lasso
-            val line = Path().apply {
-                entry.points.forEachIndexed { idx, p ->
-                    val point = displayPoint(p)
-                    if (idx == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+        val left = projection?.left ?: 0f
+        val top = projection?.top ?: 0f
+        clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
+            entries.forEachIndexed { idxInList, entry ->
+                if (entry.points.isEmpty()) return@forEachIndexed
+                val isLivePreview = gesture.points.isNotEmpty() && idxInList == entries.lastIndex && gesture.lasso
+                val line = Path().apply {
+                    entry.points.forEachIndexed { idx, p ->
+                        val point = displayPoint(p)
+                        if (idx == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+                    }
                 }
-            }
-            val rawColor = if (state.color || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
-            val color = if (isLivePreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
-            val effect = if (isLivePreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
-            if (entry.points.size == 1) {
-                drawCircle(color, entry.width.dp.toPx() / 2f, displayPoint(entry.points.first()))
-            } else {
-                drawPath(
-                    line,
-                    color,
-                    style = Stroke(width = entry.width.dp.toPx(), cap = if (entry.kind == "marker") StrokeCap.Square else StrokeCap.Round,
-                        join = StrokeJoin.Round, pathEffect = effect),
-                )
+                val rawColor = if (state.color || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
+                val color = if (isLivePreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
+                val effect = if (isLivePreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
+                if (entry.points.size == 1) {
+                    drawCircle(color, entry.width.dp.toPx() / 2f, displayPoint(entry.points.first()))
+                } else {
+                    drawPath(
+                        line,
+                        color,
+                        style = Stroke(width = entry.width.dp.toPx(), cap = if (entry.kind == "marker") StrokeCap.Square else StrokeCap.Round,
+                            join = StrokeJoin.Round, pathEffect = effect),
+                    )
+                }
             }
         }
     }
