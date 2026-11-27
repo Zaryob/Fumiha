@@ -18,6 +18,13 @@ import org.junit.Test
 class PrototypeInteractionTest {
     @get:Rule val compose = createAndroidComposeRule<PrototypeActivity>()
 
+    @Test fun pdfMenuOpensInShortWindow() {
+        showTour(25)
+        compose.onNodeWithTag("prototype:reader").assertIsDisplayed()
+        text("İçindekiler", "Contents").assertIsDisplayed()
+        text("Görünüm", "Appearance").assertIsDisplayed()
+    }
+
     @Test fun keyboardPageTurnsStayAtLibraryBounds() {
         showTour(1)
         val pageNumber = compose.onNode(hasText("1 / ", substring = true))

@@ -81,7 +81,9 @@ internal fun ReadingPanel(
 ) {
     val panel = state.s("r.panel")
     val live = state.catalog != null
-    val height = (viewportHeight * .4f).coerceIn(minOf(viewportHeight, 360.dp), viewportHeight * .45f)
+    val maxHeight = viewportHeight * .45f
+    val compact = maxHeight < 360.dp
+    val height = (viewportHeight * .4f).coerceIn(minOf(360.dp, maxHeight), maxHeight)
     Column(
         modifier
             .fillMaxWidth()
@@ -150,7 +152,7 @@ internal fun ReadingPanel(
             }
             T("Masam", "split:text", icon = "split", selected = state.s("r.split").isNotEmpty(), horizontalPadding = 10.dp, fontSize = 13)
         }
-        val scroll = if (panel in listOf("look", "layout", "more")) {
+        val scroll = if (panel in listOf("look", "layout", "more") || (compact && panel != "toc")) {
             Modifier.verticalScroll(key(panel) { rememberScrollState() })
         } else Modifier
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),
