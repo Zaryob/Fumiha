@@ -125,4 +125,5 @@
     <string name="tools_ocr_spread">Çift sayfa</string>
     <string name="tools_ocr_division">Sayfa ayrımı %%%1$d</string>
     <string name="tools_ocr_rescan">Seçili sayfaları yeniden tara</string>
+    <string name="tools_search_bookmark">Yer imi · sayfa %1$d</string>
 </resources>

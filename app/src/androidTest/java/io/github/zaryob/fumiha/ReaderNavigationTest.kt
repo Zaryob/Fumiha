@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import android.content.Intent
 import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -18,7 +19,25 @@ import org.junit.Test
 class ReaderNavigationTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun opensPagePreviewFromAnEmptyPdfContentsList() {
+    @Test fun opensPagePreviewFromAnEmptyPdfContentsList() = withPdf {
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()
+        compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
+        compose.onNode(hasText("Sayfa önizlemesini aç") or hasText("Open page preview"))
+            .assertIsDisplayed().performClick()
+    }
+
+    @Test fun searchesOnlyBookmarksAndAnnotationsInMarksScope() = withPdf {
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasContentDescription("Yer imi") or hasContentDescription("Bookmark")).performClick()
+        compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
+        compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
+        compose.onNode(hasText("Yer imi · sayfa 1") or hasText("Bookmark · page 1"))
+            .assertIsDisplayed().performClick()
+        compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
+    }
+
+    private fun withPdf(action: () -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = context.filesDir.resolve("opened-books").apply { mkdirs() }
         val file = File.createTempFile("navigation-", ".pdf", directory)
@@ -38,11 +57,7 @@ class ReaderNavigationTest {
                 compose.waitUntil(10_000) {
                     compose.onAllNodes(hasTestTag("rendered-page-1")).fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithTag("reader-zone-4").performClick()
-                compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()
-                compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
-                compose.onNode(hasText("Sayfa önizlemesini aç") or hasText("Open page preview"))
-                    .assertIsDisplayed().performClick()
+                action()
             }
         } finally {
             file.delete()

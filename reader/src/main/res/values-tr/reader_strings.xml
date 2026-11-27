@@ -100,4 +100,7 @@
     <string name="reader_preview_empty_toc">Sayfa önizlemesini aç</string>
     <string name="reader_pdf_layout">Sayfa yerleşimi</string>
     <string name="reader_previous_position">Önceki konuma dön</string>
+    <string name="reader_search_content">İçerik</string>
+    <string name="reader_search_marks">Yer imleri ve açıklamalar</string>
+    <string name="reader_search_count">%1$d sonuç</string>
 </resources>

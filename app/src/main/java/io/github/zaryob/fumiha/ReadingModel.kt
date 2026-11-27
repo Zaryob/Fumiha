@@ -373,7 +373,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "qbt", "qbm" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
             "find" -> if (state.b("r.searchSupported")) reduce(action)
             "searchBook" -> searchBook()
-            "searchHit" -> searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
+            "searchHit" -> if (payload.startsWith("bookmark:")) {
+                payload.substringAfter(':').toIntOrNull()?.let { page ->
+                    navigate("bookmarkGo:$page")
+                    state = state.update("r.menu" to false, "r.panel" to null)
+                }
+            } else {
+                searchHits.getOrNull(payload.toIntOrNull() ?: -1)?.let(::openSearchResult)
+            }
             "pdfPreview" -> if (document is FixedPageDocument) {
                 bookMap = null
                 pdfPreviewFirstPage = state.i("r.page")
@@ -637,7 +644,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "stub" -> Unit
             else -> {
                 if (command == "set" && payload.startsWith("r.page:")) navigate(action)
-                else reduce(action)
+                else if (command == "set" && payload.startsWith("r.search.scope:")) {
+                    reduce(action)
+                    searchBook()
+                } else reduce(action)
             }
         }
     }
@@ -1403,9 +1413,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = document ?: return
         val catalogBook = readingBook ?: return
         val query = state.s("r.find").trim().take(240)
-        if (query.isEmpty() || !state.b("r.searchSupported")) return
+        if (!state.b("r.searchSupported")) return
         searchJob?.cancel()
-        state = state.update("r.search.status" to "busy", "r.search.results" to emptyList<ReaderResult>(), "r.tocPage" to 0)
+        if (state.s("r.search.scope") == "marks") {
+            searchReadingMarks(query)
+            return
+        }
+        searchHits = emptyList()
+        state = state.update(
+            "r.search.status" to if (query.isEmpty()) "" else "busy",
+            "r.search.query" to query, "r.search.results" to emptyList<ReaderResult>(), "r.tocPage" to 0,
+        )
+        if (query.isEmpty()) return
         searchJob = viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -1433,6 +1452,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = state.update("r.search.status" to "error")
             }
         }
+    }
+
+    private fun searchReadingMarks(query: String) {
+        val matchingMarks = annotations.filter { mark ->
+            mark.target.text.contains(query, ignoreCase = true) || mark.note.contains(query, ignoreCase = true)
+        }
+        searchHits = matchingMarks.map(ReaderAnnotation::target)
+        val notes = matchingMarks.mapIndexed { index, mark ->
+            ReaderResult(index.toString(), listOf(mark.target.text, mark.note).filter(String::isNotBlank).joinToString(" · "), mark.target.page)
+        }
+        val matchingBookmarks = bookmarks.keys.mapNotNull { page ->
+            val chapter = state.document.chapters.lastOrNull { it.page <= page }?.title.orEmpty()
+            val name = getApplication<Application>().getString(R.string.tools_search_bookmark, page)
+            val label = if (chapter.isEmpty()) name else "$name · $chapter"
+            label.takeIf { it.contains(query, ignoreCase = true) }?.let { ReaderResult("bookmark:$page", it, page) }
+        }
+        val results = (notes + matchingBookmarks).sortedBy { it.page }
+        state = state.update(
+            "r.search.status" to if (results.isEmpty()) "empty" else "ready",
+            "r.search.query" to query, "r.search.results" to results, "r.tocPage" to 0,
+        )
     }
 
     private fun openSearchResult(target: TextTarget) {

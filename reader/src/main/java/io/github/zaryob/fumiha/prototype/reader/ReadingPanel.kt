@@ -40,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -454,9 +456,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
     val dispatch = LocalDispatch.current
     val focus = LocalFocusManager.current
     val query = state.s("r.find")
+    val marks = state.s("r.search.scope") == "marks"
     val items = state.list("r.search.results").filterIsInstance<ReaderResult>()
     val pdf = state.catalog != null && state.books.firstOrNull { it.id == state.i("r.book") }?.f == "PDF"
-    val controlsHeight = if (pdf) 244f else 196f
+    val controlsHeight = if (pdf) 308f else 260f
     val perPage = ((height.value * .4f - controlsHeight) / 50).toInt().coerceAtLeast(1)
     val pages = ceil(items.size.toDouble() / perPage).toInt()
     val current = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
@@ -467,17 +470,25 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             T("İçindekiler", "set:r.toc:toc")
             ReaderField(query, { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f), onDone = { dispatch("searchBook") })
-            T("Ara", "searchBook", disabled = query.isBlank())
+            T("Ara", "searchBook", disabled = query.isBlank() && !marks)
         }
-        if (pdf) T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
+        StateSegment(
+            "r.search.scope", if (marks) "marks" else "content",
+            "content" to stringResource(R.string.reader_search_content),
+            "marks" to stringResource(R.string.reader_search_marks),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (pdf && !marks) T(stringResource(R.string.tools_pdf_ocr), "pdfOcr")
     }
+    if (state.s("r.search.status") == "ready") Strong(stringResource(R.string.reader_search_count, items.size))
     Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (state.s("r.search.status")) {
             "busy" -> Caption(stringResource(R.string.tools_searching))
             "empty" -> Caption(stringResource(R.string.tools_no_results))
             "error" -> Caption(stringResource(R.string.tools_search_error))
             else -> items.drop(current * perPage).take(perPage).forEach { result ->
-                EntryRow(result.text, if (result.page > 0) stringResource(R.string.reader_page_short, result.page) else "EPUB", "searchHit:${result.id}")
+                EntryRow(result.text, if (result.page > 0) stringResource(R.string.reader_page_short, result.page) else "EPUB",
+                    "searchHit:${result.id}", match = state.s("r.search.query"))
             }
         }
     }
@@ -510,7 +521,9 @@ private fun bookNotes(id: Int, hl: String, page: Int): List<Entry> {
 }
 
 @Composable
-internal fun EntryRow(label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false) {
+internal fun EntryRow(
+    label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false, match: String = "",
+) {
     val fg = if (selected) Paper else Ink
     MirroredRow(
         Modifier.fillMaxWidth().height(50.dp).background(if (selected) Ink else Paper)
@@ -518,7 +531,15 @@ internal fun EntryRow(label: String, detail: String, action: String, icon: Strin
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) Icon(icon, color = fg)
-        Text(label, Modifier.weight(1f), color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+        val snippet = buildAnnotatedString {
+            append(label)
+            if (match.isNotEmpty()) {
+                val position = label.indexOf(match, ignoreCase = true)
+                if (position >= 0) addStyle(SpanStyle(background = PaperTint, fontWeight = FontWeight.Bold),
+                    position, position + match.length)
+            }
+        }
+        Text(snippet, Modifier.weight(1f), color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(detail, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }

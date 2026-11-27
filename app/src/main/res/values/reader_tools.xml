@@ -125,4 +125,5 @@
     <string name="tools_ocr_spread">Two pages</string>
     <string name="tools_ocr_division">Page division %1$d%%</string>
     <string name="tools_ocr_rescan">Rescan selected pages</string>
+    <string name="tools_search_bookmark">Bookmark · page %1$d</string>
 </resources>

@@ -100,4 +100,7 @@
     <string name="reader_preview_empty_toc">Open page preview</string>
     <string name="reader_pdf_layout">Page layout</string>
     <string name="reader_previous_position">Previous position</string>
+    <string name="reader_search_content">Content</string>
+    <string name="reader_search_marks">Bookmarks and annotations</string>
+    <string name="reader_search_count">%1$d results</string>
 </resources>
