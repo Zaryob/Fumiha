@@ -523,7 +523,11 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     ) {
         if (state.catalog == null) StatusText("14:32")
         StatusText(chapterLabel(state, page), Modifier.widthIn(max = 250.dp))
-        StatusText(if (state.catalog != null && state.b("r.epub")) "%${state.i("r.progress")}" else "$displayed / $count · %$progress")
+        StatusText(when {
+            state.catalog == null -> "$displayed / $count · %$progress"
+            state.b("r.epub") -> "%${state.i("r.progress")}"
+            else -> "$displayed / $count"
+        })
         if (state.catalog == null) {
             StatusText(stringResource(R.string.reader_reading_time))
             StatusText(stringResource(R.string.reader_battery))

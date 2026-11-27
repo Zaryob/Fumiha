@@ -32,6 +32,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.semantics.Role
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -106,6 +109,9 @@ private object NoIndication : IndicationNodeFactory {
     override fun hashCode(): Int = 0
 }
 
+private const val LARGE_SCREEN_MIN_DP = 840
+private const val LARGE_SCREEN_UI_SCALE = 1.15f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrototypeTheme(
@@ -114,8 +120,16 @@ fun PrototypeTheme(
     dispatch: (String) -> Unit,
     content: @Composable () -> Unit,
 ) {
+    // 10-inch e-ink tablets are held further away and driven by pen or thumb: enlarge every
+    // target and label together so controls match the 59 dp pitch of the device's own reader.
+    val baseDensity = LocalDensity.current
+    val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= LARGE_SCREEN_MIN_DP
+    val density = if (largeScreen) {
+        Density(baseDensity.density * LARGE_SCREEN_UI_SCALE, baseDensity.fontScale.coerceAtLeast(1f))
+    } else baseDensity
     MaterialTheme(colorScheme = PrototypeColorScheme, shapes = PrototypeShapes) {
         CompositionLocalProvider(
+            LocalDensity provides density,
             LocalLabels provides labels,
             LocalLeftHand provides leftHand,
             LocalDispatch provides dispatch,
