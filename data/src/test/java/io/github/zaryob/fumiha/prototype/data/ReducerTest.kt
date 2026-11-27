@@ -114,8 +114,28 @@ class ReducerTest {
         assertEquals("right", state.penDock())
         assertEquals("pencil", state.s("r.pen.tool"))
         assertTrue(state.penPalmLock())
-        assertFalse(state.b("r.touch"))
+        assertTrue(state.b("r.touch"))
+        assertFalse(state.readerTouchEnabled())
         assertEquals("grid", state.noteTemplate())
+    }
+
+    @Test fun penExitPreservesTheUsersTouchPreference() {
+        for (fingerEnabled in listOf(true, false)) {
+            val drawing = initialCatalogState()
+                .update("screen" to "reader", "r.menu" to false, "r.touch" to fingerEnabled)
+                .reduce("penSphere")
+                .reduce("penPalm")
+            val collapsed = drawing.reduce("penSphere")
+            assertTrue(collapsed.b("r.pen.on"))
+            assertFalse(collapsed.readerTouchEnabled())
+
+            for (exit in listOf("pendone", "back")) {
+                val exited = collapsed.reduce(exit)
+                assertFalse(exited.b("r.pen.on"))
+                assertEquals(fingerEnabled, exited.readerTouchEnabled())
+            }
+            assertEquals(fingerEnabled, drawing.reduce("penPalm").readerTouchEnabled())
+        }
     }
 
     @Test fun folderNavigationFromRailAndFormatTabsWorkCleanly() {

@@ -133,7 +133,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
     val hintHeight = if (showMenuHint) 56.dp else 0.dp
     val footerHeight = statusHeight + hintHeight
     val spread = state.pdfSpread() && page < state.document.pages
-    val touch by rememberUpdatedState(state.b("r.touch"))
+    val touch by rememberUpdatedState(state.readerTouchEnabled())
     val onTap: (Offset, Int) -> Unit = { at, zone ->
         val footnoteCenter = marks?.footnote?.center
         val isFootnote = flow && !menu && footnoteCenter != null &&
@@ -525,7 +525,7 @@ private fun ZoneSemantics(state: UiState, modifier: Modifier) {
                     val label = tr(zoneActions[zones.getOrNull(index)].orEmpty())
                     Box(Modifier.weight(1f).fillMaxHeight().testTag("reader-zone-$index").semantics {
                         contentDescription = label
-                        onClick { if (state.b("r.touch")) dispatch("zone:$index"); true }
+                        onClick { if (state.readerTouchEnabled()) dispatch("zone:$index"); true }
                     })
                 }
             }

@@ -122,6 +122,7 @@ data class UiState internal constructor(
     fun penSub(): String = s("r.pen.sub")
     fun penShape(): String = s("r.pen.shape", "line")
     fun penPalmLock(): Boolean = b("r.pen.palm")
+    fun readerTouchEnabled(): Boolean = b("r.touch") && !(b("r.pen.on") && penPalmLock())
     fun liveNoteOpen(): Boolean = b("r.live.open")
     fun noteTemplate(): String = s("notes.template", "dot")
 

@@ -82,7 +82,7 @@ internal class Reducer(private var state: UiState) {
             "zone" -> when {
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 flag("r.menu") -> menu(false)
-                flag("r.touch") -> zoneAction(list("zones").getOrNull(delta)?.toString().orEmpty())
+                flag("r.touch") && !(flag("r.pen.on") && flag("r.pen.palm")) -> zoneAction(list("zones").getOrNull(delta)?.toString().orEmpty())
             }
             "zact" -> zoneAction(first)
             "turn" -> turn(delta)
@@ -141,8 +141,7 @@ internal class Reducer(private var state: UiState) {
             "penPalm" -> {
                 val next = !flag("r.pen.palm")
                 save("r.pen.palm", next)
-                save("r.touch", !next)
-                save("msg", if (next) "El dokunuşu kilitlendi · yalnız kalem" else "El dokunuşu açıldı")
+                save("msg", if (next) "El dokunuşu kilitlendi · yalnız kalem" else if (flag("r.touch")) "El dokunuşu açıldı" else "Parmak dokunuşu kapalı · yalnız kalem")
             }
             "undo" -> {
                 val key = strokeKey()
@@ -289,7 +288,10 @@ internal class Reducer(private var state: UiState) {
                 flag("r.live.open") -> save("r.live.open", false)
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
-                flag("r.pen.on") -> save("r.pen.on", false)
+                flag("r.pen.on") -> {
+                    save("r.pen.on", false)
+                    save("r.pen.sub", null)
+                }
                 text("r.more").isNotEmpty() -> save("r.more", null)
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
                 flag("r.menu") -> save("r.menu", false)

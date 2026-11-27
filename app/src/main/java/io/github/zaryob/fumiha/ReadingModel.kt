@@ -315,7 +315,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 write { if (book.progress == 100) repository.resetReadingPosition(book) else repository.progress(book, 100) }
             }
             "zone" -> {
-                if (state.b("r.menu") || !state.b("r.touch")) reduce(action)
+                if (state.b("r.menu") || !state.readerTouchEnabled()) reduce(action)
                 else when (val zone = state.strings("zones").getOrNull(payload.toIntOrNull() ?: -1)) {
                     "next" -> dispatch("turn:1")
                     "prev" -> dispatch("turn:-1")
