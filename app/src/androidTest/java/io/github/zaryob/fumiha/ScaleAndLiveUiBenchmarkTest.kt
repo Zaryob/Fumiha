@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument as AndroidPdfDocument
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -43,18 +45,27 @@ class ScaleAndLiveUiBenchmarkTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val benchSourceUri = "content://fumiha.benchmark/520-books"
-    private val openedDir get() = File(context.filesDir, "opened-books/bench").apply { mkdirs() }
-
-    @After fun cleanup() {
-        runBlocking {
-            LibraryRepository.get(context).removeFolder(Source(benchSourceUri, "Bench520"))
-            LibraryRepository.get(context).removeFolder(Source(io.github.zaryob.fumiha.data.OPENED_BOOKS, "Opened"))
-        }
-        openedDir.deleteRecursively()
-        context.getSharedPreferences("reading", Context.MODE_PRIVATE).edit().clear().commit()
+    private val openedDir by lazy {
+        File(context.filesDir, "opened-books/bench-${UUID.randomUUID()}").apply { mkdirs() }
     }
 
-    @Test fun catalog520BooksColdOpenWithinTarget() {
+    @After fun cleanup() {
+        val keepCatalog = InstrumentationRegistry.getArguments().getString("keepSeededCatalog") == "true"
+        val repository = LibraryRepository.get(context)
+        runBlocking {
+            if (!keepCatalog) repository.removeFolder(Source(benchSourceUri, "Bench520"))
+            val testUris = openedDir.listFiles().orEmpty().map { file ->
+                FileProvider.getUriForFile(context, "${context.packageName}.opened-books", file).toString()
+            }
+            LibraryDatabase(context).use { database ->
+                for (uri in testUris) database.writableDatabase.delete("books", "id = ?", arrayOf(uri))
+            }
+            repository.load()
+        }
+        openedDir.deleteRecursively()
+    }
+
+    @Test fun catalog520BooksInitialActivityOpenWithinTarget() {
         val books = (1..520).map { i ->
             val format = BookFormat.entries[i % BookFormat.entries.size]
             val id = "bench-book-${i.toString().padStart(3, '0')}"
@@ -94,17 +105,15 @@ class ScaleAndLiveUiBenchmarkTest {
         val dbMs = SystemClock.elapsedRealtime() - dbStart
         assertTrue(loaded.books.size >= 520)
 
-        runBlocking { LibraryRepository.get(context).load() }
-
         val uiStart = SystemClock.elapsedRealtime()
         ActivityScenario.launch(ReadingActivity::class.java).use {
             compose.waitUntil(10_000) {
                 compose.onAllNodes(hasText("Ölçek Kitabı 001", substring = true)).fetchSemanticsNodes().isNotEmpty()
             }
-            val coldUiMs = SystemClock.elapsedRealtime() - uiStart
-            Log.i("FumihaBench", "520-book SQLite snapshot=${dbMs}ms, ReadingActivity cold UI=${coldUiMs}ms")
+            val activityOpenMs = SystemClock.elapsedRealtime() - uiStart
+            Log.i("FumihaBench", "520-book SQLite snapshot=${dbMs}ms, ReadingActivity initial UI=${activityOpenMs}ms")
             assertTrue("Expected DB snapshot under 2000ms, was ${dbMs}ms", dbMs < 2000L)
-            assertTrue("Expected cold catalog UI under 5000ms on emulator, was ${coldUiMs}ms", coldUiMs < 5000L)
+            assertTrue("Expected initial catalog UI under 5000ms on emulator, was ${activityOpenMs}ms", activityOpenMs < 5000L)
         }
     }
 
@@ -135,20 +144,20 @@ class ScaleAndLiveUiBenchmarkTest {
             .setClass(context, ReadingActivity::class.java)
         ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
             compose.waitUntil(10_000) {
-                compose.onAllNodes(hasText("1 / 6", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag("rendered-page-1")).fetchSemanticsNodes().isNotEmpty()
             }
             val pdfOpenMs = SystemClock.elapsedRealtime() - openPdfStart
 
             val turnTimes = mutableListOf<Long>()
             repeat(3) { step ->
-                val expected = "${step + 2} / 6"
+                val expected = "rendered-page-${step + 2}"
                 val t0 = SystemClock.elapsedRealtime()
                 scenario.onActivity { activity ->
                     activity.window.callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
                     activity.window.callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
                 }
                 compose.waitUntil(5_000) {
-                    compose.onAllNodes(hasText(expected, substring = true)).fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(hasTestTag(expected)).fetchSemanticsNodes().isNotEmpty()
                 }
                 turnTimes += SystemClock.elapsedRealtime() - t0
             }
@@ -157,7 +166,7 @@ class ScaleAndLiveUiBenchmarkTest {
             val zoneTurnStart = SystemClock.elapsedRealtime()
             compose.onNodeWithTag("reader-zone-5").performClick()
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasText("5 / 6", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(hasTestTag("rendered-page-5")).fetchSemanticsNodes().isNotEmpty()
             }
             Log.i("FumihaBench", "Live PDF zone turn=${SystemClock.elapsedRealtime() - zoneTurnStart}ms")
         }

@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -203,6 +204,10 @@ class ReadingActivity : FragmentActivity() {
             val state = model.state
             LaunchedEffect(state.b("r.menu"), state.s("r.panel")) {
                 refreshFrontLightIfVisible()
+            }
+            ReportDrawnWhen {
+                state.catalog?.loading == false && (intent.action != Intent.ACTION_VIEW ||
+                    model.document != null || state.b("r.err") || state.s("msg").isNotBlank())
             }
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             LaunchedEffect(landscape) { model.setLandscape(landscape) }
