@@ -369,6 +369,32 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
         }
     }
 
+    suspend fun renderOcrRegion(index: Int, left: Int, right: Int): Bitmap? = withActiveRenderer {
+        if (closed) return@withActiveRenderer null
+        source.renderer.openPage(index - 1).use { page ->
+            val width = right - left
+            if (left < 0 || right > page.width || width <= 0) return@withActiveRenderer null
+            val scale = 2160f / maxOf(width, page.height)
+            val bitmap = Bitmap.createBitmap(
+                (width * scale).roundToInt().coerceAtLeast(1),
+                (page.height * scale).roundToInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+            try {
+                bitmap.eraseColor(Color.WHITE)
+                val matrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(-left * scale, 0f)
+                }
+                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap
+            } catch (error: Exception) {
+                bitmap.recycle()
+                throw error
+            }
+        }
+    }
+
     suspend fun renderFigure(index: Int, bounds: PageBox): Bitmap? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         val key = index to bounds

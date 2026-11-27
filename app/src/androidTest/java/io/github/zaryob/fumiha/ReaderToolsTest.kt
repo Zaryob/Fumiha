@@ -255,6 +255,41 @@ class ReaderToolsTest {
         }
     }
 
+    @Test fun spreadOcrReadsLeftThenRightWithPageRelativeBounds() = runBlocking {
+        val fixture = files.newFile("spread.pdf")
+        val scan = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        scan.eraseColor(Color.WHITE)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 48f }
+        Canvas(scan).apply {
+            drawText("LEFT SECTION", 55f, 390f, paint)
+            drawText("RIGHT SECTION", 720f, 190f, paint)
+        }
+        val output = AndroidPdfDocument()
+        try {
+            val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(1200, 800, 1).create())
+            page.canvas.drawBitmap(scan, 0f, 0f, null)
+            output.finishPage(page)
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+            scan.recycle()
+        }
+        val book = Book("spread", fixture.name, BookFormat.PDF, "Spread", size = fixture.length())
+        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            val reader = PdfPageTextReader(context, files.newFolder())
+            reader.ocrBatch().use { batch ->
+                val options = PdfOcrOptions(PdfOcrMode.SPREAD, divisionPercent = 49, force = true)
+                assertEquals(PdfOcrPage.Recognized, reader.prepareOcrPage(book, pdf, 1, batch, options))
+            }
+            val result = reader.read(book, pdf, 1)
+            assertTrue(result.text, result.text.indexOf("LEFT SECTION") in 0 until result.text.indexOf("RIGHT SECTION"))
+            val hits = reader.searchCached(book, pdf, "SECTION", emptyList(), 5)
+            assertEquals(2, hits.size)
+            assertTrue(hits[0].boxes.single().right < 600)
+            assertTrue(hits[1].boxes.single().left > 600)
+        }
+    }
+
     @Test fun imageOnlyPdfUsesOnDeviceRecognitionAndReusesItsCache() = runBlocking {
         val fixture = files.newFile("scanned.pdf")
         val scan = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)

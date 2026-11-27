@@ -1,6 +1,13 @@
 package io.github.zaryob.fumiha
 
+import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -26,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +52,7 @@ internal data class PdfOcrSnapshot(
     val searchable: List<IntRange>? = null,
     val coverageFailed: Boolean = false,
     val run: PdfOcrRun? = null,
+    val preview: Bitmap? = null,
 )
 
 internal data class PdfOcrRun(
@@ -60,6 +70,9 @@ internal data class PdfOcrRun(
 internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
     var first by rememberSaveable { mutableStateOf(snapshot.currentPage.toString()) }
     var last by rememberSaveable { mutableStateOf(snapshot.currentPage.toString()) }
+    var mode by rememberSaveable { mutableStateOf(PdfOcrMode.AUTO) }
+    var division by rememberSaveable { mutableStateOf(50f) }
+    var force by rememberSaveable { mutableStateOf(false) }
     val firstPage = first.toIntOrNull()
     val lastPage = last.toIntOrNull()
     val valid = firstPage != null && lastPage != null && firstPage in 1..lastPage && lastPage <= snapshot.pageCount
@@ -83,6 +96,32 @@ internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                         OcrPageField(first, { first = it }, stringResource(R.string.tools_ocr_first), !running, Modifier.weight(1f))
                         OcrPageField(last, { last = it }, stringResource(R.string.tools_ocr_last), !running, Modifier.weight(1f))
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            PdfOcrMode.AUTO to R.string.tools_ocr_auto,
+                            PdfOcrMode.SINGLE to R.string.tools_ocr_single,
+                            PdfOcrMode.SPREAD to R.string.tools_ocr_spread,
+                        ).forEach { (option, label) ->
+                            CompositionLocalProvider(LocalDispatch provides { mode = option }) {
+                                T(stringResource(label), "ocrMode", selected = mode == option, disabled = running)
+                            }
+                        }
+                    }
+                    if (mode == PdfOcrMode.SPREAD) {
+                        val percent = division.toInt()
+                        Text(stringResource(R.string.tools_ocr_division, percent))
+                        snapshot.preview?.takeIf { firstPage == snapshot.currentPage && firstPage == lastPage }?.let { page ->
+                            BoxWithConstraints(Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(page.width.toFloat() / page.height)) {
+                                val left = maxWidth * (division / 100f)
+                                Image(page.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+                                Box(Modifier.offset(x = left).fillMaxHeight().width(2.dp).background(Color.Black))
+                            }
+                        }
+                        Slider(division, { division = it }, valueRange = 20f..80f, enabled = !running)
+                    }
+                    CompositionLocalProvider(LocalDispatch provides { force = !force }) {
+                        T(stringResource(R.string.tools_ocr_rescan), "ocrRescan", selected = force, disabled = running)
+                    }
                     if (running) {
                         T(stringResource(R.string.tools_ocr_stop), "pdfOcrStop", disabled = run?.stopping == true)
                     } else {
@@ -90,7 +129,7 @@ internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                             focus.clearFocus()
                             dispatch(action)
                         }) {
-                            T(stringResource(R.string.tools_ocr_start), "pdfOcrStart:$firstPage:$lastPage", disabled = !valid)
+                            T(stringResource(R.string.tools_ocr_start), "pdfOcrStart:$firstPage:$lastPage:${mode.name}:${division.toInt()}:$force", disabled = !valid)
                         }
                     }
                     if (run != null) {

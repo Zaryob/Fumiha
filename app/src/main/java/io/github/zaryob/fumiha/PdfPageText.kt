@@ -147,18 +147,24 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         local?.takeIf { it.recognized } ?: readCache(bookCache(book, document).resolve("$page.json"), touch = false)
     }
 
-    suspend fun prepareOcrPage(book: Book, document: PdfDocument, page: Int, batch: PdfOcrBatch): PdfOcrPage = withContext(Dispatchers.IO) {
+    suspend fun prepareOcrPage(
+        book: Book, document: PdfDocument, page: Int, batch: PdfOcrBatch,
+        options: PdfOcrOptions = PdfOcrOptions(),
+    ): PdfOcrPage = withContext(Dispatchers.IO) {
         require(page in 1..document.timeline.pages)
         mutex.withLock {
             val file = bookCache(book, document).resolve("$page.json")
-            if (readCache(file) != null) return@withLock PdfOcrPage.Cached
-            val legacy = legacyPrefix(book, document)?.let { cacheDirectory.resolve((it + page).digest() + ".txt") }
-            if (legacy?.isFile == true && readLegacy(legacy) != null) {
-                legacy.setLastModified(System.currentTimeMillis())
-                return@withLock PdfOcrPage.Cached
+            if (!options.force && options.mode == PdfOcrMode.AUTO) {
+                if (readCache(file) != null) return@withLock PdfOcrPage.Cached
+                val legacy = legacyPrefix(book, document)?.let { cacheDirectory.resolve((it + page).digest() + ".txt") }
+                if (legacy?.isFile == true && readLegacy(legacy) != null) {
+                    legacy.setLastModified(System.currentTimeMillis())
+                    return@withLock PdfOcrPage.Cached
+                }
             }
-            val result = recognize(document, page, batch)
+            val result = recognize(document, page, batch, options)
             if (!writeCache(file, result)) throw IOException("Could not cache recognized PDF text")
+            if (activeDocument === document && pages.get(page)?.recognized == true) pages.put(page, result)
             if (result.text.isBlank()) PdfOcrPage.Empty else PdfOcrPage.Recognized
         }
     }
@@ -205,7 +211,9 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
 
     private suspend fun cacheSnapshot(book: Book, document: PdfDocument): CacheSnapshot = mutex.withLock {
         val memory = if (activeDocument === document) pages.snapshot().filterValues { it.recognized } else emptyMap()
-        val files = bookCache(book, document).listFiles().orEmpty().mapNotNull { file ->
+        val allFiles = bookCache(book, document, version = 2).listFiles().orEmpty().asList() +
+            bookCache(book, document).listFiles().orEmpty().asList()
+        val files = allFiles.mapNotNull { file ->
             val page = file.nameWithoutExtension.toIntOrNull()
             if (file.extension == "json" && page != null) page to file else null
         }.toMap()
@@ -245,31 +253,62 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
-    private fun bookCache(book: Book, document: PdfDocument): File {
+    private fun bookCache(book: Book, document: PdfDocument, version: Int = 3): File {
         val stamp = document.sourceRevision ?: if (book.modified <= 0) document.sessionCacheKey else null
-        return cacheDirectory.resolve("ocr2:" + "${book.id}:${book.modified}:${book.size}:$stamp".digest())
+        return cacheDirectory.resolve("ocr$version:" + "${book.id}:${book.modified}:${book.size}:$stamp".digest())
     }
 
-    private suspend fun recognize(document: PdfDocument, page: Int, batch: PdfOcrBatch? = null): PdfPageText {
+    private suspend fun recognize(
+        document: PdfDocument, page: Int, batch: PdfOcrBatch? = null,
+        options: PdfOcrOptions = PdfOcrOptions(),
+    ): PdfPageText {
         val raster = document.renderForText(page) ?: throw IOException("PDF page is unavailable")
         val bitmap = raster.bitmap
         try {
             coroutineContext.ensureActive()
-            val result = batch?.process(bitmap) ?: ocrBatch().use { it.process(bitmap) }
-            val scaleX = raster.width.toFloat() / bitmap.width
-            val scaleY = raster.height.toFloat() / bitmap.height
-            fun line(text: String, bounds: android.graphics.Rect?): PdfTextLine = PdfTextLine(
-                text.trim(),
-                bounds?.let { PageBox(it.left * scaleX, it.top * scaleY, it.right * scaleX, it.bottom * scaleY) },
-            )
-            val lines = result.textBlocks.flatMap { block ->
-                if (block.lines.isEmpty()) listOf(line(block.text, block.boundingBox))
-                else block.lines.map { line(it.text, it.boundingBox) }
+            val division = when (options.mode) {
+                PdfOcrMode.AUTO -> detectPdfOcrDivision(bitmap)
+                PdfOcrMode.SINGLE -> null
+                PdfOcrMode.SPREAD -> options.divisionPercent.coerceIn(20, 80) / 100f
             }
-            val layout = PdfTextLayout(raster.width, raster.height, lines).withFigures(raster)
-            return PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = true)
+            if (division != null && raster.width > 1) {
+                val split = pdfOcrSplitPoint(raster.width, division)
+                val blocks = buildList {
+                    for ((left, right) in listOf(0 to split, split to raster.width)) {
+                        coroutineContext.ensureActive()
+                        val cropped = document.renderOcrRegion(page, left, right)
+                            ?: throw IOException("PDF region is unavailable")
+                        try {
+                            val lines = recognizeLines(cropped, right - left, raster.height, left, batch)
+                            addAll(orderPdfText(PdfTextLayout(raster.width, raster.height, lines)))
+                        } finally {
+                            cropped.recycle()
+                        }
+                    }
+                }
+                return PdfPageText(raster.width, raster.height, blocks, recognized = true)
+            }
+            val lines = recognizeLines(bitmap, raster.width, raster.height, 0, batch)
+            val layout = PdfTextLayout(raster.width, raster.height, lines)
+            val ordered = orderPdfText(layout.withFigures(raster))
+            return PdfPageText(layout.width, layout.height, ordered, recognized = true)
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private suspend fun recognizeLines(
+        bitmap: Bitmap, width: Int, height: Int, left: Int, batch: PdfOcrBatch?,
+    ): List<PdfTextLine> {
+        val result = batch?.process(bitmap) ?: ocrBatch().use { it.process(bitmap) }
+        val scaleX = width.toFloat() / bitmap.width
+        val scaleY = height.toFloat() / bitmap.height
+        fun scaled(bounds: android.graphics.Rect?) = bounds?.let {
+            PageBox(left + it.left * scaleX, it.top * scaleY, left + it.right * scaleX, it.bottom * scaleY)
+        }
+        return result.textBlocks.flatMap { block ->
+            if (block.lines.isEmpty()) listOf(PdfTextLine(block.text.trim(), scaled(block.boundingBox)))
+            else block.lines.map { line -> PdfTextLine(line.text.trim(), scaled(line.boundingBox)) }
         }
     }
 

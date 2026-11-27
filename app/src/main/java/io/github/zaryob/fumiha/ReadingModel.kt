@@ -1252,15 +1252,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return
         if (active.timeline.pages == 0 || pdfOcr != null) return
         pdfOcr = PdfOcrSnapshot(state.i("r.page").coerceIn(1, active.timeline.pages), active.timeline.pages)
-        pdfOcrJob = viewModelScope.launch { refreshPdfOcrCoverage(book, active) }
+        pdfOcrJob = viewModelScope.launch {
+            val page = pdfOcr?.currentPage ?: return@launch
+            val preview = withContext(Dispatchers.IO) { active.thumbnail(page) }
+            pdfOcr = pdfOcr?.copy(preview = preview)
+            refreshPdfOcrCoverage(book, active)
+        }
     }
 
     private fun startPdfOcr(payload: String) {
         val active = document as? PdfDocument ?: return
         val book = readingBook ?: return
         val snapshot = pdfOcr ?: return
-        val first = payload.substringBefore(':').toIntOrNull() ?: return
-        val last = payload.substringAfter(':').toIntOrNull() ?: return
+        val parts = payload.split(':')
+        val first = parts.getOrNull(0)?.toIntOrNull() ?: return
+        val last = parts.getOrNull(1)?.toIntOrNull() ?: return
+        val mode = PdfOcrMode.entries.firstOrNull { it.name == parts.getOrNull(2) } ?: PdfOcrMode.AUTO
+        val options = PdfOcrOptions(mode, parts.getOrNull(3)?.toIntOrNull() ?: 50, parts.getOrNull(4) == "true")
         if (!readerForeground || snapshot.run?.running == true || first !in 1..last || last > snapshot.pageCount) return
         pdfOcrJob?.cancel()
         var run = PdfOcrRun(last - first + 1)
@@ -1270,7 +1278,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 for (page in first..last) {
                     if (pdfOcr?.run?.stopping == true) break
                     val result = try {
-                        pdfTextReader.prepareOcrPage(book, active, page, batch)
+                        pdfTextReader.prepareOcrPage(book, active, page, batch, options)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
