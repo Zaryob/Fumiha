@@ -89,7 +89,7 @@ class ReducerTest {
         assertEquals("Önemli tanım", entry.body)
         assertEquals(14, entry.page)
 
-        val jumped = saved.reduce("noteCiteJump:${entry.noteId}:4:14")
+        val jumped = saved.reduce("noteCiteJump:${entry.noteId}:4:14:${entry.id}")
         assertEquals("reader", jumped.s("screen"))
         assertEquals(14, jumped.i("r.page"))
         assertEquals(entry.noteId, jumped.s("r.returnNote.noteId"))
@@ -97,6 +97,7 @@ class ReducerTest {
         val returned = jumped.reduce("noteReturn")
         assertEquals("notes", returned.s("screen"))
         assertEquals(entry.noteId, returned.s("notes.active"))
+        assertEquals(entry.id, returned.s("notes.focusEntry"))
         assertNull(returned.value("r.returnNote"))
     }
 

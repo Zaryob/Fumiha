@@ -481,7 +481,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             } else {
                 reduce(action)
             }
-            "liveOpen" -> openLiveFromSelection("text", payload)
+            "liveOpen" -> {
+                val addToOpenNote = state.s("r.split") == "text" && state.s("notes.active").isNotEmpty()
+                openLiveFromSelection("text", payload)
+                if (addToOpenNote && state.s("r.live.quote").isNotBlank()) persistLiveNote(openSplitAfter = true)
+            }
             "lassoNote" -> openLiveFromSelection("ink", payload)
             "lassoRect" -> captureLassoRegion(payload)
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
@@ -2661,7 +2665,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val (uiId, book) = targetEntry
         val noteTitle = state.studyNotebooks().firstOrNull { it.id == noteId }?.title.orEmpty()
         state = state.update(
-            "r.returnNote" to mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to page),
+            "r.returnNote" to mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to page,
+                "entryId" to studyEntry?.id.orEmpty()),
         )
         open(book, uiId, citationPage = page, citationTarget = citationTarget, relinkOnFailure = relinkRequest)
     }
@@ -2731,7 +2736,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         report(app.getString(R.string.tools_relink_success))
         state = state.update(
-            "r.returnNote" to mapOf("noteId" to request.noteId, "noteTitle" to noteTitle, "page" to request.page),
+            "r.returnNote" to mapOf("noteId" to request.noteId, "noteTitle" to noteTitle, "page" to request.page,
+                "entryId" to request.entryId),
         )
         open(chosenBook, uiId, citationPage = request.page, citationTarget = request.target)
     }

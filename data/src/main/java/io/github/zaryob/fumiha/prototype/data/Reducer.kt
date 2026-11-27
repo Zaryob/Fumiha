@@ -243,10 +243,12 @@ internal class Reducer(private var state: UiState) {
             "noteEntryEdit" -> editNotebookEntry(first, payload.substringAfter(':', ""))
             "noteEntryDelete" -> deleteNotebookEntry(first)
             "noteEntryMove" -> moveNotebookEntry(first, second.toIntOrNull() ?: 0)
-            "noteCiteJump" -> jumpToCitation(first, second, args.getOrElse(2) { "1" }.toIntOrNull() ?: 1)
+            "noteCiteJump" -> jumpToCitation(first, second, args.getOrNull(2)?.toIntOrNull() ?: 1, args.getOrNull(3).orEmpty())
+            "noteClearFocus" -> save("notes.focusEntry", null)
             "noteReturn" -> {
                 val targetId = (value("r.returnNote.noteId") ?: text("notes.active")).toString()
                 if (targetId.isNotEmpty()) save("notes.active", targetId)
+                save("notes.focusEntry", value("r.returnNote.entryId"))
                 save("r.returnNote", null)
                 save("r.menu", false)
                 save("r.pen.on", false)
@@ -751,13 +753,13 @@ internal class Reducer(private var state: UiState) {
         })
     }
 
-    private fun jumpToCitation(noteId: String, rawBookId: String, targetPage: Int) {
+    private fun jumpToCitation(noteId: String, rawBookId: String, targetPage: Int, entryId: String) {
         val bookId = rawBookId.toIntOrNull() ?: return
         val noteTitle = list("notes.list").filterIsInstance<Map<*, *>>()
             .firstOrNull { it["id"] == noteId }?.get("title")?.toString().orEmpty()
         open(bookId)
         save("r.page", targetPage.coerceIn(1, state.document.pages))
-        save("r.returnNote", mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to targetPage))
+        save("r.returnNote", mapOf("noteId" to noteId, "noteTitle" to noteTitle, "page" to targetPage, "entryId" to entryId))
     }
 
     private fun strokeKey(split: Boolean = false) = state.copy(fields = fields).inkKey(split)

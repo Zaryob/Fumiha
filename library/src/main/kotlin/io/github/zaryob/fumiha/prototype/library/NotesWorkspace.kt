@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -147,6 +148,7 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                         activeId = activeId,
                         notebookTitle = activeNotebook?.title.orEmpty(),
                         entries = entries,
+                        focusEntry = state.s("notes.focusEntry"),
                         template = template,
                         sketchMode = sketchMode,
                         dispatch = dispatch,
@@ -169,6 +171,7 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                         activeId = activeId,
                         notebookTitle = activeNotebook?.title.orEmpty(),
                         entries = entries,
+                        focusEntry = state.s("notes.focusEntry"),
                         template = template,
                         sketchMode = sketchMode,
                         dispatch = dispatch,
@@ -313,6 +316,7 @@ private fun NotebookCanvasPane(
     activeId: String,
     notebookTitle: String,
     entries: List<StudyEntryView>,
+    focusEntry: String,
     template: String,
     sketchMode: Boolean,
     dispatch: (String) -> Unit,
@@ -325,6 +329,15 @@ private fun NotebookCanvasPane(
     val sketchStrokes = remember { mutableStateListOf<DemoStroke>() }
     val activePoints = remember { mutableStateListOf<Offset>() }
     var padSize by remember { mutableStateOf(IntSize.Zero) }
+    val entryScroll = rememberLazyListState()
+    val showsNotebookTitle = notebookTitle.isNotBlank() && activeId.isNotEmpty()
+    LaunchedEffect(focusEntry, entries) {
+        val index = entries.indexOfFirst { it.id == focusEntry }
+        if (focusEntry.isNotEmpty() && index >= 0) {
+            entryScroll.scrollToItem(index + if (showsNotebookTitle) 1 else 0)
+            dispatch("noteClearFocus")
+        }
+    }
     LaunchedEffect(entries.size) { draft = "" }
     LaunchedEffect(activeId) {
         sketchStrokes.clear()
@@ -343,9 +356,10 @@ private fun NotebookCanvasPane(
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp),
+                    state = entryScroll,
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    if (notebookTitle.isNotBlank() && activeId.isNotEmpty()) {
+                    if (showsNotebookTitle) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (renamingNotebook) {
