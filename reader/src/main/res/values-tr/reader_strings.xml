@@ -89,4 +89,7 @@
     <string name="reader_pen_preset">Kalem %1$d</string>
     <string name="reader_pen_fountain">Dolma kalem</string>
     <string name="reader_pen_ballpoint">Tükenmez kalem</string>
+    <string name="reader_front_light">Ön ışık</string>
+    <string name="reader_front_light_warm">Sıcak ışık</string>
+    <string name="reader_front_light_minimum">En düşük</string>
 </resources>

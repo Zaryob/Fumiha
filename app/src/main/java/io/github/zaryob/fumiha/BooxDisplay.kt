@@ -141,6 +141,37 @@ internal class BooxDisplay private constructor(private val context: Context) {
         if (count <= 1) 0 else ((provider.index * 100f) / (count - 1)).toInt().coerceIn(0, 100)
     }.getOrNull()
 
+    fun frontLightLevel(warm: Boolean): FrontLightLevel? = runCatching {
+        val values = frontLightSteps(warm) ?: return null
+        val current = when {
+            warm -> FrontLightController.getWarmLightConfigValue(context)
+            FrontLightController.hasCTMBrightness(context) -> FrontLightController.getColdLightConfigValue(context)
+            else -> FrontLightController.getBrightness(context)
+        }
+        values.nearest(current)?.let { FrontLightLevel(it, values.lastIndex) }
+    }.getOrNull()
+
+    fun setFrontLightStep(warm: Boolean, index: Int): Boolean = runCatching {
+        val value = frontLightSteps(warm)?.at(index) ?: return false
+        when {
+            warm -> FrontLightController.setWarmLightDeviceValue(context, value)
+            FrontLightController.hasCTMBrightness(context) -> FrontLightController.setColdLightDeviceValue(context, value)
+            else -> FrontLightController.setBrightness(context, value)
+        }
+    }.getOrDefault(false)
+
+    private fun frontLightSteps(warm: Boolean): FrontLightSteps? {
+        val dual = FrontLightController.hasCTMBrightness(context)
+        val values = when {
+            warm && dual -> FrontLightController.getWarmLightValues(context).orEmpty().toList()
+            warm -> return null
+            dual -> FrontLightController.getColdLightValues(context).orEmpty().toList()
+            FrontLightController.hasFLBrightness(context) -> FrontLightController.getFrontLightValueList(context).orEmpty()
+            else -> return null
+        }
+        return FrontLightSteps(values)
+    }
+
     fun changeLight(delta: Int): Boolean = runCatching {
         if (FrontLightController.hasCTMBrightness(context)) {
             val levels = FrontLightController.getColdLightValues(context).orEmpty().distinct().sorted()

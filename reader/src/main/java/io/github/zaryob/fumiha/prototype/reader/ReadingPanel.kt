@@ -178,10 +178,8 @@ internal fun ReadingPanel(
                             "50" to "50",
                         )
                     }
-                    if (state.b("r.frontLight")) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        B("dim", "Işık azalt", "boox:light:-1", Modifier.weight(1f))
-                        B("light", "Işık artır", "boox:light:1", Modifier.weight(1f))
-                    }
+                    FrontLightSlider(state, "cold", stringResource(R.string.reader_front_light))
+                    FrontLightSlider(state, "warm", stringResource(R.string.reader_front_light_warm))
                     LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
                     val bookMapLabel = stringResource(R.string.tools_book_map)
                     val pdfTextLabel = stringResource(R.string.tools_pdf_text_view)
@@ -232,6 +230,28 @@ internal fun ReadingPanel(
                 else -> ReadingControls(state, book, flow)
             }
         }
+    }
+}
+
+@Composable
+private fun FrontLightSlider(state: UiState, channel: String, label: String) {
+    val max = state.i("r.light.$channel.max")
+    if (max <= 0) return
+    val value = state.i("r.light.$channel.step").coerceIn(0, max)
+    val dispatch = LocalDispatch.current
+    var pending by remember(channel) { mutableStateOf<Double?>(null) }
+    val shown = pending ?: value.toDouble()
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Strong(label, Modifier.width(128.dp))
+        BlackSlider(shown, 0.0, max.toDouble(), 1.0, label, Modifier.weight(1f),
+            onValueChange = { pending = it },
+            onValueCommit = {
+                pending = null
+                if (it != null) dispatch("boox:setLight:$channel:${it.toInt()}")
+            })
+        Caption("${(shown * 100 / max).roundToInt()}%")
+        T(stringResource(R.string.reader_front_light_minimum), "boox:setLight:$channel:0")
     }
 }
 

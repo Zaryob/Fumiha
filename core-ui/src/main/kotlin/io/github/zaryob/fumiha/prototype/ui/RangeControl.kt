@@ -61,6 +61,7 @@ fun Control(
     unit: String = "",
     ticks: List<Double> = emptyList(),
     accessibilityLabel: String = label,
+    onPreview: ((Double?) -> Unit)? = null,
 ) {
     val change = LocalDispatch.current
     val focusManager = LocalFocusManager.current
@@ -103,8 +104,14 @@ fun Control(
             label = description,
             modifier = Modifier.weight(1f).widthIn(min = 40.dp),
             ticks = ticks,
-            onValueChange = { preview = it },
-            onValueCommit = { if (it == null) preview = null else commit(it) },
+            onValueChange = {
+                preview = it
+                onPreview?.invoke(it)
+            },
+            onValueCommit = {
+                if (it == null) preview = null else commit(it)
+                onPreview?.invoke(null)
+            },
         )
         BasicTextField(
             value = field ?: displayNumber(live).replace('.', decimalSeparator),

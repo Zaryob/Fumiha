@@ -161,6 +161,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun setDisplayCapabilities(refresh: Boolean, light: Boolean) {
         state = state.update("r.epd" to refresh, "r.frontLight" to light)
     }
+    fun updateFrontLightLevels(cold: FrontLightLevel?, warm: FrontLightLevel?) {
+        state = state.update(
+            "r.light.cold.step" to cold?.index, "r.light.cold.max" to cold?.maxIndex,
+            "r.light.warm.step" to warm?.index, "r.light.warm.max" to warm?.maxIndex,
+        )
+    }
+
     fun setLandscape(landscape: Boolean) {
         if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
     }
@@ -439,6 +446,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationDelete" -> deleteMark(payload)
             "inkGo" -> openInk(payload)
             "dictionary" -> lookupDefinition()
+            "pdfTonePreview" -> {
+                val key = payload.substringBefore(':')
+                if (key in listOf("contrast", "enh", "bleach")) {
+                    val preview = payload.substringAfter(':', "").toIntOrNull()?.coerceIn(0, 100)
+                    state = state.update("r.tonePreview.$key" to preview)
+                }
+            }
             "findSelection" -> findSelection()
             "dictionarySource" -> payload.toLongOrNull()?.let { id ->
                 preferences.edit { putLong("dictionary.source", id) }

@@ -89,4 +89,7 @@
     <string name="reader_pen_preset">Pen %1$d</string>
     <string name="reader_pen_fountain">Fountain pen</string>
     <string name="reader_pen_ballpoint">Ballpoint pen</string>
+    <string name="reader_front_light">Front light</string>
+    <string name="reader_front_light_warm">Warm light</string>
+    <string name="reader_front_light_minimum">Minimum</string>
 </resources>

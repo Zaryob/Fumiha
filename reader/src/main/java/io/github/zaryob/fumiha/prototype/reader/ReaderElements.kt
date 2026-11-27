@@ -188,7 +188,13 @@ internal fun ReaderControl(
     max: Double,
     step: Double,
     unit: String = "",
-) = Control(path, label, state.n(path), min, max, step, unit = unit, modifier = Modifier.fillMaxWidth())
+) {
+    val dispatch = LocalDispatch.current
+    val tone = path.substringAfterLast('.').takeIf { path in listOf("r.pdf.contrast", "r.pdf.enh", "r.pdf.bleach") }
+    Control(path, label, state.n(path), min, max, step, unit = unit, modifier = Modifier.fillMaxWidth(),
+        onPreview = tone?.let { key -> { value -> dispatch("pdfTonePreview:$key:${value?.toInt()?.toString().orEmpty()}") } })
+}
+
 
 @Composable
 internal fun ReaderField(

@@ -170,6 +170,9 @@ class ReadingActivity : FragmentActivity() {
         }
         setContent {
             val state = model.state
+            LaunchedEffect(state.b("r.menu"), state.s("r.panel")) {
+                if (state.b("r.menu")) refreshFrontLightReadout()
+            }
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             LaunchedEffect(landscape) { model.setLandscape(landscape) }
             val direction = state.s("r.pdf.direction").takeIf {
@@ -422,6 +425,14 @@ class ReadingActivity : FragmentActivity() {
                 val delta = action.substringAfterLast(':').toIntOrNull() ?: return
                 if (booxDisplay?.changeWarmLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
             }
+            action.startsWith("boox:setLight:") -> {
+                val channel = action.removePrefix("boox:setLight:").substringBefore(':')
+                val index = action.substringAfterLast(':').toIntOrNull() ?: return
+                if (booxDisplay?.setFrontLightStep(channel == "warm", index) != true) {
+                    model.report(getString(R.string.tools_display_unavailable))
+                }
+                refreshFrontLightReadout()
+            }
             action.startsWith("boox:light:") -> {
                 val delta = action.substringAfterLast(':').toIntOrNull() ?: return
                 if (booxDisplay?.changeLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
@@ -435,6 +446,10 @@ class ReadingActivity : FragmentActivity() {
             }
             else -> model.dispatch(action)
         }
+    }
+
+    private fun refreshFrontLightReadout() {
+        model.updateFrontLightLevels(booxDisplay?.frontLightLevel(warm = false), booxDisplay?.frontLightLevel(warm = true))
     }
 
     private fun refreshDisplay(view: View = window.decorView) {
@@ -570,9 +585,10 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         }
-        val contrast = state.i("r.pdf.contrast").coerceIn(0, 100)
-        val enh = state.i("r.pdf.enh").coerceIn(0, 100)
-        val bleach = state.i("r.pdf.bleach").coerceIn(0, 100)
+        fun tone(key: String) = state.i("r.tonePreview.$key", state.i("r.pdf.$key")).coerceIn(0, 100)
+        val contrast = tone("contrast")
+        val enh = tone("enh")
+        val bleach = tone("bleach")
         val filter = remember(contrast, enh, bleach) {
             buildPdfToneMatrix(contrast, enh, bleach)?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
         }
