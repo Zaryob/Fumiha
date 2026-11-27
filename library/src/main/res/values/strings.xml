@@ -90,4 +90,8 @@
     <string name="lib_tab_books">Books</string>
     <string name="lib_tab_papers">Papers (PDF)</string>
     <string name="lib_refresh_catalog">Rescan folders</string>
+    <string name="lib_notes_new_entry">New note</string>
+    <string name="lib_notes_paper">Paper · %1$s</string>
+    <string name="lib_notes_entry_actions">Note actions</string>
+    <string name="lib_notes_delete_entry_confirm">Delete this note?</string>
 </resources>

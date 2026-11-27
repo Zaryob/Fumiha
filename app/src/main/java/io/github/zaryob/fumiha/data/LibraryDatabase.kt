@@ -562,7 +562,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         )
     }
 
-    fun addStudyEntry(entry: StudyNoteEntry) = writableDatabase.transaction {
+    fun addStudyEntry(entry: StudyNoteEntry, submittedDraft: String? = null) = writableDatabase.transaction {
         val nextSortOrder = if (entry.sortOrder != 0) entry.sortOrder else {
             val currentMin = rawQuery("SELECT MIN(sort_order) FROM study_entries WHERE notebook_id = ?", arrayOf(entry.notebookId)).use {
                 if (it.moveToFirst() && !it.isNull(0)) it.getInt(0) else 1
@@ -594,6 +594,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             "id = ?",
             arrayOf(entry.notebookId),
         )
+        if (submittedDraft != null && entry.bookId != null) {
+            delete("reader_attachments",
+                "book = ? AND kind = 'notebook' AND slot = 'text' AND payload = ?",
+                arrayOf(entry.bookId, submittedDraft))
+        }
     }
 
     fun updateStudyEntry(entryId: String, body: String, now: Long) = writableDatabase.transaction {

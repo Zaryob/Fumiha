@@ -1248,7 +1248,10 @@ internal fun SplitPane(
                             )
                             if (draft.isNotBlank() && activeNbId.isNotEmpty()) {
                                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    T("Deftere ekle", "noteAddEntry:$activeNbId:$draft", selected = true, horizontalPadding = 12.dp, fontSize = 13)
+                                    T(
+                                        "Deftere ekle", "noteAddEntry:$activeNbId:$draft", selected = true,
+                                        disabled = state.b("r.splitSaving.${book.id}"), horizontalPadding = 12.dp, fontSize = 13,
+                                    )
                                 }
                             }
                         }

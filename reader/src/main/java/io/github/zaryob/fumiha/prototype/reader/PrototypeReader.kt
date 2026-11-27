@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -121,9 +124,14 @@ private fun ReadingScreen(
     val tts = state.b("r.tts")
     val split = state.s("r.split")
     val splitHorizontal = state.s("r.splitStyle") == "h"
-    val splitFraction = if (state.s("r.splitRatio") == "40") 0.40f else 0.50f
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
+    val noteImeVisible = split == "text" && WindowInsets.ime.getBottom(density) > 0
+    val splitFraction = when {
+        noteImeVisible && !splitHorizontal -> 0.75f
+        state.s("r.splitRatio") == "40" -> 0.40f
+        else -> 0.50f
+    }
     var marks by remember(book.id, page, flow) { mutableStateOf<MarkBounds?>(null) }
     var topLeft by remember { mutableStateOf(Offset.Zero) }
     val savedPan = Offset(state.n("r.pdf.panX").toFloat(), state.n("r.pdf.panY").toFloat())
@@ -152,7 +160,8 @@ private fun ReadingScreen(
     val currentTap by rememberUpdatedState(onTap)
 
     ReaderPageLayout(state, !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"), modifier) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Paper).clipToBounds().testTag("reader")
+        val noteImePadding = if (split == "text") Modifier.imePadding() else Modifier
+        BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(Paper).clipToBounds().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth

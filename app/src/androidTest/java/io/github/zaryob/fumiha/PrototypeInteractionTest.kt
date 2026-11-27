@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -105,6 +106,7 @@ class PrototypeInteractionTest {
         showTour(1)
         button("Notlar", "Notes").performClick()
         compose.onNodeWithTag("prototype:notes").assertIsDisplayed()
+        text("Kâğıt · Noktalı", "Paper · Dotted").performClick()
         text("Noktalı", "Dotted").assertIsDisplayed()
         text("Kareli", "Grid").performClick()
 
@@ -116,6 +118,17 @@ class PrototypeInteractionTest {
         button("Kalem çubuğunu daralt", "Collapse pen bar").performClick()
         button("Kalem araç çubuğu", "Stylus toolbar").performClick()
         button("Kalem 1", "Pen 1").assertIsDisplayed().assertWidthIsEqualTo(56.dp)
+    }
+
+    @Test fun workspaceShowsNotesBeforeEntryManagementActions() {
+        showTour(1)
+        button("Notlar", "Notes").performClick()
+        button("Düşünce veya özet yaz…", "Write a thought or synthesis…").performTextInput("Fumiha note")
+        text("Notu kaydet", "Save note").performClick()
+        compose.onNode(hasText("Fumiha note")).assertIsDisplayed()
+        text("Düzenle", "Edit").assertDoesNotExist()
+        button("Not işlemleri", "Note actions").performClick()
+        text("Düzenle", "Edit").assertIsDisplayed()
     }
 
     @Test fun liveNoteCardSwitchesBetweenKeyboardAndStylusPadModes() {

@@ -591,10 +591,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val kind = if (head.startsWith("nb-")) "text" else head.ifEmpty { "text" }
                 val body = payload.substringAfter(':', "").trim()
                 if (body.isNotEmpty()) {
-                    reduce(action)
                     val currentBook = readingBook
+                    val splitBookId = state.i("r.book").takeIf { head.startsWith("nb-") && currentBook != null }
+                    val draftKey = splitBookId?.let { "r.splitText.$it" }
+                    val savingKey = splitBookId?.let { "r.splitSaving.$it" } ?: "notes.saving.$targetId"
+                    val submitted = payload.substringAfter(':')
+                    if (state.b(savingKey)) return
+                    if (draftKey != null) flushNotebook()
+                    state = state.update(savingKey to true)
                     val entry = StudyNoteEntry(
-                        id = "entry-${System.currentTimeMillis()}",
+                        id = "entry-${UUID.randomUUID()}",
                         notebookId = targetId,
                         kind = kind,
                         body = body,
@@ -605,9 +611,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         createdAt = System.currentTimeMillis(),
                     )
                     write {
-                        repository.ensureDefaultStudyNotebook("Çalışma Defteri")
-                        repository.addStudyEntry(entry)
-                        refreshStudyNotebooks(targetId)
+                        try {
+                            repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                            repository.addStudyEntry(entry, submitted.takeIf { draftKey != null })
+                            if (draftKey != null && state.s(draftKey) == submitted) {
+                                state = state.update(draftKey to "")
+                            }
+                            refreshStudyNotebooks(targetId)
+                        } finally {
+                            state = state.update(savingKey to null)
+                        }
                     }
                 }
             }

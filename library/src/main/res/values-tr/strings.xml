@@ -90,4 +90,8 @@
     <string name="lib_tab_books">Kitaplar</string>
     <string name="lib_tab_papers">Makaleler (PDF)</string>
     <string name="lib_refresh_catalog">Klasörleri tara</string>
+    <string name="lib_notes_new_entry">Yeni not</string>
+    <string name="lib_notes_paper">Kâğıt · %1$s</string>
+    <string name="lib_notes_entry_actions">Not işlemleri</string>
+    <string name="lib_notes_delete_entry_confirm">Bu not silinsin mi?</string>
 </resources>
