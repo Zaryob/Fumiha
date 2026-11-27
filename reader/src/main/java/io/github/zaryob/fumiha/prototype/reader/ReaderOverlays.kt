@@ -388,7 +388,8 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            T(stringResource(R.string.reader_live_note_save), "liveSave", selected = true, horizontalPadding = 12.dp, fontSize = 14)
+            T(stringResource(R.string.reader_live_note_save), "liveSave", Modifier.heightIn(min = 56.dp),
+                selected = true, horizontalPadding = 12.dp, fontSize = 16)
             B("close", "Vazgeç", "liveClose", Modifier.size(48.dp), io = true)
         }
 

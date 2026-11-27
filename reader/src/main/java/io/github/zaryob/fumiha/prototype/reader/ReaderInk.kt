@@ -489,7 +489,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 .consumeBackgroundTaps()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
                 dragHandleModifier
@@ -541,6 +541,7 @@ private fun PenCapsuleIcon(
     disabled: Boolean = false,
 ) {
     val display = tr(label)
+    val frequent = action == "pendone" || action == "penTool:eraser"
     val fg = when {
         disabled -> DisabledInk
         selected -> Paper
@@ -548,7 +549,7 @@ private fun PenCapsuleIcon(
     }
     Box(
         Modifier
-            .size(48.dp)
+            .size(if (frequent) 56.dp else 48.dp)
             .clip(CircleShape)
             .background(if (selected && !disabled) Ink else Color.Transparent)
             .semantics {
@@ -558,7 +559,14 @@ private fun PenCapsuleIcon(
             .action(action, enabled = !disabled, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, Modifier.size(20.dp), fg)
+        if (action == "pendone") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, Modifier.size(22.dp), fg)
+                Text(display, color = fg, fontSize = 14.sp, maxLines = 1)
+            }
+        } else {
+            Icon(icon, Modifier.size(if (frequent) 24.dp else 20.dp), fg)
+        }
     }
 }
 
@@ -576,7 +584,7 @@ private fun PenPresetButtons(state: UiState) {
 private fun PenPresetButton(index: Int, colorHex: String, label: String, selected: Boolean) {
     Box(
         Modifier
-            .size(48.dp)
+            .size(56.dp)
             .clip(CircleShape)
             .background(if (selected) PaperTint else Color.Transparent)
             .border(1.dp, if (selected) Ink else Color.Transparent, CircleShape)
@@ -613,7 +621,7 @@ private fun PenSecondaryCapsule(
         .padding(horizontal = 12.dp, vertical = 6.dp)
     if (vertical) {
         Column(
-            modifier.widthIn(min = 160.dp, max = 216.dp),
+            modifier.widthIn(min = 160.dp, max = 216.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PenSecondaryContent(state, tool, sub, strokeWidth, hasInk, colors)

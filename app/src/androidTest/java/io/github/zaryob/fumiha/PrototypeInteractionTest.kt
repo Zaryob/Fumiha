@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -113,7 +115,7 @@ class PrototypeInteractionTest {
         compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
         button("Kalem çubuğunu daralt", "Collapse pen bar").performClick()
         button("Kalem araç çubuğu", "Stylus toolbar").performClick()
-        button("Kalem 1", "Pen 1").assertIsDisplayed()
+        button("Kalem 1", "Pen 1").assertIsDisplayed().assertWidthIsEqualTo(56.dp)
     }
 
     @Test fun liveNoteCardSwitchesBetweenKeyboardAndStylusPadModes() {
