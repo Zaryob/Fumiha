@@ -12,7 +12,12 @@ internal data class PageBox(val left: Float, val top: Float, val right: Float, v
     fun union(other: PageBox) = PageBox(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))
 }
 
-internal data class PdfTextLine(val text: String, val bounds: PageBox?, val isFigure: Boolean = false)
+internal data class PdfTextLine(
+    val text: String,
+    val bounds: PageBox?,
+    val isFigure: Boolean = false,
+    val words: List<PdfTextWord> = emptyList(),
+)
 
 internal data class PdfTextBlock(val lines: List<PdfTextLine>) {
     val text get() = lines.joinToString(" ") { it.text }

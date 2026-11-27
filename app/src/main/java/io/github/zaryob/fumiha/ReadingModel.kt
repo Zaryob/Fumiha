@@ -42,12 +42,15 @@ import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.applyEraseInkAtPayload
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import io.github.zaryob.fumiha.prototype.data.penMarkTools
+import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import java.util.concurrent.TimeUnit
 import java.util.UUID
@@ -108,6 +111,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pendingPosition: ReadingPosition? = null
     private var positionTimer: Job? = null
     private var shownPdf: ShownPdf? = null
+    private var cachedPageTextLayout: Triple<FixedPageDocument, Int, PdfTextLayout?>? = null
+    private var pageLayoutWarmJob: Job? = null
     private var pendingPdfReveal: TextTarget? = null
     private var pdfSelectionJob: Job? = null
     private var pendingPagedCharOffset: Int? = null
@@ -163,14 +168,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun book(id: Int): Book? = books[id]
-    fun setDisplayCapabilities(refresh: Boolean, light: Boolean) {
-        state = state.update("r.epd" to refresh, "r.frontLight" to light)
+    fun setDisplayCapabilities(refresh: Boolean, temperature: Boolean) {
+        state = state.update("r.epd" to refresh, "r.light.temperature" to temperature)
     }
     fun updateFrontLightLevels(cold: FrontLightLevel?, warm: FrontLightLevel?) {
         state = state.update(
             "r.light.cold.step" to cold?.index, "r.light.cold.max" to cold?.maxIndex,
             "r.light.warm.step" to warm?.index, "r.light.warm.max" to warm?.maxIndex,
         )
+    }
+
+    fun updateFrontLightLevel(warm: Boolean, level: FrontLightLevel) {
+        val key = if (warm) "warm" else "cold"
+        state = state.update("r.light.$key.step" to level.index, "r.light.$key.max" to level.maxIndex)
     }
 
     fun setLandscape(landscape: Boolean) {
@@ -458,6 +468,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationEdit" -> editMark(payload)
             "annotationDelete" -> deleteMark(payload)
             "inkGo" -> openInk(payload)
+            "inkMarks" -> showInkMarks()
+            "inkMark", "inkMarkOcr" -> payload.toIntOrNull()?.let { extractInkMark(it, forceOcr = command == "inkMarkOcr") }
+            "inkMarkAt" -> {
+                val page = payload.substringBefore(':').toIntOrNull()
+                val index = payload.substringAfter(':', "").toIntOrNull()
+                if (page != null && index != null) extractInkMark(index, page = page)
+            }
             "dictionary" -> lookupDefinition()
             "pdfTonePreview" -> {
                 val key = payload.substringBefore(':')
@@ -634,15 +651,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (strokes.isNotEmpty()) {
                     val activeId = state.s("notes.active").ifEmpty { "nb-default" }
                     reduce(action)
-                    val json = JSONArray().apply {
-                        strokes.forEach { stroke ->
-                            put(JSONObject().apply {
-                                put("w", stroke.w.toDouble())
-                                put("c", stroke.c)
-                                put("pts", stroke.pts)
-                            })
-                        }
-                    }.toString()
+                    val json = JSONArray(strokes.map(DemoStroke::inkFields)).toString()
                     val entry = StudyNoteEntry(
                         id = "entry-${System.currentTimeMillis()}",
                         notebookId = activeId,
@@ -687,8 +696,33 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         savePdfPosition(PdfReadingPosition.from(viewport, rendered), lastPage)
         displayedCoverage = (rendered.page - 1) until lastPage
+        warmPageTextLayout(document, rendered.page)
         updateCoverage()
         return true
+    }
+
+    private fun warmPageTextLayout(document: FixedPageDocument, page: Int) {
+        val book = readingBook ?: return
+        val existing = cachedPageTextLayout
+        if (existing != null && existing.first === document && existing.second == page) return
+        pageLayoutWarmJob?.cancel()
+        pageLayoutWarmJob = viewModelScope.launch {
+            val layout = withContext(Dispatchers.IO) {
+                when (document) {
+                    is PdfDocument -> {
+                        val native = if (Build.VERSION.SDK_INT >= 35) runCatching { document.embeddedLayout(page) }.getOrNull() else null
+                        if (native != null && native.lines.isNotEmpty()) native
+                        else pdfTextReader.cachedPage(book, document, page)?.let {
+                            PdfTextLayout(it.width, it.height, it.blocks.flatMap(PdfTextBlock::lines))
+                        }
+                    }
+                    else -> null
+                }
+            }
+            if (this@ReadingModel.document === document) {
+                cachedPageTextLayout = Triple(document, page, layout)
+            }
+        }
     }
 
     fun selectPagedText(target: TextTarget) {
@@ -1117,6 +1151,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun navigate(action: String) {
+        if (state.s("r.tool.mode") in listOf("inkMark", "inkMarks")) dismissTool()
         pendingPdfReveal = null
         pdfSelectionJob?.cancel()
         val command = action.substringBefore(':')
@@ -1586,12 +1621,31 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun selectPdf(coordinates: String) {
-        val pdf = document as? PdfDocument ?: return
-        val book = readingBook ?: return
+        val fixed = document as? FixedPageDocument ?: return
         val (viewport, shown) = currentPdf(includePan = true) ?: return
         val page = viewport.page
         val values = coordinates.split(':').mapNotNull { it.toFloatOrNull() }
         if (values.size !in listOf(2, 4)) return
+        if (values.size == 2 && !state.b("r.pdf.select")) {
+            val x = (values[0] - shown.offsetX) / shown.scale
+            val y = (values[1] - shown.offsetY) / shown.scale
+            val mark = state.ink().indexOfLast {
+                it.kind in penMarkTools && PdfInkMark(it, shown.pageWidth, shown.pageHeight).hit(x, y, 14f / shown.scale)
+            }
+            if (mark >= 0) {
+                extractInkMark(mark)
+                return
+            }
+            val selection = annotations.lastOrNull { item ->
+                item.target.page == page && item.target.boxes.any { it.contains(x, y) }
+            }
+            if (selection != null) {
+                inspectMark(selection.id)
+                return
+            }
+        }
+        val pdf = fixed as? PdfDocument ?: return
+        val book = readingBook ?: return
         fun point(x: Float, y: Float) = Point(
             ((x - shown.offsetX) / shown.scale).coerceIn(shown.region.left, shown.region.right).roundToInt(),
             ((y - shown.offsetY) / shown.scale).coerceIn(shown.region.top, shown.region.bottom).roundToInt(),
@@ -1601,12 +1655,72 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
             val selection = withContext(Dispatchers.IO) {
-                val native = if (Build.VERSION.SDK_INT >= 35) runCatching { pdf.select(page, from, to) }.getOrNull() else null
+                val native = if (Build.VERSION.SDK_INT >= 35) {
+                    try {
+                        val word = if (from == to) pdf.wordAt(page, from) else null
+                        word ?: pdf.select(page, from, to)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
                 native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
             }
             if (document !== pdf || state.i("r.page") != page) return@launch
             if (selection != null) beginSelection(selection)
             else if (state.b("r.pdf.select")) report(getApplication<Application>().getString(R.string.tools_ocr_select_help))
+        }
+    }
+
+    private fun showInkMarks() {
+        if (document !is FixedPageDocument) return
+        state = state.update("r.menu" to false, "r.panel" to null, "r.pen.on" to false,
+            "r.tool.mode" to "inkMarks", "r.tool.text" to "")
+    }
+
+    private fun extractInkMark(index: Int, forceOcr: Boolean = false, page: Int = state.i("r.page")) {
+        val fixed = document as? FixedPageDocument ?: return
+        val book = readingBook ?: return
+        if (page !in 1..fixed.timeline.pages) return
+        val stroke = state.pageInk(page).getOrNull(index)?.takeIf { it.kind in penMarkTools } ?: return
+        if (page != state.i("r.page")) openInk(page.toString())
+        val frame = currentPdf(includePan = true)?.frame?.takeIf { it.page == page }
+        draftSelection = null
+        textFocus = null
+        state = state.update(
+            "r.menu" to false, "r.panel" to null, "r.pen.on" to false,
+            "r.tool.mode" to "inkMark", "r.tool.inkIndex" to index, "r.tool.inkKind" to stroke.kind,
+            "r.tool.text" to "", "r.tool.inkLoading" to true, "r.tool.inkOcr" to (forceOcr || fixed !is PdfDocument),
+        )
+        pdfSelectionJob?.cancel()
+        pdfSelectionJob = viewModelScope.launch {
+            val words = try {
+                withContext(Dispatchers.IO) {
+                    val embedded = if (fixed is PdfDocument && !forceOcr && Build.VERSION.SDK_INT >= 35) {
+                        val dimensions = frame?.let { it.pageWidth to it.pageHeight }
+                            ?: fixed.renderForText(page, edge = 1)?.let { raster ->
+                                raster.bitmap.recycle()
+                                raster.width.toFloat() to raster.height.toFloat()
+                            }
+                        dimensions?.let { (width, height) ->
+                            fixed.wordsUnder(page, PdfInkMark(stroke, width, height))
+                        }.orEmpty()
+                    } else emptyList()
+                    embedded.ifEmpty {
+                        val recognized = pdfTextReader.readInkOcr(book, fixed, page)
+                        recognized.wordsUnder(PdfInkMark(stroke, recognized.width.toFloat(), recognized.height.toFloat()))
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (document !== fixed || state.i("r.page") != page || state.s("r.tool.mode") != "inkMark") return@launch
+            val text = words.joinToString(" ") { it.text }.take(4_000)
+            if (text.isNotBlank()) draftSelection = TextTarget(page, text, boxes = words.map { it.bounds.rect() })
+            state = state.update("r.tool.text" to text, "r.tool.inkLoading" to false)
         }
     }
 
@@ -1617,9 +1731,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun dismissTool() {
+        if (state.s("r.tool.mode") == "inkMark") pdfSelectionJob?.cancel()
         dictionaryLookup?.cancel()
         voiceLookup?.cancel()
-        if (state.s("r.tool.mode") in listOf("selection", "dictionary")) textFocus = null
+        if (state.s("r.tool.mode") in listOf("selection", "dictionary", "annotation", "inkMark")) textFocus = null
         draftSelection = null
         pendingRelink = null
         state = state.update("r.tool.mode" to null)
@@ -1690,6 +1805,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun inspectMark(id: String) {
         val mark = annotations.firstOrNull { it.id == id } ?: return
+        draftSelection = mark.target
+        textFocus = mark.target
         state = state.update("r.tool.mode" to "annotation", "r.tool.id" to id,
             "r.tool.text" to mark.target.text, "r.tool.note" to mark.note)
     }
@@ -1869,10 +1986,77 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val page = slot.toIntOrNull()
             if (page == null && slot != "notebook") return@mapNotNull null
             val path = if (page == null) "r.splitInk.$id" else "r.ink.$id:$page"
-            val strokes = decodeInk(raw).map { mapOf("w" to it.w, "c" to it.c, "pts" to it.pts, "kind" to it.kind, "paperAspect" to it.paperAspect) }
+            val strokes = decodeInk(raw).map(DemoStroke::inkFields)
             path to strokes
         }
         state = state.update(*paths.toTypedArray())
+    }
+
+    fun commitPageStroke(bookId: Int, page: Int, stroke: DemoStroke) {
+        commitPageStrokes(bookId, page, listOf(stroke))
+    }
+
+    fun commitPageStrokes(bookId: Int, page: Int, added: List<DemoStroke>) {
+        if (added.isEmpty()) return
+        val book = readingBook ?: return
+        if (state.i("r.book") != bookId || state.i("r.page") != page) return
+        val path = "r.ink.$bookId:$page"
+        val before = state.list(path)
+        val strokes = before + added.map(DemoStroke::inkFields)
+        val history = inkHistories.getOrPut(path) { InkEditHistory() }
+        history.record(before)
+        state = state.update(path to strokes, "r.pen.surface" to "page",
+            "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo)
+        persistInk(book, page.toString(), strokes)
+    }
+
+    fun snapPageMark(page: Int, tool: String, samples: List<InkSample>): List<List<InkSample>> {
+        if (tool != "underline" && tool != "strike") return listOf(samples)
+        val activeDoc = document
+        val layout = cachedPageTextLayout?.takeIf { it.first === activeDoc && it.second == page }?.third
+        return snapMarkToPdfTextLines(samples, tool, READER_INK_HEIGHT.toFloat(), layout)
+    }
+
+    fun commitSnappedPageStroke(
+        bookId: Int,
+        page: Int,
+        tool: String,
+        widthDp: Float,
+        color: String,
+        samples: List<InkSample>,
+        markWidth: Float,
+    ) {
+        if (tool == "underline" || tool == "strike") {
+            val segments = snapPageMark(page, tool, samples)
+            if (segments.isEmpty()) return
+            commitPageStrokes(
+                bookId,
+                page,
+                segments.map { DemoStroke(widthDp, color, encodeInkSamples(it), tool, markWidth) },
+            )
+        } else {
+            commitPageStroke(bookId, page, DemoStroke(widthDp, color, encodeInkSamples(samples), tool, markWidth))
+        }
+    }
+
+    fun erasePageInkAt(mode: String, radius: Float, samples: List<InkSample>): Boolean {
+        if (samples.isEmpty()) return false
+        val book = readingBook ?: return false
+        val id = state.i("r.book")
+        val page = state.i("r.page")
+        val path = "r.ink.$id:$page"
+        val history = inkHistories.getOrPut(path) { InkEditHistory() }
+        val before = state.list(path)
+        val payload = "page:$mode:${radius.toInt()}:${encodeInkSamples(samples)}"
+        val (next, changed) = applyEraseInkAtPayload(before, payload, mode)
+        if (!changed) return false
+        history.record(before)
+        state = state.update(
+            path to next, "r.pen.surface" to "page",
+            "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
+        )
+        persistInk(book, page.toString(), next)
+        return true
     }
 
     private fun changeInk(command: String, payload: String) {
@@ -1896,16 +2080,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 before.filterIndexed { index, _ -> index !in removed }
             }
             "eraseInkAt" -> {
-                val rest = payload.substringAfter(':')
-                val radius = rest.substringBefore(':').toFloatOrNull() ?: 28f
-                val pts = parseStrokePoints(rest.substringAfter(':', ""))
-                val strokes = before.mapNotNull { item ->
-                    (item as? Map<*, *>)?.let {
-                        DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"]?.toString() ?: "#1E1D1B", it["pts"]?.toString().orEmpty())
-                    }
-                }
-                val removed = findErasedStrokeIndices(strokes, pts, radius)
-                if (removed.isEmpty()) before else before.filterIndexed { index, _ -> index !in removed }
+                val (updated, changed) = applyEraseInkAtPayload(before, payload, state.s("r.pen.erase", "stroke"))
+                if (changed) updated else before
             }
             else -> {
                 state.reduce("$command:$payload").list(path)
@@ -1917,8 +2093,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             path to next, "r.pen.surface" to if (split) "split" else "page",
             "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
         )
+        persistInk(book, slot, next)
+    }
+
+    private fun persistInk(book: Book, slot: String, strokes: List<Any?>) {
         write {
-            val encoded = withContext(Dispatchers.IO) { next.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
+            val encoded = withContext(Dispatchers.IO) { strokes.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
             repository.saveReaderAttachment(book, "ink", slot, encoded)
         }
     }

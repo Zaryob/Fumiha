@@ -16,6 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import io.github.zaryob.fumiha.engine.inkWidthFactor
+import io.github.zaryob.fumiha.engine.parseInkSamples
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -169,17 +172,14 @@ fun PaperInkPreview(
         val sy = fittedHeight / logicalHeight.coerceAtLeast(1f)
         val widthScale = sx.coerceIn(0.25f, 2f)
         for (stroke in strokes) {
-            val pts = stroke.points.trim().split(' ').mapNotNull { token ->
-                val comma = token.indexOf(',')
-                if (comma <= 0) return@mapNotNull null
-                val x = token.substring(0, comma).toFloatOrNull() ?: return@mapNotNull null
-                val y = token.substring(comma + 1).toFloatOrNull() ?: return@mapNotNull null
-                offset + Offset(x * sx, y * sy)
-            }
+            val samples = parseInkSamples(stroke.points)
+            val pts = samples.map { offset + Offset(it.x * sx, it.y * sy) }
             if (pts.isEmpty()) continue
             val color = parsePaperInkColor(stroke.colorHex, Ink)
             val strokePx = (stroke.width * widthScale).coerceIn(1.2.dp.toPx(), 10.dp.toPx())
-            if (pts.size == 1) {
+            if (samples.any { it.pressure != null }) {
+                drawPath(pressureOutline(pts.zip(samples.map { it.pressure }), strokePx), color)
+            } else if (pts.size == 1) {
                 drawCircle(color = color, radius = strokePx / 2f, center = pts[0])
             } else {
                 val path = Path().apply {
@@ -202,5 +202,26 @@ fun PaperInkPreview(
                 )
             }
         }
+    }
+}
+
+fun pressureOutline(points: List<Pair<Offset, Float?>>, width: Float): Path = Path().apply {
+    val radii = points.map { (_, pressure) -> width * inkWidthFactor(pressure) / 2f }
+    points.forEachIndexed { index, (point, _) ->
+        val radius = radii[index]
+        addOval(Rect(point.x - radius, point.y - radius, point.x + radius, point.y + radius), Path.Direction.Clockwise)
+        if (index == 0) return@forEachIndexed
+        val previous = points[index - 1].first
+        val vector = point - previous
+        val length = vector.getDistance()
+        if (length == 0f) return@forEachIndexed
+        val normal = Offset(-vector.y / length, vector.x / length)
+        val start = normal * radii[index - 1]
+        val end = normal * radius
+        moveTo(previous.x - start.x, previous.y - start.y)
+        lineTo(point.x - end.x, point.y - end.y)
+        lineTo(point.x + end.x, point.y + end.y)
+        lineTo(previous.x + start.x, previous.y + start.y)
+        close()
     }
 }

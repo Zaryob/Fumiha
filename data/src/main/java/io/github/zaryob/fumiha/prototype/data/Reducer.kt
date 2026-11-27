@@ -146,6 +146,11 @@ internal class Reducer(private var state: UiState) {
                 if (first.isNotEmpty()) save("r.pen.tool", first)
                 save("r.pen.sub", null)
             }
+            "lassoCancel" -> {
+                selectPenPreset(int("r.pen.slot"))
+                save("r.pen.on", true)
+                save("r.pen.sub", null)
+            }
             "penShape" -> {
                 save("r.pen.on", true)
                 save("r.pen.tool", "shapes")
@@ -187,6 +192,7 @@ internal class Reducer(private var state: UiState) {
                     put("c", second)
                     put("pts", args.getOrElse(2) { "" })
                     args.getOrNull(3)?.takeIf { it.isNotEmpty() }?.let { put("kind", it) }
+                    args.getOrNull(4)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { put("pageWidth", it) }
                 }
                 save(key, list(key) + stroke)
                 save(redoKey(splitMode), emptyList<Any>())
@@ -197,15 +203,10 @@ internal class Reducer(private var state: UiState) {
             }
             "eraseInkAt" -> {
                 val splitMode = first == "split"
-                val radius = second.toFloatOrNull() ?: 26f
-                val pts = parseStrokePoints(args.getOrElse(2) { "" })
-                val ui = state.copy(fields = fields)
-                val strokes = ui.ink(split = splitMode)
-                val hit = findErasedStrokeIndices(strokes, pts, radius)
-                if (hit.isNotEmpty()) {
-                    val key = strokeKey(splitMode)
-                    save(key, list(key).filterIndexed { index, _ -> index !in hit })
-                }
+                val key = strokeKey(splitMode)
+                val before = list(key)
+                val (updated, changed) = applyEraseInkAtPayload(before, payload, state.copy(fields = fields).s("r.pen.erase", "stroke"))
+                if (changed) save(key, updated)
             }
             "liveOpen" -> openLiveNote(payload, "text")
             "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
@@ -732,7 +733,7 @@ internal class Reducer(private var state: UiState) {
         val strokes = decodeStudyInk(payload)
         if (strokes.isEmpty()) return
         val targetId = ensureActiveNotebookId()
-        val inkMaps = strokes.map { mapOf("w" to it.w.toDouble(), "c" to it.c, "pts" to it.pts) }
+        val inkMaps = strokes.map(DemoStroke::inkFields)
         val entry = mapOf(
             "id" to "entry-${list("notes.entries").size + 1}",
             "noteId" to targetId,

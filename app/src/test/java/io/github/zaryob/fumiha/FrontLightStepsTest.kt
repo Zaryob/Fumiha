@@ -1,17 +1,19 @@
 package io.github.zaryob.fumiha
 
+import com.onyx.android.sdk.api.device.brightness.BrightnessType
+import com.onyx.android.sdk.device.BaseDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FrontLightStepsTest {
-    @Test fun mapsDeviceStepsAndClampsEndpoints() {
-        val steps = FrontLightSteps(listOf(100, 0, 3, 3, 9))
-        assertEquals(3, steps.lastIndex)
-        assertEquals(2, steps.nearest(10))
-        assertEquals(0, steps.at(-1))
-        assertEquals(100, steps.at(99))
-        assertNull(FrontLightSteps(emptyList()).nearest(10))
-        assertNull(FrontLightSteps(emptyList()).at(0))
+    @Test fun selectsTheFirmwareControlsForEachFrontLightMode() {
+        assertEquals(BaseDevice.LIGHT_TYPE_CTM_BRIGHTNESS, frontLightProviderType(BrightnessType.CTM, warm = false))
+        assertEquals(BaseDevice.LIGHT_TYPE_CTM_TEMPERATURE, frontLightProviderType(BrightnessType.CTM, warm = true))
+        assertEquals(BaseDevice.LIGHT_TYPE_CTM_COLD, frontLightProviderType(BrightnessType.WARM_AND_COLD, warm = false))
+        assertEquals(BaseDevice.LIGHT_TYPE_CTM_WARM, frontLightProviderType(BrightnessType.WARM_AND_COLD, warm = true))
+        assertEquals(BaseDevice.LIGHT_TYPE_FL, frontLightProviderType(BrightnessType.FL, warm = false))
+        assertNull(frontLightProviderType(BrightnessType.FL, warm = true))
+        assertNull(frontLightProviderType(BrightnessType.NONE, warm = false))
     }
 }

@@ -22,8 +22,10 @@ internal fun decodeInk(raw: String): List<DemoStroke> {
         val stroke = strokes.optJSONObject(index) ?: return@mapNotNull null
         val width = stroke.optDouble("w").toFloat().takeIf { it.isFinite() && it > 0 } ?: return@mapNotNull null
         val points = stroke.optString("pts").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        DemoStroke(width, stroke.optString("c", "#000"), points,
-            paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat(), kind = stroke.optString("kind"))
+        val color = stroke.optString("c", "#000")
+        val kind = stroke.optString("kind").ifBlank { if (color == "#E4C680") "marker" else "" }
+        val pageWidth = stroke.optDouble("pageWidth", 0.0).toFloat().takeIf { it.isFinite() && it > 0 } ?: 0f
+        DemoStroke(width, color, points, kind, pageWidth, paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat())
     }
 }
 
@@ -103,17 +105,27 @@ private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
     val viewHeight = READER_INK_HEIGHT
     append("viewBox=\"0 0 $READER_INK_WIDTH $viewHeight\" width=\"$READER_INK_WIDTH\" height=\"$height\" preserveAspectRatio=\"none\">\n")
     for (stroke in strokes) {
-        val points = stroke.pts.splitToSequence(' ').mapNotNull { point ->
-            val x = point.substringBefore(',').toIntOrNull()?.takeIf { it in 0..READER_INK_WIDTH }
-            val y = point.substringAfter(',', "").toIntOrNull()?.takeIf { it in 0..READER_INK_HEIGHT }
-            if (x != null && y != null) "$x,$y" else null
-        }.joinToString(" ")
+        val points = parseInkSamples(stroke.pts).filter { it.x in 0f..READER_INK_WIDTH.toFloat() && it.y in 0f..READER_INK_HEIGHT.toFloat() }
         if (points.isEmpty()) continue
         val color = stroke.c.takeIf(inkColor::matches) ?: "#000"
-        val cap = if (stroke.kind == "marker") "square" else "round"
+        val width = stroke.pageWidth.takeIf { it > 0f } ?: stroke.w
+        val cap = "round"
         val opacity = inkStrokeOpacity(stroke.kind, stroke.w)
-        append("<polyline points=\"$points\" stroke=\"$color\" stroke-width=\"${stroke.w}\" stroke-opacity=\"$opacity\" ")
-        append("stroke-linecap=\"$cap\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
+        if (points.size == 1) {
+            val point = points.single()
+            append("<circle cx=\"${point.x}\" cy=\"${point.y}\" r=\"${width * inkWidthFactor(point.pressure) / 2}\" fill=\"$color\" opacity=\"$opacity\"/>\n")
+        } else if (points.any { it.pressure != null }) {
+            append("<g stroke=\"$color\" opacity=\"$opacity\" stroke-linecap=\"round\">\n")
+            for ((from, to) in points.zipWithNext()) {
+                val thickness = width * (inkWidthFactor(from.pressure) + inkWidthFactor(to.pressure)) / 2
+                append("<line x1=\"${from.x}\" y1=\"${from.y}\" x2=\"${to.x}\" y2=\"${to.y}\" stroke-width=\"$thickness\"/>\n")
+            }
+            append("</g>\n")
+        } else {
+            val coordinates = points.joinToString(" ") { "${it.x.toInt()},${it.y.toInt()}" }
+            append("<polyline points=\"$coordinates\" stroke=\"$color\" stroke-width=\"$width\" stroke-opacity=\"$opacity\" ")
+            append("stroke-linecap=\"$cap\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
+        }
     }
     append("</svg>\n")
 }

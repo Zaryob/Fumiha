@@ -177,7 +177,8 @@ internal fun ReadingPanel(
                     if (state.b("r.epd")) {
                         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Strong("Yenileme modu", Modifier.width(128.dp))
-                            StateSegment(state, "r.rf.mode", "regal" to "Kalite (Regal)", "fast" to "Hızlı", modifier = Modifier.weight(1f))
+                            StateSegment(state, "r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)",
+                                "fast" to "Hızlı", modifier = Modifier.weight(1f))
                         }
                         LabeledSegment(
                             state,
@@ -191,7 +192,10 @@ internal fun ReadingPanel(
                         )
                     }
                     FrontLightSlider(state, "cold", stringResource(R.string.reader_front_light))
-                    FrontLightSlider(state, "warm", stringResource(R.string.reader_front_light_warm))
+                    FrontLightSlider(state, "warm", stringResource(
+                        if (state.b("r.light.temperature")) R.string.reader_front_light_temperature
+                        else R.string.reader_front_light_warm,
+                    ))
                     if (state.b("r.epd")) {
                         T(stringResource(R.string.reader_full_refresh), "boox:refresh", icon = "refresh")
                     } else {
@@ -205,6 +209,7 @@ internal fun ReadingPanel(
                     val pdfOcrLabel = stringResource(R.string.tools_pdf_ocr)
                     val pageBrowserLabel = stringResource(R.string.tools_page_browser)
                     val selectTextLabel = stringResource(R.string.tools_select_text)
+                    val inkMarksLabel = stringResource(R.string.reader_pen_marks)
                     val ttsLabel = stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud)
                     val voicesLabel = stringResource(R.string.tools_speech_voices)
                     val exportNotesLabel = stringResource(R.string.tools_notes_export)
@@ -215,6 +220,7 @@ internal fun ReadingPanel(
                             add(Tool("pdfOcr", "search", pdfOcrLabel))
                             add(Tool("pdfPreview:4", "grid", pageBrowserLabel))
                             if (state.b("r.searchSupported")) add(Tool("pdfSelect", "select", selectTextLabel))
+                            add(Tool("inkMarks", "highlighter", inkMarksLabel))
                             add(Tool("zact:pen", "pen", "El yazısı"))
                         }
                         if (state.b("r.ttsSupported")) {
@@ -350,6 +356,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
 
 private data class Entry(
     val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
+    val action: String? = null, val deleteAction: String? = null,
 )
 
 @Composable
@@ -398,9 +405,24 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             0, tr("El yazısı notu"), pluralStringResource(R.plurals.tools_ink_strokes, notebookStrokes, notebookStrokes), "pen",
         )) else emptyList()
         "bm" -> bookmarks.map { page -> Entry(page, chapterLabel(state, page), stringResource(R.string.reader_page_short, page), "bookmark") }
-        "notes" -> if (state.catalog == null) notes else annotations.map {
-            Entry(it.page, it.text, stringResource(R.string.reader_page_short, it.page), "note")
-        }
+        "notes" -> if (!live) notes else buildList {
+            annotations.forEach { item ->
+                add(Entry(item.page, item.text, stringResource(R.string.reader_page_short, item.page),
+                    icon = "note", action = "annotationInspect:${item.id}", deleteAction = "annotationDelete:${item.id}"))
+            }
+            for ((page, _) in inkForBook) {
+                state.pageInk(page).forEachIndexed { index, stroke ->
+                    val label = when (stroke.kind) {
+                        "marker" -> R.string.reader_marker_pen
+                        "underline" -> R.string.reader_underline_pen
+                        "strike" -> R.string.reader_strike_pen
+                        else -> null
+                    }
+                    if (label != null) add(Entry(page, stringResource(label), stringResource(R.string.reader_page_short, page),
+                        icon = "highlighter", action = "inkMarkAt:$page:$index"))
+                }
+            }
+        }.sortedBy(Entry::page)
         "find" -> stringArrayResource(R.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
             Entry(page, hit, stringResource(R.string.reader_page_short, page))
         }
@@ -423,20 +445,19 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 }
             }
         }
-        entries.drop(page * per).take(per).forEachIndexed { index, e ->
-            if (live && toc == "notes") {
-                val item = annotations[page * per + index]
+        entries.drop(page * per).take(per).forEach { entry ->
+            val action = entry.action ?: when {
+                live && toc == "bm" -> "bookmarkGo:${entry.page}"
+                live && toc == "ink" -> if (entry.page == 0) "inkGo:notebook" else "inkGo:${entry.page}"
+                else -> "jump:${entry.page}"
+            }
+            if (entry.deleteAction != null) {
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    T(item.text.take(90), "annotationInspect:${item.id}", Modifier.weight(1f), icon = "note")
-                    B("trash", "Sil", "annotationDelete:${item.id}", io = true)
+                    T(entry.label.take(90), action, Modifier.weight(1f), icon = "note")
+                    B("trash", "Sil", entry.deleteAction, io = true)
                 }
             } else {
-                val action = when {
-                    live && toc == "bm" -> "bookmarkGo:${e.page}"
-                    live && toc == "ink" -> if (e.page == 0) "inkGo:notebook" else "inkGo:${e.page}"
-                    else -> "jump:${e.page}"
-                }
-                EntryRow(e.label, e.detail, action, e.icon, e.selected)
+                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected)
             }
         }
     }

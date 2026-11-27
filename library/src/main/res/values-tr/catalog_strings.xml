@@ -27,4 +27,5 @@
     <string name="catalog_calibre">Calibre</string>
     <string name="catalog_browse">Göz at</string>
     <string name="catalog_supported_formats">PDF, EPUB, CBZ, sıkıştırmasız CBR, TXT, FB2 ve MOBI</string>
+    <string name="catalog_device_refresh_default">Cihaz varsayılanı</string>
 </resources>

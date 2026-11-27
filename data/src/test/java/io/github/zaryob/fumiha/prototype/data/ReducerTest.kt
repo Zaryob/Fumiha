@@ -26,7 +26,8 @@ class ReducerTest {
             .reduce("ink:18:#1E1D1B:90,100 240,300:pen")
         val (marker, fountain) = state.ink()
         assertEquals("#2E5E8E", marker.c)
-        assertEquals(0.32f, inkStrokeOpacity(marker.kind, marker.w))
+        assertEquals(1f, inkStrokeOpacity(marker.kind, marker.w))
+        assertEquals(0.32f, inkStrokeOpacity("", 12f))
         assertEquals(1f, inkStrokeOpacity(fountain.kind, fountain.w))
     }
 
@@ -240,6 +241,9 @@ class ReducerTest {
         val sketchEntry = sketched.studyEntries().first { it.noteId == nbId }
         assertEquals("ink", sketchEntry.kind)
         assertEquals(1, sketchEntry.inkStrokes.size)
+        val wideStroke = sketchEntry.inkStrokes.single().copy(paperAspect = 2f)
+        val wideNote = base.reduce("noteAddSketch:${encodeStudyInk(listOf(wideStroke))}")
+        assertEquals(2f, wideNote.studyEntries().first().inkStrokes.single().paperAspect)
 
         val noted = sketched.reduce("noteAddEntry:$nbId:Snell kırılma formülü")
         val textEntry = noted.studyEntries().first { it.noteId == nbId && it.kind == "text" }
@@ -284,6 +288,83 @@ class ReducerTest {
 
         val notebookDeleted = entryDeleted.reduce("noteDelete:$nbId")
         assertFalse(notebookDeleted.studyNotebooks().any { it.id == nbId })
+    }
+
+    @Test
+    fun eraserDetectsFastCrossSwipesSinglePointsAndWidePageMarkers() {
+        val horizontalLine = DemoStroke(3f, "#1E1D1B", "100,200 500,200", kind = "pen")
+        val dotStroke = DemoStroke(4f, "#1E1D1B", "300,200", kind = "pen")
+        val wideMarker = DemoStroke(5f, "#E4C680", "100,200 500,200", kind = "marker", pageWidth = 48f)
+
+        // Fast vertical swipe whose endpoints are far from y=200 must still intersect y=200.
+        assertEquals(
+            setOf(0),
+            findErasedStrokeIndices(listOf(horizontalLine), listOf(300f to 100f, 300f to 300f), radius = 18f),
+        )
+        // Single-point stroke hit by passing eraser segment.
+        assertEquals(
+            setOf(0),
+            findErasedStrokeIndices(listOf(dotStroke), listOf(250f to 200f, 350f to 200f), radius = 18f),
+        )
+        // Marker width uses pageWidth (48f -> half 24f; + 18f radius = 42f >= 38f).
+        assertEquals(
+            setOf(0),
+            findErasedStrokeIndices(listOf(wideMarker), listOf(200f to 238f, 400f to 238f), radius = 18f),
+        )
+    }
+
+    @Test
+    fun underlineAndStrikeStraightenFreehandSamplesIntoCleanLines() {
+        val wobbly = listOf(100f to 200f, 160f to 209f, 230f to 192f, 320f to 201f)
+        val underline = snapLinearMarkPoints(wobbly, "underline")
+        val strike = snapLinearMarkPoints(wobbly, "strike")
+
+        assertEquals(2, underline.size)
+        assertEquals(underline[0].second, underline[1].second, 0.01f)
+        assertEquals(100f, underline[0].first, 0.01f)
+        assertEquals(320f, underline[1].first, 0.01f)
+
+        assertEquals(2, strike.size)
+        assertEquals(strike[0].second, strike[1].second, 0.01f)
+
+        // Even moderately sloped drags with underline/strike snap horizontally; only steep vertical drags don't.
+        val slopedUnderline = snapLinearMarkPoints(listOf(100f to 100f, 180f to 135f, 260f to 150f), "underline")
+        assertEquals(slopedUnderline[0].second, slopedUnderline[1].second, 0.01f)
+
+        val steepVertical = snapLinearMarkPoints(listOf(100f to 100f, 108f to 185f, 112f to 260f), "underline")
+        assertEquals(listOf(100f to 100f, 112f to 260f), steepVertical)
+
+        assertEquals(wobbly, snapLinearMarkPoints(wobbly, "pen"))
+    }
+
+    @Test
+    fun lassoCancelRestoresActivePresetInsteadOfResettingToFountainPen() {
+        val ballpointSelected = reduce(
+            reduce(reader(emptyMap()), "penPreset:2"),
+            "penPresetTip:ballpoint",
+        ).let { reduce(it, "penTool:lasso") }
+        assertEquals("lasso", ballpointSelected.s("r.pen.tool"))
+
+        val cancelled = reduce(ballpointSelected, "lassoCancel")
+        assertEquals("ballpoint", cancelled.s("r.pen.tool"))
+        assertEquals("#2E5E8E", cancelled.s("r.pen.color"))
+        assertNull(cancelled.value("r.pen.sub"))
+    }
+
+    @Test
+    fun areaEraserSplitsTouchedStrokesAndPreservesStrokeMetadata() {
+        val drawn = DemoStroke(6f, "#2E5E8E", "100,200 400,200", kind = "pen", pageWidth = 12f, paperAspect = 1.4f)
+        val split = eraseStrokesWithMode(
+            strokes = listOf(drawn),
+            eraserPoints = listOf(250f to 160f, 250f to 240f),
+            radius = 20f,
+            areaMode = true,
+        )
+        assertEquals(2, split.size)
+        assertTrue(split.all { it.kind == "pen" && it.c == "#2E5E8E" && it.pageWidth == 12f && it.paperAspect == 1.4f })
+        val xs = split.flatMap { parseStrokePoints(it.pts).map { p -> p.first } }
+        assertTrue(xs.min() <= 100.5f && xs.max() >= 399.5f)
+        assertTrue(split.none { s -> parseStrokePoints(s.pts).any { (x, _) -> x in 232f..268f } })
     }
 
     private fun reader(fields: Map<String, Any?>): UiState {

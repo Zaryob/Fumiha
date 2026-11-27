@@ -136,6 +136,20 @@ internal class ComicDocument private constructor(
         }
     }
 
+    override suspend fun renderForText(index: Int, edge: Int): PdfRaster? {
+        val job = coroutineContext
+        return synchronized(this) {
+            job.ensureActive()
+            if (closed) return@synchronized null
+            val encoded = archive.readPageBytes(index - 1) ?: return@synchronized null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(encoded, 0, encoded.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@synchronized null
+            val bitmap = decodeSampledBitmap(encoded, edge, edge) ?: return@synchronized null
+            PdfRaster(bitmap, bounds.outWidth, bounds.outHeight)
+        }
+    }
+
     fun isSpreadPage(page: Int): Boolean {
         val dims = dimensions.get(page) ?: return false
         return dims.first > dims.second * 1.05f

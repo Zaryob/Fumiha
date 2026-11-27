@@ -37,9 +37,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,17 +68,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
 import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
+import io.github.zaryob.fumiha.prototype.data.penEraserRadius
+import io.github.zaryob.fumiha.prototype.data.penMarkTools
+import io.github.zaryob.fumiha.prototype.data.penToolWidth
+import androidx.compose.ui.platform.LocalDensity
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
+import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
+import io.github.zaryob.fumiha.prototype.reader.LocalNativeLiveInkPreview
+import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
+import io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput
+import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
 import io.github.zaryob.fumiha.prototype.reader.ReaderSpreadInk
 import io.github.zaryob.fumiha.prototype.ui.LocalOverlayBounds
@@ -89,6 +99,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
@@ -112,26 +123,28 @@ class ReadingActivity : FragmentActivity() {
     private val refreshCadence = ReaderRefreshCadence()
     private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
-    private var onyxSystemConflict by mutableStateOf(false)
+    private val nativeStrokeRenderer by lazy {
+        booxDisplay?.maximumPenPressure()?.takeIf { it > 0f }?.let(::OnyxStrokeRenderer)
+    }
+    private var penUiRevision by androidx.compose.runtime.mutableIntStateOf(0)
+    private var onyxNotificationOpen = false
+    private var onyxFloatMenuOpen = false
+    private var readerResumed = false
+    private var frontLightReadback: Job? = null
     private val onyxReceiver by lazy {
         OnyxSystemReceiver { event ->
             when (event) {
                 is OnyxSystemEvent.NotificationPanelChanged -> {
-                    onyxSystemConflict = event.open
-                    if (event.open) onyxPenSession?.pause() else {
-                        onyxPenSession?.resume()
+                    onyxNotificationOpen = event.open
+                    if (!event.open && !onyxFloatMenuOpen) {
                         booxDisplay?.refresh(window.decorView)
+                        refreshFrontLightIfVisible()
                     }
                 }
-                is OnyxSystemEvent.FloatMenuConflictChanged -> {
-                    onyxSystemConflict = event.open
-                    if (event.open) onyxPenSession?.pause() else onyxPenSession?.resume()
-                }
-                OnyxSystemEvent.ScreenTurnedOn -> {
-                    booxDisplay?.refresh(window.decorView)
-                    if (!onyxSystemConflict) onyxPenSession?.resume()
-                }
+                is OnyxSystemEvent.FloatMenuConflictChanged -> onyxFloatMenuOpen = event.open
+                OnyxSystemEvent.ScreenTurnedOn -> booxDisplay?.refresh(window.decorView)
             }
+            updateNativePenFocus()
         }
     }
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -179,7 +192,7 @@ class ReadingActivity : FragmentActivity() {
         val obsolete = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
         if (obsolete.isNotEmpty()) supportFragmentManager.commitNow { obsolete.forEach { remove(it) } }
         enableEdgeToEdge()
-        model.setDisplayCapabilities(booxDisplay != null, booxDisplay?.hasLight == true)
+        model.setDisplayCapabilities(booxDisplay != null, booxDisplay?.usesTemperatureControl == true)
         hideSystemBars()
         val callback = window.callback
         window.callback = object : Window.Callback by callback {
@@ -189,7 +202,7 @@ class ReadingActivity : FragmentActivity() {
         setContent {
             val state = model.state
             LaunchedEffect(state.b("r.menu"), state.s("r.panel")) {
-                if (state.b("r.menu")) refreshFrontLightReadout()
+                refreshFrontLightIfVisible()
             }
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             LaunchedEffect(landscape) { model.setLandscape(landscape) }
@@ -207,13 +220,23 @@ class ReadingActivity : FragmentActivity() {
             BackHandler(enabled = state.s("screen") != "library" || state.s("lib.source") != "all" ||
                 state.s("sheet").isNotEmpty() || state.b("lib.select")) { dispatch("back") }
             val overlayBounds = remember { mutableStateMapOf<String, BooxRect>() }
-            LaunchedEffect(state.i("r.rf.every"), state.s("r.rf.mode")) {
-                val boox = booxDisplay ?: return@LaunchedEffect
-                boox.setGcInterval(state.i("r.rf.every", 5).coerceAtLeast(1))
-                boox.applyRefreshMode(if (state.s("r.rf.mode") == "fast") BooxRefreshPreset.FAST else BooxRefreshPreset.REGAL)
+            val refreshDocument = model.document.takeIf { state.s("screen") == "reader" }
+            val refreshProfile = state.s("r.rf.mode")
+            val pdfTextVisible = model.pdfText != null
+            DisposableEffect(refreshDocument != null, refreshDocument is ComicDocument, refreshProfile, pdfTextVisible) {
+                val view = window.decorView
+                val readerMode = booxDisplay?.takeIf { refreshDocument != null }
+                readerMode?.applyReaderUpdateMode(view, refreshProfile, textPage = refreshDocument !is ComicDocument)
+                onDispose { readerMode?.restoreUpdateMode(view) }
             }
+            var nativeStylusActive by remember { mutableStateOf(false) }
+            var nativeLivePreview by remember { mutableStateOf<NativeInkPreview?>(null) }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
                 CompositionLocalProvider(
+                    LocalNativeStylusInput provides nativeStylusActive,
+                    LocalNativeStrokeRenderer provides nativeStrokeRenderer,
+                    LocalNativeLiveInkPreview provides nativeLivePreview,
+                    LocalMarkSnapper provides { samples, tool -> model.snapPageMark(state.i("r.page"), tool, samples) },
                     LocalOverlayBounds provides { key, rect ->
                         if (rect == null) {
                             overlayBounds.remove(key)
@@ -235,8 +258,11 @@ class ReadingActivity : FragmentActivity() {
                                     OnyxHardwarePenHost(
                                         boox = booxDisplay!!,
                                         state = state,
-                                        overlays = overlayBounds.values.toList(),
-                                        pausedBySystem = onyxSystemConflict,
+                                        region = overlayBounds["inkViewport"],
+                                        overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
+                                        hasModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible,
+                                        onAvailabilityChanged = { nativeStylusActive = it },
+                                        onLivePreview = { nativeLivePreview = it },
                                     )
                                 }
                                 PrototypeReader(state, comparisonContent = { modifier ->
@@ -311,7 +337,11 @@ class ReadingActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) {
+            hideSystemBars()
+            refreshFrontLightIfVisible()
+        }
+        updateNativePenFocus()
     }
 
     override fun onStart() {
@@ -321,7 +351,10 @@ class ReadingActivity : FragmentActivity() {
 
     override fun onStop() {
         if (booxDisplay != null) onyxReceiver.unregister(this)
-        onyxPenSession?.pause()
+        readerResumed = false
+        onyxNotificationOpen = false
+        onyxFloatMenuOpen = false
+        updateNativePenFocus()
         if (!isChangingConfigurations) model.stopPdfOcr()
         model.flushReaderEdits()
         super.onStop()
@@ -330,13 +363,19 @@ class ReadingActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         model.setReaderForeground(true)
-        if (!onyxSystemConflict) onyxPenSession?.resume()
+        readerResumed = true
+        updateNativePenFocus()
     }
 
     override fun onPause() {
-        onyxPenSession?.pause()
+        readerResumed = false
+        updateNativePenFocus()
         model.setReaderForeground(false)
         super.onPause()
+    }
+
+    private fun updateNativePenFocus() {
+        onyxPenSession?.setForeground(readerResumed && hasWindowFocus() && !onyxNotificationOpen && !onyxFloatMenuOpen)
     }
 
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
@@ -386,6 +425,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun dispatch(action: String) {
+        val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
             action.startsWith("reader:selectText:") -> {
                 val parts = action.removePrefix("reader:selectText:").split(':')
@@ -459,21 +499,10 @@ class ReadingActivity : FragmentActivity() {
                 else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 model.dispatch("set:r.menu:false")
             }
-            action.startsWith("boox:warmLight:") -> {
-                val delta = action.substringAfterLast(':').toIntOrNull() ?: return
-                if (booxDisplay?.changeWarmLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
-            }
             action.startsWith("boox:setLight:") -> {
                 val channel = action.removePrefix("boox:setLight:").substringBefore(':')
                 val index = action.substringAfterLast(':').toIntOrNull() ?: return
-                if (booxDisplay?.setFrontLightStep(channel == "warm", index) != true) {
-                    model.report(getString(R.string.tools_display_unavailable))
-                }
-                refreshFrontLightReadout()
-            }
-            action.startsWith("boox:light:") -> {
-                val delta = action.substringAfterLast(':').toIntOrNull() ?: return
-                if (booxDisplay?.changeLight(delta) != true) model.report(getString(R.string.tools_display_unavailable))
+                if (channel in listOf("cold", "warm")) applyFrontLightStep(channel == "warm", index)
             }
             action.startsWith("catalog:external:") || action.startsWith("catalog:share:") -> {
                 val book = action.substringAfterLast(':').toIntOrNull()?.let(model::book) ?: return
@@ -483,6 +512,31 @@ class ReadingActivity : FragmentActivity() {
                 model.report(message)
             }
             else -> model.dispatch(action)
+        }
+        if (inkEdit) {
+            onyxPenSession?.requestPanelFlush(fullClear = action.startsWith("clearink")) ?: run { penUiRevision++ }
+        }
+    }
+
+    private fun applyFrontLightStep(warm: Boolean, index: Int) {
+        frontLightReadback?.cancel()
+        val level = booxDisplay?.setFrontLightStep(warm, index)
+        if (level == null) {
+            refreshFrontLightReadout()
+            model.report(getString(R.string.tools_display_unavailable))
+            return
+        }
+        model.updateFrontLightLevel(warm, level)
+        frontLightReadback = lifecycleScope.launch {
+            // The firmware can publish the new index after the setter has returned.
+            delay(250)
+            refreshFrontLightReadout()
+        }
+    }
+
+    private fun refreshFrontLightIfVisible() {
+        if (booxDisplay != null && model.state.b("r.menu") && model.state.s("r.panel") == "display") {
+            if (frontLightReadback?.isActive != true) refreshFrontLightReadout()
         }
     }
 
@@ -511,93 +565,77 @@ class ReadingActivity : FragmentActivity() {
     private fun OnyxHardwarePenHost(
         boox: BooxDisplay,
         state: UiState,
+        region: BooxRect?,
         overlays: List<BooxRect>,
-        pausedBySystem: Boolean,
+        hasModal: Boolean,
+        onAvailabilityChanged: (Boolean) -> Unit,
+        onLivePreview: (NativeInkPreview?) -> Unit,
     ) {
-        val drawActive = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() &&
-            state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !pausedBySystem
-        val toolId = state.s("r.pen.tool")
-        val tool = OnyxPenTool.fromToolId(
-            when (toolId) {
-                "pen" -> "fountain"
-                "marker" -> "marker"
-                "brush" -> "brush"
-                "pencil" -> "pencil"
-                "lasso" -> "lasso"
-                "eraser" -> "eraser"
-                "charcoal" -> "charcoal"
-                else -> "fountain"
-            },
-        )
-        val rawColor = state.s("r.pen.color", "#1E1D1B")
-        val parsedColor = runCatching {
-            val hex = if (rawColor.length == 4) "#" + rawColor.drop(1).map { "$it$it" }.joinToString("") else rawColor
-            android.graphics.Color.parseColor(hex)
-        }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
-        val widthPx = (state.i("r.pen.w", 3) * 1.4f).coerceAtLeast(2f)
-        val latestStyle by rememberUpdatedState(Triple(toolId, widthPx, rawColor))
-        val split = state.s("r.split") == "ink"
+        val kind = state.s("r.pen.tool", "pen")
+        val projection = state.value("r.inkProjection") as? InkProjection
+        val canDraw = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
+            state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 &&
+            state.s("r.split") != "ink" && !state.pdfSpread() && state.i("r.inkPage") == state.i("r.page")
+        val target = if (canDraw && region != null && projection != null) {
+            val paper = BooxRect(projection.left.roundToInt(), projection.top.roundToInt(),
+                (projection.left + projection.width).roundToInt(), (projection.top + projection.height).roundToInt())
+            val bounds = paper.clipTo(region)
+            bounds?.let {
+                val color = state.s("r.pen.color", "#1E1D1B")
+                val argb = runCatching {
+                    val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
+                    android.graphics.Color.parseColor(hex)
+                }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
+                val width = penToolWidth(kind, state.i("r.pen.w", 3).toFloat())
+                OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, state.penShape(), color,
+                    argb, width, computeOnyxStrokeWidthPx(kind, width, LocalDensity.current.density), state.penPalmLock())
+            }
+        } else null
 
-        var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
-        AndroidView(
-            factory = { ctx ->
-                SurfaceView(ctx).also { sv -> surfaceView = sv }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-        val host = surfaceView ?: return
+        var surface by remember { mutableStateOf<SurfaceView?>(null) }
+        AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
+        val host = surface ?: return
         val session = remember(host, boox) {
-            OnyxPenSession(
-                surfaceView = host,
-                booxDisplay = boox,
-                onStrokeCommit = { points, committedTool ->
-                    val (kind, strokeWidth, strokeColor) = latestStyle
-                    val scaled = points.map { (nx, ny) ->
-                        (nx * READER_INK_WIDTH) to (ny * READER_INK_HEIGHT)
-                    }
-                    when {
-                        committedTool == OnyxPenTool.LASSO -> {
-                            val box = boundingBoxOfPoints(scaled)
-                            if (box != null) {
-                                dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
-                            } else {
-                                dispatch("lassoNote")
-                            }
-                        }
-                        state.s("r.pen.tool") == "shapes" && scaled.size >= 2 -> {
-                            val shapePts = buildShapeStrokePoints(state.s("r.pen.shape", "line"), scaled.first(), scaled.last())
-                            val pts = shapePts.joinToString(" ") { (x, y) -> "${x.roundToInt()},${y.roundToInt()}" }
-                            val cmd = if (split) "inksplit" else "ink"
-                            dispatch("$cmd:$strokeWidth:$strokeColor:$pts:$kind")
-                        }
-                        else -> {
-                            val pts = scaled.joinToString(" ") { (x, y) -> "${x.roundToInt()},${y.roundToInt()}" }
-                            val cmd = if (split) "inksplit" else "ink"
-                            dispatch("$cmd:$strokeWidth:$strokeColor:$pts:$kind")
-                        }
-                    }
-                },
-                onEraseCommit = { eraserPoints ->
-                    val pts = eraserPoints.joinToString(" ") { (nx, ny) ->
-                        "${(nx * READER_INK_WIDTH).roundToInt()},${(ny * READER_INK_HEIGHT).roundToInt()}"
-                    }
-                    dispatch("eraseInkAt:${if (split) "split" else "page"}:28:$pts")
-                },
-            )
+            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview)
         }
         DisposableEffect(session) {
             onyxPenSession = session
             session.attach()
+            updateNativePenFocus()
             onDispose {
                 if (onyxPenSession === session) onyxPenSession = null
                 session.detach()
             }
         }
-        LaunchedEffect(session, drawActive, tool, widthPx, parsedColor, state.penPalmLock(), overlays) {
-            session.updateOverlays(overlays)
-            session.configureStyle(tool, widthPx, parsedColor, state.penPalmLock())
-            session.setDrawingEnabled(drawActive)
+        // Toolbar state and non-pen ink edits repaint app UI; the session pauses raw input for them.
+        val uiRevision = listOf(kind, state.i("r.pen.slot"), state.penSub(), state.penPalmLock(), state.penDock(),
+            state.penExpanded(), state.penShape(), penUiRevision)
+        LaunchedEffect(session, target, overlays, uiRevision) {
+            session.configure(target, overlays, uiRevision, penUiRevision)
         }
+    }
+
+    private fun commitNativeInk(target: OnyxPenTarget, samples: List<InkSample>, erasing: Boolean) {
+        if (model.state.i("r.book") != target.book || model.state.i("r.page") != target.page) return
+        if (erasing) {
+            val mode = if (target.tool == "eraser") model.state.s("r.pen.erase", "stroke") else "stroke"
+            val radius = penEraserRadius(mode)
+            if (model.erasePageInkAt(mode, radius, samples)) {
+                onyxPenSession?.requestPanelFlush(fullClear = false)
+            }
+            return
+        }
+        val endpoints = samples.map { it.x to it.y }
+        if (target.tool == "lasso") {
+            val bounds = boundingBoxOfPoints(endpoints) ?: return
+            dispatch("lassoRect:${bounds.joinToString(":") { it.roundToInt().toString() }}")
+            return
+        }
+        val points = if (target.tool == "shapes" && endpoints.size >= 2) {
+            buildShapeStrokePoints(target.shape, endpoints.first(), endpoints.last()).map { (x, y) -> InkSample(x, y) }
+        } else samples
+        val markWidth = if (target.tool in penMarkTools) target.widthPx / target.projection.width * READER_INK_WIDTH else 0f
+        model.commitSnappedPageStroke(target.book, target.page, target.tool, target.widthDp, target.color, points, markWidth)
     }
 
     @Composable

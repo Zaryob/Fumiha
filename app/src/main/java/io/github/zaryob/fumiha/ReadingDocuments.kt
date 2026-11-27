@@ -54,6 +54,7 @@ internal sealed interface ReadingDocument : Closeable {
 internal sealed interface FixedPageDocument : ReadingDocument {
     suspend fun render(viewport: PdfViewport): PdfFrame?
     suspend fun thumbnail(page: Int): Bitmap?
+    suspend fun renderForText(index: Int, edge: Int = 2160): PdfRaster?
 }
 
 internal data class ResolvedViewportFrame(
@@ -289,6 +290,51 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
     }
 
     @RequiresApi(35)
+    suspend fun wordsUnder(index: Int, mark: PdfInkMark): List<PdfTextWord> = wordsAt(index, mark::covers)
+
+    @RequiresApi(35)
+    suspend fun wordAt(index: Int, point: Point): TextTarget? {
+        val word = wordsAt(index) { box ->
+            point.x.toFloat() in box.left..box.right && point.y.toFloat() in box.top..box.bottom
+        }.firstOrNull() ?: return null
+        return TextTarget(index, word.text, boxes = listOf(word.bounds.rect()))
+    }
+
+    @RequiresApi(35)
+    private suspend fun wordsAt(index: Int, contains: (PageBox) -> Boolean): List<PdfTextWord> = withActiveRenderer {
+        if (closed) return@withActiveRenderer emptyList()
+        val job = coroutineContext
+        source.renderer.openPage(index - 1).use { page ->
+            val candidates = page.textContents.asSequence()
+                .filter { part ->
+                    val bounds = part.bounds.filterNot { it.isEmpty }
+                    bounds.isEmpty() || bounds.any { contains(it.pageBox()) }
+                }
+                .flatMap { it.text.splitToSequence(Regex("\\s+")) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(400)
+            val words = mutableMapOf<Int, PdfTextWord>()
+            for (term in candidates) {
+                job.ensureActive()
+                for (match in page.searchText(term)) {
+                    val box = match.bounds.map { it.pageBox() }.reduceOrNull(PageBox::union) ?: continue
+                    if (!contains(box)) continue
+                    val previous = words[match.textStartIndex]
+                    if (previous == null || previous.text.length < term.length) {
+                        words[match.textStartIndex] = PdfTextWord(term, box)
+                    }
+                }
+            }
+            var coveredEnd = -1
+            words.toSortedMap().mapNotNull { (at, word) ->
+                if (at < coveredEnd) null
+                else word.also { coveredEnd = at + word.text.length }
+            }
+        }
+    }
+
+    @RequiresApi(35)
     @Synchronized
     fun pageText(index: Int): String {
         if (closed) return ""
@@ -303,14 +349,26 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
             val lines = page.textContents.flatMap { content ->
                 val text = content.text.lines().map(String::trim).filter(String::isNotEmpty)
                 val boxes = content.bounds.filterNot { it.isEmpty }.map { it.pageBox() }
-                if (text.size == boxes.size) text.zip(boxes) { line, box -> PdfTextLine(line, box) }
-                else text.map { line ->
-                    val candidates = lookups.getOrPut(line) {
-                        ArrayDeque(page.searchText(line).sortedBy { it.textStartIndex }.mapNotNull { occurrence ->
-                            occurrence.bounds.filterNot { it.isEmpty }.map { it.pageBox() }.reduceOrNull(PageBox::union)
-                        })
+                when {
+                    text.isEmpty() -> emptyList()
+                    text.size == 1 && boxes.isNotEmpty() -> listOf(PdfTextLine(text.single(), boxes.reduce(PageBox::union)))
+                    text.size == boxes.size -> text.zip(boxes) { line, box -> PdfTextLine(line, box) }
+                    else -> {
+                        val paragraphBox = boxes.reduceOrNull(PageBox::union)
+                        val maxLineHeight = paragraphBox?.let { (it.height / text.size) * 1.9f }
+                        val estimated = paragraphBox?.let { subdivideParagraphBox(text, it) }
+                        text.mapIndexed { lineIdx, line ->
+                            val candidates = lookups.getOrPut(line) {
+                                ArrayDeque(page.searchText(line).sortedBy { it.textStartIndex }.mapNotNull { occurrence ->
+                                    occurrence.bounds.filterNot { it.isEmpty }.map { it.pageBox() }.reduceOrNull(PageBox::union)
+                                })
+                            }
+                            val matched = candidates.removeFirstOrNull()?.takeIf { box ->
+                                maxLineHeight == null || box.height <= maxLineHeight
+                            }
+                            PdfTextLine(line, matched ?: estimated?.getOrNull(lineIdx)?.bounds)
+                        }
                     }
-                    PdfTextLine(line, candidates.removeFirstOrNull() ?: boxes.singleOrNull())
                 }
             }
             PdfTextLayout(page.width, page.height, lines)
@@ -349,7 +407,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
         }
     }
 
-    suspend fun renderForText(index: Int, edge: Int = 2160): PdfRaster? = withActiveRenderer {
+    override suspend fun renderForText(index: Int, edge: Int): PdfRaster? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         source.renderer.openPage(index - 1).use { page ->
             val scale = edge.toFloat() / maxOf(page.width, page.height)

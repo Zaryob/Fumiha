@@ -34,6 +34,7 @@ internal data class PdfPageText(
     val height: Int,
     val blocks: List<PdfTextBlock>,
     val recognized: Boolean,
+    val hasWordBounds: Boolean = false,
 ) {
     val text by lazy(LazyThreadSafetyMode.PUBLICATION) {
         blocks.filter { it.figure == null }.joinToString("\n\n") { it.text }
@@ -42,11 +43,14 @@ internal data class PdfPageText(
     fun encode() = JSONObject().apply {
         put("width", width)
         put("height", height)
+        put("hasWordBounds", hasWordBounds)
         put("blocks", JSONArray(blocks.map { block ->
             JSONArray(block.lines.map { line ->
                 JSONArray().put(line.text).put(line.bounds?.let {
                     JSONArray(listOf(it.left, it.top, it.right, it.bottom))
-                } ?: JSONObject.NULL).put(line.isFigure)
+                } ?: JSONObject.NULL).put(line.isFigure).put(JSONArray(line.words.map { word ->
+                    JSONArray(listOf(word.text, word.bounds.left, word.bounds.top, word.bounds.right, word.bounds.bottom))
+                }))
             })
         }))
     }.toString()
@@ -63,9 +67,14 @@ internal data class PdfPageText(
                         PageBox(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(),
                             it.getDouble(2).toFloat(), it.getDouble(3).toFloat())
                     }
-                    PdfTextLine(line.getString(0), bounds, line.optBoolean(2))
+                    val words = line.optJSONArray(3)
+                    PdfTextLine(line.getString(0), bounds, line.optBoolean(2), List(words?.length() ?: 0) { i ->
+                        val word = checkNotNull(words).getJSONArray(i)
+                        PdfTextWord(word.getString(0), PageBox(word.getDouble(1).toFloat(), word.getDouble(2).toFloat(),
+                            word.getDouble(3).toFloat(), word.getDouble(4).toFloat()))
+                    })
                 })
-            }, recognized = true)
+            }, recognized = true, hasWordBounds = json.optBoolean("hasWordBounds"))
         }
     }
 }
@@ -111,7 +120,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     private val application = context.applicationContext
     private val mutex = Mutex()
     private val pages = LruCache<Int, PdfPageText>(12)
-    private var activeDocument: PdfDocument? = null
+    private var activeDocument: FixedPageDocument? = null
     private var writesSinceTrim = 0
 
     fun ocrBatch() = PdfOcrBatch(application)
@@ -145,6 +154,21 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     suspend fun cachedPage(book: Book, document: PdfDocument, page: Int): PdfPageText? = withContext(Dispatchers.IO) {
         val local = mutex.withLock { pages.get(page).takeIf { activeDocument === document } }
         local?.takeIf { it.recognized } ?: readCache(bookCache(book, document).resolve("$page.json"), touch = false)
+    }
+
+    suspend fun readInkOcr(book: Book, document: FixedPageDocument, page: Int): PdfPageText = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (document is PdfDocument) {
+                val file = bookCache(book, document).resolve("$page.json")
+                readCache(file)?.takeIf(PdfPageText::hasWordBounds) ?: recognize(document, page).also { result ->
+                    writeCache(file, result)
+                    if (activeDocument === document && pages.get(page)?.recognized == true) pages.put(page, result)
+                }
+            } else {
+                activate(document)
+                pages.get(page) ?: recognize(document, page).also { pages.put(page, it) }
+            }
+        }
     }
 
     suspend fun prepareOcrPage(
@@ -203,7 +227,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
-    private fun activate(document: PdfDocument) {
+    private fun activate(document: FixedPageDocument) {
         if (activeDocument === document) return
         pages.evictAll()
         activeDocument = document
@@ -259,7 +283,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     }
 
     private suspend fun recognize(
-        document: PdfDocument, page: Int, batch: PdfOcrBatch? = null,
+        document: FixedPageDocument, page: Int, batch: PdfOcrBatch? = null,
         options: PdfOcrOptions = PdfOcrOptions(),
     ): PdfPageText {
         val raster = document.renderForText(page) ?: throw IOException("PDF page is unavailable")
@@ -267,19 +291,19 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         try {
             coroutineContext.ensureActive()
             val division = when (options.mode) {
-                PdfOcrMode.AUTO -> detectPdfOcrDivision(bitmap)
+                PdfOcrMode.AUTO -> if (document is PdfDocument) detectPdfOcrDivision(bitmap) else null
                 PdfOcrMode.SINGLE -> null
                 PdfOcrMode.SPREAD -> options.divisionPercent.coerceIn(20, 80) / 100f
             }
-            val wholePage = if (options.mode == PdfOcrMode.SPREAD) null
+            val wholePage = if (options.mode == PdfOcrMode.SPREAD && document is PdfDocument) null
             else recognizeLines(bitmap, raster.width, raster.height, 0, batch)
-            if (options.mode == PdfOcrMode.AUTO &&
+            if (options.mode == PdfOcrMode.AUTO && document is PdfDocument &&
                 wholePage != null && raster.width > raster.height * 1.15f) {
                 val split = pdfOcrSplitPoint(raster.width, division ?: .5f)
                 val ordered = orderSeparatedOcrLines(raster.width, raster.height, split, wholePage)
-                if (ordered != null) return PdfPageText(raster.width, raster.height, ordered, recognized = true)
+                if (ordered != null) return PdfPageText(raster.width, raster.height, ordered, recognized = true, hasWordBounds = true)
             }
-            if (division != null && raster.width > 1) {
+            if (document is PdfDocument && division != null && raster.width > 1) {
                 val split = pdfOcrSplitPoint(raster.width, division)
                 val blocks = buildList {
                     for ((left, right) in listOf(0 to split, split to raster.width)) {
@@ -294,12 +318,12 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                         }
                     }
                 }
-                return PdfPageText(raster.width, raster.height, blocks, recognized = true)
+                return PdfPageText(raster.width, raster.height, blocks, recognized = true, hasWordBounds = true)
             }
             val lines = wholePage ?: recognizeLines(bitmap, raster.width, raster.height, 0, batch)
             val layout = PdfTextLayout(raster.width, raster.height, lines)
-            val ordered = orderPdfText(layout.withFigures(raster))
-            return PdfPageText(layout.width, layout.height, ordered, recognized = true)
+            val ordered = orderPdfText(if (document is PdfDocument) layout.withFigures(raster) else layout)
+            return PdfPageText(layout.width, layout.height, ordered, recognized = true, hasWordBounds = true)
         } finally {
             bitmap.recycle()
         }
@@ -316,7 +340,12 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
         return result.textBlocks.flatMap { block ->
             if (block.lines.isEmpty()) listOf(PdfTextLine(block.text.trim(), scaled(block.boundingBox)))
-            else block.lines.map { line -> PdfTextLine(line.text.trim(), scaled(line.boundingBox)) }
+            else block.lines.map { line ->
+                val words = line.elements.mapNotNull { word ->
+                    scaled(word.boundingBox)?.let { PdfTextWord(word.text, it) }
+                }
+                PdfTextLine(line.text.trim(), scaled(line.boundingBox), words = words)
+            }
         }
     }
 

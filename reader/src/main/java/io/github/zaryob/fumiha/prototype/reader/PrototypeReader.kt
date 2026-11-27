@@ -162,7 +162,7 @@ private fun ReadingScreen(
                 else -> Modifier.fillMaxHeight(1f - splitFraction).fillMaxWidth()
             }
             val documentSurface = if (live) pageSurface.padding(bottom = footerHeight) else pageSurface
-            if (pageContent != null) pageContent(documentSurface)
+            if (pageContent != null) pageContent(documentSurface.registerOverlayBounds("inkViewport"))
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
             if (showMenuHint || status) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -177,7 +177,7 @@ private fun ReadingScreen(
                 val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
-                        onLongPress = if (!menu && live && book.fixed && !spread && state.b("r.searchSupported")) {
+                        onLongPress = if (!menu && live && book.fixed && !spread) {
                             { at -> dispatch("reader:select:${at.x}:${at.y}") }
                         } else if (!menu && live && !state.b("r.epub") && !book.fixed) {
                             { at -> dispatch("reader:selectText:${at.x}:${at.y}") }

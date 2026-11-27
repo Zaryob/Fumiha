@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.pdf.PdfDocument
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import org.json.JSONArray
@@ -84,7 +85,10 @@ private fun drawInkPage(canvas: Canvas, title: String, page: InkPdfPage) {
         val storedWidth = stroke.optDouble("w", thickness).toFloat()
         paint.alpha = (255 * inkStrokeOpacity(kind, storedWidth)).toInt()
         paint.strokeWidth = thickness.toFloat() * width / READER_INK_WIDTH
-        paint.strokeCap = if (kind == "marker") Paint.Cap.SQUARE else Paint.Cap.ROUND
+        paint.strokeCap = Paint.Cap.ROUND
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            paint.blendMode = if (inkMultipliesOntoPage(kind)) android.graphics.BlendMode.MULTIPLY else null
+        }
         val x = left + first.first * width / READER_INK_WIDTH
         val y = top + first.second * height / READER_INK_HEIGHT
         if (points.size == 1) {

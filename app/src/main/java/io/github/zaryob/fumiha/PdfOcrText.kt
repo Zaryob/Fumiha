@@ -55,8 +55,18 @@ internal fun PdfPageText.selectText(page: Int, from: Point, to: Point): TextTarg
     val point = from == to
     val area = RectF(minOf(from.x, to.x) - 4f, minOf(from.y, to.y) - 4f,
         maxOf(from.x, to.x) + 4f, maxOf(from.y, to.y) + 4f)
-    val lines = blocks.asSequence().filter { it.figure == null }.flatMap { it.lines.asSequence() }
-        .mapNotNull { line -> line.bounds?.rect()?.let { line.text to it } }
+    val textLines = blocks.asSequence().filter { it.figure == null }.flatMap { it.lines.asSequence() }
+    val words = textLines.flatMap { it.words.asSequence() }.filter { RectF.intersects(area, it.bounds.rect()) }.toList()
+    if (words.isNotEmpty()) {
+        val selection = if (point) listOf(words.minBy { word ->
+            val box = word.bounds
+            val dx = ((box.left + box.right) / 2 - from.x)
+            val dy = box.centerY - from.y
+            dx * dx + dy * dy
+        }) else words
+        return TextTarget(page, selection.joinToString(" ") { it.text }, boxes = selection.map { it.bounds.rect() })
+    }
+    val lines = textLines.mapNotNull { line -> line.bounds?.rect()?.let { line.text to it } }
         .filter { (_, box) -> RectF.intersects(area, box) }
         .toList()
     val selection = if (point) listOfNotNull(lines.minByOrNull { (_, box) -> kotlin.math.abs(box.centerY() - from.y) })

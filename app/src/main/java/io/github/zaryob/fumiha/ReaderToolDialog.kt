@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.ControlShape
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
@@ -73,6 +74,8 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     val title = when (tool) {
         "selection" -> R.string.tools_mark_selection
         "annotation" -> R.string.tools_saved_annotation
+        "inkMarks" -> R.string.tools_ink_marks
+        "inkMark" -> inkMarkLabel(state.s("r.tool.inkKind"))
         "dictionary" -> R.string.tools_dictionary
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
@@ -180,8 +183,8 @@ private fun ReaderToolCardContent(
             )
             if (tool != "voices" && tool != "licenses" && tool != "relink" && text.isNotBlank()) {
                 T(
-                    stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title),
-                    "liveOpen:$text",
+                    stringResource(R.string.tools_add_quote),
+                    if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
                     selected = true,
                     horizontalPadding = 10.dp,
                     fontSize = 13,
@@ -205,6 +208,16 @@ private fun ReaderToolCardContent(
                         }
                     }
                 }
+            } else if (tool == "inkMarks") {
+                val strokes = state.ink().withIndex().filter { it.value.kind in penMarkTools }
+                if (strokes.isEmpty()) Text(stringResource(R.string.tools_no_ink_marks), color = InkSecondary)
+                strokes.forEachIndexed { order, stroke ->
+                    val label = stringResource(inkMarkLabel(stroke.value.kind))
+                    T(stringResource(R.string.tools_ink_mark_item, order + 1, label), "inkMark:${stroke.index}", Modifier.fillMaxWidth())
+                }
+            } else if (tool == "inkMark" && text.isBlank()) {
+                val message = if (state.b("r.tool.inkLoading")) R.string.tools_ink_reading else R.string.tools_ink_empty
+                Text(stringResource(message), color = InkSecondary)
             } else if (tool == "licenses") {
                 Text(stringResource(R.string.tools_license_fumiha), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
                 Text(stringResource(R.string.tools_license_readium), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -335,9 +348,9 @@ private fun ContextualSelectionBar(
     dispatch: (String) -> Unit,
 ) {
     val actions = listOf(
-        Triple("saveMark:", stringResource(R.string.tools_highlight), false),
-        Triple("saveUnderline:", stringResource(R.string.tools_underline), false),
-        Triple("liveOpen:$text", stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_live_note_title), true),
+        Triple("saveMark:", stringResource(R.string.tools_mark_selected_text), false),
+        Triple("saveUnderline:", stringResource(R.string.tools_underline_selected_text), false),
+        Triple("liveOpen", stringResource(R.string.tools_add_quote), true),
         Triple("dictionary", stringResource(R.string.tools_dictionary), false),
         Triple("copySelection", stringResource(R.string.tools_copy_selection), false),
         Triple("findSelection", stringResource(R.string.tools_search_selection), false),
@@ -409,4 +422,10 @@ private fun ContextualSelectionBar(
             }
         }
     }
+}
+
+private fun inkMarkLabel(kind: String): Int = when (kind) {
+    "underline" -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_underline_pen
+    "strike" -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_strike_pen
+    else -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_marker_pen
 }

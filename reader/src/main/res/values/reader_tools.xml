@@ -41,5 +41,13 @@
         <item quantity="one">%1$d stroke</item>
         <item quantity="other">%1$d strokes</item>
     </plurals>
+    <string name="reader_marker_pen">Highlighter pen</string>
+    <string name="reader_underline_pen">Underline pen</string>
+    <string name="reader_strike_pen">Strikethrough pen</string>
+    <string name="reader_charcoal_pen">Charcoal pen</string>
+    <string name="reader_pen_marks">Pen marks</string>
+    <string name="reader_warm_light_down">Reduce warm light</string>
+    <string name="reader_warm_light_up">Increase warm light</string>
     <string name="reader_import_font_faces">Load font files…</string>
+    <string name="reader_front_light_temperature">Color temperature</string>
 </resources>

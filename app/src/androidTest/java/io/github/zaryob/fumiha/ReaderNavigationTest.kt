@@ -77,6 +77,32 @@ class ReaderNavigationTest {
         compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()
     }
 
+    @Test fun canSwitchPensAfterMarkingAndFindTheMarkInReaderNotes() = withPdf {
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting")).performClick()
+        val markPen = hasContentDescription("Kalem 2") or hasContentDescription("Pen 2")
+        val ordinaryPen = hasContentDescription("Kalem 1") or hasContentDescription("Pen 1")
+        compose.onNode(markPen).performClick()
+        compose.onNode(markPen and isSelected()).assertIsDisplayed()
+        compose.onNodeWithTag("reader-ink").performTouchInput {
+            swipe(Offset(width * .36f, height * .33f), Offset(width * .58f, height * .35f))
+        }
+        compose.onNode(hasContentDescription("Geri al") or hasContentDescription("Undo")).assertIsEnabled()
+        compose.onNode(ordinaryPen).performClick()
+        compose.onNode(ordinaryPen and isSelected()).assertIsDisplayed()
+        compose.onNodeWithTag("reader-ink").performTouchInput {
+            swipe(Offset(width * .36f, height * .43f), Offset(width * .58f, height * .45f))
+        }
+        compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
+        compose.onNodeWithTag("reader-zone-5").performClick()
+        waitForPage("rendered-page-2")
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasText("Notlar") or hasText("Notes")).performClick()
+        compose.onNode(hasText("Fosforlu kalem") or hasText("Highlighter pen"))
+            .assertIsDisplayed().performClick()
+        waitForPage("rendered-page-1")
+    }
+
     @Test fun anotherPdfCanTurnAndReturnWithoutMovingThePrimaryDocument() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val second = pdfFixture(context, "comparison-")

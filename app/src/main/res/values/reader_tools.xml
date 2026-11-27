@@ -123,6 +123,15 @@
     <string name="tools_relink_choose_file">Relink / Choose file</string>
     <string name="tools_relink_success">Source book relinked.</string>
     <string name="tools_stardict_add">Add StarDict</string>
+    <string name="tools_ink_marks">Pen marks</string>
+    <string name="tools_no_ink_marks">No highlighter, underline, or strikethrough pen marks on this page.</string>
+    <string name="tools_ink_mark_item">%1$d. %2$s</string>
+    <string name="tools_ink_reading">Looking for text under the mark…</string>
+    <string name="tools_ink_empty">No text found under this pen mark.</string>
+    <string name="tools_ink_ocr">Read image text (OCR)</string>
+    <string name="tools_mark_selected_text">Highlight text</string>
+    <string name="tools_underline_selected_text">Underline text</string>
+    <string name="tools_add_quote">Add to note</string>
     <string name="tools_stardict_import_error">Could not import the StarDict dictionary. Select the matching information, index, and data files together.</string>
     <string name="tools_stardict_import_help">Select the .ifo, .idx or .idx.gz, and .dict or .dict.dz files together.</string>
     <string name="tools_dictionary_imported">Dictionary added.</string>

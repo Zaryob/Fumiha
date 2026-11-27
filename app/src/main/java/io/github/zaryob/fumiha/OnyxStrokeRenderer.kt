@@ -1,0 +1,108 @@
+package io.github.zaryob.fumiha
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import com.onyx.android.sdk.data.note.TouchPoint
+import com.onyx.android.sdk.pen.NeoBrushPenWrapper
+import com.onyx.android.sdk.pen.NeoFountainPenWrapper
+import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
+import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
+
+/**
+ * Redraws saved fountain, ballpoint, brush and marker strokes with the same BOOX pen engine that
+ * paints the hardware preview, so a stroke keeps its shape when the preview layer is released.
+ * Other tools, pressure strokes saved without pressure and any engine failure fall back to the
+ * built-in renderer.
+ */
+internal class OnyxStrokeRenderer(private val maxPressure: Float) : NativeStrokeRenderer {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private var failed = false
+
+    private class MarkerImage(val bitmap: Bitmap, val left: Float, val top: Float)
+
+    private val markerImages = object : android.util.LruCache<List<Any>, MarkerImage>(48) {}
+    // BlendMode.MULTIPLY leaves the page untouched where the bitmap is transparent; the older
+    // PorterDuff MULTIPLY modulates alpha too and would black out the whole bitmap rectangle.
+    private val markerPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        if (android.os.Build.VERSION.SDK_INT >= 29) blendMode = android.graphics.BlendMode.MULTIPLY
+    }
+
+    /**
+     * The marker engine paints through a bitmap it shares between calls, which a deferred hardware
+     * canvas would read after the next stroke has overwritten it. Each stroke is therefore rendered
+     * once into its own bitmap and multiplied onto the page so the print underneath stays black.
+     */
+    private fun drawMarker(canvas: Canvas, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
+        val key = listOf(samples.contentHashCode(), samples.size, widthPx, argb)
+        val image = markerImages.get(key) ?: run {
+            val count = samples.size / 3
+            val raw = ArrayList<TouchPoint>(count)
+            for (index in 0 until count) {
+                val pressure = samples[index * 3 + 2].takeIf { it >= 0f } ?: UNKNOWN_MARKER_PRESSURE
+                raw += TouchPoint(samples[index * 3], samples[index * 3 + 1], pressure * maxPressure, widthPx, index.toLong())
+            }
+            val points = NeoMarkerPenWrapper.computeStrokePoints(raw, widthPx, maxPressure) ?: return false
+            if (points.isEmpty()) return false
+            val pad = (points.maxOf { it.size } + 2f).coerceAtLeast(widthPx)
+            val left = kotlin.math.floor(points.minOf { it.x } - pad)
+            val top = kotlin.math.floor(points.minOf { it.y } - pad)
+            val width = (points.maxOf { it.x } + pad - left).toInt() + 1
+            val height = (points.maxOf { it.y } + pad - top).toInt() + 1
+            if (width <= 0 || height <= 0 || width.toLong() * height > MAX_MARKER_PIXELS) return false
+            for (point in points) {
+                point.x -= left
+                point.y -= top
+            }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            paint.color = argb
+            paint.strokeWidth = widthPx
+            NeoMarkerPenWrapper.drawStroke(Canvas(bitmap), paint, points, widthPx, false)
+            MarkerImage(bitmap, left, top).also { markerImages.put(key, it) }
+        }
+        canvas.drawBitmap(image.bitmap, image.left, image.top, markerPaint)
+        return true
+    }
+
+    override fun draw(canvas: Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
+        if (failed || maxPressure <= 0f) return false
+        if (kind == "marker") {
+            return try {
+                drawMarker(canvas, samples, widthPx, argb)
+            } catch (error: Throwable) {
+                failed = true
+                false
+            }
+        }
+        if (kind !in SUPPORTED) return false
+        val count = samples.size / 3
+        val points = ArrayList<TouchPoint>(count)
+        for (index in 0 until count) {
+            val pressure = samples[index * 3 + 2]
+            if (pressure < 0f) return false
+            points += TouchPoint(samples[index * 3], samples[index * 3 + 1], pressure * maxPressure, widthPx, index.toLong())
+        }
+        paint.color = argb
+        paint.strokeWidth = widthPx
+        return try {
+            when (kind) {
+                "brush" -> NeoBrushPenWrapper.drawStroke(canvas, paint, points, widthPx, maxPressure, false)
+                else -> NeoFountainPenWrapper.drawStroke(canvas, paint, points, 1f, widthPx, maxPressure, false)
+            }
+            true
+        } catch (error: Throwable) {
+            failed = true
+            false
+        }
+    }
+
+    private companion object {
+        val SUPPORTED = setOf("pen", "ballpoint", "brush")
+        const val MAX_MARKER_PIXELS = 6_000_000L
+        const val UNKNOWN_MARKER_PRESSURE = 0.5f
+    }
+}

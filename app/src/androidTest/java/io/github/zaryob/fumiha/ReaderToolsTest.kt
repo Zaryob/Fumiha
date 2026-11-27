@@ -594,6 +594,17 @@ class ReaderToolsTest {
     }
 
     @OptIn(ExperimentalReadiumApi::class)
+    @Test fun exportsPressureInkWithDifferentStrokeWidths() {
+        val raw = """[{"w":6,"c":"#1E1D1B","pts":"25,25,100 75,25,100 125,25,950","kind":"brush"}]"""
+        val book = Book(id = "pressure", filename = "Pressure.pdf", format = BookFormat.PDF, title = "Pressure")
+        val notes = ReaderNotes(emptyMap(), mapOf("1" to raw), "")
+        val html = buildString { writeReaderNotes(context, book, notes) }
+        val widths = Regex("stroke-width=\"([0-9.]+)\"").findAll(html).map { it.groupValues[1].toFloat() }.toList()
+        assertEquals(2, widths.size)
+        assertTrue(widths[1] > widths[0])
+        assertEquals("25,25,100 75,25,100 125,25,950", decodeInk(raw).single().pts)
+    }
+
     @Test fun advancedEpubAppearanceMapsToNavigatorUnits() {
         val defaults = initialCatalogState()
         val original = epubPreferences(defaults)

@@ -2,10 +2,17 @@ package io.github.zaryob.fumiha
 
 import android.content.Intent
 import com.onyx.android.sdk.api.device.epd.UpdateOption
+import com.onyx.android.sdk.api.device.epd.UpdateMode
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.utils.BroadcastHelper
 import com.onyx.android.sdk.utils.DeviceReceiver
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.inkWidthFactor
+import io.github.zaryob.fumiha.engine.normalizeInkPressure
+import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import org.junit.Assert.assertEquals
@@ -34,6 +41,36 @@ class OnyxBridgeTest {
             ),
             excludes,
         )
+    }
+
+    @Test fun limitsRawDrawingToTheVisiblePageAndKeepsItsToolbarInteractive() {
+        val surface = BooxRect(0, 0, 100, 180)
+        val paper = BooxRect(10, -40, 90, 140)
+        val bar = BooxRect(0, 120, 100, 150)
+        val footer = BooxRect(0, 150, 100, 180)
+        val (bounds, excludes) = computeStylusLimitAndExcludes(surface, listOf(bar, footer), paper)
+        assertEquals(BooxRect(10, 0, 90, 140), bounds)
+        assertEquals(listOf(BooxRect(10, 120, 90, 140)), excludes)
+        assertTrue(!computeStylusLimitAndExcludes(surface, emptyList(), footer.copy(left = 110)).first.isValid)
+    }
+
+    @Test fun mapsPressureAndKeepsLegacyInkReadable() {
+        val paper = InkProjection(20f, -80f, 200f, 400f)
+        val projected = projectOnyxSample(120f, 20f, normalizeInkPressure(512f, 4096f), paper)
+        assertEquals(500f, projected.x, .001f)
+        assertEquals(333.25f, projected.y, .001f)
+        assertEquals(.125f, projected.pressure ?: 0f, .001f)
+        assertNull(normalizeInkPressure(1f, 0f))
+        assertEquals(listOf(InkSample(5f, 8f), InkSample(10f, 20f, .125f)),
+            parseInkSamples("5,8 " + encodeInkSamples(listOf(InkSample(10f, 20f, projected.pressure)))))
+        assertTrue(inkWidthFactor(.125f) < inkWidthFactor(.875f))
+    }
+
+    @Test fun usesRegalForTextAndGrayscaleForIllustrations() {
+        assertEquals(UpdateMode.REGAL, readerUpdateMode("regal", textPage = true))
+        assertEquals(UpdateMode.GU, readerUpdateMode("regal", textPage = false))
+        assertEquals(UpdateMode.GU, readerUpdateMode("normal", textPage = true))
+        assertEquals(UpdateMode.DU_QUALITY, readerUpdateMode("fast", textPage = false))
     }
 
     @Test fun palmLockDisableRegionPreservesFloatingToolbarExcludes() {

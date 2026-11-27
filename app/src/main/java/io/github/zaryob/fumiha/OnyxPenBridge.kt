@@ -1,115 +1,305 @@
 package io.github.zaryob.fumiha
 
-import android.graphics.Color
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.pen.data.TouchPointList
+import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.engine.normalizeInkPressure
+import io.github.zaryob.fumiha.engine.recordsInkPressure
+import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
 
 /** Pen tools supported by the BOOX floating stylus bar and TouchHelper raw drawing engine. */
 enum class OnyxPenTool(val toolId: String) {
     FOUNTAIN("fountain"),
+    BALLPOINT("ballpoint"),
     PENCIL("pencil"),
     BRUSH("brush"),
     MARKER("marker"),
     CHARCOAL("charcoal"),
+    UNDERLINE("underline"),
+    STRIKE("strike"),
+    SHAPES("shapes"),
     LASSO("lasso"),
     ERASER("eraser");
 
+    val usesRawPreview: Boolean
+        get() = when (this) {
+            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL -> true
+            UNDERLINE, STRIKE, SHAPES, LASSO, ERASER -> false
+        }
+
     companion object {
-        fun fromToolId(id: String): OnyxPenTool = entries.firstOrNull { it.toolId == id } ?: FOUNTAIN
+        fun fromToolId(id: String): OnyxPenTool = when (id) {
+            "pen", "fountain" -> FOUNTAIN
+            else -> entries.firstOrNull { it.toolId == id } ?: FOUNTAIN
+        }
     }
 }
 
 internal fun OnyxPenTool.toTouchHelperStyle(): Int = when (this) {
     OnyxPenTool.FOUNTAIN -> TouchHelper.STROKE_STYLE_FOUNTAIN
+    OnyxPenTool.BALLPOINT,
     OnyxPenTool.PENCIL -> TouchHelper.STROKE_STYLE_PENCIL
     OnyxPenTool.BRUSH -> TouchHelper.STROKE_STYLE_NEO_BRUSH
     OnyxPenTool.MARKER -> TouchHelper.STROKE_STYLE_MARKER
     OnyxPenTool.CHARCOAL -> TouchHelper.STROKE_STYLE_CHARCOAL
-    OnyxPenTool.LASSO -> TouchHelper.STROKE_STYLE_DASH
+    OnyxPenTool.UNDERLINE,
+    OnyxPenTool.STRIKE,
+    OnyxPenTool.SHAPES,
+    OnyxPenTool.LASSO,
     OnyxPenTool.ERASER -> TouchHelper.STROKE_STYLE_DASH
 }
+
+internal fun computeOnyxStrokeWidthPx(tool: String, widthDp: Float, density: Float): Float =
+    (widthDp * density).coerceIn(1f, 96f)
 
 internal fun computeStylusLimitAndExcludes(
     surfaceBounds: BooxRect,
     floatingOverlays: List<BooxRect>,
+    documentBounds: BooxRect = surfaceBounds,
 ): Pair<BooxRect, List<BooxRect>> {
-    if (!surfaceBounds.isValid) return BooxRect(0, 0, 0, 0) to emptyList()
-    val excludes = floatingOverlays.mapNotNull { it.clipTo(surfaceBounds) }.distinct()
-    return surfaceBounds to excludes
+    val limit = documentBounds.clipTo(surfaceBounds) ?: return BooxRect(0, 0, 0, 0) to emptyList()
+    val excludes = floatingOverlays.mapNotNull { it.clipTo(limit) }.distinct()
+    return limit to excludes
 }
 
-/**
- * Manages the Onyx `TouchHelper` low-latency stylus pipeline over a `SurfaceView` while keeping
- * floating Compose bars interactive through explicit `excludeRectList` bounds.
- */
-internal class OnyxPenSession(
-    private val surfaceView: SurfaceView,
-    private val booxDisplay: BooxDisplay,
-    private val onStrokeCommit: (pointsNormalized: List<Pair<Float, Float>>, tool: OnyxPenTool) -> Unit,
-    private val onEraseCommit: (pointsNormalized: List<Pair<Float, Float>>) -> Unit,
-    private val onRawStrokeActiveChanged: (Boolean) -> Unit = {},
+internal fun projectOnyxSample(x: Float, y: Float, pressure: Float?, page: InkProjection): InkSample =
+    InkSample(
+        ((x - page.left) / page.width).coerceIn(0f, 1f) * READER_INK_WIDTH,
+        ((y - page.top) / page.height).coerceIn(0f, 1f) * READER_INK_HEIGHT,
+        pressure,
+    )
+
+internal data class OnyxPenTarget(
+    val book: Int,
+    val page: Int,
+    val projection: InkProjection,
+    val bounds: BooxRect,
+    val tool: String,
+    val shape: String,
+    val color: String,
+    val colorArgb: Int,
+    val widthDp: Float,
+    val widthPx: Float,
+    val palmLock: Boolean,
+)
+
+internal interface PenCallbacks {
+    fun onBeginRawDrawing(shortcutDrawing: Boolean, point: InkSample? = null)
+    fun onRawDrawingTouchPointMove(point: InkSample) = Unit
+    fun onEndRawDrawing(outLimitRegion: Boolean)
+    fun onRawDrawingTouchPointListReceived(points: List<InkSample>, isErasing: Boolean)
+    fun onBeginRawErasing(shortcutErasing: Boolean)
+    fun onEndRawErasing(outLimitRegion: Boolean)
+    fun onRawErasingTouchPointListReceived(points: List<InkSample>)
+}
+
+internal interface PenSessionOps {
+    fun uptimeMillis(): Long
+    fun isSurfaceReady(): Boolean
+    fun surfaceSize(): Pair<Int, Int>
+    fun surfaceScreenOrigin(): Pair<Int, Int>
+    fun isRawDrawingCreated(): Boolean
+    fun isRawDrawingInputEnabled(): Boolean
+    fun openRawDrawing()
+    fun closeRawDrawing()
+    fun setLimitRect(limit: BooxRect, excludes: List<BooxRect>)
+    fun setRawDrawingEnabled(enabled: Boolean)
+    fun setRawDrawingRenderEnabled(enabled: Boolean)
+    fun enableFingerTouch(enabled: Boolean)
+    fun setPenUpRefreshEnabled(enabled: Boolean)
+    fun enableSideBtnErase(enabled: Boolean)
+    fun setStrokeStyle(style: Int)
+    fun setStrokeWidth(widthPx: Float)
+    fun setStrokeColor(colorArgb: Int)
+    fun enableUiPost()
+    fun disableUiPost()
+    fun hardwareInkDebugSummary(): String = ""
+    fun invalidatePanel()
+    fun refreshPanel()
+    fun applyPalmLock(canvasScreenBounds: BooxRect, excludes: List<BooxRect>): Boolean
+    fun releasePalmLock()
+    fun postDelayed(token: Any, delayMs: Long, block: () -> Unit)
+    fun cancelPosted(token: Any)
+    fun logInfo(message: String)
+}
+
+internal class OnyxPenController(
+    private val ops: PenSessionOps,
+    private val onStroke: (OnyxPenTarget, List<InkSample>, Boolean) -> Unit,
+    private val onAvailabilityChanged: (Boolean) -> Unit,
+    private val onLivePreview: (NativeInkPreview?) -> Unit = {},
 ) {
-    private var touchHelper: TouchHelper? = null
     private var attached = false
-    private var enabled = false
-    private var palmLocked = false
-    private var activeTool = OnyxPenTool.FOUNTAIN
-    private var strokeWidthPx = 4f
-    private var strokeColorArgb = Color.rgb(30, 29, 27)
-    private var lastSurfaceBounds = BooxRect(0, 0, 0, 0)
-    private var lastExcludes: List<BooxRect> = emptyList()
+    private var foreground = false
+    private var overlays = emptyList<BooxRect>()
+    private var available = false
+    private var appliedPalmRegion: Pair<BooxRect, List<BooxRect>>? = null
+    private var appliedStyle: Triple<String, Float, Int>? = null
+    private var appliedRegion: Pair<BooxRect, List<BooxRect>>? = null
+    private var uiKey: Any? = null
+    private var appliedUiKey: Any? = null
+    private var lastPausedChange: Any? = null
+    private var resumeAt = 0L
+    private var appliedInkRevision = 0
+    private var repaintPending = false
+    private var isDrawingActive = false
+    private var rawRenderPausedForFlush = false
+    private var debugLogged = false
+    private var livePreviewTarget: OnyxPenTarget? = null
+    private val livePreviewPoints = mutableListOf<InkSample>()
 
-    private val surfaceCallback = object : SurfaceHolder.Callback {
-        override fun surfaceCreated(holder: SurfaceHolder) {
-            updateSurfaceBounds()
-            if (enabled) reopenRawDrawing()
+    @Volatile private var target: OnyxPenTarget? = null
+    @Volatile private var activeStroke: OnyxPenTarget? = null
+    @Volatile private var inputEnabled = false
+
+    val callbacks = object : PenCallbacks {
+        override fun onBeginRawDrawing(shortcutDrawing: Boolean, point: InkSample?) = beginStroke(point, allowLivePreview = true)
+        override fun onRawDrawingTouchPointMove(point: InkSample) = moveLivePreview(point)
+        override fun onEndRawDrawing(outLimitRegion: Boolean) = endStroke()
+        override fun onRawDrawingTouchPointListReceived(points: List<InkSample>, isErasing: Boolean) = commit(points, isErasing)
+        override fun onBeginRawErasing(shortcutErasing: Boolean) = beginStroke(null, allowLivePreview = false)
+        override fun onEndRawErasing(outLimitRegion: Boolean) = endStroke()
+        override fun onRawErasingTouchPointListReceived(points: List<InkSample>) = commit(points, true)
+    }
+
+    private fun currentToolUsesRawPreview(): Boolean =
+        target?.let { OnyxPenTool.fromToolId(it.tool).usesRawPreview } == true
+
+    private fun beginStroke(startPoint: InkSample?, allowLivePreview: Boolean) {
+        isDrawingActive = true
+        ops.cancelPosted(FLUSH_TOKEN)
+        ops.cancelPosted(REARM_TOKEN)
+        val page = target
+        if (rawRenderPausedForFlush && page != null && OnyxPenTool.fromToolId(page.tool).usesRawPreview) {
+            ops.setRawDrawingRenderEnabled(true)
+            applyHardwareStyle(page)
+            rawRenderPausedForFlush = false
         }
-
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            updateSurfaceBounds(BooxRect(0, 0, width, height))
-        }
-
-        override fun surfaceDestroyed(holder: SurfaceHolder) {
-            detach()
+        val captured = page.takeIf { inputEnabled }
+        activeStroke = captured
+        livePreviewPoints.clear()
+        if (allowLivePreview && captured != null && !OnyxPenTool.fromToolId(captured.tool).usesRawPreview && captured.tool != "eraser") {
+            livePreviewTarget = captured
+            if (startPoint != null) {
+                livePreviewPoints += startPoint
+                emitLivePreview()
+            }
+        } else {
+            clearLivePreview()
         }
     }
 
-    private val rawCallback = object : RawInputCallback() {
-        override fun onBeginRawDrawing(shortcutDrawing: Boolean, touchPoint: TouchPoint) {
-            onRawStrokeActiveChanged(true)
+    private fun moveLivePreview(point: InkSample) {
+        val page = livePreviewTarget ?: return
+        if (!inputEnabled) return
+        val last = livePreviewPoints.lastOrNull()
+        val thresholdSq = if (page.tool == "lasso") 64f else 9f
+        if (last != null) {
+            val dx = point.x - last.x
+            val dy = point.y - last.y
+            if (dx * dx + dy * dy < thresholdSq) return
         }
-
-        override fun onEndRawDrawing(outLimitRegion: Boolean, touchPoint: TouchPoint) {
-            onRawStrokeActiveChanged(false)
+        if (page.tool == "lasso" || livePreviewPoints.isEmpty()) {
+            livePreviewPoints += point
+        } else {
+            val anchor = livePreviewPoints.first()
+            livePreviewPoints.clear()
+            livePreviewPoints += anchor
+            livePreviewPoints += point
         }
+        emitLivePreview()
+    }
 
-        override fun onRawDrawingTouchPointMoveReceived(touchPoint: TouchPoint) = Unit
+    private fun emitLivePreview() {
+        val page = livePreviewTarget ?: return
+        if (livePreviewPoints.isEmpty()) return
+        onLivePreview(NativeInkPreview(page.tool, page.shape, page.widthDp, page.color, livePreviewPoints.toList()))
+    }
 
-        override fun onRawDrawingTouchPointListReceived(touchPointList: TouchPointList) {
-            val normalized = normalizePoints(touchPointList.points.orEmpty())
-            if (normalized.size >= 2) {
-                onStrokeCommit(normalized, activeTool)
+    private fun clearLivePreview() {
+        if (livePreviewTarget != null || livePreviewPoints.isNotEmpty()) {
+            livePreviewTarget = null
+            livePreviewPoints.clear()
+            onLivePreview(null)
+        }
+    }
+
+    private fun endStroke() {
+        isDrawingActive = false
+        activeStroke = null
+        clearLivePreview()
+    }
+
+    private fun commit(points: List<InkSample>, erasing: Boolean) {
+        isDrawingActive = false
+        clearLivePreview()
+        val captured = activeStroke ?: return
+        activeStroke = null
+        if (points.isEmpty()) return
+        val current = target
+        val sessionActive = attached && foreground && current != null
+        if (!sessionActive || current?.book != captured.book || current.page != captured.page) return
+        val effectiveErasing = erasing || captured.tool == "eraser"
+        ops.logInfo("stroke tool=${captured.tool} pts=${points.size} erasing=$effectiveErasing")
+        onStroke(captured, points, effectiveErasing)
+        if (!effectiveErasing) {
+            val penTool = OnyxPenTool.fromToolId(captured.tool)
+            if (penTool.usesRawPreview) {
+                val idleMs = when (penTool) {
+                    OnyxPenTool.MARKER, OnyxPenTool.PENCIL, OnyxPenTool.CHARCOAL -> MARKER_FLUSH_IDLE_MS
+                    else -> PEN_FLUSH_IDLE_MS
+                }
+                scheduleIdleFlush(idleMs)
+            } else {
+                ops.enableUiPost()
+                ops.invalidatePanel()
             }
         }
+    }
 
-        override fun onBeginRawErasing(shortcutErasing: Boolean, touchPoint: TouchPoint) {
-            onRawStrokeActiveChanged(true)
+    private fun scheduleIdleFlush(delayMs: Long) {
+        ops.cancelPosted(FLUSH_TOKEN)
+        ops.cancelPosted(REARM_TOKEN)
+        ops.postDelayed(FLUSH_TOKEN, delayMs) {
+            if (!isDrawingActive && attached && foreground && target != null && currentToolUsesRawPreview()) {
+                performPanelFlush(fullClear = false)
+            }
         }
+    }
 
-        override fun onEndRawErasing(outLimitRegion: Boolean, touchPoint: TouchPoint) {
-            onRawStrokeActiveChanged(false)
+    fun requestPanelFlush(fullClear: Boolean = false) {
+        if (!attached || !foreground || target == null || !ops.isRawDrawingCreated()) return
+        ops.cancelPosted(FLUSH_TOKEN)
+        ops.cancelPosted(REARM_TOKEN)
+        performPanelFlush(fullClear)
+    }
+
+    private fun performPanelFlush(fullClear: Boolean) {
+        val page = target ?: return
+        val usesRaw = OnyxPenTool.fromToolId(page.tool).usesRawPreview
+        ops.setRawDrawingRenderEnabled(false)
+        ops.enableUiPost()
+        if (fullClear) ops.refreshPanel() else ops.invalidatePanel()
+        if (!usesRaw) {
+            rawRenderPausedForFlush = false
+            return
         }
-
-        override fun onRawErasingTouchPointMoveReceived(touchPoint: TouchPoint) = Unit
-
-        override fun onRawErasingTouchPointListReceived(touchPointList: TouchPointList) {
-            val normalized = normalizePoints(touchPointList.points.orEmpty())
-            if (normalized.size >= 2) {
-                onEraseCommit(normalized)
+        rawRenderPausedForFlush = true
+        ops.postDelayed(REARM_TOKEN, PANEL_FLUSH_REARM_MS) {
+            val latest = target
+            if (!isDrawingActive && attached && foreground && latest != null &&
+                OnyxPenTool.fromToolId(latest.tool).usesRawPreview && ops.isRawDrawingCreated()
+            ) {
+                ops.setRawDrawingRenderEnabled(true)
+                applyHardwareStyle(latest)
+                rawRenderPausedForFlush = false
             }
         }
     }
@@ -117,123 +307,373 @@ internal class OnyxPenSession(
     fun attach() {
         if (attached) return
         attached = true
-        surfaceView.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        surfaceView.holder.addCallback(surfaceCallback)
-        booxDisplay.enablePenPost(surfaceView)
-        touchHelper = runCatching { TouchHelper.create(surfaceView, rawCallback) }.getOrNull()
-        updateSurfaceBounds()
+        sync()
     }
 
-    fun updateOverlays(overlayBoundsInSurface: List<BooxRect>) {
-        lastExcludes = overlayBoundsInSurface
-        applyLimitRect()
-    }
-
-    fun configureStyle(tool: OnyxPenTool, widthPx: Float, colorArgb: Int, palmLock: Boolean) {
-        activeTool = tool
-        strokeWidthPx = widthPx.coerceIn(1f, 36f)
-        strokeColorArgb = colorArgb
-        palmLocked = palmLock
-        runCatching {
-            touchHelper?.apply {
-                setStrokeStyle(tool.toTouchHelperStyle())
-                setStrokeWidth(strokeWidthPx)
-                setStrokeColor(strokeColorArgb)
-            }
+    fun configure(page: OnyxPenTarget?, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) {
+        target = page
+        overlays = excluded
+        uiKey = uiRevision
+        if (inkRevision != appliedInkRevision) {
+            appliedInkRevision = inkRevision
+            repaintPending = true
         }
-        syncPalmLockRegion()
+        if (page == null) closeInput() else sync()
     }
 
-    fun setDrawingEnabled(shouldDraw: Boolean) {
-        enabled = shouldDraw
-        if (shouldDraw) {
-            reopenRawDrawing()
-        } else {
-            pause()
-        }
-    }
-
-    fun pause() {
-        runCatching {
-            touchHelper?.setRawDrawingEnabled(false)
-            booxDisplay.releasePalmLock()
-        }
-    }
-
-    fun resume() {
-        if (!enabled) return
-        runCatching {
-            applyLimitRect()
-            touchHelper?.setRawDrawingEnabled(true)
-            touchHelper?.setRawDrawingRenderEnabled(activeTool != OnyxPenTool.LASSO && activeTool != OnyxPenTool.ERASER)
-            syncPalmLockRegion()
-        }
+    fun setForeground(isForeground: Boolean) {
+        if (foreground == isForeground) return
+        foreground = isForeground
+        sync()
     }
 
     fun detach() {
         if (!attached) return
         attached = false
+        closeInput()
+    }
+
+    fun sync() {
+        val page = target
+        if (!attached || !foreground || page == null || !ops.isSurfaceReady()) {
+            pauseInput()
+            return
+        }
+        val (w, h) = ops.surfaceSize()
+        val surface = BooxRect(0, 0, w, h)
+        val region = computeStylusLimitAndExcludes(surface, overlays, page.bounds)
+        if (!region.first.isValid) {
+            pauseInput()
+            return
+        }
+
+        val style = Triple(page.tool, page.widthPx, page.colorArgb)
+        val styleChanged = appliedStyle != style
+        val regionChanged = appliedRegion != region
+        val uiChanged = appliedUiKey != uiKey
+
+        if (ops.isRawDrawingCreated() && ops.isRawDrawingInputEnabled() && inputEnabled &&
+            !repaintPending && !rawRenderPausedForFlush && !styleChanged && !regionChanged && !uiChanged
+        ) {
+            syncPalmLock(page, region)
+            return
+        }
+
+        ops.cancelPosted(RESUME_TOKEN)
+        ops.cancelPosted(FLUSH_TOKEN)
+        ops.cancelPosted(REARM_TOKEN)
+        rawRenderPausedForFlush = false
+
+        val prevLimit = appliedRegion?.first
+        val limitExpanded = prevLimit != null && (
+            region.first.left < prevLimit.left ||
+                region.first.top < prevLimit.top ||
+                region.first.right > prevLimit.right ||
+                region.first.bottom > prevLimit.bottom
+            )
+        val needsSettle = repaintPending || limitExpanded
+        val desiredChange = listOf(style, region, uiKey, repaintPending)
+
+        if (ops.isRawDrawingCreated() && needsSettle) {
+            if (lastPausedChange != desiredChange) {
+                lastPausedChange = desiredChange
+                inputEnabled = false
+                setAvailability(false)
+                clearLivePreview()
+                ops.setRawDrawingEnabled(false)
+                ops.enableUiPost()
+                val settle = if (repaintPending) INK_REPAINT_SETTLE_MS else UI_SETTLE_MS
+                val now = ops.uptimeMillis()
+                val candidateResume = now + settle
+                if (candidateResume > resumeAt) resumeAt = candidateResume
+                if (repaintPending) {
+                    repaintPending = false
+                    ops.cancelPosted(REPAINT_TOKEN)
+                    ops.postDelayed(REPAINT_TOKEN, INK_REPAINT_DELAY_MS) { ops.refreshPanel() }
+                }
+            }
+        }
+
+        val waitRemaining = resumeAt - ops.uptimeMillis()
+        if (waitRemaining > 0) {
+            inputEnabled = false
+            setAvailability(false)
+            ops.postDelayed(RESUME_TOKEN, waitRemaining) { sync() }
+            return
+        }
+        resumeAt = 0L
+        lastPausedChange = null
+
+        val firstCreate = !ops.isRawDrawingCreated()
+        val wasInputEnabled = ops.isRawDrawingInputEnabled()
+        val enabled = runCatching {
+            if (firstCreate) {
+                ops.openRawDrawing()
+                ops.setPenUpRefreshEnabled(false)
+                ops.enableSideBtnErase(true)
+                if (!debugLogged) {
+                    debugLogged = true
+                    ops.hardwareInkDebugSummary().takeIf { it.isNotEmpty() }?.let(ops::logInfo)
+                }
+            }
+            val tool = OnyxPenTool.fromToolId(page.tool)
+            val renderPreview = tool.usesRawPreview
+            ops.enableFingerTouch(false)
+            ops.setLimitRect(region.first, region.second)
+            if (!wasInputEnabled) {
+                applyHardwareStyle(page)
+                ops.setRawDrawingEnabled(true)
+            }
+            // TouchHelper.setRawDrawingEnabled(true) resets rawDrawingRenderEnabled to true and calls
+            // resetPenDefaultRawDrawing(), so render disable and style re-application MUST come after it.
+            ops.setRawDrawingRenderEnabled(renderPreview)
+            if (renderPreview) {
+                applyHardwareStyle(page)
+            } else {
+                clearLivePreview()
+                ops.enableUiPost()
+            }
+            val shouldLogTransition = firstCreate || !wasInputEnabled || styleChanged || prevLimit != region.first
+            appliedStyle = style
+            appliedRegion = region
+            appliedUiKey = uiKey
+            repaintPending = false
+            if (shouldLogTransition) {
+                ops.logInfo("raw input on tool=${page.tool} rawRender=$renderPreview widthPx=${page.widthPx} region=${region.first}")
+            }
+            ops.isRawDrawingCreated() && ops.isRawDrawingInputEnabled()
+        }.getOrDefault(false)
+
+        if (!enabled) {
+            closeInput()
+            return
+        }
+        inputEnabled = true
+        setAvailability(true)
+        syncPalmLock(page, region)
+    }
+
+    private fun syncPalmLock(page: OnyxPenTarget, region: Pair<BooxRect, List<BooxRect>>) {
+        val palmRegion = if (page.palmLock) {
+            val (ox, oy) = ops.surfaceScreenOrigin()
+            fun BooxRect.onScreen() = BooxRect(left + ox, top + oy, right + ox, bottom + oy)
+            region.first.onScreen() to region.second.map { it.onScreen() }
+        } else null
+        if (palmRegion != appliedPalmRegion) {
+            if (palmRegion == null) clearPalmLock()
+            else if (ops.applyPalmLock(palmRegion.first, palmRegion.second)) appliedPalmRegion = palmRegion
+        }
+    }
+
+    private fun applyHardwareStyle(page: OnyxPenTarget) {
+        val tool = OnyxPenTool.fromToolId(page.tool)
+        ops.setStrokeStyle(tool.toTouchHelperStyle())
+        ops.setStrokeWidth(page.widthPx)
+        ops.setStrokeColor(page.colorArgb)
+    }
+
+    private fun pauseInput() {
+        ops.cancelPosted(RESUME_TOKEN)
+        ops.cancelPosted(FLUSH_TOKEN)
+        ops.cancelPosted(REARM_TOKEN)
+        resumeAt = 0L
+        lastPausedChange = null
+        inputEnabled = false
+        isDrawingActive = false
+        activeStroke = null
+        rawRenderPausedForFlush = false
+        clearLivePreview()
         runCatching {
-            booxDisplay.releasePalmLock()
-            surfaceView.holder.removeCallback(surfaceCallback)
-            touchHelper?.setRawDrawingEnabled(false)
-            touchHelper?.closeRawDrawing()
+            ops.setRawDrawingEnabled(false)
+            ops.enableUiPost()
         }
-        touchHelper = null
+        clearPalmLock()
+        setAvailability(false)
     }
 
-    private fun reopenRawDrawing() {
-        val helper = touchHelper ?: return
-        if (!lastSurfaceBounds.isValid) {
-            updateSurfaceBounds()
-        }
-        if (!lastSurfaceBounds.isValid) return
-        val (limit, excludes) = computeStylusLimitAndExcludes(lastSurfaceBounds, lastExcludes)
+    private fun closeInput() {
+        pauseInput()
+        ops.cancelPosted(REPAINT_TOKEN)
         runCatching {
-            helper.closeRawDrawing()
-            helper
-                .setStrokeStyle(activeTool.toTouchHelperStyle())
-                .setStrokeWidth(strokeWidthPx)
-                .setStrokeColor(strokeColorArgb)
-                .setLimitRect(limit.toAndroidRect(), excludes.map { it.toAndroidRect() })
-                .openRawDrawing()
-            helper.setRawDrawingRenderEnabled(activeTool != OnyxPenTool.LASSO && activeTool != OnyxPenTool.ERASER)
-            helper.setRawDrawingEnabled(true)
+            ops.closeRawDrawing()
+            ops.enableUiPost()
         }
-        syncPalmLockRegion()
+        appliedStyle = null
+        appliedRegion = null
+        appliedUiKey = null
     }
 
-    private fun updateSurfaceBounds(explicit: BooxRect? = null) {
-        val next = explicit ?: BooxRect(0, 0, surfaceView.width, surfaceView.height)
-        if (!next.isValid || next == lastSurfaceBounds) return
-        lastSurfaceBounds = next
-        applyLimitRect()
-    }
-
-    private fun applyLimitRect() {
-        val helper = touchHelper ?: return
-        if (!lastSurfaceBounds.isValid) return
-        val (limit, excludes) = computeStylusLimitAndExcludes(lastSurfaceBounds, lastExcludes)
-        runCatching {
-            helper.setLimitRect(limit.toAndroidRect(), excludes.map { it.toAndroidRect() })
-        }
-        syncPalmLockRegion()
-    }
-
-    private fun syncPalmLockRegion() {
-        if (palmLocked && enabled && lastSurfaceBounds.isValid) {
-            booxDisplay.applyPalmLock(lastSurfaceBounds, lastExcludes)
-        } else {
-            booxDisplay.releasePalmLock()
+    private fun clearPalmLock() {
+        if (appliedPalmRegion != null) {
+            ops.releasePalmLock()
+            appliedPalmRegion = null
         }
     }
 
-    private fun normalizePoints(points: List<TouchPoint>): List<Pair<Float, Float>> {
-        val width = surfaceView.width.toFloat()
-        val height = surfaceView.height.toFloat()
-        if (width <= 0f || height <= 0f) return emptyList()
-        return points.map { point ->
-            (point.x / width).coerceIn(0f, 1f) to (point.y / height).coerceIn(0f, 1f)
+    private fun setAvailability(value: Boolean) {
+        if (available == value) return
+        available = value
+        onAvailabilityChanged(value)
+    }
+
+    companion object {
+        const val UI_SETTLE_MS = 160L
+        const val INK_REPAINT_DELAY_MS = 80L
+        const val INK_REPAINT_SETTLE_MS = 320L
+        const val MARKER_FLUSH_IDLE_MS = 160L
+        const val PEN_FLUSH_IDLE_MS = 340L
+        const val PANEL_FLUSH_REARM_MS = 90L
+        private val RESUME_TOKEN = Any()
+        private val REPAINT_TOKEN = Any()
+        private val FLUSH_TOKEN = Any()
+        private val REARM_TOKEN = Any()
+    }
+}
+
+internal class OnyxPenSession(
+    private val surfaceView: SurfaceView,
+    private val booxDisplay: BooxDisplay,
+    onStroke: (OnyxPenTarget, List<InkSample>, Boolean) -> Unit,
+    onAvailabilityChanged: (Boolean) -> Unit,
+    onLivePreview: (NativeInkPreview?) -> Unit = {},
+) {
+    private var helper: TouchHelper? = null
+    private var maxPressure = 0f
+    private val posted = mutableMapOf<Any, Runnable>()
+    @Volatile private var currentTargetForProjection: OnyxPenTarget? = null
+
+    private fun projectPoint(touchPoint: TouchPoint): InkSample? {
+        val page = currentTargetForProjection ?: return null
+        if (!touchPoint.x.isFinite() || !touchPoint.y.isFinite()) return null
+        return projectOnyxSample(touchPoint.x, touchPoint.y, null, page.projection)
+    }
+
+    private val rawCallback = object : RawInputCallback() {
+        override fun onBeginRawDrawing(shortcutDrawing: Boolean, touchPoint: TouchPoint) =
+            controller.callbacks.onBeginRawDrawing(shortcutDrawing, projectPoint(touchPoint))
+
+        override fun onEndRawDrawing(outLimitRegion: Boolean, touchPoint: TouchPoint) =
+            controller.callbacks.onEndRawDrawing(outLimitRegion)
+
+        override fun onRawDrawingTouchPointMoveReceived(touchPoint: TouchPoint) {
+            projectPoint(touchPoint)?.let { controller.callbacks.onRawDrawingTouchPointMove(it) }
         }
+
+        override fun onRawDrawingTouchPointListReceived(touchPointList: TouchPointList) =
+            controller.callbacks.onRawDrawingTouchPointListReceived(projectList(touchPointList, erasing = false), false)
+
+        override fun onBeginRawErasing(shortcutErasing: Boolean, touchPoint: TouchPoint) =
+            controller.callbacks.onBeginRawErasing(shortcutErasing)
+
+        override fun onEndRawErasing(outLimitRegion: Boolean, touchPoint: TouchPoint) =
+            controller.callbacks.onEndRawErasing(outLimitRegion)
+
+        override fun onRawErasingTouchPointMoveReceived(touchPoint: TouchPoint) = Unit
+
+        override fun onRawErasingTouchPointListReceived(touchPointList: TouchPointList) =
+            controller.callbacks.onRawErasingTouchPointListReceived(projectList(touchPointList, erasing = true))
+    }
+
+    private fun projectList(list: TouchPointList, erasing: Boolean): List<InkSample> {
+        val page = currentTargetForProjection ?: return emptyList()
+        val pressureSensitive = !erasing && recordsInkPressure(page.tool)
+        return list.points.orEmpty().mapNotNull { point ->
+            if (!point.x.isFinite() || !point.y.isFinite()) return@mapNotNull null
+            val pressure = if (pressureSensitive) normalizeInkPressure(point.pressure, maxPressure) else null
+            projectOnyxSample(point.x, point.y, pressure, page.projection)
+        }
+    }
+
+    private fun ensureHelper(): TouchHelper =
+        helper ?: TouchHelper.create(surfaceView, rawCallback).also { helper = it }
+
+    private val ops = object : PenSessionOps {
+        override fun uptimeMillis(): Long = android.os.SystemClock.uptimeMillis()
+        override fun isSurfaceReady(): Boolean = surfaceView.holder.surface.isValid
+        override fun surfaceSize(): Pair<Int, Int> = surfaceView.width to surfaceView.height
+        override fun surfaceScreenOrigin(): Pair<Int, Int> {
+            val location = IntArray(2).also(surfaceView::getLocationOnScreen)
+            return location[0] to location[1]
+        }
+
+        override fun isRawDrawingCreated(): Boolean = helper?.isRawDrawingCreated == true
+        override fun isRawDrawingInputEnabled(): Boolean = helper?.isRawDrawingInputEnabled == true
+        override fun openRawDrawing() { ensureHelper().openRawDrawing() }
+        override fun closeRawDrawing() {
+            helper?.closeRawDrawing()
+            helper = null
+        }
+
+        override fun setLimitRect(limit: BooxRect, excludes: List<BooxRect>) {
+            ensureHelper().setLimitRect(limit.toAndroidRect(), excludes.map(BooxRect::toAndroidRect))
+        }
+
+        override fun setRawDrawingEnabled(enabled: Boolean) { helper?.setRawDrawingEnabled(enabled) }
+        override fun setRawDrawingRenderEnabled(enabled: Boolean) { helper?.setRawDrawingRenderEnabled(enabled) }
+        override fun enableFingerTouch(enabled: Boolean) { ensureHelper().enableFingerTouch(enabled) }
+        @Suppress("DEPRECATION")
+        override fun setPenUpRefreshEnabled(enabled: Boolean) { ensureHelper().setPenUpRefreshEnabled(enabled) }
+        override fun enableSideBtnErase(enabled: Boolean) { ensureHelper().enableSideBtnErase(enabled) }
+        override fun setStrokeStyle(style: Int) { ensureHelper().setStrokeStyle(style) }
+        override fun setStrokeWidth(widthPx: Float) { ensureHelper().setStrokeWidth(widthPx) }
+        override fun setStrokeColor(colorArgb: Int) { ensureHelper().setStrokeColor(colorArgb) }
+        override fun enableUiPost() { booxDisplay.enableUiPost(surfaceView) }
+        override fun disableUiPost() { booxDisplay.disableUiPost(surfaceView) }
+        override fun hardwareInkDebugSummary(): String = booxDisplay.hardwareInkDebugSummary()
+        override fun invalidatePanel() { booxDisplay.invalidatePanel(surfaceView.rootView) }
+        override fun refreshPanel() { booxDisplay.refresh(surfaceView.rootView) }
+        override fun applyPalmLock(canvasScreenBounds: BooxRect, excludes: List<BooxRect>): Boolean =
+            booxDisplay.applyPalmLock(canvasScreenBounds, excludes)
+
+        override fun releasePalmLock() { booxDisplay.releasePalmLock() }
+
+        override fun postDelayed(token: Any, delayMs: Long, block: () -> Unit) {
+            cancelPosted(token)
+            val r = Runnable {
+                posted.remove(token)
+                block()
+            }
+            posted[token] = r
+            surfaceView.postDelayed(r, delayMs)
+        }
+
+        override fun cancelPosted(token: Any) {
+            posted.remove(token)?.let(surfaceView::removeCallbacks)
+        }
+
+        override fun logInfo(message: String) {
+            android.util.Log.i("FumihaInk", message)
+        }
+    }
+
+    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview)
+
+    private val surfaceCallback = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) = controller.sync()
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = controller.sync()
+        override fun surfaceDestroyed(holder: SurfaceHolder) = controller.detach()
+    }
+
+    fun attach() {
+        surfaceView.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        surfaceView.holder.addCallback(surfaceCallback)
+        maxPressure = booxDisplay.maximumPenPressure()
+        controller.attach()
+    }
+
+    fun configure(page: OnyxPenTarget?, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) {
+        currentTargetForProjection = page
+        controller.configure(page, excluded, uiRevision, inkRevision)
+    }
+
+    fun setForeground(isForeground: Boolean) = controller.setForeground(isForeground)
+
+    fun requestPanelFlush(fullClear: Boolean = false) = controller.requestPanelFlush(fullClear)
+
+    fun detach() {
+        surfaceView.holder.removeCallback(surfaceCallback)
+        posted.values.forEach(surfaceView::removeCallbacks)
+        posted.clear()
+        controller.detach()
     }
 }

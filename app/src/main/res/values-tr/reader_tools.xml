@@ -123,6 +123,15 @@
     <string name="tools_relink_choose_file">Yeniden ilişkilendir / Dosya seç</string>
     <string name="tools_relink_success">Kaynak kitap yeniden ilişkilendirildi.</string>
     <string name="tools_stardict_add">StarDict ekle</string>
+    <string name="tools_ink_marks">Kalem işaretleri</string>
+    <string name="tools_no_ink_marks">Bu sayfada kalemle yapılmış vurgu, alt çizgi veya üst çizgi yok.</string>
+    <string name="tools_ink_mark_item">%1$d. %2$s</string>
+    <string name="tools_ink_reading">İşaretin altındaki metin aranıyor…</string>
+    <string name="tools_ink_empty">Bu kalem işaretinin altında metin bulunamadı.</string>
+    <string name="tools_ink_ocr">Görseldeki metni tara (OCR)</string>
+    <string name="tools_mark_selected_text">Metni vurgula</string>
+    <string name="tools_underline_selected_text">Metnin altını çiz</string>
+    <string name="tools_add_quote">Nota ekle</string>
     <string name="tools_stardict_import_error">StarDict sözlüğü içe aktarılamadı. Aynı sözlüğe ait bilgi, dizin ve tanım dosyalarını birlikte seç.</string>
     <string name="tools_stardict_import_help">.ifo, .idx veya .idx.gz ve .dict veya .dict.dz dosyalarını birlikte seç.</string>
     <string name="tools_dictionary_imported">Sözlük eklendi.</string>

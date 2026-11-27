@@ -41,5 +41,13 @@
         <item quantity="one">%1$d çizgi</item>
         <item quantity="other">%1$d çizgi</item>
     </plurals>
+    <string name="reader_marker_pen">Fosforlu kalem</string>
+    <string name="reader_underline_pen">Altını çizme kalemi</string>
+    <string name="reader_strike_pen">Üstünü çizme kalemi</string>
+    <string name="reader_charcoal_pen">Kömür kalem</string>
+    <string name="reader_pen_marks">Kalem işaretleri</string>
+    <string name="reader_warm_light_down">Sıcak ışığı azalt</string>
+    <string name="reader_warm_light_up">Sıcak ışığı artır</string>
     <string name="reader_import_font_faces">Yazı tipi dosyalarını yükle…</string>
+    <string name="reader_front_light_temperature">Renk sıcaklığı</string>
 </resources>
