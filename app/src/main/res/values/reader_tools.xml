@@ -92,6 +92,8 @@
     <string name="tools_saved_annotation">Saved annotation</string>
     <string name="tools_save_note">Save note</string>
     <string name="tools_open_annotation">Go to annotation</string>
+    <string name="tools_ink_pdf_filename">%1$s - Handwriting.pdf</string>
+    <string name="tools_ink_pdf_empty">There is no saved handwriting for this book.</string>
     <string name="tools_notes_export_filename">%1$s - Notes.html</string>
     <string name="tools_notes_export_empty">There are no saved notes in this book.</string>
     <string name="tools_notes_export_saved">Notes exported.</string>

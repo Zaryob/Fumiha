@@ -146,6 +146,9 @@ class ReadingActivity : FragmentActivity() {
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         model.finishNotesExport(uri)
     }
+    private val inkPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        model.finishInkPdfExport(uri)
+    }
     private val studyExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
         model.finishStudyExport(uri)
     }
@@ -401,6 +404,14 @@ class ReadingActivity : FragmentActivity() {
                     notesPicker.launch(filename)
                 } catch (_: ActivityNotFoundException) {
                     model.finishNotesExport(null)
+                    model.report(getString(R.string.tools_notes_export_error))
+                }
+            }
+            action == "exportInkPdf" -> model.beginInkPdfExport()?.let { filename ->
+                try {
+                    inkPdfPicker.launch(filename)
+                } catch (_: ActivityNotFoundException) {
+                    model.finishInkPdfExport(null)
                     model.report(getString(R.string.tools_notes_export_error))
                 }
             }

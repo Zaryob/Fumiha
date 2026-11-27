@@ -92,6 +92,8 @@
     <string name="tools_saved_annotation">Kayıtlı işaret</string>
     <string name="tools_save_note">Notu kaydet</string>
     <string name="tools_open_annotation">İşarete git</string>
+    <string name="tools_ink_pdf_filename">%1$s - El Yazısı.pdf</string>
+    <string name="tools_ink_pdf_empty">Bu kitaba ait kaydedilmiş el yazısı yok.</string>
     <string name="tools_notes_export_filename">%1$s - Notlar.html</string>
     <string name="tools_notes_export_empty">Bu kitapta kayıtlı not yok.</string>
     <string name="tools_notes_export_saved">Notlar dışa aktarıldı.</string>

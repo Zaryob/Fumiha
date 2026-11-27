@@ -226,6 +226,7 @@ internal fun ReadingPanel(
                         add(Tool("split:ink", "addpage", "El yazısı notu"))
                         add(Tool("split:text", "note", "Metin notu"))
                         add(Tool("exportNotes", "share", exportNotesLabel))
+                        add(Tool("exportInkPdf", "share", stringResource(R.string.tools_ink_pdf_export)))
                         add(Tool("go:zones", "touch", "Dokunma bölgeleri"))
                         add(Tool("go:qbset", "quick", "Hızlı çubuk"))
                         add(Tool("tog:r.status", "status", "Durum çubuğu"))
@@ -446,7 +447,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 val dispatch = LocalDispatch.current
                 ReaderField(state.s("r.find"), { dispatch("set:r.find:$it") }, "Kitapta ara", Modifier.weight(1f))
             }
-            "ink" -> if (live) T(stringResource(R.string.tools_notes_export), "exportNotes")
+            "ink" -> if (live) T(stringResource(R.string.tools_ink_pdf_export), "exportInkPdf", Modifier.weight(2f, fill = false))
                 else T("PNG / PDF olarak dışa aktar", "stub:El yazısı PNG veya PDF olarak kaydedildi")
             "notes" -> if (live) T(stringResource(R.string.tools_notes_export), "exportNotes")
                 else T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")

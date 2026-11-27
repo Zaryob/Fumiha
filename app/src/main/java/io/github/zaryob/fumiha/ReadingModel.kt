@@ -895,6 +895,44 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    fun beginInkPdfExport(): String? {
+        val book = readingBook ?: return null
+        if (document == null || savedState.contains(INK_PDF_EXPORT_BOOK)) return null
+        val app = getApplication<Application>()
+        val ink = state.value("r.ink") as? Map<*, *>
+        val hasPageInk = ink?.values.orEmpty().any { (it as? List<*>)?.isNotEmpty() == true }
+        if (state.ink(split = true).isEmpty() && !hasPageInk) {
+            report(app.getString(R.string.tools_ink_pdf_empty))
+            return null
+        }
+        val title = book.title.ifBlank { book.filename.substringBeforeLast('.') }
+        savedState[INK_PDF_EXPORT_BOOK] = bundleOf("id" to book.id, "title" to title)
+        val name = title.take(100).map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("")
+        return app.getString(R.string.tools_ink_pdf_filename, name)
+    }
+
+    fun finishInkPdfExport(uri: Uri?) {
+        val pending = savedState.remove<Bundle>(INK_PDF_EXPORT_BOOK) ?: return
+        if (uri == null) return
+        val id = pending.getString("id") ?: return
+        val title = pending.getString("title").orEmpty()
+        val app = getApplication<Application>()
+        write {
+            try {
+                val ink = repository.readerNotes(id).ink
+                withContext(Dispatchers.IO) {
+                    val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open ink output")
+                    output.use { writeInkPdf(app, title, ink, it) }
+                }
+                report(app.getString(R.string.tools_notes_export_saved))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_notes_export_error))
+            }
+        }
+    }
+
     fun beginStudyExport(): String? {
         if (savedState.contains(STUDY_EXPORT_NOTEBOOK)) return null
         val app = getApplication<Application>()
@@ -2882,6 +2920,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 }
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
+private const val INK_PDF_EXPORT_BOOK = "inkPdfExportBook"
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
 private const val STUDY_EXPORT_NOTEBOOK = "studyExportNotebook"
 private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.weight")

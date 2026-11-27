@@ -1,0 +1,98 @@
+package io.github.zaryob.fumiha
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.pdf.PdfDocument
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import org.json.JSONArray
+import java.io.OutputStream
+
+internal fun writeInkPdf(
+    context: Context,
+    title: String,
+    savedInk: Map<String, String>,
+    output: OutputStream,
+) {
+    val pages = savedInk.mapNotNull { (slot, raw) ->
+        val paperNumber = if (slot == "notebook") Int.MAX_VALUE else slot.toIntOrNull() ?: return@mapNotNull null
+        val strokes = runCatching { JSONArray(raw) }.getOrNull() ?: return@mapNotNull null
+        val label = if (slot == "notebook") context.getString(R.string.tools_notes_export_ink_notebook)
+        else context.getString(R.string.tools_notes_export_page, paperNumber)
+        if (paperNumber > 0 && strokes.length() > 0) InkPdfPage(paperNumber, label, strokes) else null
+    }.sortedBy { it.order }
+    require(pages.isNotEmpty())
+
+    val pdf = PdfDocument()
+    try {
+        for ((index, inkPage) in pages.withIndex()) {
+            val page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
+            try {
+                drawInkPage(page.canvas, title, inkPage)
+            } finally {
+                pdf.finishPage(page)
+            }
+        }
+        pdf.writeTo(output)
+    } finally {
+        pdf.close()
+    }
+}
+
+private data class InkPdfPage(val order: Int, val label: String, val strokes: JSONArray)
+
+private fun drawInkPage(canvas: Canvas, title: String, page: InkPdfPage) {
+    val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textSize = 14f
+    }
+    canvas.drawColor(Color.WHITE)
+    val titleLength = headerPaint.breakText(title, true, 523f, null)
+    canvas.drawText(title, 0, titleLength, 36f, 44f, headerPaint)
+    canvas.drawText(page.label, 36f, 65f, headerPaint)
+
+    val defaultAspect = READER_INK_WIDTH.toFloat() / READER_INK_HEIGHT
+    val aspect = (0 until page.strokes.length()).firstNotNullOfOrNull { index ->
+        page.strokes.optJSONObject(index)?.optDouble("paperAspect")?.toFloat()?.takeIf { it in 0.1f..10f }
+    } ?: defaultAspect
+    val width = minOf(523f, 730f * aspect)
+    val height = width / aspect
+    val left = (595f - width) / 2
+    val top = 76f + (730f - height) / 2
+    canvas.save()
+    canvas.clipRect(left, top, left + width, top + height)
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }
+    for (index in 0 until page.strokes.length()) {
+        val stroke = page.strokes.optJSONObject(index) ?: continue
+        val points = parseStrokePoints(stroke.optString("pts")).filter { (x, y) -> x.isFinite() && y.isFinite() }
+        val first = points.firstOrNull() ?: continue
+        val color = stroke.optString("c")
+        val marker = stroke.optString("kind").ifBlank { if (color == "#E4C680") "marker" else "" } == "marker"
+        val thickness = stroke.optDouble("pageWidth").takeIf { it.isFinite() && it > 0 }
+            ?: stroke.optDouble("w").takeIf { it.isFinite() && it > 0 }
+            ?: continue
+        paint.color = runCatching { Color.parseColor(color) }.getOrDefault(Color.BLACK)
+        paint.alpha = if (marker) 82 else 255
+        paint.strokeWidth = thickness.toFloat() * width / READER_INK_WIDTH
+        paint.strokeCap = if (marker) Paint.Cap.SQUARE else Paint.Cap.ROUND
+        val x = left + first.first * width / READER_INK_WIDTH
+        val y = top + first.second * height / READER_INK_HEIGHT
+        if (points.size == 1) {
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(x, y, paint.strokeWidth / 2f, paint)
+        } else {
+            paint.style = Paint.Style.STROKE
+            val path = Path().apply {
+                moveTo(x, y)
+                for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+            }
+            canvas.drawPath(path, paint)
+        }
+    }
+    canvas.restore()
+}
