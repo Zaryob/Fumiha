@@ -480,7 +480,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
                 PenCapsuleIcon("pin", stringResource(R.string.reader_pen_dock), "penSub:dock", selected = sub == "dock")
                 PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
-                PenCapsuleIcon("close", "Bitti", "pendone")
+                PenCapsuleIcon("close", stringResource(R.string.reader_pen_done), "pendone")
             }
             if (showSub) {
                 PenSecondaryCapsule(
@@ -541,7 +541,7 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
             PenCapsuleIcon("pin", stringResource(R.string.reader_pen_dock), "penSub:dock", selected = sub == "dock")
             PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
-            PenCapsuleIcon("close", "Bitti", "pendone")
+            PenCapsuleIcon("close", stringResource(R.string.reader_pen_done), "pendone")
         }
         if (dock != "bottom" && showSub) {
             PenSecondaryCapsule(

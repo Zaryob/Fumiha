@@ -3,14 +3,19 @@ package io.github.zaryob.fumiha
 import android.content.Context
 import android.content.Intent
 import android.graphics.pdf.PdfDocument
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -52,6 +57,24 @@ class ReaderNavigationTest {
             compose.onAllNodes(hasTestTag("comparison-page-2")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
+    }
+
+    @Test fun finishingInkWithPalmLockRestoresReaderTaps() = withPdf {
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting"))
+            .assertIsDisplayed().performClick()
+        val palmLock = hasContentDescription("El kilidi") or hasContentDescription("Palm lock")
+        if (compose.onAllNodes(palmLock and isSelected()).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNode(palmLock).performClick()
+        }
+        compose.onNodeWithTag("reader-ink").performTouchInput {
+            swipe(Offset(width * .35f, height * .33f), Offset(width * .60f, height * .40f))
+        }
+        compose.onNode(hasContentDescription("Geri al") or hasContentDescription("Undo")).assertIsEnabled()
+        compose.onNode(palmLock).performClick()
+        compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
+        compose.onNodeWithTag("reader-zone-4").assertIsEnabled().performClick()
+        compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()
     }
 
     @Test fun anotherPdfCanTurnAndReturnWithoutMovingThePrimaryDocument() {
