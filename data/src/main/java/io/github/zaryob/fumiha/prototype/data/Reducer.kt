@@ -390,8 +390,9 @@ internal class Reducer(private var state: UiState) {
             "tts" -> tts()
             "refresh" -> save("msg", "Tam yenileme yapıldı")
             "pen" -> {
-                save("r.pen.on", !flag("r.pen.on") || text("r.pen.tool") == "eraser")
-                if (text("r.pen.tool") == "eraser") selectPenPreset(int("r.pen.slot"))
+                val opening = !flag("r.pen.on") || text("r.pen.tool") == "eraser"
+                if (opening) selectPenPreset(int("r.pen.slot"))
+                save("r.pen.on", opening)
                 save("r.pen.sub", null)
                 menu(false)
             }

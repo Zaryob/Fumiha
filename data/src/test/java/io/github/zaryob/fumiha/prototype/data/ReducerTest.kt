@@ -9,6 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReducerTest {
+    @Test fun openingPenModeUsesTheSavedActivePreset() {
+        val state = initialCatalogState().update(
+            "r.pen.slot" to 2, "r.pen.presets.2.tool" to "marker",
+            "r.pen.presets.2.w" to 7, "r.pen.presets.2.color" to "#2E5E8E",
+        )
+        val drawing = state.reduce("zact:pen")
+        assertEquals("marker", drawing.s("r.pen.tool"))
+        assertEquals(7, drawing.i("r.pen.w"))
+        assertEquals("#2E5E8E", drawing.s("r.pen.color"))
+    }
+
     @Test fun strokeKeepsItsPresetStyleAfterChangingTools() {
         val state = initialCatalogState().update("r.book" to 12, "r.page" to 4)
             .reduce("ink:6:#2E5E8E:100,120 200,300:marker")
