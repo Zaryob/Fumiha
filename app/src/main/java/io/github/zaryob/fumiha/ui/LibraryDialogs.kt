@@ -46,7 +46,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import io.github.zaryob.fumiha.LibraryViewModel
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.Bookshelf
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.SortOrder

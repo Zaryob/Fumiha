@@ -15,8 +15,8 @@ import android.util.LruCache
 import androidx.annotation.RequiresApi
 import io.github.zaryob.fumiha.data.DocumentMetadata
 import io.github.zaryob.fumiha.data.OpenPdf
-import io.github.zaryob.fumiha.prototype.engine.DemoChapter
-import io.github.zaryob.fumiha.prototype.engine.DemoDocument
+import io.github.zaryob.fumiha.engine.DocumentChapter
+import io.github.zaryob.fumiha.engine.DocumentTimeline
 import java.io.Closeable
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
@@ -48,7 +48,7 @@ import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.epub.EpubParser
 
 internal sealed interface ReadingDocument : Closeable {
-    val timeline: DemoDocument
+    val timeline: DocumentTimeline
 }
 
 internal sealed interface FixedPageDocument : ReadingDocument {
@@ -185,7 +185,7 @@ internal const val READER_SEARCH_LIMIT = 120
 internal class PdfDocument private constructor(private val source: OpenPdf) : FixedPageDocument {
     val sourceRevision get() = source.revision
     val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
-    override val timeline = DemoDocument(source.renderer.pageCount, emptyList(), emptyList())
+    override val timeline = DocumentTimeline(source.renderer.pageCount, emptyList(), emptyList())
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
@@ -481,7 +481,7 @@ internal class EpubDocument private constructor(
     val positions: List<Locator>,
     private val chapters: Map<Int, Locator>,
     val mapChapters: List<Pair<String, Locator>>,
-    override val timeline: DemoDocument,
+    override val timeline: DocumentTimeline,
 ) : ReadingDocument {
     private val resourcePositions = buildMap {
         var start = 0
@@ -581,13 +581,13 @@ internal class EpubDocument private constructor(
                     val locator = publication.locatorFromLink(link) ?: return@mapNotNull null
                     val position = firstPosition[locator.href]?.locations?.position ?: return@mapNotNull null
                     val label = link.title?.takeUnless { it.isBlank() } ?: return@mapNotNull null
-                    DemoChapter(label, position) to locator
+                    DocumentChapter(label, position) to locator
                 }
                 val timelineChapters = chapterLinks.distinctBy { it.first.page }
                 return EpubDocument(
                     publication, positions, timelineChapters.associate { (chapter, locator) -> chapter.page to locator },
                     chapterLinks.map { (chapter, locator) -> chapter.title to locator },
-                    DemoDocument(positions.size, timelineChapters.map { it.first }.sortedBy { it.page }, emptyList()),
+                    DocumentTimeline(positions.size, timelineChapters.map { it.first }.sortedBy { it.page }, emptyList()),
                 )
             } catch (error: Exception) {
                 publication.close()

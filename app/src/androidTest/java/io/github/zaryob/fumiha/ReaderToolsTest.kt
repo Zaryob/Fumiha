@@ -15,7 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.data.LibraryDatabase

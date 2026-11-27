@@ -2,10 +2,10 @@ package io.github.zaryob.fumiha
 
 import android.text.Html
 import android.util.Xml
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.Metadata
-import io.github.zaryob.fumiha.prototype.engine.DemoChapter
-import io.github.zaryob.fumiha.prototype.engine.DemoDocument
+import io.github.zaryob.fumiha.engine.DocumentChapter
+import io.github.zaryob.fumiha.engine.DocumentTimeline
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -41,7 +41,7 @@ internal class PagedTextDocument(
     val blockOffsets: List<IntRange>
     val chapterOffsets: List<Pair<String, Int>>
     val canonicalPages: List<IntRange>
-    override var timeline: DemoDocument
+    override var timeline: DocumentTimeline
         private set
 
     init {
@@ -63,9 +63,9 @@ internal class PagedTextDocument(
         chapterOffsets = rawChapters
         canonicalPages = chunkCharacterPages(fullText.length, CANONICAL_PAGE_CHARS)
         val demoChapters = rawChapters.map { (title, charOff) ->
-            DemoChapter(title, canonicalPageForOffset(charOff))
+            DocumentChapter(title, canonicalPageForOffset(charOff))
         }.distinctBy { it.page }
-        timeline = DemoDocument(canonicalPages.size.coerceAtLeast(1), demoChapters, emptyList())
+        timeline = DocumentTimeline(canonicalPages.size.coerceAtLeast(1), demoChapters, emptyList())
     }
 
     fun canonicalPageForOffset(charOffset: Int): Int {
@@ -105,9 +105,9 @@ internal class PagedTextDocument(
         if (visualPages.isEmpty()) return
         val chapters = chapterOffsets.map { (title, offset) ->
             val p = (visualPages.indexOfFirst { offset <= it.last }.takeIf { it >= 0 } ?: visualPages.lastIndex) + 1
-            DemoChapter(title, p)
+            DocumentChapter(title, p)
         }.distinctBy { it.page }
-        timeline = DemoDocument(visualPages.size, chapters, emptyList())
+        timeline = DocumentTimeline(visualPages.size, chapters, emptyList())
     }
 
     fun reloadEncoding(encoding: String): PagedTextDocument? {

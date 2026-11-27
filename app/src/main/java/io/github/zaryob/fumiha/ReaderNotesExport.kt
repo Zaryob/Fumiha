@@ -3,7 +3,9 @@ package io.github.zaryob.fumiha
 import android.content.Context
 import android.text.TextUtils.htmlEncode
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
+import io.github.zaryob.fumiha.engine.inkWidthFactor
+import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity

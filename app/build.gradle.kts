@@ -52,6 +52,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core-ui"))
     implementation(project(":data"))
+    implementation(project(":engine"))
     implementation(project(":library"))
     implementation(project(":reader"))
 

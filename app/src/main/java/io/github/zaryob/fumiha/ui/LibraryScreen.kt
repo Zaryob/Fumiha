@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.zaryob.fumiha.LibraryViewModel
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.BookLayout
 import io.github.zaryob.fumiha.data.LibraryMode
 import io.github.zaryob.fumiha.data.matching

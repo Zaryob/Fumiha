@@ -18,7 +18,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
@@ -75,6 +77,7 @@ import org.readium.r2.shared.publication.services.content.Content
 
 internal class ReadingModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = LibraryRepository.get(application)
+    private val engine = AndroidDocumentEngine(application, repository::copyToLocalTemp)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
     private val pdfAppearance = PdfAppearance(preferences)
     private var pdfFolder: String? = null
@@ -1010,18 +1013,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val savedBookmarks = repository.readerAttachments(book, "bookmark")
                 val encoding = state.s("r.a.enc", "UTF-8")
                 withContext(Dispatchers.IO) {
-                    created = when (book.format) {
-                        BookFormat.PDF -> PdfDocument.open(getApplication(), uri)
-                        BookFormat.EPUB -> EpubDocument.open(getApplication(), uri)
-                        BookFormat.CBZ, BookFormat.CBR -> {
-                            val local = repository.copyToLocalTemp(uri)
-                            ComicDocument.openFile(local, deleteOnClose = true)
-                        }
-                        BookFormat.TXT, BookFormat.FB2, BookFormat.MOBI -> {
-                            val local = repository.copyToLocalTemp(uri)
-                            PagedTextDocument.openFile(local, book.format, encoding, deleteOnClose = true)
-                        }
-                    }
+                    created = engine.open(AndroidBookSource(uri, encoding), book.format)
                 }
                 val opened = checkNotNull(created)
                 val marks = savedMarks.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) }

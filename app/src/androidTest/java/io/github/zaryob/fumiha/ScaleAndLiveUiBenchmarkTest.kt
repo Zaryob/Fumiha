@@ -19,7 +19,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.BookLocation
 import io.github.zaryob.fumiha.data.Folder
 import io.github.zaryob.fumiha.data.FoundBook

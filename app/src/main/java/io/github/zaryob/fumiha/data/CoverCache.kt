@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.data
 
+import io.github.zaryob.fumiha.engine.BookFormat
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri

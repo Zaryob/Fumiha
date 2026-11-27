@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.data
 
+import io.github.zaryob.fumiha.engine.BookFormat
+
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter

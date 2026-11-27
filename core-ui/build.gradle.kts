@@ -21,6 +21,7 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation(project(":engine"))
     api(platform("androidx.compose:compose-bom:2025.10.01"))
     api("androidx.compose.foundation:foundation")
     api("androidx.compose.material3:material3")

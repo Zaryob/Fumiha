@@ -1,10 +1,11 @@
 package io.github.zaryob.fumiha.prototype.data
 
 import android.content.Context
-import io.github.zaryob.fumiha.prototype.engine.DemoChapter
-import io.github.zaryob.fumiha.prototype.engine.DemoDocument
-import io.github.zaryob.fumiha.prototype.engine.DocumentEngine
-import io.github.zaryob.fumiha.prototype.engine.FakeDocumentEngine
+import io.github.zaryob.fumiha.engine.DocumentChapter
+import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.parseInkSamples
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -65,7 +66,7 @@ internal data class Fixture(
     val tours: List<Map<String, Any?>>,
     val books: List<DemoBook>,
     val shelves: List<DemoShelf>,
-    val engine: DocumentEngine?,
+    val sampleDocument: DocumentTimeline?,
 )
 
 @ConsistentCopyVisibility
@@ -74,7 +75,7 @@ data class UiState internal constructor(
     internal val fixture: Fixture,
     val books: List<DemoBook>,
     val catalog: CatalogView? = null,
-    private val openDocument: DemoDocument? = null,
+    private val openDocument: DocumentTimeline? = null,
 ) {
     fun value(path: String): Any? = path.split('.').fold(fields as Any?) { node, key ->
         (node as? Map<*, *>)?.get(key)
@@ -91,10 +92,10 @@ data class UiState internal constructor(
     val recent get() = catalog?.recent ?: books.filter { it.p in 1..99 }.sortedBy { it.last }.take(12)
     val leftHand get() = s("hand") == "left"
     val color get() = b("color")
-    val document get() = openDocument ?: fixture.engine?.document(i("r.book")) ?: emptyDocument
+    val document get() = openDocument ?: fixture.sampleDocument ?: emptyDocument
 
     fun withCatalog(books: List<DemoBook>, catalog: CatalogView) = copy(books = books, catalog = catalog)
-    fun withDocument(document: DemoDocument?) = copy(openDocument = document)
+    fun withDocument(document: DocumentTimeline?) = copy(openDocument = document)
     fun reduce(action: String) = Reducer(this).dispatch(action)
     fun update(vararg values: Pair<String, Any?>) = Reducer(this).update(values)
 
@@ -346,7 +347,7 @@ fun buildShapeStrokePoints(
     }
 }
 
-private val emptyDocument = DemoDocument(1, emptyList(), emptyList())
+private val emptyDocument = DocumentTimeline(1, emptyList(), emptyList())
 
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
     "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split")
@@ -414,11 +415,11 @@ private fun readFixture(json: JSONObject): Fixture {
             obj.getInt("pages"), obj.getBoolean("fixed"),
         )
     }
-    val document = DemoDocument(
+    val document = DocumentTimeline(
         json.getInt("pages"),
         json.getJSONArray("chapters").values().map {
             val chapter = it as List<*>
-            DemoChapter(chapter[0].toString(), (chapter[1] as Number).toInt())
+            DocumentChapter(chapter[0].toString(), (chapter[1] as Number).toInt())
         },
         json.getJSONArray("passages").values().filterIsInstance<String>(),
     )
@@ -429,7 +430,7 @@ private fun readFixture(json: JSONObject): Fixture {
         json.getJSONArray("shelves").objects { shelf ->
             DemoShelf(shelf.getString("n"), shelf.getJSONArray("ids").values().filterIsInstance<Number>().map(Number::toInt))
         },
-        FakeDocumentEngine(document),
+        document,
     )
 }
 

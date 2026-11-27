@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.data
 
+import io.github.zaryob.fumiha.engine.BookFormat
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri

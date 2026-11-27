@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.zaryob.fumiha.prototype.engine"
+    namespace = "io.github.zaryob.fumiha.engine"
     compileSdk = 36
     defaultConfig { minSdk = 26 }
     compileOptions {

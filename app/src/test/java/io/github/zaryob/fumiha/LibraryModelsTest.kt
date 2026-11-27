@@ -1,7 +1,7 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.data.BookFormat
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.BookLocation
 import io.github.zaryob.fumiha.data.SortOrder
 import io.github.zaryob.fumiha.data.matching

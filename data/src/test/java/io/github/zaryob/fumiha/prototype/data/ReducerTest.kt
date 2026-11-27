@@ -1,7 +1,6 @@
 package io.github.zaryob.fumiha.prototype.data
 
-import io.github.zaryob.fumiha.prototype.engine.DemoDocument
-import io.github.zaryob.fumiha.prototype.engine.FakeDocumentEngine
+import io.github.zaryob.fumiha.engine.DocumentTimeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,7 +97,7 @@ class ReducerTest {
 
     @Test fun liveNoteCardSavesCitedEntryAndSupportsBidirectionalReturn() {
         val base = initialCatalogState().let { s ->
-            s.copy(fixture = s.fixture.copy(engine = FakeDocumentEngine(DemoDocument(120, emptyList(), emptyList()))))
+            s.copy(fixture = s.fixture.copy(sampleDocument = DocumentTimeline(120, emptyList(), emptyList())))
         }
         val start = base.reduce("open:4").reduce("jump:14")
         val cardOpen = start.reduce("liveOpen:Sayfa başı alıntısı")
@@ -291,7 +290,7 @@ class ReducerTest {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(
             data,
-            Fixture(data, emptyList(), emptyList(), emptyList(), FakeDocumentEngine(DemoDocument(312, emptyList(), emptyList()))),
+            Fixture(data, emptyList(), emptyList(), emptyList(), DocumentTimeline(312, emptyList(), emptyList())),
             emptyList(),
         )
     }

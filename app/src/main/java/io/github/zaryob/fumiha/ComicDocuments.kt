@@ -9,7 +9,7 @@ import android.graphics.RectF
 import android.util.LruCache
 import android.util.Xml
 import io.github.zaryob.fumiha.data.Metadata
-import io.github.zaryob.fumiha.prototype.engine.DemoDocument
+import io.github.zaryob.fumiha.engine.DocumentTimeline
 import kotlinx.coroutines.ensureActive
 import org.xmlpull.v1.XmlPullParser
 import java.io.Closeable
@@ -29,7 +29,7 @@ internal class ComicDocument private constructor(
     private val archive: ComicArchive,
     private val ownedTempFile: File?,
 ) : FixedPageDocument {
-    override val timeline = DemoDocument(archive.pageCount, emptyList(), emptyList())
+    override val timeline = DocumentTimeline(archive.pageCount, emptyList(), emptyList())
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
