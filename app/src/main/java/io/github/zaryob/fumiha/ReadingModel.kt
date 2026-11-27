@@ -3,13 +3,11 @@ package io.github.zaryob.fumiha
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Point
-import android.graphics.Typeface
 import android.text.Html
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -798,51 +796,28 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun importCustomFont(uri: Uri) {
+    fun importCustomFont(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         val app = getApplication<Application>()
-        viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    val resolver = app.contentResolver
-                    val rawName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        val col = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (col >= 0 && cursor.moveToFirst()) cursor.getString(col) else null
-                    }?.trim()?.takeIf { it.isNotEmpty() } ?: "custom-font.ttf"
-                    val ext = when {
-                        rawName.endsWith(".otf", ignoreCase = true) -> "otf"
-                        else -> "ttf"
-                    }
-                    val base = rawName.substringBeforeLast('.').replace(Regex("[^\\p{Alnum}. _-]"), " ").trim()
-                        .take(36).ifEmpty { "Fumiha Font" }
-                    val dir = app.filesDir.resolve("fonts").apply { mkdirs() }
-                    val dest = dir.resolve("custom.$ext")
-                    resolver.openInputStream(uri)?.use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
-                    } ?: throw IOException("Font stream unavailable")
-                    if (dest.length() < 32L) throw IOException("Empty font file")
-                    val magic = dest.inputStream().use { input -> ByteArray(4).also { input.read(it) } }
-                    val validSfnt = (magic[0] == 0x00.toByte() && magic[1] == 0x01.toByte() && magic[2] == 0x00.toByte() && magic[3] == 0x00.toByte()) ||
-                        magic.decodeToString() in listOf("OTTO", "ttcf", "true")
-                    if (!validSfnt) {
-                        dest.delete()
-                        throw IOException("Unsupported font format")
-                    }
-                    Typeface.createFromFile(dest)
-                    dest.absolutePath to base
-                }.getOrNull()
-            }
-            if (loaded == null) {
+        write {
+            val family = try {
+                withContext(Dispatchers.IO) { importCustomFontFamily(app.contentResolver, app.filesDir.resolve("fonts"), uris) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
                 report(app.getString(R.string.tools_font_import_error))
-            } else {
-                val (path, name) = loaded
-                preferences.edit {
-                    putString("custom.fontPath", path)
-                    putString("custom.fontName", name)
-                }
-                state = state.update("r.f.customPath" to path, "r.f.customName" to name)
-                dispatch("set:r.f.family:custom")
-                report(app.getString(R.string.tools_font_imported, name))
+                return@write
             }
+            val path = family.regular.path
+            val faces = family.encode()
+            preferences.edit {
+                putString("custom.fontPath", path)
+                putString("custom.fontName", family.name)
+                putString("custom.fontFaces", faces)
+            }
+            state = state.update("r.f.customPath" to path, "r.f.customName" to family.name, "r.f.customFaces" to faces)
+            dispatch("set:r.f.family:custom")
+            report(app.getString(R.string.tools_font_imported, family.name))
         }
     }
 
@@ -2225,6 +2200,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.tool.voice" to speechVoice(),
             "r.f.customPath" to preferences.getString("custom.fontPath", "").orEmpty(),
             "r.f.customName" to preferences.getString("custom.fontName", "").orEmpty(),
+            "r.f.customFaces" to preferences.getString("custom.fontFaces", "").orEmpty(),
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
             "lib.asc" to preferences.getBoolean("lib.asc", false),

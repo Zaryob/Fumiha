@@ -100,6 +100,7 @@ internal fun PagedTextPage(
     val density = LocalDensity.current
     val fontKey = state.s("r.f.family", "serif")
     val customPath = state.s("r.f.customPath")
+    val encodedFaces = state.s("r.f.customFaces")
     val fontSize = state.n("r.f.size", 19.0).coerceIn(12.0, 36.0).toFloat()
     val weightNum = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
     val lineMult = state.n("r.f.line", 1.55).coerceIn(1.0, 2.2).toFloat()
@@ -110,7 +111,7 @@ internal fun PagedTextPage(
     val indent = state.b("r.a.indent")
     val letterSpacingEm = (state.n("r.a.letter", 0.0) * 0.5).coerceIn(0.0, 0.25).toFloat()
 
-    val typeface = remember(context, fontKey, customPath, weightNum) {
+    val typeface = remember(context, fontKey, customPath, encodedFaces, weightNum) {
         val base = when (fontKey) {
             "sans" -> Typeface.SANS_SERIF
             "mono" -> Typeface.MONOSPACE
@@ -123,9 +124,10 @@ internal fun PagedTextPage(
             "dyslexic" -> runCatching {
                 Typeface.createFromAsset(context.assets, "readium/fonts/OpenDyslexic-Regular.otf")
             }.getOrElse { Typeface.SANS_SERIF }
-            "custom" -> customPath.takeIf { it.isNotEmpty() }?.let { path ->
-                runCatching { File(path).takeIf(File::isFile)?.let(Typeface::createFromFile) }.getOrNull()
-            } ?: Typeface.SERIF
+            "custom" -> readCustomFontFaces(encodedFaces, customPath)
+                .filterNot { it.italic }
+                .minByOrNull { kotlin.math.abs(it.weight - weightNum) }
+                ?.let { runCatching { Typeface.createFromFile(it.path) }.getOrNull() } ?: Typeface.SERIF
             else -> Typeface.SERIF
         }
         if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, weightNum, false) else base

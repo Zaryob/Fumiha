@@ -92,6 +92,7 @@ import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.css.FontStyle as ReadiumFontStyle
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.navigator.preferences.FontFamily as ReadiumFontFamily
@@ -141,8 +142,8 @@ class ReadingActivity : FragmentActivity() {
     private val relinkPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.relinkFile(uri)
     }
-    private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.importCustomFont(uri)
+    private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        model.importCustomFont(uris)
     }
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
         model.finishNotesExport(uri)
@@ -728,7 +729,9 @@ class ReadingActivity : FragmentActivity() {
         val host = container ?: return
         val customFontName = state.s("r.f.customName")
         val customFontPath = state.s("r.f.customPath")
-        DisposableEffect(host, document, customFontPath) {
+        val encodedFaces = state.s("r.f.customFaces")
+        val customFaces = remember(encodedFaces, customFontPath) { readCustomFontFaces(encodedFaces, customFontPath) }
+        DisposableEffect(host, document, customFontName, customFaces) {
             var observe: Job? = null
             val attach = Runnable {
                 if (!host.isAttachedToWindow || isDestroyed) return@Runnable
@@ -737,17 +740,17 @@ class ReadingActivity : FragmentActivity() {
                         shouldApplyInsetsPadding = false,
                         selectionActionModeCallback = epubSelectionMenu(),
                     ).apply {
-                        if (customFontName.isNotEmpty() && customFontPath.isNotEmpty()) {
-                            val file = File(customFontPath)
-                            if (file.isFile) {
-                                android.net.Uri.fromFile(file).toAbsoluteUrl()?.let { fontUrl ->
-                                    addFontFamilyDeclaration(
-                                        fontFamily = ReadiumFontFamily(customFontName),
-                                        alternates = listOf(ReadiumFontFamily.SERIF),
-                                    ) {
-                                        addFontFace {
-                                            addSource(fontUrl)
-                                        }
+                        if (customFontName.isNotEmpty() && customFaces.isNotEmpty()) {
+                            addFontFamilyDeclaration(
+                                fontFamily = ReadiumFontFamily(customFontName),
+                                alternates = listOf(ReadiumFontFamily.SERIF),
+                            ) {
+                                for (face in customFaces) {
+                                    val url = android.net.Uri.fromFile(File(face.path)).toAbsoluteUrl() ?: continue
+                                    addFontFace {
+                                        addSource(url)
+                                        setFontStyle(if (face.italic) ReadiumFontStyle.ITALIC else ReadiumFontStyle.NORMAL)
+                                        setFontWeight(face.weight..face.weight)
                                     }
                                 }
                             }

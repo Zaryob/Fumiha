@@ -41,4 +41,5 @@
         <item quantity="one">%1$d stroke</item>
         <item quantity="other">%1$d strokes</item>
     </plurals>
+    <string name="reader_import_font_faces">Load font files…</string>
 </resources>

@@ -678,7 +678,7 @@ private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Strong("Yazı tipi")
-            T("Yükle…", if (live) "importFont" else "stub:Klasörden TTF/OTF seçilir", horizontalPadding = 10.dp, fontSize = 13)
+            T(stringResource(R.string.reader_import_font_faces), if (live) "importFont" else "stub:Klasörden TTF/OTF seçilir", horizontalPadding = 10.dp, fontSize = 13)
         }
         cards.chunked(3).forEach { rowCards ->
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -41,4 +41,5 @@
         <item quantity="one">%1$d çizgi</item>
         <item quantity="other">%1$d çizgi</item>
     </plurals>
+    <string name="reader_import_font_faces">Yazı tipi dosyalarını yükle…</string>
 </resources>
