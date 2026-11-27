@@ -16,9 +16,9 @@ class ReaderInkPdfTest {
         val output = File.createTempFile("handwriting", ".pdf", context.cacheDir)
         try {
             val ink = mapOf(
-                "12" to """[{"w":18,"c":"#0000FF","kind":"pen","pts":"200,200 800,200"}]""",
+                "12" to """[{"w":18,"c":"#00F","kind":"pen","pts":"200,200 800,200"}]""",
                 "notebook" to """[{"w":14,"c":"#000000","paperAspect":2,"kind":"pen","pts":"200,200 800,200"}]""",
-                "2" to """[{"w":18,"c":"#FF0000","kind":"pen","pts":"200,200 800,200"}]""",
+                "2" to """[{"w":18,"c":"#F00","kind":"pen","pts":"200,200 800,200"}]""",
             )
             output.outputStream().use { writeInkPdf(context, "Fumiha", ink, it) }
             PdfRenderer(ParcelFileDescriptor.open(output, ParcelFileDescriptor.MODE_READ_ONLY)).use { pdf ->

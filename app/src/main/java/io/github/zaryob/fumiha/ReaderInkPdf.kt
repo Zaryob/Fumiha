@@ -77,7 +77,10 @@ private fun drawInkPage(canvas: Canvas, title: String, page: InkPdfPage) {
         val thickness = stroke.optDouble("pageWidth").takeIf { it.isFinite() && it > 0 }
             ?: stroke.optDouble("w").takeIf { it.isFinite() && it > 0 }
             ?: continue
-        paint.color = runCatching { Color.parseColor(color) }.getOrDefault(Color.BLACK)
+        val hex = if (color.length == 4 && color.startsWith('#')) {
+            color.substring(1).map { "$it$it" }.joinToString("", prefix = "#")
+        } else color
+        paint.color = runCatching { Color.parseColor(hex) }.getOrDefault(Color.BLACK)
         val storedWidth = stroke.optDouble("w", thickness).toFloat()
         paint.alpha = (255 * inkStrokeOpacity(kind, storedWidth)).toInt()
         paint.strokeWidth = thickness.toFloat() * width / READER_INK_WIDTH
