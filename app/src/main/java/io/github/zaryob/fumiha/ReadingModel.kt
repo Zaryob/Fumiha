@@ -88,6 +88,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var readingSession: ReadingSession? = null
     private var statsLoad: Job? = null
     private var opening: Job? = null
+    private var comparisonOpening: Job? = null
+    var comparisonDocument by mutableStateOf<FixedPageDocument?>(null)
+        private set
     private var lastWrite: Job? = null
     private var currentLocation: String? = null
     private var queuedPosition: ReadingPosition? = null
@@ -436,6 +439,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     pdfSelectionJob?.cancel()
                     state = state.update("r.pdf.select" to false, "msg" to "")
                 }
+                !state.b("r.menu") && state.s("r.split") in listOf("doc", "other") -> closeComparison()
                 state.s("sheet") == "authors" -> reduce("sheet:filter")
                 else -> reduce(action)
             }
@@ -476,7 +480,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 dismissTool()
             }
             "ttsSleep" -> updateSleepTimer()
+            "compare" -> when (payload) {
+                "same" -> showSameDocument()
+                "choose" -> {
+                    closeComparison()
+                    state = state.update("r.split" to "other", "r.menu" to false, "r.pen.on" to false)
+                }
+                "close" -> closeComparison()
+                else -> payload.toIntOrNull()?.let(::openComparison)
+            }
+            "compareTurn" -> changeComparisonPage(state.i("r.compare.page") + (payload.toIntOrNull() ?: 0))
+            "compareJump" -> payload.toIntOrNull()?.let(::changeComparisonPage)
+            "compareReturn" -> changeComparisonPage(state.i("r.compare.previous"))
+            "compareBookmark" -> {
+                val page = state.i("r.compare.page")
+                val marks = state.ints("r.compare.bookmarks")
+                state = state.update("r.compare.bookmarks" to if (page in marks) marks - page else marks + page)
+            }
             "split" -> {
+                if (state.s("r.split") in listOf("doc", "other")) closeComparison()
                 val mode = payload.takeIf { it == "ink" || it == "text" } ?: return
                 val next = if (mode == state.s("r.split")) null else mode
                 state = state.update("r.split" to next, "r.pen.on" to (next == "ink"), "r.menu" to false)
@@ -2468,7 +2490,73 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    private fun showSameDocument() {
+        val active = document as? FixedPageDocument ?: return
+        val book = readingBook ?: return
+        val page = state.i("r.page").coerceIn(1, active.timeline.pages)
+        closeComparison()
+        setComparison(active, book.title, page)
+    }
+
+    private fun openComparison(id: Int) {
+        val book = book(id)?.takeIf { it.format == BookFormat.PDF } ?: return
+        if (book.id == readingBook?.id) {
+            showSameDocument()
+            return
+        }
+        closeComparison()
+        state = state.update(
+            "r.split" to "doc", "r.menu" to false, "r.pen.on" to false,
+            "r.compare.title" to book.title, "r.compare.loading" to true,
+        )
+        val app = getApplication<Application>()
+        comparisonOpening = viewModelScope.launch {
+            var opened: PdfDocument? = null
+            try {
+                val (source, folder) = scopeLocation(book)
+                val file = accessibleBookLocation(app, book, source, folder) ?: throw SecurityException()
+                withContext(Dispatchers.IO) { opened = PdfDocument.open(app, file.uri.toUri()) }
+                val pdf = checkNotNull(opened)
+                setComparison(pdf, book.title, 1)
+                opened = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                state = state.update("r.compare.loading" to false, "r.compare.error" to true)
+            } finally {
+                opened?.close()
+            }
+        }
+    }
+
+    private fun setComparison(secondary: FixedPageDocument, title: String, page: Int) {
+        comparisonDocument = secondary
+        state = state.update(
+            "r.split" to "doc", "r.menu" to false, "r.pen.on" to false,
+            "r.compare" to mapOf("title" to title, "page" to page, "total" to secondary.timeline.pages),
+        )
+    }
+
+    private fun changeComparisonPage(requested: Int) {
+        val secondary = comparisonDocument ?: return
+        val current = state.i("r.compare.page")
+        val next = requested.coerceIn(1, secondary.timeline.pages)
+        if (next != current) state = state.update("r.compare.page" to next, "r.compare.previous" to current)
+    }
+
+    private fun closeComparison() {
+        comparisonOpening?.cancel()
+        comparisonOpening = null
+        val old = comparisonDocument
+        comparisonDocument = null
+        if (old != null && old !== document) old.close()
+        if (state.s("r.split") in listOf("doc", "other")) {
+            state = state.update("r.split" to null, "r.compare" to null)
+        }
+    }
+
     private fun closeDocument() {
+        closeComparison()
         finishReadingSession()
         stopSpeech()
         flushReaderEdits()
@@ -2506,6 +2594,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     override fun onCleared() {
+        closeComparison()
         finishReadingSession()
         document?.close()
     }

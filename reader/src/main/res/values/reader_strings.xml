@@ -105,4 +105,12 @@
     <string name="reader_search_count">%1$d results</string>
     <string name="reader_go_to_epub_position">Go to position</string>
     <string name="reader_epub_position">Position</string>
+    <string name="reader_compare_same">Same document</string>
+    <string name="reader_compare_other">Compare another PDF</string>
+    <string name="reader_compare_previous">Previous comparison page</string>
+    <string name="reader_compare_next">Next comparison page</string>
+    <string name="reader_compare_page">Comparison page</string>
+    <string name="reader_compare_bookmark">Comparison bookmark</string>
+    <string name="reader_compare_error">Could not open the comparison document.</string>
+    <string name="reader_compare_no_pdf">There are no other PDFs in the library.</string>
 </resources>

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -221,7 +222,9 @@ class ReadingActivity : FragmentActivity() {
                                         pausedBySystem = onyxSystemConflict,
                                     )
                                 }
-                                PrototypeReader(state, pageContent = { modifier ->
+                                PrototypeReader(state, comparisonContent = { modifier ->
+                                    ComparisonPage(model.comparisonDocument, state, modifier)
+                                }, pageContent = { modifier ->
                                     key(document) {
                                         when (document) {
                                             is FixedPageDocument -> when {
@@ -608,11 +611,38 @@ class ReadingActivity : FragmentActivity() {
     }
 
     @Composable
-    private fun PdfSurface(state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier) {
+    private fun ComparisonPage(document: FixedPageDocument?, state: UiState, modifier: Modifier) {
+        val page = state.i("r.compare.page", 1)
+        var size by remember { mutableStateOf(IntSize.Zero) }
+        val frame by produceState<PdfFrame?>(null, document, page, size) {
+            value = null
+            if (document == null || size.width <= 0 || size.height <= 0) return@produceState
+            value = withContext(Dispatchers.IO) {
+                try {
+                    document.render(PdfViewport(page, size.width, size.height, "fit", 1f, 0, 0))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        Box(modifier.onSizeChanged { size = it }) {
+            frame?.takeIf { it.page == page }?.let {
+                PdfSurface(state, it, null, false, Modifier.fillMaxSize(), comparison = true)
+            }
+        }
+    }
+
+    @Composable
+    private fun PdfSurface(
+        state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false,
+    ) {
         Box(modifier) {
             val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
             val pageLabel = stringResource(R.string.tools_notes_export_page, frame.page)
-            Canvas(Modifier.fillMaxSize().background(Color.White).semantics {
+            Canvas(Modifier.fillMaxSize().background(Color.White)
+                .testTag(if (comparison) "comparison-page-${frame.page}" else "rendered-page-${frame.page}").semantics {
                 contentDescription = pageLabel
                 role = Role.Image
             }) {
@@ -624,7 +654,7 @@ class ReadingActivity : FragmentActivity() {
                 if (right > left && bottom > top) drawImage(bitmap, dstOffset = IntOffset(left, top),
                     dstSize = IntSize(right - left, bottom - top), colorFilter = filter)
             }
-            if (!spread && frame.page != state.i("r.page")) return@Box
+            if (comparison || !spread && frame.page != state.i("r.page")) return@Box
             val marks = model.annotations.filter { it.target.page == frame.page }
             val focus = model.textFocus?.takeIf { it.page == frame.page }
             if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {

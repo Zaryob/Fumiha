@@ -37,6 +37,19 @@ class ReaderNavigationTest {
         compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
     }
 
+    @Test fun sameDocumentComparisonTurnsPagesIndependently() = withPdf {
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasText("Daha fazla") or hasText("More")).performClick()
+        compose.onNode(hasText("Aynı belge") or hasText("Same document")).performClick()
+        compose.onNodeWithTag("comparison-page-1").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
+            .performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("comparison-page-2")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
+    }
+
     private fun withPdf(action: () -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = context.filesDir.resolve("opened-books").apply { mkdirs() }
@@ -44,7 +57,9 @@ class ReaderNavigationTest {
         try {
             val pdf = PdfDocument()
             try {
-                pdf.finishPage(pdf.startPage(PdfDocument.PageInfo.Builder(600, 800, 1).create()))
+                for (page in 1..2) {
+                    pdf.finishPage(pdf.startPage(PdfDocument.PageInfo.Builder(600, 800, page).create()))
+                }
                 file.outputStream().use(pdf::writeTo)
             } finally {
                 pdf.close()

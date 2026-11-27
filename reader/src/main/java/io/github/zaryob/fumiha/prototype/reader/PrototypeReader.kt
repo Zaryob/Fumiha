@@ -87,6 +87,7 @@ import kotlin.math.roundToInt
 fun PrototypeReader(
     state: UiState,
     modifier: Modifier = Modifier,
+    comparisonContent: (@Composable (Modifier) -> Unit)? = null,
     pageContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     when (state.s("screen")) {
@@ -97,13 +98,18 @@ fun PrototypeReader(
             state.b("r.loading") -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.reader_opening))
             }
-            else -> ReadingScreen(state, modifier, pageContent)
+            else -> ReadingScreen(state, modifier, pageContent, comparisonContent)
         }
     }
 }
 
 @Composable
-private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Composable (Modifier) -> Unit)?) {
+private fun ReadingScreen(
+    state: UiState,
+    modifier: Modifier,
+    pageContent: (@Composable (Modifier) -> Unit)?,
+    comparisonContent: (@Composable (Modifier) -> Unit)?,
+) {
     val book = state.books.firstOrNull { it.id == state.i("r.book") } ?: return
     val live = state.catalog != null
     val page = state.i("r.page")
@@ -278,7 +284,7 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                 } else {
                     Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
                 }
-                SplitPane(state, book, panelBounds, splitHorizontal)
+                SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
             }
             val showQuickBar = state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen()
             val quickScale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)

@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -845,14 +847,18 @@ private fun PenToolButtons(tool: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horizontal: Boolean) {
+internal fun SplitPane(
+    state: UiState, book: DemoBook, modifier: Modifier, horizontal: Boolean,
+    comparisonContent: (@Composable (Modifier) -> Unit)? = null,
+) {
     val mode = state.s("r.split")
     val template = state.noteTemplate()
     val notebooks = state.studyNotebooks()
     val activeNb = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
     val activeNbId = activeNb?.id.orEmpty()
     val title = when (mode) {
-        "doc" -> "${book.t} · " + stringResource(R.string.reader_page_short, state.i("r.page"))
+        "doc" -> if (state.catalog != null) state.s("r.compare.title")
+            else "${book.t} · " + stringResource(R.string.reader_page_short, state.i("r.page"))
         "other" -> tr("Başka belge seç")
         "text" -> activeNb?.title ?: stringResource(R.string.reader_split_text, book.t)
         else -> activeNb?.title ?: stringResource(R.string.reader_split_handwriting, book.t)
@@ -926,7 +932,8 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                 }
                 T("Tam Not", "go:notes", horizontalPadding = 8.dp, fontSize = 12)
             }
-            T("Kapat", "set:r.split:null", horizontalPadding = 10.dp, fontSize = 12)
+            val close = if (state.catalog != null && mode in listOf("doc", "other")) "compare:close" else "set:r.split:null"
+            T("Kapat", close, horizontalPadding = 10.dp, fontSize = 12)
         }
         if (mode == "text" || mode == "ink") {
             Row(
@@ -1087,14 +1094,42 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                     }
                 }
             }
-            "doc" -> {
+            "doc" -> if (state.catalog != null) {
+                val page = state.i("r.compare.page", 1)
+                val total = state.i("r.compare.total")
+                if (total > 0) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        B("left", stringResource(R.string.reader_compare_previous), "compareTurn:-1", disabled = page == 1, io = true)
+                        PageNumber(page, total, stringResource(R.string.reader_compare_page), "compareJump")
+                        Caption("/ $total")
+                        B("right", stringResource(R.string.reader_compare_next), "compareTurn:1", disabled = page == total, io = true)
+                        B("bookmark", stringResource(R.string.reader_compare_bookmark), "compareBookmark",
+                            selected = page in state.ints("r.compare.bookmarks"), io = true)
+                        T(stringResource(R.string.reader_previous_position), "compareReturn", disabled = state.i("r.compare.previous") <= 0)
+                    }
+                    comparisonContent?.invoke(Modifier.weight(1f).fillMaxWidth())
+                } else if (state.b("r.compare.error")) {
+                    Caption(stringResource(R.string.reader_compare_error))
+                } else if (state.b("r.compare.loading")) {
+                    Caption(stringResource(R.string.reader_opening))
+                }
+            } else {
                 val paragraphs = stringArrayResource(R.array.reader_body)
                 Text(paragraphs.drop(3).joinToString("\n"), Modifier.weight(1f), style = TextStyle(
                     color = Ink, fontFamily = FontFamily.Serif, fontSize = 16.sp, lineHeight = 24.sp,
                     textAlign = TextAlign.Justify, textIndent = TextIndent(19.sp),
                 ))
             }
-            "other" -> state.recent.filter { it.id != book.id }.take(6).forEach {
+            "other" -> if (state.catalog != null) {
+                val candidates = state.books.filter { it.f == "PDF" && it.id != book.id }
+                if (candidates.isEmpty()) Caption(stringResource(R.string.reader_compare_no_pdf))
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items(candidates, key = { it.id }) { candidate ->
+                        EntryRow(candidate.t, candidate.a, "compare:${candidate.id}", "open")
+                    }
+                }
+            } else state.recent.filter { it.id != book.id }.take(6).forEach {
                 EntryRow(
                     it.t,
                     "%${it.p}",

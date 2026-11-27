@@ -105,4 +105,12 @@
     <string name="reader_search_count">%1$d sonuç</string>
     <string name="reader_go_to_epub_position">Konuma git</string>
     <string name="reader_epub_position">Konum</string>
+    <string name="reader_compare_same">Aynı belge</string>
+    <string name="reader_compare_other">Başka PDF karşılaştır</string>
+    <string name="reader_compare_previous">Karşılaştırma önceki sayfa</string>
+    <string name="reader_compare_next">Karşılaştırma sonraki sayfa</string>
+    <string name="reader_compare_page">Karşılaştırma sayfası</string>
+    <string name="reader_compare_bookmark">Karşılaştırma yer imi</string>
+    <string name="reader_compare_error">Karşılaştırma belgesi açılamadı.</string>
+    <string name="reader_compare_no_pdf">Kütüphanede başka PDF yok.</string>
 </resources>

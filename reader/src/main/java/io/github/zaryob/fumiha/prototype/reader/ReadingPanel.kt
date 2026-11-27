@@ -221,6 +221,8 @@ internal fun ReadingPanel(
                             add(Tool("tts", "speak", ttsLabel))
                             add(Tool("ttsVoices", "speak", voicesLabel))
                         }
+                        if (book.fixed) add(Tool("compare:same", "split", stringResource(R.string.reader_compare_same)))
+                        add(Tool("compare:choose", "open", stringResource(R.string.reader_compare_other)))
                         add(Tool("split:ink", "addpage", "El yazısı notu"))
                         add(Tool("split:text", "note", "Metin notu"))
                         add(Tool("exportNotes", "share", exportNotesLabel))
