@@ -92,6 +92,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     var comparisonDocument by mutableStateOf<FixedPageDocument?>(null)
         private set
     private var lastWrite: Job? = null
+    private val inkHistories = mutableMapOf<String, InkEditHistory<Any?>>()
     private var currentLocation: String? = null
     private var queuedPosition: ReadingPosition? = null
     private var lastPositionWriteAt = 0L
@@ -501,7 +502,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (state.s("r.split") in listOf("doc", "other")) closeComparison()
                 val mode = payload.takeIf { it == "ink" || it == "text" } ?: return
                 val next = if (mode == state.s("r.split")) null else mode
-                state = state.update("r.split" to next, "r.pen.on" to (next == "ink"), "r.menu" to false)
+                state = state.update("r.split" to next, "r.pen.on" to (next == "ink"), "r.menu" to false, "r.pen.surface" to null)
             }
             "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
             "splittext" -> changeNotebook(action, payload)
@@ -1861,29 +1862,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return
         val split = command in listOf("inksplit", "erasesplit") ||
             ((command == "eraseInkBatch" || command == "eraseInkAt") && payload.startsWith("split:")) ||
-            (command in listOf("undo", "redo", "clearink") && state.s("r.split") == "ink")
+            (command in listOf("undo", "redo", "clearink") &&
+                (payload == "split" || payload.isEmpty() && state.s("r.split") == "ink"))
         val id = state.i("r.book")
         val page = state.i("r.page")
         val slot = if (split) "notebook" else page.toString()
         val path = if (split) "r.splitInk.$id" else "r.ink.$id:$page"
-        val rKey = state.redoKey(split)
+        val history = inkHistories.getOrPut(path) { InkEditHistory() }
         val before = state.list(path)
         val next = when (command) {
-            "undo" -> if (before.isNotEmpty()) {
-                state = state.update(rKey to (state.list(rKey) + before.last()))
-                before.dropLast(1)
-            } else before
-            "redo" -> {
-                val redoList = state.list(rKey)
-                if (redoList.isNotEmpty()) {
-                    state = state.update(rKey to redoList.dropLast(1))
-                    before + redoList.last()
-                } else before
-            }
-            "clearink" -> {
-                state = state.update(rKey to emptyList<Any>())
-                emptyList()
-            }
+            "undo" -> history.undo(before) ?: before
+            "redo" -> history.redo(before) ?: before
+            "clearink" -> emptyList()
             "eraseInkBatch" -> {
                 val removed = payload.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }.toSet()
                 before.filterIndexed { index, _ -> index !in removed }
@@ -1901,12 +1891,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (removed.isEmpty()) before else before.filterIndexed { index, _ -> index !in removed }
             }
             else -> {
-                state = state.update(rKey to emptyList<Any>())
                 state.reduce("$command:$payload").list(path)
             }
         }
         if (next == before) return
-        state = state.update(path to next)
+        if (command != "undo" && command != "redo") history.record(before)
+        state = state.update(
+            path to next, "r.pen.surface" to if (split) "split" else "page",
+            "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
+        )
         write {
             val encoded = withContext(Dispatchers.IO) { next.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
             repository.saveReaderAttachment(book, "ink", slot, encoded)
@@ -2556,6 +2549,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun closeDocument() {
+        inkHistories.clear()
+        state = state.update("r.inkHistory" to null, "r.pen.surface" to null)
         closeComparison()
         finishReadingSession()
         stopSpeech()

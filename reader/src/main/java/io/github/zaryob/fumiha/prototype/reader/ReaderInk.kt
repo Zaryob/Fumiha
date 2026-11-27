@@ -362,9 +362,16 @@ private fun onStroke(stroke: StrokeData, point: Offset, radius: Float): Boolean 
  */
 @Composable
 internal fun PenBar(state: UiState, modifier: Modifier) {
-    val isSplit = state.catalog != null && state.s("r.split") == "ink"
+    val live = state.catalog != null
+    val book = state.i("r.book")
+    val isSplit = live && state.s("r.split") == "ink" && state.s("r.pen.surface") != "page"
+    val area = if (isSplit) "split" else "page"
+    val inkPath = if (isSplit) "r.splitInk.$book" else "r.ink.$book:${state.i("r.page")}"
     val hasInk = state.ink(split = isSplit).isNotEmpty()
-    val hasRedo = state.redoInk(split = isSplit).isNotEmpty()
+    val hasUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else hasInk
+    val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.redoInk(split = isSplit).isNotEmpty()
+    val undoAction = if (live) "undo:$area" else "undo"
+    val redoAction = if (live) "redo:$area" else "redo"
     val tool = state.s("r.pen.tool")
     val penOn = state.b("r.pen.on")
     val expanded = penOn && state.penExpanded()
@@ -443,8 +450,8 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 PenPresetButtons(state)
                 PenToolButtons(tool = tool)
                 PenCapsuleDivider(vertical = true)
-                PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
-                PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
+                PenCapsuleIcon("undo", "Geri al", undoAction, disabled = !hasUndo)
+                PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), redoAction, disabled = !hasRedo)
                 PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
                 PenCapsuleIcon("pin", stringResource(R.string.reader_pen_dock), "penSub:dock", selected = sub == "dock")
                 PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
@@ -504,8 +511,8 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             PenPresetButtons(state)
             PenToolButtons(tool = tool)
             PenCapsuleDivider(vertical = false)
-            PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
-            PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
+            PenCapsuleIcon("undo", "Geri al", undoAction, disabled = !hasUndo)
+            PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), redoAction, disabled = !hasRedo)
             PenCapsuleIcon("lock", stringResource(R.string.reader_pen_palm_lock), "penPalm", selected = state.penPalmLock())
             PenCapsuleIcon("pin", stringResource(R.string.reader_pen_dock), "penSub:dock", selected = sub == "dock")
             PenCapsuleIcon("fold", stringResource(R.string.reader_pen_collapse), "penSphere")
@@ -684,7 +691,9 @@ private fun PenSecondaryContent(
     when (tool) {
         "eraser" -> {
             StateSegment(state, "r.pen.erase", "stroke" to "Çizgiyi sil", "area" to "Alanı sil")
-            T("Sayfayı temizle", "clearink", disabled = !hasInk, horizontalPadding = 10.dp, fontSize = 13)
+            val area = if (state.s("r.split") == "ink" && state.s("r.pen.surface") != "page") "split" else "page"
+            val clear = if (state.catalog != null) "clearink:$area" else "clearink"
+            T("Sayfayı temizle", clear, disabled = !hasInk, horizontalPadding = 10.dp, fontSize = 13)
         }
         "lasso" -> {
             Text(
