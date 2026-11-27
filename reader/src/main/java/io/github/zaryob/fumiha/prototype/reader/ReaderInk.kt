@@ -369,7 +369,6 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
     val dock = state.penDock()
     val sub = state.penSub()
     val strokeWidth = state.i("r.pen.w")
-    val activeColorRaw = state.s("r.pen.color")
     val verticalDock = dock == "left" || dock == "right"
 
     var dragOffset by remember(dock, expanded) { mutableStateOf(Offset.Zero) }
@@ -439,12 +438,8 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
                 Box(dragHandleModifier.size(48.dp, 36.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
                     Icon("drag", Modifier.size(16.dp), InkTertiary)
                 }
+                PenPresetButtons(state)
                 PenToolButtons(tool = tool)
-                PenColorTrigger(
-                    colorHex = activeColorRaw,
-                    width = strokeWidth,
-                    selected = sub == "style",
-                )
                 PenCapsuleDivider(vertical = true)
                 PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
                 PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
@@ -504,12 +499,8 @@ internal fun PenBar(state: UiState, modifier: Modifier) {
             ) {
                 Icon("drag", Modifier.size(16.dp), InkTertiary)
             }
+            PenPresetButtons(state)
             PenToolButtons(tool = tool)
-            PenColorTrigger(
-                colorHex = activeColorRaw,
-                width = strokeWidth,
-                selected = sub == "style",
-            )
             PenCapsuleDivider(vertical = false)
             PenCapsuleIcon("undo", "Geri al", "undo", disabled = !hasInk)
             PenCapsuleIcon("redo", stringResource(R.string.reader_pen_redo), "redo", disabled = !hasRedo)
@@ -572,12 +563,17 @@ private fun PenCapsuleIcon(
 }
 
 @Composable
-private fun PenColorTrigger(
-    colorHex: String,
-    width: Int,
-    selected: Boolean,
-) {
-    val label = "${tr("Kalınlık")}: $width"
+private fun PenPresetButtons(state: UiState) {
+    for (index in 0..2) {
+        val preset = state.penPreset(index)
+        val selected = index == state.i("r.pen.slot") && state.s("r.pen.tool") == preset.tool
+        val label = stringResource(R.string.reader_pen_preset, index + 1)
+        PenPresetButton(index, preset.color, label, selected)
+    }
+}
+
+@Composable
+private fun PenPresetButton(index: Int, colorHex: String, label: String, selected: Boolean) {
     Box(
         Modifier
             .size(48.dp)
@@ -588,16 +584,13 @@ private fun PenColorTrigger(
                 contentDescription = label
                 if (selected) this.selected = true
             }
-            .action("penSub:style", role = Role.Button),
+            .action("penPreset:$index", role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(swatch(colorHex))
-                .border(1.dp, PaperLift, CircleShape),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text((index + 1).toString(), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(10.dp).clip(CircleShape).background(swatch(colorHex)).border(1.dp, Ink, CircleShape))
+        }
     }
 }
 
@@ -753,6 +746,7 @@ private fun PenSecondaryContent(
             }
         }
         else -> {
+            PenTipButtons(tool)
             colors.take(if (state.color) colors.size else 2).forEach { (color, label) ->
                 val activeColor = state.s("r.pen.color")
                 val selected = activeColor == color || (color == "#1E1D1B" && activeColor == "#000") || (color == "#8C867C" && activeColor == "#777")
@@ -815,12 +809,23 @@ private fun PenSecondaryContent(
 }
 
 @Composable
+private fun PenTipButtons(tool: String) {
+    val tips = listOf(
+        Triple("pen", "pen", stringResource(R.string.reader_pen_fountain)),
+        Triple("brush", "brush", "Fırça"),
+        Triple("ballpoint", "pen", stringResource(R.string.reader_pen_ballpoint)),
+        Triple("pencil", "pencil", stringResource(R.string.reader_pen_pencil)),
+        Triple("marker", "highlighter", "İşaretleyici"),
+        Triple("charcoal", "charcoal", "Kömür kalem"),
+    )
+    tips.forEach { (key, icon, label) ->
+        PenCapsuleIcon(icon, label, "penPresetTip:$key", selected = tool == key)
+    }
+}
+
+@Composable
 private fun PenToolButtons(tool: String) {
     val specs = listOf(
-        Triple("pen", "pen", "Kalem"),
-        Triple("pencil", "pencil", stringResource(R.string.reader_pen_pencil)),
-        Triple("brush", "brush", "Fırça"),
-        Triple("marker", "highlighter", "İşaretleyici"),
         Triple("shapes", "shapes", stringResource(R.string.reader_pen_shapes)),
         Triple("lasso", "lasso", stringResource(R.string.reader_pen_lasso)),
         Triple("eraser", "eraser", "Silgi"),

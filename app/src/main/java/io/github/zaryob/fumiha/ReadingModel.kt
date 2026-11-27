@@ -44,6 +44,7 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
+import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
@@ -908,7 +909,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
             "r.epub" to (book.format == BookFormat.EPUB), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
-            "r.split" to null, "r.pen.on" to false, "r.pen.tool" to "pen", "r.inkProjection" to null,
+            "r.split" to null, "r.pen.on" to false, "r.pen.tool" to state.penPreset(state.i("r.pen.slot")).tool, "r.inkProjection" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
         val flowText = book.format == BookFormat.EPUB || book.format == BookFormat.TXT ||
@@ -1967,7 +1968,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
             "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
-            "r.splitRatio", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.speed")
+            "r.splitRatio", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -2077,6 +2078,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         return restorePinnedFilters(pdfAppearance.restore(defaults).update(
             *globalTypography,
             *colorOverride,
+            *readerPenPresetKeys.map { key -> key to preferences.all[key] }.toTypedArray(),
+            "r.pen.slot" to preferences.getInt("r.pen.slot", 0).coerceIn(0, 2),
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),

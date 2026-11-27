@@ -113,7 +113,7 @@ class PrototypeInteractionTest {
         compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
         button("Kalem çubuğunu daralt", "Collapse pen bar").performClick()
         button("Kalem araç çubuğu", "Stylus toolbar").performClick()
-        button("Kalem", "Pen").assertIsDisplayed()
+        button("Kalem 1", "Pen 1").assertIsDisplayed()
     }
 
     @Test fun liveNoteCardSwitchesBetweenKeyboardAndStylusPadModes() {

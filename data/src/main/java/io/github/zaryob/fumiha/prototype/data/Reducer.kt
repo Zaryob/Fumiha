@@ -127,6 +127,16 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.sub", null)
             }
             "penSub" -> toggle("r.pen.sub", first)
+            "penPreset" -> first.toIntOrNull()?.takeIf { it in 0..2 }?.let { index ->
+                val same = flag("r.pen.on") && int("r.pen.slot") == index && text("r.pen.tool") in readerPenTips
+                selectPenPreset(index)
+                save("r.pen.on", true)
+                save("r.pen.sub", if (same && text("r.pen.sub") != "style") "style" else null)
+            }
+            "penPresetTip" -> if (first in readerPenTips) {
+                save("r.pen.tool", first)
+                save("r.pen.presets.${int("r.pen.slot")}.tool", first)
+            }
             "penTool" -> {
                 save("r.pen.on", true)
                 if (first.isNotEmpty()) save("r.pen.tool", first)
@@ -370,7 +380,7 @@ internal class Reducer(private var state: UiState) {
             "refresh" -> save("msg", "Tam yenileme yapıldı")
             "pen" -> {
                 save("r.pen.on", !flag("r.pen.on") || text("r.pen.tool") == "eraser")
-                if (text("r.pen.tool") == "eraser") save("r.pen.tool", "pen")
+                if (text("r.pen.tool") == "eraser") selectPenPreset(int("r.pen.slot"))
                 save("r.pen.sub", null)
                 menu(false)
             }
@@ -480,9 +490,28 @@ internal class Reducer(private var state: UiState) {
                 resetPan()
             }
             "r.pdf.zoom" -> resetPan()
+            "r.pen.w", "r.pen.color" -> if (text("r.pen.tool") in readerPenTips) {
+                save("r.pen.presets.${int("r.pen.slot")}.${path.substringAfterLast('.')}", value)
+            }
             "r.toc" -> save("r.tocPage", 0)
             "r.pdf.grid" -> if (int(path) > 1) save("r.menu", false)
         }
+    }
+
+    private fun selectPenPreset(index: Int) {
+        val current = state.copy(fields = fields)
+        for (slot in 0..2) {
+            val prefix = "r.pen.presets.$slot"
+            val preset = current.penPreset(slot)
+            save("$prefix.tool", preset.tool)
+            save("$prefix.w", preset.width)
+            save("$prefix.color", preset.color)
+        }
+        val preset = state.copy(fields = fields).penPreset(index)
+        save("r.pen.slot", index)
+        save("r.pen.tool", preset.tool)
+        save("r.pen.w", preset.width)
+        save("r.pen.color", preset.color)
     }
 
     private fun resetPan() {

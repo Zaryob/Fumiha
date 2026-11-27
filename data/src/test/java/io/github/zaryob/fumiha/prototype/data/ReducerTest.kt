@@ -147,6 +147,23 @@ class ReducerTest {
         assertEquals(4.5f, note.studyEntries().first().inkStrokes.single().paperAspect)
     }
 
+    @Test fun penPresetsKeepIndependentSettings() {
+        var state = initialCatalogState()
+        val colors = listOf("#B84336", "#D4A017", "#2E5E8E")
+        for ((index, color) in colors.withIndex()) {
+            state = state.reduce("penPreset:$index")
+                .reduce("penPresetTip:marker")
+                .reduce("set:r.pen.color:$color")
+                .reduce("set:r.pen.w:${index + 2}")
+        }
+        for ((index, color) in colors.withIndex()) {
+            state = state.reduce("penPreset:$index")
+            assertEquals("marker", state.s("r.pen.tool"))
+            assertEquals(color, state.s("r.pen.color"))
+            assertEquals(index + 2, state.i("r.pen.w"))
+        }
+    }
+
     @Test fun folderNavigationFromRailAndFormatTabsWorkCleanly() {
         val fromNotes = initialCatalogState()
             .reduce("go:notes")

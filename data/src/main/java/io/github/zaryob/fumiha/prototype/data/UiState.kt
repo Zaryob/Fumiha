@@ -46,6 +46,10 @@ data class CatalogView(
     val appVersion: String = "",
 )
 data class DemoStroke(val w: Float, val c: String, val pts: String, val paperAspect: Float = 0f)
+val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal")
+val readerPenPresetKeys = (0..2).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
+data class ReaderPenPreset(val tool: String, val width: Int, val color: String)
+
 const val READER_INK_WIDTH = 1000
 const val READER_INK_HEIGHT = 1333
 
@@ -115,6 +119,21 @@ data class UiState internal constructor(
         (stroke as? Map<*, *>)?.let {
             DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
         }
+    }
+
+    fun penPreset(index: Int): ReaderPenPreset {
+        val prefix = "r.pen.presets.$index"
+        val fallbackTool = if (index == 0) s("r.pen.tool").takeIf { it in readerPenTips } ?: "pen" else "marker"
+        val fallbackColor = when (index) {
+            1 -> "#D4A017"
+            2 -> "#2E5E8E"
+            else -> s("r.pen.color", "#1E1D1B")
+        }
+        return ReaderPenPreset(
+            s("$prefix.tool").takeIf { it in readerPenTips } ?: fallbackTool,
+            i("$prefix.w", if (index == 0) i("r.pen.w", 3) else 3).coerceIn(1, 18),
+            s("$prefix.color").ifBlank { fallbackColor },
+        )
     }
 
     fun penExpanded(): Boolean = value("r.pen.expanded") != false
