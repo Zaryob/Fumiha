@@ -464,7 +464,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                                         activePoints.add(norm(event.x, event.y))
                                         if (activePoints.size > 1) {
                                             val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                                            dispatch("liveInk:3:#1E1D1B:$pts")
+                                            dispatch("liveInk:3:#1E1D1B:$pts:${w / h}")
                                         }
                                         activePoints.clear()
                                         true

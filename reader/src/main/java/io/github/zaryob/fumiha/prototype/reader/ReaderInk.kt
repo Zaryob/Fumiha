@@ -1044,7 +1044,7 @@ internal fun SplitPane(state: UiState, book: DemoBook, modifier: Modifier, horiz
                                                     .border(0.75.dp, HairlineStrong, CardShape),
                                             ) {
                                                 PaperInkPreview(
-                                                    strokes = entry.inkStrokes.map { PaperInkStroke(it.w, it.c, it.pts) },
+                                                    strokes = entry.inkStrokes.map { PaperInkStroke(it.w, it.c, it.pts, it.paperAspect) },
                                                     modifier = Modifier.fillMaxSize(),
                                                 )
                                             }

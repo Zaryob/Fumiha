@@ -750,7 +750,7 @@ private fun StudyEntryCard(
                     .border(0.75.dp, HairlineStrong, ControlShape),
             ) {
                 PaperInkPreview(
-                    strokes = entry.inkStrokes.map { PaperInkStroke(it.w, it.c, it.pts) },
+                    strokes = entry.inkStrokes.map { PaperInkStroke(it.w, it.c, it.pts, it.paperAspect) },
                     modifier = Modifier.fillMaxSize(),
                 )
             }

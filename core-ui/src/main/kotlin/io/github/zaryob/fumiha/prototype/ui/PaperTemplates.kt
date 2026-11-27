@@ -143,6 +143,7 @@ data class PaperInkStroke(
     val width: Float,
     val colorHex: String,
     val points: String,
+    val paperAspect: Float = 0f,
 )
 
 fun parsePaperInkColor(hex: String, fallback: Color = Ink): Color {
@@ -160,8 +161,12 @@ fun PaperInkPreview(
     logicalHeight: Float = 1400f,
 ) {
     Canvas(modifier) {
-        val sx = size.width / logicalWidth.coerceAtLeast(1f)
-        val sy = size.height / logicalHeight.coerceAtLeast(1f)
+        val aspect = strokes.firstOrNull { it.paperAspect.isFinite() && it.paperAspect > 0f }?.paperAspect
+        val fittedWidth = if (aspect != null) minOf(size.width, size.height * aspect) else size.width
+        val fittedHeight = if (aspect != null) minOf(size.height, size.width / aspect) else size.height
+        val offset = Offset((size.width - fittedWidth) / 2f, (size.height - fittedHeight) / 2f)
+        val sx = fittedWidth / logicalWidth.coerceAtLeast(1f)
+        val sy = fittedHeight / logicalHeight.coerceAtLeast(1f)
         val widthScale = sx.coerceIn(0.25f, 2f)
         for (stroke in strokes) {
             val pts = stroke.points.trim().split(' ').mapNotNull { token ->
@@ -169,7 +174,7 @@ fun PaperInkPreview(
                 if (comma <= 0) return@mapNotNull null
                 val x = token.substring(0, comma).toFloatOrNull() ?: return@mapNotNull null
                 val y = token.substring(comma + 1).toFloatOrNull() ?: return@mapNotNull null
-                Offset(x * sx, y * sy)
+                offset + Offset(x * sx, y * sy)
             }
             if (pts.isEmpty()) continue
             val color = parsePaperInkColor(stroke.colorHex, Ink)

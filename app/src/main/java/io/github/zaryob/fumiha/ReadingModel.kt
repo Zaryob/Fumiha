@@ -2465,7 +2465,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         JSONArray(raw).let { arr ->
                             List(arr.length()) { idx ->
                                 val obj = arr.getJSONObject(idx)
-                                mapOf("w" to obj.optDouble("w", 3.0), "c" to obj.optString("c", "#1E1D1B"), "pts" to obj.optString("pts"))
+                                mapOf(
+                                    "w" to obj.optDouble("w", 3.0),
+                                    "c" to obj.optString("c", "#1E1D1B"),
+                                    "pts" to obj.optString("pts"),
+                                    "paperAspect" to obj.optDouble("paperAspect", 0.0),
+                                )
                             }
                         }
                     }.getOrNull()

@@ -192,7 +192,12 @@ internal class Reducer(private var state: UiState) {
             "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
             "liveText" -> save("r.live.text", payload)
             "liveInk" -> {
-                val stroke = mapOf("w" to first.toDoubleOrNull(), "c" to second, "pts" to args.getOrElse(2) { "" })
+                val stroke = buildMap {
+                    put("w", first.toDoubleOrNull())
+                    put("c", second)
+                    put("pts", args.getOrElse(2) { "" })
+                    args.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }?.let { put("paperAspect", it) }
+                }
                 save("r.live.ink", list("r.live.ink") + stroke)
             }
             "liveUndoInk" -> save("r.live.ink", list("r.live.ink").dropLast(1))

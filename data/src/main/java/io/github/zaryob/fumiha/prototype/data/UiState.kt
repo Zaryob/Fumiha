@@ -45,7 +45,7 @@ data class CatalogView(
     val hasSources: Boolean = false,
     val appVersion: String = "",
 )
-data class DemoStroke(val w: Float, val c: String, val pts: String)
+data class DemoStroke(val w: Float, val c: String, val pts: String, val paperAspect: Float = 0f)
 const val READER_INK_WIDTH = 1000
 const val READER_INK_HEIGHT = 1333
 
@@ -146,6 +146,7 @@ data class UiState internal constructor(
                         (stroke["w"] as? Number)?.toFloat() ?: 3f,
                         stroke["c"]?.toString() ?: "#1E1D1B",
                         pts,
+                        paperAspect = (stroke["paperAspect"] as? Number)?.toFloat() ?: 0f,
                     )
                 }
             }.orEmpty()

@@ -138,6 +138,15 @@ class ReducerTest {
         }
     }
 
+    @Test fun studyPadKeepsItsAspectWhenSaved() {
+        val note = initialCatalogState()
+            .reduce("liveOpen:Sample")
+            .reduce("liveMode:ink")
+            .reduce("liveInk:3:#1E1D1B:100,200 400,600:4.5")
+            .reduce("liveToSplit")
+        assertEquals(4.5f, note.studyEntries().first().inkStrokes.single().paperAspect)
+    }
+
     @Test fun folderNavigationFromRailAndFormatTabsWorkCleanly() {
         val fromNotes = initialCatalogState()
             .reduce("go:notes")
