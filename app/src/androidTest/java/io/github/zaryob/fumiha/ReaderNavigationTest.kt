@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,10 +10,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zaryob.fumiha.data.LibraryRepository
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 
@@ -50,32 +54,65 @@ class ReaderNavigationTest {
         compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
     }
 
+    @Test fun anotherPdfCanTurnAndReturnWithoutMovingThePrimaryDocument() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val second = pdfFixture(context, "comparison-")
+        try {
+            val book = runBlocking { LibraryRepository.get(context).openFile(bookUri(context, second), "application/pdf") }
+            withPdf {
+                compose.onNodeWithTag("reader-zone-4").performClick()
+                compose.onNode(hasText("Daha fazla") or hasText("More")).performClick()
+                compose.onNode(hasText("Başka PDF karşılaştır") or hasText("Compare another PDF")).performClick()
+                compose.onNodeWithTag("comparison-catalog").performScrollToNode(hasText(book.title))
+                compose.onNode(hasText(book.title)).performClick()
+                waitForPage("comparison-page-1")
+                compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
+                    .performClick()
+                waitForPage("comparison-page-2")
+                compose.onNode(hasText("Önceki konuma dön") or hasText("Previous position")).performClick()
+                waitForPage("comparison-page-1")
+                compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
+            }
+        } finally {
+            second.delete()
+        }
+    }
+
     private fun withPdf(action: () -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = context.filesDir.resolve("opened-books").apply { mkdirs() }
-        val file = File.createTempFile("navigation-", ".pdf", directory)
+        val file = pdfFixture(context, "navigation-")
         try {
-            val pdf = PdfDocument()
-            try {
-                for (page in 1..2) {
-                    pdf.finishPage(pdf.startPage(PdfDocument.PageInfo.Builder(600, 800, page).create()))
-                }
-                file.outputStream().use(pdf::writeTo)
-            } finally {
-                pdf.close()
-            }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.opened-books", file)
-            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(bookUri(context, file), "application/pdf")
                 .setClass(context, ReadingActivity::class.java)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             ActivityScenario.launch<ReadingActivity>(intent).use {
-                compose.waitUntil(10_000) {
-                    compose.onAllNodes(hasTestTag("rendered-page-1")).fetchSemanticsNodes().isNotEmpty()
-                }
+                waitForPage("rendered-page-1", timeout = 10_000)
                 action()
             }
         } finally {
             file.delete()
         }
+    }
+
+    private fun pdfFixture(context: Context, prefix: String): File {
+        val directory = context.filesDir.resolve("opened-books").apply { mkdirs() }
+        val file = File.createTempFile(prefix, ".pdf", directory)
+        val pdf = PdfDocument()
+        try {
+            for (page in 1..2) {
+                pdf.finishPage(pdf.startPage(PdfDocument.PageInfo.Builder(600, 800, page).create()))
+            }
+            file.outputStream().use(pdf::writeTo)
+            return file
+        } finally {
+            pdf.close()
+        }
+    }
+
+    private fun bookUri(context: Context, file: File) =
+        FileProvider.getUriForFile(context, "${context.packageName}.opened-books", file)
+
+    private fun waitForPage(tag: String, timeout: Long = 5_000) = compose.waitUntil(timeout) {
+        compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
     }
 }

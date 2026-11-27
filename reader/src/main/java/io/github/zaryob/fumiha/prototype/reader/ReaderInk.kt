@@ -1158,7 +1158,7 @@ internal fun SplitPane(
             "other" -> if (state.catalog != null) {
                 val candidates = state.books.filter { it.f == "PDF" && it.id != book.id }
                 if (candidates.isEmpty()) Caption(stringResource(R.string.reader_compare_no_pdf))
-                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("comparison-catalog")) {
                     items(candidates, key = { it.id }) { candidate ->
                         EntryRow(candidate.t, candidate.a, "compare:${candidate.id}", "open")
                     }
