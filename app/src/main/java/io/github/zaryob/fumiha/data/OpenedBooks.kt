@@ -10,6 +10,7 @@ import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -47,23 +48,27 @@ internal class OpenedBooks(private val context: Context) {
         } catch (_: SecurityException) {
             // Some providers grant access only while their receiving activity is open.
         }
+        return save(id, filename, format) { output ->
+            val input = resolver.openInputStream(uri) ?: throw IOException("Cannot open book")
+            input.use {
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val bytes = input.read(buffer)
+                    if (bytes < 0) break
+                    output.write(buffer, 0, bytes)
+                }
+            }
+        }
+    }
+
+    suspend fun save(id: String, filename: String, format: BookFormat, write: suspend (OutputStream) -> Unit): Uri {
         val directory = context.filesDir.resolve("opened-books").resolve(id.digest())
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create a private book directory")
         val book = directory.resolve("book.${format.label.lowercase()}")
         val temporary = File.createTempFile("book-", ".tmp", directory)
         try {
-            val input = resolver.openInputStream(uri) ?: throw IOException("Cannot open book")
-            input.use {
-                temporary.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val bytes = input.read(buffer)
-                        if (bytes < 0) break
-                        output.write(buffer, 0, bytes)
-                    }
-                }
-            }
+            temporary.outputStream().use { write(it) }
             if (temporary.length() == 0L || !temporary.renameTo(book)) throw IOException("Cannot save book")
             return FileProvider.getUriForFile(context, authority, book, filename)
         } finally {

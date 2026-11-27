@@ -1,0 +1,20 @@
+<resources>
+    <string name="calibre_title">Calibre İçerik Sunucusu</string>
+    <string name="calibre_close">Kapat</string>
+    <string name="calibre_address">Sunucu adresi</string>
+    <string name="calibre_username">Kullanıcı adı (isteğe bağlı)</string>
+    <string name="calibre_password">Parola (isteğe bağlı)</string>
+    <string name="calibre_connect">Bağlan</string>
+    <string name="calibre_search">Ara</string>
+    <string name="calibre_empty">Burada kitap veya kategori yok.</string>
+    <string name="calibre_download">%1$s indir</string>
+    <string name="calibre_back">Geri</string>
+    <string name="calibre_server">Sunucu ayarları</string>
+    <string name="calibre_previous">Önceki sayfa</string>
+    <string name="calibre_next">Sonraki sayfa</string>
+    <string name="calibre_working">Calibre’ye bağlanılıyor…</string>
+    <string name="calibre_added">Kitap kitaplığa eklendi.</string>
+    <string name="calibre_invalid_address">HTTP veya HTTPS sunucu adresini gir.</string>
+    <string name="calibre_auth_error">Sunucu bilgilerini kontrol et. HTTP’de sunucu anonim erişim veya Digest kimlik doğrulaması kullanmalı.</string>
+    <string name="calibre_connection_error">Calibre’den katalog veya kitap alınamadı. Sunucu adresini kontrol edip yeniden dene.</string>
+</resources>

@@ -6,10 +6,10 @@
     <string name="catalog_save_backup_file">Save file</string>
     <string name="catalog_restore_backup">Restore a backup</string>
     <string name="catalog_backup_restore_help">Add your books to the library first. Existing reading data is kept.</string>
-    <string name="catalog_open_book_file">Open a PDF or EPUB file</string>
+    <string name="catalog_open_book_file">Open a book file</string>
     <string name="catalog_choose_book_file">Choose file</string>
     <string name="catalog_add_folder">Add folder</string>
-    <string name="catalog_empty">Add a folder with PDF or EPUB books.</string>
+    <string name="catalog_empty">Add a folder with books or choose a file.</string>
     <string name="lib_switch_to_list">List view</string>
     <string name="lib_switch_to_covers">Cover view</string>
     <string name="catalog_loading">Loading library…</string>
@@ -21,4 +21,10 @@
     <string name="catalog_delete_shelf">Delete shelf</string>
     <string name="catalog_delete_shelf_confirm">Delete “%1$s” shelf? Books inside stay in your library.</string>
     <string name="catalog_save">Save</string>
+    <string name="catalog_stardict">StarDict dictionary</string>
+    <string name="catalog_stardict_help">Select the .ifo, .idx or .idx.gz, and .dict or .dict.dz files together. Include .syn if available.</string>
+    <string name="catalog_add_dictionary">Add dictionary</string>
+    <string name="catalog_calibre">Calibre</string>
+    <string name="catalog_browse">Browse</string>
+    <string name="catalog_supported_formats">PDF, EPUB, CBZ, uncompressed CBR, TXT, FB2, and MOBI</string>
 </resources>

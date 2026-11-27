@@ -469,7 +469,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "findSelection" -> findSelection()
             "dictionarySource" -> payload.toLongOrNull()?.let { id ->
                 preferences.edit { putLong("dictionary.source", id) }
-                lookupDefinition()
+                lookupDefinition(fallBack = false)
             }
             "dismissTool" -> dismissTool()
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
@@ -777,21 +777,30 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     fun selectedText(): String? = draftSelection?.text?.takeIf { state.s("r.tool.mode") == "selection" }
 
-    fun importDictionary(uri: Uri) {
+    fun importDictionary(uri: Uri) = importDictionary(R.string.tools_dictionary_import_error) { dictionary.importFrom(uri) }
+
+    fun importStarDict(files: List<Uri>) =
+        importDictionary(R.string.tools_stardict_import_error) { dictionary.importStarDict(files) }
+
+    private fun importDictionary(errorMessage: Int, import: suspend () -> Long) {
         if (dictionaryImport?.isActive == true) return
         dictionaryImport = viewModelScope.launch {
             val app = getApplication<Application>()
             dictionaryLookup?.cancel()
+            if (state.s("r.tool.mode") != "dictionary") report(app.getString(R.string.tools_dictionary_importing))
             state = state.update("r.tool.importing" to true, "r.tool.definition" to app.getString(R.string.tools_dictionary_importing))
             try {
-                val id = withContext(Dispatchers.IO) { dictionary.importFrom(uri) }
+                val id = withContext(Dispatchers.IO) { import() }
                 preferences.edit { putLong("dictionary.source", id) }
                 if (state.s("r.tool.mode") == "dictionary") lookupDefinition()
+                else report(app.getString(R.string.tools_dictionary_imported))
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 if (state.s("r.tool.mode") == "dictionary") {
-                    state = state.update("r.tool.definition" to app.getString(R.string.tools_dictionary_import_error))
+                    state = state.update("r.tool.definition" to app.getString(errorMessage))
+                } else {
+                    report(app.getString(errorMessage))
                 }
             } finally {
                 state = state.update("r.tool.importing" to false)
@@ -1702,7 +1711,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         })
     }
 
-    private fun lookupDefinition() {
+    private fun lookupDefinition(fallBack: Boolean = true) {
         val selection = draftSelection ?: return
         val term = selection.text.splitToSequence(Regex("\\s+")).firstOrNull { it.any(Char::isLetter) }.orEmpty()
         if (term.isEmpty()) return
@@ -1713,8 +1722,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val sources = dictionary.sources()
-                    val source = sources.firstOrNull { it.id == preferred } ?: sources.firstOrNull()
-                    Triple(sources, source?.id, source?.let { dictionary.definition(term, it.id) })
+                    val ordered = sources.sortedByDescending { it.id == preferred }
+                    val match = (if (fallBack) ordered else ordered.take(1)).firstNotNullOfOrNull { source ->
+                        dictionary.definition(term, source.id)?.let { definition -> source.id to definition }
+                    }
+                    Triple(sources, match?.first ?: ordered.firstOrNull()?.id, match?.second)
                 }.getOrNull()
             }
             if (draftSelection !== selection || state.s("r.tool.mode") != "dictionary") return@launch

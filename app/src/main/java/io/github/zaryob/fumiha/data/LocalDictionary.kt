@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import io.github.zaryob.fumiha.R
 import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
@@ -52,50 +53,98 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
     }
 
     suspend fun importFrom(uri: Uri): Long {
-        val resolver = context.contentResolver
-        val displayName = if (uri.scheme == "content") {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0) else null
-            }
-        } else uri.lastPathSegment
-        val name = displayName.orEmpty().substringBeforeLast('.').trim().take(120)
+        val name = displayName(uri).substringBeforeLast('.').trim().take(120)
             .ifBlank { context.getString(R.string.tools_dictionary_default_name) }
-        val raw = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open dictionary")
-        val bounded = object : FilterInputStream(raw) {
-            private var scanned = 0L
-            override fun read(): Int = super.read().also { if (it != -1) count(1) }
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
-                super.read(buffer, offset, length).also { if (it > 0) count(it) }
-
-            private fun count(bytes: Int) {
-                scanned += bytes
-                if (scanned > 64L * 1024 * 1024) throw IOException("Dictionary exceeds 64 MiB")
+        val job = coroutineContext
+        return dictionaryInput(uri).limited(64L * 1024 * 1024).bufferedReader().use { input ->
+            replace(name, uri.toString()) { add ->
+                for (line in input.lineSequence()) {
+                    job.ensureActive()
+                    val separator = line.indexOf('\t')
+                    if (separator < 1) continue
+                    add(line.substring(0, separator).removePrefix("\uFEFF"), line.substring(separator + 1))
+                }
             }
         }
-        return bounded.bufferedReader().use { input ->
-            val db = writableDatabase
-            db.beginTransaction()
-            try {
-                val source = uri.toString()
-                db.execSQL("INSERT OR IGNORE INTO dictionaries (name, source) VALUES (?, ?)", arrayOf(name, source))
-                db.execSQL("UPDATE dictionaries SET name = ? WHERE source = ?", arrayOf(name, source))
-                val dictionary = db.rawQuery("SELECT id FROM dictionaries WHERE source = ?", arrayOf(source)).use {
-                    check(it.moveToFirst())
-                    it.getLong(0)
+    }
+
+    suspend fun importStarDict(uris: List<Uri>): Long {
+        val files = uris.associateBy { displayName(it).lowercase(Locale.ROOT) }
+        val ifoName = files.keys.singleOrNull { it.endsWith(".ifo") }
+            ?: throw IOException("Select one StarDict .ifo file")
+        val ifo = files.getValue(ifoName)
+        val base = ifoName.removeSuffix(".ifo")
+        val index = files["$base.idx"] ?: files["$base.idx.gz"] ?: throw IOException("Missing StarDict index")
+        val definitions = files["$base.dict"] ?: files["$base.dict.dz"] ?: throw IOException("Missing StarDict data")
+        val synonyms = files["$base.syn"]
+        val info = dictionaryInput(ifo).limited(64 * 1024).bufferedReader().use(StarDictInfo::read)
+        val job = coroutineContext
+        val temporary = java.io.File.createTempFile("stardict-", ".tmp", context.cacheDir)
+        try {
+            starDictInput(definitions, files["$base.dict"] == null).limited(MAX_STARDICT_DATA).use { stream ->
+                temporary.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        job.ensureActive()
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
                 }
-                db.delete("definitions", "dictionary = ?", arrayOf(dictionary.toString()))
-                var entries = 0
-                db.compileStatement("INSERT OR REPLACE INTO definitions VALUES (?, ?, ?)").use { insert ->
-                    insert.bindLong(1, dictionary)
-                    for (line in input.lineSequence()) {
-                        coroutineContext.ensureActive()
-                        val separator = line.indexOf('\t')
-                        if (separator < 1) continue
-                        val word = line.substring(0, separator).removePrefix("\uFEFF")
-                        val terms = listOf(word.key(TURKISH), word.key(Locale.ROOT)).distinct()
-                        val definition = line.substring(separator + 1).trim().take(8_000)
-                        if (definition.isBlank()) continue
-                        for (term in terms) {
+            }
+            java.io.RandomAccessFile(temporary, "r").use { data ->
+                return replace(info.name, ifo.toString()) { add ->
+                    starDictInput(index, files["$base.idx"] == null).use { words ->
+                        readStarDictEntries(info, words, data, synonyms?.let(::dictionaryInput), job::ensureActive, add)
+                    }
+                }
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
+        if (uri.scheme == "content") {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0)?.let { name -> return name }
+            }
+        }
+        return uri.lastPathSegment.orEmpty()
+    }
+
+    private fun dictionaryInput(uri: Uri): InputStream =
+        context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open dictionary")
+
+    private fun starDictInput(uri: Uri, compressed: Boolean): InputStream {
+        val stream = dictionaryInput(uri).buffered()
+        if (!compressed) return stream
+        try {
+            return java.util.zip.GZIPInputStream(stream)
+        } catch (error: IOException) {
+            stream.close()
+            throw error
+        }
+    }
+
+    private fun replace(name: String, source: String, read: ((String, String) -> Unit) -> Unit): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("INSERT OR IGNORE INTO dictionaries (name, source) VALUES (?, ?)", arrayOf(name, source))
+            db.execSQL("UPDATE dictionaries SET name = ? WHERE source = ?", arrayOf(name, source))
+            val dictionary = db.rawQuery("SELECT id FROM dictionaries WHERE source = ?", arrayOf(source)).use {
+                check(it.moveToFirst())
+                it.getLong(0)
+            }
+            db.delete("definitions", "dictionary = ?", arrayOf(dictionary.toString()))
+            var entries = 0
+            db.compileStatement("INSERT OR REPLACE INTO definitions VALUES (?, ?, ?)").use { insert ->
+                insert.bindLong(1, dictionary)
+                read { word, raw ->
+                    val definition = raw.trim().take(8_000)
+                    if (definition.isNotBlank()) {
+                        for (term in listOf(word.key(TURKISH), word.key(Locale.ROOT)).distinct()) {
                             if (term.isBlank() || term.length > 160) continue
                             insert.bindString(2, term)
                             insert.bindString(3, definition)
@@ -104,12 +153,12 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                         }
                     }
                 }
-                if (entries == 0) throw IOException("No tab-separated entries")
-                db.setTransactionSuccessful()
-                dictionary
-            } finally {
-                db.endTransaction()
             }
+            if (entries == 0) throw IOException("No dictionary entries")
+            db.setTransactionSuccessful()
+            return dictionary
+        } finally {
+            db.endTransaction()
         }
     }
 
@@ -118,5 +167,19 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
 
     private companion object {
         val TURKISH = Locale.forLanguageTag("tr")
+    }
+}
+
+internal fun InputStream.limited(limit: Long): InputStream = object : FilterInputStream(this) {
+    private var scanned = 0L
+
+    override fun read(): Int = super.read().also { if (it != -1) count(1) }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        super.read(buffer, offset, length).also { if (it > 0) count(it) }
+
+    private fun count(bytes: Int) {
+        scanned += bytes
+        if (scanned > limit) throw IOException("Input exceeds its size limit")
     }
 }

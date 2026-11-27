@@ -86,6 +86,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             ) {
                 T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
                 T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile", icon = "open")
+                T(stringResource(R.string.catalog_calibre), "openCalibre")
                 T(stringResource(R.string.catalog_favorites), "tog:lib.favorites", selected = state.b("lib.favorites"))
                 T(stringResource(R.string.lib_refresh_catalog), "catalog:refresh", icon = "refresh")
             }

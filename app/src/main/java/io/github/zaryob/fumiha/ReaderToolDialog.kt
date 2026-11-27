@@ -266,6 +266,9 @@ private fun ReaderToolCardContent(
             if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
+                if (sources.isEmpty() && !state.b("r.tool.importing")) {
+                    Text(stringResource(R.string.tools_stardict_import_help), color = InkSecondary, fontSize = 13.sp)
+                }
                 if (sources.size == 1) Text(sources.single().name, color = Ink, fontWeight = FontWeight.Bold)
                 if (sources.size > 1 && !state.b("r.tool.importing")) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -303,7 +306,16 @@ private fun ReaderToolCardContent(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (tool == "dictionary") {
-                    if (!state.b("r.tool.importing")) T(stringResource(R.string.tools_dictionary_file), "importDictionary")
+                    if (!state.b("r.tool.importing")) {
+                        T(stringResource(R.string.tools_stardict_add), "importStarDict")
+                        T(stringResource(R.string.tools_dictionary_file), "importDictionary")
+                    }
+                } else if (tool == "inkMark") {
+                    if (!state.b("r.tool.inkLoading") && !state.b("r.tool.inkOcr")) {
+                        T(stringResource(R.string.tools_ink_ocr), "inkMarkOcr:${state.i("r.tool.inkIndex")}")
+                    }
+                    if (text.isNotBlank()) T(stringResource(R.string.tools_dictionary), "dictionary")
+                    T(stringResource(R.string.tools_ink_marks), "inkMarks")
                 } else if (tool == "annotation") {
                     T(stringResource(R.string.tools_save_note), "annotationEdit:$note", selected = true)
                     T(stringResource(R.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")

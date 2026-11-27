@@ -82,7 +82,7 @@
     <string name="tools_dictionary_file">Select a TSV dictionary</string>
     <string name="tools_dictionary_importing">Importing dictionary…</string>
     <string name="tools_dictionary_import_error">Could not import the dictionary. Use tab-separated terms and definitions.</string>
-    <string name="tools_dictionary_missing">No definition found. You can import a UTF-8 TSV dictionary.</string>
+    <string name="tools_dictionary_missing">No definition found. Add a StarDict or UTF-8 TSV dictionary.</string>
     <string name="tools_footnote">Footnote</string>
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
     <string name="tools_no_readable_text">There is no readable text at this location.</string>
@@ -110,7 +110,7 @@
     <string name="tools_font_imported">Font loaded: %1$s</string>
     <string name="tools_font_import_error">Could not load font file (use TTF or OTF).</string>
     <string name="tools_licenses_title">Open-source notices</string>
-    <string name="tools_license_fumiha">Fumiha is licensed under GPLv3 (GNU General Public License v3.0) and runs offline with no internet permission.</string>
+    <string name="tools_license_fumiha">Fumiha is licensed under GPLv3 (GNU General Public License v3.0) Reading and dictionaries work offline. Calibre uses the network when you connect to a server.</string>
     <string name="tools_license_readium">Readium Mobile Toolkit (BSD 3-Clause License)</string>
     <string name="tools_shelf_exists">A shelf with this name already exists.</string>
     <string name="tools_shelf_renamed">Shelf renamed.</string>
@@ -122,6 +122,10 @@
     <string name="tools_relink_matches">Library matches</string>
     <string name="tools_relink_choose_file">Relink / Choose file</string>
     <string name="tools_relink_success">Source book relinked.</string>
+    <string name="tools_stardict_add">Add StarDict</string>
+    <string name="tools_stardict_import_error">Could not import the StarDict dictionary. Select the matching information, index, and data files together.</string>
+    <string name="tools_stardict_import_help">Select the .ifo, .idx or .idx.gz, and .dict or .dict.dz files together.</string>
+    <string name="tools_dictionary_imported">Dictionary added.</string>
     <string name="tools_ocr_auto">Automatic</string>
     <string name="tools_ocr_single">Single page</string>
     <string name="tools_ocr_spread">Two pages</string>

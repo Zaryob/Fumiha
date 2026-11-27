@@ -6,10 +6,10 @@
     <string name="catalog_save_backup_file">Dosyayı kaydet</string>
     <string name="catalog_restore_backup">Yedeği geri yükle</string>
     <string name="catalog_backup_restore_help">Önce kitaplarını kütüphaneye ekle. Mevcut okuma verileri korunur.</string>
-    <string name="catalog_open_book_file">PDF veya EPUB dosyası aç</string>
+    <string name="catalog_open_book_file">Kitap dosyası aç</string>
     <string name="catalog_choose_book_file">Dosya seç</string>
     <string name="catalog_add_folder">Klasör ekle</string>
-    <string name="catalog_empty">PDF veya EPUB kitaplarının bulunduğu bir klasör ekle.</string>
+    <string name="catalog_empty">Kitaplarının bulunduğu klasörü ekle veya bir dosya seç.</string>
     <string name="lib_switch_to_list">Liste görünümü</string>
     <string name="lib_switch_to_covers">Kapak görünümü</string>
     <string name="catalog_loading">Kütüphane yükleniyor…</string>
@@ -21,4 +21,10 @@
     <string name="catalog_delete_shelf">Rafı sil</string>
     <string name="catalog_delete_shelf_confirm">“%1$s” rafı silinsin mi? İçindeki kitaplar kütüphanende kalır.</string>
     <string name="catalog_save">Kaydet</string>
+    <string name="catalog_stardict">StarDict sözlüğü</string>
+    <string name="catalog_stardict_help">.ifo, .idx veya .idx.gz ve .dict veya .dict.dz dosyalarını birlikte seç. Varsa .syn dosyasını da ekle.</string>
+    <string name="catalog_add_dictionary">Sözlük ekle</string>
+    <string name="catalog_calibre">Calibre</string>
+    <string name="catalog_browse">Göz at</string>
+    <string name="catalog_supported_formats">PDF, EPUB, CBZ, sıkıştırmasız CBR, TXT, FB2 ve MOBI</string>
 </resources>

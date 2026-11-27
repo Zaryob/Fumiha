@@ -9,6 +9,7 @@ import androidx.core.content.edit
 import io.github.zaryob.fumiha.R
 import io.github.zaryob.fumiha.bookUri
 import java.io.IOException
+import java.io.OutputStream
 import java.util.BitSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -150,6 +151,28 @@ class LibraryRepository private constructor(private val context: Context) {
                 documents.readFile(id, retained, filename, format),
                 BookLocation(source.uri, source.uri, retained.toString()),
             )
+            change { database.addOpenedBook(source, found, System.currentTimeMillis()) }
+            snapshot.value.books.first { it.id == id }
+        }
+    }
+
+    internal suspend fun importCalibreBook(
+        listing: CalibreEntry,
+        download: CalibreDownload,
+        transfer: suspend (OutputStream) -> Unit,
+    ): Book = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val id = "fumiha:calibre:" + download.url.toString().digest()
+            val current = mutex.withLock { database.snapshot().books.firstOrNull { it.id == id } }
+            if (current != null && bookUri(context, current, null, null) != null) return@withLock current
+            val safeTitle = listing.title.map { if (it == '/' || it == '\\' || it.isISOControl()) ' ' else it }
+                .joinToString("").trim().take(140).ifBlank { "Calibre" }
+            val filename = "$safeTitle.${download.format.label.lowercase()}"
+            val retained = openedBooks.save(id, filename, download.format, transfer)
+            val source = Source(OPENED_BOOKS, context.getString(R.string.tools_opened_files))
+            val metadata = documents.readFile(id, retained, filename, download.format)
+            val book = metadata.copy(title = listing.title, author = listing.author.ifBlank { metadata.author })
+            val found = FoundBook(book, BookLocation(source.uri, source.uri, retained.toString()))
             change { database.addOpenedBook(source, found, System.currentTimeMillis()) }
             snapshot.value.books.first { it.id == id }
         }

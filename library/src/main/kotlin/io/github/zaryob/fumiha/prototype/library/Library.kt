@@ -543,10 +543,12 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                                 align = TextAlign.Center,
                             )
                             if (catalog?.loading == false) {
+                                LibraryText(stringResource(R.string.catalog_supported_formats), size = 13, align = TextAlign.Center)
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder", selected = true)
                                     T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
                                 }
+                                T(stringResource(R.string.catalog_calibre), "openCalibre")
                             }
                         }
                     }

@@ -15,6 +15,7 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -59,8 +60,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
+import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commitNow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -104,6 +107,7 @@ import java.io.File
 
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
+    private val calibre: CalibreCatalogModel by viewModels()
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
     private val refreshCadence = ReaderRefreshCadence()
     private val pagedRenderHandle = PagedTextRenderHandle()
@@ -136,6 +140,9 @@ class ReadingActivity : FragmentActivity() {
     private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importDictionary(uri)
     }
+    private val starDictPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) model.importStarDict(files)
+    }
     private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.openFile(uri, null)
     }
@@ -164,6 +171,11 @@ class ReadingActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         supportFragmentManager.fragmentFactory = EpubNavigatorFragment.createDummyFactory()
         super.onCreate(savedInstanceState)
+        supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+            override fun onFragmentViewCreated(manager: FragmentManager, fragment: Fragment, view: View, saved: Bundle?) {
+                keepEpubViewsOffline(view)
+            }
+        }, true)
         val obsolete = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
         if (obsolete.isNotEmpty()) supportFragmentManager.commitNow { obsolete.forEach { remove(it) } }
         enableEdgeToEdge()
@@ -278,6 +290,7 @@ class ReadingActivity : FragmentActivity() {
                             }
                         }
                         ReaderToolDialog(state, ::dispatch)
+                        CalibreCatalogDialog(calibre)
                     }
                 }
             }
@@ -361,6 +374,13 @@ class ReadingActivity : FragmentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    private fun keepEpubViewsOffline(view: View) {
+        when (view) {
+            is WebView -> view.settings.blockNetworkLoads = true
+            is ViewGroup -> for (index in 0 until view.childCount) keepEpubViewsOffline(view.getChildAt(index))
+        }
+    }
+
     private fun hideSystemBars() {
         WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
     }
@@ -375,12 +395,14 @@ class ReadingActivity : FragmentActivity() {
                     pagedRenderHandle.extractTargetAt(model.state.i("r.page"), x, y)?.let(model::selectPagedText)
                 }
             }
+            action == "openCalibre" -> calibre.open()
             action == "catalog:import" -> folderPicker.launch(null)
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("*/*"))
             action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
+            action == "importStarDict" -> starDictPicker.launch(arrayOf("*/*"))
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> {
                 model.selectedText()?.let { text ->

@@ -1,0 +1,20 @@
+<resources>
+    <string name="calibre_title">Calibre Content Server</string>
+    <string name="calibre_close">Close</string>
+    <string name="calibre_address">Server address</string>
+    <string name="calibre_username">Username (optional)</string>
+    <string name="calibre_password">Password (optional)</string>
+    <string name="calibre_connect">Connect</string>
+    <string name="calibre_search">Search</string>
+    <string name="calibre_empty">No books or categories here.</string>
+    <string name="calibre_download">Download %1$s</string>
+    <string name="calibre_back">Back</string>
+    <string name="calibre_server">Server settings</string>
+    <string name="calibre_previous">Previous page</string>
+    <string name="calibre_next">Next page</string>
+    <string name="calibre_working">Contacting Calibre…</string>
+    <string name="calibre_added">Book added to the library.</string>
+    <string name="calibre_invalid_address">Enter an HTTP or HTTPS server address.</string>
+    <string name="calibre_auth_error">Check the server credentials. On HTTP, Calibre must allow anonymous access or use Digest authentication.</string>
+    <string name="calibre_connection_error">Calibre did not provide a catalog or book. Check the server address and try again.</string>
+</resources>
