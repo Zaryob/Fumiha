@@ -10,8 +10,7 @@ internal fun PdfPageText.findText(page: Int, query: String, limit: Int): List<Te
         if (block.figure != null) continue
         val lines = block.lines.map { it.text.trim().replace(whitespace, " ") }
         val wraps = if (recognized) lines.zipWithNext().mapIndexedNotNull { index, (line, next) ->
-            (index + 1).takeIf { line.endsWith('-') && line.dropLast(1).lastOrNull()?.isLetter() == true &&
-                next.firstOrNull()?.isLowerCase() == true }
+            (index + 1).takeIf { wrapsWord(line, next) }
         }.toSet() else emptySet()
         val remaining = limit - size
         val ordinary = block.findInParagraph(page, needle, lines, emptySet()).take(remaining)
@@ -21,6 +20,21 @@ internal fun PdfPageText.findText(page: Int, query: String, limit: Int): List<Te
         if (size == limit) break
     }
 }
+
+internal fun wrapsWord(line: String, next: String): Boolean =
+    line.endsWith('-') && line.dropLast(1).lastOrNull()?.isLetter() == true && next.firstOrNull()?.isLowerCase() == true
+
+internal fun PdfPageText.speechText(): String = blocks.filter { it.figure == null }.mapNotNull { block ->
+    val lines = block.lines.map { it.text.trim().replace(whitespace, " ") }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return@mapNotNull null
+    buildString {
+        lines.forEachIndexed { index, line ->
+            val wraps = lines.getOrNull(index + 1)?.let { wrapsWord(line, it) } == true
+            append(if (wraps) line.dropLast(1) else line)
+            if (!wraps && index < lines.lastIndex) append(' ')
+        }
+    }
+}.joinToString("\n\n")
 
 private fun PdfTextBlock.findInParagraph(
     page: Int,

@@ -1,0 +1,43 @@
+package io.github.zaryob.fumiha
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PdfSpeechTextTest {
+    private fun line(text: String, top: Float = 0f) = PdfTextLine(text, PageBox(0f, top, 100f, top + 10f))
+    private fun page(vararg blocks: PdfTextBlock, recognized: Boolean = true) =
+        PdfPageText(100, 100, blocks.toList(), recognized)
+
+    @Test fun wrappedWordIsJoinedWithoutHyphen() {
+        val text = page(PdfTextBlock(listOf(line("Bu kita-"), line("bı okudum.")))).speechText()
+        assertEquals("Bu kitabı okudum.", text)
+    }
+
+    @Test fun hyphenBeforeCapitalOrAfterNonLetterIsKept() {
+        assertFalse(wrapsWord("Türk-", "İslam sentezi"))
+        assertFalse(wrapsWord("1990 -", "sonra"))
+        assertTrue(wrapsWord("yalnız-", "ca"))
+        val text = page(PdfTextBlock(listOf(line("Türk-"), line("İslam sentezi")))).speechText()
+        assertEquals("Türk- İslam sentezi", text)
+    }
+
+    @Test fun blocksBecomeParagraphsInOrderAndLinesJoinWithSpaces() {
+        val text = page(
+            PdfTextBlock(listOf(line("İlk satır"), line("ikinci satır"))),
+            PdfTextBlock(listOf(line("Yeni paragraf."))),
+        ).speechText()
+        assertEquals("İlk satır ikinci satır\n\nYeni paragraf.", text)
+    }
+
+    @Test fun embeddedTextAlsoJoinsWrappedWords() {
+        val text = page(PdfTextBlock(listOf(line("oku-"), line("yucu"))), recognized = false).speechText()
+        assertEquals("okuyucu", text)
+    }
+
+    @Test fun figureOnlyPageHasNoSpeech() {
+        val figure = PdfTextBlock(listOf(PdfTextLine("", PageBox(0f, 0f, 50f, 50f), isFigure = true)))
+        assertEquals("", page(figure).speechText())
+    }
+}
