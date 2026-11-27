@@ -40,7 +40,7 @@ class PrototypeTourTest(private val number: Int, private val screen: String, pri
             "Select all", "Highlights", "Daily reading time", "Hand preference", "Scanning", "Collapse",
             "Go to page", "Liman", "Font size", "Alignment", "Refresh mode", "Wavy line", "Next dictionary",
             "Go to footnotes", "Slow down", "Cell 5", "Zoom in", "Clear view", "Edit regions", "Bookmark",
-            "Page 11", "Could not open this file", "Weight", "Clear page", "Handwriting", "Close split",
+            "Page 11", "Could not open this file", "Pen 1", "Clear page", "Handwriting", "Close split",
             "Contrast", "Quick toolbar", "Suç ve Ceza", "Pink",
         )
 
@@ -77,7 +77,7 @@ class PrototypeTourTest(private val number: Int, private val screen: String, pri
             "reader" to "Yer imi",
             "reader" to "Sayfa 11",
             "reader" to "Bu dosya açılamadı",
-            "reader" to "Kalınlık",
+            "reader" to "Kalem 1",
             "reader" to "Sayfayı temizle",
             "reader" to "El yazısı",
             "reader" to "Bölmeyi kapat",
@@ -96,8 +96,7 @@ class PrototypeStylusTest {
         compose.runOnIdle { compose.activity.selectTour(32) }
         compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
         compose.onNode(
-            hasText("Kalem") or hasText("Pen") or
-                hasContentDescription("Kalem") or hasContentDescription("Pen"),
+            hasContentDescription("Kalem 1") or hasContentDescription("Pen 1"),
         ).performClick()
         val undo = compose.onNode(
             hasText("Geri al") or hasText("Undo") or

@@ -9,6 +9,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReducerTest {
+    @Test fun strokeKeepsItsPresetStyleAfterChangingTools() {
+        val state = initialCatalogState().update("r.book" to 12, "r.page" to 4)
+            .reduce("ink:6:#2E5E8E:100,120 200,300:marker")
+            .reduce("penPreset:0")
+            .reduce("ink:18:#1E1D1B:90,100 240,300:pen")
+        val (marker, fountain) = state.ink()
+        assertEquals("#2E5E8E", marker.c)
+        assertEquals(0.32f, inkStrokeOpacity(marker.kind, marker.w))
+        assertEquals(1f, inkStrokeOpacity(fountain.kind, fountain.w))
+    }
+
     @Test fun backClosesOneReaderLayerAtATime() {
         var state = reader(mapOf("sel" to "note", "pen" to mapOf("on" to true), "panel" to "toc", "menu" to true))
         state = reduce(state, "back")

@@ -1890,7 +1890,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val page = slot.toIntOrNull()
             if (page == null && slot != "notebook") return@mapNotNull null
             val path = if (page == null) "r.splitInk.$id" else "r.ink.$id:$page"
-            val strokes = decodeInk(raw).map { mapOf("w" to it.w, "c" to it.c, "pts" to it.pts) }
+            val strokes = decodeInk(raw).map { mapOf("w" to it.w, "c" to it.c, "pts" to it.pts, "kind" to it.kind, "paperAspect" to it.paperAspect) }
             path to strokes
         }
         state = state.update(*paths.toTypedArray())

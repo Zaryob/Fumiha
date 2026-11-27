@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -105,7 +106,7 @@ import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.roundToInt
 
-private data class StrokeData(val width: Float, val color: String, val points: List<Offset>)
+private data class StrokeData(val width: Float, val color: String, val points: List<Offset>, val kind: String)
 
 private class PenGesture {
     var pointer = -1
@@ -160,6 +161,7 @@ internal fun InkLayer(
                     val y = values.getOrNull(1)?.toFloatOrNull()
                     if (x != null && y != null) Offset(x, y) else null
                 },
+                stroke.kind,
             )
         }
     }
@@ -215,7 +217,7 @@ internal fun InkLayer(
                 gesture.lasso = tool == "lasso" && !gesture.erasing
                 gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
                 gesture.eraseArea = state.s("r.pen.erase") == "area"
-                gesture.activeColor = if (tool == "marker") "#E4C680" else state.s("r.pen.color", "#1E1D1B")
+                gesture.activeColor = state.s("r.pen.color", "#1E1D1B")
                 gesture.activeWidth = state.i("r.pen.w", 3).toFloat() * when (tool) {
                     "pencil" -> 0.75f
                     "brush" -> 1.9f
@@ -277,7 +279,7 @@ internal fun InkLayer(
                     } else if (gesture.points.distinct().size > 1) {
                         val key = if (split) "inksplit" else "ink"
                         val points = gesture.points.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                        dispatch("$key:${gesture.activeWidth}:${gesture.activeColor}:$points")
+                        dispatch("$key:${gesture.activeWidth}:${gesture.activeColor}:$points:$tool")
                     }
                 } else if (touch && !gesture.fingerMoved && onFingerTap != null) {
                     val zone = touchZoneIndex(event.x / canvasSize.width.coerceAtLeast(1), event.y / canvasSize.height.coerceAtLeast(1))
@@ -310,7 +312,7 @@ internal fun InkLayer(
             (projection?.top ?: 0f) + paper.y / READER_INK_HEIGHT * (projection?.height ?: size.height),
         )
         val previewStroke = if (gesture.points.isNotEmpty()) {
-            listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points))
+            listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points, tool))
         } else emptyList()
         val entries = strokes.filterIndexed { index, _ -> index !in gesture.erased } + previewStroke
         entries.forEachIndexed { idxInList, entry ->
@@ -323,11 +325,7 @@ internal fun InkLayer(
                 }
             }
             val rawColor = if (state.color || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
-            val color = when {
-                isLivePreview -> InkSecondary
-                entry.width >= 10f -> rawColor.copy(alpha = 0.36f)
-                else -> rawColor
-            }
+            val color = if (isLivePreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
             val effect = if (isLivePreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
             if (entry.points.size == 1) {
                 drawCircle(color, entry.width.dp.toPx() / 2f, displayPoint(entry.points.first()))
@@ -335,7 +333,8 @@ internal fun InkLayer(
                 drawPath(
                     line,
                     color,
-                    style = Stroke(width = entry.width.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = effect),
+                    style = Stroke(width = entry.width.dp.toPx(), cap = if (entry.kind == "marker") StrokeCap.Square else StrokeCap.Round,
+                        join = StrokeJoin.Round, pathEffect = effect),
                 )
             }
         }

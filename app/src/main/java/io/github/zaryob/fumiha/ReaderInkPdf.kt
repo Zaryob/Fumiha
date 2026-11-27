@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.pdf.PdfDocument
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import org.json.JSONArray
 import java.io.OutputStream
@@ -72,14 +73,15 @@ private fun drawInkPage(canvas: Canvas, title: String, page: InkPdfPage) {
         val points = parseStrokePoints(stroke.optString("pts")).filter { (x, y) -> x.isFinite() && y.isFinite() }
         val first = points.firstOrNull() ?: continue
         val color = stroke.optString("c")
-        val marker = stroke.optString("kind").ifBlank { if (color == "#E4C680") "marker" else "" } == "marker"
+        val kind = stroke.optString("kind")
         val thickness = stroke.optDouble("pageWidth").takeIf { it.isFinite() && it > 0 }
             ?: stroke.optDouble("w").takeIf { it.isFinite() && it > 0 }
             ?: continue
         paint.color = runCatching { Color.parseColor(color) }.getOrDefault(Color.BLACK)
-        paint.alpha = if (marker) 82 else 255
+        val storedWidth = stroke.optDouble("w", thickness).toFloat()
+        paint.alpha = (255 * inkStrokeOpacity(kind, storedWidth)).toInt()
         paint.strokeWidth = thickness.toFloat() * width / READER_INK_WIDTH
-        paint.strokeCap = if (marker) Paint.Cap.SQUARE else Paint.Cap.ROUND
+        paint.strokeCap = if (kind == "marker") Paint.Cap.SQUARE else Paint.Cap.ROUND
         val x = left + first.first * width / READER_INK_WIDTH
         val y = top + first.second * height / READER_INK_HEIGHT
         if (points.size == 1) {

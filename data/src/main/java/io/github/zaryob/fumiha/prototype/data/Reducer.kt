@@ -182,7 +182,12 @@ internal class Reducer(private var state: UiState) {
             "ink", "inksplit" -> {
                 val splitMode = command == "inksplit"
                 val key = strokeKey(splitMode)
-                val stroke = mapOf("w" to first.toDoubleOrNull(), "c" to second, "pts" to args.getOrElse(2) { "" })
+                val stroke = buildMap {
+                    put("w", first.toDoubleOrNull())
+                    put("c", second)
+                    put("pts", args.getOrElse(2) { "" })
+                    args.getOrNull(3)?.takeIf { it.isNotEmpty() }?.let { put("kind", it) }
+                }
                 save(key, list(key) + stroke)
                 save(redoKey(splitMode), emptyList<Any>())
             }

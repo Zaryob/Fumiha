@@ -6,6 +6,7 @@ import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.BookFormat
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
@@ -19,7 +20,8 @@ internal fun decodeInk(raw: String): List<DemoStroke> {
         val stroke = strokes.optJSONObject(index) ?: return@mapNotNull null
         val width = stroke.optDouble("w").toFloat().takeIf { it.isFinite() && it > 0 } ?: return@mapNotNull null
         val points = stroke.optString("pts").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        DemoStroke(width, stroke.optString("c", "#000"), points)
+        DemoStroke(width, stroke.optString("c", "#000"), points,
+            paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat(), kind = stroke.optString("kind"))
     }
 }
 
@@ -94,7 +96,10 @@ private fun Appendable.appendInk(label: String, strokes: List<DemoStroke>) {
 private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
     if (strokes.isEmpty()) return
     append("<svg xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"$label\" ")
-    append("viewBox=\"0 0 $READER_INK_WIDTH $READER_INK_HEIGHT\" width=\"$READER_INK_WIDTH\" height=\"$READER_INK_HEIGHT\">\n")
+    val aspect = strokes.firstNotNullOfOrNull { it.paperAspect.takeIf { ratio -> ratio in 0.1f..10f } }
+    val height = aspect?.let { (READER_INK_WIDTH / it).toInt() } ?: READER_INK_HEIGHT
+    val viewHeight = READER_INK_HEIGHT
+    append("viewBox=\"0 0 $READER_INK_WIDTH $viewHeight\" width=\"$READER_INK_WIDTH\" height=\"$height\" preserveAspectRatio=\"none\">\n")
     for (stroke in strokes) {
         val points = stroke.pts.splitToSequence(' ').mapNotNull { point ->
             val x = point.substringBefore(',').toIntOrNull()?.takeIf { it in 0..READER_INK_WIDTH }
@@ -103,8 +108,10 @@ private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
         }.joinToString(" ")
         if (points.isEmpty()) continue
         val color = stroke.c.takeIf(inkColor::matches) ?: "#000"
-        append("<polyline points=\"$points\" stroke=\"$color\" stroke-width=\"${stroke.w}\" ")
-        append("stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
+        val cap = if (stroke.kind == "marker") "square" else "round"
+        val opacity = inkStrokeOpacity(stroke.kind, stroke.w)
+        append("<polyline points=\"$points\" stroke=\"$color\" stroke-width=\"${stroke.w}\" stroke-opacity=\"$opacity\" ")
+        append("stroke-linecap=\"$cap\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
     }
     append("</svg>\n")
 }

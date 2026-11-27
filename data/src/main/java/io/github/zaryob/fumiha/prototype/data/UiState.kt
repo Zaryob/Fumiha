@@ -45,7 +45,14 @@ data class CatalogView(
     val hasSources: Boolean = false,
     val appVersion: String = "",
 )
-data class DemoStroke(val w: Float, val c: String, val pts: String, val paperAspect: Float = 0f)
+data class DemoStroke(val w: Float, val c: String, val pts: String, val paperAspect: Float = 0f, val kind: String = "")
+fun inkStrokeOpacity(kind: String, width: Float): Float = when {
+    kind == "marker" || (kind.isEmpty() && width >= 10f) -> 0.32f
+    kind == "pencil" -> 0.74f
+    kind == "charcoal" -> 0.82f
+    else -> 1f
+}
+
 val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal")
 val readerPenPresetKeys = (0..2).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
 data class ReaderPenPreset(val tool: String, val width: Int, val color: String)
@@ -105,19 +112,30 @@ data class UiState internal constructor(
 
     fun ink(split: Boolean = false) = list(inkKey(split)).mapNotNull { stroke ->
         (stroke as? Map<*, *>)?.let {
-            DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
+            DemoStroke(
+                (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),
+                paperAspect = (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
+                kind = it["kind"] as? String ?: "",
+            )
         }
     }
 
     fun redoInk(split: Boolean = false) = list(redoKey(split)).mapNotNull { stroke ->
         (stroke as? Map<*, *>)?.let {
-            DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
+            DemoStroke(
+                (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),
+                paperAspect = (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
+                kind = it["kind"] as? String ?: "",
+            )
         }
     }
 
     fun liveNoteInk() = list("r.live.ink").mapNotNull { stroke ->
         (stroke as? Map<*, *>)?.let {
-            DemoStroke((it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString())
+            DemoStroke(
+                (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),
+                paperAspect = (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
+            )
         }
     }
 
@@ -343,6 +361,7 @@ fun UiState.pdfSpread(): Boolean {
 fun initialCatalogState(): UiState {
     val defaults = mapOf(
         "screen" to "library",
+        "color" to true,
         "hand" to "right",
         "lib" to mapOf("source" to "all", "view" to "cover", "sort" to "recent", "page" to 0),
         "opt" to mapOf("autoScan" to false, "volKeys" to false),

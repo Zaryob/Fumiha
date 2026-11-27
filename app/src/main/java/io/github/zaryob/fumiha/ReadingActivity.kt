@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -492,14 +493,16 @@ class ReadingActivity : FragmentActivity() {
     ) {
         val drawActive = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() &&
             state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !pausedBySystem
+        val toolId = state.s("r.pen.tool")
         val tool = OnyxPenTool.fromToolId(
-            when (state.s("r.pen.tool")) {
+            when (toolId) {
                 "pen" -> "fountain"
                 "marker" -> "marker"
                 "brush" -> "brush"
                 "pencil" -> "pencil"
                 "lasso" -> "lasso"
                 "eraser" -> "eraser"
+                "charcoal" -> "charcoal"
                 else -> "fountain"
             },
         )
@@ -509,6 +512,7 @@ class ReadingActivity : FragmentActivity() {
             android.graphics.Color.parseColor(hex)
         }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
         val widthPx = (state.i("r.pen.w", 3) * 1.4f).coerceAtLeast(2f)
+        val latestStyle by rememberUpdatedState(Triple(toolId, widthPx, rawColor))
         val split = state.s("r.split") == "ink"
 
         var surfaceView by remember { mutableStateOf<SurfaceView?>(null) }
@@ -524,6 +528,7 @@ class ReadingActivity : FragmentActivity() {
                 surfaceView = host,
                 booxDisplay = boox,
                 onStrokeCommit = { points, committedTool ->
+                    val (kind, strokeWidth, strokeColor) = latestStyle
                     val scaled = points.map { (nx, ny) ->
                         (nx * READER_INK_WIDTH) to (ny * READER_INK_HEIGHT)
                     }
@@ -540,12 +545,12 @@ class ReadingActivity : FragmentActivity() {
                             val shapePts = buildShapeStrokePoints(state.s("r.pen.shape", "line"), scaled.first(), scaled.last())
                             val pts = shapePts.joinToString(" ") { (x, y) -> "${x.roundToInt()},${y.roundToInt()}" }
                             val cmd = if (split) "inksplit" else "ink"
-                            dispatch("$cmd:$widthPx:$rawColor:$pts")
+                            dispatch("$cmd:$strokeWidth:$strokeColor:$pts:$kind")
                         }
                         else -> {
                             val pts = scaled.joinToString(" ") { (x, y) -> "${x.roundToInt()},${y.roundToInt()}" }
                             val cmd = if (split) "inksplit" else "ink"
-                            dispatch("$cmd:$widthPx:$rawColor:$pts")
+                            dispatch("$cmd:$strokeWidth:$strokeColor:$pts:$kind")
                         }
                     }
                 },
