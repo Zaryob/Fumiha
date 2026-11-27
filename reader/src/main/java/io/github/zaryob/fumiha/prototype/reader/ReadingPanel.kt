@@ -310,11 +310,14 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = live && state.document.chapters.isEmpty())
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!epub) {
+        if (epub) {
+            Strong(stringResource(R.string.reader_go_to_epub_position))
+            PageNumber(page, count, stringResource(R.string.reader_epub_position))
+        } else {
             Strong("Sayfaya git")
             PageNumber(page, count)
         }
-        Text(if (epub) "%${(preview ?: position).roundToInt()}" else "/ $count · %$progress",
+        Text(if (epub) "/ $count · %${(preview ?: position).roundToInt()}" else "/ $count · %$progress",
             Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         if (live) T("Geri dön", "backpos", disabled = !state.b("r.canReturn"))
         else T(stringResource(R.string.reader_return_position, state.i("r.prev")), "backpos")

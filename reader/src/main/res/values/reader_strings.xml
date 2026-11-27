@@ -103,4 +103,6 @@
     <string name="reader_search_content">Content</string>
     <string name="reader_search_marks">Bookmarks and annotations</string>
     <string name="reader_search_count">%1$d results</string>
+    <string name="reader_go_to_epub_position">Go to position</string>
+    <string name="reader_epub_position">Position</string>
 </resources>

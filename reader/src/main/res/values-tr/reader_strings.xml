@@ -103,4 +103,6 @@
     <string name="reader_search_content">İçerik</string>
     <string name="reader_search_marks">Yer imleri ve açıklamalar</string>
     <string name="reader_search_count">%1$d sonuç</string>
+    <string name="reader_go_to_epub_position">Konuma git</string>
+    <string name="reader_epub_position">Konum</string>
 </resources>

@@ -243,10 +243,10 @@ internal fun ReaderField(
 }
 
 @Composable
-internal fun PageNumber(page: Int, maxPage: Int = PageCount) {
+internal fun PageNumber(page: Int, maxPage: Int = PageCount, label: String = "Sayfa") {
     val dispatch = LocalDispatch.current
     var value by remember(page) { mutableStateOf(page.toString()) }
-    ReaderField(value, { value = it.filter(Char::isDigit).take(maxPage.toString().length) }, "Sayfa", Modifier.width(76.dp), number = true) {
+    ReaderField(value, { value = it.filter(Char::isDigit).take(maxPage.toString().length) }, label, Modifier.width(76.dp), number = true) {
         value.toIntOrNull()?.let { dispatch("set:r.page:${it.coerceIn(1, maxPage)}") }
     }
 }
