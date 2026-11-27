@@ -271,6 +271,14 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                 PdfOcrMode.SINGLE -> null
                 PdfOcrMode.SPREAD -> options.divisionPercent.coerceIn(20, 80) / 100f
             }
+            val wholePage = if (options.mode == PdfOcrMode.SPREAD) null
+            else recognizeLines(bitmap, raster.width, raster.height, 0, batch)
+            if (options.mode == PdfOcrMode.AUTO &&
+                wholePage != null && raster.width > raster.height * 1.15f) {
+                val split = pdfOcrSplitPoint(raster.width, division ?: .5f)
+                val ordered = orderSeparatedOcrLines(raster.width, raster.height, split, wholePage)
+                if (ordered != null) return PdfPageText(raster.width, raster.height, ordered, recognized = true)
+            }
             if (division != null && raster.width > 1) {
                 val split = pdfOcrSplitPoint(raster.width, division)
                 val blocks = buildList {
@@ -288,7 +296,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                 }
                 return PdfPageText(raster.width, raster.height, blocks, recognized = true)
             }
-            val lines = recognizeLines(bitmap, raster.width, raster.height, 0, batch)
+            val lines = wholePage ?: recognizeLines(bitmap, raster.width, raster.height, 0, batch)
             val layout = PdfTextLayout(raster.width, raster.height, lines)
             val ordered = orderPdfText(layout.withFigures(raster))
             return PdfPageText(layout.width, layout.height, ordered, recognized = true)

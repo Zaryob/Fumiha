@@ -41,3 +41,23 @@ internal fun detectPdfOcrDivision(bitmap: Bitmap): Float? {
 
 internal fun pdfOcrSplitPoint(width: Int, fraction: Float): Int =
     (width * fraction).roundToInt().coerceIn(1, width - 1)
+
+/** Uses full-page OCR when the lines already fall on separate leaves. */
+internal fun orderSeparatedOcrLines(
+    width: Int, height: Int, split: Int, lines: List<PdfTextLine>,
+): List<PdfTextBlock>? {
+    val left = mutableListOf<PdfTextLine>()
+    val right = mutableListOf<PdfTextLine>()
+    val tolerance = width * .012f
+    for (line in lines) {
+        val bounds = line.bounds ?: return null
+        val center = (bounds.left + bounds.right) / 2
+        when {
+            center < split && bounds.right <= split + tolerance -> left.add(line)
+            center >= split && bounds.left >= split - tolerance -> right.add(line)
+            else -> return null
+        }
+    }
+    if (left.size < 2 || right.size < 2) return null
+    return orderPdfText(PdfTextLayout(width, height, left)) + orderPdfText(PdfTextLayout(width, height, right))
+}
