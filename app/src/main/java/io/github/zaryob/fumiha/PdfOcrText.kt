@@ -8,22 +8,46 @@ internal fun PdfPageText.findText(page: Int, query: String, limit: Int): List<Te
     if (needle.isEmpty() || limit <= 0) return@buildList
     for (block in blocks) {
         if (block.figure != null) continue
-        val lines = block.lines.map { it.text.replace(whitespace, " ") }
-        val paragraph = lines.joinToString(" ")
-        var match = paragraph.indexOf(needle, ignoreCase = true)
-        while (match >= 0 && size < limit) {
-            val end = match + needle.length
-            var offset = 0
-            val bounds = lines.mapIndexedNotNull { index, line ->
-                val first = offset
-                offset += line.length + 1
-                block.lines[index].bounds?.takeIf { first < end && first + line.length > match }?.rect()
-            }
-            val excerpt = paragraph.substring((match - 42).coerceAtLeast(0), (end + 48).coerceAtMost(paragraph.length))
-            add(TextTarget(page, excerpt, boxes = bounds))
-            match = paragraph.indexOf(needle, startIndex = end, ignoreCase = true)
-        }
+        val lines = block.lines.map { it.text.trim().replace(whitespace, " ") }
+        val wraps = if (recognized) lines.zipWithNext().mapIndexedNotNull { index, (line, next) ->
+            (index + 1).takeIf { line.endsWith('-') && line.dropLast(1).lastOrNull()?.isLetter() == true &&
+                next.firstOrNull()?.isLowerCase() == true }
+        }.toSet() else emptySet()
+        val remaining = limit - size
+        val ordinary = block.findInParagraph(page, needle, lines, emptySet()).take(remaining)
+        val wrapped = if (wraps.isEmpty()) emptySequence()
+        else block.findInParagraph(page, needle, lines, wraps).take(remaining)
+        addAll((ordinary + wrapped).sortedBy { it.first }.take(remaining).map { it.second })
         if (size == limit) break
+    }
+}
+
+private fun PdfTextBlock.findInParagraph(
+    page: Int,
+    needle: String,
+    lines: List<String>,
+    wraps: Set<Int>,
+): Sequence<Pair<Int, TextTarget>> = sequence {
+    val text = StringBuilder()
+    val joins = mutableListOf<Int>()
+    val ranges = lines.mapIndexed { index, line ->
+        val start = text.length
+        text.append(if (index + 1 in wraps) line.dropLast(1) else line)
+        val range = start until text.length
+        if (index + 1 in wraps) joins.add(text.length) else text.append(' ')
+        range
+    }
+    val paragraph = text.toString().trimEnd()
+    var match = paragraph.indexOf(needle, ignoreCase = true)
+    while (match >= 0) {
+        val end = match + needle.length
+        if (joins.isEmpty() || joins.any { it > match && it < end }) {
+            val matchingLines = ranges.indices.filter { !ranges[it].isEmpty() && ranges[it].first < end && ranges[it].last >= match }
+            val bounds = matchingLines.mapNotNull { linesIndex -> this@findInParagraph.lines[linesIndex].bounds?.rect() }
+            val excerpt = paragraph.substring((match - 42).coerceAtLeast(0), (end + 48).coerceAtMost(paragraph.length))
+            yield((matchingLines.firstOrNull() ?: 0) to TextTarget(page, excerpt, boxes = bounds))
+        }
+        match = paragraph.indexOf(needle, startIndex = end, ignoreCase = true)
     }
 }
 
