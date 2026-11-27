@@ -316,6 +316,15 @@ private fun ReadingScreen(state: UiState, modifier: Modifier, pageContent: (@Com
                         emphasized = true,
                     )
                 }
+                if (live && returnNoteId.isEmpty() && state.b("r.canReturn") && !pen && !tts &&
+                    !state.liveNoteOpen() && selection.isEmpty()) {
+                    CitationPill(
+                        label = stringResource(R.string.reader_previous_position),
+                        action = "backpos",
+                        modifier = Modifier.align(if (state.leftHand) Alignment.TopEnd else Alignment.TopStart)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
                 if (state.liveNoteOpen()) {
                     LiveNoteCard(state, Modifier.align(Alignment.BottomCenter))
                 } else if (selection in listOf("dict", "note", "foot")) {

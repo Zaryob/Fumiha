@@ -92,4 +92,12 @@
     <string name="reader_front_light">Front light</string>
     <string name="reader_front_light_warm">Warm light</string>
     <string name="reader_front_light_minimum">Minimum</string>
+    <string name="reader_navigation">Navigate</string>
+    <string name="reader_note_index">Notes</string>
+    <string name="reader_display">Display</string>
+    <string name="reader_full_refresh">Refresh now</string>
+    <string name="reader_display_unavailable">Device display controls are unavailable.</string>
+    <string name="reader_preview_empty_toc">Open page preview</string>
+    <string name="reader_pdf_layout">Page layout</string>
+    <string name="reader_previous_position">Previous position</string>
 </resources>

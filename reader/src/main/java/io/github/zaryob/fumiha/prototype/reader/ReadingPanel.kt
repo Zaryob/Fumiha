@@ -103,7 +103,13 @@ internal fun ReadingPanel(
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val tabs = listOf(
+            val tabs = if (live) listOf(
+                Tool("page", "open", stringResource(R.string.reader_navigation)) to "set:r.panel:null",
+                Tool("look", "aa", "Görünüm") to "panel:look",
+                Tool("notes", "note", stringResource(R.string.reader_note_index)) to "readerIndex:notes",
+                Tool("display", "light", stringResource(R.string.reader_display)) to "panel:display",
+                Tool("more", "more", "Daha fazla") to "panel:more",
+            ) else listOf(
                 Tool("page", "open", "Sayfa") to "set:r.panel:null",
                 Tool("toc", "toc", "İçindekiler") to "panel:toc",
                 Tool("look", "aa", "Görünüm") to "panel:look",
@@ -116,7 +122,11 @@ internal fun ReadingPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEach { (tab, action) ->
-                    val active = (tab.key == "page" && panel.isEmpty()) || tab.key == panel
+                    val notes = panel == "toc" && state.s("r.toc") in listOf("notes", "ink")
+                    val active = tab.key == panel ||
+                        (tab.key == "page" && (panel.isEmpty() || live && panel == "toc" && !notes)) ||
+                        (tab.key == "notes" && notes) ||
+                        (tab.key == "look" && panel == "layout")
                     Column(
                         Modifier
                             .fillMaxHeight()
@@ -152,7 +162,7 @@ internal fun ReadingPanel(
             }
             T("Masam", "split:text", icon = "split", selected = state.s("r.split").isNotEmpty(), horizontalPadding = 10.dp, fontSize = 13)
         }
-        val scroll = if (panel in listOf("look", "layout", "more") || (compact && panel != "toc")) {
+        val scroll = if (panel in listOf("look", "layout", "display", "more") || (compact && panel != "toc")) {
             Modifier.verticalScroll(key(panel) { rememberScrollState() })
         } else Modifier
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),
@@ -161,7 +171,7 @@ internal fun ReadingPanel(
                 "toc" -> Contents(state, book, viewportHeight)
                 "look" -> if (flow) LookFlow(state) else LookFixed(state)
                 "layout" -> LayoutPanel(state)
-                "more" -> if (live) {
+                "display" -> {
                     if (state.b("r.epd")) {
                         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Strong("Yenileme modu", Modifier.width(128.dp))
@@ -180,6 +190,13 @@ internal fun ReadingPanel(
                     }
                     FrontLightSlider(state, "cold", stringResource(R.string.reader_front_light))
                     FrontLightSlider(state, "warm", stringResource(R.string.reader_front_light_warm))
+                    if (state.b("r.epd")) {
+                        T(stringResource(R.string.reader_full_refresh), "boox:refresh", icon = "refresh")
+                    } else {
+                        Caption(stringResource(R.string.reader_display_unavailable))
+                    }
+                }
+                "more" -> if (live) {
                     LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
                     val bookMapLabel = stringResource(R.string.tools_book_map)
                     val pdfTextLabel = stringResource(R.string.tools_pdf_text_view)
@@ -205,7 +222,6 @@ internal fun ReadingPanel(
                         add(Tool("split:ink", "addpage", "El yazısı notu"))
                         add(Tool("split:text", "note", "Metin notu"))
                         add(Tool("exportNotes", "share", exportNotesLabel))
-                        if (state.b("r.epd")) add(Tool("boox:refresh", "refresh", "Şimdi tam yenile"))
                         add(Tool("go:zones", "touch", "Dokunma bölgeleri"))
                         add(Tool("go:qbset", "quick", "Hızlı çubuk"))
                         add(Tool("tog:r.status", "status", "Durum çubuğu"))
@@ -263,6 +279,13 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
     val epub = live && state.b("r.epub")
     val progress = if (epub) state.i("r.progress") else (page * 100f / count).roundToInt()
     val dispatch = LocalDispatch.current
+    if (live) {
+        MirroredRow(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T("İçindekiler", "readerIndex:toc", icon = "toc")
+            if (book.fixed) T(stringResource(R.string.tools_page_browser), "pdfPreview:4", icon = "grid")
+        }
+    }
     val recent = state.recent.filter { it.id != book.id }.take(3)
     val position = if (epub) progress.toDouble() else page.toDouble()
     var preview by remember(position) { mutableStateOf<Double?>(null) }
@@ -385,7 +408,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     Column(Modifier.weight(1f).fillMaxWidth()) {
         if (entries.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
-                Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
+                if (live && book.fixed && toc !in listOf("bm", "notes", "ink", "find")) {
+                    T(stringResource(R.string.reader_preview_empty_toc), "pdfPreview:4", icon = "grid")
+                } else {
+                    Text(tr("Henüz kayıt yok."), fontSize = 17.sp)
+                }
             }
         }
         entries.drop(page * per).take(per).forEachIndexed { index, e ->
@@ -715,6 +742,7 @@ internal fun LabeledSegment(state: UiState, label: String, path: String, vararg 
 @Composable
 private fun LookFixed(state: UiState) {
     if (state.catalog != null) {
+        T(stringResource(R.string.reader_pdf_layout), "panel:layout", icon = "page")
         LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
         ReaderControl(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, "%")
         ReaderControl(state, "r.pdf.contrast", "Kontrast", 0.0, 100.0, 5.0, "%")

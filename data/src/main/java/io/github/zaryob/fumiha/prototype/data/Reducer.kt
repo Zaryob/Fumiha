@@ -105,6 +105,10 @@ internal class Reducer(private var state: UiState) {
                 toggle("r.panel", first)
                 save("r.more", null)
             }
+            "readerIndex" -> if (first in listOf("toc", "notes")) {
+                menu(true, "toc")
+                put("r.toc", first)
+            }
             "split" -> toggle("r.split", first)
             "pendone" -> {
                 save("r.pen.on", false)
