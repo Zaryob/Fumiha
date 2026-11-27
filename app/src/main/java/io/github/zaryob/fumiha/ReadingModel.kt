@@ -2458,7 +2458,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun savePosition(location: String, progress: Int) {
         currentLocation = location
-        val position = ReadingPosition(location, progress)
+        // A visible position never completes a book. The catalog has a separate mark-as-finished action.
+        val position = ReadingPosition(location, progress.coerceIn(1, 99))
         if (position == pendingPosition || (pendingPosition == null && position == queuedPosition)) return
         pendingPosition = position.takeUnless { it == queuedPosition }
         if (pendingPosition == null) {

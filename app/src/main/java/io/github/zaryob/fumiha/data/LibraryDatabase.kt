@@ -226,7 +226,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     fun saveReadingPosition(id: String, location: String, progress: Int) = writableDatabase.transaction {
         val values = ContentValues().apply { put("book", id); put("location", location) }
         insertWithOnConflict("reading_positions", null, values, SQLiteDatabase.CONFLICT_REPLACE)
-        update("books", ContentValues().apply { put("progress", progress) }, "id = ?", arrayOf(id))
+        update("books", ContentValues().apply { put("progress", progress) },
+            "id = ? AND (progress IS NULL OR progress < 100)", arrayOf(id))
     }
 
     fun resetReadingPosition(id: String) = writableDatabase.transaction {
