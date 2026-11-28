@@ -456,6 +456,42 @@ fun findErasedStrokeIndices(
     return hit
 }
 
+/**
+ * The eraser path as a closed region when it was drawn as a loop, so the area eraser clears what
+ * the loop encloses and not only the ink under its outline. A back-and-forth rub also ends near
+ * where it began but encloses almost nothing, and stays a plain rub.
+ */
+fun eraserLoop(points: List<Pair<Float, Float>>): List<Pair<Float, Float>>? {
+    if (points.size < 6) return null
+    val perimeter = points.zipWithNext().sumOf { (a, b) ->
+        kotlin.math.hypot((b.first - a.first).toDouble(), (b.second - a.second).toDouble())
+    }.toFloat()
+    val first = points.first()
+    val last = points.last()
+    val gap = kotlin.math.hypot((last.first - first.first).toDouble(), (last.second - first.second).toDouble()).toFloat()
+    if (perimeter < 90f || gap > perimeter * 0.25f) return null
+    var twiceArea = 0.0
+    for (i in points.indices) {
+        val (x1, y1) = points[i]
+        val (x2, y2) = points[(i + 1) % points.size]
+        twiceArea += x1.toDouble() * y2 - x2.toDouble() * y1
+    }
+    val area = kotlin.math.abs(twiceArea) / 2.0
+    return points.takeIf { area >= perimeter.toDouble() * perimeter * 0.012 }
+}
+
+fun pointInLoop(x: Float, y: Float, loop: List<Pair<Float, Float>>): Boolean {
+    var inside = false
+    var j = loop.lastIndex
+    for (i in loop.indices) {
+        val (xi, yi) = loop[i]
+        val (xj, yj) = loop[j]
+        if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+        j = i
+    }
+    return inside
+}
+
 fun eraseStrokesWithMode(
     strokes: List<DemoStroke>,
     eraserPoints: List<Pair<Float, Float>>,
@@ -464,25 +500,30 @@ fun eraseStrokesWithMode(
 ): List<DemoStroke> {
     if (strokes.isEmpty() || eraserPoints.isEmpty()) return strokes
     val hitIndices = findErasedStrokeIndices(strokes, eraserPoints, radius)
-    if (hitIndices.isEmpty()) return strokes
     if (!areaMode) {
-        return strokes.filterIndexed { index, _ -> index !in hitIndices }
+        return if (hitIndices.isEmpty()) strokes else strokes.filterIndexed { index, _ -> index !in hitIndices }
     }
+    val loop = eraserLoop(eraserPoints)
+    if (hitIndices.isEmpty() && loop == null) return strokes
     val eraserSegs = eraserPoints.zipWithNext()
-    val eraserPtsSq = radius * radius
     fun pointErased(x: Float, y: Float, extraHalfW: Float): Boolean {
+        if (loop != null && pointInLoop(x, y, loop)) return true
         val dSq = (radius + extraHalfW) * (radius + extraHalfW)
         return eraserPoints.any { (ex, ey) -> (ex - x) * (ex - x) + (ey - y) * (ey - y) <= dSq } ||
             eraserSegs.any { (a, b) -> pointNearSegment(x, y, a.first, a.second, b.first, b.second, dSq) }
     }
     val out = ArrayList<DemoStroke>(strokes.size + 4)
     strokes.forEachIndexed { index, stroke ->
-        if (index !in hitIndices) {
+        if (index !in hitIndices && loop == null) {
             out += stroke
             return@forEachIndexed
         }
         val samples = parseInkSamples(stroke.pts)
-        if (samples.size < 2) return@forEachIndexed
+        if (samples.size < 2) {
+            val only = samples.firstOrNull()
+            if (index !in hitIndices && (only == null || loop == null || !pointInLoop(only.x, only.y, loop))) out += stroke
+            return@forEachIndexed
+        }
         val halfW = (maxOf(stroke.w, stroke.pageWidth) / 4f).coerceAtMost(8f)
         // Resample long spans so area eraser splits clean gaps even on 2-point straight strokes.
         val dense = ArrayList<InkSample>(samples.size)
@@ -503,6 +544,10 @@ fun eraseStrokesWithMode(
                 }
             }
             dense += cur
+        }
+        if (dense.none { pointErased(it.x, it.y, halfW) }) {
+            out += stroke
+            return@forEachIndexed
         }
         val run = ArrayList<InkSample>()
         fun flushRun() {

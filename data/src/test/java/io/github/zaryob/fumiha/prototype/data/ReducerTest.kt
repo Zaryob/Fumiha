@@ -417,6 +417,34 @@ class ReducerTest {
         assertTrue(split.none { s -> parseStrokePoints(s.pts).any { (x, _) -> x in 232f..268f } })
     }
 
+    @Test
+    fun areaEraserClearsWhatALoopEnclosesAndLeavesInkOutsideIt() {
+        val inside = DemoStroke(6f, "#2E5E8E", "300,300 340,310 380,300", kind = "pen")
+        val crossing = DemoStroke(6f, "#2E5E8E", "100,330 600,330", kind = "pen")
+        val outside = DemoStroke(6f, "#2E5E8E", "700,700 760,700", kind = "pen")
+        val loop = (0..24).map { step ->
+            val angle = step * 2 * Math.PI / 24
+            (340f + 120f * kotlin.math.cos(angle).toFloat()) to (310f + 120f * kotlin.math.sin(angle).toFloat())
+        }
+        assertTrue(eraserLoop(loop) != null)
+
+        val erased = eraseStrokesWithMode(listOf(inside, crossing, outside), loop, radius = 10f, areaMode = true)
+
+        assertTrue(inside !in erased)
+        assertTrue(outside in erased)
+        val kept = erased.filter { it != outside }.flatMap { parseStrokePoints(it.pts).map { p -> p.first } }
+        assertTrue(kept.isNotEmpty() && kept.none { it in 215f..465f })
+        assertTrue(kept.min() <= 100.5f && kept.max() >= 599.5f)
+    }
+
+    @Test
+    fun rubbingBackAndForthIsNotTreatedAsALoop() {
+        val rub = listOf(100f to 200f, 300f to 204f, 110f to 208f, 300f to 212f, 105f to 216f, 290f to 220f, 108f to 206f)
+        assertNull(eraserLoop(rub))
+        val below = DemoStroke(6f, "#2E5E8E", "150,400 250,400", kind = "pen")
+        assertEquals(listOf(below), eraseStrokesWithMode(listOf(below), rub, radius = 20f, areaMode = true))
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(
