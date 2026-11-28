@@ -156,7 +156,8 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         read(book, document, page).speechText()
     } catch (error: CancellationException) {
         throw error
-    } catch (_: Exception) {
+    } catch (error: Exception) {
+        android.util.Log.w("Fumiha", "Could not read PDF page $page for speech", error)
         ""
     }
 
