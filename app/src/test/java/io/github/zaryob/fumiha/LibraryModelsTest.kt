@@ -70,4 +70,10 @@ class LibraryModelsTest {
         assertEquals(first, book.location("missing"))
         assertNull(alpha.location())
     }
+
+    @Test fun resolveBookTitleFiltersPlaceholdersAndBlankNames() {
+        assertEquals("Design Patterns Paper", io.github.zaryob.fumiha.data.resolveBookTitle("untitled", "Design_Patterns-Paper.pdf"))
+        assertEquals("Clean Title", io.github.zaryob.fumiha.data.resolveBookTitle("Clean Title", "ignored_file.pdf"))
+        assertEquals("lecture notes 2", io.github.zaryob.fumiha.data.resolveBookTitle("  Untitled Document ", "dir/lecture_notes_2.pdf"))
+    }
 }

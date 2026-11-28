@@ -89,7 +89,7 @@ internal class DocumentSource(
             id = id,
             filename = doc.name,
             format = format,
-            title = info.title.ifBlank { doc.name.substringBeforeLast('.').ifBlank { doc.name } },
+            title = resolveBookTitle(info.title, doc.name),
             author = info.author,
             pages = info.pages,
             size = doc.size,

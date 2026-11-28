@@ -44,6 +44,18 @@ data class Book(
             ?: locations.firstOrNull()
 }
 
+private val placeholderBookTitles = setOf("untitled", "untitled document", "document", "unknown", "adlanmamış", "adsız")
+
+internal fun resolveBookTitle(title: String, filename: String): String {
+    val cleanTitle = title.trim()
+    if (cleanTitle.isNotEmpty() && cleanTitle.lowercase() !in placeholderBookTitles) return cleanTitle
+    val base = filename.trim().substringAfterLast('/').substringBeforeLast('.')
+        .replace(Regex("""[_-]+"""), " ")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+    return base.ifEmpty { cleanTitle.ifEmpty { filename.trim() } }
+}
+
 data class LibrarySnapshot(
     val sources: List<Source> = emptyList(),
     val folders: List<Folder> = emptyList(),
