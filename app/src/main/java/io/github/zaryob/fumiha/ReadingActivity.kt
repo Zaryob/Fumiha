@@ -389,7 +389,8 @@ class ReadingActivity : FragmentActivity() {
             state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select") && model.bookMap == null &&
             model.pdfText == null && model.pdfOcr == null
         if (!reading || !event.hasNoModifiers()) return false
-        val arrowPaging = state.s("r.split") != "text"
+        // Arrow keys adjust the thickness slider while the pen settings panel is open.
+        val arrowPaging = state.s("r.split") != "text" && !(state.b("r.pen.on") && state.penPanel() == "style")
         val volumePaging = state.b("opt.volKeys")
         val volumeDirection = if (state.b("opt.invKeys")) -1 else 1
         val direction = when (event.keyCode) {
