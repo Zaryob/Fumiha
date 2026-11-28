@@ -63,15 +63,21 @@ class ReaderNavigationTest {
         compose.onNodeWithTag("reader-zone-4").performClick()
         compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting"))
             .assertIsDisplayed().performClick()
-        val palmLock = hasContentDescription("El kilidi") or hasContentDescription("Palm lock")
+        // The touch lock lives in the bar's "More tools" panel, which must be closed before drawing.
+        val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
+        val palmLock = hasText("Dokunma kilidi") or hasText("Touch lock")
+        compose.onNode(more).performClick()
         if (compose.onAllNodes(palmLock and isSelected()).fetchSemanticsNodes().isNotEmpty()) {
             compose.onNode(palmLock).performClick()
         }
+        compose.onNode(more).performClick()
         compose.onNodeWithTag("reader-ink").performTouchInput {
             swipe(Offset(width * .35f, height * .33f), Offset(width * .60f, height * .40f))
         }
         compose.onNode(hasContentDescription("Geri al") or hasContentDescription("Undo")).assertIsEnabled()
+        compose.onNode(more).performClick()
         compose.onNode(palmLock).performClick()
+        compose.onNode(palmLock and isSelected()).assertIsDisplayed()
         compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
         compose.onNodeWithTag("reader-zone-4").assertIsEnabled().performClick()
         compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()

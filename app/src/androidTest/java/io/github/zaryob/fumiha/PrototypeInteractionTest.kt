@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -114,7 +115,10 @@ class PrototypeInteractionTest {
         compose.onNodeWithTag("prototype:library").assertIsDisplayed()
 
         showTour(32)
-        compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
+        compose.onNodeWithTag("reader-pen-clear").performClick()
+        if (compose.onAllNodes(hasTestTag("reader-pen-clear-confirm")).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("reader-pen-clear-confirm").performClick()
+        }
         button("Kalem çubuğunu daralt", "Collapse pen bar").performClick()
         button("Kalem araç çubuğu", "Stylus toolbar").performClick()
         button("Kalem 1", "Pen 1").assertIsDisplayed().assertWidthIsEqualTo(56.dp)

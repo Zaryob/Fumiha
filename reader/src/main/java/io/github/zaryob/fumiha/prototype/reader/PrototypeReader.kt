@@ -298,7 +298,10 @@ private fun ReadingScreen(
             val showQuickBar = state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen()
             val quickScale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
             val expanded = pen && state.penExpanded()
-            if (showQuickBar) {
+            // A side-docked pen bar takes over the edge the vertical quick bar would occupy.
+            val penOnQuickEdge = expanded && state.s("r.qbStyle") != "h" && !splitHorizontal &&
+                state.penDock() == (if (state.leftHand) "left" else "right")
+            if (showQuickBar && !penOnQuickEdge) {
                 val quickBottom = if (expanded && state.penDock() == "bottom") footerHeight + 144.dp else footerHeight + 12.dp
                 QuickBar(state, bottom = quickBottom, penSupported = penSupported, splitHorizontal = splitHorizontal)
             }
@@ -376,7 +379,9 @@ private fun ReadingScreen(
                     } else {
                         Modifier.align(penAlignment)
                     }
-                    PenBar(state, penOffsetMod)
+                    // A centred side bar keeps clear of the status footer on both ends.
+                    val penRoom = if (expanded && state.penDock() != "bottom") footerHeight * 2 else bottomPad
+                    PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom)
                 }
                 if (state.s("msg").isNotEmpty()) {
                     Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).heightIn(min = 48.dp)

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -94,7 +95,10 @@ class PrototypeStylusTest {
 
     @Test fun stylusStrokeCanBeUndone() {
         compose.runOnIdle { compose.activity.selectTour(32) }
-        compose.onNode(hasText("Sayfayı temizle") or hasText("Clear page")).performClick()
+        compose.onNodeWithTag("reader-pen-clear").performClick()
+        if (compose.onAllNodes(hasTestTag("reader-pen-clear-confirm")).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("reader-pen-clear-confirm").performClick()
+        }
         compose.onNode(
             hasContentDescription("Kalem 1") or hasContentDescription("Pen 1"),
         ).performClick()
