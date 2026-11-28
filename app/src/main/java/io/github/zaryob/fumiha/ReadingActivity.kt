@@ -557,6 +557,7 @@ class ReadingActivity : FragmentActivity() {
 
     private fun onDisplayPage(document: ReadingDocument, key: String, view: View = window.decorView) {
         if (booxDisplay == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        booxDisplay?.applyPageUpdate(view, model.state.s("r.rf.mode"), textPage = document !is ComicDocument)
         val every = model.state.i("r.rf.every")
         if (!refreshCadence.pageDisplayed(document, key, every)) return
         view.postOnAnimation {

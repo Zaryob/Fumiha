@@ -46,7 +46,7 @@ internal fun BooxRefreshPreset.toUpdateOption(): UpdateOption = when (this) {
 }
 
 internal fun readerUpdateMode(profile: String, textPage: Boolean): UpdateMode = when (profile) {
-    "fast" -> UpdateMode.DU_QUALITY
+    "fast" -> UpdateMode.DU
     "regal" -> if (textPage) UpdateMode.REGAL else UpdateMode.GU
     else -> UpdateMode.GU
 }
@@ -71,8 +71,12 @@ internal class BooxDisplay private constructor(private val context: Context) {
     val usesTemperatureControl: Boolean
         get() = runCatching { BrightnessController.getBrightnessType(context) == BrightnessType.CTM }.getOrDefault(false)
 
+    /**
+     * One full flash. Measured on the Note Air6 C against the panel driver's log: a plain
+     * `invalidate(view, GC)` never reaches the driver, while this request runs a full GC16 update.
+     */
     fun refresh(view: View): Boolean = runCatching {
-        EpdController.invalidate(view, UpdateMode.GC)
+        EpdController.repaintEveryThing(UpdateMode.GC)
         true
     }.getOrDefault(false)
 
@@ -82,9 +86,24 @@ internal class BooxDisplay private constructor(private val context: Context) {
         true
     }.getOrDefault(false)
 
+    /**
+     * Lets the reader choose its own waveform. The firmware keeps a refresh preset for every app
+     * and, while an app-wide update is in force, ignores the mode a view asks for; the panel
+     * driver's log on the Note Air6 C shows view requests being honoured only after that app-wide
+     * update is cleared. The profile's mode then becomes the page view's default.
+     */
     fun applyReaderUpdateMode(view: View, profile: String, textPage: Boolean): Boolean = runCatching {
+        EpdController.applyAppScopeUpdate(context.packageName, false, true, UpdateMode.None, 0)
         EpdController.setViewDefaultUpdateMode(view, readerUpdateMode(profile, textPage))
     }.getOrDefault(false)
+
+    /**
+     * Redraws the page that was just shown in the profile's waveform. A page turn drawn by the
+     * toolkit alone leaves no trace of the requested mode in the driver's log; this request does.
+     */
+    fun applyPageUpdate(view: View, profile: String, textPage: Boolean) {
+        runCatching { EpdController.invalidate(view, readerUpdateMode(profile, textPage)) }
+    }
 
     fun restoreUpdateMode(view: View) {
         runCatching { EpdController.resetViewUpdateMode(view) }

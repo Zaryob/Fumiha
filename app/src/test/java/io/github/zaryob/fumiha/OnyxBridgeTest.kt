@@ -70,7 +70,7 @@ class OnyxBridgeTest {
         assertEquals(UpdateMode.REGAL, readerUpdateMode("regal", textPage = true))
         assertEquals(UpdateMode.GU, readerUpdateMode("regal", textPage = false))
         assertEquals(UpdateMode.GU, readerUpdateMode("normal", textPage = true))
-        assertEquals(UpdateMode.DU_QUALITY, readerUpdateMode("fast", textPage = false))
+        assertEquals(UpdateMode.DU, readerUpdateMode("fast", textPage = false))
     }
 
     @Test fun palmLockDisableRegionPreservesFloatingToolbarExcludes() {
