@@ -101,6 +101,7 @@ internal class Reducer(private var state: UiState) {
                 save("r.find", "uyku")
                 find()
             }
+            "navPanel" -> menu(true, "nav")
             "panel" -> {
                 toggle("r.panel", first)
                 save("r.more", null)

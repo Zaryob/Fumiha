@@ -131,4 +131,9 @@
     <string name="reader_compare_bookmark">Karşılaştırma yer imi</string>
     <string name="reader_compare_error">Karşılaştırma belgesi açılamadı.</string>
     <string name="reader_compare_no_pdf">Kütüphanede başka PDF yok.</string>
+    <string name="reader_menu_navigate">Gezin</string>
+    <string name="reader_menu_view">Görünüm</string>
+    <string name="reader_menu_pen">Kalem</string>
+    <string name="reader_menu_notebook">Defter</string>
+    <string name="reader_menu_more">Diğer</string>
 </resources>

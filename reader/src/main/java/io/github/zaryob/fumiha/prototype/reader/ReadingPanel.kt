@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,11 +23,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +50,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.testTag
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -83,6 +92,10 @@ internal fun ReadingPanel(
 ) {
     val panel = state.s("r.panel")
     val live = state.catalog != null
+    if (live) {
+        ReadingMenuStrip(state, book, flow, viewportHeight, modifier)
+        return
+    }
     val maxHeight = viewportHeight * .45f
     val compact = maxHeight < 360.dp
     val height = (viewportHeight * .4f).coerceIn(minOf(360.dp, maxHeight), maxHeight)
@@ -169,96 +182,170 @@ internal fun ReadingPanel(
         } else Modifier
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).clipToBounds().then(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            when (panel) {
-                "toc" -> Contents(state, book, viewportHeight)
-                "look" -> if (flow) LookFlow(state) else LookFixed(state)
-                "layout" -> LayoutPanel(state)
-                "display" -> {
-                    if (state.b("r.epd")) {
-                        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Strong("Yenileme modu", Modifier.width(128.dp))
-                            StateSegment(state, "r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)",
-                                "fast" to "Hızlı", modifier = Modifier.weight(1f))
-                        }
-                        LabeledSegment(
-                            state,
-                            "Tam yenileme (sayfada bir)",
-                            "r.rf.every",
-                            "0" to stringResource(R.string.tools_device_default),
-                            "5" to "5",
-                            "10" to "10",
-                            "20" to "20",
-                            "50" to "50",
-                        )
-                    }
-                    FrontLightSlider(state, "cold", stringResource(R.string.reader_front_light))
-                    FrontLightSlider(state, "warm", stringResource(
-                        if (state.b("r.light.temperature")) R.string.reader_front_light_temperature
-                        else R.string.reader_front_light_warm,
-                    ))
-                    if (state.b("r.epd")) {
-                        T(stringResource(R.string.reader_full_refresh), "boox:refresh", icon = "refresh")
-                    } else {
-                        Caption(stringResource(R.string.reader_display_unavailable))
-                    }
-                }
-                "more" -> if (live) {
-                    LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
-                    val bookMapLabel = stringResource(R.string.tools_book_map)
-                    val pdfTextLabel = stringResource(R.string.tools_pdf_text_view)
-                    val pdfOcrLabel = stringResource(R.string.tools_pdf_ocr)
-                    val pageBrowserLabel = stringResource(R.string.tools_page_browser)
-                    val selectTextLabel = stringResource(R.string.tools_select_text)
-                    val inkMarksLabel = stringResource(R.string.reader_pen_marks)
-                    val ttsLabel = stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud)
-                    val voicesLabel = stringResource(R.string.tools_speech_voices)
-                    val exportNotesLabel = stringResource(R.string.tools_notes_export)
-                    val liveTools = buildList {
-                        add(Tool("bookMap", "toc", bookMapLabel))
-                        if (book.fixed) {
-                            add(Tool("pdfText", "notes", pdfTextLabel))
-                            add(Tool("pdfOcr", "search", pdfOcrLabel))
-                            add(Tool("pdfPreview:4", "grid", pageBrowserLabel))
-                            if (state.b("r.searchSupported")) add(Tool("pdfSelect", "select", selectTextLabel))
-                            add(Tool("inkMarks", "highlighter", inkMarksLabel))
-                            add(Tool("zact:pen", "pen", "El yazısı"))
-                        }
-                        if (state.b("r.ttsSupported")) {
-                            add(Tool("tts", "speak", ttsLabel))
-                            add(Tool("ttsVoices", "speak", voicesLabel))
-                        }
-                        if (book.fixed) add(Tool("compare:same", "split", stringResource(R.string.reader_compare_same)))
-                        add(Tool("compare:choose", "open", stringResource(R.string.reader_compare_other)))
-                        add(Tool("split:ink", "addpage", "El yazısı notu"))
-                        add(Tool("split:text", "note", "Metin notu"))
-                        add(Tool("exportNotes", "share", exportNotesLabel))
-                        add(Tool("exportInkPdf", "share", stringResource(R.string.tools_ink_pdf_export)))
-                        add(Tool("go:zones", "touch", "Dokunma bölgeleri"))
-                        add(Tool("go:qbset", "quick", "Hızlı çubuk"))
-                        add(Tool("tog:r.status", "status", "Durum çubuğu"))
-                        add(Tool("go:settings", "settings", "Tüm ayarlar"))
-                    }
-                    ToolGrid(liveTools, 4) { tool, m ->
-                        val selected = when (tool.key) {
-                            "zact:pen" -> state.b("r.pen.on")
-                            "split:ink" -> state.s("r.split") == "ink"
-                            "split:text" -> state.s("r.split") == "text"
-                            "tts" -> state.b("r.tts")
-                            "tog:r.status" -> state.b("r.status")
-                            else -> false
-                        }
-                        val sub = when (tool.key) {
-                            "tog:r.status" -> tr(if (state.b("r.status")) "Açık" else "Kapalı")
-                            else -> null
-                        }
-                        B(tool.icon, tool.label, tool.key, m, selected = selected, boxed = true, sub = sub)
-                    }
-                } else MorePanel(state)
-                else -> ReadingControls(state, book, flow)
-            }
+            PanelBody(state, book, flow, viewportHeight, panel, live)
         }
     }
 }
+
+/**
+ * The reader's menu: one strip along the bottom. Each button opens its own small panel above the
+ * strip, or acts at once (the pen and the notebook); with no panel open the page stays in view.
+ */
+@Composable
+private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier) {
+    val panel = state.s("r.panel")
+    val notes = panel == "toc" && state.s("r.toc") in listOf("notes", "ink")
+    val bodyMax = (viewportHeight * .45f - 64.dp).coerceAtLeast(120.dp)
+    val bodyHeight = (viewportHeight * .4f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .registerOverlayBounds("readingPanel")
+            .background(PaperLift)
+            .topRule(1.dp)
+            .consumeBackgroundTaps()
+            .testTag("reader-menu"),
+    ) {
+        if (panel.isNotEmpty()) {
+            val scroll = if (panel == "toc") Modifier else Modifier.verticalScroll(key(panel) { rememberScrollState() })
+            Column(
+                Modifier.fillMaxWidth().height(bodyHeight).bottomRule(1.dp).padding(horizontal = 20.dp, vertical = 12.dp)
+                    .clipToBounds().testTag("reader-menu-panel").then(scroll),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PanelBody(state, book, flow, viewportHeight, panel, live = true)
+            }
+        }
+        MirroredRow(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            MenuStripButton("toc", stringResource(R.string.reader_menu_navigate), "panel:nav",
+                panel == "nav" || panel == "toc" && !notes, Modifier.weight(1f))
+            MenuStripButton("aa", stringResource(R.string.reader_menu_view), "panel:look",
+                panel == "look" || panel == "layout", Modifier.weight(1f))
+            MenuStripButton("pen", stringResource(R.string.reader_menu_pen), "zact:pen", state.b("r.pen.on"), Modifier.weight(1f),
+                enabled = book.fixed)
+            MenuStripButton("notes", stringResource(R.string.reader_menu_notebook), "split:text",
+                state.s("r.split").isNotEmpty(), Modifier.weight(1f))
+            MenuStripButton("more", stringResource(R.string.reader_menu_more), "panel:more",
+                panel == "more" || panel == "display" || notes, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, enabled: Boolean = true) {
+    val tint = when {
+        !enabled -> InkTertiary
+        active -> Ink
+        else -> InkSecondary
+    }
+    Column(
+        modifier.fillMaxHeight().semantics { selected = active; contentDescription = label }
+            .then(if (enabled) Modifier.action(action) else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, Modifier.size(22.dp), tint)
+        Text(label, color = tint, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        Box(Modifier.width(28.dp).height(2.dp).background(if (active) Ink else Color.Transparent))
+    }
+}
+
+@Composable
+private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
+    when (panel) {
+        "toc" -> Contents(state, book, viewportHeight)
+        "look" -> if (flow) LookFlow(state) else LookFixed(state)
+        "layout" -> LayoutPanel(state)
+        "display" -> {
+            if (state.b("r.epd")) {
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Strong("Yenileme modu", Modifier.width(128.dp))
+                    StateSegment(state, "r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)",
+                        "fast" to "Hızlı", modifier = Modifier.weight(1f))
+                }
+                LabeledSegment(
+                    state,
+                    "Tam yenileme (sayfada bir)",
+                    "r.rf.every",
+                    "0" to stringResource(R.string.tools_device_default),
+                    "5" to "5",
+                    "10" to "10",
+                    "20" to "20",
+                    "50" to "50",
+                )
+            }
+            FrontLightSlider(state, "cold", stringResource(R.string.reader_front_light))
+            FrontLightSlider(state, "warm", stringResource(
+                if (state.b("r.light.temperature")) R.string.reader_front_light_temperature
+                else R.string.reader_front_light_warm,
+            ))
+            if (state.b("r.epd")) {
+                T(stringResource(R.string.reader_full_refresh), "boox:refresh", icon = "refresh")
+            } else {
+                Caption(stringResource(R.string.reader_display_unavailable))
+            }
+        }
+        "more" -> if (live) {
+            LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
+            val noteIndexLabel = stringResource(R.string.reader_note_index)
+            val displayLabel = stringResource(R.string.reader_display)
+            val bookMapLabel = stringResource(R.string.tools_book_map)
+            val pdfTextLabel = stringResource(R.string.tools_pdf_text_view)
+            val pdfOcrLabel = stringResource(R.string.tools_pdf_ocr)
+            val pageBrowserLabel = stringResource(R.string.tools_page_browser)
+            val selectTextLabel = stringResource(R.string.tools_select_text)
+            val inkMarksLabel = stringResource(R.string.reader_pen_marks)
+            val ttsLabel = stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.tools_read_aloud)
+            val voicesLabel = stringResource(R.string.tools_speech_voices)
+            val exportNotesLabel = stringResource(R.string.tools_notes_export)
+            val liveTools = buildList {
+                add(Tool("readerIndex:notes", "note", noteIndexLabel))
+                add(Tool("panel:display", "light", displayLabel))
+                add(Tool("bookMap", "toc", bookMapLabel))
+                if (book.fixed) {
+                    add(Tool("pdfText", "notes", pdfTextLabel))
+                    add(Tool("pdfOcr", "search", pdfOcrLabel))
+                    add(Tool("pdfPreview:4", "grid", pageBrowserLabel))
+                    if (state.b("r.searchSupported")) add(Tool("pdfSelect", "select", selectTextLabel))
+                    add(Tool("inkMarks", "highlighter", inkMarksLabel))
+                    add(Tool("zact:pen", "pen", "El yazısı"))
+                }
+                if (state.b("r.ttsSupported")) {
+                    add(Tool("tts", "speak", ttsLabel))
+                    add(Tool("ttsVoices", "speak", voicesLabel))
+                }
+                if (book.fixed) add(Tool("compare:same", "split", stringResource(R.string.reader_compare_same)))
+                add(Tool("compare:choose", "open", stringResource(R.string.reader_compare_other)))
+                add(Tool("split:ink", "addpage", "El yazısı notu"))
+                add(Tool("split:text", "note", "Metin notu"))
+                add(Tool("exportNotes", "share", exportNotesLabel))
+                add(Tool("exportInkPdf", "share", stringResource(R.string.tools_ink_pdf_export)))
+                add(Tool("go:zones", "touch", "Dokunma bölgeleri"))
+                add(Tool("go:qbset", "quick", "Hızlı çubuk"))
+                add(Tool("tog:r.status", "status", "Durum çubuğu"))
+                add(Tool("go:settings", "settings", "Tüm ayarlar"))
+            }
+            ToolGrid(liveTools, 4) { tool, m ->
+                val selected = when (tool.key) {
+                    "zact:pen" -> state.b("r.pen.on")
+                    "split:ink" -> state.s("r.split") == "ink"
+                    "split:text" -> state.s("r.split") == "text"
+                    "tts" -> state.b("r.tts")
+                    "tog:r.status" -> state.b("r.status")
+                    else -> false
+                }
+                val sub = when (tool.key) {
+                    "tog:r.status" -> tr(if (state.b("r.status")) "Açık" else "Kapalı")
+                    else -> null
+                }
+                B(tool.icon, tool.label, tool.key, m, selected = selected, boxed = true, sub = sub)
+            }
+        } else MorePanel(state)
+        else -> ReadingControls(state, book, flow)
+    }
+}
+
+private const val FRONT_LIGHT_DRAG_INTERVAL_MS = 200L
 
 @Composable
 private fun FrontLightSlider(state: UiState, channel: String, label: String) {
@@ -268,6 +355,14 @@ private fun FrontLightSlider(state: UiState, channel: String, label: String) {
     val dispatch = LocalDispatch.current
     var pending by remember(channel) { mutableStateOf<Double?>(null) }
     val shown = pending ?: value.toDouble()
+    // The light follows the thumb while it is dragged, a few steps a second so the panel is not
+    // flooded with changes; the release below settles the final step.
+    LaunchedEffect(channel) {
+        snapshotFlow { pending?.roundToInt() }.filterNotNull().distinctUntilChanged().collect { step ->
+            dispatch("boox:setLight:$channel:$step")
+            delay(FRONT_LIGHT_DRAG_INTERVAL_MS)
+        }
+    }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Strong(label, Modifier.width(128.dp))

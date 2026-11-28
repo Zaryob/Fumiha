@@ -131,4 +131,9 @@
     <string name="reader_compare_bookmark">Comparison bookmark</string>
     <string name="reader_compare_error">Could not open the comparison document.</string>
     <string name="reader_compare_no_pdf">There are no other PDFs in the library.</string>
+    <string name="reader_menu_navigate">Navigate</string>
+    <string name="reader_menu_view">View</string>
+    <string name="reader_menu_pen">Pen</string>
+    <string name="reader_menu_notebook">Notebook</string>
+    <string name="reader_menu_more">More</string>
 </resources>
