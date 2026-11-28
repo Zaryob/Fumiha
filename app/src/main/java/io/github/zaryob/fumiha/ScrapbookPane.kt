@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -551,13 +552,21 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
         var band by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
         var movePreview by remember { mutableStateOf<ScrapPage?>(null) }
         val page = movePreview ?: book.page
-        DisposableEffect(book) { onDispose { book.sheetBounds = null; book.cancelDrag() } }
+        DisposableEffect(book) { onDispose { book.sheetBounds = null; book.penSheet = null; book.cancelDrag() } }
+        // Leaving pen mode, a quote waiting for its place or typing all hand the sheet back to touch.
+        val writable = book.mode == "pen" && book.pending == null && book.editing == null
+        LaunchedEffect(writable) { if (!writable) book.penSheet = null else book.penSheet = book.sheetBounds }
         fun unit(value: Float) = with(density) { (value * scale).toDp() }
         fun font(value: Float) = with(density) { (value * scale).toSp() }
         PaperTemplateSurface(
             template,
             Modifier.size(sheetWidth, sheetHeight).shadow(1.dp).border(1.dp, HairlineStrong).clipToBounds()
-                .testTag("scrapbook-sheet").onGloballyPositioned { book.sheetBounds = it.boundsInRoot() }
+                .testTag("scrapbook-sheet").onGloballyPositioned {
+                    book.sheetBounds = it.boundsInRoot()
+                    val writable = book.mode == "pen" && book.pending == null && book.editing == null
+                    val bounds = if (writable) it.boundsInRoot() else null
+                    if (book.penSheet != bounds) book.penSheet = bounds
+                }
                 .pointerInput(scale) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = true)
@@ -572,6 +581,8 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                         }
                         when (controller.mode) {
                             "pen" -> {
+                                // The device's pen engine already has the stylus; taking it here too would write the stroke twice.
+                                if (controller.nativePen && down.type == PointerType.Stylus) return@awaitEachGesture
                                 controller.finishEditing()
                                 val points = mutableListOf(down.position)
                                 liveStroke = points.toList()

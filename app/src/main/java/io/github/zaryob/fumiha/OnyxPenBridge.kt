@@ -550,6 +550,9 @@ internal class OnyxPenSession(
     onStroke: (OnyxPenTarget, List<InkSample>, Boolean) -> Unit,
     onAvailabilityChanged: (Boolean) -> Unit,
     onLivePreview: (NativeInkPreview?) -> Unit = {},
+    // Whether the firmware paints the stroke itself while the pen moves. That is the fast path;
+    // a surface with a single fixed pen can use it even where the reader's page cannot.
+    private val hardwarePreview: Boolean = booxDisplay.useHardwareInkPreview,
 ) {
     private var helper: TouchHelper? = null
     private var maxPressure = 0f
@@ -616,7 +619,7 @@ internal class OnyxPenSession(
         override fun openRawDrawing() {
             val touchHelper = ensureHelper().openRawDrawing()
             // Explicitly pause the EPD pen started by openRawDrawing, even if the SDK's render flag is false.
-            if (!booxDisplay.useHardwareInkPreview) touchHelper.forceSetRawDrawingEnabled(false)
+            if (!hardwarePreview) touchHelper.forceSetRawDrawingEnabled(false)
         }
         override fun closeRawDrawing() {
             helper?.closeRawDrawing()
@@ -628,7 +631,7 @@ internal class OnyxPenSession(
         }
 
         override fun setRawDrawingEnabled(enabled: Boolean) {
-            if (booxDisplay.useHardwareInkPreview) {
+            if (hardwarePreview) {
                 helper?.setRawDrawingEnabled(enabled)
             } else {
                 helper?.setRawInputReaderEnable(enabled)
@@ -671,7 +674,7 @@ internal class OnyxPenSession(
         }
     }
 
-    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview, booxDisplay.useHardwareInkPreview)
+    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview, hardwarePreview)
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) = controller.sync()

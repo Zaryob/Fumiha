@@ -147,6 +147,7 @@ class ReadingActivity : FragmentActivity() {
     private val refreshCadence = ReaderRefreshCadence()
     private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
+    private var notebookPenSession: OnyxPenSession? = null
     private val nativeStrokeRenderer by lazy {
         booxDisplay?.let { display ->
             display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview) }
@@ -282,6 +283,12 @@ class ReadingActivity : FragmentActivity() {
                     },
                 ) {
                     Box(Modifier.fillMaxSize().background(Paper)) {
+                        val penSheet = model.scrapbook.penSheet
+                        if (booxDisplay != null && penSheet != null && !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()) {
+                            NotebookPenHost(booxDisplay!!, penSheet)
+                        } else if (model.scrapbook.nativePen) {
+                            androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
+                        }
                         when (state.s("screen")) {
                             "reader", "zones", "qbset" -> {
                                 val document = model.document
@@ -462,7 +469,9 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun updateNativePenFocus() {
-        onyxPenSession?.setForeground(readerResumed && hasWindowFocus() && !onyxNotificationOpen && !onyxFloatMenuOpen)
+        val foreground = readerResumed && hasWindowFocus() && !onyxNotificationOpen && !onyxFloatMenuOpen
+        onyxPenSession?.setForeground(foreground)
+        notebookPenSession?.setForeground(foreground)
     }
 
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
@@ -670,6 +679,46 @@ class ReadingActivity : FragmentActivity() {
                 refreshDisplay(view)
             }
         }
+    }
+
+    /**
+     * Writes on the notebook sheet through the device's own pen engine, which paints the stroke
+     * as the pen moves instead of waiting for the app to redraw the page. The finished stroke is
+     * then handed to the notebook like any other.
+     */
+    @Composable
+    private fun NotebookPenHost(boox: BooxDisplay, sheet: androidx.compose.ui.geometry.Rect) {
+        val notebook = model.scrapbook
+        val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
+        val widthPx = (3f * sheet.width / SCRAP_WIDTH).coerceAtLeast(2f)
+        val target = OnyxPenTarget(-1, notebook.pageIndex, InkProjection(sheet.left, sheet.top, sheet.width, sheet.height), bounds,
+            "ballpoint", "line", "#1E1D1B", android.graphics.Color.rgb(30, 29, 27), 3f, widthPx, false)
+        var surface by remember { mutableStateOf<SurfaceView?>(null) }
+        AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
+        val host = surface ?: return
+        val session = remember(host, boox) {
+            OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
+                if (erasing) {
+                    notebook.edit { page -> page.copy(strokes = page.strokes.filterNot { stroke -> samples.any { stroke.near(it.x, it.y, 14f) } }) }
+                } else if (samples.isNotEmpty()) {
+                    val stroke = ScrapStroke(notebook.newId("s"), 3f, "#1E1D1B", samples.map { it.x to it.y })
+                    notebook.edit { it.copy(strokes = it.strokes + stroke) }
+                }
+            }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true)
+        }
+        DisposableEffect(session) {
+            notebookPenSession = session
+            session.attach()
+            updateNativePenFocus()
+            onDispose {
+                if (notebookPenSession === session) notebookPenSession = null
+                session.detach()
+                notebook.nativePen = false
+            }
+        }
+        // Anything else that changes the page has to reach the screen, so the engine yields for it.
+        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.canUndo)
+        LaunchedEffect(session, target, revision) { session.configure(target, emptyList(), revision, 0) }
     }
 
     @Composable

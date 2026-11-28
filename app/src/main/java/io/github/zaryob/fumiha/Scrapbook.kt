@@ -376,6 +376,10 @@ internal class ScrapbookController(
     var editing by mutableStateOf<String?>(null)
     var loaded by mutableStateOf(false)
         private set
+    /** True while the device's own pen engine is taking the stylus on the sheet. */
+    var nativePen by mutableStateOf(false)
+    /** Where the sheet is on screen while the pen may write on it; null otherwise. */
+    var penSheet by mutableStateOf<Rect?>(null)
     var canUndo by mutableStateOf(false)
         private set
     var sheetBounds: Rect? = null
