@@ -48,7 +48,11 @@ internal fun snapMarkToPdfTextLines(
         }.sorted()
         val medianHeight = candidateHeights.getOrNull(candidateHeights.size / 2) ?: 0f
 
-        val snappedSegments = ArrayList<List<InkSample>>()
+        // A stroke that stays within about one line of text marks one line only: the tolerance
+        // bands of neighbouring lines overlap, so the nearest line wins instead of all of them.
+        val strokeMeanY = layoutPts.map { it.second }.average().toFloat()
+        val singleLine = medianHeight > 0f && strokeMaxY - strokeMinY <= medianHeight * 1.1f
+        val snapped = ArrayList<Pair<Float, List<InkSample>>>()
         for (line in layout.lines) {
             if (line.isFigure) continue
             val words = line.words
@@ -108,10 +112,13 @@ internal fun snapMarkToPdfTextLines(
             val endXInk = segRight / sxInkToLayout
             val yInk = (snapYLayout / syInkToLayout).coerceIn(0f, projectionHeightInk)
             if (endXInk - startXInk >= 2f) {
-                snappedSegments += listOf(InkSample(startXInk, yInk), InkSample(endXInk, yInk))
+                snapped += kotlin.math.abs(strokeMeanY - snapYLayout) to
+                    listOf(InkSample(startXInk, yInk), InkSample(endXInk, yInk))
             }
         }
-        if (snappedSegments.isNotEmpty()) return snappedSegments
+        if (snapped.isNotEmpty()) {
+            return if (singleLine) listOf(snapped.minBy { it.first }.second) else snapped.map { it.second }
+        }
     }
 
     val straight = snapLinearMarkPoints(samples.map { it.x to it.y }, tool)

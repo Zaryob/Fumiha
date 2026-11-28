@@ -272,6 +272,26 @@ class InkPenFixesTest {
     }
 
     @Test
+    fun aMarkDrawnBetweenTwoLinesLandsOnTheNearestLineOnly() {
+        // Tight leading: each line's tolerance band reaches into its neighbours.
+        val lines = (0..2).map { row ->
+            PdfTextLine("line $row", PageBox(100f, 100f + row * 32f, 500f, 128f + row * 32f))
+        }
+        val layout = PdfTextLayout(600, 800, lines)
+        val height = READER_INK_HEIGHT.toFloat()
+        fun ink(x: Float, y: Float) = InkSample(x / 600f * READER_INK_WIDTH, y / 800f * height)
+
+        // Just under the first line, inside the top band of the second.
+        val underline = snapMarkToPdfTextLines(listOf(ink(150f, 130f), ink(300f, 131f)), "underline", height, layout)
+        assertEquals(1, underline.size)
+        assertEquals(128f / 800f * height, underline.single().first().y, height * 0.01f)
+
+        val strike = snapMarkToPdfTextLines(listOf(ink(150f, 150f), ink(300f, 149f)), "strike", height, layout)
+        assertEquals(1, strike.size)
+        assertEquals(146f / 800f * height, strike.single().first().y, height * 0.01f)
+    }
+
+    @Test
     fun readingModelEraseInkAtPreservesMetadataAndSupportsAreaMode() {
         val before = listOf(
             DemoStroke(6f, "#2E5E8E", "100,200 400,200", kind = "pen", pageWidth = 12f, paperAspect = 1.4f),
