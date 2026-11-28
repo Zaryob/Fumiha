@@ -118,6 +118,22 @@ val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "cha
 val readerPenPresetKeys = (0..2).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
 data class ReaderPenPreset(val tool: String, val width: Int, val color: String)
 
+const val PEN_WIDTH_MIN = 1
+const val PEN_WIDTH_MAX = 18
+
+/** Tools whose options panel opens with the tool and is hidden by tapping the selected tool again. */
+val penPanelTools = listOf("eraser", "shapes", "lasso")
+
+/** Maps a position along the thickness rail (0 = thin end, 1 = thick end) to a stored pen width. */
+fun penWidthAtFraction(fraction: Float): Int {
+    if (fraction.isNaN()) return PEN_WIDTH_MIN
+    val span = PEN_WIDTH_MAX - PEN_WIDTH_MIN
+    return PEN_WIDTH_MIN + Math.round(fraction.coerceIn(0f, 1f) * span)
+}
+
+fun penWidthFraction(width: Int): Float =
+    (width.coerceIn(PEN_WIDTH_MIN, PEN_WIDTH_MAX) - PEN_WIDTH_MIN).toFloat() / (PEN_WIDTH_MAX - PEN_WIDTH_MIN)
+
 const val READER_INK_WIDTH = 1000
 const val READER_INK_HEIGHT = 1333
 
@@ -220,8 +236,23 @@ data class UiState internal constructor(
     }
 
     fun penExpanded(): Boolean = value("r.pen.expanded") != false
-    fun penDock(): String = s("r.pen.dock", "bottom")
+    /** The saved bar edge; until the user moves the bar it sits on the side edge of the writing hand. */
+    fun penDock(): String = s("r.pen.dock").takeIf { it in listOf("top", "bottom", "left", "right") }
+        ?: if (leftHand) "left" else "right"
     fun penSub(): String = s("r.pen.sub")
+
+    /** Which settings panel is open beside the pen bar, or null when only the bar shows. */
+    fun penPanel(): String? {
+        val sub = penSub()
+        val tool = s("r.pen.tool")
+        return when {
+            sub == "more" || sub == "dock" -> sub
+            sub == "style" -> "style".takeIf { tool in readerPenTips }
+            sub == "hide" -> null
+            tool in penPanelTools -> tool
+            else -> null
+        }
+    }
     fun penShape(): String = s("r.pen.shape", "line")
     fun penPalmLock(): Boolean = b("r.pen.palm")
     fun readerTouchEnabled(): Boolean = b("r.touch") && !(b("r.pen.on") && penPalmLock())
@@ -588,7 +619,7 @@ fun initialCatalogState(): UiState {
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
-            "pen" to mapOf("on" to false, "tool" to "pen", "shape" to "line", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "dock" to "bottom", "palm" to false, "sub" to null),
+            "pen" to mapOf("on" to false, "tool" to "pen", "shape" to "line", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "palm" to false, "sub" to null),
             "live" to mapOf("open" to false, "mode" to "text", "quote" to "", "text" to "", "page" to 1, "ink" to emptyList<Any>()),
         ),
     )

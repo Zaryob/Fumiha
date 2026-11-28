@@ -2390,7 +2390,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
-            "r.pen.dock" to (preferences.getString("r.pen.dock", "bottom") ?: "bottom"),
+            "r.pen.dock" to preferences.getString("r.pen.dock", null),
             "r.splitRatio" to (preferences.getString("r.splitRatio", "50") ?: "50"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),

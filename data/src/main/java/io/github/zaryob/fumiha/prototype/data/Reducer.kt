@@ -142,9 +142,11 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.presets.${int("r.pen.slot")}.tool", first)
             }
             "penTool" -> {
+                // A panel tool opens its options when picked; tapping it again hides or reopens them.
+                val same = flag("r.pen.on") && first in penPanelTools && text("r.pen.tool") == first
                 save("r.pen.on", true)
                 if (first.isNotEmpty()) save("r.pen.tool", first)
-                save("r.pen.sub", null)
+                save("r.pen.sub", if (same && text("r.pen.sub").isEmpty()) "hide" else null)
             }
             "lassoCancel" -> {
                 selectPenPreset(int("r.pen.slot"))

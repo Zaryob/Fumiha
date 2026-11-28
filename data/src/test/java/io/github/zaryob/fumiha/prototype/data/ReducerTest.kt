@@ -125,7 +125,9 @@ class ReducerTest {
 
     @Test fun floatingPenBarControlsDockPalmLockAndTemplates() {
         val initial = initialCatalogState()
-        assertEquals("bottom", initial.penDock())
+        assertEquals("right", initial.penDock())
+        assertEquals("left", initial.reduce("set:hand:left").penDock())
+        assertEquals("bottom", initial.reduce("set:hand:left").reduce("penDock:bottom").penDock())
         val state = initial
             .reduce("penSphere")
             .reduce("penDock:right")
@@ -168,6 +170,54 @@ class ReducerTest {
             .reduce("liveInk:3:#1E1D1B:100,200 400,600:4.5")
             .reduce("liveToSplit")
         assertEquals(4.5f, note.studyEntries().first().inkStrokes.single().paperAspect)
+    }
+
+    @Test fun thicknessRailCoversTheWholeStoredRange() {
+        assertEquals(1, penWidthAtFraction(0f))
+        assertEquals(18, penWidthAtFraction(1f))
+        assertEquals(1, penWidthAtFraction(-0.4f))
+        assertEquals(18, penWidthAtFraction(1.7f))
+        assertEquals(1, penWidthAtFraction(Float.NaN))
+        for (width in 1..18) assertEquals(width, penWidthAtFraction(penWidthFraction(width)))
+        assertEquals(0f, penWidthFraction(-3))
+        assertEquals(1f, penWidthFraction(40))
+    }
+
+    @Test fun thicknessIsWrittenToTheSelectedSlotAndFeedsTheStrokeWidth() {
+        var state = initialCatalogState().reduce("penPreset:1").reduce("penPresetTip:brush").reduce("set:r.pen.w:18")
+        assertEquals(18, state.penPreset(1).width)
+        assertEquals(3, state.penPreset(0).width)
+        assertEquals(3, state.penPreset(2).width)
+        assertEquals(18f * 1.9f, penToolWidth(state.s("r.pen.tool"), state.i("r.pen.w").toFloat()))
+        state = state.reduce("penPreset:0").reduce("set:r.pen.w:1")
+        assertEquals(1, state.penPreset(0).width)
+        assertEquals(18, state.reduce("penPreset:1").i("r.pen.w"))
+    }
+
+    @Test fun penSlotSelectsFirstThenTogglesItsSettingsPanel() {
+        val selected = initialCatalogState().reduce("penSphere").reduce("penPreset:1")
+        assertNull(selected.penPanel())
+        val open = selected.reduce("penPreset:1")
+        assertEquals("style", open.penPanel())
+        assertNull(open.reduce("penPreset:1").penPanel())
+        assertNull(open.reduce("penPreset:2").penPanel())
+        assertNull(open.reduce("penSphere").reduce("penSphere").penPanel())
+    }
+
+    @Test fun toolPanelsOpenWithTheToolAndHideOnASecondTap() {
+        val erasing = initialCatalogState().reduce("penSphere").reduce("penTool:eraser")
+        assertEquals("eraser", erasing.penPanel())
+        assertEquals("eraser", erasing.reduce("set:r.pen.erase:area").penPanel())
+        val hidden = erasing.reduce("penTool:eraser")
+        assertNull(hidden.penPanel())
+        assertEquals("eraser", hidden.reduce("penTool:eraser").penPanel())
+        assertEquals("shapes", hidden.reduce("penTool:shapes").reduce("penShape:circle").penPanel())
+        val more = hidden.reduce("penSub:more")
+        assertEquals("more", more.penPanel())
+        assertEquals("dock", more.reduce("penSub:dock").penPanel())
+        assertNull(more.reduce("penTool:underline").penPanel())
+        assertEquals("more", more.reduce("penPalm").penPanel())
+        assertNull(more.reduce("pendone").reduce("zact:pen").penPanel())
     }
 
     @Test fun penPresetsKeepIndependentSettings() {
