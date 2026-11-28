@@ -385,7 +385,12 @@ internal class OnyxPenController(
                 region.first.right > prevLimit.right ||
                 region.first.bottom > prevLimit.bottom
             )
-        val needsSettle = repaintPending || limitExpanded
+        // While the firmware paints ink it holds back the app's own drawing, so a toolbar or panel
+        // that opens in that state arrives half-painted. A change in the pen UI therefore pauses
+        // raw drawing until the UI has reached the screen, as the firmware's own reader does.
+        // A new width or colour is chosen in the pen panel, which repaints to show the choice.
+        val hardwareUiChange = (uiChanged || (styleChanged && appliedStyle != null)) && usesHardwarePreview(page)
+        val needsSettle = repaintPending || limitExpanded || hardwareUiChange
         val desiredChange = listOf(style, region, uiKey, repaintPending)
 
         if (ops.isRawDrawingCreated() && needsSettle) {
@@ -396,7 +401,7 @@ internal class OnyxPenController(
                 clearLivePreview()
                 ops.setRawDrawingEnabled(false)
                 ops.enableUiPost()
-                val settle = if (repaintPending) INK_REPAINT_SETTLE_MS else UI_SETTLE_MS
+                val settle = if (repaintPending) INK_REPAINT_SETTLE_MS else if (hardwareUiChange) HARDWARE_UI_SETTLE_MS else UI_SETTLE_MS
                 val now = ops.uptimeMillis()
                 val candidateResume = now + settle
                 if (candidateResume > resumeAt) resumeAt = candidateResume
@@ -406,6 +411,13 @@ internal class OnyxPenController(
                     ops.postDelayed(REPAINT_TOKEN, INK_REPAINT_DELAY_MS) { ops.refreshPanel() }
                 }
             }
+        }
+
+        // Opening pen mode puts the pen bar on screen; give it the same time before the first start.
+        if (!ops.isRawDrawingCreated() && hardwareUiChange && lastPausedChange != desiredChange) {
+            lastPausedChange = desiredChange
+            ops.enableUiPost()
+            resumeAt = maxOf(resumeAt, ops.uptimeMillis() + HARDWARE_UI_SETTLE_MS)
         }
 
         val waitRemaining = resumeAt - ops.uptimeMillis()
@@ -433,7 +445,13 @@ internal class OnyxPenController(
             val renderPreview = usesHardwarePreview(page)
             ops.enableFingerTouch(false)
             ops.setLimitRect(region.first, region.second)
-            if (!wasInputEnabled) {
+            // The firmware builds its brush from the style it holds when raw drawing is switched on.
+            // A style set while raw drawing stays on is not picked up and the next stroke is painted
+            // with the old brush, so a change of tool, width or colour turns raw drawing off first.
+            // The firmware's own reader does the same on every toolbar change.
+            val restyle = renderPreview && styleChanged && wasInputEnabled
+            if (restyle) ops.setRawDrawingEnabled(false)
+            if (!wasInputEnabled || restyle) {
                 if (renderPreview) applyHardwareStyle(page)
                 ops.setRawDrawingEnabled(true)
             }
@@ -531,11 +549,16 @@ internal class OnyxPenController(
 
     companion object {
         const val UI_SETTLE_MS = 160L
+        const val HARDWARE_UI_SETTLE_MS = 420L
         const val INK_REPAINT_DELAY_MS = 80L
         const val INK_REPAINT_SETTLE_MS = 320L
-        const val MARKER_FLUSH_IDLE_MS = 160L
-        const val PEN_FLUSH_IDLE_MS = 340L
-        const val PANEL_FLUSH_REARM_MS = 90L
+        // The firmware's own reader leaves finished strokes as the pen engine painted them and only
+        // hands the screen back to the app once the pen has rested for about a second. A repaint
+        // sent sooner lands between strokes, and one that is cut short by raw drawing coming back
+        // leaves the page washed out, so the engine stays off until the waveform has run.
+        const val MARKER_FLUSH_IDLE_MS = 900L
+        const val PEN_FLUSH_IDLE_MS = 1200L
+        const val PANEL_FLUSH_REARM_MS = 420L
         private val RESUME_TOKEN = Any()
         private val REPAINT_TOKEN = Any()
         private val FLUSH_TOKEN = Any()
@@ -602,6 +625,24 @@ internal class OnyxPenSession(
         }
     }
 
+    private var regionLimit: BooxRect? = null
+    private var regionStyle: Int? = null
+    private var regionWidth: Float? = null
+    private var regionColor: Int? = null
+
+    /** Gives the firmware the pen tip's brush for the drawing region, once all of it is known. */
+    private fun pushRegionStyle() {
+        val limit = regionLimit ?: return
+        val style = regionStyle ?: return
+        val width = regionWidth ?: return
+        val color = regionColor ?: return
+        val origin = IntArray(2).also(surfaceView::getLocationOnScreen)
+        booxDisplay.applyFirmwareBrush(
+            android.graphics.Rect(limit.left + origin[0], limit.top + origin[1], limit.right + origin[0], limit.bottom + origin[1]),
+            style, width, color,
+        )
+    }
+
     private fun ensureHelper(): TouchHelper =
         helper ?: TouchHelper.create(surfaceView, rawCallback).also { helper = it }
 
@@ -628,6 +669,7 @@ internal class OnyxPenSession(
 
         override fun setLimitRect(limit: BooxRect, excludes: List<BooxRect>) {
             ensureHelper().setLimitRect(limit.toAndroidRect(), excludes.map(BooxRect::toAndroidRect))
+            regionLimit = limit
         }
 
         override fun setRawDrawingEnabled(enabled: Boolean) {
@@ -642,9 +684,25 @@ internal class OnyxPenSession(
         @Suppress("DEPRECATION")
         override fun setPenUpRefreshEnabled(enabled: Boolean) { ensureHelper().setPenUpRefreshEnabled(enabled) }
         override fun enableSideBtnErase(enabled: Boolean) { ensureHelper().enableSideBtnErase(enabled) }
-        override fun setStrokeStyle(style: Int) { ensureHelper().setStrokeStyle(style) }
-        override fun setStrokeWidth(widthPx: Float) { ensureHelper().setStrokeWidth(widthPx) }
-        override fun setStrokeColor(colorArgb: Int) { ensureHelper().setStrokeColor(colorArgb) }
+        // TouchHelper keeps the width to itself and never tells the firmware, and the firmware's
+        // brush engine stays on whatever the last app left it at. Measured on the Note Air6 C: with
+        // only the TouchHelper calls, every stroke was painted with the pen last picked in the
+        // firmware's own reader. So the style, width and colour are also given to the firmware
+        // directly, the brush engine is switched to match, and the same is filed for the region.
+        override fun setStrokeStyle(style: Int) {
+            ensureHelper().setStrokeStyle(style)
+            regionStyle = style
+            runCatching { ensureHelper().setBrushRawDrawingEnabled(style !in listOf(TouchHelper.STROKE_STYLE_PENCIL, TouchHelper.STROKE_STYLE_DASH)) }
+        }
+        override fun setStrokeWidth(widthPx: Float) {
+            ensureHelper().setStrokeWidth(widthPx)
+            regionWidth = widthPx
+        }
+        override fun setStrokeColor(colorArgb: Int) {
+            ensureHelper().setStrokeColor(colorArgb)
+            regionColor = colorArgb
+            pushRegionStyle()
+        }
         override fun enableUiPost() { booxDisplay.enableUiPost(surfaceView) }
         override fun disableUiPost() { booxDisplay.disableUiPost(surfaceView) }
         override fun hardwareInkDebugSummary(): String = booxDisplay.hardwareInkDebugSummary()

@@ -176,22 +176,33 @@ class InkPenFixesTest {
         controller.configure(eraserTarget, emptyList(), uiRevision = "erase", inkRevision = 0)
         assertTrue("Identical reconfigure should do nothing, got: ${fake.ops}", fake.ops.isEmpty())
 
-        // 2. Pure tool/color switches within the same limit bounds apply live without 160ms lockout or closeRawDrawing.
+        // 2. A tool switch changes the pen UI. With the firmware painting the ink, raw drawing is
+        //    paused so the toolbar reaches the screen, then started again with the new brush. The
+        //    firmware only picks a brush up when raw drawing is switched on.
         fake.ops.clear()
         controller.configure(target("marker"), emptyList(), uiRevision = "marker1", inkRevision = 0)
-        assertTrue("Switching tool inside same bounds should remain responsive: ${availability.last()}", availability.last())
+        assertFalse("Raw drawing must pause while the pen UI repaints", availability.last())
+        val paused = fake.ops.indexOf("setRawDrawingEnabled(false)")
+        assertTrue("The pause must hand the screen back to the app: ${fake.ops}",
+            paused >= 0 && fake.ops.indexOf("enableUiPost") > paused)
+        fake.advanceBy(OnyxPenController.HARDWARE_UI_SETTLE_MS)
+        assertTrue("The pen must be usable again after the pause", availability.last())
+        val style = fake.ops.indexOfFirst { it.startsWith("setStrokeStyle") }
+        val on = fake.ops.indexOf("setRawDrawingEnabled(true)")
+        assertTrue("The new style must be set before raw drawing starts again: ${fake.ops}", style in (paused + 1) until on)
         assertTrue(fake.ops.contains("setRawDrawingRenderEnabled(true)"))
-        assertFalse("Raw preview switch must not call enableUiPost over active scribble", fake.ops.contains("enableUiPost"))
-        assertFalse("Tool switch must not pause raw drawing unnecessarily: ${fake.ops}", fake.ops.contains("setRawDrawingEnabled(false)"))
+        assertFalse("Tool switch must not close the raw drawing session: ${fake.ops}", fake.ops.contains("closeRawDrawing"))
 
         fake.ops.clear()
         controller.configure(target("marker", color = 0xFF2E5E8E.toInt()), emptyList(), uiRevision = "marker2", inkRevision = 0)
+        fake.advanceBy(OnyxPenController.HARDWARE_UI_SETTLE_MS)
         assertFalse("Changing color/style must not call closeRawDrawing(): ${fake.ops}", fake.ops.contains("closeRawDrawing"))
         assertTrue(fake.ops.contains("setStrokeColor(${0xFF2E5E8E.toInt()})"))
 
         // 3. Expanding region bounds (e.g. closing a sheet) DOES settle, restores UI post while paused,
         //    and still never drops a stroke started before pause.
         controller.configure(target("marker", bounds = BooxRect(0, 100, 1000, 1000)), emptyList(), uiRevision = "shrunk", inkRevision = 0)
+        fake.advanceBy(OnyxPenController.HARDWARE_UI_SETTLE_MS)
         fake.ops.clear()
         controller.callbacks.onBeginRawDrawing(false, null)
         controller.configure(target("marker", bounds = BooxRect(0, 0, 1000, 1400)), emptyList(), uiRevision = "expanded", inkRevision = 0)
@@ -202,7 +213,7 @@ class InkPenFixesTest {
         assertEquals(1, delivered.size)
         controller.callbacks.onRawDrawingTouchPointListReceived(listOf(InkSample(100f, 100f), InkSample(300f, 100f)), isErasing = false)
         assertEquals(1, delivered.size)
-        fake.advanceBy(OnyxPenController.UI_SETTLE_MS)
+        fake.advanceBy(OnyxPenController.HARDWARE_UI_SETTLE_MS)
         assertTrue(availability.last())
 
         // 4. After raw-preview stroke completes and user pauses briefly, flush switches render OFF + enables UI post

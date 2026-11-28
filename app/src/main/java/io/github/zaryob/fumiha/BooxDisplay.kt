@@ -65,8 +65,10 @@ internal fun computeDisableAndExcludeBounds(
  * `FrontLightController` / `BrightnessController`) following OnyxAndroidDemo guidelines.
  */
 internal class BooxDisplay private constructor(private val context: Context) {
-    // The Note Air6 C can keep drawing with the previous firmware brush after a tool change.
-    val useHardwareInkPreview: Boolean = !Build.DEVICE.equals("NoteAir6C", ignoreCase = true)
+    // The firmware paints the stroke while the pen moves. The Note Air6 C used to be excluded
+    // because it kept the previous brush after a tool change; the pen session now restarts raw
+    // drawing on every style change, as the firmware's own reader does.
+    val useHardwareInkPreview: Boolean = true
 
     val usesTemperatureControl: Boolean
         get() = runCatching { BrightnessController.getBrightnessType(context) == BrightnessType.CTM }.getOrDefault(false)
@@ -80,8 +82,13 @@ internal class BooxDisplay private constructor(private val context: Context) {
         true
     }.getOrDefault(false)
 
+    /**
+     * Hands finished ink over from the pen engine to the app's own drawing. The firmware's reader
+     * does this with the handwriting repaint, which swaps the two without flashing the page; an
+     * ordinary update of the whole view runs a visible refresh after every pause in writing.
+     */
     fun invalidatePanel(view: View): Boolean = runCatching {
-        EpdController.invalidate(view, UpdateMode.GU)
+        EpdController.handwritingRepaint(view, android.graphics.Rect(0, 0, view.width, view.height))
         view.postInvalidate()
         true
     }.getOrDefault(false)
@@ -122,6 +129,34 @@ internal class BooxDisplay private constructor(private val context: Context) {
         EpdController.enablePost(view, 0)
         true
     }.getOrDefault(false)
+
+    /**
+     * Gives the firmware the brush for the pen tip through its own handwriting class; the pen
+     * SDK's setters only reach the app side. Any region brush another app left behind is cleared
+     * first, and each call stands alone so one the firmware lacks does not stop the rest.
+     */
+    fun applyFirmwareBrush(region: Rect, style: Int, widthPx: Float, colorArgb: Int) {
+        val helper = runCatching { Class.forName("android.onyx.ViewUpdateHelper") }.getOrNull() ?: return
+        runCatching { helper.getMethod("clearScreenHandWritingRegionConfig").invoke(null) }
+        runCatching { helper.getMethod("setStrokeStyle", Int::class.javaPrimitiveType).invoke(null, style) }
+        runCatching { helper.getMethod("setStrokeWidth", Float::class.javaPrimitiveType).invoke(null, widthPx) }
+        runCatching { helper.getMethod("setStrokeColor", Int::class.javaPrimitiveType).invoke(null, colorArgb) }
+        runCatching {
+            val strokeClass = Class.forName("android.onyx.handwriting.StrokeConfig")
+            val penClass = Class.forName("android.onyx.handwriting.PenConfig")
+            fun set(target: Any, field: String, value: Any?) =
+                target.javaClass.getDeclaredField(field).apply { isAccessible = true }.set(target, value)
+            val stroke = strokeClass.getDeclaredConstructor().newInstance()
+            set(stroke, "strokeStyle", style)
+            set(stroke, "strokeWidth", widthPx)
+            set(stroke, "strokeColor", colorArgb)
+            val pen = penClass.getDeclaredConstructor().newInstance()
+            set(pen, "button", PEN_TIP_BUTTON)
+            set(pen, "strokeConfig", stroke)
+            val pens = java.lang.reflect.Array.newInstance(penClass, 1).also { java.lang.reflect.Array.set(it, 0, pen) }
+            helper.getMethod("setScreenHandWritingRegionConfig", Rect::class.java, pens.javaClass).invoke(null, region, pens)
+        }
+    }
 
     fun hardwareInkDebugSummary(): String = runCatching {
         val device = com.onyx.android.sdk.device.Device.currentDevice()
@@ -173,6 +208,9 @@ internal class BooxDisplay private constructor(private val context: Context) {
     )?.let { BrightnessController.getBrightnessProvider(context, it) }
 
     companion object {
+        // android.onyx.handwriting.PenButton.TIP
+        private const val PEN_TIP_BUTTON = 0
+
         fun isBooxVendor(): Boolean = listOf(Build.BRAND, Build.MANUFACTURER).any {
             it.contains("onyx", ignoreCase = true) || it.contains("boox", ignoreCase = true)
         }
