@@ -126,6 +126,22 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var catalogNotes = emptyMap<String, CatalogNoteMatch>()
     private val dictionary by lazy { LocalDictionary(application) }
     private var draftSelection: TextTarget? = null
+    /** The open notebook's free-form pages. */
+    val scrapbook = ScrapbookController(
+        scope = viewModelScope,
+        loadPages = { id -> repository.studyPages(id) },
+        loadLegacy = { id ->
+            repository.studyEntries(id).flatMap { entry ->
+                val quote = entry.quote.takeIf { it.isNotBlank() }?.let {
+                    ScrapItem("q-${entry.id}", "quote", 0f, 0f, 880f, it, bookKey = entry.bookId.orEmpty(),
+                        bookTitle = entry.bookTitle, page = entry.page ?: 0, location = entry.location.orEmpty())
+                }
+                val text = entry.body.takeIf { it.isNotBlank() }?.let { ScrapItem("t-${entry.id}", "text", 0f, 0f, 880f, it) }
+                listOfNotNull(quote, text)
+            }
+        },
+        savePage = { id, page, payload -> repository.saveStudyPage(id, page, payload) },
+    )
     private var pendingRelink: PendingRelink? = null
     private var dictionaryImport: Job? = null
     private var dictionaryLookup: Job? = null
@@ -539,7 +555,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "lassoNote" -> openLiveFromSelection("ink", payload)
             "lassoRect" -> captureLassoRegion(payload)
             "liveSave", "liveToSplit" -> persistLiveNote(openSplitAfter = command == "liveToSplit")
-            "noteSelect" -> {
+            "scrapAdd" -> addSelectionToNotebook(payload)
+            "scrapClose" -> {
+                scrapbook.pending = null
+                scrapbook.flush()
+                state = state.update("r.scrap.full" to false)
+            }
+            "scrapSource" -> openScrapSource(payload)
+            "noteSelect", "noteOpen" -> {
                 reduce(action)
                 refreshStudyNotebooks(payload)
             }
@@ -2869,6 +2892,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "notes.template" to (activeNotebook?.template?.id ?: "dot"),
                 "notes.entries" to entryMaps,
             )
+            scrapbook.open(activeId)
         }
     }
 
@@ -3013,6 +3037,53 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "entryId" to studyEntry?.id.orEmpty()),
         )
         open(book, uiId, citationPage = page, citationTarget = citationTarget, relinkOnFailure = relinkRequest)
+    }
+
+    /**
+     * Takes the selected passage, or the saved mark being looked at, to the notebook as a quote
+     * waiting for a place. Beside the book in landscape; over the reader in portrait, so the book
+     * is not squeezed.
+     */
+    private fun addSelectionToNotebook(placement: String) {
+        val book = readingBook ?: return
+        val target = draftSelection ?: return
+        val quote = target.text.trim().take(1_200)
+        if (quote.isEmpty()) return
+        val page = target.page.takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
+        val location = target.encodeCitation()
+        dismissTool()
+        scrapbook.pending = ScrapItem(scrapbook.newId("q"), "quote", 0f, 0f, 460f, quote, bookKey = book.id,
+            bookTitle = book.title, page = page, location = location)
+        scrapbook.mode = "select"
+        state = if (placement == "split") {
+            state.update("r.split" to "text", "r.splitStyle" to "h", "r.pen.on" to false, "r.menu" to false, "r.panel" to null)
+        } else {
+            state.update("r.scrap.full" to true, "r.pen.on" to false, "r.menu" to false, "r.panel" to null)
+        }
+    }
+
+    /** Opens the passage a quote card came from; the reader then offers the way back to the page. */
+    private fun openScrapSource(itemId: String) {
+        val item = scrapbook.page.items.firstOrNull { it.id == itemId && it.isQuote } ?: return
+        val target = decodeCitation(item.location, item.page.coerceAtLeast(1))
+        val entry = books.entries.firstOrNull { (_, candidate) -> candidate.id == item.bookKey }
+        if (entry == null) {
+            report(getApplication<Application>().getString(R.string.tools_scrap_source_missing))
+            return
+        }
+        scrapbook.flush()
+        val noteId = scrapbook.notebookId
+        state = state.update(
+            "r.scrap.full" to false,
+            "r.returnNote" to mapOf("noteId" to noteId,
+                "noteTitle" to state.studyNotebooks().firstOrNull { it.id == noteId }?.title.orEmpty(),
+                "page" to item.page, "entryId" to ""),
+        )
+        if (readingBook?.id == item.bookKey && state.s("screen") == "reader" && target != null) {
+            // Already in that book with the notebook beside it: go to the passage without reopening.
+            state = state.update("r.returnNote" to null)
+            openSearchResult(target)
+        } else open(entry.value, entry.key, citationPage = target?.page ?: item.page, citationTarget = target)
     }
 
     private fun showRelinkDialog(request: PendingRelink) {

@@ -87,6 +87,7 @@ import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
+import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeLiveInkPreview
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput
@@ -240,6 +241,7 @@ class ReadingActivity : FragmentActivity() {
             val nativeLivePreview = remember { mutableStateOf<NativeInkPreview?>(null) }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
                 CompositionLocalProvider(
+                    LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
                     LocalNativeStylusInput provides nativeStylusActive,
                     LocalNativeStrokeRenderer provides nativeStrokeRenderer,
                     LocalNativeLiveInkPreview provides nativeLivePreview,
@@ -583,7 +585,7 @@ class ReadingActivity : FragmentActivity() {
         val kind = state.s("r.pen.tool", "pen")
         val projection = state.value("r.inkProjection") as? InkProjection
         val canDraw = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
-            state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 &&
+            state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !state.b("r.scrap.full") &&
             state.s("r.split") != "ink" && !state.pdfSpread() && state.i("r.inkPage") == state.i("r.page")
         val target = if (canDraw && region != null && projection != null) {
             val paper = BooxRect(projection.left.roundToInt(), projection.top.roundToInt(),

@@ -79,6 +79,7 @@ import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.prototype.ui.bottomRule
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
@@ -293,7 +294,9 @@ private fun ReadingScreen(
                 } else {
                     Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
                 }
-                SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
+                val notebook = LocalNotebookPane.current
+                if (live && notebook != null && split == "text") notebook(panelBounds, "split")
+                else SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
             }
             val showQuickBar = state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen()
             val quickScale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
@@ -304,6 +307,9 @@ private fun ReadingScreen(
             if (showQuickBar && !penOnQuickEdge) {
                 val quickBottom = if (expanded && state.penDock() == "bottom") footerHeight + 144.dp else footerHeight + 12.dp
                 QuickBar(state, bottom = quickBottom, penSupported = penSupported, splitHorizontal = splitHorizontal)
+            }
+            if (live && state.b("r.scrap.full")) {
+                LocalNotebookPane.current?.invoke(Modifier.fillMaxSize(), "overlay")
             }
             if (menu) {
                 ReaderTopBar(

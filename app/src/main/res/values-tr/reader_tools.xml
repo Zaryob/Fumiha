@@ -141,4 +141,25 @@
     <string name="tools_ocr_division">Sayfa ayrımı %%%1$d</string>
     <string name="tools_ocr_rescan">Seçili sayfaları yeniden tara</string>
     <string name="tools_search_bookmark">Yer imi · sayfa %1$d</string>
+    <string name="tools_scrap_source_missing">Bu alıntının kaynağı kitaplıkta yok.</string>
+    <string name="scrap_back_to_book">Kitaba dön</string>
+    <string name="scrap_back">Geri</string>
+    <string name="scrap_notebook">Defter</string>
+    <string name="scrap_full_screen">Tam ekran</string>
+    <string name="scrap_close">Kapat</string>
+    <string name="scrap_select">Seç</string>
+    <string name="scrap_pen">Kalem</string>
+    <string name="scrap_text">Metin</string>
+    <string name="scrap_delete">Sil</string>
+    <string name="scrap_undo">Geri al</string>
+    <string name="scrap_place_hint">Alıntının duracağı yere dokun.</string>
+    <string name="scrap_place_here">Buraya yerleştir</string>
+    <string name="scrap_cancel">Vazgeç</string>
+    <string name="scrap_previous_page">Önceki sayfa</string>
+    <string name="scrap_next_page">Sonraki sayfa</string>
+    <string name="scrap_add_page">Sayfa ekle</string>
+    <string name="scrap_new_notebook">Yeni defter</string>
+    <string name="scrap_create">Oluştur</string>
+    <string name="scrap_source">Kaynak</string>
+    <string name="scrap_page_short">s. %1$d</string>
 </resources>

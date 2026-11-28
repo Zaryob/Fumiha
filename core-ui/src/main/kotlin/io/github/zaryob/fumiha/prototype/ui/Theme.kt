@@ -66,6 +66,12 @@ val LocalLeftHand = staticCompositionLocalOf { false }
 val LocalDispatch = staticCompositionLocalOf<(String) -> Unit> { {} }
 val LocalOverlayBounds = staticCompositionLocalOf<(String, Rect?) -> Unit> { { _, _ -> } }
 
+/**
+ * The app's free-form notebook page, when it has one. The second argument says where it is shown:
+ * "full" as its own screen, "split" beside the book, or "overlay" over the reader.
+ */
+val LocalNotebookPane = staticCompositionLocalOf<(@Composable (Modifier, String) -> Unit)?> { null }
+
 private val PrototypeColorScheme = lightColorScheme(
     primary = Ink, onPrimary = Paper,
     primaryContainer = PaperTint, onPrimaryContainer = Ink,
