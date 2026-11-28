@@ -55,6 +55,9 @@ internal data class BackupStudyEntry(
     val sortOrder: Int,
 )
 
+/** One free-form notebook page; the payload is the page's own JSON. */
+internal data class BackupStudyPage(val notebookId: String, val page: Int, val payload: String)
+
 internal data class RestoreResult(val matched: Int, val unmatched: Int)
 
 internal data class LibraryBackup(
@@ -62,6 +65,7 @@ internal data class LibraryBackup(
     val books: List<BackupBook>,
     val studyNotebooks: List<BackupStudyNotebook> = emptyList(),
     val studyEntries: List<BackupStudyEntry> = emptyList(),
+    val studyPages: List<BackupStudyPage> = emptyList(),
 ) {
     fun writeTo(output: Writer): Unit = JsonWriter(output).use { json ->
         json.beginObject().name("version").value(VERSION)
@@ -118,6 +122,12 @@ internal data class LibraryBackup(
             json.endObject()
         }
         json.endArray()
+        json.name("studyPages").beginArray()
+        for (page in studyPages) {
+            json.beginObject().name("notebookId").value(page.notebookId).name("page").value(page.page.toLong())
+                .name("payload").value(page.payload).endObject()
+        }
+        json.endArray()
         json.endObject()
     }
 
@@ -140,6 +150,7 @@ internal data class LibraryBackup(
             var books: List<BackupBook>? = null
             var studyNotebooks = emptyList<BackupStudyNotebook>()
             var studyEntries = emptyList<BackupStudyEntry>()
+            var studyPages = emptyList<BackupStudyPage>()
             json.readObject { field ->
                 when (field) {
                     "version" -> version = json.nextLong()
@@ -147,13 +158,28 @@ internal data class LibraryBackup(
                     "books" -> books = json.readList { json.readBook() }
                     "studyNotebooks" -> studyNotebooks = json.readList { json.readStudyNotebook() }
                     "studyEntries" -> studyEntries = json.readList { json.readStudyEntry() }
+                    "studyPages" -> studyPages = json.readList {
+                        var notebookId = ""
+                        var page = 0
+                        var payload = ""
+                        json.readObject { name ->
+                            when (name) {
+                                "notebookId" -> notebookId = json.nextString()
+                                "page" -> page = json.nextInt()
+                                "payload" -> payload = json.nextString()
+                                else -> json.skipValue()
+                            }
+                        }
+                        require(notebookId.isNotBlank() && page >= 0)
+                        BackupStudyPage(notebookId, page, payload)
+                    }
                     else -> json.skipValue()
                 }
             }
             require(version in 1L..VERSION && json.peek() == JsonToken.END_DOCUMENT)
             val records = requireNotNull(books)
             require(records.distinctBy { it.id }.size == records.size)
-            LibraryBackup(requireNotNull(shelves), records, studyNotebooks, studyEntries)
+            LibraryBackup(requireNotNull(shelves), records, studyNotebooks, studyEntries, studyPages)
         }
 
         private fun JsonReader.readBookKey(): BackupBookKey {

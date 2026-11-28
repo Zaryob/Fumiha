@@ -298,6 +298,14 @@ class LibraryRepository private constructor(private val context: Context) {
         mutex.withLock { database.studyNotebooks() }
     }
 
+    internal suspend fun studyPages(notebookId: String): List<Pair<Int, String>> = withContext(Dispatchers.IO) {
+        mutex.withLock { database.studyPages(notebookId) }
+    }
+
+    internal suspend fun saveStudyPage(notebookId: String, page: Int, payload: String) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.saveStudyPage(notebookId, page, payload, System.currentTimeMillis()) }
+    }
+
     internal suspend fun studyEntries(notebookId: String): List<StudyNoteEntry> = withContext(Dispatchers.IO) {
         mutex.withLock { database.studyEntries(notebookId) }
     }

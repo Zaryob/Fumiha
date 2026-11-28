@@ -11,7 +11,7 @@ import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 8) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 9) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -58,10 +58,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         createReadingSessions(db)
         createReadingCoverage(db)
         createStudyNotebooks(db)
+        createStudyPages(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..7 && newVersion == 8)
+        check(oldVersion in 1..8 && newVersion == 9)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
         if (oldVersion < 4) createReadingSessions(db)
@@ -76,6 +77,20 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             if (!db.hasColumn("books", "series_index")) db.execSQL("ALTER TABLE books ADD COLUMN series_index INTEGER NOT NULL DEFAULT 0")
             if (!db.hasColumn("books", "tags")) db.execSQL("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 9) createStudyPages(db)
+    }
+
+    /** A notebook's free-form pages: each row is one page's cards, text boxes and ink as JSON. */
+    private fun createStudyPages(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS study_pages (
+                notebook_id TEXT NOT NULL REFERENCES study_notebooks(id) ON DELETE CASCADE,
+                page INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (notebook_id, page)
+            )
+        """.trimIndent())
     }
 
     private fun SQLiteDatabase.hasColumn(table: String, column: String): Boolean {
@@ -321,7 +336,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 sortOrder = getInt(11),
             )
         }
-        LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries)
+        val studyPages = rows("SELECT notebook_id, page, payload FROM study_pages ORDER BY notebook_id, page") {
+            BackupStudyPage(getString(0), getInt(1), getString(2))
+        }
+        LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries, studyPages)
     }
 
     fun restoreBackup(backup: LibraryBackup): RestoreResult {
@@ -386,6 +404,13 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                         resolveStudyBookId(entry.bookId, entry.bookKey), entry.bookTitle, entry.page,
                         entry.location, entry.inkPayload, entry.createdAt, entry.sortOrder,
                     ),
+                )
+            }
+            for (page in backup.studyPages) {
+                execSQL(
+                    "INSERT OR IGNORE INTO study_pages (notebook_id, page, payload, updated_at) " +
+                        "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM study_notebooks WHERE id = ?)",
+                    arrayOf<Any?>(page.notebookId, page.page, page.payload, System.currentTimeMillis(), page.notebookId),
                 )
             }
         }
@@ -498,6 +523,21 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     fun studyNotebooks(): List<StudyNotebook> = readableDatabase.readStudyNotebooks()
+
+    fun studyPages(notebookId: String): List<Pair<Int, String>> = readableDatabase.rows(
+        "SELECT page, payload FROM study_pages WHERE notebook_id = ? ORDER BY page ASC",
+        arrayOf(notebookId),
+    ) { getInt(0) to getString(1) }
+
+    fun saveStudyPage(notebookId: String, page: Int, payload: String, now: Long) {
+        writableDatabase.transaction {
+            execSQL(
+                "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
+                arrayOf<Any>(notebookId, page, payload, now),
+            )
+            execSQL("UPDATE study_notebooks SET updated_at = ? WHERE id = ?", arrayOf<Any>(now, notebookId))
+        }
+    }
 
     fun studyEntries(notebookId: String): List<StudyNoteEntry> = readableDatabase.rows(
         """
