@@ -154,7 +154,7 @@ private fun HomeTopBar(state: UiState, screen: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CollectionTab(stringResource(R.string.lib_rail_library), screen == "library", "lib")
-            CollectionTab(stringResource(R.string.lib_home_notebooks), screen == "notes", "go:notes")
+            CollectionTab(stringResource(R.string.lib_home_notebooks), screen == "notes", "notesIndex")
         }
         if (!live || state.books.isNotEmpty()) ToolbarIconButton("search", "Ara", "go:search", text = false)
         ToolbarIconButton("plus", stringResource(R.string.lib_home_add), if (live) "sheet:add" else "sheet:source", text = false)
@@ -297,6 +297,12 @@ private fun libraryDimensions(width: Dp, height: Dp, heroRows: Int, covers: Bool
     val cellWidth = (width - pad * 2 - gap * (columns - 1)).coerceAtLeast(100.dp) / columns
     var coverHeight = (cellWidth / 0.72f).coerceIn(124.dp, 224.dp)
     var rows = floor((bodyHeight + gap) / (coverHeight + 52.dp + gap)).toInt()
+    // A leftover strip nearly a row tall is better spent on one more row of slightly smaller covers.
+    val tighter = (bodyHeight + gap) / (rows + 1) - gap - 52.dp
+    if (rows >= 1 && tighter >= coverHeight * 0.8f) {
+        rows += 1
+        coverHeight = tighter
+    }
     if (rows < 2) {
         rows = 2
         coverHeight = ((bodyHeight - gap) / 2 - 52.dp).coerceAtLeast(108.dp)

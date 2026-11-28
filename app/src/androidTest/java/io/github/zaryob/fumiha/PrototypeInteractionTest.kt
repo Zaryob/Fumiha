@@ -105,7 +105,7 @@ class PrototypeInteractionTest {
 
     @Test fun studyNotesWorkspaceAndBooxFloatingPenBarOperateTogether() {
         showTour(1)
-        button("Notlar", "Notes").performClick()
+        text("Defterler", "Notebooks").performClick()
         compose.onNodeWithTag("prototype:notes").assertIsDisplayed()
         text("Kâğıt · Noktalı", "Paper · Dotted").performClick()
         text("Noktalı", "Dotted").assertIsDisplayed()

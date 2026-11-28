@@ -241,15 +241,25 @@ internal class Reducer(private var state: UiState) {
                 openLiveNote(label, if (extracted.isNotEmpty()) "text" else "ink")
             }
             "noteSelect" -> {
+                save("notes.browse", false)
                 save("notes.active", first)
                 save("notes.query", "")
             }
             "noteOpen" -> {
                 save("notes.active", first)
                 save("notes.query", "")
+                save("notes.browse", false)
                 if (text("screen") != "notes") go("notes")
             }
-            "noteCreate" -> createNotebook(payload)
+            // The notebooks entry lists every notebook; picking or creating one goes to its page.
+            "notesIndex" -> {
+                save("notes.browse", true)
+                if (text("screen") != "notes") go("notes")
+            }
+            "noteCreate" -> {
+                createNotebook(payload)
+                save("notes.browse", false)
+            }
             "noteRename" -> renameNotebook(first, payload.substringAfter(':', ""))
             "noteDelete" -> deleteNotebook(first)
             "noteTemplate" -> setNotebookTemplate(first)

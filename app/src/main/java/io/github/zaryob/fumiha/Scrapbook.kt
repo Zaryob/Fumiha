@@ -122,6 +122,15 @@ internal fun ScrapItem.at(x: Float, y: Float): ScrapItem {
     return copy(x = x.coerceIn(0f, SCRAP_WIDTH - width), y = y.coerceIn(0f, SCRAP_HEIGHT - height), w = width, h = height)
 }
 
+/** What a notebook shows in the list of notebooks. */
+internal data class NotebookPreview(val page: ScrapPage, val pageNumber: Int, val pageCount: Int)
+
+/** The last page that has something on it stands for the notebook; an empty notebook shows its first page. */
+internal fun notebookPreview(pages: List<ScrapPage>): NotebookPreview {
+    val index = pages.indexOfLast { !it.isEmpty }.coerceAtLeast(0)
+    return NotebookPreview(pages.getOrNull(index) ?: ScrapPage(), index + 1, pages.size.coerceAtLeast(1))
+}
+
 /** A rough height for text that has not been laid out yet, in sheet units. */
 internal fun estimateScrapHeight(text: String, width: Float, quote: Boolean): Float {
     val perLine = max(8f, width / 17f)

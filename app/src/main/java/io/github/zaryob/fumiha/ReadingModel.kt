@@ -129,6 +129,21 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private val dictionary by lazy { LocalDictionary(application) }
     private var draftSelection: TextTarget? = null
     private var pdfSelectionEnds: Pair<Point, Point>? = null
+    /** For the list of notebooks: each one's most recent page with something on it, and its page count. */
+    var notebookPreviews by mutableStateOf<Map<String, NotebookPreview>>(emptyMap())
+        private set
+
+    private fun loadNotebookPreviews() {
+        viewModelScope.launch {
+            // Wait for edits still being written, so the page just left shows as it was left.
+            scrapbook.awaitWrites()
+            val previews = repository.studyNotebooks().associate { notebook ->
+                notebook.id to notebookPreview(decodeScrapPages(repository.studyPages(notebook.id)))
+            }
+            notebookPreviews = previews
+        }
+    }
+
     /** The open notebook's free-form pages. */
     val scrapbook = ScrapbookController(
         scope = viewModelScope,
@@ -648,6 +663,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = state.update("r.scrap.highlights" to !state.b("r.scrap.highlights"))
             }
             "scrapSource" -> openScrapSource(payload)
+            "notesIndex" -> {
+                scrapbook.finishEditing()
+                scrapbook.flush()
+                reduce(action)
+                loadNotebookPreviews()
+            }
             "noteSelect", "noteOpen" -> {
                 reduce(action)
                 refreshStudyNotebooks(payload)
@@ -793,7 +814,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "noteCiteJump" -> openCitationSource(payload)
             "relinkSelect" -> relinkToBook(payload)
-            "noteReturn" -> returnToNotebook()
+            "noteReturn" -> {
+                state = state.update("notes.browse" to false)
+                returnToNotebook()
+            }
             "stub" -> Unit
             else -> {
                 if (command == "set" && payload.startsWith("r.page:")) navigate(action)

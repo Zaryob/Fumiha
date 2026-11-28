@@ -84,6 +84,23 @@ class ScrapPageTest {
     }
 
     @Test
+    fun aNotebookIsShownByItsLastPageWithSomethingOnIt() {
+        val written = ScrapPage(items = listOf(quote("q", 100f, 100f)))
+
+        val preview = notebookPreview(listOf(ScrapPage(), written, ScrapPage()))
+
+        assertEquals(written, preview.page)
+        assertEquals(2, preview.pageNumber)
+        assertEquals(3, preview.pageCount)
+    }
+
+    @Test
+    fun anEmptyNotebookIsShownByItsFirstPage() {
+        assertEquals(NotebookPreview(ScrapPage(), 1, 1), notebookPreview(emptyList()))
+        assertEquals(NotebookPreview(ScrapPage(), 1, 2), notebookPreview(listOf(ScrapPage(), ScrapPage())))
+    }
+
+    @Test
     fun aTapFindsTheTopmostItemAndInkNearIt() {
         val page = ScrapPage(
             items = listOf(quote("under", 100f, 100f), quote("over", 150f, 150f)),

@@ -204,4 +204,6 @@
     <string name="tools_ocr_search_book">Search book</string>
     <string name="tools_ocr_go_to_page">Go to page</string>
     <string name="tools_ocr_empty_page">No readable text was found on this page.</string>
+    <string name="scrap_all_notebooks">All notebooks</string>
+    <string name="scrap_page_of">Page %1$d / %2$d</string>
 </resources>

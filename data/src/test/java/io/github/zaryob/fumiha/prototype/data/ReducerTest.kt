@@ -445,6 +445,20 @@ class ReducerTest {
         assertEquals(listOf(below), eraseStrokesWithMode(listOf(below), rub, radius = 20f, areaMode = true))
     }
 
+    @Test
+    fun theNotebooksEntryListsNotebooksAndPickingOneOpensItsPage() {
+        val listing = reader(emptyMap()).reduce("lib").reduce("notesIndex")
+        assertEquals("notes", listing.s("screen"))
+        assertTrue(listing.b("notes.browse"))
+
+        val opened = listing.reduce("noteOpen:nb-1")
+        assertEquals("notes", opened.s("screen"))
+        assertFalse(opened.b("notes.browse"))
+        assertEquals("nb-1", opened.s("notes.active"))
+
+        assertFalse(listing.reduce("noteCreate:Yeni").b("notes.browse"))
+    }
+
     private fun reader(fields: Map<String, Any?>): UiState {
         val data = mapOf("screen" to "reader", "r" to fields)
         return UiState(

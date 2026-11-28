@@ -101,6 +101,7 @@ import io.github.zaryob.fumiha.prototype.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -119,6 +120,10 @@ internal fun ScrapbookPane(
 ) {
     if (placement == "source") {
         ScrapbookSourcePane(model, state, modifier, dispatch)
+        return
+    }
+    if (placement == "full" && state.b("notes.browse")) {
+        NotebookIndex(model, state, modifier, dispatch)
         return
     }
     val book = model.scrapbook
@@ -154,9 +159,7 @@ internal fun ScrapbookPane(
         ) {
             when (placement) {
                 "overlay" -> BarButton("back", stringResource(R.string.scrap_back_to_book)) { dispatch("scrapClose") }
-                "full" -> if (state.s("r.returnNote.noteId").isEmpty() && state.list("stack").isNotEmpty()) {
-                    BarButton("back", stringResource(R.string.scrap_back)) { dispatch("back") }
-                }
+                "full" -> BarButton("back", stringResource(R.string.scrap_all_notebooks)) { dispatch("notesIndex") }
             }
             Row(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape).testTag("scrapbook-title")
@@ -376,6 +379,92 @@ internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onC
             .clickable(role = Role.Button) { clicked() },
         contentAlignment = Alignment.Center,
     ) { Icon("drag", Modifier.size(20.dp), Ink) }
+}
+
+/**
+ * Every notebook as a small picture of its latest page. Tapping one goes straight to that page; a
+ * new notebook opens on its first, empty page, ready to write on.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    val previews = model.notebookPreviews
+    Column(
+        modifier.background(Paper).consumeBackgroundTaps().imePadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 18.dp).testTag("notebook-index"),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon("plus", Modifier.size(20.dp), InkSecondary)
+            Box(Modifier.weight(1f)) {
+                if (title.isEmpty()) Text(stringResource(R.string.scrap_new_notebook), color = InkTertiary, fontSize = 17.sp)
+                BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("notebook-index-title"), singleLine = true,
+                    textStyle = TextStyle(color = Ink, fontSize = 17.sp), cursorBrush = SolidColor(Ink))
+            }
+            BarButton(null, stringResource(R.string.scrap_create), text = true, emphasized = true) {
+                dispatch("noteCreate:${title.trim()}")
+                title = ""
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            state.studyNotebooks().forEach { notebook ->
+                val preview = previews[notebook.id]
+                Column(
+                    Modifier.width(184.dp).clip(ControlShape).testTag("notebook-index-item")
+                        .clickable(role = Role.Button) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PagePreview(preview?.page ?: ScrapPage(), Modifier.fillMaxWidth())
+                    Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (preview != null) {
+                        Text(stringResource(R.string.scrap_page_of, preview.pageNumber, preview.pageCount), color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
+@Composable
+private fun PagePreview(page: ScrapPage, modifier: Modifier) {
+    BoxWithConstraints(modifier.border(1.dp, HairlineStrong).background(PaperLift)) {
+        val density = LocalDensity.current
+        val scale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
+        val height = with(density) { (SCRAP_HEIGHT * scale).toDp() }
+        Box(Modifier.fillMaxWidth().height(height).clipToBounds()) {
+            Canvas(Modifier.fillMaxSize()) {
+                page.strokes.forEach { stroke ->
+                    val path = Path()
+                    stroke.points.forEachIndexed { index, (x, y) -> if (index == 0) path.moveTo(x * scale, y * scale) else path.lineTo(x * scale, y * scale) }
+                    drawPath(path, Ink, style = Stroke((stroke.width * scale).coerceAtLeast(1f), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
+            page.items.forEach { item ->
+                val shape = RoundedCornerShape(2.dp)
+                Text(
+                    item.text,
+                    Modifier
+                        .offset { IntOffset((item.x * scale).roundToInt(), (item.y * scale).roundToInt()) }
+                        .width(with(density) { (item.w * scale).toDp() })
+                        .heightIn(max = with(density) { (max(item.h, 60f) * scale).toDp() })
+                        .then(if (item.isQuote) Modifier.border(0.75.dp, HairlineStrong, shape).background(Paper, shape) else Modifier)
+                        .padding(with(density) { (10f * scale).toDp() }),
+                    color = Ink,
+                    fontSize = with(density) { (30f * scale).toSp() },
+                    lineHeight = with(density) { (42f * scale).toSp() },
+                    fontFamily = if (item.isQuote) FontFamily.Serif else FontFamily.Default,
+                    overflow = TextOverflow.Clip,
+                )
+            }
+        }
+    }
 }
 
 @Composable
