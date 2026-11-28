@@ -125,7 +125,9 @@ class ReadingActivity : FragmentActivity() {
     private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
     private val nativeStrokeRenderer by lazy {
-        booxDisplay?.maximumPenPressure()?.takeIf { it > 0f }?.let(::OnyxStrokeRenderer)
+        booxDisplay?.let { display ->
+            display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview) }
+        }
     }
     private var penUiRevision by androidx.compose.runtime.mutableIntStateOf(0)
     private var onyxNotificationOpen = false

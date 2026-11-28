@@ -15,7 +15,13 @@ import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
  * Other tools, pressure strokes saved without pressure and any engine failure fall back to the
  * built-in renderer.
  */
-internal class OnyxStrokeRenderer(private val maxPressure: Float) : NativeStrokeRenderer {
+internal class OnyxStrokeRenderer(
+    private val maxPressure: Float,
+    // The marker engine widens the band with pen pressure. That only matches what was drawn when
+    // the firmware painted the live stroke; where the app paints it at a fixed width, the saved
+    // stroke keeps that even band instead of turning into an uneven one on release.
+    private val engineMarker: Boolean = true,
+) : NativeStrokeRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -71,6 +77,7 @@ internal class OnyxStrokeRenderer(private val maxPressure: Float) : NativeStroke
     override fun draw(canvas: Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
         if (failed || maxPressure <= 0f) return false
         if (kind == "marker") {
+            if (!engineMarker) return false
             return try {
                 drawMarker(canvas, samples, widthPx, argb)
             } catch (error: Throwable) {
