@@ -1,0 +1,99 @@
+package io.github.zaryob.fumiha
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScrapPageTest {
+    private fun quote(id: String, x: Float, y: Float, w: Float = 400f, h: Float = 200f) =
+        ScrapItem(id, "quote", x, y, w, "Yağmur, her şeyi ağır ve sakin kılıyordu.", h = h)
+
+    private fun stroke(id: String, vararg points: Pair<Float, Float>) = ScrapStroke(id, 3f, "#1E1D1B", points.toList())
+
+    @Test
+    fun aDroppedQuoteStaysInsideTheSheet() {
+        val page = ScrapPage().placed(quote("q", 0f, 0f), SCRAP_WIDTH + 300f, -50f)
+
+        val placed = page.items.single()
+        assertEquals(SCRAP_WIDTH - 400f, placed.x, 0.01f)
+        assertEquals(0f, placed.y, 0.01f)
+    }
+
+    @Test
+    fun aQuoteAndItsNoteMoveTogetherAndEverythingElseStays() {
+        val page = ScrapPage(
+            items = listOf(quote("q", 100f, 100f), quote("other", 100f, 700f)),
+            strokes = listOf(stroke("note", 520f to 120f, 640f to 180f), stroke("far", 700f to 900f, 760f to 940f)),
+        )
+
+        val moved = page.moved(setOf("q", "note"), 50f, 200f)
+
+        assertEquals(150f to 300f, moved.items.first { it.id == "q" }.let { it.x to it.y })
+        assertEquals(listOf(570f to 320f, 690f to 380f), moved.strokes.first { it.id == "note" }.points)
+        assertEquals(page.items.first { it.id == "other" }, moved.items.first { it.id == "other" })
+        assertEquals(page.strokes.first { it.id == "far" }, moved.strokes.first { it.id == "far" })
+    }
+
+    @Test
+    fun aGroupStopsAtTheSheetEdgeWithoutLosingItsShape() {
+        val page = ScrapPage(items = listOf(quote("left", 20f, 100f), quote("right", 500f, 100f)))
+
+        val moved = page.moved(setOf("left", "right"), -300f, 0f)
+
+        // The group can only travel as far as its leftmost member allows; the gap between them holds.
+        assertEquals(0f, moved.items.first { it.id == "left" }.x, 0.01f)
+        assertEquals(480f, moved.items.first { it.id == "right" }.x, 0.01f)
+    }
+
+    @Test
+    fun aRubberBandPicksOnlyWhatLiesWhollyInside() {
+        val page = ScrapPage(
+            items = listOf(quote("inside", 100f, 100f), quote("crossing", 450f, 250f)),
+            strokes = listOf(stroke("ink", 150f to 350f, 300f to 420f)),
+        )
+
+        assertEquals(setOf("inside", "ink"), page.idsInside(50f, 50f, 600f, 440f))
+    }
+
+    @Test
+    fun deletingASelectionTakesItemsAndInkOffThePage() {
+        val page = ScrapPage(items = listOf(quote("q", 100f, 100f)), strokes = listOf(stroke("s", 10f to 10f, 20f to 20f)))
+
+        assertTrue(page.without(setOf("q", "s")).isEmpty)
+        assertEquals(page, page.without(setOf("missing")))
+    }
+
+    @Test
+    fun placeHereUsesTheFirstFreeSpotBelowWhatIsAlreadyThere() {
+        val empty = ScrapPage()
+        val (x, y) = checkNotNull(empty.firstFreeSpot(400f, 200f))
+        val taken = empty.placed(quote("first", 0f, 0f), x, y)
+
+        val (nextX, nextY) = checkNotNull(taken.firstFreeSpot(400f, 200f))
+
+        assertEquals(x, nextX, 0.01f)
+        assertTrue("the second quote must start below the first", nextY >= taken.items.single().bottom)
+    }
+
+    @Test
+    fun placeHereReportsAFullPage() {
+        val full = ScrapPage(items = listOf(quote("tall", 0f, 0f, w = SCRAP_WIDTH, h = SCRAP_HEIGHT)))
+
+        assertNull(full.firstFreeSpot(400f, 200f))
+    }
+
+    @Test
+    fun aTapFindsTheTopmostItemAndInkNearIt() {
+        val page = ScrapPage(
+            items = listOf(quote("under", 100f, 100f), quote("over", 150f, 150f)),
+            strokes = listOf(stroke("ink", 700f to 700f, 760f to 760f)),
+        )
+
+        assertEquals("over", page.itemAt(200f, 200f)?.id)
+        assertEquals("under", page.itemAt(110f, 110f)?.id)
+        assertNull(page.itemAt(900f, 1200f))
+        assertEquals("ink", page.strokeAt(705f, 708f)?.id)
+        assertNull(page.strokeAt(300f, 300f))
+    }
+}

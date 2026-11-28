@@ -1,0 +1,440 @@
+package io.github.zaryob.fumiha
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument as AndroidPdfDocument
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.zaryob.fumiha.data.LibraryDatabase
+import io.github.zaryob.fumiha.data.LibraryRepository
+import io.github.zaryob.fumiha.data.NotePaperTemplate
+import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
+import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ScrapbookTest {
+    private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    @get:Rule val compose = createComposeRule()
+    @get:Rule val files = TemporaryFolder(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+
+    @Test fun migratesLegacyHandwritingFromBothJsonAndPipeFormats() {
+        val jsonInk = JSONArray().put(
+            JSONObject()
+                .put("w", 3.0)
+                .put("c", JSONObject.NULL)
+                .put("pts", "100,100 900,1333")
+                .put("paperAspect", 4.5),
+        ).toString()
+        val pipeInk = encodeStudyInk(
+            listOf(DemoStroke(w = 4f, c = "#2E5E8E", pts = "50,200 450,800", paperAspect = 1.5f)),
+        )
+        val entries = listOf(
+            StudyNoteEntry(
+                id = "e1",
+                notebookId = "nb-1",
+                kind = "sketch",
+                quote = "İlk alıntı",
+                body = "Kenar notu",
+                bookId = "b1",
+                bookTitle = "Deneme",
+                page = 12,
+                inkPayload = jsonInk,
+                createdAt = 100L,
+            ),
+            StudyNoteEntry(
+                id = "e2",
+                notebookId = "nb-1",
+                kind = "ink",
+                inkPayload = pipeInk,
+                createdAt = 90L,
+            ),
+        )
+
+        val pages = pagesFromEntries(entries)
+        val strokes = pages.flatMap { it.strokes }
+        assertEquals(2, strokes.size)
+        assertEquals("#1E1D1B", strokes[0].color)
+        assertEquals("#2E5E8E", strokes[1].color)
+        assertTrue(strokes.all { s -> s.width >= 2f && s.points.all { (x, y) -> x in 0f..SCRAP_WIDTH && y in 0f..SCRAP_HEIGHT } })
+        val quoteBottom = pages.first().items.first { it.isQuote }.bottom
+        val textItem = pages.first().items.first { !it.isQuote }
+        assertTrue(textItem.y > quoteBottom)
+        assertTrue(strokes[0].top > textItem.bottom)
+    }
+
+    @Test fun rapidEditsNeverCancelInFlightWrites() = runBlocking(Dispatchers.Main) {
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.Main.immediate + job)
+        val storage = linkedMapOf<String, MutableMap<Int, String>>()
+        val firstWriteStarted = CompletableDeferred<Unit>()
+        val allowFirstWriteToFinish = CompletableDeferred<Unit>()
+        var writeCount = 0
+        var cancelled = false
+        val controller = ScrapbookController(
+            scope = scope,
+            loadPages = { id -> storage[id].orEmpty().entries.sortedBy { it.key }.map { it.key to it.value } },
+            loadLegacy = { emptyList() },
+            savePages = { id, pages ->
+                writeCount++
+                if (writeCount == 1) {
+                    firstWriteStarted.complete(Unit)
+                    try {
+                        allowFirstWriteToFinish.await()
+                    } catch (e: Throwable) {
+                        cancelled = true
+                        throw e
+                    }
+                }
+                val map = storage.getOrPut(id) { linkedMapOf() }
+                for ((page, payload) in pages) map[page] = payload
+            },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+        )
+
+        try {
+            controller.open("nb-1")
+            withTimeout(2_000) {
+                while (!controller.loaded) delay(10)
+            }
+            controller.edit { it.placed(ScrapItem("q1", "quote", 0f, 0f, 400f, "First"), 60f, 60f) }
+            controller.flush()
+            firstWriteStarted.await()
+
+            val textId = controller.addText(60f, 220f)
+            controller.edit(remember = false) { page ->
+                page.copy(items = page.items.map { if (it.id == textId) it.copy(text = "Hızlı") else it })
+            }
+            controller.edit(remember = false) { page ->
+                page.copy(items = page.items.map { if (it.id == textId) it.copy(text = "Hızlı düzenleme") else it })
+            }
+            controller.finishEditing()
+            controller.flush()
+
+            allowFirstWriteToFinish.complete(Unit)
+            controller.awaitWrites()
+
+            assertFalse("In-flight write was cancelled", cancelled)
+            val saved = decodeScrapPage(storage["nb-1"]!![0]!!)
+            assertEquals(listOf("First", "Hızlı düzenleme"), saved.items.map { it.text })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun deletingEditedNotebookBeforeSaveDropsPendingWrites(): Unit = runBlocking(Dispatchers.Main) {
+        val model = ReadingModel(context.applicationContext as Application, SavedStateHandle())
+        withTimeout(5_000) {
+            while (!model.scrapbook.loaded) delay(25)
+        }
+        val title = "Silinecek-${UUID.randomUUID()}"
+        model.dispatch("noteCreate:$title")
+        withTimeout(5_000) {
+            while (true) {
+                val id = model.state.studyNotebooks().firstOrNull { it.title == title }?.id
+                if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded) break
+                delay(25)
+            }
+        }
+        val createdId = model.state.studyNotebooks().first { it.title == title }.id
+        model.scrapbook.edit { it.placed(ScrapItem("q-del", "quote", 0f, 0f, 400f, "Temp"), 60f, 60f) }
+        // Immediately delete before the 400ms debounce timer fires.
+        model.dispatch("noteDelete:$createdId")
+        withTimeout(5_000) {
+            while (model.state.studyNotebooks().any { it.id == createdId } || !model.scrapbook.loaded) delay(25)
+        }
+        delay(500)
+        model.scrapbook.awaitWrites()
+        assertFalse(model.state.s("msg") == context.getString(R.string.scrap_storage_error))
+    }
+
+    @Test fun undoSkipsUntouchedCheckpointAndCancelledBlankBox() = runBlocking(Dispatchers.Main) {
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.Main.immediate + job)
+        val controller = ScrapbookController(
+            scope = scope,
+            loadPages = { emptyList() },
+            loadLegacy = { emptyList() },
+            savePages = { _, _ -> },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+        )
+        try {
+            controller.open("nb-undo")
+            withTimeout(2_000) {
+                while (!controller.loaded) delay(10)
+            }
+            controller.edit { it.placed(ScrapItem("q1", "quote", 0f, 0f, 400f, "Quote"), 60f, 60f) }
+            controller.checkpoint()
+            controller.addText(60f, 240f)
+            controller.finishEditing()
+
+            assertTrue(controller.canUndo)
+            controller.undo()
+            assertTrue(controller.page.items.isEmpty())
+            assertFalse(controller.canUndo)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun databaseStudyNotebookEntryCountCountsFreeFormPageItems() {
+        val name = "scrap-count-${UUID.randomUUID()}.db"
+        try {
+            LibraryDatabase(context, name).use { db ->
+                val nb = db.createStudyNotebook("nb-free", "Serbest", NotePaperTemplate.DOT, null, 10L)
+                val page = ScrapPage(
+                    items = listOf(
+                        ScrapItem("q1", "quote", 60f, 60f, 460f, "Birinci alıntı"),
+                        ScrapItem("t1", "text", 60f, 240f, 460f, "Kısa not"),
+                    ),
+                    strokes = listOf(ScrapStroke("s1", 3f, "#1E1D1B", listOf(500f to 100f, 600f to 150f))),
+                )
+                db.saveStudyPages(nb.id, listOf(0 to page.encode()), 20L)
+                assertEquals(3, db.studyNotebooks().single().entryCount)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun horizontalDragFromHighlightsShowsDashedPreviewAndDropsAtTargetPoint(): Unit = runBlocking {
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) {
+                    while (!m.scrapbook.loaded) delay(25)
+                }
+            }
+        }
+        val quote = ScrapItem("hl-1", "quote", 0f, 0f, 460f, "Sürüklenen pasaj", bookKey = "b1", bookTitle = "Atlas", page = 14)
+
+        compose.setContent {
+            PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                Row(Modifier.size(960.dp, 620.dp)) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        ScrapbookDragHandle(model.scrapbook, quote, onClick = {})
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        ScrapbookPane(model, model.state, "split", Modifier.fillMaxSize(), model::dispatch)
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithTag("scrapbook-sheet").assertIsDisplayed()
+        val sheetBounds = compose.onNodeWithTag("scrapbook-sheet").fetchSemanticsNode().boundsInRoot
+        val gripNode = compose.onNodeWithTag("scrapbook-drag-grip").fetchSemanticsNode()
+        val gripCenter = gripNode.boundsInRoot.center
+        val targetX = sheetBounds.left + sheetBounds.width * 0.45f
+        val targetY = sheetBounds.top + sheetBounds.height * 0.60f
+
+        compose.onNodeWithTag("scrapbook-drag-grip").performTouchInput {
+            down(Offset(width / 2f, height / 2f))
+            moveBy(Offset(20f, 0f))
+            moveBy(Offset(targetX - gripCenter.x - 20f, targetY - gripCenter.y))
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("scrapbook-drop-preview").assertIsDisplayed()
+
+        // Dragging back off the sheet must dismiss the preview; dragging back and releasing drops it.
+        compose.onNodeWithTag("scrapbook-drag-grip").performTouchInput {
+            moveBy(Offset(-(targetX - gripCenter.x), 0f))
+        }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodes(hasTestTag("scrapbook-drop-preview")).fetchSemanticsNodes().isEmpty())
+
+        compose.onNodeWithTag("scrapbook-drag-grip").performTouchInput {
+            moveBy(Offset(targetX - gripCenter.x, 0f))
+            up()
+        }
+        compose.waitForIdle()
+
+        withContext(Dispatchers.Main) {
+            val placed = model.scrapbook.page.items.last { it.text == "Sürüklenen pasaj" }
+            assertTrue("Expected x away from default margin, was ${placed.x}", placed.x > 200f)
+            assertTrue("Expected y near drop point, was ${placed.y}", placed.y > 400f)
+            model.scrapbook.edit { it.without(setOf(placed.id)) }
+            model.scrapbook.awaitWrites()
+        }
+    }
+
+    @Test fun activeSelectionDragQuoteLiveNoteSyncAndScrapbookExportWork(): Unit = runBlocking(Dispatchers.Main) {
+        val dir = context.filesDir.resolve("opened-books/scrap-model-${UUID.randomUUID()}").apply { mkdirs() }
+        val pdfFile = dir.resolve("atlas.pdf")
+        val doc = AndroidPdfDocument()
+        try {
+            val page = doc.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+            page.canvas.drawColor(AndroidColor.WHITE)
+            page.canvas.drawText("Venediklilere", 60f, 120f, Paint().apply { color = AndroidColor.BLACK; textSize = 32f })
+            doc.finishPage(page)
+            pdfFile.outputStream().use(doc::writeTo)
+        } finally {
+            doc.close()
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.opened-books", pdfFile)
+        val repository = LibraryRepository.get(context)
+        val book = repository.openFile(uri, "application/pdf")
+        val exportFile = files.newFile("export.md")
+        val model = ReadingModel(context.applicationContext as Application, SavedStateHandle())
+        var createdNbId: String? = null
+        try {
+            withTimeout(5_000) {
+                while (model.state.books.none { it.t == book.title } || !model.scrapbook.loaded) delay(25)
+            }
+            val nbTitle = "ExportTest-${UUID.randomUUID()}"
+            model.dispatch("noteCreate:$nbTitle")
+            withTimeout(5_000) {
+                while (true) {
+                    val id = model.state.studyNotebooks().firstOrNull { it.title == nbTitle }?.id
+                    if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded) break
+                    delay(25)
+                }
+            }
+            createdNbId = model.state.studyNotebooks().first { it.title == nbTitle }.id
+
+            val uiId = model.state.books.first { it.t == book.title }.id
+            model.dispatch("open:$uiId")
+            withTimeout(5_000) {
+                while (model.document == null || model.state.b("r.loading")) delay(25)
+            }
+            val pdf = model.document as PdfDocument
+            val viewport = PdfViewport(1, 600, 800, "fit", 1f, 0, 0)
+            val frame = checkNotNull(pdf.render(viewport))
+            model.onPdfPageRendered(pdf, viewport, frame, 1)
+
+            // Active selection in split mode must expose a drag quote.
+            model.dispatch("reader:select:60:100:240:140")
+            withTimeout(5_000) {
+                while (model.state.s("r.tool.mode") != "selection") delay(25)
+            }
+            model.dispatch("split:text")
+            assertNotNull("Active selection should be draggable in split notebook mode", model.activeScrapDragQuote())
+
+            // Stage via Add to notebook, place it, add text + ink, and verify LiveNoteCard save syncs too.
+            model.dispatch("scrapAdd:split")
+            assertNotNull(model.scrapbook.pending)
+            model.scrapbook.placeAuto()
+            val textId = model.scrapbook.addText(60f, 320f)
+            model.scrapbook.edit(remember = false) { page ->
+                page.copy(items = page.items.map { if (it.id == textId) it.copy(text = "Kısa değerlendirme") else it })
+            }
+            model.scrapbook.finishEditing()
+            model.scrapbook.edit {
+                it.copy(strokes = it.strokes + ScrapStroke("s-exp", 3f, "#1E1D1B", listOf(100f to 500f, 300f to 540f)))
+            }
+
+            // LiveNoteCard save into the open scrapbook notebook must place into scrapbook directly.
+            model.dispatch("liveOpen:Canlı alıntı")
+            model.dispatch("liveText:Canlı yorum")
+            model.dispatch("liveSave")
+            assertTrue(model.scrapbook.page.items.any { it.text == "Canlı alıntı" })
+            assertTrue(model.scrapbook.page.items.any { it.text == "Canlı yorum" })
+
+            assertNotNull("Export should succeed for free-form scrapbook pages", model.beginStudyExport())
+            model.finishStudyExport(Uri.fromFile(exportFile))
+            withTimeout(5_000) {
+                while (exportFile.length() == 0L) delay(25)
+            }
+            val markdown = exportFile.readText()
+            assertTrue(markdown, markdown.contains("Venediklilere"))
+            assertTrue(markdown, markdown.contains("Kısa değerlendirme"))
+            assertTrue(markdown, markdown.contains("Canlı alıntı"))
+            assertTrue(markdown, markdown.contains("<svg"))
+        } finally {
+            createdNbId?.let { model.dispatch("noteDelete:$it") }
+            repository.hide(setOf(book.id))
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun notebookChooserSwitchesPaperTemplate(): Unit = runBlocking {
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) {
+                    while (!m.scrapbook.loaded) delay(25)
+                }
+            }
+        }
+        val title = "Kagit-${UUID.randomUUID()}"
+        var createdId: String? = null
+        try {
+            withContext(Dispatchers.Main) {
+                model.dispatch("noteCreate:$title")
+                withTimeout(5_000) {
+                    while (true) {
+                        val id = model.state.studyNotebooks().firstOrNull { it.title == title }?.id
+                        if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded) break
+                        delay(25)
+                    }
+                }
+                createdId = model.state.studyNotebooks().first { it.title == title }.id
+            }
+
+            compose.setContent {
+                PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                    ScrapbookPane(model, model.state, "full", Modifier.size(640.dp, 820.dp), model::dispatch)
+                }
+            }
+
+            compose.onNodeWithTag("scrapbook-title").performClick()
+            compose.onNodeWithTag("scrapbook-template-ruled").assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            withContext(Dispatchers.Main) {
+                withTimeout(5_000) {
+                    while (model.state.noteTemplate() != "ruled") delay(25)
+                }
+                assertEquals("ruled", model.state.noteTemplate())
+            }
+        } finally {
+            createdId?.let { id ->
+                withContext(Dispatchers.Main) {
+                    model.dispatch("noteDelete:$id")
+                    delay(100)
+                }
+            }
+        }
+    }
+}

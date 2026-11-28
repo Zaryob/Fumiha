@@ -30,7 +30,8 @@ class ReaderNavigationTest {
 
     @Test fun opensPagePreviewFromAnEmptyPdfContentsList() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()
+        // The menu opens as a strip; each button opens its own panel.
+        compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed().performClick()
         compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
         compose.onNode(hasText("Sayfa önizlemesini aç") or hasText("Open page preview"))
             .assertIsDisplayed().performClick()
@@ -38,6 +39,7 @@ class ReaderNavigationTest {
 
     @Test fun searchesOnlyBookmarksAndAnnotationsInMarksScope() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasText("Gezin") or hasText("Navigate")).performClick()
         compose.onNode(hasContentDescription("Yer imi") or hasContentDescription("Bookmark")).performClick()
         compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
         compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
@@ -48,7 +50,7 @@ class ReaderNavigationTest {
 
     @Test fun sameDocumentComparisonTurnsPagesIndependently() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasText("Daha fazla") or hasText("More")).performClick()
+        compose.onNode(hasText("Diğer") or hasText("More")).performClick()
         compose.onNode(hasText("Aynı belge") or hasText("Same document")).performClick()
         compose.onNodeWithTag("comparison-page-1").assertIsDisplayed()
         compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
@@ -103,6 +105,7 @@ class ReaderNavigationTest {
         compose.onNodeWithTag("reader-zone-5").performClick()
         waitForPage("rendered-page-2")
         compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(hasText("Diğer") or hasText("More")).performClick()
         compose.onNode(hasText("Notlar") or hasText("Notes")).performClick()
         compose.onNode(hasText("Fosforlu kalem") or hasText("Highlighter pen"))
             .assertIsDisplayed().performClick()
@@ -116,7 +119,7 @@ class ReaderNavigationTest {
             val book = runBlocking { LibraryRepository.get(context).openFile(bookUri(context, second), "application/pdf") }
             withPdf {
                 compose.onNodeWithTag("reader-zone-4").performClick()
-                compose.onNode(hasText("Daha fazla") or hasText("More")).performClick()
+                compose.onNode(hasText("Diğer") or hasText("More")).performClick()
                 compose.onNode(hasText("Başka PDF karşılaştır") or hasText("Compare another PDF")).performClick()
                 compose.onNodeWithTag("comparison-catalog").performScrollToNode(hasText(book.title))
                 compose.onNode(hasText(book.title)).performClick()
