@@ -92,3 +92,56 @@ internal fun decodeCitation(raw: String?, fallbackPage: Int = 1): TextTarget? {
         boxes = boxes,
     )
 }
+
+/**
+ * EPUB marks the navigator has no built-in look for. Each is drawn as a box over the text, so the
+ * line is painted as that box's background: through the middle for a strike, a wave along the foot.
+ */
+internal class EpubStrikeStyle() : org.readium.r2.navigator.Decoration.Style {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = Unit
+    override fun equals(other: Any?) = other is EpubStrikeStyle
+    override fun hashCode() = 1
+
+    companion object {
+        @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubStrikeStyle> {
+            override fun createFromParcel(source: android.os.Parcel) = EpubStrikeStyle()
+            override fun newArray(size: Int) = arrayOfNulls<EpubStrikeStyle>(size)
+        }
+        const val ELEMENT = "<div class=\"fumiha-strike\"></div>"
+        const val STYLESHEET =
+            ".fumiha-strike{box-sizing:border-box;background:linear-gradient(transparent 52%,#000 52%,#000 60%,transparent 60%);}"
+    }
+}
+
+internal class EpubWavyStyle() : org.readium.r2.navigator.Decoration.Style {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = Unit
+    override fun equals(other: Any?) = other is EpubWavyStyle
+    override fun hashCode() = 2
+
+    companion object {
+        @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubWavyStyle> {
+            override fun createFromParcel(source: android.os.Parcel) = EpubWavyStyle()
+            override fun newArray(size: Int) = arrayOfNulls<EpubWavyStyle>(size)
+        }
+        const val ELEMENT = "<div class=\"fumiha-wavy\"></div>"
+        const val STYLESHEET = ".fumiha-wavy{box-sizing:border-box;background:url(\"data:image/svg+xml;utf8," +
+            "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='4'>" +
+            "<path d='M0 3 Q2 0 4 3 T8 3' fill='none' stroke='black' stroke-width='1'/></svg>\") repeat-x left bottom;}"
+    }
+}
+
+/** How a saved mark is shown in an EPUB. */
+internal fun ReaderAnnotation.epubStyle(color: Boolean): org.readium.r2.navigator.Decoration.Style = when (style) {
+    "strike" -> EpubStrikeStyle()
+    "wavy" -> EpubWavyStyle()
+    "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(android.graphics.Color.BLACK)
+    else -> org.readium.r2.navigator.Decoration.Style.Highlight(
+        if (color && colorIndex in 0..2) when (colorIndex) {
+            1 -> 0xFFB8CFE6.toInt()
+            2 -> 0xFFBBD7C5.toInt()
+            else -> 0xFFF2DE9B.toInt()
+        } else 0xFFB6B6B6.toInt(),
+    )
+}

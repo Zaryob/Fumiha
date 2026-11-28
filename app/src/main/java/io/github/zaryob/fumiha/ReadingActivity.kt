@@ -1016,6 +1016,12 @@ class ReadingActivity : FragmentActivity() {
                         shouldApplyInsetsPadding = false,
                         selectionActionModeCallback = epubSelectionMenu { latestOrigin },
                     ).apply {
+                        val boxes = org.readium.r2.navigator.html.HtmlDecorationTemplate.Layout.BOXES
+                        val wrap = org.readium.r2.navigator.html.HtmlDecorationTemplate.Width.WRAP
+                        decorationTemplates.set(EpubStrikeStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
+                            boxes, wrap, { EpubStrikeStyle.ELEMENT }, EpubStrikeStyle.STYLESHEET))
+                        decorationTemplates.set(EpubWavyStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
+                            boxes, wrap, { EpubWavyStyle.ELEMENT }, EpubWavyStyle.STYLESHEET))
                         if (customFontName.isNotEmpty() && customFaces.isNotEmpty()) {
                             addFontFamilyDeclaration(
                                 fontFamily = ReadiumFontFamily(customFontName),
@@ -1117,17 +1123,7 @@ class ReadingActivity : FragmentActivity() {
         LaunchedEffect(navigator, marks, focus) {
             val decorations = marks.mapNotNull { mark ->
                 val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
-                val style = if (mark.underline) Decoration.Style.Underline(android.graphics.Color.BLACK)
-                else {
-                    val argb = if (state.color && mark.colorIndex in 0..2) {
-                        when (mark.colorIndex) {
-                            1 -> 0xFFB8CFE6.toInt()
-                            2 -> 0xFFBBD7C5.toInt()
-                            else -> 0xFFF2DE9B.toInt()
-                        }
-                    } else 0xFFB6B6B6.toInt()
-                    Decoration.Style.Highlight(argb)
-                }
+                val style = mark.epubStyle(state.color)
                 Decoration(mark.id, locator, style)
             }
             navigator?.applyDecorations(decorations, "marks")
