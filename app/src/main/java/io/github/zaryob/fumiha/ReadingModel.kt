@@ -1910,14 +1910,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         is PdfDocument -> readingBook?.let { book ->
                             val pages = active.timeline.pages
                             var next: Deferred<String>? = null
-                            for (page in firstPage..pages) {
-                                speechPaused.first { !it }
-                                val text = next?.await() ?: pdfTextReader.speechText(book, active, page)
-                                next = if (page < pages) async { pdfTextReader.speechText(book, active, page + 1) } else null
-                                speechPaused.first { !it }
-                                if (text.isBlank()) continue
-                                if (page != state.i("r.page")) navigate("jump:$page")
-                                speak(text)
+                            try {
+                                for (page in firstPage..pages) {
+                                    speechPaused.first { !it }
+                                    val text = next?.await() ?: pdfTextReader.speechText(book, active, page)
+                                    next = if (page < pages) async { pdfTextReader.speechText(book, active, page + 1) } else null
+                                    speechPaused.first { !it }
+                                    if (text.isBlank()) continue
+                                    if (page != state.i("r.page")) navigate("jump:$page")
+                                    speak(text)
+                                }
+                            } finally {
+                                next?.cancel()
                             }
                         }
                         is ComicDocument -> Unit
