@@ -344,12 +344,14 @@ class ReaderToolsTest {
         val (fixture, book) = scannedPdf()
         val pdf = PdfDocument.open(context, Uri.fromFile(fixture))
         try {
-            val reader = PdfPageTextReader(context, files.newFolder())
+            val cache = files.newFolder()
+            val reader = PdfPageTextReader(context, cache)
             val first = reader.speechText(book, pdf, 1)
             assertTrue(first, first.contains("report", ignoreCase = true))
             assertEquals(listOf(1..1), reader.ocrCoverage(book, pdf))
-            assertEquals(first, reader.speechText(book, pdf, 1))
             pdf.close()
+            // A closed document cannot be rendered or recognized, so a fresh reader can only answer from disk.
+            assertEquals(first, PdfPageTextReader(context, cache).speechText(book, pdf, 1))
             assertEquals("", reader.speechText(book, pdf, 2))
         } finally {
             pdf.close()
