@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
@@ -86,48 +87,112 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
     val tab = state.s("q.tab", "books")
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader("Ara")
-        Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-            if (tab == "books") {
-                val found = remember(state.books, terms) {
-                    state.books.filter { book ->
-                        val searchable = "${book.t} ${book.a} ${book.series} ${book.tags.joinToString(" ")} ${book.filename} ${book.f}"
-                        terms.all { searchable.contains(it, ignoreCase = true) }
-                    }
-                }
-                if (found.isEmpty()) LibraryEmpty("Eşleşen kitap yok.")
-                if (state.catalog != null) LazyColumn {
-                    items(found, key = { it.id }) { BookListRow(it, state.color, search = true) }
-                } else found.take(11).forEach { BookListRow(it, state.color, search = true) }
-            } else if (state.catalog != null) {
-                CatalogNoteResults(state)
-            } else {
-                val found = notes.filter { note -> terms.all { "${note.quote} ${note.note}".contains(it, ignoreCase = true) } }
-                if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
-                found.forEach { note ->
-                    val bookTitle = state.books.firstOrNull { it.id == note.book }?.t.orEmpty()
-                    Column(
-                        Modifier.fillMaxWidth().height(104.dp).bottomLine(1.dp).action("open:${note.book}")
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        LibraryText(stringResource(R.string.lib_note_meta, bookTitle, note.page, tr(note.style)))
-                        LibraryText(stringResource(R.string.lib_quote, note.quote), size = 16, bold = true, serif = true)
-                        if (note.note.isNotEmpty()) LibraryText(stringResource(R.string.lib_note, note.note))
-                    }
-                }
-            }
-        }
-        BottomFields {
+        Column(
+            Modifier.fillMaxWidth().bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            QueryField("q.text", query, "Aranacak metni yaz")
             SettingOptions(
                 "q.tab",
                 tab,
                 listOf(
-                    "books" to "Kitaplar (başlık, yazar, dosya adı)",
-                    "notes" to "Vurgular ve notlar (tüm kitaplar)",
+                    "books" to tr("Belgeler"),
+                    "notes" to tr("İşaretler"),
+                    "notebooks" to tr("Defterler"),
                 ),
                 Modifier.fillMaxWidth(),
             )
-            QueryField("q.text", query, "Aranacak metni yaz")
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            when (tab) {
+                "books" -> {
+                    val found = remember(state.books, terms) {
+                        state.books.filter { book ->
+                            val searchable = "${book.t} ${book.a} ${book.series} ${book.tags.joinToString(" ")} ${book.filename} ${book.f}"
+                            terms.all { searchable.contains(it, ignoreCase = true) }
+                        }
+                    }
+                    if (found.isEmpty()) LibraryEmpty("Eşleşen kitap yok.")
+                    if (state.catalog != null) LazyColumn {
+                        items(found, key = { it.id }) { BookListRow(it, state.color, search = true) }
+                    } else found.take(11).forEach { BookListRow(it, state.color, search = true) }
+                }
+                "notebooks" -> {
+                    if (state.catalog != null) {
+                        CatalogNotebookResults(state)
+                    } else {
+                        val found = remember(state, terms) {
+                            state.studyNotebooks().filter { nb ->
+                                terms.all { nb.title.contains(it, ignoreCase = true) }
+                            }
+                        }
+                        if (found.isEmpty()) LibraryEmpty(stringResource(R.string.lib_search_empty_notebooks))
+                        found.forEach { nb ->
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(min = 72.dp).bottomLine(1.dp)
+                                    .action("noteOpen:${nb.id}").padding(horizontal = 20.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                LibraryText(nb.title, size = 17, bold = true, serif = true)
+                                LibraryText(pluralStringResource(R.plurals.lib_home_notebook_items, nb.count, nb.count))
+                            }
+                        }
+                    }
+                }
+                else -> if (state.catalog != null) {
+                    CatalogNoteResults(state)
+                } else {
+                    val found = notes.filter { note -> terms.all { "${note.quote} ${note.note}".contains(it, ignoreCase = true) } }
+                    if (found.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
+                    found.forEach { note ->
+                        val bookTitle = state.books.firstOrNull { it.id == note.book }?.t.orEmpty()
+                        Column(
+                            Modifier.fillMaxWidth().height(104.dp).bottomLine(1.dp).action("open:${note.book}")
+                                .padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            LibraryText(stringResource(R.string.lib_note_meta, bookTitle, note.page, tr(note.style)))
+                            LibraryText(stringResource(R.string.lib_quote, note.quote), size = 16, bold = true, serif = true)
+                            if (note.note.isNotEmpty()) LibraryText(stringResource(R.string.lib_note, note.note))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogNotebookResults(state: UiState) {
+    val results = state.list("q.notebooks").filterIsInstance<Map<*, *>>()
+    if (results.isEmpty()) {
+        LibraryEmpty(stringResource(R.string.lib_search_empty_notebooks))
+        return
+    }
+    LazyColumn {
+        items(results, key = { "${it["noteId"]}-${it["scrapPage"]}-${it["itemId"]}" }) { hit ->
+            val noteId = hit["noteId"]?.toString().orEmpty()
+            val title = hit["title"]?.toString().orEmpty()
+            val scrapPage = (hit["scrapPage"] as? Number)?.toInt() ?: 0
+            val itemId = hit["itemId"]?.toString().orEmpty()
+            val snippet = hit["snippet"]?.toString().orEmpty()
+            val bookTitle = hit["bookTitle"]?.toString().orEmpty()
+            val subtitle = listOfNotNull(
+                title.takeIf { it.isNotBlank() },
+                "Sayfa ${scrapPage + 1}",
+                bookTitle.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 84.dp).bottomLine(1.dp)
+                    .action("scrapToastOpen:$noteId:$scrapPage:$itemId")
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                LibraryText(subtitle, maxLines = 2)
+                if (snippet.isNotBlank()) {
+                    LibraryText(snippet, size = 16, bold = true, serif = true, maxLines = 2)
+                }
+            }
         }
     }
 }
@@ -180,13 +245,9 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     }
     val labels = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
     val dailyMinutes = stats?.daysMillis?.map { it / 60_000 } ?: listOf(35L, 62L, 0L, 48L, 20L, 95L, 42L)
+    val maxMinutes = dailyMinutes.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     val days = labels.zip(dailyMinutes)
-    val totals = listOf(
-        "Bugün" to durationText(stats?.todayMillis ?: 42 * 60_000L),
-        "Bu hafta" to durationText(stats?.daysMillis?.sum() ?: 302 * 60_000L),
-        "Toplam" to durationText(stats?.totalMillis ?: 128 * 3_600_000L),
-        "Bitirilen" to bookCount(state.books.count { it.p == 100 }),
-    )
+    val period = state.s("stats", "week").let { if (it in listOf("today", "week", "total")) it else "week" }
     val perBook = if (stats == null) state.recent.take(6).mapIndexed { index, book ->
         book to ((12 - index * 2) * 60L + (index * 17) % 60) * 60_000L
     } else {
@@ -195,13 +256,33 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     }
     Column(modifier.fillMaxSize()) {
         LibraryHeader("Okuma istatistiği")
+        if (live && (stats?.totalMillis ?: 0L) == 0L && perBook.isEmpty()) {
+            LibraryEmpty(stringResource(R.string.lib_stats_empty))
+            return
+        }
         val content = Modifier.weight(1f).fillMaxWidth().clipToBounds()
         Column(
             (if (live) content.verticalScroll(rememberScrollState()) else content).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            SettingOptions(
+                "stats",
+                period,
+                listOf(
+                    "today" to stringResource(R.string.lib_stats_today),
+                    "week" to stringResource(R.string.lib_stats_week),
+                    "total" to stringResource(R.string.lib_stats_all),
+                ),
+                Modifier.fillMaxWidth(),
+            )
+            val summary = when (period) {
+                "today" -> stringResource(R.string.lib_stats_today) to durationText(stats?.todayMillis ?: 42 * 60_000L)
+                "total" -> stringResource(R.string.lib_stats_all) to durationText(stats?.totalMillis ?: 128 * 3_600_000L)
+                else -> stringResource(R.string.lib_stats_week) to durationText(stats?.daysMillis?.sum() ?: 302 * 60_000L)
+            }
+            val finished = bookCount(state.books.count { it.p == 100 })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                totals.forEach { (label, value) ->
+                listOf(summary, "Bitirilen" to finished).forEach { (label, value) ->
                     Column(
                         Modifier
                             .weight(1f)
@@ -220,7 +301,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 UpperLabel("Günlük okuma süresi (dakika)")
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    Modifier.fillMaxWidth().height(200.dp).bottomLine(1.dp)
+                    Modifier.fillMaxWidth().height(190.dp).bottomLine(1.dp)
                         .padding(start = 6.dp, end = 6.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Bottom,
@@ -233,7 +314,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                         ) {
                             LibraryText(minutes.toString(), bold = true)
                             if (minutes > 0) {
-                                Box(Modifier.height((minutes * 1.7f).coerceAtMost(154f).dp).fillMaxWidth().background(Ink))
+                                Box(Modifier.height((minutes * 136f / maxMinutes).coerceIn(4f, 136f).dp).fillMaxWidth().background(Ink))
                             } else {
                                 Spacer(Modifier.height(0.dp))
                             }
@@ -252,20 +333,16 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             LibraryText(book.t, bold = true)
-                            LibraryText("${book.a} · ${stringResource(R.string.lib_percent, book.p)}")
+                            val bookMeta = listOfNotNull(
+                                book.a.takeIf { it.isNotBlank() },
+                                stringResource(R.string.lib_percent, book.p),
+                            ).joinToString(" · ")
+                            LibraryText(bookMeta)
                         }
                         LibraryText(durationText(duration), bold = true)
                     }
                 }
             }
-        }
-        if (!live) LibraryBar {
-            SettingOptions(
-                "stats",
-                state.s("stats"),
-                listOf("week" to "Hafta", "month" to "Ay", "year" to "Yıl", "all" to "Tümü"),
-                Modifier.weight(1f).padding(horizontal = 12.dp),
-            )
         }
     }
 }
@@ -304,15 +381,18 @@ private fun number(path: String, min: Double, max: Double, step: Double) = Setti
 
 @Composable
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
-    SettingsCategory("Kütüphane", listOf(
-        SettingEntry("Tarama yolları", control = button(stringResource(R.string.catalog_add_folder), "catalog:import")),
-        SettingEntry(stringResource(R.string.catalog_open_book_file),
-            control = button(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")),
-        SettingEntry(stringResource(R.string.catalog_calibre), control = button(stringResource(R.string.catalog_browse), "openCalibre")),
-        SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")),
-        SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
-        SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")),
-    )),
+    SettingsCategory("Kütüphane", buildList {
+        add(SettingEntry("Tarama yolları", control = button(stringResource(R.string.catalog_add_folder), "catalog:import")))
+        state.catalog?.sources.orEmpty().forEach { source ->
+            add(SettingEntry(source.name, bookCount(source.bookCount), button(tr("Kaldır"), "catalog:removeSource:${source.uri}")))
+        }
+        add(SettingEntry(stringResource(R.string.catalog_open_book_file),
+            control = button(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")))
+        add(SettingEntry(stringResource(R.string.catalog_calibre), control = button(stringResource(R.string.catalog_browse), "openCalibre")))
+        add(SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")))
+        add(SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")))
+        add(SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")))
+    }),
     SettingsCategory("Okuma görünümü", listOf(
         SettingEntry("Yazı boyutu", tr("Okuma panelindeki ayarla aynıdır"), number("r.f.size", 12.0, 36.0, 1.0)),
         SettingEntry("Satır aralığı", control = number("r.f.line", 1.0, 2.2, 0.05)),
@@ -469,30 +549,59 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
     val live = state.catalog != null
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader("Ayarlar", meta = tr(state.s("msg")))
+        Column(
+            Modifier.fillMaxWidth().bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QueryField("set.q", query, "Ayarlarda ara")
+        }
         val matches = if (text.isEmpty()) categories[index].entries.map { "" to it }
         else categories.flatMap { category -> category.entries.map { category.label to it } }.filter { (category, entry) ->
             "${tr(entry.label)} ${entry.help} ${tr(category)}".contains(text, ignoreCase = true) ||
                 entry.label.contains(text, ignoreCase = true)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            val wide = live && maxWidth >= 680.dp && text.isEmpty()
             val stackControls = live && (maxWidth < 460.dp || LocalDensity.current.fontScale > 1.3f)
-            if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
-            else if (live) {
-                LazyColumn(Modifier.fillMaxSize()) {
-                    items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.width(220.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        categories.forEachIndexed { position, category ->
+                            T(category.label, "set:set.cat:$position", Modifier.fillMaxWidth(), selected = index == position)
+                        }
+                    }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
+                    LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                        items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
+                    }
                 }
-            } else Column { matches.forEach { (category, entry) -> SettingRow(state, entry, category) } }
-        }
-        BottomFields {
-            if (!live || text.isEmpty()) FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                categories.forEachIndexed { position, category ->
-                    T(category.label, "set:set.cat:$position", selected = query.isEmpty() && index == position)
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    if (text.isEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().bottomLine(1.dp).horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            categories.forEachIndexed { position, category ->
+                                T(category.label, "set:set.cat:$position", selected = index == position)
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                        if (matches.isEmpty()) LibraryEmpty("Eşleşen ayar yok.")
+                        else if (live) {
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
+                            }
+                        } else Column { matches.forEach { (category, entry) -> SettingRow(state, entry, category) } }
+                    }
                 }
             }
-            QueryField("set.q", query, "Ayarlarda ara")
         }
     }
 }

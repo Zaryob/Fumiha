@@ -143,17 +143,21 @@ private fun HomeTopBar(state: UiState, screen: String) {
     val live = state.catalog != null
     MirroredRow(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).background(Paper).bottomLine(1.dp)
-            .padding(start = 20.dp, end = 8.dp, bottom = 1.dp).testTag("home-top-bar"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = 16.dp, end = 8.dp, bottom = 1.dp).testTag("home-top-bar"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        LibraryText("Fumiha", size = 24, bold = true, serif = true, color = Ink, maxLines = 1)
-        Spacer(Modifier.width(12.dp))
-        CollectionTab(stringResource(R.string.lib_rail_library), screen == "library", "lib")
-        Spacer(Modifier.width(8.dp))
-        CollectionTab(stringResource(R.string.lib_home_notebooks), screen == "notes", "go:notes")
-        Spacer(Modifier.weight(1f))
-        if (!live || state.books.isNotEmpty()) ToolbarIconButton("search", "Ara", "go:search", text = true)
-        ToolbarIconButton("plus", stringResource(R.string.lib_home_add), if (live) "catalog:import" else "sheet:source", text = true)
+        LibraryText("Fumiha", size = 22, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
+        Spacer(Modifier.width(6.dp))
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CollectionTab(stringResource(R.string.lib_rail_library), screen == "library", "lib")
+            CollectionTab(stringResource(R.string.lib_home_notebooks), screen == "notes", "go:notes")
+        }
+        if (!live || state.books.isNotEmpty()) ToolbarIconButton("search", "Ara", "go:search", text = false)
+        ToolbarIconButton("plus", stringResource(R.string.lib_home_add), if (live) "sheet:add" else "sheet:source", text = false)
         ToolbarIconButton("more", stringResource(R.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
     }
 }
@@ -428,7 +432,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     B("select", "Tümünü seç", "selall")
                     B("close", "Vazgeç", "select")
                 }
-            } else if (!firstRun) {
+            } else if (!firstRun && tiles == null) {
                 FilterTabBar(
                     state = state,
                     covers = covers,
@@ -466,9 +470,17 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                                     T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder", selected = true)
                                     T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
                                 }
-                                T(stringResource(R.string.catalog_calibre), "openCalibre")
                             }
                         }
+                    }
+                    source == "shelves" && shelf == null && state.shelves.isEmpty() -> Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon("shelf", Modifier.size(32.dp), InkSecondary)
+                        LibraryText(stringResource(R.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
+                        T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", icon = "plus", selected = true)
                     }
                     tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
                     folderSubfolders.isNotEmpty() || items.isNotEmpty() -> Column(Modifier.fillMaxSize()) {
@@ -555,31 +567,16 @@ private fun HeroContinueCard(
             }
             LibraryText(eyebrow, size = 11, bold = true, color = InkSecondary, maxLines = 1)
             LibraryText(now.t, size = 22, bold = true, serif = true, maxLines = 1, color = Ink)
-            LibraryText(
-                if (live) "${now.a.ifBlank { now.f }} · ${bookProgress(now)}" else stringResource(R.string.lib_continue_meta, now.a, now.p),
-                size = 13,
-                color = InkSecondary,
-                maxLines = 1,
-            )
-            MirroredRow(Modifier.fillMaxWidth(0.72f).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f).height(2.dp).clip(ControlShape).background(Hairline)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth((now.p / 100f).coerceIn(0.03f, 1f)).background(Ink))
-                }
-                LibraryText(stringResource(R.string.lib_percent, now.p), size = 12, color = InkSecondary)
+            val heroMeta = listOfNotNull(
+                now.a.ifBlank { now.f },
+                now.positionLabel.ifBlank { bookProgress(now) },
+            ).joinToString(" · ")
+            LibraryText(heroMeta, size = 13, color = InkSecondary, maxLines = 1)
+            Box(Modifier.fillMaxWidth(0.72f).padding(top = 6.dp).height(3.dp).clip(ControlShape).background(Hairline)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth((now.p / 100f).coerceIn(0.03f, 1f)).background(Ink))
             }
         }
-        Column(
-            Modifier
-                .widthIn(min = 48.dp)
-                .heightIn(min = 48.dp)
-                .action("open:${now.id}")
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-        ) {
-            LibraryText(stringResource(R.string.lib_hero_resume), size = 14, bold = true, color = Ink)
-            Box(Modifier.width(96.dp).height(1.dp).background(Ink))
-        }
+        T(stringResource(R.string.lib_hero_resume), "open:${now.id}", selected = true, horizontalPadding = 12.dp, fontSize = 14)
     }
 }
 
@@ -616,35 +613,27 @@ private fun FilterTabBar(
     sheet: String,
     pad: Dp,
 ) {
-    val fmtFilter = state.strings("lib.f.fmt")
-    val isAll = fmtFilter.isEmpty()
-    val isEpub = fmtFilter == listOf("EPUB")
-    val isPdf = fmtFilter == listOf("PDF")
+    val activeSource = state.s("lib.source", "all")
 
     MirroredRow(
         Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            CollectionTab(stringResource(R.string.lib_tab_all), isAll, "clearf")
-            CollectionTab(stringResource(R.string.lib_tab_books), isEpub, "tabFmt:EPUB")
-            CollectionTab(stringResource(R.string.lib_tab_papers), isPdf, "tabFmt:PDF")
-        }
-        // Folders and shelves open from here; searching and refreshing live in the top bar and its menu.
-        val source = when (state.s("lib.source", "all")) {
-            "folders" -> stringResource(R.string.lib_rail_folders)
-            "shelves" -> tr("Raflar")
-            else -> stringResource(R.string.lib_tab_all)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            CollectionTab(stringResource(R.string.lib_all_documents), activeSource == "all", "set:lib.source:all")
+            CollectionTab(stringResource(R.string.lib_rail_folders), activeSource == "folders", "set:lib.source:folders")
+            CollectionTab(tr("Raflar"), activeSource == "shelves", "set:lib.source:shelves")
+            CollectionTab(stringResource(R.string.lib_source_favorites), activeSource == "favorites", "set:lib.source:favorites")
         }
         Row(
             Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).testTag("home-source")
-                .background(if (sheet == "source") PaperTint else Color.Transparent)
-                .action("sheet:source", role = Role.Button).padding(horizontal = 10.dp),
+                .background(if (sheet == "filter") PaperTint else Color.Transparent)
+                .action("sheet:filter", role = Role.Button).padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LibraryText(source, size = 14, bold = true, color = Ink, maxLines = 1)
-            Icon("right", Modifier.size(16.dp).rotate(90f), InkSecondary)
+            Icon("filter", Modifier.size(16.dp), InkSecondary)
+            LibraryText(tr("Filtrele"), size = 14, bold = true, color = Ink, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -676,7 +665,7 @@ private fun ToolbarIconButton(
     ) {
         Icon(icon, Modifier.size(19.dp), if (selected) Ink else InkSecondary)
         if (showText) {
-            LibraryText(display, size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
+            LibraryText(display, size = 13, bold = selected, color = if (selected) Ink else InkSecondary, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -693,7 +682,7 @@ private fun CollectionTab(label: String, selected: Boolean, action: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LibraryText(label, size = 15, bold = selected, color = if (selected) Ink else InkSecondary)
+        LibraryText(label, size = 15, bold = selected, color = if (selected) Ink else InkSecondary, maxLines = 1, softWrap = false)
         Spacer(Modifier.height(4.dp))
         Box(
             Modifier
@@ -816,13 +805,13 @@ private fun BookGrid(
                             }
                         }
                         Column(
-                            Modifier.fillMaxWidth().height(52.dp).padding(top = 6.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(top = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 1, color = Ink)
+                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
                             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 LibraryText(book.a.ifEmpty { book.f }, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
-                                LibraryText(bookProgress(book), size = 13, color = InkSecondary)
+                                LibraryText(book.positionLabel.ifBlank { bookProgress(book) }, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
                             }
                             Box(Modifier.fillMaxWidth().height(2.dp).background(Hairline)) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth((book.p / 100f).coerceAtLeast(0.02f)).background(InkSecondary))
@@ -859,7 +848,12 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
             LibraryText(author, maxLines = 1, color = ink)
         }
         if (search) {
-            LibraryText("${book.f} · ${stringResource(R.string.lib_percent, book.p)}", color = ink)
+            Column(horizontalAlignment = Alignment.End) {
+                LibraryText("${book.f} · ${book.positionLabel.ifBlank { stringResource(R.string.lib_percent, book.p) }}", color = ink, maxLines = 1)
+                if (book.filename.isNotBlank()) {
+                    LibraryText(book.filename, size = 12, color = if (selected) Paper else InkSecondary, maxLines = 1)
+                }
+            }
         } else {
             Column(horizontalAlignment = Alignment.End) {
                 LibraryText("${book.f} · ${book.fileSize()}", color = ink)
@@ -1038,6 +1032,7 @@ internal fun LibraryText(
     bold: Boolean = false,
     serif: Boolean = false,
     maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
     align: TextAlign = TextAlign.Start,
     color: Color = Ink,
     overflow: TextOverflow = TextOverflow.Ellipsis,
@@ -1055,6 +1050,7 @@ internal fun LibraryText(
             platformStyle = PlatformTextStyle(includeFontPadding = false),
         ),
         maxLines = maxLines,
+        softWrap = softWrap,
         overflow = overflow,
     )
 }

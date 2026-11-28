@@ -102,4 +102,18 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
     </plurals>
+    <string name="lib_source_favorites">Favorites</string>
+    <string name="lib_source_favorites_sub">Starred documents</string>
+    <string name="lib_all_documents">All documents</string>
+    <string name="lib_all_documents_sub">Everything in your library</string>
+    <string name="lib_shelves_empty">No shelves yet. Create one to group your books.</string>
+    <string name="lib_search_notebooks">Notebooks (titles, quotes and notes)</string>
+    <string name="lib_search_empty_notebooks">No matching notebooks or quotes.</string>
+    <string name="lib_stats_empty">Reading statistics will appear here as you read.</string>
+    <string name="lib_stats_today">Today</string>
+    <string name="lib_stats_week">This week</string>
+    <string name="lib_stats_all">All time</string>
+    <string name="lib_filter_make_default">Make default for “%1$s”</string>
+    <string name="lib_file_row">File: %1$s</string>
+    <string name="lib_export_markdown">Export as Markdown</string>
 </resources>

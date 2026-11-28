@@ -60,26 +60,8 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
     val book = state.books.firstOrNull { it.id == state.i("lib.book") }
     val live = state.catalog != null
     when (sheet) {
-        "source" -> Sheet("Kaynak", close, modifier) {
-            val options = listOf(
-                SourceOption("all", "books", "Tüm kitaplar", "Tarama yollarındaki her şey"),
-                SourceOption("folders", "folder", "Klasörler", "Dosya sistemi yapısı"),
-                SourceOption("shelves", "shelf", "Raflar", "Senin oluşturdukların"),
-            )
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { option ->
-                    B(
-                        option.icon,
-                        option.label,
-                        "set:lib.source:${option.source}",
-                        Modifier.weight(1f).height(74.dp),
-                        selected = option.source == state.s("lib.source"),
-                        sub = tr(option.detail),
-                        boxed = true,
-                    )
-                }
-            }
-            if (live) FlowRow(
+        "add" -> Sheet(stringResource(R.string.lib_home_add), close, modifier) {
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -87,8 +69,35 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
                 T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile", icon = "open")
                 T(stringResource(R.string.catalog_calibre), "openCalibre")
-                T(stringResource(R.string.catalog_favorites), "tog:lib.favorites", selected = state.b("lib.favorites"))
-                T(stringResource(R.string.lib_refresh_catalog), "catalog:refresh", icon = "refresh")
+            }
+        }
+        "source" -> Sheet(tr("Koleksiyon"), close, modifier) {
+            val allLabel = stringResource(R.string.lib_all_documents)
+            val allSub = stringResource(R.string.lib_all_documents_sub)
+            val favLabel = stringResource(R.string.lib_source_favorites)
+            val favSub = stringResource(R.string.lib_source_favorites_sub)
+            val options = listOf(
+                SourceOption("all", "books", allLabel, allSub),
+                SourceOption("folders", "folder", "Klasörler", "Dosya sistemi yapısı"),
+                SourceOption("shelves", "shelf", "Raflar", "Senin oluşturdukların"),
+                SourceOption("favorites", "done", favLabel, favSub),
+            )
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { option ->
+                    B(
+                        option.icon,
+                        option.label,
+                        "set:lib.source:${option.source}",
+                        Modifier.width(156.dp).height(74.dp),
+                        selected = option.source == state.s("lib.source"),
+                        sub = tr(option.detail),
+                        boxed = true,
+                    )
+                }
             }
         }
         "home" -> Sheet(stringResource(R.string.lib_home_more), close, modifier) {
@@ -232,7 +241,23 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
         "series" to books.map { it.series }.filter { it.isNotEmpty() }.distinct(),
         "author" to (books.map { it.a }.filter(String::isNotBlank).distinct().take(7) + state.strings("lib.f.author")).distinct(),
     )
-    Sheet("Filtrele · ölçütler birleşir", close, modifier) {
+    val statusLabels = statuses.mapValues { tr(it.value) }
+    val activeSummary = filterGroups.keys.mapNotNull { group ->
+        val selected = state.strings("lib.f.$group")
+        if (selected.isEmpty()) null else selected.joinToString(" veya ") {
+            if (group == "status") statusLabels.getValue(it) else it
+        }
+    }.joinToString(" · ")
+    val collectionName = when (state.s("lib.source", "all")) {
+        "folders" -> state.catalog?.folders?.firstOrNull { it.id == state.s("lib.dir") }?.name ?: stringResource(R.string.lib_rail_folders)
+        "shelves" -> state.shelves.getOrNull(state.i("lib.shelf", -1))?.n ?: tr("Raflar")
+        "favorites" -> stringResource(R.string.lib_source_favorites)
+        else -> stringResource(R.string.lib_all_documents)
+    }
+    Sheet(tr("Filtrele"), close, modifier) {
+        if (activeSummary.isNotEmpty()) {
+            LibraryText("$activeSummary · ${bookCount(itemCount)}", bold = true)
+        }
         filterGroups.forEach { (group, label) ->
             val groupValues = values.getValue(group)
             if (groupValues.isEmpty()) return@forEach
@@ -255,11 +280,14 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
                 }
             }
         }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            T("Bu görünüme sabitle", "tog:lib.pinned", selected = state.b("lib.pinned"))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            T(stringResource(R.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"))
             T("Temizle", "clearf")
-            Spacer(Modifier.weight(1f))
-            LibraryText(bookCount(itemCount), bold = true)
+            LibraryText(bookCount(itemCount), Modifier.padding(top = 12.dp), bold = true)
         }
     }
 }
@@ -296,17 +324,17 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
 private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modifier: Modifier, live: Boolean) {
     Sheet("", close, modifier) {
         MirroredRow(
-            Modifier.fillMaxWidth().height(150.dp),
+            Modifier.fillMaxWidth().heightIn(min = 150.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            BookCover(book, colored, Modifier.fillMaxHeight().width(108.dp), padding = 10.dp)
+            BookCover(book, colored, Modifier.height(150.dp).width(108.dp), padding = 10.dp)
             Column(
-                Modifier.fillMaxHeight().weight(1f),
+                Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LibraryText(book.t, Modifier.weight(1f), size = 21, bold = true, serif = true, maxLines = 1)
+                    LibraryText(book.t, Modifier.weight(1f), size = 21, bold = true, serif = true, maxLines = 4)
                     T("Kapat", close)
                 }
                 LibraryText(if (book.series.isEmpty()) book.a else "${book.a} · ${book.series} #${book.sn}")
@@ -317,8 +345,12 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                     if (book.tags.isNotEmpty()) add(book.tags.joinToString(", "))
                 }
                 LibraryText(metaParts.joinToString(" · "))
-                LibraryText(if (live) book.filename else "/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}", maxLines = 1)
-                Spacer(Modifier.weight(1f))
+                LibraryText(
+                    if (live) stringResource(R.string.lib_file_row, book.filename)
+                    else "/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}",
+                    maxLines = 2,
+                )
+                Spacer(Modifier.height(6.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

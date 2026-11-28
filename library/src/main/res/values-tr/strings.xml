@@ -102,4 +102,18 @@
         <item quantity="one">%d öge</item>
         <item quantity="other">%d öge</item>
     </plurals>
+    <string name="lib_source_favorites">Favoriler</string>
+    <string name="lib_source_favorites_sub">Favori işaretli belgeler</string>
+    <string name="lib_all_documents">Tüm belgeler</string>
+    <string name="lib_all_documents_sub">Kitaplıktaki her şey</string>
+    <string name="lib_shelves_empty">Henüz raf yok. Belgeleri gruplamak için yeni bir raf oluştur.</string>
+    <string name="lib_search_notebooks">Defterler (başlık, alıntı ve notlar)</string>
+    <string name="lib_search_empty_notebooks">Eşleşen defter veya alıntı yok.</string>
+    <string name="lib_stats_empty">Okudukça burada görünecek.</string>
+    <string name="lib_stats_today">Bugün</string>
+    <string name="lib_stats_week">Bu hafta</string>
+    <string name="lib_stats_all">Toplam</string>
+    <string name="lib_filter_make_default">Bu koleksiyonun varsayılanı yap (%1$s)</string>
+    <string name="lib_file_row">Dosya: %1$s</string>
+    <string name="lib_export_markdown">Markdown olarak dışa aktar</string>
 </resources>
