@@ -91,6 +91,23 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 T(stringResource(R.string.lib_refresh_catalog), "catalog:refresh", icon = "refresh")
             }
         }
+        "home" -> Sheet(stringResource(R.string.lib_home_more), close, modifier) {
+            val covers = state.s("lib.view", "cover") == "cover"
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                T("Sırala", "sheet:sort", icon = "sort")
+                T("Filtrele", "sheet:filter", icon = "filter")
+                T(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view",
+                    icon = if (covers) "list" else "grid")
+                T("Seç", "select", icon = "select")
+                if (live) T(stringResource(R.string.lib_refresh_catalog), "catalog:refresh", icon = "refresh")
+                T("İstatistik", "go:stats", icon = "stats")
+                T("Ayarlar", "go:settings", icon = "settings")
+            }
+        }
         "sort" -> Sheet("Sırala", close, modifier) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

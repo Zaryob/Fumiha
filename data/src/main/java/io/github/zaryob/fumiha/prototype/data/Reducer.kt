@@ -239,6 +239,11 @@ internal class Reducer(private var state: UiState) {
                 save("notes.active", first)
                 save("notes.query", "")
             }
+            "noteOpen" -> {
+                save("notes.active", first)
+                save("notes.query", "")
+                if (text("screen") != "notes") go("notes")
+            }
             "noteCreate" -> createNotebook(payload)
             "noteRename" -> renameNotebook(first, payload.substringAfter(':', ""))
             "noteDelete" -> deleteNotebook(first)
