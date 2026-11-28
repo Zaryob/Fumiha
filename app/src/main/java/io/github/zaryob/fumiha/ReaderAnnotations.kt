@@ -4,12 +4,29 @@ import android.graphics.RectF
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Where a selection sits on screen, in root pixels: its outline, the two ends its grips hang from
+ * with the height of the text line at each, and the origin of the page surface it was measured on.
+ */
+internal data class SelectionGeometry(
+    val bounds: androidx.compose.ui.geometry.Rect,
+    val start: androidx.compose.ui.geometry.Offset,
+    val startLine: Float,
+    val end: androidx.compose.ui.geometry.Offset,
+    val endLine: Float,
+    val surface: androidx.compose.ui.geometry.Offset,
+)
+
+internal val ANNOTATION_STYLES = listOf("underline", "highlight", "strike", "wavy")
+
 internal data class ReaderAnnotation(
     val id: String,
     val target: TextTarget,
     val note: String,
     val underline: Boolean,
     val colorIndex: Int = -1,
+    /** One of [ANNOTATION_STYLES]; older saves only say whether the mark is an underline. */
+    val style: String = if (underline) "underline" else "highlight",
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", target.page)
@@ -17,6 +34,7 @@ internal data class ReaderAnnotation(
         put("locator", target.locator)
         put("note", note)
         put("underline", underline)
+        put("style", style)
         if (colorIndex >= 0) put("hlc", colorIndex)
         put("boxes", JSONArray(target.boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
     }.toString()
@@ -34,6 +52,8 @@ internal data class ReaderAnnotation(
                 id,
                 TextTarget(json.getInt("page"), json.getString("text"), json.optString("locator").ifEmpty { null }, boxes),
                 json.optString("note"), json.optBoolean("underline"), json.optInt("hlc", -1),
+                json.optString("style").takeIf { it in ANNOTATION_STYLES }
+                    ?: if (json.optBoolean("underline")) "underline" else "highlight",
             )
         }.getOrNull()
     }

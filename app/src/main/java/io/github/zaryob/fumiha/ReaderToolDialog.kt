@@ -68,8 +68,14 @@ import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 
 @Composable
-internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
-    val tool = state.s("r.tool.mode")
+internal fun ReaderToolDialog(state: UiState, selection: SelectionGeometry?, dispatch: (String) -> Unit) {
+    val mode = state.s("r.tool.mode")
+    // Writing a note for a selection or a saved mark opens the card the menu's note action leads to.
+    val tool = when (mode) {
+        "selectionNote" -> "selection"
+        "annotationNote" -> "annotation"
+        else -> mode
+    }
     val text = state.s("r.tool.text")
     val title = when (tool) {
         "selection" -> R.string.tools_mark_selection
@@ -86,15 +92,8 @@ internal fun ReaderToolDialog(state: UiState, dispatch: (String) -> Unit) {
     var note by remember(tool, text, state.s("r.tool.id")) {
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
-    if (tool == "selection") {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            ContextualSelectionBar(state, text, dispatch)
-        }
+    if (mode == "selection" || mode == "annotation") {
+        SelectionLayer(state, selection, existing = mode == "annotation", dispatch = dispatch)
     } else if (tool == "voices" || tool == "licenses" || tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
@@ -329,8 +328,11 @@ private fun ReaderToolCardContent(
                     }
                     if (text.isNotBlank()) T(stringResource(R.string.tools_dictionary), "dictionary")
                     T(stringResource(R.string.tools_ink_marks), "inkMarks")
+                } else if (tool == "selection") {
+                    T(stringResource(R.string.tools_sel_save_note), "saveMark:$note", selected = true)
                 } else if (tool == "annotation") {
                     T(stringResource(R.string.tools_save_note), "annotationEdit:$note", selected = true)
+                    T(stringResource(R.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
                     T(stringResource(R.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
                 } else if (tool == "relink") {
                     T(stringResource(R.string.tools_relink_choose_file), "relinkPickFile", selected = true)
@@ -340,89 +342,6 @@ private fun ReaderToolCardContent(
             }
         }
     }
-
-@Composable
-private fun ContextualSelectionBar(
-    state: UiState,
-    text: String,
-    dispatch: (String) -> Unit,
-) {
-    val actions = listOf(
-        Triple("saveMark:", stringResource(R.string.tools_mark_selected_text), false),
-        Triple("saveUnderline:", stringResource(R.string.tools_underline_selected_text), false),
-        Triple("liveOpen", stringResource(R.string.tools_add_quote), true),
-        Triple("dictionary", stringResource(R.string.tools_dictionary), false),
-        Triple("copySelection", stringResource(R.string.tools_copy_selection), false),
-        Triple("findSelection", stringResource(R.string.tools_search_selection), false),
-        Triple("shareSelection", stringResource(R.string.tools_share_selection), false),
-        Triple("dismissTool", stringResource(R.string.tools_close), false),
-    )
-    MirroredRow(
-        Modifier
-            .widthIn(max = 680.dp)
-            .heightIn(min = 52.dp)
-            .shadow(4.dp, PillShape)
-            .clip(PillShape)
-            .background(PaperLift)
-            .border(0.75.dp, HairlineStrong, PillShape)
-            .consumeBackgroundTaps()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        actions.forEachIndexed { idx, (action, label, emphasized) ->
-            Box(
-                Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .clip(PillShape)
-                    .clickable(role = Role.Button) { dispatch(action) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    color = if (emphasized) Ink else InkSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = if (emphasized) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
-            if (idx in listOf(2, 6)) {
-                Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(16.dp).background(HairlineStrong))
-            }
-        }
-        if (state.color) {
-            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
-            listOf(Color(0xFFD4A017), Color(0xFF2E5E8E), Color(0xFF3D7051)).forEachIndexed { idx, swatchColor ->
-                val active = state.i("r.hlc") == idx
-                val desc = "Highlight color ${idx + 1}"
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .semantics {
-                            contentDescription = desc
-                            if (active) selected = true
-                        }
-                        .clickable(role = Role.Button) { dispatch("set:r.hlc:$idx") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(if (active) Ink else Color.Transparent)
-                            .padding(2.dp)
-                            .clip(CircleShape)
-                            .background(swatchColor)
-                            .border(1.dp, if (active) Paper else HairlineStrong, CircleShape),
-                    )
-                }
-            }
-        }
-    }
-}
 
 private fun inkMarkLabel(kind: String): Int = when (kind) {
     "underline" -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_underline_pen

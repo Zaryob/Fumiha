@@ -126,6 +126,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var catalogNotes = emptyMap<String, CatalogNoteMatch>()
     private val dictionary by lazy { LocalDictionary(application) }
     private var draftSelection: TextTarget? = null
+    private var pdfSelectionEnds: Pair<Point, Point>? = null
     /** The open notebook's free-form pages. */
     val scrapbook = ScrapbookController(
         scope = viewModelScope,
@@ -142,6 +143,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         },
         savePage = { id, page, payload -> repository.saveStudyPage(id, page, payload) },
     )
+    /** Where the selection sits on screen, so its menu can open beside it instead of over it. */
+    var selectionAnchor by mutableStateOf<SelectionGeometry?>(null)
     private var pendingRelink: PendingRelink? = null
     private var dictionaryImport: Job? = null
     private var dictionaryLookup: Job? = null
@@ -477,10 +480,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "reader" -> when (payload.substringBefore(':')) {
                 "pan" -> movePdf(payload)
                 "select" -> selectPdf(payload.substringAfter(':'))
+                "selectHandle" -> movePdfSelectionHandle(payload.substringAfter(':'))
                 "cropRect" -> applyPdfDrawRect(payload.substringAfter(':'), regionMode = false)
                 "customRegion" -> applyPdfDrawRect(payload.substringAfter(':'), regionMode = true)
             }
-            "saveMark", "saveUnderline" -> saveMark(payload, command == "saveUnderline")
+            "saveMark", "saveUnderline" -> saveMark(payload, if (command == "saveUnderline") "underline" else "highlight")
+            "markSelection" -> if (payload in ANNOTATION_STYLES) {
+                if (state.s("r.tool.mode") == "annotation") restyleMark(payload) else saveMark("", payload)
+            }
+            "noteTool" -> when (state.s("r.tool.mode")) {
+                "selection" -> state = state.update("r.tool.mode" to "selectionNote")
+                "annotation" -> state = state.update("r.tool.mode" to "annotationNote")
+            }
             "annotationInspect" -> inspectMark(payload)
             "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openSearchResult(it.target) }
             "annotationEdit" -> editMark(payload)
@@ -847,7 +858,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (text.isNotBlank()) state = state.update("r.tool.mode" to "footnote", "r.tool.text" to text)
     }
 
-    fun selectedText(): String? = draftSelection?.text?.takeIf { state.s("r.tool.mode") == "selection" }
+    fun selectedText(): String? = draftSelection?.text?.takeIf { state.s("r.tool.mode") in listOf("selection", "annotation") }
 
     fun importDictionary(uri: Uri) = importDictionary(R.string.tools_dictionary_import_error) { dictionary.importFrom(uri) }
 
@@ -1690,6 +1701,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         )
         val from = point(values[0], values[1])
         val to = if (values.size == 4) point(values[2], values[3]) else from
+        selectPdfRange(pdf, book, page, from, to)
+    }
+
+    /** Moves one end of the current selection to a point on the page view; the other end stays. */
+    private fun movePdfSelectionHandle(payload: String) {
+        val pdf = document as? PdfDocument ?: return
+        val book = readingBook ?: return
+        val (viewport, shown) = currentPdf(includePan = true) ?: return
+        val (from, to) = pdfSelectionEnds ?: return
+        val parts = payload.split(':')
+        val x = parts.getOrNull(1)?.toFloatOrNull() ?: return
+        val y = parts.getOrNull(2)?.toFloatOrNull() ?: return
+        val moved = Point(
+            ((x - shown.offsetX) / shown.scale).coerceIn(shown.region.left, shown.region.right).roundToInt(),
+            ((y - shown.offsetY) / shown.scale).coerceIn(shown.region.top, shown.region.bottom).roundToInt(),
+        )
+        if (parts[0] == "start") selectPdfRange(pdf, book, viewport.page, moved, to, keepEnds = true)
+        else selectPdfRange(pdf, book, viewport.page, from, moved, keepEnds = true)
+    }
+
+    private fun selectPdfRange(pdf: PdfDocument, book: Book, page: Int, from: Point, to: Point, keepEnds: Boolean = false) {
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
             val selection = withContext(Dispatchers.IO) {
@@ -1706,9 +1738,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
             }
             if (document !== pdf || state.i("r.page") != page) return@launch
-            if (selection != null) beginSelection(selection)
-            else if (state.b("r.pdf.select")) report(getApplication<Application>().getString(R.string.tools_ocr_select_help))
+            if (selection != null) {
+                beginSelection(selection)
+                // A long press picks a whole word, so its handles start at the word's own ends.
+                pdfSelectionEnds = if (from == to && !keepEnds) selection.ends() ?: (from to to) else from to to
+            } else if (state.b("r.pdf.select")) report(getApplication<Application>().getString(R.string.tools_ocr_select_help))
         }
+    }
+
+    private fun TextTarget.ends(): Pair<Point, Point>? {
+        val first = boxes.firstOrNull() ?: return null
+        val last = boxes.last()
+        return Point(first.left.roundToInt() + 1, first.centerY().roundToInt()) to
+            Point(last.right.roundToInt() - 1, last.centerY().roundToInt())
     }
 
     private fun showInkMarks() {
@@ -1772,8 +1814,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (state.s("r.tool.mode") == "inkMark") pdfSelectionJob?.cancel()
         dictionaryLookup?.cancel()
         voiceLookup?.cancel()
-        if (state.s("r.tool.mode") in listOf("selection", "dictionary", "annotation", "inkMark")) textFocus = null
+        if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "annotation", "annotationNote", "inkMark")) textFocus = null
         draftSelection = null
+        pdfSelectionEnds = null
+        selectionAnchor = null
         pendingRelink = null
         state = state.update("r.tool.mode" to null)
     }
@@ -1816,11 +1860,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.ttsPaused" to paused)
     }
 
-    private fun saveMark(note: String, underline: Boolean) {
+    private fun saveMark(note: String, style: String) {
         val book = readingBook ?: return
         val selected = draftSelection ?: return
-        val colorIdx = if (!underline && state.color) state.i("r.hlc") else -1
-        val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)), note.trim().take(4_000), underline, colorIdx)
+        val colorIdx = if (style == "highlight" && state.color) state.i("r.hlc") else -1
+        val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)),
+            note.trim().take(4_000), style != "highlight", colorIdx, style)
         updateAnnotations(annotations + mark)
         dismissTool()
         write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
@@ -1837,8 +1882,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun deleteMark(id: String) {
         val book = readingBook ?: return
+        if (state.s("r.tool.mode") in listOf("annotation", "annotationNote") && state.s("r.tool.id") == id) dismissTool()
         updateAnnotations(annotations.filterNot { it.id == id })
         write { repository.saveReaderAttachment(book, "annotation", id, null) }
+    }
+
+    private fun restyleMark(style: String) {
+        val book = readingBook ?: return
+        val id = state.s("r.tool.id")
+        val before = annotations.firstOrNull { it.id == id } ?: return
+        val colorIdx = if (style == "highlight" && state.color) state.i("r.hlc") else -1
+        val mark = before.copy(underline = style != "highlight", colorIndex = colorIdx, style = style)
+        updateAnnotations(annotations.map { if (it.id == id) mark else it })
+        dismissTool()
+        if (mark != before) write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
     }
 
     private fun inspectMark(id: String) {

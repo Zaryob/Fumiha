@@ -320,7 +320,9 @@ private fun buildPagedAnnotatedString(
         while (true) {
             val hit = slice.indexOf(quote, from, ignoreCase = true)
             if (hit < 0) break
-            val style = if (mark.underline) {
+            val style = if (mark.style == "strike") {
+                SpanStyle(textDecoration = TextDecoration.LineThrough)
+            } else if (mark.underline) {
                 SpanStyle(textDecoration = TextDecoration.Underline)
             } else {
                 val bg = if (colorEnabled && mark.colorIndex in 0..2) {

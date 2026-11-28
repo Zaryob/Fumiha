@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -86,6 +87,9 @@ import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.util.Locale
 import kotlin.math.roundToInt
+
+// E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
+private const val SELECTION_DRAG_INTERVAL_MS = 120L
 
 @Composable
 fun PrototypeReader(
@@ -187,9 +191,7 @@ private fun ReadingScreen(
                 val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
-                        onLongPress = if (!menu && live && book.fixed && !spread) {
-                            { at -> dispatch("reader:select:${at.x}:${at.y}") }
-                        } else if (!menu && live && !state.b("r.epub") && !book.fixed) {
+                        onLongPress = if (!menu && live && !state.b("r.epub") && !book.fixed) {
                             { at -> dispatch("reader:selectText:${at.x}:${at.y}") }
                         } else if (!live && flow && !menu) ({ onLongPress() }) else null,
                     )
@@ -260,6 +262,27 @@ private fun ReadingScreen(
                         delta += amount
                         end = change.position
                         if (drawingBox) drawBoxEnd = change.position
+                    }
+                } else Modifier).then(if (live && !menu && book.fixed && !spread) Modifier.pointerInput(page) {
+                    // Hold on a word to select it, then keep dragging to extend the selection.
+                    var start = Offset.Zero
+                    var sent = Offset.Zero
+                    var sentAt = 0L
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { at ->
+                            start = at
+                            sent = at
+                            dispatch("reader:select:${at.x}:${at.y}")
+                        },
+                    ) { change, _ ->
+                        change.consume()
+                        val at = change.position
+                        val moved = (at - sent).getDistance() >= 12.dp.toPx()
+                        if (moved && change.uptimeMillis - sentAt >= SELECTION_DRAG_INTERVAL_MS) {
+                            sent = at
+                            sentAt = change.uptimeMillis
+                            dispatch("reader:select:${start.x}:${start.y}:${at.x}:${at.y}")
+                        }
                     }
                 } else Modifier)
                 ZoneSemantics(state, zones)

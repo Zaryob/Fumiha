@@ -173,7 +173,6 @@ internal fun PenBar(state: UiState, modifier: Modifier, maxWidth: Dp, maxHeight:
                 kind = panel,
                 width = width,
                 maxHeight = height,
-                documentMarks = !isSplit,
                 hasInk = hasInk,
                 clearAction = if (live) "clearink:$area" else "clearink",
             )
@@ -372,7 +371,6 @@ private fun PenPanel(
     kind: String,
     width: Dp,
     maxHeight: Dp,
-    documentMarks: Boolean,
     hasInk: Boolean,
     clearAction: String,
 ) {
@@ -403,7 +401,7 @@ private fun PenPanel(
                 }
             }
             "dock" -> PenDockPanel(state)
-            else -> PenMorePanel(state, documentMarks)
+            else -> PenMorePanel(state)
         }
     }
 }
@@ -764,21 +762,9 @@ private fun PenShapesPanel(state: UiState) {
 }
 
 @Composable
-private fun PenMorePanel(state: UiState, documentMarks: Boolean) {
-    val tool = state.s("r.pen.tool")
+private fun PenMorePanel(state: UiState) {
     val locked = state.penPalmLock()
     PanelTitle(stringResource(R.string.reader_pen_more))
-    // Underline and strikethrough mark document text, so they are offered on the page surface only.
-    if (documentMarks) {
-        PenRow("underline", stringResource(R.string.reader_pen_underline),
-            Modifier.choice(tool == "underline").action("penTool:underline"),
-            selected = tool == "underline", trailing = "done".takeIf { tool == "underline" })
-        PanelRule()
-        PenRow("strikethrough", stringResource(R.string.reader_pen_strike),
-            Modifier.choice(tool == "strike").action("penTool:strike"),
-            selected = tool == "strike", trailing = "done".takeIf { tool == "strike" })
-        PanelRule()
-    }
     val lockState = stringResource(if (locked) R.string.reader_pen_on else R.string.reader_pen_off)
     PenRow("lock", stringResource(R.string.reader_pen_palm_lock),
         Modifier.semantics { stateDescription = lockState; if (locked) selected = true }.action("penPalm"),

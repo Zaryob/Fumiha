@@ -48,6 +48,12 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -324,7 +330,7 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
-                        ReaderToolDialog(state, ::dispatch)
+                        ReaderToolDialog(state, model.selectionAnchor, ::dispatch)
                         CalibreCatalogDialog(calibre)
                     }
                 }
@@ -437,6 +443,9 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatch(action: String) {
         val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
+            // A tap on the page puts an open selection away instead of turning the page under it.
+            action.startsWith("zone:") && model.state.s("r.tool.mode") in listOf("selection", "annotation") ->
+                model.dispatch("dismissTool")
             action.startsWith("reader:selectText:") -> {
                 val parts = action.removePrefix("reader:selectText:").split(':')
                 val x = parts.getOrNull(0)?.toFloatOrNull()
@@ -726,7 +735,8 @@ class ReadingActivity : FragmentActivity() {
     private fun PdfSurface(
         state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false,
     ) {
-        Box(modifier) {
+        var origin by remember { mutableStateOf(Offset.Zero) }
+        Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
             val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
             val pageLabel = stringResource(R.string.tools_notes_export_page, frame.page)
             Canvas(Modifier.fillMaxSize().background(Color.White)
@@ -746,7 +756,8 @@ class ReadingActivity : FragmentActivity() {
             val marks = model.annotations.filter { it.target.page == frame.page }
             val focus = model.textFocus?.takeIf { it.page == frame.page }
             if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {
-                fun drawMark(target: TextTarget, underline: Boolean, tint: Color) {
+                fun drawMark(target: TextTarget, style: String, tint: Color) {
+                    val stroke = 2.dp.toPx()
                     for (box in target.boxes) {
                         val rect = android.graphics.RectF(box)
                         if (!rect.intersect(frame.region)) continue
@@ -754,12 +765,31 @@ class ReadingActivity : FragmentActivity() {
                         val top = rect.top * frame.scale + frame.offsetY
                         val width = rect.width() * frame.scale
                         val height = rect.height() * frame.scale
-                        if (underline) drawLine(tint, Offset(left, top + height), Offset(left + width, top + height), 2.dp.toPx())
-                        else drawRect(tint, Offset(left, top), Size(width, height))
+                        when (style) {
+                            "underline" -> drawLine(tint, Offset(left, top + height), Offset(left + width, top + height), stroke)
+                            "strike" -> drawLine(tint, Offset(left, top + height * .56f), Offset(left + width, top + height * .56f), stroke)
+                            "wavy" -> {
+                                val wave = 3.dp.toPx()
+                                val base = top + height + wave * .5f
+                                val path = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(left, base)
+                                    var x = left
+                                    var up = true
+                                    while (x < left + width) {
+                                        val next = minOf(x + wave * 2, left + width)
+                                        quadraticTo((x + next) / 2, base + if (up) -wave else wave, next, base)
+                                        x = next
+                                        up = !up
+                                    }
+                                }
+                                drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke * .75f))
+                            }
+                            else -> drawRect(tint, Offset(left, top), Size(width, height))
+                        }
                     }
                 }
                 for (mark in marks) {
-                    val markColor = if (mark.underline) {
+                    val markColor = if (mark.style != "highlight") {
                         Color.Black
                     } else if (state.color && mark.colorIndex in 0..2) {
                         when (mark.colorIndex) {
@@ -768,9 +798,32 @@ class ReadingActivity : FragmentActivity() {
                             else -> Color(0xFFD4A017).copy(alpha = 0.26f)
                         }
                     } else Color.Black.copy(alpha = .18f)
-                    drawMark(mark.target, mark.underline, markColor)
+                    drawMark(mark.target, mark.style, markColor)
                 }
-                focus?.let { drawMark(it, false, Color.Black.copy(alpha = .26f)) }
+                focus?.let { drawMark(it, "highlight", Color.Black.copy(alpha = .26f)) }
+            }
+            val tool = state.s("r.tool.mode")
+            val shown = focus?.boxes.orEmpty().mapNotNull { box ->
+                android.graphics.RectF(box).takeIf { it.intersect(frame.region) }?.let {
+                    androidx.compose.ui.geometry.Rect(
+                        it.left * frame.scale + frame.offsetX, it.top * frame.scale + frame.offsetY,
+                        it.right * frame.scale + frame.offsetX, it.bottom * frame.scale + frame.offsetY,
+                    )
+                }
+            }
+            if (tool in listOf("selection", "annotation") && shown.isNotEmpty()) {
+                val bounds = shown.reduce { a, b ->
+                    androidx.compose.ui.geometry.Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+                }
+                val first = shown.first()
+                val last = shown.last()
+                val geometry = SelectionGeometry(
+                    bounds = bounds.translate(origin),
+                    start = Offset(first.left, first.bottom) + origin, startLine = first.height,
+                    end = Offset(last.right, last.bottom) + origin, endLine = last.height,
+                    surface = origin,
+                )
+                androidx.compose.runtime.SideEffect { if (model.selectionAnchor != geometry) model.selectionAnchor = geometry }
             }
             if (spread) ReaderSpreadInk(state, frame.page, InkProjection(frame.offsetX, frame.offsetY,
                 frame.pageWidth * frame.scale, frame.pageHeight * frame.scale), Modifier.fillMaxSize())
