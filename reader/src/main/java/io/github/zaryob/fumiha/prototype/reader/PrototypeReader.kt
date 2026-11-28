@@ -41,6 +41,21 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -59,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
@@ -128,12 +144,17 @@ private fun ReadingScreen(
     val selection = state.s("r.sel")
     val tts = state.b("r.tts")
     val split = state.s("r.split")
+    val notebook = LocalNotebookPane.current
+    val fullNotebook = live && state.b("r.scrap.full")
+    val splitNotebook = live && notebook != null && split == "text" && !fullNotebook
     val splitHorizontal = state.s("r.splitStyle") == "h"
+    val splitSwap = state.b("r.splitSwap")
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
     val noteImeVisible = split == "text" && WindowInsets.ime.getBottom(density) > 0
     val splitFraction = when {
         noteImeVisible && !splitHorizontal -> 0.75f
+        state.s("r.splitRatio") == "55" -> 0.55f
         state.s("r.splitRatio") == "40" -> 0.40f
         else -> 0.50f
     }
@@ -148,16 +169,18 @@ private fun ReadingScreen(
     val penSupported = book.fixed || split == "ink"
     val showMenuHint = live && zoneEnabled && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
         !menu && !pen && !tts && !state.liveNoteOpen() && split.isEmpty()
-    val statusHeight = if (status) 32.dp else 0.dp
+    val statusHeight = if (status) 36.dp else 0.dp
     val hintHeight = if (showMenuHint) 56.dp else 0.dp
     val footerHeight = statusHeight + hintHeight
     val spread = state.pdfSpread() && page < state.document.pages
     val touch by rememberUpdatedState(state.readerTouchEnabled())
+    val selectingPdf by rememberUpdatedState(state.b("r.pdf.select"))
     val onTap: (Offset, Int) -> Unit = { at, zone ->
         val footnoteCenter = marks?.footnote?.center
         val isFootnote = flow && !menu && footnoteCenter != null &&
             (at + topLeft - footnoteCenter).getDistance() <= with(density) { 24.dp.toPx() }
         if (touch) when {
+            live && !menu && book.fixed && !spread && !selectingPdf -> dispatch("reader:tap:${at.x}:${at.y}:$zone")
             isFootnote && selection.isEmpty() -> dispatch("foot")
             else -> dispatch("zone:$zone")
         }
@@ -165,17 +188,30 @@ private fun ReadingScreen(
     val currentTap by rememberUpdatedState(onTap)
 
     ReaderPageLayout(state, !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"), modifier) {
-        val noteImePadding = if (split == "text") Modifier.imePadding() else Modifier
+        val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
+        val narrowTab = state.s("r.narrowPane", "notebook").ifEmpty { "notebook" }
         BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(Paper).clipToBounds().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
+            val narrowSplitTabs = splitNotebook && splitHorizontal && viewportWidth < 600.dp
+            val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
             val pageSurface = when {
+                narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader)
                 split.isEmpty() -> Modifier.fillMaxSize()
-                splitHorizontal -> Modifier.fillMaxWidth(1f - splitFraction).fillMaxHeight()
-                else -> Modifier.fillMaxHeight(1f - splitFraction).fillMaxWidth()
+                splitHorizontal && splitSwap -> Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - splitFraction).fillMaxHeight()
+                splitHorizontal -> Modifier.align(Alignment.TopStart).fillMaxWidth(1f - splitFraction).fillMaxHeight()
+                splitSwap -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(1f - splitFraction).fillMaxWidth()
+                else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(1f - splitFraction).fillMaxWidth()
             }
-            val documentSurface = if (live) pageSurface.padding(bottom = footerHeight) else pageSurface
+            val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
+            val returnPillVisible = live && !menu && (state.value("r.returnNote.scrapPage") != null || state.b("r.canReturn"))
+            val citationHeaderHeight = if (returnPillVisible) 64.dp else 0.dp
+            val effectivePenDock = if (viewportWidth < 600.dp && state.s("r.pen.dock").isEmpty()) "top" else state.penDock()
+            // The pen bar floats over the page: opening it must not resize or shift what is being read.
+            val documentSurface = if (live) {
+                pageSurface.padding(top = citationHeaderHeight, bottom = footerHeight + sourceControlsHeight)
+            } else pageSurface
             if (pageContent != null) pageContent(documentSurface.registerOverlayBounds("inkViewport"))
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
@@ -311,15 +347,31 @@ private fun ReadingScreen(
             if (!spread && (pen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
-            if (split.isNotEmpty()) {
-                val panelBounds = if (splitHorizontal) {
-                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
-                } else {
-                    Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
+            if (splitNotebook && (!narrowSplitTabs || narrowTab == "book")) {
+                notebook(pageSurface.padding(bottom = footerHeight), "source")
+            }
+            if (split.isNotEmpty() && !fullNotebook && (!narrowSplitTabs || narrowTab == "notebook")) {
+                val panelBounds = when {
+                    narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader, bottom = if (status) 32.dp else 0.dp)
+                    splitHorizontal && splitSwap -> Modifier.align(Alignment.CenterStart).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
+                    splitHorizontal -> Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
+                    splitSwap -> Modifier.align(Alignment.TopCenter).fillMaxHeight(splitFraction).fillMaxWidth()
+                    else -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
                 }
-                val notebook = LocalNotebookPane.current
                 if (live && notebook != null && split == "text") notebook(panelBounds, "split")
                 else SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
+            }
+            if (narrowSplitTabs && !menu) {
+                Row(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(48.dp).background(PaperLift)
+                        .bottomRule(1.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    T(tr("Kitap"), "set:r.narrowPane:book", Modifier.weight(1f), selected = narrowTab == "book")
+                    T(stringResource(R.string.reader_menu_notebook), "set:r.narrowPane:notebook", Modifier.weight(1f),
+                        selected = narrowTab != "book")
+                }
             }
             val showQuickBar = state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen()
             val quickScale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
@@ -331,8 +383,9 @@ private fun ReadingScreen(
                 val quickBottom = if (expanded && state.penDock() == "bottom") footerHeight + 144.dp else footerHeight + 12.dp
                 QuickBar(state, bottom = quickBottom, penSupported = penSupported, splitHorizontal = splitHorizontal)
             }
-            if (live && state.b("r.scrap.full")) {
-                LocalNotebookPane.current?.invoke(Modifier.fillMaxSize(), "overlay")
+            if (fullNotebook) {
+                notebook?.invoke(Modifier.fillMaxSize(), "overlay")
+                return@BoxWithConstraints
             }
             if (menu) {
                 ReaderTopBar(
@@ -377,7 +430,10 @@ private fun ReadingScreen(
                 } else if (selection in listOf("dict", "note", "foot")) {
                     SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
-                if (tts) TtsBar(state, Modifier.align(Alignment.BottomCenter).offset(y = if (status) (-32).dp else 0.dp))
+                if (tts) TtsBar(state, Modifier.align(Alignment.BottomCenter).offset(y = -statusHeight))
+                if (live && state.b("r.goto") && !state.liveNoteOpen()) {
+                    GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
+                }
                 val penAllowed = penSupported || (!live && pen)
                 val hideCollapsedSphere = !expanded && (
                     split in listOf("text", "doc", "other") ||
@@ -389,11 +445,11 @@ private fun ReadingScreen(
                     val wideQuick = showQuickBar && state.s("r.qbStyle") == "h"
                     val bottomPad = when {
                         !expanded && wideQuick -> footerHeight + (76 * quickScale).dp + 16.dp
-                        !expanded || state.penDock() == "bottom" -> footerHeight + 12.dp
+                        !expanded || effectivePenDock == "bottom" -> footerHeight + 12.dp
                         else -> 0.dp
                     }
                     val penAlignment = when {
-                        expanded -> when (state.penDock()) {
+                        expanded -> when (effectivePenDock) {
                             "top" -> Alignment.TopCenter
                             "left" -> Alignment.CenterStart
                             "right" -> Alignment.CenterEnd
@@ -403,17 +459,44 @@ private fun ReadingScreen(
                         showQuickBar && !wideQuick -> if (state.leftHand) Alignment.BottomEnd else Alignment.BottomStart
                         else -> if (state.leftHand) Alignment.BottomStart else Alignment.BottomEnd
                     }
-                    val penOffsetMod = if (!expanded || state.penDock() == "bottom") {
+                    val penOffsetMod = if (!expanded || effectivePenDock == "bottom") {
                         Modifier.align(penAlignment).padding(bottom = bottomPad)
                     } else {
                         Modifier.align(penAlignment)
                     }
                     // A centred side bar keeps clear of the status footer on both ends.
-                    val penRoom = if (expanded && state.penDock() != "bottom") footerHeight * 2 else bottomPad
-                    PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom)
+                    val penRoom = if (expanded && effectivePenDock != "bottom") footerHeight * 2 else bottomPad
+                    PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
+                }
+                val toastNoteId = state.s("r.scrapToast.noteId")
+                if (toastNoteId.isNotEmpty() && !fullNotebook) {
+                    val toastTitle = state.s("r.scrapToast.noteTitle").ifEmpty { stringResource(R.string.reader_menu_notebook) }
+                    val toastPage = state.i("r.scrapToast.page") + 1
+                    MirroredRow(
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(top = if (returnNoteId.isNotEmpty() || state.b("r.canReturn")) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
+                            .widthIn(max = 560.dp)
+                            .clip(PillShape).background(PaperLift).border(1.5.dp, Ink, PillShape)
+                            .consumeBackgroundTaps()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "$toastTitle · ${stringResource(R.string.reader_page_short, toastPage)}",
+                            Modifier.weight(1f, fill = false),
+                            color = Ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        T("Aç", "scrapToastOpen", horizontalPadding = 10.dp, fontSize = 13)
+                        T("Geri al", "scrapToastUndo", horizontalPadding = 10.dp, fontSize = 13)
+                        B("close", "Kapat", "scrapToastDismiss", Modifier.size(48.dp), io = true)
+                    }
                 }
                 if (state.s("msg").isNotEmpty()) {
-                    Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).heightIn(min = 48.dp)
+                    Box(Modifier.align(Alignment.TopCenter).padding(top = if (toastNoteId.isNotEmpty()) 124.dp else 12.dp).heightIn(min = 48.dp)
                         .clip(PillShape).background(PaperLift).border(1.dp, HairlineStrong, PillShape).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center) {
                         Text(tr(state.s("msg")), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -551,46 +634,156 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val displayed = if (page == last) "$page" else "$page–$last"
     val progress = (last * 100f / count).roundToInt()
     MirroredRow(
-        modifier.fillMaxWidth().height(32.dp).background(PaperLift).topRule(1.dp)
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier.fillMaxWidth().height(36.dp).background(PaperLift).topRule(1.dp)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (state.catalog == null) StatusText("14:32")
-        StatusText(chapterLabel(state, page), Modifier.widthIn(max = 250.dp))
-        // Tapping the page indicator opens the go-to-page controls.
-        StatusText(when {
-            state.catalog == null -> "$displayed / $count · %$progress"
-            state.b("r.epub") -> "%${state.i("r.progress")}"
-            else -> "$displayed / $count"
-        }, if (state.catalog != null) Modifier.fillMaxHeight().widthIn(min = 64.dp).action("navPanel").testTag("reader-page-indicator")
-        else Modifier)
         if (state.catalog == null) {
+            StatusText("14:32")
+            StatusText(chapterLabel(state, page), Modifier.widthIn(max = 250.dp))
+            StatusText("$displayed / $count · %$progress")
             StatusText(stringResource(R.string.reader_reading_time))
             StatusText(stringResource(R.string.reader_battery))
+        } else {
+            Text(
+                tr("Önceki"),
+                Modifier.heightIn(min = 32.dp).action("turn:-1").padding(horizontal = 6.dp, vertical = 6.dp),
+                color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            StatusText(
+                if (state.b("r.epub")) "${stringResource(R.string.reader_epub_position)} $page / $count · %${state.i("r.progress")}"
+                else "$displayed / $count",
+                Modifier.weight(1f).heightIn(min = 32.dp).action("gotoOpen").padding(vertical = 6.dp)
+                    .testTag("reader-page-indicator"),
+                align = TextAlign.Center,
+            )
+            Text(
+                tr("Sonraki"),
+                Modifier.heightIn(min = 32.dp).action("turn:1").padding(horizontal = 6.dp, vertical = 6.dp),
+                color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            Text(
+                tr("Menü"),
+                Modifier.heightIn(min = 32.dp).action("zact:menu").padding(horizontal = 6.dp, vertical = 6.dp),
+                color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
         }
     }
 }
 
 @Composable
-private fun StatusText(text: String, modifier: Modifier = Modifier) {
+private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
+    val dispatch = LocalDispatch.current
+    val count = state.document.pages.coerceAtLeast(1)
+    val epub = state.b("r.epub")
+    var text by remember(state.i("r.book")) { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    fun submit() {
+        val target = text.trim().toIntOrNull()
+        if (target == null || target !in 1..count) {
+            invalid = true
+        } else {
+            invalid = false
+            dispatch("gotoClose")
+            if (epub) {
+                val pct = ((target - 1) * 100.0 / count.coerceAtLeast(1)).roundToInt().coerceIn(0, 100)
+                dispatch("epubSeek:$pct")
+            } else {
+                dispatch("jump:$target")
+            }
+        }
+    }
+    Column(
+        modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .background(PaperLift)
+            .topRule(1.dp)
+            .consumeBackgroundTaps()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("reader-goto-bar"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicTextField(
+                value = text,
+                onValueChange = {
+                    text = it.filter(Char::isDigit).take(6)
+                    invalid = false
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .focusRequester(focusRequester)
+                    .clip(ControlShape)
+                    .background(Paper)
+                    .border(if (invalid) 2.dp else 1.dp, Ink, ControlShape)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .testTag("reader-goto-input"),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
+                textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                cursorBrush = SolidColor(Ink),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) Text("1..$count", color = InkSecondary, fontSize = 16.sp)
+                        inner()
+                    }
+                },
+            )
+            androidx.compose.runtime.CompositionLocalProvider(LocalDispatch provides { submit() }) {
+                T(stringResource(R.string.reader_goto_go), "submit", selected = true, horizontalPadding = 14.dp, fontSize = 15)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (invalid) {
+                Text(stringResource(R.string.reader_goto_range_error, count), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                Text(
+                    if (epub) "${stringResource(R.string.reader_go_to_epub_position)} (1–$count)"
+                    else "Sayfaya git (1–$count)",
+                    color = InkSecondary, fontSize = 13.sp,
+                )
+            }
+            B("close", "Kapat", "gotoClose", Modifier.size(48.dp), io = true)
+        }
+    }
+}
+
+@Composable
+private fun StatusText(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) {
     Text(text, modifier, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-        overflow = TextOverflow.Ellipsis)
+        textAlign = align, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 private fun ZoneSemantics(state: UiState, modifier: Modifier) {
     val dispatch = LocalDispatch.current
     val zones = state.strings("zones")
-    Column(modifier) {
+    val uniqueActions = zones.mapIndexedNotNull { index, key ->
+        val label = tr(zoneActions[key].orEmpty())
+        if (label.isEmpty()) null else label to index
+    }.distinctBy { it.first }
+    Column(
+        modifier.semantics {
+            if (state.readerTouchEnabled()) {
+                customActions = uniqueActions.map { (label, index) ->
+                    CustomAccessibilityAction(label) {
+                        dispatch("zone:$index")
+                        true
+                    }
+                }
+            }
+        },
+    ) {
         repeat(3) { row ->
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 repeat(3) { col ->
                     val index = row * 3 + col
-                    val label = tr(zoneActions[zones.getOrNull(index)].orEmpty())
-                    Box(Modifier.weight(1f).fillMaxHeight().testTag("reader-zone-$index").semantics {
-                        contentDescription = label
-                        onClick { if (state.readerTouchEnabled()) dispatch("zone:$index"); true }
-                    })
+                    Box(Modifier.weight(1f).fillMaxHeight().testTag("reader-zone-$index").clearAndSetSemantics {})
                 }
             }
         }
@@ -702,7 +895,29 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
     if (state.catalog != null) {
         val paused = state.b("r.ttsPaused")
         val minutes = state.i("r.sleep")
-        Column(modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(PaperLift).consumeBackgroundTaps().topRule().padding(horizontal = 8.dp)) {
+        val source = state.s("r.ttsSource")
+        val sentence = state.s("r.ttsSentence")
+        Column(
+            modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(PaperLift).consumeBackgroundTaps()
+                .topRule().padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (source.isNotEmpty() || sentence.isNotEmpty()) {
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (source.isNotEmpty()) {
+                        val badge = stringResource(if (source == "ocr") R.string.reader_tts_source_ocr else R.string.reader_tts_source_embedded)
+                        Text(
+                            badge,
+                            Modifier.clip(PillShape).background(PaperTint).border(0.75.dp, HairlineStrong, PillShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (sentence.isNotEmpty()) {
+                        Text(sentence, Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 B("minus", stringResource(R.string.tools_speech_slower), "step:r.speed:-0.1:0.5:3", io = true)
                 Text(String.format(Locale.ROOT, "%.1f×", state.n("r.speed")),

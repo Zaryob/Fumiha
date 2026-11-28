@@ -29,10 +29,12 @@ data class DemoBook(
     val folderIds: Set<String> = emptySet(),
     val openedAt: Long = -last.toLong(),
     val addedAt: Long = added.toLong(),
+    val positionLabel: String = "",
 )
 
 data class DemoShelf(val n: String, val ids: List<Int>, val catalogId: Long? = null)
 data class CatalogFolder(val id: String, val name: String, val parent: String?, val bookCount: Int)
+data class CatalogSource(val uri: String, val name: String, val bookCount: Int)
 data class ReaderResult(val id: String, val text: String, val page: Int)
 enum class CatalogNoteKind { HIGHLIGHT, UNDERLINE, NOTEBOOK }
 data class CatalogNoteResult(val id: String, val book: Int, val page: Int?, val quote: String, val note: String, val kind: CatalogNoteKind)
@@ -42,6 +44,7 @@ data class CatalogView(
     val folders: List<CatalogFolder> = emptyList(),
     val shelves: List<DemoShelf> = emptyList(),
     val recent: List<DemoBook> = emptyList(),
+    val sources: List<CatalogSource> = emptyList(),
     val loading: Boolean = false,
     val hasSources: Boolean = false,
     val appVersion: String = "",
@@ -311,6 +314,7 @@ data class UiState internal constructor(
                 it.isEmpty() || if (catalog == null) it == book.dir else it in book.folderIds
             }) &&
                 (s("lib.source") != "shelves" || shelf == null || book.id in shelf.ids) &&
+                (s("lib.source") != "favorites" || book.favorite) &&
                 (!b("lib.favorites") || book.favorite) &&
                 matches("status", status) && matches("fmt", book.f) && matches("series", book.series) &&
                 matches("author", book.a) &&

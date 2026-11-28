@@ -136,4 +136,21 @@
     <string name="reader_menu_pen">Kalem</string>
     <string name="reader_menu_notebook">Defter</string>
     <string name="reader_menu_more">Diğer</string>
+    <string name="reader_notebook_quote">Defter alıntısı · %1$s · Sayfa %2$d</string>
+    <string name="reader_scrap_undone">Defter eklemesi geri alındı</string>
+    <string name="reader_empty_toc_explanation">Bu PDF’te yerleşik içindekiler tablosu yok.</string>
+    <string name="reader_browse_pages">Sayfalara bak</string>
+    <string name="reader_goto_range_error">1 ile %1$d arasında bir sayfa girin.</string>
+    <string name="reader_goto_go">Git</string>
+    <string name="reader_make_default">Varsayılan yap</string>
+    <string name="reader_open_split_desk">Yan Masada aç</string>
+    <string name="reader_open_full_notebook">Tam ekran defter</string>
+    <string name="reader_group_reading">Okuma araçları</string>
+    <string name="reader_group_pdf">PDF ve OCR</string>
+    <string name="reader_group_compare">Karşılaştırma</string>
+    <string name="reader_group_export">Dışa aktarma</string>
+    <string name="reader_group_settings">Ayarlar</string>
+    <string name="reader_export_notebook">Markdown olarak dışa aktar</string>
+    <string name="reader_tts_source_ocr">OCR</string>
+    <string name="reader_tts_source_embedded">Metin</string>
 </resources>

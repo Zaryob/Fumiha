@@ -4,6 +4,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.StudyEntryView
+import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
+import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -18,6 +28,7 @@ import kotlin.math.min
 internal const val SCRAP_WIDTH = 1000f
 internal const val SCRAP_HEIGHT = 1333f
 private const val SCRAP_MARGIN = 60f
+private const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
 private const val SCRAP_GAP = 28f
 private const val SCRAP_UNDO_STEPS = 30
 
@@ -37,6 +48,7 @@ internal data class ScrapItem(
     val bookTitle: String = "",
     val page: Int = 0,
     val location: String = "",
+    val pageLabel: String = "",
 ) {
     val isQuote get() = kind == "quote"
     val bottom get() = y + max(h, 40f)
@@ -64,28 +76,27 @@ internal data class ScrapPage(val items: List<ScrapItem> = emptyList(), val stro
         items.filter { it.x >= left && it.y >= top && it.x + it.w <= right && it.bottom <= bottom }.map { it.id }.toSet() +
             strokes.filter { it.left >= left && it.top >= top && it.right <= right && it.bottom <= bottom }.map { it.id }
 
-    fun moved(ids: Set<String>, dx: Float, dy: Float): ScrapPage = copy(
+    fun moved(ids: Set<String>, dx: Float, dy: Float): ScrapPage {
+        val boxes = items.filter { it.id in ids }.map { Rect(it.x, it.y, it.x + it.w, it.bottom) } +
+            strokes.filter { it.id in ids }.map { Rect(it.left, it.top, it.right, it.bottom) }
+        if (boxes.isEmpty()) return this
+        val x = dx.coerceIn(-boxes.minOf { it.left }.coerceAtLeast(0f), (SCRAP_WIDTH - boxes.maxOf { it.right }).coerceAtLeast(0f))
+        val y = dy.coerceIn(-boxes.minOf { it.top }.coerceAtLeast(0f), (SCRAP_HEIGHT - boxes.maxOf { it.bottom }).coerceAtLeast(0f))
+        return copy(
         items = items.map { item ->
-            if (item.id !in ids) item else item.copy(
-                x = (item.x + dx).coerceIn(0f, SCRAP_WIDTH - item.w),
-                y = (item.y + dy).coerceIn(0f, SCRAP_HEIGHT - 40f),
-            )
+            if (item.id !in ids) item else item.copy(x = item.x + x, y = item.y + y)
         },
         strokes = strokes.map { stroke ->
-            if (stroke.id !in ids) stroke else stroke.copy(points = stroke.points.map { (x, y) -> x + dx to y + dy })
+            if (stroke.id !in ids) stroke else stroke.copy(points = stroke.points.map { (px, py) -> px + x to py + y })
         },
-    )
+        )
+    }
 
     fun without(ids: Set<String>): ScrapPage =
         copy(items = items.filterNot { it.id in ids }, strokes = strokes.filterNot { it.id in ids })
 
     /** An item dropped at a point, kept inside the sheet. */
-    fun placed(item: ScrapItem, x: Float, y: Float): ScrapPage = copy(
-        items = items + item.copy(
-            x = x.coerceIn(0f, SCRAP_WIDTH - item.w),
-            y = y.coerceIn(0f, SCRAP_HEIGHT - 40f),
-        ),
-    )
+    fun placed(item: ScrapItem, x: Float, y: Float): ScrapPage = copy(items = items + item.at(x, y))
 
     /**
      * The first free spot for an item of this size, scanning down the left margin: where
@@ -105,6 +116,12 @@ internal data class ScrapPage(val items: List<ScrapItem> = emptyList(), val stro
     }
 }
 
+internal fun ScrapItem.at(x: Float, y: Float): ScrapItem {
+    val width = w.coerceIn(1f, SCRAP_WIDTH)
+    val height = (if (h > 0f) h else estimateScrapHeight(text, width, isQuote)).coerceIn(40f, SCRAP_HEIGHT)
+    return copy(x = x.coerceIn(0f, SCRAP_WIDTH - width), y = y.coerceIn(0f, SCRAP_HEIGHT - height), w = width, h = height)
+}
+
 /** A rough height for text that has not been laid out yet, in sheet units. */
 internal fun estimateScrapHeight(text: String, width: Float, quote: Boolean): Float {
     val perLine = max(8f, width / 17f)
@@ -112,20 +129,182 @@ internal fun estimateScrapHeight(text: String, width: Float, quote: Boolean): Fl
     return 44f + lines * 44f + if (quote) 64f else 0f
 }
 
+private fun entryParts(entry: StudyNoteEntry): Triple<ScrapItem?, ScrapItem?, List<ScrapStroke>> {
+    val quote = entry.quote.takeIf(String::isNotBlank)?.let {
+        ScrapItem("q-${entry.id}", "quote", 0f, 0f, SCRAP_CONTENT, it, bookKey = entry.bookId.orEmpty(),
+            bookTitle = entry.bookTitle, page = entry.page ?: 0, location = entry.location.orEmpty())
+    }
+    val text = entry.body.takeIf(String::isNotBlank)?.let { ScrapItem("t-${entry.id}", "text", 0f, 0f, SCRAP_CONTENT, it) }
+    return Triple(quote, text, legacyStrokes(entry))
+}
+
 /** Lays a notebook's older list of text and quote entries out on pages, top to bottom. */
-internal fun pagesFromEntries(entries: List<ScrapItem>): List<ScrapPage> {
+internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
     val pages = mutableListOf(ScrapPage())
     var y = SCRAP_MARGIN
-    for (entry in entries) {
-        val height = estimateScrapHeight(entry.text, entry.w, entry.isQuote)
+    fun ensureRoom(height: Float) {
         if (y + height > SCRAP_HEIGHT - SCRAP_MARGIN && !pages.last().isEmpty) {
             pages += ScrapPage()
             y = SCRAP_MARGIN
         }
-        pages[pages.lastIndex] = pages.last().copy(items = pages.last().items + entry.copy(x = SCRAP_MARGIN, y = y, h = height))
-        y += height + SCRAP_GAP
+    }
+    for (entry in entries) {
+        val (quote, text, ink) = entryParts(entry)
+        // Keep a short note's quote, text and drawing together when they fit on a fresh page.
+        val items = listOfNotNull(quote, text)
+        val height = items.sumOf { (estimateScrapHeight(it.text, it.w, it.isQuote) + SCRAP_GAP).toDouble() }.toFloat()
+        val drawingHeight = if (ink.isEmpty()) 0f else ink.maxOf { it.bottom } + SCRAP_GAP
+        if (height + drawingHeight <= SCRAP_HEIGHT - 2 * SCRAP_MARGIN) ensureRoom(height + drawingHeight)
+        for (item in items) {
+            val itemHeight = estimateScrapHeight(item.text, item.w, item.isQuote)
+            ensureRoom(itemHeight)
+            pages[pages.lastIndex] = pages.last().placed(item, SCRAP_MARGIN, y)
+            y += itemHeight + SCRAP_GAP
+        }
+        if (ink.isNotEmpty()) {
+            ensureRoom(drawingHeight)
+            val moved = ink.map { stroke -> stroke.copy(points = stroke.points.map { (x, dy) -> x + SCRAP_MARGIN to dy + y }) }
+            pages[pages.lastIndex] = pages.last().copy(strokes = pages.last().strokes + moved)
+            y += drawingHeight
+        }
     }
     return pages
+}
+
+/** Appends a single live/study note into free spots at the end of existing free-form pages. */
+internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry): Pair<List<ScrapPage>, Int> {
+    val (quote, text, ink) = entryParts(entry)
+    val items = listOfNotNull(quote, text)
+    if (items.isEmpty() && ink.isEmpty()) {
+        val safe = if (existing.isEmpty()) listOf(ScrapPage()) else existing
+        return safe to safe.lastIndex
+    }
+    if (existing.isEmpty()) {
+        val built = pagesFromEntries(listOf(entry))
+        return built to built.lastIndex
+    }
+    val pages = existing.toMutableList()
+    fun placeOnTail(w: Float, h: Float, apply: (ScrapPage, Float, Float) -> ScrapPage) {
+        var target = pages.last()
+        var spot = target.firstFreeSpot(w, h)
+        if (spot == null) {
+            pages += ScrapPage()
+            target = pages.last()
+            spot = SCRAP_MARGIN to SCRAP_MARGIN
+        }
+        pages[pages.lastIndex] = apply(target, spot.first, spot.second)
+    }
+    for (item in items) {
+        val itemHeight = estimateScrapHeight(item.text, item.w, item.isQuote)
+        placeOnTail(item.w, itemHeight) { target, x, y -> target.placed(item, x, y) }
+    }
+    if (ink.isNotEmpty()) {
+        val inkWidth = (ink.maxOf { it.right } - ink.minOf { it.left }).coerceIn(1f, SCRAP_CONTENT)
+        val drawingHeight = ink.maxOf { it.bottom } + SCRAP_GAP
+        placeOnTail(inkWidth, drawingHeight) { target, x, y ->
+            val moved = ink.map { stroke ->
+                stroke.copy(points = stroke.points.map { (px, py) -> (px + x).coerceIn(0f, SCRAP_WIDTH) to (py + y).coerceIn(0f, SCRAP_HEIGHT) })
+            }
+            target.copy(strokes = target.strokes + moved)
+        }
+    }
+    return pages to pages.lastIndex
+}
+
+private data class RawLegacyStroke(val width: Float, val color: String, val points: List<Pair<Float, Float>>, val aspect: Float)
+
+private fun legacyStrokes(entry: StudyNoteEntry): List<ScrapStroke> {
+    val raw = entry.inkPayload?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+    val specs = if (raw.startsWith("[")) {
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        (0 until array.length()).mapNotNull { index ->
+            val source = array.optJSONObject(index) ?: return@mapNotNull null
+            val points = parseStrokePoints(source.optString("pts"))
+            if (points.isEmpty()) return@mapNotNull null
+            val color = if (source.isNull("c")) "#1E1D1B" else source.optString("c", "#1E1D1B").trim().takeIf { it.startsWith("#") } ?: "#1E1D1B"
+            val width = source.optDouble("w", 3.0).toFloat().takeIf { it.isFinite() && it > 0f } ?: 3f
+            val aspect = source.optDouble("paperAspect").toFloat().takeIf { it.isFinite() && it > 0f } ?: 0f
+            RawLegacyStroke(width, color, points, aspect)
+        }
+    } else {
+        decodeStudyInk(raw).mapNotNull { stroke ->
+            val points = parseStrokePoints(stroke.pts)
+            if (points.isEmpty()) return@mapNotNull null
+            val color = stroke.c.trim().takeIf { it.startsWith("#") } ?: "#1E1D1B"
+            val width = stroke.w.takeIf { it.isFinite() && it > 0f } ?: 3f
+            val aspect = stroke.paperAspect.takeIf { it.isFinite() && it > 0f } ?: 0f
+            RawLegacyStroke(width, color, points, aspect)
+        }
+    }
+    if (specs.isEmpty()) return emptyList()
+    val rawMaxY = specs.maxOf { spec -> spec.points.maxOf { it.second } }
+    val sourceHeight = if (rawMaxY <= READER_INK_HEIGHT.toFloat() + 1f) READER_INK_HEIGHT.toFloat() else 1400f
+    val sourceWidth = READER_INK_WIDTH.toFloat()
+    val aspect = specs.firstOrNull { it.aspect > 0f }?.aspect ?: (sourceWidth / sourceHeight)
+    val maxHeight = SCRAP_HEIGHT - 2 * SCRAP_MARGIN
+    val width = min(SCRAP_CONTENT, min(480f * aspect, maxHeight * aspect)).coerceAtLeast(1f)
+    val height = (width / aspect).coerceIn(1f, maxHeight)
+    val scaled = specs.mapIndexed { index, spec ->
+        val points = spec.points.map { (x, y) ->
+            (x * width / sourceWidth).coerceIn(0f, width) to (y * height / sourceHeight).coerceIn(0f, height)
+        }
+        ScrapStroke("s-${entry.id}-$index", (spec.width * width / sourceWidth).coerceAtLeast(2f), spec.color, points)
+    }
+    val minTop = scaled.minOf { it.top }
+    return scaled.map { stroke -> stroke.copy(points = stroke.points.map { (x, y) -> x to (y - minTop).coerceIn(0f, maxHeight) }) }
+}
+
+internal fun decodeScrapPages(rows: List<Pair<Int, String>>): List<ScrapPage> {
+    if (rows.isEmpty()) return emptyList()
+    val byPage = rows.toMap()
+    return List(byPage.keys.max() + 1) { index -> byPage[index]?.let(::decodeScrapPage) ?: ScrapPage() }
+}
+
+internal fun List<ScrapPage>.encodeNonEmptyPages(): List<Pair<Int, String>> =
+    mapIndexedNotNull { index, page -> (index to page.encode()).takeUnless { page.isEmpty } }
+
+internal fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyEntryView> = buildList {
+    this@toStudyExportViews.forEachIndexed { pageIndex, page ->
+        val ordered = page.items.sortedWith(compareBy<ScrapItem> { it.y }.thenBy { it.x })
+        for (item in ordered) {
+            if (item.isQuote) {
+                add(
+                    StudyEntryView(
+                        id = item.id, noteId = notebookId, kind = "quote", body = "", quote = item.text,
+                        bookId = null, bookKey = item.bookKey.ifEmpty { null }, bookTitle = item.bookTitle,
+                        page = item.page, citation = if (item.page > 0) "S. ${item.page}" else "",
+                        location = item.location,
+                    ),
+                )
+            } else if (item.text.isNotBlank()) {
+                add(
+                    StudyEntryView(
+                        id = item.id, noteId = notebookId, kind = "text", body = item.text, quote = "",
+                        bookId = null, bookKey = null, bookTitle = "", page = 0, citation = "",
+                    ),
+                )
+            }
+        }
+        if (page.strokes.isNotEmpty()) {
+            val demoStrokes = page.strokes.map { stroke ->
+                DemoStroke(
+                    w = stroke.width,
+                    c = stroke.color,
+                    pts = stroke.points.joinToString(" ") { (x, y) ->
+                        "${(x.coerceIn(0f, SCRAP_WIDTH) * 10).toInt() / 10f},${(y.coerceIn(0f, SCRAP_HEIGHT) * 10).toInt() / 10f}"
+                    },
+                    paperAspect = SCRAP_WIDTH / SCRAP_HEIGHT,
+                )
+            }
+            add(
+                StudyEntryView(
+                    id = "scrap-ink-$pageIndex", noteId = notebookId, kind = "sketch", body = "", quote = "",
+                    bookId = null, bookKey = null, bookTitle = "", page = 0, citation = "",
+                    hasInk = true, inkStrokes = demoStrokes,
+                ),
+            )
+        }
+    }
 }
 
 internal fun ScrapPage.encode(): String = JSONObject().apply {
@@ -133,6 +312,7 @@ internal fun ScrapPage.encode(): String = JSONObject().apply {
         JSONObject().put("id", item.id).put("kind", item.kind).put("x", item.x.toDouble()).put("y", item.y.toDouble())
             .put("w", item.w.toDouble()).put("h", item.h.toDouble()).put("text", item.text).put("bookKey", item.bookKey)
             .put("bookTitle", item.bookTitle).put("page", item.page).put("location", item.location)
+            .put("pageLabel", item.pageLabel)
     }))
     put("strokes", JSONArray(strokes.map { stroke ->
         JSONObject().put("id", stroke.id).put("w", stroke.width.toDouble()).put("c", stroke.color)
@@ -153,6 +333,7 @@ internal fun decodeScrapPage(raw: String): ScrapPage = runCatching {
                 w = item.optDouble("w", 400.0).toFloat(), text = item.optString("text"),
                 h = item.optDouble("h", 0.0).toFloat(), bookKey = item.optString("bookKey"),
                 bookTitle = item.optString("bookTitle"), page = item.optInt("page"), location = item.optString("location"),
+                pageLabel = item.optString("pageLabel"),
             )
         },
         strokes = List(strokes?.length() ?: 0) { index ->
@@ -176,8 +357,12 @@ internal fun decodeScrapPage(raw: String): ScrapPage = runCatching {
 internal class ScrapbookController(
     private val scope: CoroutineScope,
     private val loadPages: suspend (String) -> List<Pair<Int, String>>,
-    private val loadLegacy: suspend (String) -> List<ScrapItem>,
-    private val savePage: suspend (String, Int, String) -> Unit,
+    private val loadLegacy: suspend (String) -> List<StudyNoteEntry>,
+    private val savePages: suspend (String, List<Pair<Int, String>>) -> Unit,
+    private val loadPosition: (String) -> Int,
+    private val savePosition: (String, Int) -> Unit,
+    private val onStorageError: (Exception) -> Unit,
+    private val onPlaced: ((notebookId: String, pageIndex: Int, item: ScrapItem) -> Unit)? = null,
 ) {
     var notebookId by mutableStateOf("")
         private set
@@ -193,65 +378,143 @@ internal class ScrapbookController(
         private set
     var canUndo by mutableStateOf(false)
         private set
+    var sheetBounds: Rect? = null
+    var dragPreview by mutableStateOf<ScrapItem?>(null)
+        private set
 
     private val history = ArrayDeque<Pair<Int, ScrapPage>>()
-    private val lastPage = mutableMapOf<String, Int>()
     private val dirty = mutableSetOf<Int>()
-    private var saving: Job? = null
+    private val queueLock = Any()
+    private val queuedPages = linkedMapOf<String, MutableMap<Int, String>>()
+    private var saveTimer: Job? = null
+    private var writer: Job? = null
     private var loading: Job? = null
     private var nextId = 0L
+    private var pendingSelection: Triple<String, Int, String>? = null
 
     val page: ScrapPage get() = pages.getOrNull(pageIndex) ?: ScrapPage()
 
     fun newId(prefix: String) = "$prefix-${System.currentTimeMillis().toString(36)}-${nextId++}"
 
-    fun open(id: String) {
-        if (id.isEmpty() || id == notebookId) return
+    fun requestSelection(id: String, page: Int, itemId: String) {
+        if (id == notebookId && loaded) {
+            goTo(page)
+            selection = if (itemId.isNotEmpty()) setOf(itemId) else emptySet()
+            mode = "select"
+            pendingSelection = null
+        } else {
+            pendingSelection = Triple(id, page, itemId)
+        }
+    }
+
+    private fun updateCanUndo() {
+        canUndo = history.any { (index, before) -> index in pages.indices && before != pages[index] }
+    }
+
+    fun open(id: String, reload: Boolean = false) {
+        if (id.isEmpty() || (id == notebookId && !reload && (loaded || loading?.isActive == true))) return
+        finishEditing()
         flush()
         loading?.cancel()
+        saveTimer?.cancel()
+        saveTimer = null
+        dirty.clear()
         notebookId = id
         loaded = false
+        pending = null
+        dragPreview = null
         pages.clear()
         history.clear()
         canUndo = false
         selection = emptySet()
         editing = null
         loading = scope.launch {
-            val stored = loadPages(id)
-            val restored = if (stored.isNotEmpty()) {
-                List(stored.maxOf { it.first } + 1) { index -> stored.firstOrNull { it.first == index }?.second?.let(::decodeScrapPage) ?: ScrapPage() }
-            } else {
-                pagesFromEntries(loadLegacy(id)).also { migrated ->
-                    migrated.forEachIndexed { index, page -> if (!page.isEmpty) savePage(id, index, page.encode()) }
+            try {
+                writer?.join()
+                val queued = synchronized(queueLock) { queuedPages[id]?.toMap().orEmpty() }
+                val stored = loadPages(id).toMap() + queued
+                val restored = if (stored.isNotEmpty()) {
+                    List(stored.keys.max() + 1) { index -> stored[index]?.let(::decodeScrapPage) ?: ScrapPage() }
+                } else {
+                    pagesFromEntries(loadLegacy(id)).also { migrated ->
+                        val snapshot = migrated.encodeNonEmptyPages()
+                        if (snapshot.isNotEmpty()) savePages(id, snapshot)
+                    }
                 }
+                if (notebookId != id) return@launch
+                pages.addAll(restored)
+                val target = pendingSelection?.takeIf { it.first == id }
+                pendingSelection = null
+                pageIndex = (target?.second ?: loadPosition(id)).coerceIn(0, pages.lastIndex)
+                if (target != null && target.third.isNotEmpty()) {
+                    selection = setOf(target.third)
+                    mode = "select"
+                }
+                updateCanUndo()
+                loaded = true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                onStorageError(error)
             }
-            if (notebookId != id) return@launch
-            pages.addAll(restored.ifEmpty { listOf(ScrapPage()) })
-            pageIndex = (lastPage[id] ?: 0).coerceIn(0, pages.lastIndex)
-            loaded = true
         }
     }
 
-    /** Forgets the open notebook, for example after it is deleted. */
-    fun close() {
-        flush()
+    /** Drops queued and unsaved edits for a deleted notebook without flushing them to storage. */
+    fun forget(id: String) {
+        synchronized(queueLock) { queuedPages.remove(id) }
+        if (notebookId != id) return
+        saveTimer?.cancel()
+        saveTimer = null
+        dirty.clear()
+        loading?.cancel()
+        loading = null
+        pending = null
+        dragPreview = null
+        history.clear()
+        canUndo = false
+        selection = emptySet()
+        editing = null
         notebookId = ""
         pages.clear()
         loaded = false
     }
 
-    fun goTo(index: Int) {
+    /** Forgets the open notebook, for example after it is deleted. */
+    fun close() {
+        finishEditing()
+        flush()
+        loading?.cancel()
+        pending = null
+        dragPreview = null
+        history.clear()
+        canUndo = false
+        selection = emptySet()
+        editing = null
+        notebookId = ""
+        pages.clear()
+        loaded = false
+    }
+
+    private fun selectPage(index: Int) {
         if (index !in pages.indices) return
         pageIndex = index
-        lastPage[notebookId] = index
+        savePosition(notebookId, index)
         selection = emptySet()
         editing = null
     }
 
+    fun goTo(index: Int) {
+        if (index !in pages.indices) return
+        finishEditing()
+        selectPage(index)
+    }
+
     fun addPage() {
         if (!loaded) return
+        finishEditing()
         pages += ScrapPage()
-        goTo(pages.lastIndex)
+        selectPage(pages.lastIndex)
         markDirty(pageIndex)
     }
 
@@ -262,6 +525,7 @@ internal class ScrapbookController(
         if (after == before) return
         if (remember) remember(before)
         pages[pageIndex] = after
+        updateCanUndo()
         markDirty(pageIndex)
     }
 
@@ -271,32 +535,86 @@ internal class ScrapbookController(
     }
 
     private fun remember(before: ScrapPage) {
+        if (history.lastOrNull()?.let { it.first == pageIndex && it.second == before } == true) return
         history.addLast(pageIndex to before)
         while (history.size > SCRAP_UNDO_STEPS) history.removeFirst()
-        canUndo = true
+        updateCanUndo()
     }
 
     fun undo() {
-        val (index, before) = history.removeLastOrNull() ?: return
-        canUndo = history.isNotEmpty()
-        if (index !in pages.indices) return
-        pages[index] = before
-        goTo(index)
-        markDirty(index)
+        editing = null
+        while (history.isNotEmpty()) {
+            val (index, before) = history.removeLast()
+            if (index in pages.indices && before != pages[index]) {
+                pages[index] = before
+                updateCanUndo()
+                selectPage(index)
+                markDirty(index)
+                return
+            }
+        }
+        updateCanUndo()
+    }
+
+    fun addEntry(entry: StudyNoteEntry) {
+        if (!loaded) return
+        finishEditing()
+        val current = pages.toList()
+        val (updated, targetPage) = appendEntryToPages(current, entry)
+        while (pages.size < updated.size) pages += ScrapPage()
+        for (index in updated.indices) {
+            if (pages[index] != updated[index]) {
+                if (index == targetPage) remember(pages[index])
+                pages[index] = updated[index]
+                markDirty(index)
+            }
+        }
+        updateCanUndo()
+        selectPage(targetPage)
     }
 
     /** Puts the waiting quote at a point on the page, with its top-left corner there. */
     fun place(x: Float, y: Float) {
-        val item = pending ?: return
+        val item = pending?.takeIf { loaded } ?: return
         pending = null
+        placeItem(item, x, y)
+    }
+
+    private fun placeItem(item: ScrapItem, x: Float, y: Float) {
+        finishEditing()
         edit { it.placed(item, x, y) }
         selection = setOf(item.id)
         mode = "select"
+        onPlaced?.invoke(notebookId, pageIndex, item)
+    }
+
+    fun previewDrop(item: ScrapItem, root: Offset) {
+        val at = dropPosition(root)
+        dragPreview = at?.let { item.at(it.x, it.y) }
+    }
+
+    fun drop(item: ScrapItem, root: Offset): Boolean {
+        val at = dropPosition(root)
+        dragPreview = null
+        if (at == null) return false
+        pending = null
+        placeItem(item, at.x, at.y)
+        return true
+    }
+
+    fun cancelDrag() {
+        dragPreview = null
+    }
+
+    private fun dropPosition(root: Offset): Offset? {
+        if (root == Offset.Unspecified) return null
+        val sheet = sheetBounds?.takeIf { loaded && !it.isEmpty && it.contains(root) } ?: return null
+        return Offset((root.x - sheet.left) * SCRAP_WIDTH / sheet.width, (root.y - sheet.top) * SCRAP_HEIGHT / sheet.height)
     }
 
     /** Puts the waiting quote in the first free spot, on a new page if this one is full. */
     fun placeAuto() {
-        val item = pending ?: return
+        val item = pending?.takeIf { loaded } ?: return
         val height = estimateScrapHeight(item.text, item.w, item.isQuote)
         val spot = page.firstFreeSpot(item.w, height)
         if (spot == null) {
@@ -319,6 +637,7 @@ internal class ScrapbookController(
         val id = editing ?: return
         editing = null
         if (page.items.firstOrNull { it.id == id }?.text.isNullOrBlank()) edit(remember = false) { it.without(setOf(id)) }
+        updateCanUndo()
     }
 
     fun deleteSelection() {
@@ -330,25 +649,69 @@ internal class ScrapbookController(
 
     private fun markDirty(index: Int) {
         dirty += index
-        saving?.cancel()
-        saving = scope.launch {
+        saveTimer?.cancel()
+        saveTimer = scope.launch {
             delay(400)
-            val (id, snapshot) = takeDirty()
-            for ((page, payload) in snapshot) savePage(id, page, payload)
+            queueDirty()
+            startWriter()
         }
     }
 
     /** Saves what is waiting right away, before the notebook or the screen goes away. */
     fun flush() {
-        saving?.cancel()
-        val (id, snapshot) = takeDirty()
-        if (snapshot.isNotEmpty()) scope.launch { for ((page, payload) in snapshot) savePage(id, page, payload) }
+        saveTimer?.cancel()
+        queueDirty()
+        startWriter()
     }
 
-    /** The pages still to be written, read now so a later change of notebook cannot misfile them. */
-    private fun takeDirty(): Pair<String, List<Pair<Int, String>>> {
-        val snapshot = dirty.toList().mapNotNull { index -> pages.getOrNull(index)?.let { index to it.encode() } }
+    suspend fun awaitWrites() {
+        flush()
+        while (true) {
+            val active = writer ?: break
+            active.join()
+        }
+        check(synchronized(queueLock) { queuedPages.isEmpty() }) { "Notebook pages could not be written" }
+    }
+
+    private fun queueDirty() {
+        if (dirty.isEmpty() || notebookId.isEmpty()) return
+        synchronized(queueLock) {
+            val queue = queuedPages.getOrPut(notebookId) { linkedMapOf() }
+            for (index in dirty) pages.getOrNull(index)?.let { queue[index] = it.encode() }
+        }
         dirty.clear()
-        return notebookId to snapshot
+    }
+
+    /** Never cancel an in-flight write. The next batch replaces only older versions of its pages. */
+    private fun startWriter() {
+        val hasQueued = synchronized(queueLock) { queuedPages.isNotEmpty() }
+        if (writer?.isActive == true || !hasQueued) return
+        lateinit var launched: Job
+        launched = scope.launch {
+            var failed = false
+            try {
+                while (true) {
+                    val (id, snapshot) = synchronized(queueLock) {
+                        val entry = queuedPages.entries.firstOrNull() ?: return@synchronized null
+                        entry.key to entry.value.toList()
+                    } ?: break
+                    savePages(id, snapshot)
+                    synchronized(queueLock) {
+                        val queue = queuedPages[id] ?: return@synchronized
+                        for ((index, payload) in snapshot) if (queue[index] == payload) queue.remove(index)
+                        if (queue.isEmpty()) queuedPages.remove(id)
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failed = true
+                onStorageError(error)
+            } finally {
+                if (writer === launched) writer = null
+                if (!failed && synchronized(queueLock) { queuedPages.isNotEmpty() }) startWriter()
+            }
+        }
+        writer = launched
     }
 }

@@ -427,117 +427,89 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (mode == "ink") {
-                val activePoints = remember { mutableStateListOf<Offset>() }
-                var padSize by remember { mutableStateOf(IntSize.Zero) }
-                PaperTemplateSurface(
-                    template = "dot",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(124.dp)
-                        .clip(ControlShape)
-                        .border(1.dp, HairlineStrong, ControlShape),
-                ) {
-                    Canvas(
-                        Modifier
-                            .fillMaxSize()
-                            .onSizeChanged { padSize = it }
-                            .pointerInteropFilter { event ->
-                                val w = padSize.width.coerceAtLeast(1).toFloat()
-                                val h = padSize.height.coerceAtLeast(1).toFloat()
-                                val inkW = READER_INK_WIDTH.toFloat()
-                                val inkH = READER_INK_HEIGHT.toFloat()
-                                fun norm(px: Float, py: Float) = Offset(
-                                    (px / w * inkW).coerceIn(0f, inkW),
-                                    (py / h * inkH).coerceIn(0f, inkH),
-                                )
-                                when (event.actionMasked) {
-                                    MotionEvent.ACTION_DOWN -> {
-                                        activePoints.clear()
-                                        activePoints.add(norm(event.x, event.y))
-                                        true
-                                    }
-                                    MotionEvent.ACTION_MOVE -> {
-                                        activePoints.add(norm(event.x, event.y))
-                                        true
-                                    }
-                                    MotionEvent.ACTION_UP -> {
-                                        activePoints.add(norm(event.x, event.y))
-                                        if (activePoints.size > 1) {
-                                            val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                                            dispatch("liveInk:3:#1E1D1B:$pts:${w / h}")
-                                        }
-                                        activePoints.clear()
-                                        true
-                                    }
-                                    MotionEvent.ACTION_CANCEL -> {
-                                        activePoints.clear()
-                                        true
-                                    }
-                                    else -> true
+            ReaderField(
+                value = state.s("r.live.text"),
+                onChange = { dispatch("liveText:$it") },
+                label = stringResource(R.string.reader_live_note_hint),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                singleLine = false,
+            )
+            val activePoints = remember { mutableStateListOf<Offset>() }
+            var padSize by remember { mutableStateOf(IntSize.Zero) }
+            PaperTemplateSurface(
+                template = "dot",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(ControlShape)
+                    .border(1.dp, HairlineStrong, ControlShape),
+            ) {
+                Canvas(
+                    Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { padSize = it }
+                        .pointerInteropFilter { event ->
+                            val w = padSize.width.coerceAtLeast(1).toFloat()
+                            val h = padSize.height.coerceAtLeast(1).toFloat()
+                            val inkW = READER_INK_WIDTH.toFloat()
+                            val inkH = READER_INK_HEIGHT.toFloat()
+                            fun norm(px: Float, py: Float) = Offset(
+                                (px / w * inkW).coerceIn(0f, inkW),
+                                (py / h * inkH).coerceIn(0f, inkH),
+                            )
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    activePoints.clear()
+                                    activePoints.add(norm(event.x, event.y))
+                                    true
                                 }
-                            },
-                    ) {
-                        val savedPaths = strokes.map { s ->
-                            s.pts.trim().split(' ').mapNotNull { raw ->
-                                val p = raw.split(',')
-                                val x = p.getOrNull(0)?.toFloatOrNull()
-                                val y = p.getOrNull(1)?.toFloatOrNull()
-                                if (x != null && y != null) Offset(x / READER_INK_WIDTH * size.width, y / READER_INK_HEIGHT * size.height) else null
+                                MotionEvent.ACTION_MOVE -> {
+                                    activePoints.add(norm(event.x, event.y))
+                                    true
+                                }
+                                MotionEvent.ACTION_UP -> {
+                                    activePoints.add(norm(event.x, event.y))
+                                    if (activePoints.size > 1) {
+                                        val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
+                                        dispatch("liveInk:3:#1E1D1B:$pts:${w / h}")
+                                    }
+                                    activePoints.clear()
+                                    true
+                                }
+                                MotionEvent.ACTION_CANCEL -> {
+                                    activePoints.clear()
+                                    true
+                                }
+                                else -> true
                             }
-                        } + if (activePoints.isNotEmpty()) {
-                            listOf(activePoints.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) })
-                        } else emptyList()
-                        savedPaths.forEach { pts ->
-                            if (pts.size < 2) return@forEach
-                            val path = Path().apply {
-                                pts.forEachIndexed { idx, p -> if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
-                            }
-                            drawPath(path, Ink, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        },
+                ) {
+                    val savedPaths = strokes.map { s ->
+                        s.pts.trim().split(' ').mapNotNull { raw ->
+                            val p = raw.split(',')
+                            val x = p.getOrNull(0)?.toFloatOrNull()
+                            val y = p.getOrNull(1)?.toFloatOrNull()
+                            if (x != null && y != null) Offset(x / READER_INK_WIDTH * size.width, y / READER_INK_HEIGHT * size.height) else null
                         }
+                    } + if (activePoints.isNotEmpty()) {
+                        listOf(activePoints.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) })
+                    } else emptyList()
+                    savedPaths.forEach { pts ->
+                        if (pts.size < 2) return@forEach
+                        val path = Path().apply {
+                            pts.forEachIndexed { idx, p -> if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+                        }
+                        drawPath(path, Ink, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
-            } else {
-                ReaderField(
-                    value = state.s("r.live.text"),
-                    onChange = { dispatch("liveText:$it") },
-                    label = stringResource(R.string.reader_live_note_hint),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-                    singleLine = false,
-                )
             }
 
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(stringResource(R.string.reader_live_note_to_desk), "liveToSplit", icon = "split", horizontalPadding = 10.dp, fontSize = 14)
-                if (mode == "ink") {
-                    B("undo", "Geri al", "liveUndoInk", Modifier.size(48.dp), io = true, disabled = strokes.isEmpty())
-                    T("Temizle", "liveClearInk", disabled = strokes.isEmpty(), horizontalPadding = 10.dp, fontSize = 14)
-                }
                 Spacer(Modifier.weight(1f))
-                MirroredRow(
-                    Modifier
-                        .clip(PillShape)
-                        .background(PaperTint)
-                        .border(1.dp, HairlineStrong, PillShape)
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    T(
-                        stringResource(R.string.reader_live_note_text_mode),
-                        "liveMode:text",
-                        icon = "keyboard",
-                        selected = mode != "ink",
-                        horizontalPadding = 10.dp,
-                        fontSize = 13,
-                    )
-                    T(
-                        stringResource(R.string.reader_live_note_ink_mode),
-                        "liveMode:ink",
-                        icon = "pen",
-                        selected = mode == "ink",
-                        horizontalPadding = 10.dp,
-                        fontSize = 13,
-                    )
+                if (strokes.isNotEmpty()) {
+                    B("undo", "Geri al", "liveUndoInk", Modifier.size(48.dp), io = true)
+                    T("Temizle", "liveClearInk", horizontalPadding = 10.dp, fontSize = 14)
                 }
             }
         }

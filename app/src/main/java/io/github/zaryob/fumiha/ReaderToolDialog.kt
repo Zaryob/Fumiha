@@ -68,7 +68,9 @@ import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 
 @Composable
-internal fun ReaderToolDialog(state: UiState, selection: SelectionGeometry?, dispatch: (String) -> Unit) {
+internal fun ReaderToolDialog(
+    state: UiState, selection: SelectionGeometry?, dragHandle: @Composable (() -> Unit)? = null, dispatch: (String) -> Unit,
+) {
     val mode = state.s("r.tool.mode")
     // Writing a note for a selection or a saved mark opens the card the menu's note action leads to.
     val tool = when (mode) {
@@ -93,7 +95,7 @@ internal fun ReaderToolDialog(state: UiState, selection: SelectionGeometry?, dis
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
     if (mode == "selection" || mode == "annotation") {
-        SelectionLayer(state, selection, existing = mode == "annotation", dispatch = dispatch)
+        SelectionLayer(state, selection, existing = mode == "annotation", dragHandle = dragHandle, dispatch = dispatch)
     } else if (tool == "voices" || tool == "licenses" || tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
@@ -191,7 +193,7 @@ private fun ReaderToolCardContent(
             }
         }
             if (tool == "relink") {
-                val missingLabel = text.ifBlank { stringResource(io.github.zaryob.fumiha.prototype.reader.R.string.reader_return_to_study_note) }
+                val missingLabel = text.ifBlank { stringResource(R.string.scrap_source) }
                 Text(stringResource(R.string.tools_relink_missing, missingLabel), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
                 val matches = (state.value("r.tool.relinkMatches") as? List<*>).orEmpty()
                     .filterIsInstance<Pair<*, *>>()

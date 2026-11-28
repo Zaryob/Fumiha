@@ -108,7 +108,7 @@ private val NeutralInk = listOf("#000", "#1E1D1B", "#777", "#8C867C")
  * excluded from raw pen input on its own and both stay usable with a finger under touch lock.
  */
 @Composable
-internal fun PenBar(state: UiState, modifier: Modifier, maxWidth: Dp, maxHeight: Dp) {
+internal fun PenBar(state: UiState, modifier: Modifier, maxWidth: Dp, maxHeight: Dp, dockOverride: String? = null) {
     val live = state.catalog != null
     val book = state.i("r.book")
     val isSplit = live && state.s("r.split") == "ink" && state.s("r.pen.surface") != "page"
@@ -119,7 +119,7 @@ internal fun PenBar(state: UiState, modifier: Modifier, maxWidth: Dp, maxHeight:
     val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.redoInk(split = isSplit).isNotEmpty()
     val tool = state.s("r.pen.tool")
     val expanded = state.b("r.pen.on") && state.penExpanded()
-    val dock = state.penDock()
+    val dock = dockOverride ?: state.penDock()
     val tag = if (tool == "eraser") "reader-eraser" else "reader-pen"
 
     if (!expanded) {
@@ -343,25 +343,35 @@ private fun PenSlotButton(state: UiState, index: Int) {
     val lineColor = state.displayInk(preset.color)
     Column(
         Modifier
-            .size(56.dp)
+            .width(56.dp)
+            .heightIn(min = 58.dp)
             .penSelection(selected)
             .semantics {
                 contentDescription = label
                 stateDescription = detail
                 if (selected) this.selected = true
             }
-            .action("penPreset:$index", role = Role.Button),
+            .action("penPreset:$index", role = Role.Button)
+            .padding(vertical = 3.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(penTipIcon(preset.tool), Modifier.size(26.dp), Ink)
+        Icon(penTipIcon(preset.tool), Modifier.size(22.dp), Ink)
         // A short sample stroke carries the slot's colour and thickness onto the bar.
-        Canvas(Modifier.padding(top = 2.dp).size(width = 30.dp, height = 10.dp)) {
+        Canvas(Modifier.padding(top = 2.dp).size(width = 28.dp, height = 8.dp)) {
             val stroke = penToolWidth(preset.tool, preset.width.toFloat()).dp.toPx().coerceIn(1.5.dp.toPx(), size.height)
             val inset = stroke / 2f
             drawLine(lineColor, Offset(inset, size.height / 2f), Offset(size.width - inset, size.height / 2f),
                 strokeWidth = stroke, cap = StrokeCap.Round)
         }
+        Text(
+            penTipLabel(preset.tool),
+            color = if (selected) Ink else InkSecondary,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -434,23 +444,31 @@ private fun PenStylePanel(state: UiState) {
     PanelTitle(stringResource(R.string.reader_pen_settings))
     PanelRule()
     PanelLabel(stringResource(R.string.reader_pen_tip))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal").forEach { tip ->
-            val label = penTipLabel(tip)
-            val active = tool == tip
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .penSelection(active)
-                    .semantics {
-                        contentDescription = label
-                        if (active) selected = true
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal").chunked(3).forEach { rowTips ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowTips.forEach { tip ->
+                    val label = penTipLabel(tip)
+                    val active = tool == tip
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .penSelection(active)
+                            .semantics {
+                                contentDescription = label
+                                if (active) selected = true
+                            }
+                            .action("penPresetTip:$tip", role = Role.Button)
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(penTipIcon(tip), Modifier.size(22.dp), Ink)
+                        Text(label, color = Ink, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1, softWrap = false)
                     }
-                    .action("penPresetTip:$tip", role = Role.Button),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(penTipIcon(tip), Modifier.size(24.dp), Ink)
+                }
             }
         }
     }

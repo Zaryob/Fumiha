@@ -24,9 +24,22 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -56,8 +69,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -111,6 +126,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
@@ -330,7 +346,55 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
-                        ReaderToolDialog(state, model.selectionAnchor, ::dispatch)
+                        val dragQuote = model.activeScrapDragQuote()
+                        ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
+                            { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
+                                onDrop = { dispatch("dismissTool") }) }
+                        }, dispatch = ::dispatch)
+                        val exportedUri = state.s("exportedFileUri")
+                        if (exportedUri.isNotEmpty()) {
+                            val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
+                            Row(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                                    .widthIn(max = 520.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFFAF8F4))
+                                    .border(1.5.dp, Color(0xFF1E1D1B), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.tools_export_saved_named, exportedName),
+                                    Modifier.weight(1f),
+                                    color = Color(0xFF1E1D1B),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Box(
+                                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
+                                        .border(1.dp, Color(0xFF1E1D1B), RoundedCornerShape(6.dp))
+                                        .clickable(role = Role.Button) { dispatch("openExportedFile") }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(stringResource(R.string.tools_export_open_file), color = Color(0xFF1E1D1B),
+                                        fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Box(
+                                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(6.dp))
+                                        .clickable(role = Role.Button) { dispatch("set:exportedFileUri:") }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(stringResource(R.string.tools_close), color = Color(0xFF5A5750), fontSize = 13.sp)
+                                }
+                            }
+                        }
                         CalibreCatalogDialog(calibre)
                     }
                 }
@@ -347,7 +411,15 @@ class ReadingActivity : FragmentActivity() {
 
     private fun openIncoming(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
-        intent.data?.takeIf { it.scheme == "content" }?.let { model.openFile(it, intent.type) }
+        val data = intent.data ?: return
+        when {
+            data.scheme == "content" -> model.openFile(data, intent.type)
+            data.scheme == "fumiha" && data.host == "open" -> {
+                val bookId = data.getQueryParameter("bookId").orEmpty()
+                val page = data.getQueryParameter("page")?.toIntOrNull() ?: 1
+                if (bookId.isNotEmpty()) model.openDeepLink(bookId, page)
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -455,7 +527,26 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
             action == "openCalibre" -> calibre.open()
-            action == "catalog:import" -> folderPicker.launch(null)
+            action == "catalog:import" -> {
+                val initial = model.lastFolderUri()
+                    ?: android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")
+                folderPicker.launch(initial)
+            }
+            action == "openExportedFile" -> {
+                val rawUri = model.state.s("exportedFileUri")
+                val mime = model.state.s("exportedFileMime").ifEmpty { "text/markdown" }
+                model.dispatch("set:exportedFileUri:")
+                if (rawUri.isNotEmpty()) {
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(android.net.Uri.parse(rawUri), mime)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    try {
+                        startActivity(Intent.createChooser(intent, getString(R.string.tools_export_open_file)))
+                    } catch (_: ActivityNotFoundException) {
+                        model.report(getString(R.string.tools_open_file_error))
+                    }
+                }
+            }
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("*/*"))
             action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
@@ -736,13 +827,22 @@ class ReadingActivity : FragmentActivity() {
         state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false,
     ) {
         var origin by remember { mutableStateOf(Offset.Zero) }
+        val accessibleText = if (comparison) null else model.currentPdfAccessibleText(frame.page)
+        val ocrScanLabel = stringResource(R.string.tools_ocr_scan_page)
         Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
             val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
             val pageLabel = stringResource(R.string.tools_notes_export_page, frame.page)
+            val summary = if (accessibleText.isNullOrBlank()) pageLabel else "$pageLabel. $accessibleText"
             Canvas(Modifier.fillMaxSize().background(Color.White)
                 .testTag(if (comparison) "comparison-page-${frame.page}" else "rendered-page-${frame.page}").semantics {
-                contentDescription = pageLabel
+                contentDescription = summary
                 role = Role.Image
+                if (!comparison) {
+                    customActions = listOf(CustomAccessibilityAction(ocrScanLabel) {
+                        dispatch("pdfOcrScanPage")
+                        true
+                    })
+                }
             }) {
                 val raster = frame.rasterBounds
                 val left = (raster.left * size.width).roundToInt()
@@ -839,6 +939,8 @@ class ReadingActivity : FragmentActivity() {
         if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return
         var container by remember { mutableStateOf<FragmentContainerView?>(null) }
         var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
+        var epubOrigin by remember { mutableStateOf(Offset.Zero) }
+        val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         val preferences = epubPreferences(state)
         AndroidView(
             factory = { context ->
@@ -848,7 +950,7 @@ class ReadingActivity : FragmentActivity() {
                     descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
                 }.also { container = it }
             },
-            modifier = modifier,
+            modifier = modifier.onGloballyPositioned { epubOrigin = it.positionInRoot() },
         )
         val host = container ?: return
         val customFontName = state.s("r.f.customName")
@@ -857,12 +959,13 @@ class ReadingActivity : FragmentActivity() {
         val customFaces = remember(encodedFaces, customFontPath) { readCustomFontFaces(encodedFaces, customFontPath) }
         DisposableEffect(host, document, customFontName, customFaces) {
             var observe: Job? = null
+            var markListener: DecorableNavigator.Listener? = null
             val attach = Runnable {
                 if (!host.isAttachedToWindow || isDestroyed) return@Runnable
                 val fragment = try {
                     val config = EpubNavigatorFragment.Configuration(
                         shouldApplyInsetsPadding = false,
-                        selectionActionModeCallback = epubSelectionMenu(),
+                        selectionActionModeCallback = epubSelectionMenu { latestOrigin },
                     ).apply {
                         if (customFontName.isNotEmpty() && customFaces.isNotEmpty()) {
                             addFontFamilyDeclaration(
@@ -912,6 +1015,29 @@ class ReadingActivity : FragmentActivity() {
                         return true
                     }
                 })
+                val decorationListener = object : DecorableNavigator.Listener {
+                    override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
+                        val rect = event.rect?.let { bounds ->
+                            androidx.compose.ui.geometry.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom).translate(latestOrigin)
+                        }
+                        if (rect != null && !rect.isEmpty) {
+                            model.selectionAnchor = SelectionGeometry(
+                                bounds = rect,
+                                start = Offset(rect.left, rect.bottom),
+                                startLine = rect.height,
+                                end = Offset(rect.right, rect.bottom),
+                                endLine = rect.height,
+                                surface = latestOrigin,
+                            )
+                        } else {
+                            model.selectionAnchor = null
+                        }
+                        dispatch("annotationInspect:${event.decoration.id}")
+                        return true
+                    }
+                }
+                fragment.addDecorationListener("marks", decorationListener)
+                markListener = decorationListener
                 // Retain focus when switching from touch to directional keys.
                 if (model.state.s("r.split") != "text") host.requestFocus()
                 model.epubNavigator = fragment
@@ -928,6 +1054,7 @@ class ReadingActivity : FragmentActivity() {
                 host.removeCallbacks(attach)
                 observe?.cancel()
                 navigator?.let { fragment ->
+                    markListener?.let { listener -> fragment.removeDecorationListener(listener) }
                     if (model.epubNavigator === fragment) model.epubNavigator = null
                     if (!supportFragmentManager.isDestroyed && fragment.isAdded) {
                         supportFragmentManager.commitNow(allowStateLoss = true) { remove(fragment) }
@@ -962,10 +1089,12 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
-    private fun epubSelectionMenu() = object : ActionMode.Callback {
+    private fun epubSelectionMenu(surfaceOrigin: () -> Offset) = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             if (model.state.liveNoteOpen()) return false
-            menu.add(0, MARK_EPUB_SELECTION, 0, getString(R.string.tools_mark_selection))
+            menu.add(0, HIGHLIGHT_EPUB_SELECTION, 0, getString(R.string.tools_highlight))
+            menu.add(0, SCRAP_EPUB_SELECTION, 1, getString(R.string.scrap_add_to_notebook))
+            menu.add(0, MARK_EPUB_SELECTION, 2, getString(R.string.scrap_more))
             return true
         }
 
@@ -973,10 +1102,33 @@ class ReadingActivity : FragmentActivity() {
         override fun onDestroyActionMode(mode: ActionMode) = Unit
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-            if (item.itemId != MARK_EPUB_SELECTION) return false
+            if (item.itemId !in listOf(HIGHLIGHT_EPUB_SELECTION, MARK_EPUB_SELECTION, SCRAP_EPUB_SELECTION)) return false
             lifecycleScope.launch {
                 val navigator = model.epubNavigator ?: return@launch
-                navigator.currentSelection()?.let { model.selectEpub(it.locator) }
+                navigator.currentSelection()?.let { selection ->
+                    val origin = surfaceOrigin()
+                    val bounds = selection.rect?.let { rect ->
+                        androidx.compose.ui.geometry.Rect(rect.left, rect.top, rect.right, rect.bottom).translate(origin)
+                    }
+                    model.selectionAnchor = bounds?.takeIf { !it.isEmpty }?.let { rect ->
+                        SelectionGeometry(
+                            bounds = rect,
+                            start = Offset(rect.left, rect.bottom),
+                            startLine = rect.height,
+                            end = Offset(rect.right, rect.bottom),
+                            endLine = rect.height,
+                            surface = origin,
+                        )
+                    }
+                    model.selectEpub(selection.locator)
+                    when (item.itemId) {
+                        HIGHLIGHT_EPUB_SELECTION -> model.dispatch("highlightEpubSelection")
+                        SCRAP_EPUB_SELECTION -> {
+                            val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                            dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full")
+                        }
+                    }
+                }
                 mode.finish()
                 navigator.clearSelection()
             }
@@ -986,3 +1138,5 @@ class ReadingActivity : FragmentActivity() {
 }
 
 private const val MARK_EPUB_SELECTION = 0x4B616E73
+private const val SCRAP_EPUB_SELECTION = 0x4B616E74
+private const val HIGHLIGHT_EPUB_SELECTION = 0x4B616E75

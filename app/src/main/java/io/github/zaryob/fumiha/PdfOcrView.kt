@@ -91,6 +91,17 @@ internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                 }
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CompositionLocalProvider(LocalDispatch provides { action ->
+                        focus.clearFocus()
+                        dispatch(action)
+                    }) {
+                        T(
+                            stringResource(R.string.tools_ocr_scan_page),
+                            "pdfOcrStart:${snapshot.currentPage}:${snapshot.currentPage}:${mode.name}:${division.toInt()}:$force",
+                            selected = true,
+                            disabled = running,
+                        )
+                    }
                     Text(stringResource(R.string.tools_ocr_range_help, snapshot.pageCount), color = Color.Black)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OcrPageField(first, { first = it }, stringResource(R.string.tools_ocr_first), !running, Modifier.weight(1f))
@@ -143,7 +154,22 @@ internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                         if (run.completed > 0) {
                             Text(stringResource(R.string.tools_ocr_counts, run.recognized, run.cached, run.empty), color = Color.Black)
                         }
+                        if (!run.running && run.empty > 0 && run.recognized == 0 && run.cached == 0) {
+                            Text(stringResource(R.string.tools_ocr_empty_page), color = Color.Black, fontWeight = FontWeight.Medium)
+                        }
                         if (run.failures > 0) Text(stringResource(R.string.tools_ocr_failures, run.failures), color = Color.Black)
+                        if (!run.running && (run.recognized > 0 || run.cached > 0)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CompositionLocalProvider(LocalDispatch provides { action ->
+                                    dispatch("closePdfOcr")
+                                    dispatch(action)
+                                }) {
+                                    T(stringResource(R.string.tools_ocr_view_text), "pdfText")
+                                    T(stringResource(R.string.tools_ocr_search_book), "find")
+                                }
+                                T(stringResource(R.string.tools_ocr_go_to_page), "closePdfOcr")
+                            }
+                        }
                     }
                     HorizontalDivider(color = Color.Black)
                     Text(stringResource(if (Build.VERSION.SDK_INT >= 35) R.string.tools_ocr_coverage_native else R.string.tools_ocr_coverage_only),

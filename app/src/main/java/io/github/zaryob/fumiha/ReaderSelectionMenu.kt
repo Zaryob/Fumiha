@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,7 +79,9 @@ private const val GRIP_DRAG_INTERVAL_MS = 120L
  * [existing] is a saved mark being looked at, which has no grips and can be restyled or removed.
  */
 @Composable
-internal fun SelectionLayer(state: UiState, geometry: SelectionGeometry?, existing: Boolean, dispatch: (String) -> Unit) {
+internal fun SelectionLayer(
+    state: UiState, geometry: SelectionGeometry?, existing: Boolean, dragHandle: @Composable (() -> Unit)?, dispatch: (String) -> Unit,
+) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         if (geometry != null && !existing) {
@@ -105,7 +108,7 @@ internal fun SelectionLayer(state: UiState, geometry: SelectionGeometry?, existi
             }
             layout(constraints.maxWidth, constraints.maxHeight) { menu.place(x, y) }
         }) {
-            SelectionMenu(state, existing, dispatch)
+            SelectionMenu(state, existing, dragHandle, dispatch)
         }
     }
 }
@@ -155,13 +158,19 @@ private fun SelectionGrip(which: String, corner: Offset, lineHeight: Float, surf
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SelectionMenu(state: UiState, existing: Boolean, dispatch: (String) -> Unit) {
+private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Composable (() -> Unit)?, dispatch: (String) -> Unit) {
     val swatch = if (state.color) HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(0, 2)].copy(alpha = .45f) else Color.Black.copy(alpha = .2f)
     var more by remember(existing) { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+    val maxMenuWidth = (LocalConfiguration.current.screenWidthDp.dp - 24.dp).coerceAtLeast(320.dp)
+    val baseMenuWidth = when {
+        more -> 428.dp
+        !existing && dragHandle != null -> 432.dp
+        else -> 380.dp
+    }
     Column(
         Modifier
-            .width(if (more) 428.dp else 380.dp)
+            .width(minOf(baseMenuWidth, maxMenuWidth))
             .shadow(6.dp, CardShape)
             .clip(CardShape)
             .background(PaperLift)
@@ -180,6 +189,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dispatch: (String) 
             StripAction("bookmark", stringResource(R.string.scrap_add_to_notebook), "selection-add-notebook", Modifier.weight(1.5f)) {
                 dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full")
             }
+            dragHandle?.invoke()
             Box(Modifier.width(1.dp).height(28.dp).background(HairlineStrong))
             StripAction("more", stringResource(R.string.scrap_more), "selection-more", Modifier.width(64.dp), iconOnly = true, active = more) {
                 more = !more
@@ -187,24 +197,39 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dispatch: (String) 
         }
         if (more) {
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(0.75.dp).background(HairlineStrong))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 StyleButton("underline", stringResource(R.string.tools_underline), swatch, dispatch)
                 if (existing) StyleButton("highlight", stringResource(R.string.tools_highlight), swatch, dispatch)
                 StyleButton("strike", stringResource(R.string.tools_sel_strike), swatch, dispatch)
                 StyleButton("wavy", stringResource(R.string.tools_sel_wavy), swatch, dispatch)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (state.color) {
-                    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(HairlineStrong))
+                    val colorLabels = listOf(
+                        R.string.tools_sel_yellow,
+                        R.string.tools_sel_blue,
+                        R.string.tools_sel_green,
+                    )
                     HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
                         val active = state.i("r.hlc") == index
-                        val label = stringResource(R.string.tools_sel_color, index + 1)
+                        val label = stringResource(colorLabels.getOrElse(index) { R.string.tools_sel_color })
                         Box(
-                            Modifier.size(40.dp, 48.dp).clip(CircleShape)
+                            Modifier.size(48.dp).clip(CircleShape)
                                 .semantics { contentDescription = label; if (active) selected = true }
                                 .clickable(role = Role.Button) { dispatch("set:r.hlc:$index") },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.size(22.dp).clip(CircleShape).background(color)
-                                .border(if (active) 2.dp else 0.75.dp, if (active) Ink else HairlineStrong, CircleShape))
+                            Box(
+                                Modifier.size(26.dp).clip(CircleShape).background(color)
+                                    .border(if (active) 2.5.dp else 1.dp, if (active) Ink else HairlineStrong, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (active) Icon("done", Modifier.size(14.dp), Ink)
+                            }
                         }
                     }
                 }
@@ -254,21 +279,22 @@ private fun StripAction(
     }
 }
 
-/** The letter A wearing the mark it applies, the way the firmware's own reader shows its styles. */
+/** Style preset button combining a visual preview stroke with its plain-language label. */
 @Composable
 private fun StyleButton(style: String, label: String, swatch: Color, dispatch: (String) -> Unit) {
-    Box(
-        Modifier.size(56.dp, 48.dp).clip(ControlShape).testTag("selection-style-$style")
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(ControlShape).border(0.75.dp, HairlineStrong, ControlShape)
+            .testTag("selection-style-$style")
             .semantics { contentDescription = label }
-            .clickable(role = Role.Button) { dispatch("markSelection:$style") },
-        contentAlignment = Alignment.Center,
+            .clickable(role = Role.Button) { dispatch("markSelection:$style") }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
-            Modifier.size(28.dp).drawBehind { drawStyleSample(style, swatch) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("A", color = Ink, fontFamily = FontFamily.Serif, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        }
+            Modifier.size(22.dp, 18.dp).drawBehind { drawStyleSample(style, swatch) },
+        )
+        Text(label, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 

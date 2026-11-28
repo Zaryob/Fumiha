@@ -136,4 +136,21 @@
     <string name="reader_menu_pen">Pen</string>
     <string name="reader_menu_notebook">Notebook</string>
     <string name="reader_menu_more">More</string>
+    <string name="reader_notebook_quote">Notebook quote · %1$s · p. %2$d</string>
+    <string name="reader_scrap_undone">Removed from notebook</string>
+    <string name="reader_empty_toc_explanation">This PDF has no embedded table of contents.</string>
+    <string name="reader_browse_pages">Browse pages</string>
+    <string name="reader_goto_range_error">Enter a page between 1 and %1$d.</string>
+    <string name="reader_goto_go">Go</string>
+    <string name="reader_make_default">Make default</string>
+    <string name="reader_open_split_desk">Open beside book</string>
+    <string name="reader_open_full_notebook">Full-screen notebook</string>
+    <string name="reader_group_reading">Reading tools</string>
+    <string name="reader_group_pdf">PDF &amp; OCR</string>
+    <string name="reader_group_compare">Compare</string>
+    <string name="reader_group_export">Export</string>
+    <string name="reader_group_settings">Settings</string>
+    <string name="reader_export_notebook">Export as Markdown</string>
+    <string name="reader_tts_source_ocr">OCR</string>
+    <string name="reader_tts_source_embedded">Text</string>
 </resources>

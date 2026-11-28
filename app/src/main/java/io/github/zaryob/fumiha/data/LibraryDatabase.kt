@@ -529,12 +529,19 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         arrayOf(notebookId),
     ) { getInt(0) to getString(1) }
 
-    fun saveStudyPage(notebookId: String, page: Int, payload: String, now: Long) {
+    fun allStudyPages(): List<Triple<String, Int, String>> = readableDatabase.rows(
+        "SELECT notebook_id, page, payload FROM study_pages ORDER BY notebook_id ASC, page ASC",
+    ) { Triple(getString(0), getInt(1), getString(2)) }
+
+    fun saveStudyPages(notebookId: String, pages: List<Pair<Int, String>>, now: Long) {
         writableDatabase.transaction {
-            execSQL(
-                "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
-                arrayOf<Any>(notebookId, page, payload, now),
-            )
+            for ((page, payload) in pages) {
+                execSQL(
+                    "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) " +
+                        "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM study_notebooks WHERE id = ?)",
+                    arrayOf<Any>(notebookId, page, payload, now, notebookId),
+                )
+            }
             execSQL("UPDATE study_notebooks SET updated_at = ? WHERE id = ?", arrayOf<Any>(now, notebookId))
         }
     }
@@ -741,24 +748,41 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         return StudyNotebook(id, title, template, bookId, now, 0)
     }
 
-    private fun SQLiteDatabase.readStudyNotebooks(): List<StudyNotebook> = rows(
-        """
-        SELECT n.id, n.title, n.template, n.book_id, n.updated_at, COUNT(e.id)
-        FROM study_notebooks n
-        LEFT JOIN study_entries e ON e.notebook_id = n.id
-        GROUP BY n.id
-        ORDER BY n.updated_at DESC, n.title ASC
-        """.trimIndent(),
-    ) {
-        StudyNotebook(
-            id = getString(0),
-            title = getString(1),
-            template = NotePaperTemplate.fromId(getString(2)),
-            bookId = if (isNull(3)) null else getString(3),
-            updatedAt = getLong(4),
-            entryCount = getInt(5),
-        )
+    private fun SQLiteDatabase.readStudyNotebooks(): List<StudyNotebook> {
+        val pageCounts = mutableMapOf<String, Int>()
+        rawQuery("SELECT notebook_id, payload FROM study_pages", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0)
+                pageCounts[id] = (pageCounts[id] ?: 0) + countScrapPageItems(cursor.getString(1))
+            }
+        }
+        return rows(
+            """
+            SELECT n.id, n.title, n.template, n.book_id, n.updated_at, COUNT(e.id)
+            FROM study_notebooks n
+            LEFT JOIN study_entries e ON e.notebook_id = n.id
+            GROUP BY n.id
+            ORDER BY n.updated_at DESC, n.title ASC
+            """.trimIndent(),
+        ) {
+            val id = getString(0)
+            StudyNotebook(
+                id = id,
+                title = getString(1),
+                template = NotePaperTemplate.fromId(getString(2)),
+                bookId = if (isNull(3)) null else getString(3),
+                updatedAt = getLong(4),
+                entryCount = pageCounts[id] ?: getInt(5),
+            )
+        }
     }
+
+    private fun countScrapPageItems(raw: String): Int = runCatching {
+        val json = org.json.JSONObject(raw)
+        val items = json.optJSONArray("items")?.length() ?: 0
+        val hasInk = (json.optJSONArray("strokes")?.length() ?: 0) > 0
+        items + if (hasInk) 1 else 0
+    }.getOrDefault(0)
 
     private fun SQLiteDatabase.readBooks(where: String = "") = rows(
         "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id, series, series_index, tags FROM books $where",

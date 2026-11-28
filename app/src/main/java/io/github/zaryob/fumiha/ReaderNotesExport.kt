@@ -137,14 +137,22 @@ internal fun Appendable.writeStudyNotebookMarkdown(title: String, entries: List<
             entry.bookTitle.takeIf { it.isNotBlank() },
             entry.page.takeIf { it > 0 }?.let { "s. $it" },
         ).joinToString(" · ")
+        val linkBook = entry.bookKey?.takeIf { it.isNotBlank() } ?: entry.bookId?.toString()?.takeIf { it.isNotBlank() }
+        val sourceLink = linkBook?.let { bookId ->
+            val encodedId = java.net.URLEncoder.encode(bookId, "UTF-8")
+            val targetPage = entry.page.coerceAtLeast(1)
+            "[Kaynağı Fumiha’da aç](fumiha://open?bookId=$encodedId&page=$targetPage)"
+        }
         if (entry.quote.isNotBlank()) {
             entry.quote.lineSequence().forEach { line ->
                 append("> ").append(line).append('\n')
             }
-            if (meta.isNotEmpty()) append("_").append(meta).append("_\n")
+            if (meta.isNotEmpty() || sourceLink != null) {
+                append(listOfNotNull(meta.takeIf { it.isNotEmpty() }?.let { "_${it}_" }, sourceLink).joinToString(" · ")).append('\n')
+            }
             append('\n')
-        } else if (meta.isNotEmpty()) {
-            append("_").append(meta).append("_\n\n")
+        } else if (meta.isNotEmpty() || sourceLink != null) {
+            append(listOfNotNull(meta.takeIf { it.isNotEmpty() }?.let { "_${it}_" }, sourceLink).joinToString(" · ")).append("\n\n")
         }
         if (entry.body.isNotBlank()) {
             append(entry.body.trim()).append("\n\n")

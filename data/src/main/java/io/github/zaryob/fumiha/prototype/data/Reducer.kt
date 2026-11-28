@@ -33,6 +33,11 @@ internal class Reducer(private var state: UiState) {
             "set" -> {
                 val value = payload.substringAfter(':', "")
                 put(first, if (first in textFields) value else parse(value))
+                if (first == "lib.source") {
+                    save("lib.dir", null)
+                    save("lib.shelf", null)
+                    save("lib.page", 0)
+                }
             }
             "tog" -> put(first, !flag(first))
             "step" -> step(first, second.toDouble(), args[2].toDouble(), args[3].toDouble())
