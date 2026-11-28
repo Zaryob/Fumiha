@@ -33,7 +33,7 @@ class ReaderNavigationTest {
         // The menu opens as a strip; each button opens its own panel.
         compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed().performClick()
         compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
-        compose.onNode(hasText("Sayfa önizlemesini aç") or hasText("Open page preview"))
+        compose.onNode(hasText("Sayfalara bak") or hasText("Browse pages"))
             .assertIsDisplayed().performClick()
     }
 
@@ -88,6 +88,14 @@ class ReaderNavigationTest {
     @Test fun canSwitchPensAfterMarkingAndFindTheMarkInReaderNotes() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
         compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting")).performClick()
+        // The touch lock is saved across readers (another test leaves it on); finger strokes need it off.
+        val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
+        val palmLock = hasText("Dokunma kilidi") or hasText("Touch lock")
+        compose.onNode(more).performClick()
+        if (compose.onAllNodes(palmLock and isSelected()).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNode(palmLock).performClick()
+        }
+        compose.onNode(more).performClick()
         val markPen = hasContentDescription("Kalem 2") or hasContentDescription("Pen 2")
         val ordinaryPen = hasContentDescription("Kalem 1") or hasContentDescription("Pen 1")
         compose.onNode(markPen).performClick()

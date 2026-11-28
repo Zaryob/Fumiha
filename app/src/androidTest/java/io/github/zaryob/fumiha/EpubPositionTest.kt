@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.FileProvider
@@ -34,13 +36,21 @@ class EpubPositionTest {
             ActivityScenario.launch<ReadingActivity>(intent).use {
                 val device = UiDevice.getInstance(instrumentation)
                 val button = hasText("Konuma git") or hasText("Go to position")
+                // The menu opens as a strip; the position field lives in its "Navigate" panel.
+                val navigate = hasText("Gezin") or hasText("Navigate")
                 repeat(3) {
                     if (compose.onAllNodes(button).fetchSemanticsNodes().isEmpty()) {
-                        device.click(device.displayWidth / 2, device.displayHeight / 2)
-                        device.waitForIdle()
+                        if (compose.onAllNodes(navigate).fetchSemanticsNodes().isNotEmpty()) {
+                            compose.onNode(navigate).performClick()
+                            compose.waitForIdle()
+                        } else {
+                            device.click(device.displayWidth / 2, device.displayHeight / 2)
+                            device.waitForIdle()
+                        }
                     }
                 }
-                compose.onNode(button).assertIsDisplayed()
+                // The panel shows the "Go to position" button and the label of the position field.
+                compose.onAllNodes(button).onFirst().assertIsDisplayed()
                 val input = compose.onNode(hasContentDescription("Konum") or hasContentDescription("Position"))
                 input.performTextReplacement("2")
                 input.performImeAction()

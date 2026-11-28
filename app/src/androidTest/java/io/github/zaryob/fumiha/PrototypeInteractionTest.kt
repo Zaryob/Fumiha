@@ -42,17 +42,18 @@ class PrototypeInteractionTest {
 
     @Test fun leftHandMirrorsLibraryToolbarAndKeepsPagerDirection() {
         showTour(1)
+        // Settings moved from the side rail into the top bar's "More" sheet; the top bar mirrors.
         val search = button("Ara", "Search")
-        val settings = button("Ayarlar", "Settings")
-        assertTrue(settings.centerX() < search.centerX())
+        val more = button("Diğer", "More")
+        assertTrue(more.centerX() > search.centerX())
 
-        settings.performClick()
+        openSettings()
         text("Dokunma ve tuşlar", "Touch and buttons").performClick()
         text("Sol el", "Left hand").performClick()
         back()
 
         compose.onNodeWithTag("prototype:library").assertIsDisplayed()
-        assertTrue(settings.centerX() > search.centerX())
+        assertTrue(more.centerX() < search.centerX())
         val previous = button("Önceki", "Previous")
         val next = button("Sonraki", "Next")
         assertTrue(previous.centerX() < next.centerX())
@@ -68,7 +69,7 @@ class PrototypeInteractionTest {
         button("Ara", "Search").assertIsDisplayed()
         text("Ara", "Search").assertDoesNotExist()
 
-        button("Ayarlar", "Settings").performClick()
+        openSettings()
         text("Ekran ve yenileme", "Display and refresh").performClick()
         text("İkon + etiket", "Icon + label").performClick()
         back()
@@ -126,7 +127,7 @@ class PrototypeInteractionTest {
 
     @Test fun workspaceShowsNotesBeforeEntryManagementActions() {
         showTour(1)
-        button("Notlar", "Notes").performClick()
+        text("Defterler", "Notebooks").performClick()
         button("Düşünce veya özet yaz…", "Write a thought or synthesis…").performTextInput("Fumiha note")
         text("Notu kaydet", "Save note").performClick()
         compose.onNode(hasText("Fumiha note")).assertIsDisplayed()
@@ -135,15 +136,23 @@ class PrototypeInteractionTest {
         text("Düzenle", "Edit").assertIsDisplayed()
     }
 
-    @Test fun liveNoteCardSwitchesBetweenKeyboardAndStylusPadModes() {
+    @Test fun liveNoteCardTakesKeyboardTextBesideTheStylusPad() {
         showTour(20)
         button("Not ekle", "Add note").assertIsDisplayed()
         button("Not ekle", "Add note").performClick()
         text("Canlı Çalışma Notu", "Live Study Note").performClick()
         compose.onNodeWithTag("reader-live-note").assertIsDisplayed()
-        text("Kalem Pedi", "Stylus Pad").performClick()
+        // The card no longer switches modes: the keyboard field and the stylus pad are shown together.
+        button("Alıntı üzerine düşünceni ekle…", "Add reflection or synthesis to this quote…")
+            .assertIsDisplayed().performTextInput("Fumiha live note")
+        compose.onNode(hasText("Fumiha live note")).assertIsDisplayed()
         text("Çalışma Notuna Kaydet", "Save to Notebook").performClick()
         compose.onNodeWithTag("reader-live-note").assertDoesNotExist()
+    }
+
+    private fun openSettings() {
+        button("Diğer", "More").performClick()
+        text("Ayarlar", "Settings").performClick()
     }
 
     private fun showTour(number: Int) {

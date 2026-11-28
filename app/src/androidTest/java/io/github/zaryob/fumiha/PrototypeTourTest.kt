@@ -38,7 +38,7 @@ class PrototypeTourTest(private val number: Int, private val screen: String, pri
     companion object {
         private val englishEvidence = listOf(
             "Suç ve Ceza", "MB", "Folders", "Roman", "Tez okumaları", "Ascending", "Reading", "Rename",
-            "Select all", "Highlights", "Daily reading time", "Hand preference", "Scanning", "Collapse",
+            "Select all", "Marks", "Daily reading time", "Hand preference", "Scanning", "Collapse",
             "Go to page", "Liman", "Font size", "Alignment", "Refresh mode", "Wavy line", "Next dictionary",
             "Go to footnotes", "Slow down", "Cell 5", "Zoom in", "Clear view", "Edit regions", "Bookmark",
             "Page 11", "Could not open this file", "Pen 1", "Clear page", "Handwriting", "Close split",
@@ -57,7 +57,7 @@ class PrototypeTourTest(private val number: Int, private val screen: String, pri
             "library" to "Okunuyor",
             "library" to "Yeniden adlandır",
             "library" to "Tümünü seç",
-            "search" to "Vurgu",
+            "search" to "İşaretler",
             "stats" to "Günlük okuma süresi",
             "settings" to "El tercihi",
             "library" to "Taranıyor",
