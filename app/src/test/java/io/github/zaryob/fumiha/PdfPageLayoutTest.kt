@@ -35,6 +35,32 @@ class PdfPageLayoutTest {
         ), orderPdfText(layout).map { it.text })
     }
 
+    @Test fun detectColumnRegionsIdentifiesSpanningTitleAndDualColumns() {
+        val layout = PdfTextLayout(600, 800, listOf(
+            line("Title across the page", 95f, 80f, 500f),
+            line("Left col 1", 35f, 140f, 260f),
+            line("Right col 1", 320f, 140f, 560f),
+            line("Left col 2", 35f, 160f, 265f),
+            line("Right col 2", 320f, 160f, 565f),
+        ))
+        val regions = detectColumnRegions(600f, 800f, layout)
+        assertEquals(3, regions.size)
+        // First region spans the title across both columns
+        assertTrue(regions[0].right - regions[0].left > 350f)
+        // Next regions split left then right columns
+        assertTrue(regions[1].right < 350f)
+        assertTrue(regions[2].left > 250f)
+    }
+
+    @Test fun detectColumnRegionsFallsBackToSingleRegionWithoutGutter() {
+        val layout = PdfTextLayout(600, 800, listOf(
+            line("Normal paragraph line 1 spanning full column.", 60f, 100f, 540f),
+            line("Normal paragraph line 2 spanning full column.", 60f, 120f, 540f),
+        ))
+        val regions = detectColumnRegions(600f, 800f, layout)
+        assertEquals(listOf(PageBox(0f, 0f, 600f, 800f)), regions)
+    }
+
     private fun line(text: String, left: Float, top: Float, right: Float) =
         PdfTextLine(text, PageBox(left, top, right, top + 12f))
 }

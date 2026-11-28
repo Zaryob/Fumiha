@@ -64,11 +64,13 @@ internal fun UiState.pdfViewport(width: Int, height: Int): PdfViewport {
         (if (useOdd) s("r.pdf.cropRectOdd").ifEmpty { s("r.pdf.cropRect") } else s("r.pdf.cropRect"))
     } else ""
     val regions = if (layout == "custom") strings("r.pdf.regions") else emptyList()
+    val columnRegions = if (layout == "columns") strings("r.pdf.columnRegions") else emptyList()
     return PdfViewport(
         page, width, height, s("r.pdf.zoom"), (n("r.pdf.manual") / 100).toFloat().coerceIn(1f, 2.5f),
         i("r.pdf.panX"), i("r.pdf.panY"), layout, i("r.pdf.column"),
         if (pdfSpread() && page < document.pages) PDF_PIXEL_BUDGET / 2 else PDF_PIXEL_BUDGET,
         cropRect = activeCrop,
         customRegions = regions,
+        columnRegions = columnRegions,
     )
 }

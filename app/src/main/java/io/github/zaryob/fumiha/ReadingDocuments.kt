@@ -86,6 +86,18 @@ internal fun resolveViewportFrame(
     val region = when (viewport.layout) {
         "page" -> RectF(fullPage)
         "custom" -> RectF(customRegion ?: fullPage)
+        "columns" -> {
+            val detected = viewport.columnRegions.getOrNull(viewport.column)
+                ?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
+            if (detected != null) {
+                RectF(detected)
+            } else {
+                val fallback = RectF(manualRegion ?: cachedBounds() ?: computeBounds())
+                val center = fallback.centerX()
+                if (viewport.column == 0) fallback.right = center else fallback.left = center
+                fallback
+            }
+        }
         "comic" -> {
             val base = RectF(cachedBounds() ?: computeBounds())
             if (fullPage.width() > fullPage.height() * 1.05f) {
@@ -95,10 +107,6 @@ internal fun resolveViewportFrame(
             base
         }
         else -> RectF(manualRegion ?: cachedBounds() ?: computeBounds())
-    }
-    if (viewport.layout == "columns") {
-        val center = region.centerX()
-        if (viewport.column == 0) region.right = center else region.left = center
     }
     val width = viewport.width.toFloat()
     val height = viewport.height.toFloat()
@@ -149,6 +157,7 @@ internal data class PdfViewport(
     val pixelBudget: Int = PDF_PIXEL_BUDGET,
     val cropRect: String = "",
     val customRegions: List<String> = emptyList(),
+    val columnRegions: List<String> = emptyList(),
 )
 
 internal const val PDF_PIXEL_BUDGET = 4_000_000

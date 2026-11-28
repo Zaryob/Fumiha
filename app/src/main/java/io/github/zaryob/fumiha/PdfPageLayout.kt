@@ -105,3 +105,64 @@ private fun paragraphs(lines: List<Positioned>, width: Float, typicalHeight: Flo
     }
     if (paragraph.isNotEmpty()) add(PdfTextBlock(paragraph.toList()))
 }
+
+/**
+ * Splits a page into natural reading regions for article column mode: full-width spanning titles or
+ * abstracts followed by left/right column bands separated by a vertical gutter, or a single full-page
+ * fallback when no clear multi-column gutter exists.
+ */
+internal fun detectColumnRegions(pageWidth: Float, pageHeight: Float, layout: PdfTextLayout): List<PageBox> {
+    if (pageWidth <= 0f || pageHeight <= 0f) return emptyList()
+    val full = PageBox(0f, 0f, pageWidth, pageHeight)
+    val positioned = layout.lines
+        .filter { (it.text.isNotBlank() || it.isFigure) && it.bounds != null }
+        .map { Positioned(it, it.bounds!!) }
+    if (positioned.isEmpty()) return listOf(full)
+    val heights = positioned.filterNot { it.line.isFigure }.map { it.bounds.height }.sorted()
+    val lineHeight = heights.getOrNull(heights.size / 2) ?: return listOf(full)
+    val gutter = findGutter(positioned, pageWidth, lineHeight) ?: return listOf(full)
+    val pad = lineHeight * 0.6f
+    val sorted = positioned.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+    val fullWidth = sorted.filter { it.bounds.width >= pageWidth * .62f || (it.bounds.left < gutter && it.bounds.right > gutter) }
+    val columnLines = sorted.filter { it !in fullWidth }
+    val regions = mutableListOf<PageBox>()
+
+    fun boxFrom(items: List<Positioned>, clampLeft: Float, clampRight: Float): PageBox? {
+        if (items.isEmpty()) return null
+        val union = items.map { it.bounds }.reduce(PageBox::union)
+        return PageBox(
+            left = max(clampLeft, union.left - pad),
+            top = max(0f, union.top - pad),
+            right = min(clampRight, union.right + pad),
+            bottom = min(pageHeight, union.bottom + pad),
+        )
+    }
+
+    val spanTop = fullWidth.takeIf { it.isNotEmpty() }
+    var colIndex = 0
+    val currentBand = mutableListOf<Positioned>()
+    fun flushBand() {
+        boxFrom(currentBand.filter { it.bounds.right <= gutter }, 0f, gutter + pad)?.let(regions::add)
+        boxFrom(currentBand.filter { it.bounds.left >= gutter }, max(0f, gutter - pad), pageWidth)?.let(regions::add)
+        currentBand.clear()
+    }
+
+    val spanningGroup = mutableListOf<Positioned>()
+    spanTop?.forEach { spanLine ->
+        while (colIndex < columnLines.size && columnLines[colIndex].bounds.centerY < spanLine.bounds.centerY) {
+            if (spanningGroup.isNotEmpty()) {
+                boxFrom(spanningGroup, 0f, pageWidth)?.let(regions::add)
+                spanningGroup.clear()
+            }
+            currentBand.add(columnLines[colIndex++])
+        }
+        flushBand()
+        spanningGroup.add(spanLine)
+    }
+    if (spanningGroup.isNotEmpty()) {
+        boxFrom(spanningGroup, 0f, pageWidth)?.let(regions::add)
+    }
+    currentBand.addAll(columnLines.drop(colIndex))
+    flushBand()
+    return regions.ifEmpty { listOf(full) }
+}
