@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -105,6 +106,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 // E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
+private val STATUS_ROW_HEIGHT = 48.dp
 private const val SELECTION_DRAG_INTERVAL_MS = 120L
 
 @Composable
@@ -169,7 +171,8 @@ private fun ReadingScreen(
     val penSupported = book.fixed || split == "ink"
     val showMenuHint = live && zoneEnabled && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
         !menu && !pen && !tts && !state.liveNoteOpen() && split.isEmpty()
-    val statusHeight = if (status) 36.dp else 0.dp
+    // The status row holds page turning, the page indicator and the menu, so it is a full touch target tall.
+    val statusHeight = if (status) STATUS_ROW_HEIGHT else 0.dp
     val hintHeight = if (showMenuHint) 56.dp else 0.dp
     val footerHeight = statusHeight + hintHeight
     val spread = state.pdfSpread() && page < state.document.pages
@@ -352,11 +355,11 @@ private fun ReadingScreen(
             }
             if (split.isNotEmpty() && !fullNotebook && (!narrowSplitTabs || narrowTab == "notebook")) {
                 val panelBounds = when {
-                    narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader, bottom = if (status) 32.dp else 0.dp)
-                    splitHorizontal && splitSwap -> Modifier.align(Alignment.CenterStart).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
-                    splitHorizontal -> Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = if (status) 32.dp else 0.dp)
+                    narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader, bottom = statusHeight)
+                    splitHorizontal && splitSwap -> Modifier.align(Alignment.CenterStart).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = statusHeight)
+                    splitHorizontal -> Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = statusHeight)
                     splitSwap -> Modifier.align(Alignment.TopCenter).fillMaxHeight(splitFraction).fillMaxWidth()
-                    else -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = if (status) 32.dp else 0.dp)
+                    else -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = statusHeight)
                 }
                 if (live && notebook != null && split == "text") notebook(panelBounds, "split")
                 else SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
@@ -634,7 +637,7 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val displayed = if (page == last) "$page" else "$page–$last"
     val progress = (last * 100f / count).roundToInt()
     MirroredRow(
-        modifier.fillMaxWidth().height(36.dp).background(PaperLift).topRule(1.dp)
+        modifier.fillMaxWidth().height(STATUS_ROW_HEIGHT).background(PaperLift).topRule(1.dp)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -647,24 +650,24 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
         } else {
             Text(
                 tr("Önceki"),
-                Modifier.heightIn(min = 32.dp).action("turn:-1").padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("turn:-1").padding(horizontal = 6.dp).wrapContentHeight(),
                 color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             StatusText(
                 if (state.b("r.epub")) "${stringResource(R.string.reader_epub_position)} $page / $count · %${state.i("r.progress")}"
                 else "$displayed / $count",
-                Modifier.weight(1f).heightIn(min = 32.dp).action("gotoOpen").padding(vertical = 6.dp)
-                    .testTag("reader-page-indicator"),
+                Modifier.weight(1f).heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("gotoOpen")
+                    .testTag("reader-page-indicator").wrapContentHeight(),
                 align = TextAlign.Center,
             )
             Text(
                 tr("Sonraki"),
-                Modifier.heightIn(min = 32.dp).action("turn:1").padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("turn:1").padding(horizontal = 6.dp).wrapContentHeight(),
                 color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             Text(
                 tr("Menü"),
-                Modifier.heightIn(min = 32.dp).action("zact:menu").padding(horizontal = 6.dp, vertical = 6.dp),
+                Modifier.heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("zact:menu").padding(horizontal = 6.dp).wrapContentHeight(),
                 color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             )
         }
