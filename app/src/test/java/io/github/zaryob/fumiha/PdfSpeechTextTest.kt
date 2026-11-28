@@ -36,8 +36,9 @@ class PdfSpeechTextTest {
         assertEquals("okuyucu", text)
     }
 
-    @Test fun figureOnlyPageHasNoSpeech() {
-        val figure = PdfTextBlock(listOf(PdfTextLine("", PageBox(0f, 0f, 50f, 50f), isFigure = true)))
+    @Test fun figureBlocksAreNotSpoken() {
+        val figure = PdfTextBlock(listOf(PdfTextLine("Şekil içi yazı", PageBox(0f, 0f, 50f, 50f), isFigure = true)))
         assertEquals("", page(figure).speechText())
+        assertEquals("Metin paragrafı.", page(figure, PdfTextBlock(listOf(line("Metin paragrafı.", 60f)))).speechText())
     }
 }
