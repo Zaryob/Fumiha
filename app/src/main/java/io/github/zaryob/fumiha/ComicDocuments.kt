@@ -122,7 +122,7 @@ internal class ComicDocument private constructor(
 
             PdfFrame(
                 page = viewport.page,
-                bitmap = bitmap,
+                bitmap = if (cache === frames) bitmap.toDisplayBitmap() else bitmap,
                 rasterBounds = layout.rasterBounds,
                 maxPanX = layout.maxX,
                 maxPanY = layout.maxY,

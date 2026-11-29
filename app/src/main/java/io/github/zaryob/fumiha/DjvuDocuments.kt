@@ -69,7 +69,8 @@ internal class DjvuDocument private constructor(
             val width = layout.area.width().coerceAtLeast(1)
             val height = layout.area.height().coerceAtLeast(1)
             val pixels = file.render(index, scale, left, top, width, height)
-            val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            val created = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+            val bitmap = if (cache === frames) created.toDisplayBitmap() else created
             PdfFrame(
                 viewport.page, bitmap, layout.rasterBounds, layout.maxX, layout.maxY, layout.scale,
                 layout.offsetX, layout.offsetY, layout.region, fullPage.width(), fullPage.height(),

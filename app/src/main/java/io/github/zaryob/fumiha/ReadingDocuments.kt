@@ -174,8 +174,21 @@ internal data class PdfFrame(
     val region: RectF,
     val pageWidth: Float,
     val pageHeight: Float,
-    val byteCount: Int = bitmap.allocationByteCount,
+    /** Four bytes a pixel wherever the picture lives: a GPU copy reports its padded rows instead. */
+    val byteCount: Int = bitmap.width * bitmap.height * 4,
 )
+
+/**
+ * Moves a rendered page into graphics memory. A page the size of the screen then lives once, on the
+ * GPU, instead of once in the app's memory and again as the texture drawn from it, and its upload
+ * happens here, off the main thread, rather than in the frame that first shows it. Its pixels can no
+ * longer be read, so only pictures that are only drawn take this path.
+ */
+internal fun Bitmap.toDisplayBitmap(): Bitmap {
+    val hardware = runCatching { copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: return this
+    recycle()
+    return hardware
+}
 
 internal data class TextTarget(
     val page: Int,
@@ -240,7 +253,8 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
                 throw error
             }
             PdfFrame(
-                viewport.page, bitmap, layout.rasterBounds, layout.maxX, layout.maxY, layout.scale,
+                viewport.page, if (cache === frames) bitmap.toDisplayBitmap() else bitmap,
+                layout.rasterBounds, layout.maxX, layout.maxY, layout.scale,
                 layout.offsetX, layout.offsetY, layout.region, page.width.toFloat(), page.height.toFloat(),
             )
         }.also { cache.put(viewport, it) }

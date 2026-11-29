@@ -96,9 +96,12 @@ class ReaderToolsTest {
                         page.render(reference, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     }
                 }
-                Canvas(reconstructed).drawBitmap(fit.bitmap, null, clip, null)
+                assertEquals(Bitmap.Config.HARDWARE, fit.bitmap.config)
+                val pixels = fit.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                Canvas(reconstructed).drawBitmap(pixels, null, clip, null)
+                pixels.recycle()
                 assertTrue(reference.sameAs(reconstructed))
-                assertTrue(fit.bitmap.allocationByteCount <= reference.allocationByteCount / 2)
+                assertTrue(fit.byteCount <= reference.allocationByteCount / 2)
             } finally {
                 reference.recycle()
                 reconstructed.recycle()
@@ -107,7 +110,7 @@ class ReaderToolsTest {
             val panned = checkNotNull(pdf.render(PdfViewport(1, 600, 400, "width", 1f, 0, 220)))
             assertEquals(-220f, panned.offsetY, 0f)
             assertEquals(1f, panned.rasterBounds.bottom, 0f)
-            assertEquals(Color.BLACK, panned.bitmap.getPixel(300, 180))
+            assertEquals(Color.BLACK, panned.bitmap.copy(Bitmap.Config.ARGB_8888, false).getPixel(300, 180))
             val thumbnail = checkNotNull(pdf.thumbnail(1))
             assertEquals(192, thumbnail.width)
             assertEquals(256, thumbnail.height)
