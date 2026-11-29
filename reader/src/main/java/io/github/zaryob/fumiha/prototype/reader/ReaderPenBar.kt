@@ -107,6 +107,11 @@ import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.roundToInt
 
 private val BarShape = RoundedCornerShape(18.dp)
+// Every button sits the same small gap in from the bar's edge, and its selection is rounded by the
+// bar's corner less that gap, so the inner curve follows the outer one instead of a square in a pill.
+private val BarItemGap = 4.dp
+private val BarItemShape = RoundedCornerShape(18.dp - BarItemGap)
+private val BarItem = 64.dp - BarItemGap * 2
 private val PanelShape = RoundedCornerShape(14.dp)
 private val BarThickness = 64.dp
 private val BarEdge = 8.dp
@@ -385,14 +390,14 @@ private fun PenStrip(
         if (vertical) {
             Column(
                 container.width(BarThickness).heightIn(max = maxLength).verticalScroll(barScroll(reversed))
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = BarItemGap),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) { items() }
         } else {
             Row(
                 container.height(BarThickness).widthIn(max = maxLength).horizontalScroll(barScroll(reversed))
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = BarItemGap),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) { items() }
@@ -465,8 +470,8 @@ fun NotePenBar(
             val eraserLabel = tr("Silgi")
             Box(
                 Modifier
-                    .size(48.dp)
-                    .penSelection(tool == "eraser")
+                    .size(BarItem)
+                    .penSelection(tool == "eraser", BarItemShape)
                     .semantics { contentDescription = eraserLabel; if (tool == "eraser") selected = true }
                     .clickable(role = Role.Button) {
                         if (tool == "eraser") panel = if (panel == "eraser") null else "eraser"
@@ -488,10 +493,10 @@ fun NotePenBar(
             .consumeBackgroundTaps()
             .testTag("note-pen-bar")
         if (vertical) {
-            Column(container.width(BarThickness).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            Column(container.width(BarThickness).padding(vertical = BarItemGap), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)) { items() }
         } else {
-            Row(container.height(BarThickness).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(container.height(BarThickness).padding(horizontal = BarItemGap), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) { items() }
         }
     }
@@ -572,7 +577,7 @@ internal fun QuickToolStrip(
     reversed: Boolean,
     side: String,
 ) {
-    val cell = 48.dp * scale
+    val cell = BarItem * scale
     // No fold button: the pen button beside the bar, or a tap on the page, puts it away.
     val entries: List<@Composable () -> Unit> = shortcutEntries(state, penSupported, cell, penSection = false)
     val container = Modifier
@@ -586,14 +591,14 @@ internal fun QuickToolStrip(
     if (vertical) {
         Column(
             container.width(BarThickness * scale).heightIn(max = maxLength).verticalScroll(barScroll(reversed))
-                .padding(vertical = 6.dp),
+                .padding(vertical = BarItemGap * scale),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) { items() }
     } else {
         Row(
             container.height(BarThickness * scale).widthIn(max = maxLength).horizontalScroll(barScroll(reversed))
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = BarItemGap * scale),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { items() }
@@ -631,14 +636,14 @@ private fun PenBarButton(
     selected: Boolean = false,
     disabled: Boolean = false,
     badge: String? = null,
-    size: Dp = 48.dp,
+    size: Dp = BarItem,
     glyph: (@Composable () -> Unit)? = null,
 ) {
     val fg = if (disabled) DisabledInk else Ink
     Box(
         Modifier
             .size(size)
-            .penSelection(selected && !disabled)
+            .penSelection(selected && !disabled, BarItemShape)
             .semantics {
                 contentDescription = label
                 if (selected) this.selected = true
@@ -688,9 +693,9 @@ private fun PenSlotButton(state: UiState, index: Int, onPick: (() -> Unit)? = nu
     val lineColor = state.displayInk(preset.color)
     Column(
         Modifier
-            .width(56.dp)
-            .heightIn(min = 48.dp)
-            .penSelection(selected)
+            .width(BarItem)
+            .heightIn(min = BarItem)
+            .penSelection(selected, BarItemShape)
             .semantics {
                 contentDescription = label
                 stateDescription = detail
