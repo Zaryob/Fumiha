@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bound notebook: the notes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp" android:height="32dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="#DCD8CF" android:pathData="M8.5,4.5h15a2,2 0,0 1,2 2v19a2,2 0,0 1,-2 2h-15z"
+        android:strokeColor="#1E1D1B" android:strokeWidth="1.8" android:strokeLineJoin="round" />
+    <path android:pathData="M12,4.5v23"
+        android:strokeColor="#1E1D1B" android:strokeWidth="1.6" />
+    <path android:pathData="M6,9h4.5M6,14h4.5M6,19h4.5M6,24h4.5"
+        android:strokeColor="#1E1D1B" android:strokeWidth="1.8" android:strokeLineCap="round" />
+</vector>

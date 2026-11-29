@@ -514,6 +514,12 @@ class ReadingActivity : FragmentActivity() {
                 val page = data.getQueryParameter("page")?.toIntOrNull() ?: 1
                 if (bookId.isNotEmpty()) model.openDeepLink(bookId, page)
             }
+            // The home screen widgets: the library, a notebook, all notebooks, or a new one.
+            data.scheme == "fumiha" && data.host == "library" -> model.dispatch("lib")
+            data.scheme == "fumiha" && data.host == "notes" -> when {
+                data.path == "/new" -> model.openNewNotebook(getString(R.string.widget_new_notebook_title))
+                else -> model.openNotebook(data.getQueryParameter("id"))
+            }
         }
     }
 
@@ -539,6 +545,7 @@ class ReadingActivity : FragmentActivity() {
         updateNativePenFocus()
         if (!isChangingConfigurations) model.stopPdfOcr()
         model.flushReaderEdits()
+        FumihaWidgets.refreshSoon(this)
         super.onStop()
     }
 

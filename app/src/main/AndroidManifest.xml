@@ -56,6 +56,18 @@
         <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider" tools:node="remove" />
         <receiver android:name=".ReaderChosenReceiver" android:exported="false" />
+        <receiver android:name=".LibraryWidgetProvider" android:exported="false" android:label="@string/widget_library_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_library_info" />
+        </receiver>
+        <receiver android:name=".NotesWidgetProvider" android:exported="false" android:label="@string/widget_notes_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_notes_info" />
+        </receiver>
 
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PrototypeActivity" android:theme="@style/Theme.Fumiha.Prototype" android:exported="false" android:windowSoftInputMode="adjustResize" />

@@ -224,14 +224,28 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         return null
     }
 
-    fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null) {
+    /** Opens a notebook from the home screen, or the list of notebooks when none is named. */
+    fun openNotebook(id: String?) {
+        if (id.isNullOrBlank()) dispatch("notesIndex") else dispatch("noteOpen:$id")
+    }
+
+    /** Starts a notebook from the home screen on the paper used last, apart from any open book. */
+    fun openNewNotebook(numberedTitle: String) {
+        viewModelScope.launch {
+            val count = repository.studyNotebooks().size
+            val id = createNotebook(numberedTitle.format(count + 1), state.noteTemplate(), linkToBook = false)
+            dispatch("noteOpen:$id")
+        }
+    }
+
+    fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null, linkToBook: Boolean = true): String {
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
         val id = "nb-$now"
         val cleanTitle = title.trim().ifEmpty { "Çalışma Defteri ${state.studyNotebooks().size + 1}" }
         val paper = normalizePaperTemplateId(paperTemplate)
         val cover = coverTemplate?.trim()?.takeIf(::isCoverTemplateId)
-        val bookKey = readingBook?.id
+        val bookKey = readingBook?.id?.takeIf { linkToBook }
         preferences.edit { putInt("notes.page.$id", 0) }
         state = state.update("notes.template" to paper)
         reduce("noteCreate:$cleanTitle")
@@ -245,6 +259,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             refreshStudyNotebooks(id, reload = true)
             loadNotebookPreviews()
         }
+        return id
     }
 
     fun applyTemplateToCurrentPage(template: String?) {

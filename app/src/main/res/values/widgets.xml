@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_library_title">Library</string>
+    <string name="widget_library_description">The books you read last</string>
+    <string name="widget_library_empty">Books you open will appear here.</string>
+    <string name="widget_notes_title">Notes</string>
+    <string name="widget_notes_description">The notebooks you wrote in last</string>
+    <string name="widget_notes_empty">Your notebooks will appear here.</string>
+    <string name="widget_new_notebook">New notebook</string>
+    <string name="widget_new_notebook_title">Notebook %d</string>
+    <plurals name="widget_note_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+</resources>

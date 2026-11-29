@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_library_title">Kütüphane</string>
+    <string name="widget_library_description">En son okuduğunuz kitaplar</string>
+    <string name="widget_library_empty">Açtığınız kitaplar burada görünür.</string>
+    <string name="widget_notes_title">Notlar</string>
+    <string name="widget_notes_description">En son yazdığınız defterler</string>
+    <string name="widget_notes_empty">Defterleriniz burada görünür.</string>
+    <string name="widget_new_notebook">Yeni defter</string>
+    <string name="widget_new_notebook_title">Not Defteri %d</string>
+    <plurals name="widget_note_pages">
+        <item quantity="one">%d sayfa</item>
+        <item quantity="other">%d sayfa</item>
+    </plurals>
+</resources>
