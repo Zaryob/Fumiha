@@ -141,6 +141,17 @@ private data class StrokeData(
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
 
 /**
+ * The live note's writing pad: where it sits in the window, so the device's pen engine can write
+ * into it, and whether the engine is doing so (then the pad leaves the pen to it).
+ */
+class LiveNotePad {
+    var bounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+    var nativePen by mutableStateOf(false)
+}
+
+val LocalLiveNotePad = staticCompositionLocalOf<LiveNotePad?> { null }
+
+/**
  * Redraws a saved stroke with the device's own pen engine so it keeps the look of the hardware
  * preview. [samples] packs x, y and normalised pressure (-1 when absent) per point, in pixels.
  * Returning false falls back to the built-in renderer.

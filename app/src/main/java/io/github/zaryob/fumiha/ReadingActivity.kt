@@ -149,6 +149,8 @@ class ReadingActivity : FragmentActivity() {
     private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
     private var notebookPenSession: OnyxPenSession? = null
+    private var livePadPenSession: OnyxPenSession? = null
+    private val liveNotePad = io.github.zaryob.fumiha.prototype.reader.LiveNotePad()
     private val nativeStrokeRenderer by lazy {
         booxDisplay?.let { display ->
             display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview) }
@@ -267,6 +269,7 @@ class ReadingActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
                     LocalNativeStylusInput provides nativeStylusActive,
+                    io.github.zaryob.fumiha.prototype.reader.LocalLiveNotePad provides liveNotePad,
                     LocalNativeStrokeRenderer provides nativeStrokeRenderer,
                     LocalNativeLiveInkPreview provides nativeLivePreview,
                     LocalMarkSnapper provides { samples, tool -> model.snapPageMark(state.i("r.page"), tool, samples) },
@@ -289,6 +292,14 @@ class ReadingActivity : FragmentActivity() {
                             NotebookPenHost(booxDisplay!!, penSheet)
                         } else if (model.scrapbook.nativePen) {
                             androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
+                        }
+                        val livePadBounds = liveNotePad.bounds
+                        if (booxDisplay != null && livePadBounds != null && penSheet == null && state.liveNoteOpen() &&
+                            !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()
+                        ) {
+                            LiveNotePenHost(booxDisplay!!, livePadBounds)
+                        } else if (liveNotePad.nativePen) {
+                            androidx.compose.runtime.SideEffect { liveNotePad.nativePen = false }
                         }
                         when (state.s("screen")) {
                             "reader", "zones", "qbset" -> {
@@ -473,6 +484,7 @@ class ReadingActivity : FragmentActivity() {
         val foreground = readerResumed && hasWindowFocus() && !onyxNotificationOpen && !onyxFloatMenuOpen
         onyxPenSession?.setForeground(foreground)
         notebookPenSession?.setForeground(foreground)
+        livePadPenSession?.setForeground(foreground)
     }
 
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
@@ -719,6 +731,42 @@ class ReadingActivity : FragmentActivity() {
         }
         // Anything else that changes the page has to reach the screen, so the engine yields for it.
         val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.canUndo)
+        LaunchedEffect(session, target, revision) { session.configure(target, emptyList(), revision, 0) }
+    }
+
+    /**
+     * Writes in the live note's pad through the device's pen engine, as on a notebook page; the
+     * app alone could only follow the pen a few times a second on E Ink.
+     */
+    @Composable
+    private fun LiveNotePenHost(boox: BooxDisplay, pad: androidx.compose.ui.geometry.Rect) {
+        val bounds = BooxRect(pad.left.roundToInt(), pad.top.roundToInt(), pad.right.roundToInt(), pad.bottom.roundToInt())
+        val widthPx = io.github.zaryob.fumiha.prototype.reader.LIVE_NOTE_INK_WIDTH.value * LocalDensity.current.density
+        val target = OnyxPenTarget(-2, 0, InkProjection(pad.left, pad.top, pad.width, pad.height), bounds,
+            "ballpoint", "line", "#1E1D1B", android.graphics.Color.rgb(30, 29, 27), 2.4f, widthPx, false)
+        var surface by remember { mutableStateOf<SurfaceView?>(null) }
+        AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
+        val host = surface ?: return
+        val aspect = pad.width / pad.height.coerceAtLeast(1f)
+        val session = remember(host, boox) {
+            OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
+                if (!erasing && samples.size > 1) {
+                    val pts = samples.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
+                    dispatch("liveInk:3:#1E1D1B:$pts:$aspect")
+                }
+            }, onAvailabilityChanged = { liveNotePad.nativePen = it }, hardwarePreview = true)
+        }
+        DisposableEffect(session) {
+            livePadPenSession = session
+            session.attach()
+            updateNativePenFocus()
+            onDispose {
+                if (livePadPenSession === session) livePadPenSession = null
+                session.detach()
+                liveNotePad.nativePen = false
+            }
+        }
+        val revision = listOf(model.state.list("r.live.ink").size, model.state.s("r.live.text"))
         LaunchedEffect(session, target, revision) { session.configure(target, emptyList(), revision, 0) }
     }
 

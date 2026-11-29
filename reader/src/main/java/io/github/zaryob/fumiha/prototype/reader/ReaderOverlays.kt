@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -420,12 +422,16 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             )
             val activePoints = remember { mutableStateListOf<Offset>() }
             var padSize by remember { mutableStateOf(IntSize.Zero) }
+            val livePad = LocalLiveNotePad.current
+            androidx.compose.runtime.DisposableEffect(livePad) { onDispose { livePad?.bounds = null } }
             PaperTemplateSurface(
                 template = "dot",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(104.dp)
-                    .border(1.dp, Ink),
+                    .height(LIVE_NOTE_PAD_HEIGHT)
+                    .border(1.dp, Ink)
+                    // The device's pen engine writes straight into the pad once it knows where it is.
+                    .onGloballyPositioned { livePad?.bounds = it.boundsInWindow() },
             ) {
                 Canvas(
                     Modifier
@@ -440,6 +446,9 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                                 (px / w * inkW).coerceIn(0f, inkW),
                                 (py / h * inkH).coerceIn(0f, inkH),
                             )
+                            if (livePad?.nativePen == true && event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
+                                return@pointerInteropFilter false
+                            }
                             when (event.actionMasked) {
                                 MotionEvent.ACTION_DOWN -> {
                                     activePoints.clear()
@@ -447,6 +456,11 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                                     true
                                 }
                                 MotionEvent.ACTION_MOVE -> {
+                                    // A move carries every sample since the last frame; all of them
+                                    // keep the line smooth instead of a few straight jumps.
+                                    for (h in 0 until event.historySize) {
+                                        activePoints.add(norm(event.getHistoricalX(h), event.getHistoricalY(h)))
+                                    }
                                     activePoints.add(norm(event.x, event.y))
                                     true
                                 }
@@ -479,10 +493,17 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                     } else emptyList()
                     savedPaths.forEach { pts ->
                         if (pts.size < 2) return@forEach
+                        // Curves through the midpoints, so handwriting stays round instead of angular.
                         val path = Path().apply {
-                            pts.forEachIndexed { idx, p -> if (idx == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+                            moveTo(pts[0].x, pts[0].y)
+                            for (idx in 1 until pts.size) {
+                                val prev = pts[idx - 1]
+                                val cur = pts[idx]
+                                quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+                            }
+                            lineTo(pts.last().x, pts.last().y)
                         }
-                        drawPath(path, Ink, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(path, Ink, style = Stroke(width = LIVE_NOTE_INK_WIDTH.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
             }
@@ -612,3 +633,7 @@ private fun QuickToolSet(label: String, tools: List<Tool>, columns: Int, disable
         }
     }
 }
+
+/** Tall enough to write a line or two by hand without cramping. */
+private val LIVE_NOTE_PAD_HEIGHT = 176.dp
+val LIVE_NOTE_INK_WIDTH = 2.4.dp
