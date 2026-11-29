@@ -279,7 +279,7 @@ internal fun SelectionCard(state: UiState, modifier: Modifier) {
                 "foot" -> tr("Dipnot 1")
                 else -> stringResource(R.string.reader_note_title, state.i("r.page"))
             }
-            Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .7.sp)
+            Text(title.uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .7.sp)
             T(if (kind == "note") "Vazgeç" else "Kapat", "sel:")
         }
         when (kind) {
@@ -544,7 +544,7 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
             if (selected == null) {
                 Caption(tr("Bir hücreye dokun, sonra o hücrenin eylemini seç. Sol el / sağ el ayarı haritayı aynalar."))
             } else {
-                Text(stringResource(R.string.reader_zone_action, selected + 1).uppercase(), fontSize = 14.sp,
+                Text(stringResource(R.string.reader_zone_action, selected + 1).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold, letterSpacing = .7.sp)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -143,7 +143,7 @@ internal fun Caption(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun SmallHeading(label: String, modifier: Modifier = Modifier) {
-    Text(tr(label).uppercase(), modifier, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+    Text(tr(label).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), modifier, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
         letterSpacing = 0.7.sp)
 }
 
