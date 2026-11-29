@@ -169,7 +169,7 @@ internal fun ScrapbookPane(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    if (choosing) stringResource(R.string.scrap_notebook) else (active?.title ?: stringResource(R.string.scrap_notebook)),
+                    active?.title ?: stringResource(R.string.scrap_notebook),
                     color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -218,9 +218,25 @@ internal fun ScrapbookPane(
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        // The notebook list opens over the page instead of replacing it, so the page keeps its place.
         if (choosing) {
-            NotebookChooser(state, book.notebookId, dispatch) { choosing = false }
-            return@Column
+            val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
+            androidx.compose.ui.window.Popup(
+                offset = IntOffset(0, below),
+                onDismissRequest = { choosing = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+            ) {
+                Box(
+                    Modifier
+                        .padding(start = 12.dp, top = 4.dp)
+                        .widthIn(max = 560.dp)
+                        .heightIn(max = 560.dp)
+                        .background(Paper)
+                        .border(1.5.dp, Ink),
+                ) {
+                    NotebookChooser(state, book.notebookId, dispatch) { choosing = false }
+                }
+            }
         }
         // Tools.
         Row(
@@ -412,22 +428,29 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                 title = ""
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        // As many columns as fit, with the cards sharing the width, so no strip of the screen is left
+        // empty and more notebooks are in view at once.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 20.dp
+        val columns = ((maxWidth + gap) / (NOTEBOOK_CARD_MIN + gap)).toInt().coerceAtLeast(2)
+        val cardWidth = (maxWidth - gap * (columns - 1)) / columns
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
             state.studyNotebooks().forEach { notebook ->
                 val preview = previews[notebook.id]
                 Column(
-                    Modifier.width(184.dp).clip(ControlShape).testTag("notebook-index-item")
+                    Modifier.width(cardWidth).clip(ControlShape).testTag("notebook-index-item")
                         .clickable(role = Role.Button) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PagePreview(preview?.page ?: ScrapPage(), Modifier.fillMaxWidth())
                     Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     if (preview != null) {
                         Text(stringResource(R.string.scrap_page_of, preview.pageNumber, preview.pageCount), color = InkSecondary, fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
+        }
         }
     }
 }
@@ -476,7 +499,7 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
     var deletingId by remember { mutableStateOf<String?>(null) }
     val notebooks = state.studyNotebooks()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         notebooks.forEach { notebook ->
@@ -931,3 +954,7 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.wai
         if (!change.pressed) return change.position.takeIf { !change.isConsumed && travelled <= viewConfiguration.touchSlop * 3 }
     }
 }
+
+private val NOTEBOOK_CARD_MIN = 168.dp
+// The notebook name row; the notebook list opens right under it.
+private val NOTEBOOK_HEADER_HEIGHT = 60.dp
