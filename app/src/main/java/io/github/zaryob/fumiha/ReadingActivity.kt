@@ -294,6 +294,15 @@ class ReadingActivity : FragmentActivity() {
                     if (onyxPenSession?.requestPanelFlush(fullClear = false) == true) return@LaunchedEffect
                 }
             }
+            val notebookShown = notebookView(state.s("screen"), state.b("r.scrap.full"), state.s("r.split"))
+            val previousNotebookShown = remember { arrayOf(notebookShown) }
+            LaunchedEffect(notebookShown) {
+                val before = previousNotebookShown[0]
+                previousNotebookShown[0] = notebookShown
+                if (booxDisplay == null || !leavesGhostsBehind(before, notebookShown)) return@LaunchedEffect
+                delay(NOTEBOOK_SWITCH_REFRESH_MS)
+                cleanPanel()
+            }
             var nativeStylusActive by remember { mutableStateOf(false) }
             val nativeLivePreview = remember { mutableStateOf<NativeInkPreview?>(null) }
             // A shape the app draws under the pen reaches the panel area by area, in the fast waveform.
@@ -953,6 +962,13 @@ class ReadingActivity : FragmentActivity() {
         LaunchedEffect(session, target, overlays, uiRevision) {
             session.configure(target, overlays, uiRevision, penUiRevision)
         }
+    }
+
+    /** One full refresh. A pen engine holding the screen has to hand it over for that. */
+    private fun cleanPanel() {
+        android.util.Log.i("FumihaInk", "full refresh after the notebook came or went")
+        val handedOver = (notebookPenSession ?: onyxPenSession ?: livePadPenSession)?.requestPanelFlush(fullClear = true)
+        if (handedOver != true) refreshDisplay(window.decorView)
     }
 
     private fun commitNativeInk(target: OnyxPenTarget, samples: List<InkSample>, erasing: Boolean) {
