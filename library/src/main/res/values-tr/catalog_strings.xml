@@ -21,8 +21,8 @@
     <string name="catalog_delete_shelf">Rafı sil</string>
     <string name="catalog_delete_shelf_confirm">“%1$s” rafı silinsin mi? İçindeki kitaplar kütüphanende kalır.</string>
     <string name="catalog_save">Kaydet</string>
-    <string name="catalog_stardict">StarDict sözlüğü</string>
-    <string name="catalog_stardict_help">.ifo, .idx veya .idx.gz ve .dict veya .dict.dz dosyalarını birlikte seç. Varsa .syn dosyasını da ekle.</string>
+    <string name="catalog_dictionary">Çevrimdışı sözlükler</string>
+    <string name="catalog_dictionary_help">StarDict, GCIDE arşivleri ve UTF-8 TSV dosyaları.</string>
     <string name="catalog_add_dictionary">Sözlük ekle</string>
     <string name="catalog_calibre">Calibre</string>
     <string name="catalog_browse">Göz at</string>

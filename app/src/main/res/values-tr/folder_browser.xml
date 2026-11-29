@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="folder_browser_title">Kitap klasörü seç</string>
+    <string name="folder_browser_dictionary_title">Sözlük seç</string>
+    <string name="folder_browser_dictionary_empty">Burada sözlük veya klasör yok.</string>
+    <string name="folder_browser_dictionary_help">Arşivi, TSV dosyasını veya StarDict .ifo dosyasını seç. StarDict dosyalarını aynı klasörde tut.</string>
+    <string name="folder_browser_dictionary_access">Bu cihazdaki sözlüklere göz atmak için dosya erişimine izin ver.</string>
     <string name="folder_browser_internal">Dahili depolama</string>
     <string name="folder_browser_volumes">Depolama</string>
     <string name="folder_browser_up">Üst klasör</string>

@@ -436,9 +436,8 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Ses", state.s("r.tool.voice").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
     )),
     SettingsCategory("Sözlük ve notlar", listOf(
-        SettingEntry(stringResource(R.string.catalog_stardict), stringResource(R.string.catalog_stardict_help),
-            button(stringResource(R.string.catalog_add_dictionary), "importStarDict")),
-        SettingEntry("Sözlük (UTF-8 TSV)", control = button("Yükle…", "importDictionary")),
+        SettingEntry(stringResource(R.string.catalog_dictionary), stringResource(R.string.catalog_dictionary_help),
+            button(stringResource(R.string.catalog_add_dictionary), "importDictionary")),
         SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")),
     )),
     SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(

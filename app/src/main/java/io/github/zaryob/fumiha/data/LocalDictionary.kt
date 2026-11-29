@@ -6,14 +6,21 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.zaryob.fumiha.R
+import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.file.Files
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
 internal data class DictionarySource(val id: Long, val name: String)
+
+internal class MissingStarDictFiles : IOException("Missing StarDict information, index or data file")
+internal class UnsupportedDictionary : IOException("No supported dictionary found in archive")
 
 internal class LocalDictionary(private val context: Context, name: String = "dictionary.db") :
     SQLiteOpenHelper(context, name, null, 2) {
@@ -52,12 +59,40 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         ).use { if (it.moveToFirst()) it.getString(0) else null }
     }
 
-    suspend fun importFrom(uri: Uri): Long {
-        val name = displayName(uri).substringBeforeLast('.').trim().take(120)
+    suspend fun importFrom(uris: List<Uri>): Long {
+        val selected = uris.distinct().map { it to displayName(it) }
+        if (selected.isEmpty()) throw IOException("No dictionary selected")
+        if (selected.size == 1) {
+            val (uri, name) = selected.single()
+            val key = name.lowercase(Locale.ROOT)
+            if (isDictionaryArchive(key)) return importArchive(uri, key)
+            if (!starDictSuffixes.any(key::endsWith)) {
+                return importText(dictionaryInput(uri), name, uri.toString())
+            }
+        }
+        val files = selected.associate { (uri, name) -> name.lowercase(Locale.ROOT) to uri }.toMutableMap()
+        if (files.size != selected.size) throw IOException("Duplicate dictionary filenames")
+        val ifoName = files.keys.singleOrNull { it.endsWith(".ifo") } ?: throw MissingStarDictFiles()
+        val ifo = files.getValue(ifoName)
+        if (selected.size == 1 && ifo.scheme == "file") {
+            val base = ifoName.removeSuffix(".ifo")
+            ifo.path?.let(::File)?.parentFile?.listFiles()?.forEach { file ->
+                val name = file.name.lowercase(Locale.ROOT)
+                if (file.isFile && starDictSuffixes.any { "$base$it" == name }) {
+                    files.putIfAbsent(name, Uri.fromFile(file))
+                }
+            }
+        }
+        return importStarDict(ifoName, files.keys, ifo.toString()) { dictionaryInput(files.getValue(it)) }
+    }
+
+    private suspend fun importText(stream: InputStream, filename: String, source: String): Long {
+        val compressed = filename.endsWith(".gz", ignoreCase = true)
+        val name = filename.let { if (compressed) it.dropLast(3) else it }.substringBeforeLast('.').trim().take(120)
             .ifBlank { context.getString(R.string.tools_dictionary_default_name) }
         val job = coroutineContext
-        return dictionaryInput(uri).limited(64L * 1024 * 1024).bufferedReader().use { input ->
-            replace(name, uri.toString()) { add ->
+        return stream.decompress(compressed).limited(64L * 1024 * 1024).bufferedReader().use { input ->
+            replace(name, source) { add ->
                 for (line in input.lineSequence()) {
                     job.ensureActive()
                     val separator = line.indexOf('\t')
@@ -68,20 +103,48 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         }
     }
 
-    suspend fun importStarDict(uris: List<Uri>): Long {
-        val files = uris.associateBy { displayName(it).lowercase(Locale.ROOT) }
-        val ifoName = files.keys.singleOrNull { it.endsWith(".ifo") }
-            ?: throw IOException("Select one StarDict .ifo file")
-        val ifo = files.getValue(ifoName)
-        val base = ifoName.removeSuffix(".ifo")
-        val index = files["$base.idx"] ?: files["$base.idx.gz"] ?: throw IOException("Missing StarDict index")
-        val definitions = files["$base.dict"] ?: files["$base.dict.dz"] ?: throw IOException("Missing StarDict data")
-        val synonyms = files["$base.syn"]
-        val info = dictionaryInput(ifo).limited(64 * 1024).bufferedReader().use(StarDictInfo::read)
+    private suspend fun importArchive(uri: Uri, name: String): Long {
         val job = coroutineContext
-        val temporary = java.io.File.createTempFile("stardict-", ".tmp", context.cacheDir)
+        val directory = Files.createTempDirectory(context.cacheDir.toPath(), "dictionary-").toFile()
         try {
-            starDictInput(definitions, files["$base.dict"] == null).limited(MAX_STARDICT_DATA).use { stream ->
+            val files = dictionaryInput(uri).buffered().use { unpackDictionary(it, name, directory, job::ensureActive) }
+            val source = uri.toString()
+            val information = files.keys.filter { it.endsWith(".ifo") }
+            if (information.isNotEmpty()) {
+                val ifo = information.singleOrNull() ?: throw MissingStarDictFiles()
+                return importStarDict(ifo, files.keys, source) { files.getValue(it).inputStream() }
+            }
+            val gcide = files.keys.filter(::isGcideVolume).sorted()
+            if (gcide.isNotEmpty()) {
+                val folder = gcide.first().substringBeforeLast('/', "").substringAfterLast('/')
+                val version = folder.substringAfter("gcide-", "").takeIf { it.length < 20 && it.firstOrNull()?.isDigit() == true }
+                return replace(if (version == null) "GCIDE" else "GCIDE $version", source) { add ->
+                    for (volume in gcide) {
+                        files.getValue(volume).bufferedReader(Charsets.ISO_8859_1).use { readGcide(it, job::ensureActive, add) }
+                    }
+                }
+            }
+            val text = files.keys.singleOrNull { it.endsWith(".tsv") || it.endsWith(".tsv.gz") }
+                ?: throw UnsupportedDictionary()
+            return importText(files.getValue(text).inputStream(), text.substringAfterLast('/'), source)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private suspend fun importStarDict(
+        ifoName: String, names: Set<String>, source: String, open: (String) -> InputStream,
+    ): Long {
+        val base = ifoName.removeSuffix(".ifo")
+        val index = listOf("$base.idx", "$base.idx.gz").firstOrNull(names::contains) ?: throw MissingStarDictFiles()
+        val definitions = listOf("$base.dict", "$base.dict.dz", "$base.dict.gz").firstOrNull(names::contains)
+            ?: throw MissingStarDictFiles()
+        val synonyms = "$base.syn".takeIf(names::contains)
+        val info = open(ifoName).limited(64 * 1024).bufferedReader().use(StarDictInfo::read)
+        val job = coroutineContext
+        val temporary = File.createTempFile("stardict-", ".tmp", context.cacheDir)
+        try {
+            open(definitions).decompress(!definitions.endsWith(".dict")).limited(MAX_STARDICT_DATA).use { stream ->
                 temporary.outputStream().buffered().use { output ->
                     val buffer = ByteArray(32 * 1024)
                     while (true) {
@@ -92,10 +155,10 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                     }
                 }
             }
-            java.io.RandomAccessFile(temporary, "r").use { data ->
-                return replace(info.name, ifo.toString()) { add ->
-                    starDictInput(index, files["$base.idx"] == null).use { words ->
-                        readStarDictEntries(info, words, data, synonyms?.let(::dictionaryInput), job::ensureActive, add)
+            RandomAccessFile(temporary, "r").use { data ->
+                return replace(info.name, source) { add ->
+                    open(index).decompress(index.endsWith(".gz")).use { words ->
+                        readStarDictEntries(info, words, data, synonyms?.let(open), job::ensureActive, add)
                     }
                 }
             }
@@ -107,7 +170,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
     private fun displayName(uri: Uri): String {
         if (uri.scheme == "content") {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0)?.let { name -> return name }
+                if (it.moveToFirst()) it.getString(0)?.takeIf(String::isNotBlank)?.let { name -> return name }
             }
         }
         return uri.lastPathSegment.orEmpty()
@@ -116,11 +179,11 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
     private fun dictionaryInput(uri: Uri): InputStream =
         context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open dictionary")
 
-    private fun starDictInput(uri: Uri, compressed: Boolean): InputStream {
-        val stream = dictionaryInput(uri).buffered()
+    private fun InputStream.decompress(compressed: Boolean): InputStream {
+        val stream = buffered()
         if (!compressed) return stream
         try {
-            return java.util.zip.GZIPInputStream(stream)
+            return GZIPInputStream(stream, 32 * 1024)
         } catch (error: IOException) {
             stream.close()
             throw error
@@ -148,7 +211,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                             if (term.isBlank() || term.length > 160) continue
                             insert.bindString(2, term)
                             insert.bindString(3, definition)
-                            insert.executeInsert()
+                            insert.execute()
                             entries++
                         }
                     }
@@ -167,6 +230,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
 
     private companion object {
         val TURKISH = Locale.forLanguageTag("tr")
+        val starDictSuffixes = listOf(".ifo", ".idx", ".idx.gz", ".dict", ".dict.dz", ".dict.gz", ".syn")
     }
 }
 

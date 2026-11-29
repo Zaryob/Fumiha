@@ -79,10 +79,11 @@
     <string name="tools_note_hint">Not (isteğe bağlı)</string>
     <string name="tools_highlight">Vurgula</string>
     <string name="tools_underline">Altını çiz</string>
-    <string name="tools_dictionary_file">TSV sözlük seç</string>
+    <string name="tools_dictionary_file">Sözlük ekle</string>
     <string name="tools_dictionary_importing">Sözlük içe aktarılıyor…</string>
-    <string name="tools_dictionary_import_error">Sözlük içe aktarılamadı. Terim ile tanımı sekmeyle ayır.</string>
-    <string name="tools_dictionary_missing">Tanım bulunamadı. StarDict veya UTF-8 TSV sözlük ekleyebilirsin.</string>
+    <string name="tools_dictionary_import_error">Sözlük okunamadı. Dosyayı kontrol edip yeniden dene.</string>
+    <string name="tools_dictionary_unsupported">Bu arşivde StarDict, GCIDE veya TSV sözlüğü bulunamadı.</string>
+    <string name="tools_dictionary_missing">Tanım bulunamadı.</string>
     <string name="tools_footnote">Dipnot</string>
     <string name="tools_voice_unavailable">Android sesli okuma ayarlarından çevrimdışı bir %1$s sesi yükle.</string>
     <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
@@ -122,7 +123,6 @@
     <string name="tools_relink_matches">Kütüphane eşleşmeleri</string>
     <string name="tools_relink_choose_file">Yeniden ilişkilendir / Dosya seç</string>
     <string name="tools_relink_success">Kaynak kitap yeniden ilişkilendirildi.</string>
-    <string name="tools_stardict_add">StarDict ekle</string>
     <string name="tools_ink_marks">Kalem işaretleri</string>
     <string name="tools_no_ink_marks">Bu sayfada kalemle yapılmış vurgu, alt çizgi veya üst çizgi yok.</string>
     <string name="tools_ink_mark_item">%1$d. %2$s</string>
@@ -132,8 +132,8 @@
     <string name="tools_mark_selected_text">Metni vurgula</string>
     <string name="tools_underline_selected_text">Metnin altını çiz</string>
     <string name="tools_add_quote">Nota ekle</string>
-    <string name="tools_stardict_import_error">StarDict sözlüğü içe aktarılamadı. Aynı sözlüğe ait bilgi, dizin ve tanım dosyalarını birlikte seç.</string>
-    <string name="tools_stardict_import_help">.ifo, .idx veya .idx.gz ve .dict veya .dict.dz dosyalarını birlikte seç.</string>
+    <string name="tools_stardict_import_error">Bir StarDict arşivi seç veya aynı sözlüğe ait .ifo, .idx ya da .idx.gz ve .dict ya da .dict.dz dosyalarını birlikte seç.</string>
+    <string name="tools_dictionary_import_help">StarDict sözlüğü, GCIDE arşivi veya UTF-8 TSV dosyası ekle.</string>
     <string name="tools_dictionary_imported">Sözlük eklendi.</string>
     <string name="tools_ocr_auto">Otomatik</string>
     <string name="tools_ocr_single">Tek sayfa</string>

@@ -186,11 +186,8 @@ class ReadingActivity : FragmentActivity() {
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.addFolder(uri)
     }
-    private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.importDictionary(uri)
-    }
-    private val starDictPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
-        if (files.isNotEmpty()) model.importStarDict(files)
+    private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) model.importDictionary(files)
     }
     private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.openFile(uri, null)
@@ -488,7 +485,11 @@ class ReadingActivity : FragmentActivity() {
                                 android.net.Uri.parse(source.uri).takeIf { it.scheme == "file" }?.path
                             },
                             onPick = { model.addFolder(android.net.Uri.fromFile(it)) },
-                            onSystemPicker = ::openSystemFolderPicker,
+                            onPickDictionary = { model.importDictionary(listOf(android.net.Uri.fromFile(it))) },
+                            onSystemPicker = {
+                                if (folderBrowser.pickingDictionary) openDictionaryPicker(system = true)
+                                else openSystemFolderPicker()
+                            },
                             onRequestAccess = ::requestStorageAccess,
                         )
                     }
@@ -553,6 +554,19 @@ class ReadingActivity : FragmentActivity() {
         val initial = model.lastFolderUri()?.takeIf { it.scheme == "content" }
             ?: android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")
         folderPicker.launch(initial)
+    }
+
+    private fun openDictionaryPicker(system: Boolean = false) {
+        if (folderBrowser.dictionarySystemAvailable && (system || !hasStorageAccess(this))) {
+            try {
+                dictionaryPicker.launch(arrayOf("*/*"))
+                return
+            } catch (_: ActivityNotFoundException) {
+                folderBrowser.dictionarySystemAvailable = false
+            }
+        }
+        val downloads = android.os.Environment.getExternalStorageDirectory().resolve(android.os.Environment.DIRECTORY_DOWNLOADS)
+        folderBrowser.open(downloads.takeIf { it.canRead() }, dictionary = true)
     }
 
     private fun requestStorageAccess() {
@@ -684,8 +698,7 @@ class ReadingActivity : FragmentActivity() {
             action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-            action == "importDictionary" -> dictionaryPicker.launch(arrayOf("*/*"))
-            action == "importStarDict" -> starDictPicker.launch(arrayOf("*/*"))
+            action == "importDictionary" -> openDictionaryPicker()
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> {
                 model.selectedText()?.let { text ->

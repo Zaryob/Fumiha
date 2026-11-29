@@ -29,6 +29,8 @@ import java.net.ServerSocket
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -38,6 +40,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class ReaderIntegrationTest {
@@ -70,18 +76,61 @@ class ReaderIntegrationTest {
                 }
             }
             LocalDictionary(context, database).use { dictionary ->
-                val inputs = listOf(info, words, data, synonyms).map(Uri::fromFile)
-                val id = dictionary.importStarDict(inputs)
+                val files = listOf(info, words, data, synonyms)
+                val inputs = files.map(Uri::fromFile)
+                val id = dictionary.importFrom(inputs)
                 assertEquals("Hava", dictionary.sources().single().name)
+                assertEquals(id, dictionary.importFrom(listOf(Uri.fromFile(info))))
                 assertEquals("Bir yağış türü.", dictionary.definition("YAĞMUR", id))
                 assertEquals("Bir yağış türü.", dictionary.definition("rain", id))
+
+                val archive = root.resolve("weather.zip")
+                ZipOutputStream(archive.outputStream()).use { zip ->
+                    for (file in files) {
+                        zip.putNextEntry(ZipEntry("nested/${file.name}"))
+                        file.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+                val archiveInputs = listOf(Uri.fromFile(archive))
+                val archived = dictionary.importFrom(archiveInputs)
+                assertEquals("Bir yağış türü.", dictionary.definition("rain", archived))
+                assertEquals(archived, dictionary.importFrom(archiveInputs))
                 data.writeBytes(byteArrayOf(1, 2, 3))
-                assertTrue(runCatching { dictionary.importStarDict(inputs) }.isFailure)
+                assertTrue(runCatching { dictionary.importFrom(inputs) }.isFailure)
                 assertEquals("Bir yağış türü.", dictionary.definition("rain", id))
             }
         } finally {
             context.deleteDatabase(database)
             root.deleteRecursively()
+        }
+    }
+
+    @Test fun gcideImportsFromTarXzWithContinuationDefinitions() = runBlocking {
+        val database = "gcide-test-${UUID.randomUUID()}.db"
+        val archive = java.io.File.createTempFile("gcide-test-", ".tar.xz", context.cacheDir)
+        try {
+            val volume = """
+                <p><ent>Penguin</ent><br/
+                <hw>Pen"guin</hw> <def>A flightless
+                <it>seabird</it>.</def></p>
+                <p><def>A West Indian fruit.</def></p>
+                <p><ent>Pencil</ent><def>A tool for writing.</def></p>
+            """.trimIndent().toByteArray()
+            TarArchiveOutputStream(XZOutputStream(archive.outputStream(), LZMA2Options())).use { tar ->
+                tar.putArchiveEntry(TarArchiveEntry("gcide/CIDE.P").apply { size = volume.size.toLong() })
+                tar.write(volume)
+                tar.closeArchiveEntry()
+            }
+            LocalDictionary(context, database).use { dictionary ->
+                val id = dictionary.importFrom(listOf(Uri.fromFile(archive)))
+                assertEquals("GCIDE", dictionary.sources().single().name)
+                assertEquals("A flightless seabird.\nA West Indian fruit.", dictionary.definition("penguin", id))
+                assertEquals("A tool for writing.", dictionary.definition("pencil", id))
+            }
+        } finally {
+            context.deleteDatabase(database)
+            archive.delete()
         }
     }
 

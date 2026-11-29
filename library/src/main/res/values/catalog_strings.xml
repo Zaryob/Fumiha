@@ -21,8 +21,8 @@
     <string name="catalog_delete_shelf">Delete shelf</string>
     <string name="catalog_delete_shelf_confirm">Delete “%1$s” shelf? Books inside stay in your library.</string>
     <string name="catalog_save">Save</string>
-    <string name="catalog_stardict">StarDict dictionary</string>
-    <string name="catalog_stardict_help">Select the .ifo, .idx or .idx.gz, and .dict or .dict.dz files together. Include .syn if available.</string>
+    <string name="catalog_dictionary">Offline dictionaries</string>
+    <string name="catalog_dictionary_help">StarDict, GCIDE archives, and UTF-8 TSV files.</string>
     <string name="catalog_add_dictionary">Add dictionary</string>
     <string name="catalog_calibre">Calibre</string>
     <string name="catalog_browse">Browse</string>

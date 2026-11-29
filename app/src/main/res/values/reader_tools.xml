@@ -79,10 +79,11 @@
     <string name="tools_note_hint">Note (optional)</string>
     <string name="tools_highlight">Highlight</string>
     <string name="tools_underline">Underline</string>
-    <string name="tools_dictionary_file">Select a TSV dictionary</string>
+    <string name="tools_dictionary_file">Add dictionary</string>
     <string name="tools_dictionary_importing">Importing dictionary…</string>
-    <string name="tools_dictionary_import_error">Could not import the dictionary. Use tab-separated terms and definitions.</string>
-    <string name="tools_dictionary_missing">No definition found. Add a StarDict or UTF-8 TSV dictionary.</string>
+    <string name="tools_dictionary_import_error">Could not read the dictionary. Check the file and try again.</string>
+    <string name="tools_dictionary_unsupported">No StarDict, GCIDE, or TSV dictionary was found in this archive.</string>
+    <string name="tools_dictionary_missing">No definition found.</string>
     <string name="tools_footnote">Footnote</string>
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
     <string name="tools_no_readable_text">There is no readable text at this location.</string>
@@ -122,7 +123,6 @@
     <string name="tools_relink_matches">Library matches</string>
     <string name="tools_relink_choose_file">Relink / Choose file</string>
     <string name="tools_relink_success">Source book relinked.</string>
-    <string name="tools_stardict_add">Add StarDict</string>
     <string name="tools_ink_marks">Pen marks</string>
     <string name="tools_no_ink_marks">No highlighter, underline, or strikethrough pen marks on this page.</string>
     <string name="tools_ink_mark_item">%1$d. %2$s</string>
@@ -132,8 +132,8 @@
     <string name="tools_mark_selected_text">Highlight text</string>
     <string name="tools_underline_selected_text">Underline text</string>
     <string name="tools_add_quote">Add to note</string>
-    <string name="tools_stardict_import_error">Could not import the StarDict dictionary. Select the matching information, index, and data files together.</string>
-    <string name="tools_stardict_import_help">Select the .ifo, .idx or .idx.gz, and .dict or .dict.dz files together.</string>
+    <string name="tools_stardict_import_error">Choose a StarDict archive or select the matching .ifo, .idx or .idx.gz, and .dict or .dict.dz files together.</string>
+    <string name="tools_dictionary_import_help">Add a StarDict dictionary, a GCIDE archive, or a UTF-8 TSV file.</string>
     <string name="tools_dictionary_imported">Dictionary added.</string>
     <string name="tools_ocr_auto">Automatic</string>
     <string name="tools_ocr_single">Single page</string>

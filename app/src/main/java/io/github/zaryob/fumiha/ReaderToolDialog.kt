@@ -300,7 +300,7 @@ private fun ReaderToolCardContent(
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
                 if (sources.isEmpty() && !state.b("r.tool.importing")) {
-                    Text(stringResource(R.string.tools_stardict_import_help), color = InkSecondary, fontSize = 13.sp)
+                    Text(stringResource(R.string.tools_dictionary_import_help), color = InkSecondary, fontSize = 13.sp)
                 }
                 if (sources.size == 1) Text(sources.single().name, color = Ink, fontWeight = FontWeight.Bold)
                 if (sources.size > 1 && !state.b("r.tool.importing")) {
@@ -343,7 +343,6 @@ private fun ReaderToolCardContent(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (tool == "dictionary") {
                     if (!state.b("r.tool.importing")) {
-                        T(stringResource(R.string.tools_stardict_add), "importStarDict")
                         T(stringResource(R.string.tools_dictionary_file), "importDictionary")
                     }
                 } else if (tool == "inkMark") {

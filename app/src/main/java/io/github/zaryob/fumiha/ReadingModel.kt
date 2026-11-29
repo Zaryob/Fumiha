@@ -29,10 +29,12 @@ import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
+import io.github.zaryob.fumiha.data.MissingStarDictFiles
 import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.OPENED_BOOKS
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.data.StudyNotebook
+import io.github.zaryob.fumiha.data.UnsupportedDictionary
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.data.resolveBookTitle
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
@@ -1194,12 +1196,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     fun selectedText(): String? = draftSelection?.text?.takeIf { state.s("r.tool.mode") in listOf("selection", "annotation") }
 
-    fun importDictionary(uri: Uri) = importDictionary(R.string.tools_dictionary_import_error) { dictionary.importFrom(uri) }
-
-    fun importStarDict(files: List<Uri>) =
-        importDictionary(R.string.tools_stardict_import_error) { dictionary.importStarDict(files) }
-
-    private fun importDictionary(errorMessage: Int, import: suspend () -> Long) {
+    fun importDictionary(files: List<Uri>) {
         if (dictionaryImport?.isActive == true) return
         dictionaryImport = viewModelScope.launch {
             val app = getApplication<Application>()
@@ -1207,17 +1204,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             if (state.s("r.tool.mode") != "dictionary") report(app.getString(R.string.tools_dictionary_importing))
             state = state.update("r.tool.importing" to true, "r.tool.definition" to app.getString(R.string.tools_dictionary_importing))
             try {
-                val id = withContext(Dispatchers.IO) { import() }
+                val id = withContext(Dispatchers.IO) { dictionary.importFrom(files) }
                 preferences.edit { putLong("dictionary.source", id) }
                 if (state.s("r.tool.mode") == "dictionary") lookupDefinition()
                 else report(app.getString(R.string.tools_dictionary_imported))
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Dictionary import failed", error)
+                val message = app.getString(when (error) {
+                    is MissingStarDictFiles -> R.string.tools_stardict_import_error
+                    is UnsupportedDictionary -> R.string.tools_dictionary_unsupported
+                    else -> R.string.tools_dictionary_import_error
+                })
                 if (state.s("r.tool.mode") == "dictionary") {
-                    state = state.update("r.tool.definition" to app.getString(errorMessage))
+                    state = state.update("r.tool.definition" to message)
                 } else {
-                    report(app.getString(errorMessage))
+                    report(message)
                 }
             } finally {
                 state = state.update("r.tool.importing" to false)

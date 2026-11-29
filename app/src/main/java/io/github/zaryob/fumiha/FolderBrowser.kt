@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import io.github.zaryob.fumiha.data.isDictionaryFile
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
@@ -57,19 +58,23 @@ import java.io.File
 
 private const val ROW_HEIGHT_DP = 56
 
-/** Where the built-in folder browser is, and whether it is open. */
+/** Where the built-in storage browser is, and whether it is open. */
 internal class FolderBrowser {
     var visible by mutableStateOf(false)
         private set
     /** The folder being listed, or null for the list of storage volumes. */
     var current by mutableStateOf<File?>(null)
     var page by mutableIntStateOf(0)
+    var pickingDictionary by mutableStateOf(false)
+        private set
+    var dictionarySystemAvailable by mutableStateOf(true)
     /** Bumped when the app returns to the front, so storage access is checked again. */
     var accessCheck by mutableIntStateOf(0)
 
-    fun open(start: File?) {
+    fun open(start: File?, dictionary: Boolean = false) {
         current = start?.takeIf { it.isDirectory }
         page = 0
+        pickingDictionary = dictionary
         visible = true
     }
 
@@ -102,41 +107,42 @@ private fun storageRoots(context: Context): List<StorageRoot> {
 }
 
 private data class FolderRow(val dir: File, val books: Int, val folders: Int)
+private data class FolderListing(val folders: List<FolderRow>, val dictionaries: List<File>, val books: Int)
 
 private fun isBook(file: File) = file.isFile && BookFormat.detect(file.name, "") != null
 
-private fun listFolder(dir: File): Pair<List<FolderRow>, Int> {
+private fun listFolder(dir: File, pickingDictionary: Boolean): FolderListing {
     val children = dir.listFiles()?.filterNot { it.name.startsWith('.') }.orEmpty()
     val rows = children.filter { it.isDirectory }.sortedBy { it.name.lowercase() }.map { child ->
-        val inner = child.listFiles()?.filterNot { it.name.startsWith('.') }.orEmpty()
+        val inner = if (pickingDictionary) emptyList() else child.listFiles()?.filterNot { it.name.startsWith('.') }.orEmpty()
         FolderRow(child, inner.count(::isBook), inner.count { it.isDirectory })
     }
-    return rows to children.count(::isBook)
+    val dictionaries = if (pickingDictionary) children.filter { it.isFile && isDictionaryFile(it.name) }
+        .sortedBy { it.name.lowercase() } else emptyList()
+    return FolderListing(rows, dictionaries, if (pickingDictionary) 0 else children.count(::isBook))
 }
 
-/**
- * The library's own folder browser. It walks the device's storage directly, a page of folders at
- * a time, and adds the folder in view to the library. Android's file picker stays one tap away for
- * folders the app cannot reach, such as cloud providers.
- */
+/** Browse local storage for a book folder or dictionary, with access to Android's picker. */
 @Composable
 internal fun FolderBrowserDialog(
     browser: FolderBrowser,
     addedPaths: Set<String>,
     onPick: (File) -> Unit,
+    onPickDictionary: (File) -> Unit,
     onSystemPicker: () -> Unit,
     onRequestAccess: () -> Unit,
 ) {
     if (!browser.visible) return
     val context = LocalContext.current
+    val dictionaries = browser.pickingDictionary
+    val canUseSystem = !dictionaries || browser.dictionarySystemAvailable
     val access = remember(browser.accessCheck) { hasStorageAccess(context) }
     val roots = remember(access) { if (access) storageRoots(context) else emptyList() }
     // With a single volume there is nothing to choose between; the browser starts inside it.
     val current = browser.current ?: roots.singleOrNull()?.dir
-    val listing by produceState<Pair<List<FolderRow>, Int>?>(null, current, access, browser.accessCheck) {
+    val listing by produceState<FolderListing?>(null, current, access, browser.accessCheck, dictionaries) {
         value = null
-        value = if (!access || current == null) emptyList<FolderRow>() to 0
-        else withContext(Dispatchers.IO) { listFolder(current) }
+        if (access && current != null) value = withContext(Dispatchers.IO) { listFolder(current, dictionaries) }
     }
     val dispatch: (String) -> Unit = { action ->
         when {
@@ -157,7 +163,11 @@ internal fun FolderBrowserDialog(
                 onPick(it)
             }
             action.startsWith("fbroot:") -> roots.getOrNull(action.substringAfter(':').toIntOrNull() ?: -1)?.let { browser.enter(it.dir) }
-            action.startsWith("fbdir:") -> listing?.first?.getOrNull(action.substringAfter(':').toIntOrNull() ?: -1)?.let { browser.enter(it.dir) }
+            action.startsWith("fbdir:") -> listing?.folders?.getOrNull(action.substringAfter(':').toIntOrNull() ?: -1)?.let { browser.enter(it.dir) }
+            action.startsWith("fbfile:") -> listing?.dictionaries?.getOrNull(action.substringAfter(':').toIntOrNull() ?: -1)?.let {
+                browser.close()
+                onPickDictionary(it)
+            }
         }
     }
     Dialog(onDismissRequest = browser::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -169,7 +179,8 @@ internal fun FolderBrowserDialog(
                     Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomRule(1.5.dp).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(stringResource(R.string.folder_browser_title), Modifier.weight(1f), color = Ink, fontSize = 20.sp,
+                    val title = if (dictionaries) R.string.folder_browser_dictionary_title else R.string.folder_browser_title
+                    Text(stringResource(title), Modifier.weight(1f), color = Ink, fontSize = 20.sp,
                         fontWeight = FontWeight.Bold)
                     T(stringResource(R.string.tools_close), "fbclose", horizontalPadding = 12.dp)
                 }
@@ -179,9 +190,10 @@ internal fun FolderBrowserDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Text(stringResource(R.string.folder_browser_access_title), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.folder_browser_access_body), color = Ink, fontSize = 16.sp, lineHeight = 23.sp)
+                        val help = if (dictionaries) R.string.folder_browser_dictionary_access else R.string.folder_browser_access_body
+                        Text(stringResource(help), color = Ink, fontSize = 16.sp, lineHeight = 23.sp)
                         T(stringResource(R.string.folder_browser_access_grant), "fbaccess", selected = true)
-                        T(stringResource(R.string.folder_browser_system), "fbsystem")
+                        if (canUseSystem) T(stringResource(R.string.folder_browser_system), "fbsystem")
                     }
                     return@Column
                 }
@@ -201,16 +213,24 @@ internal fun FolderBrowserDialog(
                         }
                         val canGoUp = roots.size > 1 || roots.none { it.dir.absolutePath == current.absolutePath }
                         if (canGoUp) FolderLine("back", stringResource(R.string.folder_browser_up), "", "fbup")
-                        val rows = listing?.first
+                        val folders = listing?.folders.orEmpty()
+                        val files = listing?.dictionaries.orEmpty()
+                        val rowCount = folders.size + files.size
                         when {
-                            rows == null -> Text(stringResource(R.string.folder_browser_loading), Modifier.padding(vertical = 16.dp),
+                            listing == null -> Text(stringResource(R.string.folder_browser_loading), Modifier.padding(vertical = 16.dp),
                                 color = InkSecondary, fontSize = 16.sp)
-                            rows.isEmpty() -> Text(stringResource(R.string.folder_browser_empty), Modifier.padding(vertical = 16.dp),
+                            rowCount == 0 -> Text(stringResource(if (dictionaries) R.string.folder_browser_dictionary_empty else R.string.folder_browser_empty), Modifier.padding(vertical = 16.dp),
                                 color = InkSecondary, fontSize = 16.sp)
                             else -> {
-                                val pages = (rows.size + perPage - 1) / perPage
+                                val pages = (rowCount + perPage - 1) / perPage
                                 val page = browser.page.coerceIn(0, (pages - 1).coerceAtLeast(0))
-                                rows.withIndex().drop(page * perPage).take(perPage).forEach { (index, row) ->
+                                for (index in page * perPage until minOf((page + 1) * perPage, rowCount)) {
+                                    if (index >= folders.size) {
+                                        val fileIndex = index - folders.size
+                                        FolderLine("toc", files[fileIndex].name, "", "fbfile:$fileIndex")
+                                        continue
+                                    }
+                                    val row = folders[index]
                                     val detail = listOfNotNull(
                                         pluralStringResource(R.plurals.folder_browser_books, row.books, row.books).takeIf { row.books > 0 },
                                         pluralStringResource(R.plurals.folder_browser_folders, row.folders, row.folders).takeIf { row.folders > 0 },
@@ -231,8 +251,10 @@ internal fun FolderBrowserDialog(
                     Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (current != null) {
-                        val books = listing?.second ?: 0
+                    if (dictionaries) {
+                        Text(stringResource(R.string.folder_browser_dictionary_help), color = InkSecondary, fontSize = 14.sp)
+                    } else if (current != null) {
+                        val books = listing?.books ?: 0
                         val already = current.absolutePath in addedPaths
                         Text(
                             if (already) stringResource(R.string.folder_browser_added)
@@ -241,7 +263,7 @@ internal fun FolderBrowserDialog(
                         )
                         T(stringResource(R.string.folder_browser_add), "fbadd", Modifier.fillMaxWidth(), selected = true, disabled = already)
                     }
-                    T(stringResource(R.string.folder_browser_system), "fbsystem", Modifier.fillMaxWidth())
+                    if (canUseSystem) T(stringResource(R.string.folder_browser_system), "fbsystem", Modifier.fillMaxWidth())
                 }
             }
         }
