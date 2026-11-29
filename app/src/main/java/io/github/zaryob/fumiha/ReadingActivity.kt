@@ -1249,12 +1249,15 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
+    /**
+     * A selection in an EPUB goes straight to the reader's own strip. The system's floating bar is
+     * started without items, so it never shows; it used to come first and offer half of the same
+     * actions, and a mark like underline took a second menu to reach.
+     */
     private fun epubSelectionMenu(surfaceOrigin: () -> Offset) = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             if (model.state.liveNoteOpen()) return false
-            menu.add(0, HIGHLIGHT_EPUB_SELECTION, 0, getString(R.string.tools_highlight))
-            menu.add(0, SCRAP_EPUB_SELECTION, 1, getString(R.string.scrap_add_to_notebook))
-            menu.add(0, MARK_EPUB_SELECTION, 2, getString(R.string.scrap_more))
+            openReaderStrip(mode, MARK_EPUB_SELECTION)
             return true
         }
 
@@ -1263,6 +1266,11 @@ class ReadingActivity : FragmentActivity() {
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
             if (item.itemId !in listOf(HIGHLIGHT_EPUB_SELECTION, MARK_EPUB_SELECTION, SCRAP_EPUB_SELECTION)) return false
+            openReaderStrip(mode, item.itemId)
+            return true
+        }
+
+        private fun openReaderStrip(mode: ActionMode, itemId: Int) {
             lifecycleScope.launch {
                 val navigator = model.epubNavigator ?: return@launch
                 navigator.currentSelection()?.let { selection ->
@@ -1281,7 +1289,7 @@ class ReadingActivity : FragmentActivity() {
                         )
                     }
                     model.selectEpub(selection.locator)
-                    when (item.itemId) {
+                    when (itemId) {
                         HIGHLIGHT_EPUB_SELECTION -> model.dispatch("highlightEpubSelection")
                         SCRAP_EPUB_SELECTION -> {
                             val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1292,7 +1300,6 @@ class ReadingActivity : FragmentActivity() {
                 mode.finish()
                 navigator.clearSelection()
             }
-            return true
         }
     }
 }
