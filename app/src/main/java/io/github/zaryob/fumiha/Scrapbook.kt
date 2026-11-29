@@ -18,6 +18,7 @@ import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -785,8 +786,10 @@ internal class ScrapbookController(
     private fun startWriter() {
         val hasQueued = synchronized(queueLock) { queuedPages.isNotEmpty() }
         if (writer?.isActive == true || !hasQueued) return
+        // Created idle and recorded before it starts: on an immediate dispatcher a write that does not
+        // suspend would otherwise finish, and clear the writer, before the writer was ever set.
         lateinit var launched: Job
-        launched = scope.launch {
+        launched = scope.launch(start = CoroutineStart.LAZY) {
             var failed = false
             try {
                 while (true) {
@@ -812,6 +815,7 @@ internal class ScrapbookController(
             }
         }
         writer = launched
+        launched.start()
     }
 }
 
