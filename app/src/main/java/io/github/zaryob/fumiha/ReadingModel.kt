@@ -1529,7 +1529,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             annotations.forEach { mark ->
                 val page = mark.target.page.coerceIn(1, total)
                 val target = epub?.let { it.restore(mark.target.locator) ?: it.locator(page) }
-                val kind = if (mark.note.isBlank()) MapMark.HIGHLIGHT else MapMark.NOTE
+                val kind = if (mark.note.isBlank() && mark.ink.isEmpty()) MapMark.HIGHLIGHT else MapMark.NOTE
                 add(BookMapEntry(kind, fraction(page, target), page, mark.note.ifBlank { mark.target.text }, target,
                     annotation = mark.target.takeIf { epub == null }))
             }

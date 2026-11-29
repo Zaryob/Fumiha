@@ -55,6 +55,8 @@ internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: Re
             val heading = listOfNotNull(label, location).joinToString(" · ")
             append("<section><h3>", htmlEncode(heading), "</h3><blockquote>", htmlEncode(mark.target.text), "</blockquote>\n")
             if (mark.note.isNotBlank()) append("<p class=\"note\">", htmlEncode(mark.note), "</p>\n")
+            // A note written by hand comes with its handwriting.
+            appendInkSvg(htmlEncode(heading), mark.inkStrokes())
             append("</section>\n")
         }
     }

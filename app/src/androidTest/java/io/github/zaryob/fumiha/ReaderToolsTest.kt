@@ -607,8 +607,15 @@ class ReaderToolsTest {
         val book = Book("id", "notes.pdf", BookFormat.PDF, "Wind & Rain", "<author>")
         val mark = ReaderAnnotation("mark", TextTarget(2, "<script>test</script>"), "Write again\nTomorrow", true)
         val ink = """[{"w":3,"c":"#777","pts":"6,10 13,45"}]"""
-        val notes = ReaderNotes(mapOf(mark.id to mark.encode()), mapOf("5" to ink, "notebook" to ink), "Book <note>")
+        val written = ReaderAnnotation("written", TextTarget(3, "by hand"), "", false,
+            ink = listOf(mapOf("w" to 3.0, "c" to "#1E1D1B", "pts" to "40,50 60,70", "paperAspect" to 4.0)))
+        val notes = ReaderNotes(mapOf(mark.id to mark.encode(), written.id to written.encode()),
+            mapOf("5" to ink, "notebook" to ink), "Book <note>")
         val html = buildString { writeReaderNotes(context, book, notes) }
+        // A highlight's note written by hand is exported with its handwriting, in the HTML and the PDF.
+        assertTrue(html.contains("<polyline points=\"40,50 60,70\""))
+        val pdf = java.io.ByteArrayOutputStream().also { writeReaderNotesPdf(context, book, notes, it) }.toByteArray()
+        assertTrue(pdf.size > 100)
 
         assertTrue(html.contains("Wind &amp; Rain"))
         assertTrue(html.contains("&lt;author&gt;"))

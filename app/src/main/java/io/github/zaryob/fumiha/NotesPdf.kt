@@ -195,6 +195,8 @@ internal fun writeReaderNotesPdf(context: Context, book: Book, notes: ReaderNote
                 flow.text(listOfNotNull(label, location).joinToString(" · "), subheadingPaint, after = 3f)
                 flow.text(mark.target.text, quotePaint, indent = 14f, quoteRule = true, after = 4f)
                 if (mark.note.isNotBlank()) flow.text(mark.note, bodyPaint, after = 4f)
+                // A note written by hand comes with its handwriting.
+                mark.inkStrokes().takeIf { it.isNotEmpty() }?.let { flow.ink(it, null) }
                 flow.rule()
             }
         }

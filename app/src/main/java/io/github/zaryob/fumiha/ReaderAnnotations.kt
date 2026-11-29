@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import android.graphics.RectF
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +31,17 @@ internal data class ReaderAnnotation(
     /** Handwriting on the note: strokes as the note card's pad keeps them ("w", "c", "pts", "paperAspect"). */
     val ink: List<Map<String, Any?>> = emptyList(),
 ) {
+    /** The note's handwriting as strokes the exports draw, in the pad's ink units. */
+    fun inkStrokes(): List<DemoStroke> = ink.mapNotNull { stroke ->
+        val points = stroke["pts"]?.toString()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        DemoStroke(
+            (stroke["w"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 3f,
+            stroke["c"]?.toString() ?: "#1E1D1B",
+            points,
+            paperAspect = (stroke["paperAspect"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 0f,
+        )
+    }
+
     fun encode(): String = JSONObject().apply {
         put("page", target.page)
         put("text", target.text)
