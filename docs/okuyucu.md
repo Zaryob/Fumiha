@@ -1,0 +1,42 @@
+# Okuyucu
+
+## Menü
+
+Sayfanın ortasına dokununca alttan tek bir şerit açılır.
+
+- **Gezin** — içindekiler, sayfaya git, kitap içi arama, yer imleri, sayfa önizleme ızgarası. İçindekileri olmayan PDF'te doğrudan önizlemeye geçilir. Bir yere atlayınca önceki konuma dönüş burada durur.
+- **Görünüm** — PDF'te sığdırma, kırpma, sütun düzeni, ton; EPUB'da yazı boyutu, yazı tipi, aralıklar.
+- **Kalem** — kalem çubuğunu sayfaya getirir.
+- **Defter** — kitabın defterini açar.
+- **Diğer** — sesli okuma, OCR, ekran ve yenileme ayarları gibi seyrek işler.
+
+Sayfa çevirmek için kenarlara dokunulur, ses tuşları ya da cihazın sayfa tuşları kullanılır. Ses tuşları varsayılan olarak sayfa çevirir.
+
+## PDF
+
+- Sığdırma ve yakınlaştırma, otomatik ve elle kırpma (tek ve çift sayfalar için ayrı), özel bölgeler.
+- Makale sütunlarının algılanması ve sütun sütun okuma.
+- Sağdan sola çizgi roman düzeni, çift sayfa görünümü.
+- Kontrast ve beyazlatma; sürüklerken önizlenir, bırakınca kaydedilir. Görünüm kitap başına ya da klasör başına hatırlanır.
+- **Metin görünümü.** Sayfa koordinatlarından yeniden dizilmiş metin; şekiller ve altyazıları yerinde kalır.
+- **Karşılaştırma bölmesi.** Aynı ya da başka bir PDF ikinci bölmede, kendi konumuyla açılır.
+
+## OCR
+
+Metin katmanı olmayan taranmış sayfalar cihazda ML Kit ile tanınır. Sonuç önbelleğe yazılır; arama, metin seçimi, alıntı ve sesli okuma bu metni kullanır.
+
+Çift sayfa taramaları ayrı sorun çıkardı: bütün kare tek seferde tanınınca iki yarının harfleri de küçülüyor ve okuma sırası karışıyordu. Şimdi üç kip var: tek kare, otomatik ve elle bölme. Otomatik kip, satırlar ayrım çizgisinin iki yanında güvenle toplanabiliyorsa tek kareyi kullanır, yoksa iki yarıyı ayrı tanır. Her durumda sol sayfa önce okunur ve kutular özgün PDF koordinatlarında kalır. Satır sonunda tireyle bölünen sözcükler birleşik aranır.
+
+## Sesli okuma
+
+EPUB, düz metin ve PDF'ler cihazdaki çevrimdışı seslerle okunur. PDF'te metin sırasıyla gömülü katmandan, önbellekteki OCR'dan ya da o anda yapılan tanımadan gelir. Sonraki sayfa, geçerli sayfa okunurken hazırlanır. Şekil içindeki yazılar ve satır sonu tireleri konuşmaya girmez.
+
+## İşaretler
+
+Metin seçilince seçimin altına yaslanan bir şerit açılır: vurgu, alt çizgi, üstü çizili, dalgalı çizgi, deftere ekle, sözlük, kopyala, paylaş. Bir vurguya el yazısıyla not eklenebilir. Kalemle yapılan fosforlu ve alt çizgi işaretleri en yakın metin satırına oturur ve Notlar'da kapsadıkları sözcüklerle listelenir.
+
+Notlar HTML, Markdown ya da PDF olarak dışa aktarılır. Kalem izleri PDF'e sayfa etiketleriyle geçer.
+
+## Sözlük
+
+StarDict (`.ifo`, `.idx`/`.idx.gz`, `.dict`/`.dict.dz`, isteğe bağlı `.syn`) ve TSV sözlükleri içe aktarılır; arama tamamen cihazda yapılır.
