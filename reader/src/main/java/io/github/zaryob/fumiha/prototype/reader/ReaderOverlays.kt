@@ -438,7 +438,9 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                                 (px / w * inkW).coerceIn(0f, inkW),
                                 (py / h * inkH).coerceIn(0f, inkH),
                             )
-                            if (livePad?.nativePen == true && event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) {
+                            // With the device's pen engine the stylus writes on its own, and the hand
+                            // resting on the pad must not write at all.
+                            if (livePad?.nativePen == true) {
                                 return@pointerInteropFilter false
                             }
                             when (event.actionMasked) {

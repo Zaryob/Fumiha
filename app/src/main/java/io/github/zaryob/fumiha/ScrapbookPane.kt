@@ -727,8 +727,9 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                         }
                         when (controller.mode) {
                             "pen" -> {
-                                // The device's pen engine already has the stylus; taking it here too would write the stroke twice.
-                                if (controller.nativePen && down.type == PointerType.Stylus) return@awaitEachGesture
+                                // The device's pen engine already has the stylus, and with it the hand
+                                // resting on the page must not write: only the pen draws there.
+                                if (controller.nativePen) return@awaitEachGesture
                                 controller.finishEditing()
                                 val points = mutableListOf(down.position)
                                 liveStroke = points.toList()

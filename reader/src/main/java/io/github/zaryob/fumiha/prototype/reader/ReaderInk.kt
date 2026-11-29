@@ -326,7 +326,7 @@ internal fun InkLayer(
                 gesture.lastPaperPoint = null
                 gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
                 val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch
-                gesture.penTool = !deferToTapCheck
+                gesture.penTool = !deferToTapCheck && !(nativeStylus && !stylusOrEraser)
                 gesture.fingerDrawPending = deferToTapCheck
                 if (gesture.penTool) {
                     gesture.shapeStart = startPt
@@ -339,7 +339,10 @@ internal fun InkLayer(
                 if (idx >= 0) {
                     val x = event.getX(idx)
                     val y = event.getY(idx)
-                    if (!gesture.penTool && gesture.fingerDrawPending && (Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
+                    // With the device's pen engine only the pen writes; a hand resting on the page
+                    // while writing must not leave ink of its own.
+                    if (!gesture.penTool && gesture.fingerDrawPending && !nativeStylus &&
+                        (Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
                         gesture.penTool = true
                         gesture.fingerDrawPending = false
                         gesture.fingerMoved = true
