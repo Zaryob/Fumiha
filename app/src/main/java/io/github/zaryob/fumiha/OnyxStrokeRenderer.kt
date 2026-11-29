@@ -154,15 +154,22 @@ internal class OnyxStrokeRenderer(
      */
     private fun drawBallpoint(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
         if (count < 2) return false
-        val path = android.graphics.Path()
-        for (index in 0 until count) {
-            val x = samples[index * NATIVE_SAMPLE_STRIDE]
-            val y = samples[index * NATIVE_SAMPLE_STRIDE + 1]
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        val full = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
+        // The firmware's fast pen follows pressure a little (its sensitivity is 0.3): the line it
+        // draws sits between seven tenths and all of its full width. Drawn at full width throughout,
+        // the saved line came out thicker and heavier than the one written.
+        fun widthAt(index: Int): Float {
+            val pressure = samples[index * NATIVE_SAMPLE_STRIDE + 2]
+            val factor = if (pressure >= 0f) 1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure.coerceIn(0f, 1f)) else 1f
+            return full * factor
         }
         paint.color = argb
-        paint.strokeWidth = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
-        canvas.drawPath(path, paint)
+        for (index in 1 until count) {
+            val from = (index - 1) * NATIVE_SAMPLE_STRIDE
+            val to = index * NATIVE_SAMPLE_STRIDE
+            paint.strokeWidth = (widthAt(index - 1) + widthAt(index)) / 2f
+            canvas.drawLine(samples[from], samples[from + 1], samples[to], samples[to + 1], paint)
+        }
         return true
     }
 
@@ -180,6 +187,8 @@ internal class OnyxStrokeRenderer(
     private companion object {
         val SUPPORTED = setOf("pen", "ballpoint", "brush", "charcoal", "pencil")
         const val FIRMWARE_FOUNTAIN_EXTRA_PX = 3f
+        // The pressure sensitivity the firmware's log shows for its fast pen, which the ballpoint uses.
+        const val BALLPOINT_PRESSURE_SENSITIVITY = 0.3f
         const val MAX_MARKER_PIXELS = 6_000_000L
         const val UNKNOWN_MARKER_PRESSURE = 0.5f
     }
