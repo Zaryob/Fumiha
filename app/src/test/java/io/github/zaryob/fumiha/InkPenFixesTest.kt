@@ -266,9 +266,16 @@ class InkPenFixesTest {
         fake.advanceBy(OnyxPenController.PREVIEW_SHAPE_FRAME_MS + 1L)
         val activePreview = previews.lastOrNull()
         assertTrue("Expected live shape preview while dragging, got $previews", activePreview != null && activePreview.points.size >= 2)
+        // While the shape is dragged the panel takes it area by area, never the ordinary refresh.
+        val held = fake.ops.lastIndexOf("disableUiPost")
+        assertTrue("Expected UI posting held during the shape drag: ${fake.ops}", held >= 0)
+        fake.advanceBy(OnyxPenController.PREVIEW_REPAINT_DELAY_MS + 1L)
+        assertTrue("Expected the preview area repainted: ${fake.ops}", fake.ops.drop(held).any { it.startsWith("repaintArea") })
         controller.callbacks.onRawDrawingTouchPointListReceived(listOf(InkSample(100f, 100f), InkSample(250f, 250f)), isErasing = false)
         controller.callbacks.onEndRawDrawing(false)
         assertEquals(null, previews.last())
+        // Ordinary refresh always comes back once the shape is placed, or the app would freeze.
+        assertTrue("Expected UI posting restored after the drag: ${fake.ops}", fake.ops.lastIndexOf("enableUiPost") > held)
     }
 
     @Test
@@ -447,6 +454,7 @@ class InkPenFixesTest {
         override fun enableUiPost() { ops += "enableUiPost" }
         override fun disableUiPost() { ops += "disableUiPost" }
         override fun invalidatePanel() { ops += "invalidatePanel" }
+        override fun repaintArea(area: BooxRect) { ops += "repaintArea($area)" }
         override fun refreshPanel() { ops += "refreshPanel" }
         override fun applyPalmLock(canvasScreenBounds: BooxRect, excludes: List<BooxRect>): Boolean = true
         override fun releasePalmLock() { ops += "releasePalmLock" }
