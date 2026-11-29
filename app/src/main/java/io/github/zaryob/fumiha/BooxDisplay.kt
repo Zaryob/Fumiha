@@ -109,7 +109,7 @@ internal class BooxDisplay private constructor(private val context: Context) {
     fun refreshRegion(view: View, area: Rect, fast: Boolean): Boolean = runCatching {
         val clipped = Rect(area).takeIf { it.intersect(0, 0, view.width, view.height) } ?: return@runCatching false
         EpdController.refreshScreenRegion(view, clipped.left, clipped.top, clipped.right, clipped.bottom,
-            if (fast) UpdateMode.DU else UpdateMode.GU)
+            if (fast) UpdateMode.ANIMATION else UpdateMode.GU)
         true
     }.getOrDefault(false)
 

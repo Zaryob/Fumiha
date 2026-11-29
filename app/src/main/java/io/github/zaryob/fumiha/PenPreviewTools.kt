@@ -9,7 +9,8 @@ internal val PREVIEWED_PEN_TOOLS = setOf("shapes", "underline", "strike")
 /**
  * Puts a stroke or shape the app draws under the pen on the panel quickly. The ordinary refresh of
  * every frame ran the page's full waveform and trailed the pen; while the pen moves it is held, and
- * only the area the shape covers now and covered a frame ago is updated, in the fast waveform. When
+ * only the area the shape covers now and covered a frame ago is updated, in the fastest waveform,
+ * at the pace the panel can take. When
  * the pen lifts the ordinary refresh comes back and that area is redrawn cleanly once.
  */
 internal class InkPreviewRepaint(
@@ -21,11 +22,15 @@ internal class InkPreviewRepaint(
     private var pending: android.graphics.Rect? = null
     private var touched: android.graphics.Rect? = null
     private var posted = false
+    private var lastRefreshAt = 0L
     private val flush = Runnable {
         posted = false
         val area = pending ?: return@Runnable
         pending = null
-        if (holding) boox.refreshRegion(view, area, fast = true)
+        if (holding) {
+            lastRefreshAt = android.os.SystemClock.uptimeMillis()
+            boox.refreshRegion(view, area, fast = true)
+        }
     }
 
     override fun onPreview(area: android.graphics.Rect?) {
@@ -41,10 +46,12 @@ internal class InkPreviewRepaint(
         pending = pending?.apply { union(next) } ?: next
         touched = touched?.apply { union(next) } ?: android.graphics.Rect(next)
         shown = android.graphics.Rect(area)
-        // The app draws the new frame first; the panel is told just after.
+        // The app draws the new frame first; the panel is told just after, and never faster than it
+        // can update: requests sent sooner queued up, and the shape fell further behind the pen.
         if (!posted) {
             posted = true
-            view.postDelayed(flush, FRAME_DELAY_MS)
+            val sincePanel = android.os.SystemClock.uptimeMillis() - lastRefreshAt
+            view.postDelayed(flush, maxOf(FRAME_DELAY_MS, PANEL_UPDATE_MS - sincePanel))
         }
     }
 
@@ -64,6 +71,8 @@ internal class InkPreviewRepaint(
 
     private companion object {
         const val FRAME_DELAY_MS = 24L
+        // About how long the panel takes for one fast update.
+        const val PANEL_UPDATE_MS = 120L
         const val SETTLE_DELAY_MS = 80L
     }
 }
