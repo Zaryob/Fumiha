@@ -420,7 +420,17 @@ class ScrapbookTest {
             assertTrue(model.scrapbook.page.items.any { it.text == "Canlı alıntı" })
             assertTrue(model.scrapbook.page.items.any { it.text == "Canlı yorum" })
 
+            // A notebook exports as PDF unless another format was chosen.
+            val pdfExport = files.newFile("export.pdf")
             assertNotNull("Export should succeed for free-form scrapbook pages", model.beginStudyExport())
+            model.finishStudyExport(Uri.fromFile(pdfExport))
+            withTimeout(5_000) {
+                while (pdfExport.length() == 0L) delay(25)
+            }
+            assertTrue(pdfExport.readBytes().decodeToString(0, 5) == "%PDF-")
+
+            model.dispatch("set:opt.exp:md")
+            assertNotNull(model.beginStudyExport())
             model.finishStudyExport(Uri.fromFile(exportFile))
             withTimeout(5_000) {
                 while (exportFile.length() == 0L) delay(25)
@@ -431,6 +441,7 @@ class ScrapbookTest {
             assertTrue(markdown, markdown.contains("Canlı alıntı"))
             assertTrue(markdown, markdown.contains("<svg"))
         } finally {
+            model.dispatch("set:opt.exp:pdf")
             createdNbId?.let { model.dispatch("noteDelete:$it") }
             repository.hide(setOf(book.id))
             dir.deleteRecursively()
