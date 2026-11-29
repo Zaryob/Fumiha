@@ -167,6 +167,13 @@ class ReadingActivity : FragmentActivity() {
     private var onyxFloatMenuOpen = false
     private var readerResumed = false
     private var frontLightReadback: Job? = null
+    /** The page's own text selection in an EPUB, kept while its strip is open. */
+    private var epubSelectionMode: ActionMode? = null
+    private var epubSelectionSettle: Job? = null
+    private var epubSelectionShown: String? = null
+    private var epubSelectionDismiss: Job? = null
+    /** Whether the page shows its own selection, which the reader's focus mark must not cover twice. */
+    private var epubPageSelection by mutableStateOf(false)
     private val onyxReceiver by lazy {
         OnyxSystemReceiver { event ->
             when (event) {
@@ -1274,6 +1281,8 @@ class ReadingActivity : FragmentActivity() {
                             boxes, wrap, { EpubStrikeStyle.ELEMENT }, EpubStrikeStyle.STYLESHEET))
                         decorationTemplates.set(EpubWavyStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
                             boxes, wrap, { EpubWavyStyle.ELEMENT }, EpubWavyStyle.STYLESHEET))
+                        decorationTemplates.set(EpubHighlightStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
+                            boxes, wrap, EpubHighlightStyle::element, EpubHighlightStyle.STYLESHEET))
                         if (customFontName.isNotEmpty() && customFaces.isNotEmpty()) {
                             addFontFamilyDeclaration(
                                 fontFamily = ReadiumFontFamily(customFontName),
@@ -1371,7 +1380,8 @@ class ReadingActivity : FragmentActivity() {
         }
         LaunchedEffect(navigator, preferences) { navigator?.submitPreferences(preferences) }
         val marks = model.annotations
-        val focus = model.textFocus
+        // While the page shows its own selection the reader's focus mark would draw it a second time.
+        val focus = model.textFocus?.takeUnless { epubPageSelection }
         LaunchedEffect(navigator, marks, focus) {
             val decorations = marks.mapNotNull { mark ->
                 val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
@@ -1384,6 +1394,11 @@ class ReadingActivity : FragmentActivity() {
             }
             navigator?.applyDecorations(listOfNotNull(selected), "focus")
         }
+        // A mark saved, a note begun or the strip closed: the selection on the page has been used.
+        val toolMode = state.s("r.tool.mode")
+        LaunchedEffect(toolMode) {
+            if (toolMode != "selection") releaseEpubSelection()
+        }
     }
 
     /**
@@ -1391,59 +1406,95 @@ class ReadingActivity : FragmentActivity() {
      * started without items, so it never shows; it used to come first and offer half of the same
      * actions, and a mark like underline took a second menu to reach.
      */
-    private fun epubSelectionMenu(surfaceOrigin: () -> Offset) = object : ActionMode.Callback {
+    private fun epubSelectionMenu(surfaceOrigin: () -> Offset) = object : ActionMode.Callback2() {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             if (model.state.liveNoteOpen()) return false
-            openReaderStrip(mode, MARK_EPUB_SELECTION)
+            epubSelectionDismiss?.cancel()
+            epubSelectionMode = mode
+            epubPageSelection = true
+            epubSelectionShown = null
+            settle(mode)
             return true
         }
 
-        override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
-        override fun onDestroyActionMode(mode: ActionMode) = Unit
-
-        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-            if (item.itemId !in listOf(HIGHLIGHT_EPUB_SELECTION, MARK_EPUB_SELECTION, SCRAP_EPUB_SELECTION)) return false
-            openReaderStrip(mode, item.itemId)
-            return true
+        // The web view asks again each time the selection or its handles move.
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+            settle(mode)
+            return false
         }
 
-        private fun openReaderStrip(mode: ActionMode, itemId: Int) {
-            lifecycleScope.launch {
+        override fun onGetContentRect(mode: ActionMode, view: View, outRect: android.graphics.Rect) {
+            super.onGetContentRect(mode, view, outRect)
+            settle(mode)
+        }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem) = false
+
+        override fun onDestroyActionMode(mode: ActionMode) {
+            if (epubSelectionMode !== mode) return
+            epubSelectionMode = null
+            epubSelectionShown = null
+            epubSelectionSettle?.cancel()
+            // The selection was let go on the page, not through the strip: the strip goes with it.
+            // A handle dragged makes the web view end its action mode and start a new one at once,
+            // so the strip waits a moment: closing it at once also ended the new selection.
+            epubSelectionDismiss?.cancel()
+            epubSelectionDismiss = lifecycleScope.launch {
+                delay(EPUB_SELECTION_SETTLE_MS)
+                if (epubSelectionMode != null) return@launch
+                epubPageSelection = false
+                if (model.state.s("r.tool.mode") == "selection") dispatch("dismissTool")
+            }
+        }
+
+        /**
+         * The strip opens once the selection holds still, and the web view keeps the selection and
+         * its handles meanwhile, so a held word can still be dragged out over the next ones. It
+         * used to open at the first word and clear the selection at once, leaving nothing to drag.
+         */
+        private fun settle(mode: ActionMode) {
+            epubSelectionSettle?.cancel()
+            epubSelectionSettle = lifecycleScope.launch {
+                delay(EPUB_SELECTION_SETTLE_MS)
+                if (epubSelectionMode !== mode) return@launch
                 val navigator = model.epubNavigator ?: return@launch
-                navigator.currentSelection()?.let { selection ->
-                    val origin = surfaceOrigin()
-                    val bounds = selection.rect?.let { rect ->
-                        androidx.compose.ui.geometry.Rect(rect.left, rect.top, rect.right, rect.bottom).translate(origin)
-                    }
-                    model.selectionAnchor = bounds?.takeIf { !it.isEmpty }?.let { rect ->
-                        SelectionGeometry(
-                            bounds = rect,
-                            start = Offset(rect.left, rect.bottom),
-                            startLine = rect.height,
-                            end = Offset(rect.right, rect.bottom),
-                            endLine = rect.height,
-                            surface = origin,
-                        )
-                    }
-                    model.selectEpub(selection.locator)
-                    when (itemId) {
-                        HIGHLIGHT_EPUB_SELECTION -> model.dispatch("highlightEpubSelection")
-                        SCRAP_EPUB_SELECTION -> {
-                            val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full")
-                        }
-                    }
+                val selection = navigator.currentSelection() ?: return@launch
+                val key = selection.locator.toJSON().toString()
+                if (key == epubSelectionShown && model.state.s("r.tool.mode") == "selection") return@launch
+                epubSelectionShown = key
+                val origin = surfaceOrigin()
+                val bounds = selection.rect?.let { rect ->
+                    androidx.compose.ui.geometry.Rect(rect.left, rect.top, rect.right, rect.bottom).translate(origin)
                 }
-                mode.finish()
-                navigator.clearSelection()
+                model.selectionAnchor = bounds?.takeIf { !it.isEmpty }?.let { rect ->
+                    SelectionGeometry(
+                        bounds = rect,
+                        start = Offset(rect.left, rect.bottom),
+                        startLine = rect.height,
+                        end = Offset(rect.right, rect.bottom),
+                        endLine = rect.height,
+                        surface = origin,
+                        grips = false,
+                    )
+                }
+                model.selectEpub(selection.locator)
             }
         }
     }
+
+    /** Lets the page's own selection go once the strip has used it or been closed. */
+    private fun releaseEpubSelection() {
+        val mode = epubSelectionMode ?: return
+        epubSelectionMode = null
+        epubPageSelection = false
+        epubSelectionShown = null
+        epubSelectionSettle?.cancel()
+        mode.finish()
+        model.epubNavigator?.clearSelection()
+    }
 }
 
-private const val MARK_EPUB_SELECTION = 0x4B616E73
-private const val SCRAP_EPUB_SELECTION = 0x4B616E74
-private const val HIGHLIGHT_EPUB_SELECTION = 0x4B616E75
+private const val EPUB_SELECTION_SETTLE_MS = 450L
 
 private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
 

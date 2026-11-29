@@ -16,6 +16,8 @@ internal data class SelectionGeometry(
     val end: androidx.compose.ui.geometry.Offset,
     val endLine: Float,
     val surface: androidx.compose.ui.geometry.Offset,
+    /** False where the page draws its own selection handles, as an EPUB's web view does. */
+    val grips: Boolean = true,
 )
 
 internal val ANNOTATION_STYLES = listOf("underline", "highlight", "strike", "wavy")
@@ -165,18 +167,49 @@ internal class EpubWavyStyle() : org.readium.r2.navigator.Decoration.Style {
     }
 }
 
+/**
+ * A highlight in an EPUB, drawn as the reader's marker is on a book page: a solid tint multiplied
+ * onto the text, line box by line box. Readium's own highlight pads each box, rounds its corners
+ * and lays a third-strength tint, so neighbouring boxes overlapped into darker seams and the
+ * colour came out as an uneven wash on E Ink.
+ */
+internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Decoration.Style {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = dest.writeInt(tint)
+    override fun equals(other: Any?) = other is EpubHighlightStyle && other.tint == tint
+    override fun hashCode() = tint
+
+    companion object {
+        @JvmField val CREATOR = object : android.os.Parcelable.Creator<EpubHighlightStyle> {
+            override fun createFromParcel(source: android.os.Parcel) = EpubHighlightStyle(source.readInt())
+            override fun newArray(size: Int) = arrayOfNulls<EpubHighlightStyle>(size)
+        }
+
+        fun element(decoration: org.readium.r2.navigator.Decoration): String {
+            val tint = (decoration.style as? EpubHighlightStyle)?.tint ?: GRAY
+            return "<div class=\"fumiha-highlight\" style=\"background-color:#%06X\"></div>".format(tint and 0xFFFFFF)
+        }
+
+        const val STYLESHEET = ".fumiha-highlight{box-sizing:border-box;mix-blend-mode:multiply;}"
+
+        /** The swatches as they look laid over white paper; multiplied, the text under them stays black. */
+        const val GRAY = 0xFFCFCFCF.toInt()
+        const val YELLOW = 0xFFF0D98F.toInt()
+        const val BLUE = 0xFFB4C6D9.toInt()
+        const val GREEN = 0xFFB9CDBF.toInt()
+    }
+}
+
 /** How a saved mark is shown in an EPUB. */
 internal fun ReaderAnnotation.epubStyle(color: Boolean): org.readium.r2.navigator.Decoration.Style = when (style) {
     "strike" -> EpubStrikeStyle()
     "wavy" -> EpubWavyStyle()
     "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(android.graphics.Color.BLACK)
-    // The EPUB view lays its highlight over the text at about a third of the colour's strength, so
-    // the full swatch colours are passed: pale ones came out as a cream wash E Ink barely shows.
-    else -> org.readium.r2.navigator.Decoration.Style.Highlight(
+    else -> EpubHighlightStyle(
         if (color && colorIndex in 0..2) when (colorIndex) {
-            1 -> 0xFF2E5E8E.toInt()
-            2 -> 0xFF3D7051.toInt()
-            else -> 0xFFD4A017.toInt()
-        } else 0xFF6E6E6E.toInt(),
+            1 -> EpubHighlightStyle.BLUE
+            2 -> EpubHighlightStyle.GREEN
+            else -> EpubHighlightStyle.YELLOW
+        } else EpubHighlightStyle.GRAY,
     )
 }

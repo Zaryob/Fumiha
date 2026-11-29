@@ -73,7 +73,7 @@ internal fun SelectionLayer(
 ) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
-        if (geometry != null && !existing) {
+        if (geometry != null && !existing && geometry.grips) {
             SelectionGrip("start", geometry.start - origin, geometry.startLine, geometry.surface, dispatch)
             SelectionGrip("end", geometry.end - origin, geometry.endLine, geometry.surface, dispatch)
         }
