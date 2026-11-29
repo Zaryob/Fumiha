@@ -128,27 +128,14 @@ internal class BooxDisplay private constructor(private val context: Context) {
      * SDK's setters only reach the app side. Any region brush another app left behind is cleared
      * first, and each call stands alone so one the firmware lacks does not stop the rest.
      */
-    /**
-     * The device's own parameters for a stroke style, as its reader hands them to the firmware with
-     * the style. The pencil's grain needs them; without them that style did not draw live at all.
-     */
-    fun deviceStrokeParameters(style: Int): FloatArray? = runCatching {
-        com.onyx.android.sdk.device.Device.currentDevice().getStrokeParameters(style)
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
-
-    fun applyFirmwareBrush(
-        region: Rect, style: Int, widthPx: Float, colorArgb: Int,
-        params: FloatArray? = null, eraserTrack: Boolean = false,
-    ) {
-        val eraserParams = params?.takeIf { eraserTrack }
+    fun applyFirmwareBrush(region: Rect, style: Int, widthPx: Float, colorArgb: Int, eraserParams: FloatArray? = null) {
         val helper = runCatching { Class.forName("android.onyx.ViewUpdateHelper") }.getOrNull() ?: return
         runCatching { helper.getMethod("clearScreenHandWritingRegionConfig").invoke(null) }
         runCatching { helper.getMethod("setStrokeStyle", Int::class.javaPrimitiveType).invoke(null, style) }
         runCatching { helper.getMethod("setStrokeWidth", Float::class.javaPrimitiveType).invoke(null, widthPx) }
         runCatching { helper.getMethod("setStrokeColor", Int::class.javaPrimitiveType).invoke(null, colorArgb) }
-        if (params != null) {
-            runCatching { helper.getMethod("setStrokeParameters", Int::class.javaPrimitiveType, FloatArray::class.java).invoke(null, style, params) }
-            runCatching { com.onyx.android.sdk.device.Device.currentDevice().setStrokeParameters(style, params) }
+        if (eraserParams != null) {
+            runCatching { helper.getMethod("setStrokeParameters", Int::class.javaPrimitiveType, FloatArray::class.java).invoke(null, style, eraserParams) }
         }
         runCatching {
             val strokeClass = Class.forName("android.onyx.handwriting.StrokeConfig")
@@ -159,9 +146,9 @@ internal class BooxDisplay private constructor(private val context: Context) {
             set(stroke, "strokeStyle", style)
             set(stroke, "strokeWidth", widthPx)
             set(stroke, "strokeColor", colorArgb)
-            if (params != null) set(stroke, "params", params)
             if (eraserParams != null) {
                 // The firmware's own reader paints the eraser's track this way.
+                set(stroke, "params", eraserParams)
                 set(stroke, "eraserRawDrawingEnabled", true)
                 set(stroke, "eraserRawDrawingPainter", style)
             }

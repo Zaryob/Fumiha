@@ -157,7 +157,7 @@ class ReadingActivity : FragmentActivity() {
     private val liveNotePad = io.github.zaryob.fumiha.prototype.reader.LiveNotePad()
     private val nativeStrokeRenderer by lazy {
         booxDisplay?.let { display ->
-            display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview, resources.displayMetrics.densityDpi.toFloat()) }
+            display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview) }
         }
     }
     private var penUiRevision by androidx.compose.runtime.mutableIntStateOf(0)
