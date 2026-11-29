@@ -3,7 +3,9 @@ package io.github.zaryob.fumiha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -142,6 +144,11 @@ internal fun ScrapbookPane(
     var creatingNotebook by remember { mutableStateOf(false) }
     var pickingTemplate by remember(book.notebookId) { mutableStateOf(false) }
     val pickCustomFile = LocalPickCustomTemplateFile.current
+    // While the notebook list is open no touch on the page places a waiting quote, nor just after.
+    LaunchedEffect(choosing) {
+        book.placementHoldUntil = if (choosing) Long.MAX_VALUE
+        else android.os.SystemClock.uptimeMillis() + ScrapbookController.PLACEMENT_HOLD_MS
+    }
     DisposableEffect(book) { onDispose { book.finishEditing(); book.flush() } }
     val notebookTemplate = active?.template ?: state.noteTemplate()
     // The choosers take the page's place, so the pen engine lets go of the sheet underneath.
@@ -298,7 +305,16 @@ internal fun ScrapbookPane(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(stringResource(R.string.scrap_place_hint), Modifier.weight(1f), color = Ink, fontSize = 14.sp, maxLines = 2)
-                BarButton(null, stringResource(R.string.scrap_place_here), text = true, emphasized = true, enabled = book.loaded) { book.placeAuto() }
+                // The quote stays waiting while another notebook is chosen; it goes where it is placed.
+                if (notebooks.size > 1) {
+                    BarButton("notes", stringResource(R.string.scrap_other_notebook), text = true,
+                        modifier = Modifier.testTag("scrapbook-placing-switch")) {
+                        layoutMenu = false
+                        choosing = true
+                    }
+                }
+                BarButton(null, stringResource(R.string.scrap_place_here), text = true, emphasized = true, enabled = book.loaded,
+                    modifier = Modifier.testTag("scrapbook-place-here")) { book.placeAuto() }
                 BarButton(null, stringResource(R.string.scrap_cancel), text = true) { book.pending = null }
             }
         }
@@ -449,10 +465,32 @@ internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onC
  * Every notebook as a small picture of its latest page. Tapping one goes straight to that page; a
  * new notebook opens on its first, empty page, ready to write on.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
     var creating by rememberSaveable { mutableStateOf(false) }
+    // A long press on a notebook asks whether to delete it.
+    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val deleting = deletingId?.let { id -> state.studyNotebooks().firstOrNull { it.id == id } }
+    if (deleting != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { deletingId = null }) {
+            Column(
+                Modifier.widthIn(max = 420.dp).background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("notebook-delete-dialog"),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(stringResource(R.string.scrap_delete_named, deleting.title), color = Ink, fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    BarButton(null, stringResource(R.string.scrap_cancel), text = true) { deletingId = null }
+                    BarButton(null, stringResource(R.string.scrap_delete), text = true, emphasized = true,
+                        modifier = Modifier.testTag("notebook-delete-confirm")) {
+                        dispatch("noteDelete:${deleting.id}")
+                        deletingId = null
+                    }
+                }
+            }
+        }
+    }
     val pickCustomFile = LocalPickCustomTemplateFile.current
     if (creating) {
         NewNotebookCreatorPane(model, state, { onImported -> pickCustomFile?.invoke(onImported) },
@@ -477,7 +515,11 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                 val preview = previews[notebook.id]
                 Column(
                     Modifier.width(cardWidth).clip(ControlShape).testTag("notebook-index-item")
-                        .clickable(role = Role.Button) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
+                        .combinedClickable(
+                            role = Role.Button,
+                            onLongClickLabel = stringResource(R.string.scrap_delete),
+                            onLongClick = { deletingId = notebook.id },
+                        ) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThumbnailTemplates(model) {
@@ -743,9 +785,10 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                         val start = down.position / scale
                         val current = controller.page
                         if (controller.pending != null) {
-                            // The next touch on the sheet is where the waiting quote goes.
+                            // A deliberate tap on the sheet is where the waiting quote goes. A drag, or a
+                            // touch right after another notebook opened, places nothing.
                             val up = waitForLift(down.id) ?: return@awaitEachGesture
-                            controller.place(up.x / scale, up.y / scale)
+                            if (controller.acceptsPlacementTap(down.uptimeMillis)) controller.place(up.x / scale, up.y / scale)
                             return@awaitEachGesture
                         }
                         when (controller.mode) {

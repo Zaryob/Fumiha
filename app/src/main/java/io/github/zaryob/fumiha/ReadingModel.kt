@@ -245,6 +245,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    /**
+     * Makes a numbered notebook on the paper used last and opens it. Its own write refreshes the
+     * notebooks once it is stored, so no second default notebook is made meanwhile.
+     */
+    private fun openFreshNotebook() {
+        val id = createNotebook("", state.noteTemplate(), linkToBook = false)
+        reduce("noteOpen:$id")
+    }
+
     fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null, linkToBook: Boolean = true): String {
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
@@ -950,6 +959,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.flush()
                 reduce(action)
                 loadNotebookPreviews()
+                // With no notebook at all the list would be empty: a new notebook opens instead.
+                viewModelScope.launch {
+                    notebookRefresh?.join()
+                    lastWrite?.join()
+                    if (state.b("notes.browse") && repository.studyNotebooks().isEmpty()) openFreshNotebook()
+                }
             }
             "noteSelect", "noteOpen" -> {
                 reduce(action)
@@ -973,10 +988,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     scrapbook.forget(targetId)
                     reduce(action)
                     val nextId = state.s("notes.active").ifEmpty { null }
+                    val lastOne = state.studyNotebooks().isEmpty()
                     write {
                         repository.deleteStudyNotebook(targetId)
-                        refreshStudyNotebooks(nextId)
+                        if (!lastOne) refreshStudyNotebooks(nextId)
                     }
+                    // The last notebook gone, a new one opens, ready to write in.
+                    if (lastOne) openFreshNotebook()
                 }
             }
             "noteTemplate" -> {

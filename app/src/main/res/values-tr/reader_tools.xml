@@ -170,8 +170,8 @@
     <string name="scrap_text">Metin</string>
     <string name="scrap_delete">Sil</string>
     <string name="scrap_undo">Geri al</string>
-    <string name="scrap_place_hint">Alıntının duracağı yere dokun.</string>
-    <string name="scrap_place_here">Buraya yerleştir</string>
+    <string name="scrap_place_hint">Alıntının duracağı yere dokun ya da başka bir defter seç.</string>
+    <string name="scrap_place_here">Bu deftere ekle</string>
     <string name="scrap_cancel">Vazgeç</string>
     <string name="scrap_previous_page">Önceki sayfa</string>
     <string name="scrap_next_page">Sonraki sayfa</string>
@@ -196,6 +196,8 @@
     <string name="scrap_stacked">Alt alta</string>
     <string name="scrap_swap_sides">Yer değiştir</string>
     <string name="scrap_rename">Yeniden adlandır</string>
+    <string name="scrap_other_notebook">Başka defter</string>
+    <string name="scrap_delete_named">“%1$s” ve bütün sayfaları silinsin mi?</string>
     <string name="scrap_delete_confirm">Defter silinsin mi?</string>
     <string name="scrap_added_toast">%1$s · Sayfa %2$d\'e eklendi</string>
     <string name="scrap_open_short">Aç</string>

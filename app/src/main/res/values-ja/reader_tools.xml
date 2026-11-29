@@ -171,8 +171,8 @@
     <string name="scrap_text">テキスト</string>
     <string name="scrap_delete">削除</string>
     <string name="scrap_undo">元に戻す</string>
-    <string name="scrap_place_hint">引用を置く場所をページ上でタップしてください。</string>
-    <string name="scrap_place_here">ここに配置</string>
+    <string name="scrap_place_hint">引用を置く場所をページ上でタップするか、別のノートを選んでください。</string>
+    <string name="scrap_place_here">このノートに追加</string>
     <string name="scrap_cancel">キャンセル</string>
     <string name="scrap_previous_page">前のページ</string>
     <string name="scrap_next_page">次のページ</string>
@@ -197,6 +197,8 @@
     <string name="scrap_stacked">上下に並べる</string>
     <string name="scrap_swap_sides">左右を入れ替え</string>
     <string name="scrap_rename">名前を変更</string>
+    <string name="scrap_other_notebook">別のノート</string>
+    <string name="scrap_delete_named">「%1$s」とすべてのページを削除しますか？</string>
     <string name="scrap_delete_confirm">ノートを削除しますか？</string>
     <string name="scrap_added_toast">%1$s · %2$dページに追加しました</string>
     <string name="scrap_open_short">開く</string>

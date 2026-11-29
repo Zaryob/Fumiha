@@ -196,6 +196,47 @@ class ScrapbookTest {
         assertFalse(model.state.s("msg") == context.getString(R.string.scrap_storage_error))
     }
 
+    @Test fun aWaitingQuoteFollowsTheReaderToAnotherNotebookAndIsPlacedOnlyThere() = runBlocking(Dispatchers.Main) {
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.Main.immediate + job)
+        val storage = mutableMapOf<String, MutableMap<Int, String>>()
+        val placedIn = mutableListOf<String>()
+        val controller = ScrapbookController(
+            scope = scope,
+            loadPages = { id -> storage[id].orEmpty().entries.sortedBy { it.key }.map { it.key to it.value } },
+            loadLegacy = { emptyList() },
+            savePages = { id, pages -> storage.getOrPut(id) { mutableMapOf() }.putAll(pages) },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+            onPlaced = { id, _, _ -> placedIn += id },
+        )
+        try {
+            controller.open("nb-first")
+            withTimeout(2_000) { while (!controller.loaded) delay(10) }
+            val quote = ScrapItem("q-wait", "quote", 0f, 0f, 400f, "A quote waiting for its notebook")
+            controller.pending = quote
+
+            // Choosing another notebook keeps the quote waiting, and a touch right then places nothing.
+            controller.open("nb-second")
+            assertEquals(quote, controller.pending)
+            withTimeout(2_000) { while (!controller.loaded) delay(10) }
+            assertFalse(controller.acceptsPlacementTap(android.os.SystemClock.uptimeMillis()))
+            assertTrue(controller.acceptsPlacementTap(android.os.SystemClock.uptimeMillis() + ScrapbookController.PLACEMENT_HOLD_MS))
+
+            controller.placeAuto()
+            assertNull(controller.pending)
+            assertEquals(listOf("nb-second"), placedIn)
+            assertTrue(controller.page.items.any { it.id == "q-wait" })
+            controller.flush()
+            controller.open("nb-first")
+            withTimeout(2_000) { while (!controller.loaded) delay(10) }
+            assertTrue("the first notebook stays without the quote", controller.page.items.none { it.id == "q-wait" })
+        } finally {
+            job.cancel()
+        }
+    }
+
     @Test fun undoSkipsUntouchedCheckpointAndCancelledBlankBox() = runBlocking(Dispatchers.Main) {
         val job = SupervisorJob()
         val scope = CoroutineScope(Dispatchers.Main.immediate + job)

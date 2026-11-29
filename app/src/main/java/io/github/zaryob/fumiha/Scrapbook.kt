@@ -444,6 +444,15 @@ internal class ScrapbookController(
     var selection by mutableStateOf(emptySet<String>())
     /** A quote taken from the book that is waiting for a place on the page. */
     var pending by mutableStateOf<ScrapItem?>(null)
+    /**
+     * Touches on the sheet do not place the waiting quote before this time: right after a notebook
+     * opens, or the notebook list closes, a touch is not a choice of place.
+     */
+    var placementHoldUntil = 0L
+
+    /** True when a tap on the sheet may place the waiting quote now. */
+    fun acceptsPlacementTap(now: Long = android.os.SystemClock.uptimeMillis()) =
+        pending != null && loaded && now >= placementHoldUntil
     var editing by mutableStateOf<String?>(null)
     var loaded by mutableStateOf(false)
         private set
@@ -473,6 +482,10 @@ internal class ScrapbookController(
 
     val page: ScrapPage get() = pages.getOrNull(pageIndex) ?: ScrapPage()
 
+    companion object {
+        const val PLACEMENT_HOLD_MS = 600L
+    }
+
     fun newId(prefix: String) = "$prefix-${System.currentTimeMillis().toString(36)}-${nextId++}"
 
     fun requestSelection(id: String, page: Int, itemId: String) {
@@ -500,7 +513,8 @@ internal class ScrapbookController(
         dirty.clear()
         notebookId = id
         loaded = false
-        pending = null
+        // A quote waiting for a place follows the reader to the notebook they switch to.
+        placementHoldUntil = android.os.SystemClock.uptimeMillis() + PLACEMENT_HOLD_MS
         dragPreview = null
         pages.clear()
         history.clear()
@@ -548,7 +562,6 @@ internal class ScrapbookController(
         dirty.clear()
         loading?.cancel()
         loading = null
-        pending = null
         dragPreview = null
         history.clear()
         canUndo = false
