@@ -880,16 +880,18 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
     ) {
         BookCover(book, color, Modifier.height(64.dp).width(46.dp), tiny = true, padding = 4.dp)
         Column(Modifier.weight(1f)) {
-            LibraryText(book.t, size = 17, bold = true, serif = true, maxLines = 1, color = Ink)
+            LibraryText(book.t, size = 17, bold = true, serif = true, maxLines = if (search) 2 else 1, color = Ink)
             val author = if (search || book.series.isEmpty()) book.a else "${book.a} · ${book.series} ${book.sn}"
             LibraryText(author, maxLines = 1, color = InkSecondary)
+            // In search the file name goes under the title: beside it, a long name took the row's
+            // width and left the title a few letters.
+            if (search && book.filename.isNotBlank()) {
+                LibraryText(book.filename, size = 12, color = InkSecondary, maxLines = 1)
+            }
         }
         if (search) {
             Column(horizontalAlignment = Alignment.End) {
                 LibraryText("${book.f} · ${book.positionLabel.ifBlank { stringResource(R.string.lib_percent, book.p) }}", color = Ink, maxLines = 1)
-                if (book.filename.isNotBlank()) {
-                    LibraryText(book.filename, size = 12, color = InkSecondary, maxLines = 1)
-                }
             }
         } else {
             Column(horizontalAlignment = Alignment.End) {
