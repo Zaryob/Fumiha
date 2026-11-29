@@ -107,6 +107,7 @@ private val iconPaths = mapOf(
     "ruled" to "M4 7h16M4 12h16M4 17h16M7 4v16",
     "notes" to "M6 3h10l4 4v14H6zM16 3v4h4M9 11h7M9 15h7M9 19h4",
     "split" to "M3 4h18v16H3zM12 4v16M6 9h3M15 9h3",
+    "swap" to "M7 7h12M15 3l4 4-4 4M17 17H5M9 13l-4 4 4 4",
     "palette" to "M12 3a9 9 0 0 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A3.7 3.7 0 0 0 21 10.7C21 6.4 17 3 12 3z",
     "lock" to "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z",
     "fold" to "M3 4h18v16H3zM16 4v16M7 12h6M10 9l3 3-3 3",
@@ -152,7 +153,12 @@ fun Icon(
         }
         return
     }
-    val vector = requireNotNull(vectors[name]) { "Unknown prototype icon: $name" }
+    // A missing icon leaves its space empty instead of taking the app down with it.
+    val vector = vectors[name] ?: run {
+        android.util.Log.w("Fumiha", "Unknown prototype icon: $name")
+        Box(iconSpace)
+        return
+    }
     Image(
         painter = rememberVectorPainter(vector),
         contentDescription = null,
