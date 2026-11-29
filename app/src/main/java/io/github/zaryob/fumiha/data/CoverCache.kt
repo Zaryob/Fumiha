@@ -24,6 +24,9 @@ internal class CoverCache(
     }
 
     private val missing = LruCache<String, Unit>(512)
+
+    /** Drops the covers held in memory; they come back from the files on disk when shown again. */
+    fun trimMemory() = memory.evictAll()
     private val revision = MutableStateFlow(0L)
     val updates = revision.asStateFlow()
 

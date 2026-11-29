@@ -31,6 +31,7 @@ internal class DjvuDocument private constructor(
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
     }
     private val pageBounds = LruCache<Int, RectF>(128)
+    private val scratch = PageScratch()
 
     override suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames, trimMargins = true)
 
@@ -69,8 +70,12 @@ internal class DjvuDocument private constructor(
             val width = layout.area.width().coerceAtLeast(1)
             val height = layout.area.height().coerceAtLeast(1)
             val pixels = file.render(index, scale, left, top, width, height)
-            val created = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-            val bitmap = if (cache === frames) created.toDisplayBitmap() else created
+            val bitmap = if (cache === frames) {
+                scratch.take(width, height).let { surface ->
+                    surface.setPixels(pixels, 0, width, 0, 0, width, height)
+                    scratch.publish(surface)
+                }
+            } else Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
             PdfFrame(
                 viewport.page, bitmap, layout.rasterBounds, layout.maxX, layout.maxY, layout.scale,
                 layout.offsetX, layout.offsetY, layout.region, fullPage.width(), fullPage.height(),
@@ -125,12 +130,19 @@ internal class DjvuDocument private constructor(
         if (closed || page - 1 !in 0 until file.pageCount) "" else file.pageText(page - 1)?.text.orEmpty()
     }
 
+    override fun trimMemory() = synchronized(this) {
+        frames.evictAll()
+        thumbnails.evictAll()
+        scratch.release()
+    }
+
     override fun close() {
         synchronized(this) {
             if (closed) return
             closed = true
             frames.evictAll()
             thumbnails.evictAll()
+            scratch.release()
             file.close()
             ownedTempFile?.delete()
         }

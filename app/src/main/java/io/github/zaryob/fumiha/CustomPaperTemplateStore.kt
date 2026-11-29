@@ -71,6 +71,12 @@ internal class CustomPaperTemplateStore(
 
     private fun cache(thumbnail: Boolean) = if (thumbnail) thumbnailCache else bitmapCache
 
+    /** Drops the decoded papers; the open page's is decoded again in the background when drawn. */
+    fun trimMemory() {
+        bitmapCache.evictAll()
+        thumbnailCache.evictAll()
+    }
+
     /** What is already in memory. Safe to call while drawing: it never touches a file. */
     fun cached(id: String, thumbnail: Boolean = false): Bitmap? = cache(thumbnail).get(id)?.takeIf { !it.isRecycled }
 

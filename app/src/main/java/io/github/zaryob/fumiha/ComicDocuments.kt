@@ -39,6 +39,7 @@ internal class ComicDocument private constructor(
     }
     private val pageBounds = LruCache<Int, RectF>(128)
     private val dimensions = LruCache<Int, Pair<Int, Int>>(256)
+    private val scratch = PageScratch()
 
     override suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames, trimMargins = true)
 
@@ -87,9 +88,10 @@ internal class ComicDocument private constructor(
             val desiredFullH = (targetEdge / regionFracH).roundToInt().coerceAtLeast(1)
             val sourceBitmap = decodeSampledBitmap(encoded, desiredFullW, desiredFullH) ?: return@synchronized null
 
-            val bitmap = Bitmap.createBitmap(layout.area.width(), layout.area.height(), Bitmap.Config.ARGB_8888)
+            val display = cache === frames
+            val bitmap = if (display) scratch.take(layout.area.width(), layout.area.height())
+            else Bitmap.createBitmap(layout.area.width(), layout.area.height(), Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
             try {
-                bitmap.eraseColor(Color.WHITE)
                 val canvas = Canvas(bitmap)
                 val sampleScaleX = sourceBitmap.width.toFloat() / srcW
                 val sampleScaleY = sourceBitmap.height.toFloat() / srcH
@@ -114,7 +116,7 @@ internal class ComicDocument private constructor(
                 }
                 canvas.drawBitmap(sourceBitmap, drawMatrix, paint)
             } catch (error: Exception) {
-                bitmap.recycle()
+                if (!display) bitmap.recycle()
                 throw error
             } finally {
                 sourceBitmap.recycle()
@@ -122,7 +124,7 @@ internal class ComicDocument private constructor(
 
             PdfFrame(
                 page = viewport.page,
-                bitmap = if (cache === frames) bitmap.toDisplayBitmap() else bitmap,
+                bitmap = if (display) scratch.publish(bitmap) else bitmap,
                 rasterBounds = layout.rasterBounds,
                 maxPanX = layout.maxX,
                 maxPanY = layout.maxY,
@@ -155,11 +157,18 @@ internal class ComicDocument private constructor(
         return dims.first > dims.second * 1.05f
     }
 
+    override fun trimMemory() = synchronized(this) {
+        frames.evictAll()
+        thumbnails.evictAll()
+        scratch.release()
+    }
+
     override fun close() {
         synchronized(this) {
             closed = true
             frames.evictAll()
             thumbnails.evictAll()
+            scratch.release()
             archive.close()
             ownedTempFile?.delete()
         }

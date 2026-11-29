@@ -41,6 +41,8 @@ class LibraryRepository private constructor(private val context: Context) {
     val library = snapshot.asStateFlow()
     val coverUpdates = covers.updates
 
+    fun trimMemory() = covers.trimMemory()
+
     init {
         // Private temporary files from an interrupted process cannot be reused.
         Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext) {

@@ -637,6 +637,16 @@ class ReadingActivity : FragmentActivity() {
         updateStandbyLock()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Once the reader is out of sight (or the system runs short) its caches are only weight.
+        @Suppress("DEPRECATION")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        ) model.trimMemory()
+    }
+
     override fun onPause() {
         readerResumed = false
         updateNativePenFocus()

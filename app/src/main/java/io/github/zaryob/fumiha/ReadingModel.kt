@@ -460,6 +460,17 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
     }
 
+    /**
+     * Answers the system's call to give memory back: the pages, covers, papers and recognised text
+     * kept for going back to them are dropped, and come back from the book or from disk when needed.
+     */
+    fun trimMemory() {
+        (document as? FixedPageDocument)?.trimMemory()
+        pdfTextReader.trimMemory()
+        customTemplateStore.trimMemory()
+        repository.trimMemory()
+    }
+
     fun setReaderForeground(foreground: Boolean) {
         readerForeground = foreground
         updateCoverage()

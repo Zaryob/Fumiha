@@ -126,6 +126,9 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
 
     fun ocrBatch() = PdfOcrBatch(application)
 
+    /** Drops the pages' text kept in memory; what was recognised stays in the files on disk. */
+    fun trimMemory() = pages.evictAll()
+
     suspend fun read(book: Book, document: PdfDocument, page: Int): PdfPageText = withContext(Dispatchers.IO) {
         mutex.withLock {
             activate(document)

@@ -55,6 +55,12 @@ internal sealed interface FixedPageDocument : ReadingDocument {
     suspend fun render(viewport: PdfViewport): PdfFrame?
     suspend fun thumbnail(page: Int): Bitmap?
     suspend fun renderForText(index: Int, edge: Int = 2160): PdfRaster?
+
+    /**
+     * Lets go of the pages kept for going back and forth, when the system asks for memory. A page on
+     * screen is held by what draws it and is not recycled, so dropping it from here is safe.
+     */
+    fun trimMemory()
 }
 
 internal data class ResolvedViewportFrame(
@@ -179,15 +185,37 @@ internal data class PdfFrame(
 )
 
 /**
- * Moves a rendered page into graphics memory. A page the size of the screen then lives once, on the
- * GPU, instead of once in the app's memory and again as the texture drawn from it, and its upload
- * happens here, off the main thread, rather than in the frame that first shows it. Its pixels can no
- * longer be read, so only pictures that are only drawn take this path.
+ * One drawing surface a document renders its pages into before they move to graphics memory, so a
+ * page turn does not set aside a new screen-sized bitmap (about 18 MB on a large E Ink panel) that
+ * lingers until the next collection. Only used under the document's own lock.
+ *
+ * A published page lives once, on the GPU, instead of once in the app's memory and again as the
+ * texture drawn from it, and its upload happens here, off the main thread, rather than in the frame
+ * that first shows it. Its pixels can no longer be read, so only pictures that are only drawn take
+ * this path.
  */
-internal fun Bitmap.toDisplayBitmap(): Bitmap {
-    val hardware = runCatching { copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: return this
-    recycle()
-    return hardware
+internal class PageScratch {
+    private var bitmap: Bitmap? = null
+
+    /** A white surface of this size, reused while pages keep the same size. */
+    fun take(width: Int, height: Int): Bitmap {
+        val current = bitmap?.takeIf { !it.isRecycled && it.width == width && it.height == height }
+        val surface = current ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            bitmap?.recycle()
+            bitmap = it
+        }
+        surface.eraseColor(Color.WHITE)
+        return surface
+    }
+
+    /** The page drawn on [surface] as a picture of its own, in graphics memory when it can be. */
+    fun publish(surface: Bitmap): Bitmap =
+        runCatching { surface.copy(Bitmap.Config.HARDWARE, false) }.getOrNull() ?: surface.copy(Bitmap.Config.ARGB_8888, false)
+
+    fun release() {
+        bitmap?.recycle()
+        bitmap = null
+    }
 }
 
 internal data class TextTarget(
@@ -220,6 +248,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
     private val figures = object : LruCache<Pair<Int, PageBox>, Bitmap>(4 * 1024 * 1024) {
         override fun sizeOf(key: Pair<Int, PageBox>, value: Bitmap) = value.allocationByteCount
     }
+    private val scratch = PageScratch()
 
     override suspend fun render(viewport: PdfViewport): PdfFrame? = render(viewport, frames, trimMargins = true)
 
@@ -244,16 +273,17 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
                 setScale(layout.scale * layout.density, layout.scale * layout.density)
                 postTranslate(layout.offsetX * layout.density - layout.area.left, layout.offsetY * layout.density - layout.area.top)
             }
-            val bitmap = Bitmap.createBitmap(layout.area.width(), layout.area.height(), Bitmap.Config.ARGB_8888)
+            val display = cache === frames
+            val bitmap = if (display) scratch.take(layout.area.width(), layout.area.height())
+            else Bitmap.createBitmap(layout.area.width(), layout.area.height(), Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
             try {
-                bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, if (trimMargins) null else layout.clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             } catch (error: Exception) {
-                bitmap.recycle()
+                if (!display) bitmap.recycle()
                 throw error
             }
             PdfFrame(
-                viewport.page, if (cache === frames) bitmap.toDisplayBitmap() else bitmap,
+                viewport.page, if (display) scratch.publish(bitmap) else bitmap,
                 layout.rasterBounds, layout.maxX, layout.maxY, layout.scale,
                 layout.offsetX, layout.offsetY, layout.region, page.width.toFloat(), page.height.toFloat(),
             )
@@ -499,6 +529,14 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
     }
 
     @Synchronized
+    override fun trimMemory() {
+        frames.evictAll()
+        thumbnails.evictAll()
+        figures.evictAll()
+        scratch.release()
+    }
+
+    @Synchronized
     override fun close() {
         if (closed) return
         closed = true
@@ -506,6 +544,7 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
         thumbnails.evictAll()
         figures.evictAll()
         pageBounds.evictAll()
+        scratch.release()
         source.close()
     }
 
