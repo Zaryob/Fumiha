@@ -418,7 +418,7 @@ private fun decodeSampledBitmap(encoded: ByteArray, targetWidth: Int, targetHeig
     return BitmapFactory.decodeByteArray(encoded, 0, encoded.size, options)
 }
 
-private fun computeComicContentBounds(bitmap: Bitmap?, fullPage: RectF): RectF {
+internal fun computeComicContentBounds(bitmap: Bitmap?, fullPage: RectF): RectF {
     if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return RectF(fullPage)
     val w = bitmap.width
     val h = bitmap.height

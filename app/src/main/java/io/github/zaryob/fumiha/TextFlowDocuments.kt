@@ -2,6 +2,11 @@ package io.github.zaryob.fumiha
 
 import android.text.Html
 import android.util.Xml
+import io.github.zaryob.fumiha.convert.MobiDrmException
+import io.github.zaryob.fumiha.convert.MobiFile
+import io.github.zaryob.fumiha.convert.MobiToEpub
+import io.github.zaryob.fumiha.convert.imageMediaType
+import io.github.zaryob.fumiha.convert.mobiRawHtml
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.Metadata
 import io.github.zaryob.fumiha.engine.DocumentChapter
@@ -360,149 +365,35 @@ private fun readTagText(parser: XmlPullParser): String {
 }
 
 internal fun parseMobiBytes(bytes: ByteArray): ParsedTextContent {
-    if (bytes.size < 86) throw IOException("Invalid MOBI/PDB header")
-    val pdbName = decodeFixedString(bytes, 0, 32)
-    val numRecords = be16(bytes, 76)
-    if (numRecords <= 0 || 78 + numRecords * 8 > bytes.size) throw IOException("Invalid PDB record table")
-
-    fun recordSlice(index: Int): ByteArray? {
-        if (index !in 0 until numRecords) return null
-        val start = be32(bytes, 78 + index * 8).toInt()
-        val next = if (index + 1 < numRecords) be32(bytes, 78 + (index + 1) * 8).toInt() else bytes.size
-        if (start < 0 || next < start || next > bytes.size) return null
-        return bytes.copyOfRange(start, next)
+    val mobi = try {
+        MobiFile(bytes)
+    } catch (_: MobiDrmException) {
+        throw DrmProtectedDocumentException()
     }
-
-    val rec0 = recordSlice(0) ?: throw IOException("Missing PalmDOC header")
-    if (rec0.size < 16) throw IOException("Truncated PalmDOC header")
-    val compression = be16(rec0, 0)
-    val textRecordCount = be16(rec0, 8)
-    val encryptionType = be16(rec0, 12)
-    if (encryptionType != 0) throw DrmProtectedDocumentException()
-    if (compression != 1 && compression != 2) throw UnsupportedCompressionException()
-
-    val hasMobi = rec0.size >= 132 && String(rec0, 16, 4, Charsets.US_ASCII) == "MOBI"
-    var charset: Charset = Charsets.UTF_8
-    var title = ""
-    var author = ""
-    val tags = linkedSetOf<String>()
-    var firstImageIndex = -1
-    var coverOffset = -1
-
-    if (hasMobi) {
-        val mobiHeaderLen = be32(rec0, 20).toInt().coerceAtLeast(16)
-        val encodingCode = be32(rec0, 28).toInt()
-        charset = when (encodingCode) {
-            1252 -> Charset.forName("windows-1252")
-            65001 -> Charsets.UTF_8
-            else -> Charsets.UTF_8
-        }
-        val fullNameOffset = be32(rec0, 84).toInt()
-        val fullNameLength = be32(rec0, 88).toInt()
-        if (fullNameOffset > 0 && fullNameLength > 0 && fullNameOffset + fullNameLength <= rec0.size) {
-            title = String(rec0, fullNameOffset, fullNameLength, charset).trim()
-        }
-        if (rec0.size >= 112) {
-            firstImageIndex = be32(rec0, 108).toInt()
-        }
-        if (rec0.size >= 184) {
-            val drmOffset = be32(rec0, 168)
-            val drmCount = be32(rec0, 172)
-            if (drmOffset != 0xFFFFFFFFL && drmCount > 0L) throw DrmProtectedDocumentException()
-        }
-        val exthFlag = if (rec0.size >= 132) be32(rec0, 128).toInt() else 0
-        val exthPos = 16 + mobiHeaderLen
-        if ((exthFlag and 0x40) != 0 && exthPos + 12 <= rec0.size &&
-            String(rec0, exthPos, 4, Charsets.US_ASCII) == "EXTH"
-        ) {
-            val exthCount = be32(rec0, exthPos + 8).toInt().coerceAtMost(512)
-            var cursor = exthPos + 12
-            repeat(exthCount) {
-                if (cursor + 8 > rec0.size) return@repeat
-                val recType = be32(rec0, cursor).toInt()
-                val recLen = be32(rec0, cursor + 4).toInt()
-                if (recLen < 8 || cursor + recLen > rec0.size) return@repeat
-                val payloadStart = cursor + 8
-                val payloadLen = recLen - 8
-                when (recType) {
-                    100 -> author = String(rec0, payloadStart, payloadLen, charset).trim()
-                    105 -> {
-                        val subject = String(rec0, payloadStart, payloadLen, charset).trim().take(48)
-                        if (subject.isNotBlank() && tags.size < 8) tags.add(subject)
-                    }
-                    201 -> if (payloadLen >= 4) coverOffset = be32(rec0, payloadStart).toInt()
-                    503 -> {
-                        val exthTitle = String(rec0, payloadStart, payloadLen, charset).trim()
-                        if (exthTitle.isNotBlank()) title = exthTitle
-                    }
-                }
-                cursor += recLen
-            }
-        }
-    }
-
-    val coverBytes = if (firstImageIndex > 0 && coverOffset >= 0) recordSlice(firstImageIndex + coverOffset) else null
-
-    val textStream = ByteArrayOutputStream()
-    val maxRecord = textRecordCount.coerceAtMost(numRecords - 1)
-    for (idx in 1..maxRecord) {
-        val raw = recordSlice(idx) ?: continue
-        when (compression) {
-            1 -> textStream.write(raw)
-            2 -> decompressPalmDoc(raw, textStream)
-        }
-        if (textStream.size() > MAX_TEXT_FILE_BYTES) break
-    }
-    val rawHtml = String(textStream.toByteArray(), charset)
-    val blocks = extractHtmlBlocks(rawHtml)
-    val finalTitle = title.ifBlank { pdbName }.take(512)
+    val header = mobi.kf8 ?: mobi.mobi6
+    val metadata = MobiToEpub.metadata(mobi, header)
+    // The text of KF8 and of "high compression" (HUFF/CDIC) books is read like any other.
+    val blocks = extractHtmlBlocks(mobiRawHtml(mobi))
+    val coverIndex = header.exthInt(201)?.takeIf { it >= 0 }
+    val firstResource = header.absolute(header.firstResource)
+    val coverBytes = if (coverIndex != null && firstResource >= 0) {
+        mobi.db.record(firstResource + coverIndex).takeIf { imageMediaType(it) != null }
+    } else null
     val charCount = blocks.sumOf { it.text.length }
     return ParsedTextContent(
         metadata = Metadata(
-            title = finalTitle,
-            author = author.take(512),
+            title = metadata.title.take(512),
+            author = metadata.authors.joinToString(", ").take(512),
             pages = estimateTextPages(charCount),
-            tags = tags.toList(),
+            tags = metadata.subjects.take(8),
         ),
         blocks = blocks,
         coverBytes = coverBytes,
     )
 }
 
-internal fun decompressPalmDoc(input: ByteArray, out: ByteArrayOutputStream) {
-    var i = 0
-    val temp = mutableListOf<Byte>()
-    while (i < input.size) {
-        val c = input[i++].toInt() and 0xFF
-        when {
-            c == 0 -> temp += c.toByte()
-            c in 1..8 -> {
-                val count = c.coerceAtMost(input.size - i)
-                repeat(count) { temp += input[i++] }
-            }
-            c in 0x09..0x7F -> temp += c.toByte()
-            c in 0x80..0xBF -> {
-                if (i >= input.size) break
-                val next = input[i++].toInt() and 0xFF
-                val pair = (c shl 8) or next
-                val distance = (pair shr 3) and 0x07FF
-                val length = (pair and 0x07) + 3
-                val start = temp.size - distance
-                if (distance in 1..temp.size && start >= 0) {
-                    repeat(length) { offset ->
-                        temp += temp[start + (offset % distance)]
-                    }
-                }
-            }
-            else -> {
-                temp += ' '.code.toByte()
-                temp += (c xor 0x80).toByte()
-            }
-        }
-    }
-    val arr = ByteArray(temp.size) { temp[it] }
-    out.write(arr)
-}
+internal fun decompressPalmDoc(input: ByteArray, out: ByteArrayOutputStream) =
+    io.github.zaryob.fumiha.convert.decompressPalmDoc(input, out)
 
 private fun extractHtmlBlocks(rawHtml: String): List<TextBlock> {
     if (!rawHtml.contains('<')) return splitTextIntoBlocks(rawHtml)
@@ -568,22 +459,6 @@ private fun estimateTextPages(chars: Int): Int = ((chars + 1799) / 1800).coerceA
 
 private fun File.readBytesLimit(limit: Int): ByteArray? =
     if (length() > limit.toLong()) null else runCatching { readBytes() }.getOrNull()
-
-private fun decodeFixedString(buf: ByteArray, offset: Int, length: Int): String {
-    var end = offset
-    val max = (offset + length).coerceAtMost(buf.size)
-    while (end < max && buf[end] != 0.toByte()) end++
-    return String(buf, offset, end - offset, Charsets.UTF_8).replace('_', ' ').trim()
-}
-
-private fun be16(buf: ByteArray, off: Int): Int =
-    ((buf[off].toInt() and 0xFF) shl 8) or (buf[off + 1].toInt() and 0xFF)
-
-private fun be32(buf: ByteArray, off: Int): Long =
-    ((buf[off].toLong() and 0xFFL) shl 24) or
-        ((buf[off + 1].toLong() and 0xFFL) shl 16) or
-        ((buf[off + 2].toLong() and 0xFFL) shl 8) or
-        (buf[off + 3].toLong() and 0xFFL)
 
 private val WHITESPACE_RE = Regex("\\s+")
 private val BLANK_LINE_RE = Regex("\\n\\s*\\n+")

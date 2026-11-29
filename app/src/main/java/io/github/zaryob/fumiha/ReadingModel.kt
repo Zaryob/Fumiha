@@ -19,6 +19,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
@@ -1579,16 +1580,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
-            "r.epub" to (book.format == BookFormat.EPUB), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
+            "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to state.penPreset(state.i("r.pen.slot")).tool, "r.inkProjection" to null,
             "r.inkSheet" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
         persistTabs()
-        val flowText = book.format == BookFormat.EPUB || book.format == BookFormat.TXT ||
-            book.format == BookFormat.FB2 || book.format == BookFormat.MOBI
-        val fixedFormat = book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR
+        val flowText = book.format.isReflowable
+        val fixedFormat = book.format.isFixedLayout
         if (flowText) {
             val prefix = typographyPrefix(book)
             val custom = epubAppearanceDefaults.keys.any { preferences.contains(prefix + it) }
@@ -1636,7 +1636,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val previous = when (opened) {
                     is FixedPageDocument -> resolvedCitationPage ?: pdfPosition?.page ?: location?.toIntOrNull() ?: 1
                     is EpubDocument -> {
-                        val saved = opened.restore(location)
+                        // MOBI and FB2 books read before they were converted kept a plain-text position.
+                        val saved = opened.restore(location) ?: book.progress?.takeIf { it > 0 && decodePagedOffset(location) != null }
+                            ?.let(opened::locatorForProgress)
                         val exact = focusTarget?.let { opened.restore(it.locator) }
                         val target = exact ?: focusTarget?.let { opened.locator(it.page) }
                             ?: citationPage?.let { opened.locator(it) }
@@ -1685,8 +1687,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.progress" to ((opened as? EpubDocument)?.let { epub -> epub.current?.let(epub::progress) } ?: book.progress ?: 0),
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
+                    "r.epub" to (opened is EpubDocument),
                     "r.searchSupported" to (opened !is ComicDocument),
-                    "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument),
+                    "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument || opened is DjvuDocument),
                 )
                 textFocus = focusTarget
                 if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
@@ -1705,7 +1708,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     val errorRes = when (error) {
                         is SecurityException -> R.string.catalog_access_error
                         is CompressedRarUnsupportedException -> R.string.document_cbr_compressed_error
-                        is DrmProtectedDocumentException -> R.string.document_drm_error
+                        is DrmProtectedDocumentException, is MobiDrmException -> R.string.document_drm_error
                         is UnsupportedCompressionException -> R.string.document_mobi_compression_error
                         else -> R.string.document_open_error
                     }
@@ -2081,6 +2084,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         }
                         is EpubDocument -> book.search(query)
                         is PagedTextDocument -> book.search(query)
+                        is DjvuDocument -> book.search(query)
                         is ComicDocument -> emptyList()
                     }
                 }
@@ -2653,6 +2657,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             }
                         }
                         is ComicDocument -> Unit
+                        is DjvuDocument -> {
+                            state = state.update("r.ttsSource" to "embedded")
+                            for (page in firstPage..active.timeline.pages) {
+                                speechPaused.first { !it }
+                                // Hidden text keeps the scan's line breaks; words split across lines are joined.
+                                val text = withContext(Dispatchers.IO) { active.pageText(page) }
+                                    .replace(Regex("-\\s*\\n\\s*"), "").replace(Regex("\\s+"), " ").trim()
+                                if (text.isBlank()) continue
+                                if (page != state.i("r.page")) navigate("jump:$page")
+                                speak(text)
+                            }
+                        }
                         is PagedTextDocument -> {
                             state = state.update("r.ttsSource" to "embedded")
                             val visual = pagedVisualPages
@@ -2979,8 +2995,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             reloadTxtEncoding(state.s("r.a.enc", "UTF-8"))
         }
         val flowBook = readingBook?.takeIf {
-            it.format == BookFormat.EPUB || it.format == BookFormat.TXT ||
-                it.format == BookFormat.FB2 || it.format == BookFormat.MOBI
+            it.format.isReflowable
         }
         if (flowBook != null) {
             if (before.s("r.scope") != state.s("r.scope")) loadTypography(flowBook.takeIf { state.s("r.scope") == "book" })
@@ -3003,7 +3018,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
         readingBook?.takeIf {
-            it.format == BookFormat.PDF || it.format == BookFormat.CBZ || it.format == BookFormat.CBR
+            it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
             "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
@@ -3043,8 +3058,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun saveDefaultAppearance() {
         val book = readingBook?.takeIf {
-            it.format == BookFormat.EPUB || it.format == BookFormat.TXT ||
-                it.format == BookFormat.FB2 || it.format == BookFormat.MOBI
+            it.format.isReflowable
         } ?: return
         preferences.edit {
             for (key in epubAppearanceDefaults.keys) putString(key, state.value(key).toString())
@@ -3054,8 +3068,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun resetBookAppearance() {
         val book = readingBook?.takeIf {
-            it.format == BookFormat.EPUB || it.format == BookFormat.TXT ||
-                it.format == BookFormat.FB2 || it.format == BookFormat.MOBI
+            it.format.isReflowable
         } ?: return
         val prefix = typographyPrefix(book)
         preferences.edit { epubAppearanceDefaults.keys.forEach { remove(prefix + it) } }
@@ -3469,7 +3482,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val resolvedTitle = resolveBookTitle(book.title, book.filename)
             val pagesCount = book.pages ?: 0
             val posLabel = when {
-                pagesCount > 0 && book.progress != null && (book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR) -> {
+                pagesCount > 0 && book.progress != null && book.format.isFixedLayout -> {
                     val est = ((book.progress / 100.0) * pagesCount).roundToInt().coerceIn(1, pagesCount)
                     app.getString(R.string.catalog_page_of, est, pagesCount)
                 }
@@ -3492,7 +3505,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 } ?: 999,
                 added = 0,
                 pages = book.pages ?: 0,
-                fixed = book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR,
+                fixed = book.format.isFixedLayout,
                 filename = book.filename,
                 favorite = book.favorite,
                 folderIds = folders,
@@ -3950,7 +3963,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val page = target.page.coerceAtLeast(1)
         val width = if (text.length > 330) 880f else 460f
         val title = resolveBookTitle(book.title, book.filename)
-        val label = if (book.format == BookFormat.EPUB) {
+        val label = if (book.format == BookFormat.EPUB || (book.id == readingBook?.id && document is EpubDocument)) {
             getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.reader_epub_position) + " $page"
         } else {
             getApplication<Application>().getString(R.string.scrap_page_short, page)

@@ -2,8 +2,12 @@ package io.github.zaryob.fumiha
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
+import io.github.zaryob.fumiha.convert.ConvertedBooks
+import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.DocumentEngine
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 internal data class AndroidBookSource(val uri: Uri, val encoding: String?)
@@ -12,11 +16,34 @@ internal class AndroidDocumentEngine(
     private val context: Context,
     private val localCopy: suspend (Uri) -> File,
 ) : DocumentEngine<AndroidBookSource, ReadingDocument> {
+    private val converted = ConvertedBooks(File(context.cacheDir, "converted-books"))
+
     override suspend fun open(source: AndroidBookSource, format: BookFormat): ReadingDocument = when (format) {
         BookFormat.PDF -> PdfDocument.open(context, source.uri)
         BookFormat.EPUB -> EpubDocument.open(context, source.uri)
         BookFormat.CBZ, BookFormat.CBR -> ComicDocument.openFile(localCopy(source.uri), deleteOnClose = true)
-        BookFormat.TXT, BookFormat.FB2, BookFormat.MOBI ->
-            PagedTextDocument.openFile(localCopy(source.uri), format, source.encoding, deleteOnClose = true)
+        BookFormat.DJVU -> DjvuDocument.openFile(localCopy(source.uri), deleteOnClose = true)
+        BookFormat.TXT -> PagedTextDocument.openFile(localCopy(source.uri), format, source.encoding, deleteOnClose = true)
+        BookFormat.FB2, BookFormat.MOBI -> openConverted(source, format)
+    }
+
+    /** MOBI and FB2 are read as EPUBs; the plain-text reader remains for books the converter rejects. */
+    private suspend fun openConverted(source: AndroidBookSource, format: BookFormat): ReadingDocument {
+        val local = localCopy(source.uri)
+        try {
+            val epub = converted.epub(local, format)
+            local.delete()
+            return EpubDocument.open(context, Uri.fromFile(epub))
+        } catch (error: CancellationException) {
+            local.delete()
+            throw error
+        } catch (error: MobiDrmException) {
+            local.delete()
+            throw DrmProtectedDocumentException()
+        } catch (error: Exception) {
+            Log.w("Fumiha", "Reading $format without conversion", error)
+            if (!local.isFile) return PagedTextDocument.openFile(localCopy(source.uri), format, source.encoding, deleteOnClose = true)
+            return PagedTextDocument.openFile(local, format, source.encoding, deleteOnClose = true)
+        }
     }
 }

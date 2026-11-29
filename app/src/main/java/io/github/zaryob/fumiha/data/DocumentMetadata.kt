@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import android.util.Xml
+import io.github.zaryob.fumiha.djvu.DjvuFile
 import io.github.zaryob.fumiha.openComicArchive
 import io.github.zaryob.fumiha.parseTextDocument
 import kotlinx.coroutines.ensureActive
@@ -57,6 +58,16 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
         BookFormat.TXT, BookFormat.FB2, BookFormat.MOBI -> withLocalCopy(uri) { file ->
             parseTextDocument(file, format).metadata
         }
+        BookFormat.DJVU -> withLocalCopy(uri) { file ->
+            DjvuFile(file).use { djvu ->
+                val meta = djvu.metadata()
+                Metadata(
+                    title = cleanMetadataText(meta["title"].orEmpty()),
+                    author = cleanMetadataText(meta["author"].orEmpty()),
+                    pages = djvu.pageCount,
+                )
+            }
+        }
     }
 
     suspend fun cover(uri: Uri, format: BookFormat): Bitmap? = when (format) {
@@ -87,6 +98,16 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
         BookFormat.TXT -> null
         BookFormat.FB2, BookFormat.MOBI -> withLocalCopy(uri) { file ->
             parseTextDocument(file, format).coverBytes?.let(::decodeCover)
+        }
+        BookFormat.DJVU -> withLocalCopy(uri) { file ->
+            DjvuFile(file).use { djvu ->
+                if (djvu.pageCount == 0) return@use null
+                val info = djvu.pageInfo(0)
+                val scale = minOf(THUMB_EDGE.toFloat() / info.width, THUMB_EDGE.toFloat() / info.height)
+                val width = (info.width * scale).roundToInt().coerceAtLeast(1)
+                val height = (info.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createBitmap(djvu.render(0, scale, 0, 0, width, height), width, height, Bitmap.Config.ARGB_8888)
+            }
         }
     }
 
