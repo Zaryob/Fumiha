@@ -276,10 +276,21 @@ data class UiState internal constructor(
         )
     }
 
-    fun penExpanded(): Boolean = value("r.pen.expanded") != false
-    /** The saved bar edge; until the user moves the bar it sits on the side edge of the writing hand. */
-    fun penDock(): String = s("r.pen.dock").takeIf { it in listOf("top", "bottom", "left", "right") }
-        ?: if (leftHand) "left" else "right"
+    /**
+     * Whether the pen's tools are showing. With the floating tool bar in use they show while that
+     * bar is open, which only the pen button or a tap on the page closes.
+     */
+    fun penExpanded(): Boolean = if (b("r.quick")) b("r.quickOpen") else value("r.pen.expanded") != false
+    /**
+     * Where the folded pen button rests, as fractions of the reading area. It always sits on a side
+     * edge; until the reader drags it, it waits at the bottom on the writing hand's side.
+     */
+    fun fabX(): Double = (value("r.fab.x") as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+        ?: if (leftHand) 0.0 else 1.0
+    fun fabY(): Double = (value("r.fab.y") as? Number)?.toDouble()?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: DEFAULT_FAB_Y
+    fun fabSide(): String = if (fabX() >= .5) "right" else "left"
+    /** The pen bar opens on the edge its folded button rests on, unless the reader pinned it to the top or bottom. */
+    fun penDock(): String = s("r.pen.dock").takeIf { it in listOf("top", "bottom") } ?: fabSide()
     fun penSub(): String = s("r.pen.sub")
 
     /** Which settings panel is open beside the pen bar, or null when only the bar shows. */
@@ -677,7 +688,14 @@ fun buildShapeStrokePoints(
 private val emptyDocument = DocumentTimeline(1, emptyList(), emptyList())
 
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
-    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split")
+    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split", "progress", "look", "display",
+    "refreshpanel")
+
+/** The pen button starts above the bottom corner, where the BOOX system's own floating button sits. */
+const val DEFAULT_FAB_Y = 0.72
+
+/** How many shortcuts the floating tool bar holds. */
+const val QUICK_TOOL_LIMIT = 12
 
 fun UiState.pdfSpread(): Boolean {
     val book = books.firstOrNull { it.id == i("r.book") }
@@ -729,7 +747,8 @@ fun initialCatalogState(): UiState {
         "r" to mapOf(
             "page" to 1, "prev" to 1, "toc" to "toc", "touch" to true,
             "gest" to true, "status" to true, "scope" to "all", "theme" to "Varsayılan",
-            "qb" to listOf("bm", "find", "pen", "eraser", "zoomreset"), "quickOpen" to true,
+            "qb" to listOf("pen", "eraser", "touchx", "menu", "toc", "bm", "prev", "next", "tts"),
+            "quick" to true, "quickOpen" to false, "splitStyle" to "h",
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -233,7 +234,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             .testTag("reader-menu"),
     ) {
         if (panel.isNotEmpty()) {
-            val scrollable = panel in listOf("look", "layout", "display")
+            val scrollable = panel in listOf("look", "layout", "display", "refresh", "split")
             val panelBox = when {
                 panel == "toc" -> Modifier.fillMaxWidth().height(tocHeight)
                 scrollable -> Modifier.fillMaxWidth().heightIn(max = bodyMax).verticalScroll(key(panel, moreSub) { rememberScrollState() })
@@ -245,48 +246,52 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
                     .padding(horizontal = 22.dp, vertical = 16.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
-                verticalArrangement = Arrangement.spacedBy(if (panel == "nav" || panel == "more" || panel == "notebook") 0.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (panel == "more" || panel == "notebook") 0.dp else 10.dp),
             ) {
                 PanelBody(state, book, flow, viewportHeight, panel, live = true)
             }
         }
-        MirroredRow(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            MenuStripButton(stringResource(R.string.reader_menu_navigate), "panel:nav",
-                panel == "nav" || (panel == "toc" && !notes), Modifier.weight(1f))
-            MenuStripButton(stringResource(R.string.reader_menu_view), "panel:look",
-                panel == "look" || panel == "layout", Modifier.weight(1f))
-            MenuStripButton(stringResource(R.string.reader_display), "panel:display", panel == "display", Modifier.weight(1f),
+        MirroredRow(Modifier.fillMaxWidth().height(68.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", Modifier.weight(1f))
+            MenuStripButton("progress", tr("İlerleme"), "panel:nav", panel == "nav", Modifier.weight(1f))
+            MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", Modifier.weight(1f))
+            MenuStripButton("split", stringResource(R.string.reader_menu_split), "panel:split",
+                panel == "split" || panel == "notebook" || state.s("r.split").isNotEmpty(), Modifier.weight(1f))
+            if (state.b("r.epd")) {
+                MenuStripButton("refresh", tr("Yenile"), "panel:refresh", panel == "refresh", Modifier.weight(1f))
+            }
+            MenuStripButton("contrast", stringResource(R.string.reader_display), "panel:display", panel == "display", Modifier.weight(1f),
                 enabled = book.fixed || hasDisplayHardware(state))
-            MenuStripButton(stringResource(R.string.reader_menu_pen), "zact:pen", state.b("r.pen.on"), Modifier.weight(1f),
-                enabled = book.fixed)
-            MenuStripButton(stringResource(R.string.reader_menu_notebook), "panel:notebook",
-                panel == "notebook" || state.s("r.split") == "text", Modifier.weight(1f))
-            MenuStripButton(stringResource(R.string.reader_menu_more), "panel:more",
-                panel == "more" || notes, Modifier.weight(1f))
+            MenuStripButton("more", stringResource(R.string.reader_menu_more), "panel:more", panel == "more", Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun MenuStripButton(label: String, action: String, active: Boolean, modifier: Modifier, enabled: Boolean = true) {
+private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, enabled: Boolean = true) {
     val tint = if (enabled) Ink else InkTertiary
-    Box(
+    Column(
         modifier
             .fillMaxHeight()
             .semantics { selected = active; contentDescription = label }
-            .then(if (enabled) Modifier.action(action) else Modifier),
-        contentAlignment = Alignment.Center,
+            .then(if (enabled) Modifier.action(action) else Modifier)
+            // The open panel's button carries a rule along its top edge, against the panel above.
+            .then(if (active) Modifier.drawBehind {
+                drawRect(Ink, Offset(size.width * .2f, 0f), Size(size.width * .6f, 3.dp.toPx()))
+            } else Modifier)
+            .padding(top = 8.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
+        Icon(icon, Modifier.size(26.dp), tint)
         Text(
             label,
-            modifier = if (active) Modifier.drawBehind {
-                val h = 2.dp.toPx()
-                drawRect(Ink, Offset(0f, size.height + 4.dp.toPx()), Size(size.width, h))
-            } else Modifier,
             color = tint,
-            fontSize = 14.sp,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -366,6 +371,8 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
             if (live && book.fixed) PdfToneControls(state)
             DisplayControls(state)
         }
+        "refresh" -> RefreshControls(state)
+        "split" -> if (live) SplitControls(state, book) else MorePanel(state)
         "more" -> if (live) LiveMorePanel(state, book) else MorePanel(state)
         else -> ReadingControls(state, book, flow)
     }
@@ -431,7 +438,7 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
             )
             MenuListRow(label = tr("Dokunma bölgeleri"), action = "go:zones")
             MenuListRow(
-                label = tr("Hızlı çubuk"),
+                label = stringResource(R.string.reader_quick_title),
                 action = "go:qbset",
                 trailing = "${tr(if (state.b("r.quick")) "Açık" else "Kapalı")} ›",
             )
@@ -494,30 +501,65 @@ private fun PdfToneControls(state: UiState) {
 @Composable
 private fun DisplayControls(state: UiState) {
     if (!hasDisplayHardware(state)) return
-    if (state.b("r.epd")) {
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Strong("Yenileme modu", Modifier.width(128.dp))
-            StateSegment(state, "r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)",
-                "fast" to "Hızlı", modifier = Modifier.weight(1f))
-        }
-        LabeledSegment(
-            state,
-            "Tam yenileme (sayfada bir)",
-            "r.rf.every",
-            "0" to stringResource(R.string.tools_device_default),
-            "5" to "5",
-            "10" to "10",
-            "20" to "20",
-            "50" to "50",
-        )
-    }
     FrontLightSlider(state, "cold", stringResource(R.string.reader_front_light))
     FrontLightSlider(state, "warm", stringResource(
         if (state.b("r.light.temperature")) R.string.reader_front_light_temperature
         else R.string.reader_front_light_warm,
     ))
-    if (state.b("r.epd")) {
-        T(stringResource(R.string.reader_full_refresh), "boox:refresh", icon = "refresh")
+}
+
+/** How the panel redraws: the update mode, and how many page turns pass between full refreshes. */
+@Composable
+private fun RefreshControls(state: UiState) {
+    LabeledSegment(state, tr("Yenileme modu"), "r.rf.mode", "regal" to "Regal", "normal" to "Normal", "fast" to "Hızlı")
+    LabeledSegment(
+        state,
+        stringResource(R.string.reader_refresh_every),
+        "r.rf.every",
+        "1" to "1", "3" to "3", "5" to "5", "10" to "10", "30" to "30", "50" to "50",
+        "0" to stringResource(R.string.reader_refresh_never),
+    )
+    Caption(stringResource(R.string.reader_refresh_every_hint))
+    T(stringResource(R.string.reader_full_refresh), "boox:refresh", icon = "refresh")
+}
+
+/**
+ * The split view: what shares the screen with the page, and which way the screen is divided.
+ * The study notebook's own entries sit underneath.
+ */
+@Composable
+private fun SplitControls(state: UiState, book: DemoBook) {
+    val split = state.s("r.split")
+    val comparing = split in listOf("doc", "other")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        if (book.fixed) SplitChoice("columns", stringResource(R.string.reader_split_same), "compare:same", split == "doc")
+        SplitChoice("books", stringResource(R.string.reader_split_other), "compare:choose", split == "other")
+        SplitChoice("notes", stringResource(R.string.reader_split_notebook), "split:text", split == "text")
+        if (book.fixed) SplitChoice("pen", stringResource(R.string.reader_split_ink), "split:ink", split == "ink")
+    }
+    LabeledSegment(state, stringResource(R.string.reader_split_style), "r.splitStyle",
+        "h" to stringResource(R.string.reader_split_side_by_side), "v" to stringResource(R.string.reader_split_stacked))
+    if (comparing) MenuListRow(label = stringResource(R.string.reader_compare_close), action = "compare:close")
+    MenuListRow(label = stringResource(R.string.reader_open_full_notebook), action = "go:notes")
+    MenuListRow(label = stringResource(R.string.reader_export_notebook), action = "exportStudyNote", lastRow = true)
+}
+
+@Composable
+private fun RowScope.SplitChoice(icon: String, label: String, action: String, active: Boolean) {
+    Column(
+        Modifier
+            .weight(1f)
+            .heightIn(min = 72.dp)
+            .semantics { selected = active; contentDescription = label }
+            .action(action)
+            .then(if (active) Modifier.border(1.5.dp, Ink) else Modifier)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, Modifier.size(26.dp), Ink)
+        Text(label, color = Ink, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -540,17 +582,23 @@ private fun FrontLightSlider(state: UiState, channel: String, label: String) {
             delay(FRONT_LIGHT_DRAG_INTERVAL_MS)
         }
     }
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+    // Laid out like the page-tone controls above it: label, step down, slider, value, step up.
+    MirroredRow(Modifier.fillMaxWidth().height(52.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Strong(label, Modifier.width(128.dp))
+        T("−", "boox:setLight:$channel:${(value - 1).coerceAtLeast(0)}", Modifier.width(52.dp), horizontalPadding = 0.dp,
+            disabled = value <= 0)
         BlackSlider(shown, 0.0, max.toDouble(), 1.0, label, Modifier.weight(1f),
             onValueChange = { pending = it },
             onValueCommit = {
                 pending = null
                 if (it != null) dispatch("boox:setLight:$channel:${it.toInt()}")
             })
-        Caption("${(shown * 100 / max).roundToInt()}%")
-        T(stringResource(R.string.reader_front_light_minimum), "boox:setLight:$channel:0")
+        Box(Modifier.width(76.dp).height(48.dp).border(1.dp, Ink), contentAlignment = Alignment.Center) {
+            Text("${(shown * 100 / max).roundToInt()}%", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        T("+", "boox:setLight:$channel:${(value + 1).coerceAtMost(max)}", Modifier.width(52.dp), horizontalPadding = 0.dp,
+            disabled = value >= max)
     }
 }
 
@@ -570,7 +618,6 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         val shownValue = (preview ?: position).roundToInt()
         val shownPage = if (epub) page else shownValue.coerceIn(1, count)
         val shownProgress = if (epub) shownValue.coerceIn(0, 100) else (shownPage * 100f / count).roundToInt()
-        val topLabel = chapterLabel(state, shownPage).ifEmpty { book.t }
         val chTicks = buildList {
             add(if (epub) 0.0 else 1.0)
             chapters.forEach { ch ->
@@ -587,15 +634,28 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             "%$shownProgress"
         }
 
+        // Everything about where the reader is sits on this one panel: the book, the page, the
+        // rail with its chapter ticks, the chapter steps and the way back.
+        val chapterAt = chapters.indexOfLast { it.page <= page }
         Text(
-            topLabel,
-            Modifier.padding(bottom = 8.dp),
+            book.t,
             color = Ink,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            B("undo", stringResource(R.string.reader_previous_position), "backpos", io = true, disabled = !state.b("r.canReturn"))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$shownPage / $count", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                val chapterName = chapterLabel(state, shownPage)
+                if (chapterName.isNotEmpty()) {
+                    Text(chapterName, color = InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(pagesLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+        }
         // The page follows the thumb once it rests for a moment, so the reader sees where they
         // are heading without the page being redrawn for every step of the drag.
         LaunchedEffect(preview) {
@@ -603,36 +663,25 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             delay(RAIL_FOLLOW_DELAY_MS)
             dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
         }
-        ChapterProgressRail(
-            value = preview ?: position,
-            min = if (epub) 0.0 else 1.0,
-            max = if (epub) 100.0 else count.toDouble(),
-            ticks = chTicks,
-            onValueChange = { preview = it },
-            onValueCommit = { next ->
-                preview = null
-                if (next != null) {
-                    dispatch(if (epub) "epubSeek:${next.roundToInt()}" else "set:r.page:${next.roundToInt()}")
-                }
-            },
-        )
-        MirroredRow(
-            Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("$shownPage / $count", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(pagesLeftText, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
-        if (chapters.size > 1) {
-            val at = chapters.indexOfLast { it.page <= page }
-            ChapterStepRow(canGoBack = at > 0, canGoForward = at < chapters.lastIndex)
-        }
-        if (state.b("r.canReturn")) {
-            MenuListRow(label = stringResource(R.string.reader_previous_position), action = "backpos")
-        }
-        MenuListRow(label = tr("İçindekiler"), action = "readerIndex:toc")
-        if (book.fixed) {
-            MenuListRow(label = stringResource(R.string.reader_pages), action = "pdfPreview:4")
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            B("prevch", "Önceki bölüm", "ch:-1", io = true, disabled = chapterAt <= 0)
+            Box(Modifier.weight(1f)) {
+                ChapterProgressRail(
+                    value = preview ?: position,
+                    min = if (epub) 0.0 else 1.0,
+                    max = if (epub) 100.0 else count.toDouble(),
+                    ticks = chTicks,
+                    onValueChange = { preview = it },
+                    onValueCommit = { next ->
+                        preview = null
+                        if (next != null) {
+                            dispatch(if (epub) "epubSeek:${next.roundToInt()}" else "set:r.page:${next.roundToInt()}")
+                        }
+                    },
+                )
+            }
+            B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = chapters.isEmpty() || chapterAt >= chapters.lastIndex)
+            if (book.fixed) B("grid", stringResource(R.string.reader_pages), "pdfPreview:4", io = true)
         }
         val gotoLabel = if (epub) stringResource(R.string.reader_go_to_epub_position) else tr("Sayfaya git")
         val fieldLabel = if (epub) stringResource(R.string.reader_epub_position) else tr("Sayfa")
@@ -640,24 +689,12 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .bottomRule(1.dp)
                 .action("gotoOpen"),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(gotoLabel, Modifier.weight(1f).padding(end = 12.dp), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Normal)
             InlinePageBox(page = page, maxPage = count, label = fieldLabel)
         }
-        MenuListRow(
-            label = tr("Kitapta ara"),
-            action = "find",
-            enabled = state.b("r.searchSupported"),
-        )
-        MenuListRow(
-            label = stringResource(R.string.reader_bookmarks_plain),
-            action = "readerIndex:bm",
-            trailing = "${state.ints("r.bms").size} ›",
-            lastRow = true,
-        )
         return
     }
 
@@ -698,35 +735,6 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = "%${state.i("r.light")}")
         B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
         B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
-    }
-}
-
-/** One row, two halves: step to the chapter before and the chapter after. */
-@Composable
-private fun ChapterStepRow(canGoBack: Boolean, canGoForward: Boolean) {
-    val previous = tr("Önceki bölüm")
-    val next = tr("Sonraki bölüm")
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).bottomRule(1.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .semantics { contentDescription = previous }
-                .then(if (canGoBack) Modifier.action("ch:-1") else Modifier),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text("‹  $previous", color = if (canGoBack) Ink else InkTertiary, fontSize = 15.sp, maxLines = 1)
-        }
-        Box(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .semantics { contentDescription = next }
-                .then(if (canGoForward) Modifier.action("ch:1") else Modifier),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Text("$next  ›", color = if (canGoForward) Ink else InkTertiary, fontSize = 15.sp, maxLines = 1)
-        }
     }
 }
 
@@ -851,7 +859,7 @@ private data class Entry(
 )
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, height: Dp) {
+private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, height: Dp, sheet: Boolean = false) {
     val toc = state.s("r.toc")
     if (state.catalog != null && toc == "find") {
         LiveSearch(state, height)
@@ -873,7 +881,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     val notebookStrokes = if (live) state.list("r.splitInk.${book.id}").size else 0
     val inkEntries = inkForBook.size + if (notebookStrokes > 0) 1 else 0
     val notes = if (live) emptyList() else bookNotes(book.id, state.s("r.hl"), p)
-    if (live) StateSegment(
+    if (sheet) Unit else if (live) StateSegment(
         state, "r.toc", *(listOf("toc" to "İçindekiler", "bm" to stringResource(R.string.reader_bookmarks, bookmarks.size),
             "notes" to stringResource(R.string.tools_annotations)) +
             listOfNotNull(
@@ -899,7 +907,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         } + if (notebookStrokes > 0) listOf(Entry(
             0, tr("El yazısı notu"), pluralStringResource(R.plurals.tools_ink_strokes, notebookStrokes, notebookStrokes), "pen",
         )) else emptyList()
-        "bm" -> bookmarks.map { page -> Entry(page, chapterLabel(state, page), stringResource(R.string.reader_page_short, page), "bookmark") }
+        "bm" -> bookmarks.map { page ->
+            Entry(page, chapterLabel(state, page).ifEmpty { stringResource(R.string.reader_page_short, page) },
+                stringResource(R.string.reader_page_short, page), "bookmark", deleteAction = "bmdel:$page".takeIf { live })
+        }
         "notes" -> if (!live) notes else buildList {
             annotations.forEach { item ->
                 add(Entry(item.page, item.text, stringResource(R.string.reader_page_short, item.page),
@@ -954,7 +965,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             Entry(chapter.page, chapterLabel(state, chapter.page), detail, selected = selected)
         }
     }
-    val per = ((height.value * .4f - 230f) / 50f).toInt().coerceAtLeast(2)
+    val per = if (sheet) ((height.value - 210f) / 50f).toInt().coerceAtLeast(3)
+    else ((height.value * .4f - 230f) / 50f).toInt().coerceAtLeast(2)
     val pages = ceil(entries.size.toDouble() / per).toInt()
     val page = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
     Column(Modifier.weight(1f).fillMaxWidth()) {
@@ -979,8 +991,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 else -> "jump:${entry.page}"
             }
             if (entry.deleteAction != null) {
-                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    T(entry.label.take(90), action, Modifier.weight(1f), icon = "note")
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    EntryRow(entry.label.take(90), entry.detail, action, entry.icon, modifier = Modifier.weight(1f))
                     B("trash", "Sil", entry.deleteAction, io = true)
                 }
             } else {
@@ -992,7 +1004,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         when (toc) {
             "toc" -> if (live) {
                 T(stringResource(R.string.tools_book_map), "bookMap")
-                if (book.fixed) T(stringResource(R.string.tools_page_browser), "pdfPreview:4")
+                if (book.fixed && entries.isNotEmpty()) T(stringResource(R.string.tools_page_browser), "pdfPreview:4")
             }
             "bm" -> if (live) {
                 val bookmarked = p in bookmarks
@@ -1010,6 +1022,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             } else T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
         }
         if (toc != "find") Spacer(Modifier.weight(1f))
+        if (sheet) Caption(stringResource(R.string.reader_total, entries.size))
         if (pages > 1) Pager("tpage", page, pages)
     }
 }
@@ -1086,10 +1099,10 @@ private fun bookNotes(id: Int, hl: String, page: Int): List<Entry> {
 @Composable
 internal fun EntryRow(
     label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false, match: String = "",
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     MirroredRow(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .height(50.dp)
             .background(Paper)
             .then(
@@ -1540,5 +1553,79 @@ internal fun ToolGrid(
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/**
+ * The book's index as a sheet down the left side, as the device's reader shows it: contents,
+ * bookmarks, notes and handwriting under one header, one page of entries at a time.
+ */
+@Composable
+internal fun ContentsSheet(state: UiState, book: DemoBook, viewportWidth: Dp, viewportHeight: Dp, modifier: Modifier) {
+    val toc = state.s("r.toc").ifEmpty { "toc" }
+    val wide = viewportWidth >= 600.dp
+    val title = when (toc) {
+        "bm" -> stringResource(R.string.reader_bookmarks_plain)
+        "notes" -> stringResource(R.string.tools_annotations)
+        "ink" -> tr("El yazısı")
+        "find" -> tr("Kitapta ara")
+        else -> tr("İçindekiler")
+    }
+    Column(
+        modifier
+            .then(if (wide) Modifier.fillMaxWidth(.5f) else Modifier.fillMaxWidth())
+            .fillMaxHeight()
+            .registerOverlayBounds("readingPanel")
+            .background(Paper)
+            .drawBehind {
+                val line = 1.5.dp.toPx()
+                drawRect(Ink, Offset(size.width - line, 0f), Size(line, size.height))
+            }
+            .consumeBackgroundTaps()
+            .testTag("reader-contents"),
+    ) {
+        MirroredRow(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            B("back", "Kapat", "zact:menu", io = true)
+            Text(title, Modifier.weight(1f), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true, selected = toc == "find")
+            if (toc == "bm") B("bookmark", stringResource(
+                if (state.i("r.page") in state.ints("r.bms")) R.string.reader_bookmark_remove else R.string.reader_bookmark_add,
+            ), "bm", io = true, selected = state.i("r.page") in state.ints("r.bms"))
+        }
+        val inkTab = book.fixed || state.list("r.splitInk.${book.id}").isNotEmpty()
+        MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            ContentsTab("toc", tr("İçindekiler"), "toc", toc)
+            ContentsTab("bookmark", stringResource(R.string.reader_bookmarks_plain), "bm", toc)
+            ContentsTab("note", stringResource(R.string.tools_annotations), "notes", toc)
+            if (inkTab) ContentsTab("pen", tr("El yazısı"), "ink", toc)
+        }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clipToBounds(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Contents(state, book, viewportHeight, sheet = true)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ContentsTab(icon: String, label: String, key: String, current: String) {
+    val active = key == current
+    Box(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .semantics { selected = active; contentDescription = label }
+            .action("set:r.toc:$key", role = Role.Tab)
+            .then(if (active) Modifier.drawBehind {
+                drawRect(Ink, Offset(size.width * .3f, size.height - 3.dp.toPx()), Size(size.width * .4f, 3.dp.toPx()))
+            } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, Modifier.size(26.dp), if (active) Ink else InkSecondary)
     }
 }

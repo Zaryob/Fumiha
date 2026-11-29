@@ -36,8 +36,8 @@ class EpubPositionTest {
             ActivityScenario.launch<ReadingActivity>(intent).use {
                 val device = UiDevice.getInstance(instrumentation)
                 val button = hasText("Konuma git") or hasText("Go to position")
-                // The menu opens as a strip; the position field lives in its "Navigate" panel.
-                val navigate = hasText("Gezin") or hasText("Navigate")
+                // The menu opens as a strip; the position field lives on its Progress panel.
+                val navigate = hasText("İlerleme") or hasText("Progress")
                 repeat(3) {
                     if (compose.onAllNodes(button).fetchSemanticsNodes().isEmpty()) {
                         if (compose.onAllNodes(navigate).fetchSemanticsNodes().isNotEmpty()) {

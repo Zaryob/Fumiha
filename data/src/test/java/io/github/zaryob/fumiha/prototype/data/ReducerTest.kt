@@ -66,10 +66,64 @@ class ReducerTest {
 
     @Test fun readerQuickToolsMoveInOrderAndReset() {
         val start = initialCatalogState()
-        val changed = start.reduce("qbt:next").reduce("qbm:find:-1")
-        assertEquals(listOf("find", "bm", "pen", "eraser", "zoomreset", "next"), changed.strings("r.qb"))
-        assertEquals(changed.strings("r.qb"), changed.reduce("qbm:find:-1").strings("r.qb"))
+        val changed = start.reduce("qbt:find").reduce("qbm:find:-1")
+        assertEquals(listOf("pen", "eraser", "touchx", "menu", "toc", "bm", "prev", "next", "find", "tts"), changed.strings("r.qb"))
+        assertEquals(changed.strings("r.qb"), changed.reduce("qbm:pen:-1").strings("r.qb"))
         assertEquals(start.strings("r.qb"), changed.reduce("qbreset").strings("r.qb"))
+    }
+
+    @Test fun quickToolDraggedToAPlaceLandsThere() {
+        val start = initialCatalogState()
+        assertEquals(listOf("toc", "pen", "eraser", "touchx", "menu", "bm", "prev", "next", "tts"),
+            start.reduce("qbmove:toc:0").strings("r.qb"))
+        assertEquals(start.strings("r.qb"), start.reduce("qbmove:toc:99").strings("r.qb"))
+    }
+
+    @Test fun quickToolsStopAtTheLimit() {
+        var state = initialCatalogState()
+        listOf("find", "backpos", "fplus", "fminus", "progress").forEach { state = state.reduce("qbt:$it") }
+        assertEquals(QUICK_TOOL_LIMIT, state.strings("r.qb").size)
+    }
+
+    @Test fun penButtonSettlesOnTheNearerEdgeAndTheBarsFollowIt() {
+        val start = initialCatalogState()
+        assertEquals("right", start.fabSide())
+        assertEquals("right", start.penDock())
+        val moved = start.reduce("fab:0.3:0.25")
+        assertEquals(0.0, moved.fabX(), 0.0)
+        assertEquals(0.25, moved.fabY(), 0.0001)
+        assertEquals("left", moved.penDock())
+        assertEquals("top", moved.reduce("penDock:top").penDock())
+        assertEquals("left", moved.reduce("penDock:top").reduce("penDock:side").penDock())
+        assertEquals("left", moved.reduce("penDock:right").penDock())
+    }
+
+    @Test fun penButtonOpensTheToolBarAndHandwritingAddsThePenTools() {
+        val open = initialCatalogState().reduce("fabTap")
+        assertTrue(open.b("r.quickOpen"))
+        assertFalse(open.b("r.pen.on"))
+        val writing = open.reduce("zact:pen")
+        assertTrue(writing.b("r.pen.on"))
+        assertTrue(writing.penExpanded())
+        assertTrue(writing.b("r.quickOpen"))
+        // Picking a pen or a tool keeps the bar; only the pen button or a tap on the page closes it.
+        assertTrue(writing.reduce("penPreset:1").penExpanded())
+        assertTrue(writing.reduce("penTool:lasso").penExpanded())
+        val closed = writing.reduce("fabTap")
+        assertFalse(closed.penExpanded())
+        assertTrue(closed.b("r.pen.on"))
+        assertTrue(closed.reduce("fabTap").penExpanded())
+        val tapped = writing.reduce("zone:4")
+        assertFalse(tapped.b("r.quickOpen"))
+        assertTrue(tapped.b("r.pen.on"))
+        val folded = initialCatalogState().update("r.quick" to false).reduce("fabTap")
+        assertTrue(folded.b("r.pen.on"))
+        assertFalse(folded.b("r.quickOpen"))
+    }
+
+    @Test fun bookmarkIsDeletedFromItsRow() {
+        val marked = initialCatalogState().update("r.bms" to listOf(3, 9, 12))
+        assertEquals(listOf(3, 12), marked.reduce("bmdel:9").ints("r.bms"))
     }
 
     @Test fun inkIsScopedToBookAndPage() {
@@ -207,7 +261,8 @@ class ReducerTest {
     }
 
     @Test fun aPickedToolFoldsTheBarAndItsPanelOpensWhenTheBarIsReopened() {
-        val erasing = initialCatalogState().reduce("penSphere").reduce("penTool:eraser")
+        // The pen bar on its own, with the floating tool bar turned off.
+        val erasing = initialCatalogState().update("r.quick" to false).reduce("penSphere").reduce("penTool:eraser")
         assertNull(erasing.penPanel())
         assertFalse(erasing.penExpanded())
         val reopened = erasing.reduce("penSphere")

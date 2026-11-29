@@ -27,6 +27,10 @@ private val iconPaths = mapOf(
     "back" to "M11 6l-6 6 6 6M5 12h15",
     "left" to "M15 5l-7 7 7 7",
     "right" to "M9 5l7 7-7 7",
+    "menu" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 9h8M8 12h8M8 15h8",
+    "collapse" to "M12 4v16M4 7l5 5-5 5M20 7l-5 5 5 5",
+    "up" to "M5 15l7-7 7 7",
+    "down" to "M5 9l7 7 7-7",
     "search" to "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21",
     "books" to "M3 4h4v16H3zM9 7h4v13H9zM15.5 7l3.5-1 3 13.5-3.5 1z",
     "folder" to "M3 19V5h6l2 3h10v11z",
@@ -112,6 +116,8 @@ private val iconPaths = mapOf(
     "nohand" to "M8 21V9a2 2 0 0 1 4 0v-5a2 2 0 0 1 4 0v9l3-2v6l-4 4zM3 3l18 18",
     "hand" to "M8 21V9a2 2 0 0 1 4 0v-5a2 2 0 0 1 4 0v9l3-2v6l-4 4z",
     "info" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7v1",
+    "progress" to "M3 12h18M3 9v6M21 9v6M14 8h3v8h-3z",
+    "contrast" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 3v18M12 7h4M12 11h5M12 15h4",
 )
 private val vectors by lazy {
     iconPaths.mapValues { (name, path) ->

@@ -73,7 +73,7 @@ internal data class Tool(val key: String, val icon: String, val label: String)
 internal val quickTools = listOf(
     Tool("pen", "pen", "El yazısı"), Tool("eraser", "eraser", "Silgi"),
     Tool("gest", "hand", "Hareketler"), Tool("touchx", "nohand", "Dokunma"),
-    Tool("menu", "more", "Menü"), Tool("bm", "bookmark", "Yer imi"),
+    Tool("menu", "menu", "Menü"), Tool("bm", "bookmark", "Yer imi"),
     Tool("toc", "toc", "İçindekiler"), Tool("prev", "left", "Önceki sayfa"),
     Tool("next", "right", "Sonraki sayfa"), Tool("zoomsel", "zin", "Seçimi yakınlaştır"),
     Tool("zoomreset", "layout", "Sığdır"), Tool("refresh", "refresh", "Tam yenileme"),
@@ -83,6 +83,8 @@ internal val quickTools = listOf(
     Tool("split", "columns", "Bölünmüş görünüm"), Tool("auto", "auto", "Otomatik çevir"),
     Tool("blank", "addpage", "Boş sayfa"), Tool("shot", "crop", "Ekran görüntüsü"),
     Tool("prevch", "prevch", "Önceki bölüm"), Tool("nextch", "nextch", "Sonraki bölüm"),
+    Tool("progress", "progress", "İlerleme"), Tool("look", "aa", "Görünüm"),
+    Tool("display", "contrast", "Ekran"), Tool("refreshpanel", "refresh", "Yenileme modu"),
 )
 internal val zoneActions = linkedMapOf(
     "next" to "Sonraki sayfa", "prev" to "Önceki sayfa", "nextch" to "Sonraki bölüm",

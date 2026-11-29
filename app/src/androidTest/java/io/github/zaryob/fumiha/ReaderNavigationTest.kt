@@ -30,19 +30,18 @@ class ReaderNavigationTest {
 
     @Test fun opensPagePreviewFromAnEmptyPdfContentsList() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        // The menu opens as a strip; each button opens its own panel.
-        compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed().performClick()
-        compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
+        // The menu opens as a strip; Contents opens the index as a sheet down the left side.
+        compose.onNode(hasText("İçindekiler") or hasText("Contents")).assertIsDisplayed().performClick()
         compose.onNode(hasText("Sayfalara bak") or hasText("Browse pages"))
             .assertIsDisplayed().performClick()
     }
 
     @Test fun searchesOnlyBookmarksAndAnnotationsInMarksScope() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasText("Gezin") or hasText("Navigate")).performClick()
-        compose.onNode(hasText("Yer imleri") or hasText("Bookmarks")).performClick()
-        compose.onNode(hasText("Bu sayfaya yer imi ekle") or hasText("Bookmark this page")).performClick()
-        compose.onNode(hasText("Arama") or hasText("Search")).performClick()
+        compose.onNode(hasText("İçindekiler") or hasText("Contents")).performClick()
+        compose.onNode(hasContentDescription("Yer imleri") or hasContentDescription("Bookmarks")).performClick()
+        compose.onNode(hasContentDescription("Bu sayfaya yer imi ekle") or hasContentDescription("Bookmark this page")).performClick()
+        compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
         compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
         compose.onNode(hasText("Yer imi · sayfa 1") or hasText("Bookmark · page 1"))
             .assertIsDisplayed().performClick()
@@ -84,7 +83,7 @@ class ReaderNavigationTest {
         compose.onNode(palmLock and isSelected()).assertIsDisplayed()
         compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
         compose.onNodeWithTag("reader-zone-4").assertIsEnabled().performClick()
-        compose.onNode(hasText("Gezin") or hasText("Navigate")).assertIsDisplayed()
+        compose.onNode(hasText("İlerleme") or hasText("Progress")).assertIsDisplayed()
     }
 
     @Test fun canSwitchPensAfterMarkingAndFindTheMarkInReaderNotes() = withPdf {
@@ -138,10 +137,10 @@ class ReaderNavigationTest {
                 compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
                     .performClick()
                 waitForPage("comparison-page-2")
-                // Returning to where the reader was is a row under Navigate, not a pill over the page.
+                // Returning to where the reader was is a button on the Progress panel, not a pill over the page.
                 compose.onNodeWithTag("reader-zone-4").performClick()
-                compose.onNode(hasText("Gezin") or hasText("Navigate")).performClick()
-                compose.onNode(hasText("Önceki konuma dön") or hasText("Previous position")).performClick()
+                compose.onNode(hasText("İlerleme") or hasText("Progress")).performClick()
+                compose.onNode(hasContentDescription("Önceki konuma dön") or hasContentDescription("Previous position")).performClick()
                 waitForPage("comparison-page-1")
                 compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
             }

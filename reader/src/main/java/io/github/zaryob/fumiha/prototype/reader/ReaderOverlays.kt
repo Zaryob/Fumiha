@@ -562,6 +562,10 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
 internal fun QuickSettings(state: UiState, modifier: Modifier) {
     val selected = state.strings("r.qb")
     val live = state.catalog != null
+    if (live) {
+        FloatingToolbarSettings(state, modifier)
+        return
+    }
     val byId = remember { quickTools.associateBy { it.key } }
     val rows = when (state.s("dev")) { "6" -> 4; "7.8" -> 5; "13.3" -> 7; else -> 6 }
     Column(modifier.fillMaxSize().background(Paper).testTag("reader-quick-settings")) {

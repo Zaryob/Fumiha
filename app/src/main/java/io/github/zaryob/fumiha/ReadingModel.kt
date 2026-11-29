@@ -52,6 +52,7 @@ import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
+import io.github.zaryob.fumiha.prototype.data.QUICK_TOOL_LIMIT
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
@@ -424,6 +425,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 write { if (book.progress == 100) repository.resetReadingPosition(book) else repository.progress(book, 100) }
             }
             "zone" -> {
+                if (closeFloatingBar()) return
                 if (state.b("r.menu") || !state.readerTouchEnabled()) reduce(action)
                 else when (val zone = state.strings("zones").getOrNull(payload.toIntOrNull() ?: -1)) {
                     "next" -> dispatch("turn:1")
@@ -476,7 +478,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 pdfText = pdfText?.copy(fontSize = pdfTextSize)
             }
             "quick" -> quickTool(payload)
-            "qbt", "qbm" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
+            "qbt", "qbm", "qbmove" -> if (payload.substringBefore(':') in liveReaderQuickTools) reduce(action)
             "find" -> if (state.b("r.searchSupported")) reduce(action)
             "searchBook" -> searchBook()
             "searchHit" -> if (payload.startsWith("bookmark:")) {
@@ -551,9 +553,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 else -> reduce(action)
             }
             "bm" -> toggleBookmark()
+            "bmdel" -> payload.toIntOrNull()?.let(::deleteBookmark)
             "reader" -> when (payload.substringBefore(':')) {
                 "pan" -> movePdf(payload)
-                "tap" -> handlePdfTap(payload.substringAfter(':'))
+                "tap" -> if (!closeFloatingBar()) handlePdfTap(payload.substringAfter(':'))
                 "select" -> selectPdf(payload.substringAfter(':'))
                 "selectHandle" -> movePdfSelectionHandle(payload.substringAfter(':'))
                 "cropRect" -> applyPdfDrawRect(payload.substringAfter(':'), regionMode = false)
@@ -939,7 +942,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "split" -> dispatch("split:text")
             "zoomreset", "pen", "eraser" -> if (document is FixedPageDocument) reduce("zact:$tool")
             "fminus", "fplus" -> if (document is EpubDocument || document is PagedTextDocument) reduce("zact:$tool")
-            "menu", "toc", "touchx" -> reduce("zact:$tool")
+            "menu", "toc", "touchx", "progress", "look", "display", "refreshpanel" -> reduce("zact:$tool")
         }
     }
 
@@ -2637,8 +2640,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }?.let { pdfAppearance.remember(it.id, before, state) }
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
             "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
-            "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize",
-            "r.splitRatio", "r.splitSwap", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.speed") + readerPenPresetKeys
+            "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
+            "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -2772,13 +2775,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.status" to preferences.getBoolean("r.status", true),
             "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),
-            "r.quick" to preferences.getBoolean("r.quick", false),
-            "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(10),
+            "r.quick" to preferences.getBoolean("r.quick", true),
+            "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(QUICK_TOOL_LIMIT),
+            "r.fab.x" to preferences.getFloat("r.fab.x", Float.NaN).takeIf { it.isFinite() }?.toDouble(),
+            "r.fab.y" to preferences.getFloat("r.fab.y", Float.NaN).takeIf { it.isFinite() }?.toDouble(),
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
             "r.pen.dock" to preferences.getString("r.pen.dock", null),
             "r.splitRatio" to (preferences.getString("r.splitRatio", "50") ?: "50"),
             "r.splitSwap" to preferences.getBoolean("r.splitSwap", false),
+            "r.splitStyle" to (preferences.getString("r.splitStyle", "h")?.takeIf { it == "h" || it == "v" } ?: "h"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),
@@ -2994,6 +3000,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         val saved = if (bookmarks.remove(page) == null) location.also { bookmarks[page] = it } else null
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), saved) }
+        state = state.update("r.bms" to bookmarks.keys.sorted())
+    }
+
+    /** A tap on the page puts the open floating tool bar away, and does nothing else. */
+    private fun closeFloatingBar(): Boolean {
+        if (!state.b("r.quick") || !state.b("r.quickOpen") || state.b("r.menu")) return false
+        state = state.update("r.quickOpen" to false, "r.pen.sub" to null)
+        return true
+    }
+
+    private fun deleteBookmark(page: Int) {
+        val book = readingBook ?: return
+        if (bookmarks.remove(page) == null) return
+        write { repository.saveReaderAttachment(book, "bookmark", page.toString(), null) }
         state = state.update("r.bms" to bookmarks.keys.sorted())
     }
 

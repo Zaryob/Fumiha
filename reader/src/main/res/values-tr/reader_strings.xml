@@ -75,6 +75,7 @@
     <string name="reader_pen_dock_bottom_short">Alt</string>
     <string name="reader_pen_dock_top_short">Üst</string>
     <string name="reader_pen_dock_left_short">Sol</string>
+    <string name="reader_pen_dock_side_short">Düğmenin yanı</string>
     <string name="reader_pen_dock_right_short">Sağ</string>
     <string name="reader_pen_shapes">Şekiller</string>
     <string name="reader_pen_shape_line">Çizgi</string>
@@ -149,7 +150,7 @@
     <string name="reader_group_compare">Karşılaştırma</string>
     <string name="reader_group_export">Dışa aktarma</string>
     <string name="reader_group_settings">Ayarlar</string>
-    <string name="reader_export_notebook">Markdown olarak dışa aktar</string>
+    <string name="reader_export_notebook">Defteri dışa aktar</string>
     <string name="reader_tts_source_ocr">OCR</string>
     <string name="reader_tts_source_embedded">Metin</string>
     <plurals name="reader_chapter_pages_left">
@@ -174,4 +175,23 @@
     <string name="reader_pen_marker_short">Fosforlu</string>
     <string name="reader_pen_charcoal_short">Kömür</string>
     <string name="reader_status_chapter">Bu bölüm (%1$d/%2$d)</string>
+    <string name="reader_quick_title">Kayan araç çubuğu</string>
+    <string name="reader_quick_enable">Kalem düğmesi araç çubuğunu açsın</string>
+    <string name="reader_quick_customize">Çubuktaki düğmeler</string>
+    <string name="reader_quick_reset">Sıfırla</string>
+    <string name="reader_quick_remove_hint">Çıkarmak için dokunun · sıralamak için basılı tutup sürükleyin</string>
+    <string name="reader_quick_add_hint">Eklemek için dokunun</string>
+    <string name="reader_quick_full">Çubuk dolu: en çok %1$d düğme</string>
+    <string name="reader_menu_split">Bölünmüş</string>
+    <string name="reader_refresh_every">Tam yenileme sıklığı</string>
+    <string name="reader_refresh_never">Kapalı</string>
+    <string name="reader_refresh_every_hint">Kaç sayfa çevrilince ekranın tamamen yenileneceği. Az olursa gölge erken silinir, çok olursa ekran daha az yanıp söner.</string>
+    <string name="reader_split_same">Mevcut doküman</string>
+    <string name="reader_split_other">Diğer doküman</string>
+    <string name="reader_split_notebook">Defter</string>
+    <string name="reader_split_ink">El yazısı notu</string>
+    <string name="reader_split_style">Bölme yönü</string>
+    <string name="reader_split_side_by_side">Yan yana</string>
+    <string name="reader_split_stacked">Alt alta</string>
+    <string name="reader_total">Toplam: %1$d</string>
 </resources>

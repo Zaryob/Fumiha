@@ -270,6 +270,22 @@ class ReadingActivity : FragmentActivity() {
                 readerMode?.applyReaderUpdateMode(view, refreshProfile, textPage = refreshDocument !is ComicDocument)
                 onDispose { readerMode?.restoreUpdateMode(view) }
             }
+            // While the pen is on, the pen engine holds the screen and lets the bars through faint and
+            // see-through. When a bar or panel opens or closes, the pen session hands the screen back
+            // with the handwriting repaint, which redraws without the full black flash.
+            val penOn = state.b("r.pen.on")
+            val barKey = listOf(state.penExpanded(), state.b("r.menu")) to state.s("r.pen.sub") + state.s("r.pen.tool")
+            val previousBars = remember { arrayOf(barKey) }
+            LaunchedEffect(barKey) {
+                val changed = previousBars[0] != barKey
+                previousBars[0] = barKey
+                if (!changed || !penOn || refreshDocument == null) return@LaunchedEffect
+                // Wait for the pen session to take the new bar bounds; a just-picked pen may still be starting.
+                repeat(8) {
+                    delay(PEN_BAR_FLUSH_DELAY_MS)
+                    if (onyxPenSession?.requestPanelFlush(fullClear = false) == true) return@LaunchedEffect
+                }
+            }
             var nativeStylusActive by remember { mutableStateOf(false) }
             val nativeLivePreview = remember { mutableStateOf<NativeInkPreview?>(null) }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
@@ -595,6 +611,7 @@ class ReadingActivity : FragmentActivity() {
                 val last = model.lastFolderUri()?.takeIf { it.scheme == "file" }?.path?.let(::File)
                 folderBrowser.open(last?.parentFile?.takeIf { it.canRead() })
             }
+            action == "catalog:importSystem" -> openSystemFolderPicker()
             action == "openExportedFile" -> {
                 val rawUri = model.state.s("exportedFileUri")
                 val mime = model.state.s("exportedFileMime").ifEmpty { "text/markdown" }
@@ -1285,3 +1302,6 @@ private const val SCRAP_EPUB_SELECTION = 0x4B616E74
 private const val HIGHLIGHT_EPUB_SELECTION = 0x4B616E75
 
 private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
+
+/** The pen session reconfigures its excluded bars on the next frame; the flush follows it. */
+private const val PEN_BAR_FLUSH_DELAY_MS = 250L

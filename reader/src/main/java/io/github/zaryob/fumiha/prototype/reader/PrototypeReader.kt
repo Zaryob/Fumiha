@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.prototype.reader
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -368,21 +369,14 @@ private fun ReadingScreen(
                         selected = narrowTab != "book")
                 }
             }
-            val showQuickBar = state.b("r.quick") && !menu && selection.isEmpty() && !tts && !state.liveNoteOpen()
-            val quickScale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
             val expanded = pen && state.penExpanded()
-            // A side-docked pen bar takes over the edge the vertical quick bar would occupy.
-            val penOnQuickEdge = expanded && state.s("r.qbStyle") != "h" && !splitHorizontal &&
-                state.penDock() == (if (state.leftHand) "left" else "right")
-            if (showQuickBar && !penOnQuickEdge) {
-                val quickBottom = if (expanded && state.penDock() == "bottom") footerHeight + 144.dp else footerHeight + 12.dp
-                QuickBar(state, bottom = quickBottom, penSupported = penSupported, splitHorizontal = splitHorizontal)
-            }
             if (fullNotebook) {
                 notebook?.invoke(Modifier.fillMaxSize(), "overlay")
                 return@BoxWithConstraints
             }
-            if (menu) {
+            if (menu && live && state.s("r.panel") == "toc") {
+                ContentsSheet(state, book, viewportWidth, viewportHeight, Modifier.align(Alignment.TopStart))
+            } else if (menu) {
                 ReaderTopBar(
                     tabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
                         .ifEmpty { listOf(book) },
@@ -422,34 +416,26 @@ private fun ReadingScreen(
                 }
                 val penAllowed = penSupported || (!live && pen)
                 val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
-                // The pen button stays on the page whenever it can be used, so the pen is one tap away.
-                val showFloatingPen = penAllowed && !hideCollapsedSphere &&
+                // The pen button stays on the page whenever it can be used, so the pen and the tool
+                // bar are one tap away.
+                val showFloating = (penAllowed || state.b("r.quick")) && !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
-                if (showFloatingPen) {
-                    val wideQuick = showQuickBar && state.s("r.qbStyle") == "h"
-                    val bottomPad = when {
-                        !expanded && wideQuick -> footerHeight + (76 * quickScale).dp + 16.dp
-                        !expanded || effectivePenDock == "bottom" -> footerHeight + 12.dp
-                        else -> 0.dp
+                val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
+                if (showFloating && expanded && penAllowed && !sideDock) {
+                    val bottomPad = if (effectivePenDock == "bottom") footerHeight + 12.dp else 0.dp
+                    val penAlignment = when (effectivePenDock) {
+                        "top" -> Alignment.TopCenter
+                        "left" -> Alignment.CenterStart
+                        "right" -> Alignment.CenterEnd
+                        else -> Alignment.BottomCenter
                     }
-                    val penAlignment = when {
-                        expanded -> when (effectivePenDock) {
-                            "top" -> Alignment.TopCenter
-                            "left" -> Alignment.CenterStart
-                            "right" -> Alignment.CenterEnd
-                            else -> Alignment.BottomCenter
-                        }
-                        // Folded, the button rests at the left edge; a left-handed layout mirrors it.
-                        else -> if (state.leftHand) Alignment.BottomEnd else Alignment.BottomStart
-                    }
-                    val penOffsetMod = if (!expanded || effectivePenDock == "bottom") {
-                        Modifier.align(penAlignment).padding(bottom = bottomPad)
-                    } else {
-                        Modifier.align(penAlignment)
-                    }
+                    val penOffsetMod = Modifier.align(penAlignment).padding(bottom = bottomPad)
                     // A centred side bar keeps clear of the status footer on both ends.
-                    val penRoom = if (expanded && effectivePenDock != "bottom") footerHeight * 2 else bottomPad
+                    val penRoom = if (effectivePenDock != "bottom") footerHeight * 2 else bottomPad
                     PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
+                } else if (showFloating) {
+                    FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
+                        viewportWidth = viewportWidth, viewportHeight = viewportHeight)
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
@@ -815,87 +801,6 @@ private fun ZoneSemantics(state: UiState, modifier: Modifier) {
     }
 }
 
-@Composable
-private fun BoxScope.QuickBar(state: UiState, bottom: Dp, penSupported: Boolean, splitHorizontal: Boolean) {
-    val live = state.catalog != null
-    val open = state.b("r.quickOpen")
-    val wide = state.s("r.qbStyle") == "h"
-    val scale = (state.i("r.qbSize", 100) / 100f).coerceAtLeast(.8f)
-    val activeBookFixed = state.books.firstOrNull { it.id == state.i("r.book") }?.fixed == true
-    val tools = state.strings("r.qb").filter { key ->
-        !live || when (key) {
-            "pen", "eraser" -> penSupported
-            "zoomreset" -> activeBookFixed
-            "fminus", "fplus" -> !activeBookFixed
-            "find" -> state.b("r.searchSupported")
-            "tts" -> state.b("r.ttsSupported")
-            "prevch", "nextch" -> state.document.chapters.isNotEmpty()
-            "backpos" -> state.b("r.canReturn")
-            "refresh" -> state.b("r.epd")
-            else -> true
-        }
-    }.mapNotNull { id -> quickTools.firstOrNull { it.key == id } }
-    val selected = setOfNotNull(
-        "pen".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") != "eraser" },
-        "eraser".takeIf { state.b("r.pen.on") && state.s("r.pen.tool") == "eraser" },
-        "gest".takeIf { state.b("r.gest") },
-        "touchx".takeIf { !state.b("r.touch") },
-        "bm".takeIf { state.i("r.page") in state.ints("r.bms") },
-    )
-    val alignment = when {
-        splitHorizontal && wide -> Alignment.BottomStart
-        wide -> Alignment.BottomCenter
-        splitHorizontal -> Alignment.BottomStart
-        state.leftHand -> Alignment.BottomStart
-        else -> Alignment.BottomEnd
-    }
-    val wrap = Modifier
-        .align(alignment)
-        .then(if (splitHorizontal && wide) Modifier.fillMaxWidth(0.5f) else Modifier)
-        .padding(bottom = bottom)
-        .registerOverlayBounds("quickBar")
-        .background(Paper)
-        .border(1.5.dp, Ink)
-        .consumeBackgroundTaps()
-        .padding(2.dp)
-    val visible = if (open) tools else emptyList()
-    val fold = Tool("fold", "fold", if (open) "Daralt" else "Hızlı çubuğu aç")
-    val ordered = if (wide && state.leftHand) (visible + fold).asReversed() else visible + fold
-    val item: @Composable (Tool) -> Unit = { t ->
-        B(t.icon, t.label, when {
-            t.key == "fold" -> "tog:r.quickOpen"
-            live -> "quick:${t.key}"
-            else -> "zact:${t.key}"
-        },
-            Modifier.heightIn(min = (56 * scale).dp).widthIn(min = (56 * scale).dp),
-            io = true, selected = t.key in selected)
-    }
-    if (live && wide) {
-        Row(wrap, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            if (state.leftHand) item(fold)
-            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
-                val items = if (state.leftHand) visible.asReversed() else visible
-                items.forEach { item(it) }
-            }
-            if (!state.leftHand) item(fold)
-        }
-    } else if (live) {
-        Column(wrap) {
-            if (visible.isNotEmpty()) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                visible.forEach { Box(Modifier.bottomRule(1.dp)) { item(it) } }
-            }
-            item(fold)
-        }
-    } else if (wide) {
-        Row(wrap, horizontalArrangement = Arrangement.spacedBy(1.dp)) { ordered.forEach { item(it) } }
-    } else {
-        Column(wrap) {
-            ordered.forEachIndexed { i, tool ->
-                Box(if (i == ordered.lastIndex) Modifier else Modifier.bottomRule(1.dp)) { item(tool) }
-            }
-        }
-    }
-}
 
 @Composable
 private fun ReaderError(state: UiState, modifier: Modifier) {

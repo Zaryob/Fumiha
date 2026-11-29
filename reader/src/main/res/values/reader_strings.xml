@@ -75,6 +75,7 @@
     <string name="reader_pen_dock_bottom_short">Bottom</string>
     <string name="reader_pen_dock_top_short">Top</string>
     <string name="reader_pen_dock_left_short">Left</string>
+    <string name="reader_pen_dock_side_short">Beside the button</string>
     <string name="reader_pen_dock_right_short">Right</string>
     <string name="reader_pen_shapes">Shapes</string>
     <string name="reader_pen_shape_line">Line</string>
@@ -149,7 +150,7 @@
     <string name="reader_group_compare">Compare</string>
     <string name="reader_group_export">Export</string>
     <string name="reader_group_settings">Settings</string>
-    <string name="reader_export_notebook">Export as Markdown</string>
+    <string name="reader_export_notebook">Export the notebook</string>
     <string name="reader_tts_source_ocr">OCR</string>
     <string name="reader_tts_source_embedded">Text</string>
     <plurals name="reader_chapter_pages_left">
@@ -174,4 +175,23 @@
     <string name="reader_pen_marker_short">Highlighter</string>
     <string name="reader_pen_charcoal_short">Charcoal</string>
     <string name="reader_status_chapter">This chapter (%1$d/%2$d)</string>
+    <string name="reader_quick_title">Floating toolbar</string>
+    <string name="reader_quick_enable">Open the toolbar from the pen button</string>
+    <string name="reader_quick_customize">Buttons on the toolbar</string>
+    <string name="reader_quick_reset">Reset</string>
+    <string name="reader_quick_remove_hint">Tap to remove · hold and drag to reorder</string>
+    <string name="reader_quick_add_hint">Tap to add</string>
+    <string name="reader_quick_full">The toolbar is full: at most %1$d buttons</string>
+    <string name="reader_menu_split">Split view</string>
+    <string name="reader_refresh_every">Full refresh every</string>
+    <string name="reader_refresh_never">Off</string>
+    <string name="reader_refresh_every_hint">Pages turned between full refreshes. Fewer clears ghosting sooner; more flashes less.</string>
+    <string name="reader_split_same">This document</string>
+    <string name="reader_split_other">Another document</string>
+    <string name="reader_split_notebook">Notebook</string>
+    <string name="reader_split_ink">Handwriting note</string>
+    <string name="reader_split_style">Split</string>
+    <string name="reader_split_side_by_side">Side by side</string>
+    <string name="reader_split_stacked">One above the other</string>
+    <string name="reader_total">Total: %1$d</string>
 </resources>

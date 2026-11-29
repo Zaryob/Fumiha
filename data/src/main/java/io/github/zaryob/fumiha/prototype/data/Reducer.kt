@@ -86,6 +86,10 @@ internal class Reducer(private var state: UiState) {
             }
             "up" -> up()
             "zone" -> when {
+                flag("r.quick") && flag("r.quickOpen") && !flag("r.menu") -> {
+                    save("r.quickOpen", false)
+                    save("r.pen.sub", null)
+                }
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 flag("r.menu") -> menu(false)
                 flag("r.touch") && !(flag("r.pen.on") && flag("r.pen.palm")) -> zoneAction(list("zones").getOrNull(delta)?.toString().orEmpty())
@@ -121,22 +125,25 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.on", false)
                 save("r.pen.sub", null)
             }
-            "penSphere" -> {
-                val active = flag("r.pen.on")
-                val expanded = value("r.pen.expanded") != false
-                if (!active) {
-                    save("r.pen.on", true)
-                    save("r.pen.expanded", true)
-                } else {
-                    save("r.pen.expanded", !expanded)
-                }
+            "penSphere" -> penSphere()
+            "penDock" -> {
+                // "side" follows the folded button's edge, so left and right are no longer pinned.
+                save("r.pen.dock", first.takeIf { it in listOf("top", "bottom") })
+                save("r.pen.sub", null)
+            }
+            "fab" -> {
+                val x = first.toDoubleOrNull()?.takeIf { it.isFinite() }
+                val y = second.toDoubleOrNull()?.takeIf { it.isFinite() }
+                // The button settles on the nearer side edge; that edge is where its bars open.
+                if (x != null) save("r.fab.x", if (x >= .5) 1.0 else 0.0)
+                if (y != null) save("r.fab.y", y.coerceIn(0.0, 1.0))
+            }
+            // With the pen in hand the button shows that pen, so a tap brings its bar back.
+            "fabTap" -> if (flag("r.quick")) {
+                save("r.quickOpen", !flag("r.quickOpen"))
                 save("r.pen.sub", null)
                 menu(false)
-            }
-            "penDock" -> {
-                if (first in listOf("top", "bottom", "left", "right")) save("r.pen.dock", first)
-                save("r.pen.sub", null)
-            }
+            } else penSphere()
             "penSub" -> toggle("r.pen.sub", first)
             "penPreset" -> first.toIntOrNull()?.takeIf { it in 0..2 }?.let { index ->
                 val same = flag("r.pen.on") && int("r.pen.slot") == index && text("r.pen.tool") in readerPenTips
@@ -145,7 +152,7 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.sub", if (same && text("r.pen.sub") != "style") "style" else null)
                 // Picking another pen is the whole errand: the bar folds back into its button.
                 // Tapping the pen already in hand opens its settings instead.
-                if (!same) save("r.pen.expanded", false)
+                if (!same && !flag("r.quick")) save("r.pen.expanded", false)
             }
             "penPresetTip" -> if (first in readerPenTips) {
                 save("r.pen.tool", first)
@@ -164,7 +171,7 @@ internal class Reducer(private var state: UiState) {
                 } else {
                     // A newly picked tool folds the bar away; its options open on a second tap.
                     save("r.pen.sub", "hide".takeIf { first in penPanelTools })
-                    save("r.pen.expanded", false)
+                    if (!flag("r.quick")) save("r.pen.expanded", false)
                 }
             }
             "lassoCancel" -> {
@@ -177,7 +184,7 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.tool", "shapes")
                 if (first in listOf("line", "rect", "circle")) save("r.pen.shape", first)
                 save("r.pen.sub", "hide")
-                save("r.pen.expanded", false)
+                if (!flag("r.quick")) save("r.pen.expanded", false)
             }
             "penPalm" -> {
                 val next = !flag("r.pen.palm")
@@ -302,8 +309,12 @@ internal class Reducer(private var state: UiState) {
                 save("r.pdf.panX", first.toDoubleOrNull() ?: 0.0)
                 save("r.pdf.panY", second.toDoubleOrNull() ?: 0.0)
             }
-            "qbt" -> if (first in list("r.qb") || list("r.qb").size < 10) toggleList("r.qb", first)
+            "qbt" -> if (first in list("r.qb") || list("r.qb").size < QUICK_TOOL_LIMIT) toggleList("r.qb", first)
             "qbm" -> moveQuickTool(first, second.toIntOrNull() ?: 0)
+            "qbmove" -> placeQuickTool(first, second.toIntOrNull() ?: -1)
+            "bmdel" -> {
+                save("r.bms", list("r.bms").filterIsInstance<Number>().map(Number::toInt).filter { it != delta })
+            }
             "qbreset" -> save("r.qb", state.fixture.initial.valueAt("r.qb"))
             "theme" -> theme(payload)
             "tts" -> tts()
@@ -424,6 +435,29 @@ internal class Reducer(private var state: UiState) {
         if (next == null) library() else open(next)
     }
 
+    private fun penSphere() {
+        val active = flag("r.pen.on")
+        val expanded = value("r.pen.expanded") != false
+        if (!active) {
+            save("r.pen.on", true)
+            save("r.pen.expanded", true)
+        } else {
+            save("r.pen.expanded", !expanded)
+        }
+        save("r.pen.sub", null)
+        save("r.quickOpen", false)
+        menu(false)
+    }
+
+    private fun placeQuickTool(tool: String, target: Int) {
+        val tools = list("r.qb").toMutableList()
+        val index = tools.indexOf(tool)
+        if (index < 0 || target !in tools.indices || target == index) return
+        tools.removeAt(index)
+        tools.add(target, tool)
+        save("r.qb", tools)
+    }
+
     private fun moveQuickTool(tool: String, delta: Int) {
         val tools = list("r.qb").toMutableList()
         val index = tools.indexOf(tool)
@@ -460,8 +494,14 @@ internal class Reducer(private var state: UiState) {
                 if (opening) selectPenPreset(int("r.pen.slot"))
                 save("r.pen.on", opening)
                 save("r.pen.sub", null)
+                // Handwriting from the tool bar opens the pen tools beside it; the bar stays.
+                if (opening) save("r.pen.expanded", true)
                 menu(false)
             }
+            "progress" -> menu(true, "nav")
+            "look" -> menu(true, "look")
+            "display" -> menu(true, "display")
+            "refreshpanel" -> menu(true, "refresh")
             "eraser" -> {
                 save("r.pen.on", !flag("r.pen.on") || text("r.pen.tool") != "eraser")
                 save("r.pen.tool", "eraser")

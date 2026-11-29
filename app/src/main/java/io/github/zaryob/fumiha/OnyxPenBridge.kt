@@ -310,13 +310,17 @@ internal class OnyxPenController(
         }
     }
 
-    fun requestPanelFlush(fullClear: Boolean = false) {
+    /** Returns false when the pen engine is not ready yet, so the caller can try again shortly. */
+    fun requestPanelFlush(fullClear: Boolean = false): Boolean {
         // Ink erased while the pen is still down reaches the screen through the app's own drawing;
         // the hand-over waits until the pen lifts.
-        if (isDrawingActive || !attached || !foreground || target == null || !ops.isRawDrawingCreated()) return
+        if (isDrawingActive || !attached || !foreground || target == null || !ops.isRawDrawingCreated()) {
+            return false
+        }
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
         performPanelFlush(fullClear)
+        return true
     }
 
     private fun performPanelFlush(fullClear: Boolean) {
