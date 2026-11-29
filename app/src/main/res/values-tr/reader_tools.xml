@@ -94,7 +94,7 @@
     <string name="tools_open_annotation">İşarete git</string>
     <string name="tools_ink_pdf_filename">%1$s - El Yazısı.pdf</string>
     <string name="tools_ink_pdf_empty">Bu kitaba ait kaydedilmiş el yazısı yok.</string>
-    <string name="tools_notes_export_filename">%1$s - Notlar.html</string>
+    <string name="tools_notes_export_filename">%1$s - Notlar.pdf</string>
     <string name="tools_notes_export_empty">Bu kitapta kayıtlı not yok.</string>
     <string name="tools_notes_export_saved">Notlar dışa aktarıldı.</string>
     <string name="tools_notes_export_error">Notlar dışa aktarılamadı.</string>
@@ -207,4 +207,6 @@
     <string name="scrap_all_notebooks">Tüm defterler</string>
     <string name="scrap_page_of">Sayfa %1$d / %2$d</string>
     <string name="scrap_add_page_short">+ Sayfa</string>
+    <string name="tools_study_export_pdf_filename">%1$s.pdf</string>
+    <string name="tools_study_export_untitled">Çalışma Defteri</string>
 </resources>

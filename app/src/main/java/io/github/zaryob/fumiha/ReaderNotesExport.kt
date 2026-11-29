@@ -51,7 +51,7 @@ internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: Re
         append("<h2>", htmlEncode(context.getString(ReaderResources.string.tools_annotations)), "</h2>\n")
         for (mark in marks) {
             val label = context.getString(if (mark.underline) R.string.tools_underline else R.string.tools_highlight)
-            val location = noteLocation(context, book.format, mark.target)
+            val location = readerNoteLocation(context, book.format, mark.target)
             val heading = listOfNotNull(label, location).joinToString(" · ")
             append("<section><h3>", htmlEncode(heading), "</h3><blockquote>", htmlEncode(mark.target.text), "</blockquote>\n")
             if (mark.note.isNotBlank()) append("<p class=\"note\">", htmlEncode(mark.note), "</p>\n")
@@ -80,7 +80,7 @@ internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: Re
     append("</body></html>\n")
 }
 
-private fun noteLocation(context: Context, format: BookFormat, target: TextTarget): String? {
+internal fun readerNoteLocation(context: Context, format: BookFormat, target: TextTarget): String? {
     val page = target.page.takeIf { it > 0 }
     if (format == BookFormat.PDF) return page?.let { context.getString(R.string.tools_notes_export_page, it) }
     val locator = target.locator?.let { runCatching { JSONObject(it) }.getOrNull() }

@@ -439,7 +439,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry(stringResource(R.string.catalog_stardict), stringResource(R.string.catalog_stardict_help),
             button(stringResource(R.string.catalog_add_dictionary), "importStarDict")),
         SettingEntry("Sözlük (UTF-8 TSV)", control = button("Yükle…", "importDictionary")),
-        SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "md" to "Markdown", "txt" to "Düz metin")),
+        SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")),
     )),
     SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
         SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),
@@ -524,7 +524,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         "Sözlük ve notlar",
         listOf(
             SettingEntry("StarDict klasörü", tr("/Dictionaries · 2 sözlük"), button("Seç", "stub:Klasör seçici açılır")),
-            SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "md" to "Markdown", "txt" to "Düz metin")),
+            SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")),
         ),
     ),
     SettingsCategory(

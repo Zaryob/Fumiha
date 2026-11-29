@@ -199,13 +199,16 @@ class ReadingActivity : FragmentActivity() {
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         model.importCustomFont(uris)
     }
-    private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri ->
+    private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         model.finishNotesExport(uri)
     }
     private val inkPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         model.finishInkPdfExport(uri)
     }
     private val studyExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        model.finishStudyExport(uri)
+    }
+    private val studyPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         model.finishStudyExport(uri)
     }
     private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -651,7 +654,7 @@ class ReadingActivity : FragmentActivity() {
             }
             action == "exportStudyNote" -> model.beginStudyExport()?.let { filename ->
                 try {
-                    studyExportPicker.launch(filename)
+                    (if (filename.endsWith(".pdf")) studyPdfPicker else studyExportPicker).launch(filename)
                 } catch (_: ActivityNotFoundException) {
                     model.finishStudyExport(null)
                     model.report(getString(R.string.tools_study_export_error))

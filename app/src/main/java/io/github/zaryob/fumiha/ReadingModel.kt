@@ -1082,10 +1082,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val notes = repository.readerNotes(book.id)
                 withContext(Dispatchers.IO) {
                     val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open notes output")
-                    output.bufferedWriter(Charsets.UTF_8).use { it.writeReaderNotes(app, book, notes) }
+                    output.use { writeReaderNotesPdf(app, book, notes, it) }
                 }
-                val displayName = exportDisplayName(app, uri, pending.getString("title").orEmpty() + ".html")
-                state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to "text/html")
+                val displayName = exportDisplayName(app, uri, pending.getString("title").orEmpty() + ".pdf")
+                state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to "application/pdf")
                 report(app.getString(R.string.tools_export_saved_named, displayName))
             } catch (error: CancellationException) {
                 throw error
@@ -1156,10 +1156,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             report(app.getString(R.string.tools_study_export_empty))
             return null
         }
-        val plainText = state.s("opt.exp") == "txt"
-        savedState[STUDY_EXPORT_NOTEBOOK] = bundleOf("id" to activeId, "title" to activeNotebook.title, "txt" to plainText)
+        val format = state.s("opt.exp").takeIf { it in listOf("md", "txt") } ?: "pdf"
+        savedState[STUDY_EXPORT_NOTEBOOK] = bundleOf("id" to activeId, "title" to activeNotebook.title, "format" to format)
         val clean = activeNotebook.title.ifBlank { "Calisma Defteri" }.take(80).replace(Regex("""[/\\\p{Cntrl}]"""), "_")
-        return app.getString(if (plainText) R.string.tools_study_export_txt_filename else R.string.tools_study_export_filename, clean)
+        return app.getString(when (format) {
+            "txt" -> R.string.tools_study_export_txt_filename
+            "md" -> R.string.tools_study_export_filename
+            else -> R.string.tools_study_export_pdf_filename
+        }, clean)
     }
 
     fun finishStudyExport(uri: Uri?) {
@@ -1167,7 +1171,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (uri == null) return
         val activeId = pending.getString("id") ?: return
         val title = pending.getString("title").orEmpty()
-        val plainText = pending.getBoolean("txt", false)
+        val format = pending.getString("format") ?: "pdf"
         val openPages = if (activeId == scrapbook.notebookId && scrapbook.loaded) {
             scrapbook.finishEditing()
             scrapbook.flush()
@@ -1185,13 +1189,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 withContext(Dispatchers.IO) {
                     val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open study export")
-                    output.bufferedWriter(Charsets.UTF_8).use { writer ->
-                        if (plainText) writer.writeStudyNotebookPlainText(title, entries)
+                    if (format == "pdf") output.use { writeStudyNotebookPdf(title, app.getString(R.string.tools_study_export_untitled), entries, it) }
+                    else output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                        if (format == "txt") writer.writeStudyNotebookPlainText(title, entries)
                         else writer.writeStudyNotebookMarkdown(title, entries)
                     }
                 }
-                val displayName = exportDisplayName(app, uri, title.ifBlank { "defter" } + if (plainText) ".txt" else ".md")
-                val mime = if (plainText) "text/plain" else "text/markdown"
+                val displayName = exportDisplayName(app, uri, title.ifBlank { "defter" } + ".$format")
+                val mime = when (format) {
+                    "txt" -> "text/plain"
+                    "md" -> "text/markdown"
+                    else -> "application/pdf"
+                }
                 state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to mime)
                 report(app.getString(R.string.tools_export_saved_named, displayName))
             } catch (error: CancellationException) {
@@ -2757,7 +2766,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
             "opt.invKeys" to preferences.getBoolean("opt.invKeys", false),
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
-            "opt.exp" to (preferences.getString("opt.exp", "md") ?: "md"),
+            "opt.exp" to (preferences.getString("opt.exp", "pdf") ?: "pdf"),
             "labels" to (preferences.getString("labels", "auto") ?: "auto"),
             "r.a.enc" to (preferences.getString("r.a.enc", "UTF-8") ?: "UTF-8"),
             "r.status" to preferences.getBoolean("r.status", true),

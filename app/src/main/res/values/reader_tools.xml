@@ -94,7 +94,7 @@
     <string name="tools_open_annotation">Go to annotation</string>
     <string name="tools_ink_pdf_filename">%1$s - Handwriting.pdf</string>
     <string name="tools_ink_pdf_empty">There is no saved handwriting for this book.</string>
-    <string name="tools_notes_export_filename">%1$s - Notes.html</string>
+    <string name="tools_notes_export_filename">%1$s - Notes.pdf</string>
     <string name="tools_notes_export_empty">There are no saved notes in this book.</string>
     <string name="tools_notes_export_saved">Notes exported.</string>
     <string name="tools_notes_export_error">Could not export notes.</string>
@@ -207,4 +207,6 @@
     <string name="scrap_all_notebooks">All notebooks</string>
     <string name="scrap_page_of">Page %1$d / %2$d</string>
     <string name="scrap_add_page_short">+ Page</string>
+    <string name="tools_study_export_pdf_filename">%1$s.pdf</string>
+    <string name="tools_study_export_untitled">Study notebook</string>
 </resources>
