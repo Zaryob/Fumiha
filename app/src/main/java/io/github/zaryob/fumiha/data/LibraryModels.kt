@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.data
 
 import io.github.zaryob.fumiha.engine.BookFormat
+import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
 
 enum class LibraryMode(val label: String) { SCAN("Scan"), DIRECTORY("Folders") }
 enum class BookLayout(val label: String) { COVERS("Covers"), LIST("List"), DETAILS("Details") }
@@ -106,14 +107,15 @@ fun List<Book>.matching(query: String, format: BookFormat?, order: SortOrder): L
     }.sortedWith(comparator)
 }
 
-enum class NotePaperTemplate(val id: String) {
-    DOT("dot"),
-    RULED("ruled"),
-    GRID("grid"),
-    BLANK("blank");
-
+data class NotePaperTemplate(val id: String) {
     companion object {
-        fun fromId(raw: String): NotePaperTemplate = entries.firstOrNull { it.id == raw } ?: DOT
+        val DOT = NotePaperTemplate("dot")
+        val RULED = NotePaperTemplate("ruled")
+        val GRID = NotePaperTemplate("grid")
+        val BLANK = NotePaperTemplate("blank")
+
+        fun fromId(raw: String): NotePaperTemplate =
+            NotePaperTemplate(normalizePaperTemplateId(raw))
     }
 }
 

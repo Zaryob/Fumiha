@@ -1,10 +1,16 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.data.BookLocation
+import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.SortOrder
 import io.github.zaryob.fumiha.data.matching
+import io.github.zaryob.fumiha.data.resolveBookTitle
+import io.github.zaryob.fumiha.engine.BookFormat
+import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
+import io.github.zaryob.fumiha.engine.COVER_NONE_ID
+import io.github.zaryob.fumiha.prototype.ui.BuiltInPaperTemplateCatalog
+import io.github.zaryob.fumiha.prototype.ui.paperTemplateLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -72,8 +78,20 @@ class LibraryModelsTest {
     }
 
     @Test fun resolveBookTitleFiltersPlaceholdersAndBlankNames() {
-        assertEquals("Design Patterns Paper", io.github.zaryob.fumiha.data.resolveBookTitle("untitled", "Design_Patterns-Paper.pdf"))
-        assertEquals("Clean Title", io.github.zaryob.fumiha.data.resolveBookTitle("Clean Title", "ignored_file.pdf"))
-        assertEquals("lecture notes 2", io.github.zaryob.fumiha.data.resolveBookTitle("  Untitled Document ", "dir/lecture_notes_2.pdf"))
+        assertEquals("Design Patterns Paper", resolveBookTitle("untitled", "Design_Patterns-Paper.pdf"))
+        assertEquals("Clean Title", resolveBookTitle("Clean Title", "ignored_file.pdf"))
+        assertEquals("lecture notes 2", resolveBookTitle("  Untitled Document ", "dir/lecture_notes_2.pdf"))
+    }
+
+    @Test fun notePaperTemplateAndCatalogSupportBuiltInAndCustomIds() {
+        assertEquals(NotePaperTemplate.DOT, NotePaperTemplate.fromId("unknown"))
+        assertEquals(NotePaperTemplate.GRID, NotePaperTemplate.fromId("grid"))
+        assertEquals("custom:abc-123", NotePaperTemplate.fromId("custom:abc-123").id)
+        assertEquals("cornell", NotePaperTemplate.fromId("cornell").id)
+        assertEquals(31, BuiltInPaperTemplateCatalog.size)
+        assertEquals(BuiltInPaperTemplateIds, BuiltInPaperTemplateCatalog.map { it.id }.toSet() - COVER_NONE_ID)
+        assertEquals("Noktalı 1", paperTemplateLabel("dot"))
+        assertEquals("Özel Ad", paperTemplateLabel("custom:abc-123") { "Özel Ad" })
+        assertEquals("Özel Şablon", paperTemplateLabel("custom:abc-123"))
     }
 }

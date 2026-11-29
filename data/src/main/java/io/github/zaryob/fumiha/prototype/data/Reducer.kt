@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.data
 
+import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -300,7 +301,7 @@ internal class Reducer(private var state: UiState) {
             }
             "noteRename" -> renameNotebook(first, payload.substringAfter(':', ""))
             "noteDelete" -> deleteNotebook(first)
-            "noteTemplate" -> setNotebookTemplate(first)
+            "noteTemplate" -> setNotebookTemplate(payload)
             "noteAddEntry" -> {
                 val targetOverride = first.takeIf { it.startsWith("nb-") }
                 val kind = if (targetOverride != null) "text" else first
@@ -828,7 +829,7 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun setNotebookTemplate(raw: String) {
-        val tpl = raw.takeIf { it in listOf("dot", "ruled", "grid", "blank") } ?: return
+        val tpl = raw.trim().takeIf(::isValidPaperTemplateId) ?: return
         save("notes.template", tpl)
         val activeId = text("notes.active")
         if (activeId.isNotEmpty()) {
