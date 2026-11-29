@@ -7,3 +7,11 @@
 | [Okuyucu](okuyucu.md) | Biçimler, PDF görünümü, OCR, sesli okuma |
 | [E-ink tasarım dili](e-ink-tasarim.md) | Ekranın e-ink'te sakin kalması için kurallar |
 | [Geliştirme](gelistirme.md) | Derleme, testler, emülatör profili, ölçümler |
+
+## BOOX
+
+Note Air6 C üzerinde öğrendiklerimiz. Çoğu SDK belgesinde yazmıyor; cihazda deneyerek bulundu.
+
+| Belge | Konu |
+| --- | --- |
+| [Kalem](boox/kalem.md) | Mürekkebi firmware'e çizdirmek |
