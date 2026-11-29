@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.readerTabs
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.ui.B
@@ -169,12 +170,9 @@ private fun ReadingScreen(
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
     val penSupported = book.fixed || split == "ink"
-    val showMenuHint = live && zoneEnabled && state.b("r.menuHint") && state.strings("zones").getOrNull(4) == "menu" &&
-        !menu && !pen && !tts && !state.liveNoteOpen() && split.isEmpty()
-    // The status row holds page turning, the page indicator and the menu, so it is a full touch target tall.
+    // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     val statusHeight = if (status) STATUS_ROW_HEIGHT else 0.dp
-    val hintHeight = if (showMenuHint) 56.dp else 0.dp
-    val footerHeight = statusHeight + hintHeight
+    val footerHeight = statusHeight
     val spread = state.pdfSpread() && page < state.document.pages
     val touch by rememberUpdatedState(state.readerTouchEnabled())
     val selectingPdf by rememberUpdatedState(state.b("r.pdf.select"))
@@ -208,22 +206,16 @@ private fun ReadingScreen(
                 else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(1f - splitFraction).fillMaxWidth()
             }
             val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
-            val returnPillVisible = live && !menu && (state.value("r.returnNote.scrapPage") != null || state.b("r.canReturn"))
-            val citationHeaderHeight = if (returnPillVisible) 64.dp else 0.dp
             val effectivePenDock = if (viewportWidth < 600.dp && state.s("r.pen.dock").isEmpty()) "top" else state.penDock()
             // The pen bar floats over the page: opening it must not resize or shift what is being read.
             val documentSurface = if (live) {
-                pageSurface.padding(top = citationHeaderHeight, bottom = footerHeight + sourceControlsHeight)
+                pageSurface.padding(bottom = footerHeight + sourceControlsHeight)
             } else pageSurface
             if (pageContent != null) pageContent(documentSurface.registerOverlayBounds("inkViewport"))
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
-            if (showMenuHint || status) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                if (showMenuHint) {
-                    T(stringResource(R.string.tools_reader_menu_hint), "zact:menu",
-                        Modifier.fillMaxWidth().height(hintHeight), icon = "more")
-                }
-                if (status) ReadingStatus(state, Modifier)
+            if (status) {
+                ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
             if (zoneEnabled && !pen && !state.liveNoteOpen() && (!live || !state.b("r.epub") || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
@@ -392,11 +384,11 @@ private fun ReadingScreen(
             }
             if (menu) {
                 ReaderTopBar(
-                    title = book.t,
+                    tabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
+                        .ifEmpty { listOf(book) },
+                    active = book.id,
                     detail = chapterLabel(state, page),
                     message = tr(state.s("msg")),
-                    penActive = pen,
-                    showPen = penSupported,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
@@ -419,15 +411,6 @@ private fun ReadingScreen(
                         emphasized = true,
                     )
                 }
-                if (live && returnNoteId.isEmpty() && state.b("r.canReturn") && !pen && !tts &&
-                    !state.liveNoteOpen() && selection.isEmpty()) {
-                    CitationPill(
-                        label = stringResource(R.string.reader_previous_position),
-                        action = "backpos",
-                        modifier = Modifier.align(if (state.leftHand) Alignment.TopEnd else Alignment.TopStart)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                    )
-                }
                 if (state.liveNoteOpen()) {
                     LiveNoteCard(state, Modifier.align(Alignment.BottomCenter))
                 } else if (selection in listOf("dict", "note", "foot")) {
@@ -438,10 +421,8 @@ private fun ReadingScreen(
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
                 val penAllowed = penSupported || (!live && pen)
-                val hideCollapsedSphere = !expanded && (
-                    split in listOf("text", "doc", "other") ||
-                        (!pen && showQuickBar && state.b("r.quickOpen") && split != "ink")
-                    )
+                val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
+                // The pen button stays on the page whenever it can be used, so the pen is one tap away.
                 val showFloatingPen = penAllowed && !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 if (showFloatingPen) {
@@ -458,9 +439,8 @@ private fun ReadingScreen(
                             "right" -> Alignment.CenterEnd
                             else -> Alignment.BottomCenter
                         }
-                        splitHorizontal -> Alignment.BottomStart
-                        showQuickBar && !wideQuick -> if (state.leftHand) Alignment.BottomEnd else Alignment.BottomStart
-                        else -> if (state.leftHand) Alignment.BottomStart else Alignment.BottomEnd
+                        // Folded, the button rests at the left edge; a left-handed layout mirrors it.
+                        else -> if (state.leftHand) Alignment.BottomEnd else Alignment.BottomStart
                     }
                     val penOffsetMod = if (!expanded || effectivePenDock == "bottom") {
                         Modifier.align(penAlignment).padding(bottom = bottomPad)
@@ -477,9 +457,9 @@ private fun ReadingScreen(
                     val toastPage = state.i("r.scrapToast.page") + 1
                     MirroredRow(
                         Modifier.align(Alignment.TopCenter)
-                            .padding(top = if (returnNoteId.isNotEmpty() || state.b("r.canReturn")) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
+                            .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
                             .widthIn(max = 560.dp)
-                            .clip(PillShape).background(PaperLift).border(1.5.dp, Ink, PillShape)
+                            .background(Paper).border(1.5.dp, Ink)
                             .consumeBackgroundTaps()
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -500,7 +480,7 @@ private fun ReadingScreen(
                 }
                 if (state.s("msg").isNotEmpty()) {
                     Box(Modifier.align(Alignment.TopCenter).padding(top = if (toastNoteId.isNotEmpty()) 124.dp else 12.dp).heightIn(min = 48.dp)
-                        .clip(PillShape).background(PaperLift).border(1.dp, HairlineStrong, PillShape).padding(horizontal = 14.dp),
+                        .background(Paper).border(1.5.dp, Ink).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center) {
                         Text(tr(state.s("msg")), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
@@ -512,41 +492,68 @@ private fun ReadingScreen(
 
 @Composable
 private fun ReaderTopBar(
-    title: String,
+    tabs: List<DemoBook>,
+    active: Int,
     detail: String,
     message: String,
-    penActive: Boolean,
-    showPen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     MirroredRow(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 56.dp)
             .registerOverlayBounds("readerTopBar")
-            .background(PaperLift)
+            .background(Paper)
             .consumeBackgroundTaps()
-            .bottomRule(1.dp, Hairline)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .bottomRule(1.5.dp, Ink)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ReaderTopAction("back", "Kütüphane", "lib")
+        // Open books sit side by side; the one being read is marked by a rule under its title.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { tab ->
+                ReaderTab(tab, tab.id == active, detail, Modifier.weight(1f))
+            }
+        }
+        if (message.isNotEmpty()) {
+            Box(
+                Modifier
+                    .background(Paper)
+                    .border(1.dp, Ink)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifier: Modifier = Modifier) {
+    val close = "${tr("Kapat")}: ${book.t}"
+    Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier
                 .weight(1f)
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = book.t }
+                .action("open:${book.id}", role = Role.Tab)
                 .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                title,
+                book.t,
+                (if (selected) Modifier.bottomRule(2.dp) else Modifier).padding(bottom = 3.dp),
                 color = Ink,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (detail.isNotEmpty()) {
+            if (selected && detail.isNotEmpty()) {
                 Text(
                     detail,
                     color = InkSecondary,
@@ -558,18 +565,15 @@ private fun ReaderTopBar(
                 )
             }
         }
-        if (message.isNotEmpty()) {
-            Box(
-                Modifier
-                    .clip(PillShape)
-                    .background(Paper)
-                    .border(0.75.dp, HairlineStrong, PillShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
+        Box(
+            Modifier
+                .size(48.dp)
+                .semantics { contentDescription = close }
+                .action("tabclose:${book.id}", role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon("close", Modifier.size(16.dp), Ink)
         }
-        if (showPen) ReaderTopAction("pen", "El yazısı", "zact:pen", selected = penActive)
     }
 }
 
@@ -578,22 +582,16 @@ private fun ReaderTopAction(
     icon: String,
     label: String,
     action: String,
-    selected: Boolean = false,
 ) {
     val display = tr(label)
     Box(
         Modifier
             .size(48.dp)
-            .clip(ControlShape)
-            .background(if (selected) PaperTint else Color.Transparent)
-            .semantics {
-                contentDescription = display
-                if (selected) this.selected = true
-            }
+            .semantics { contentDescription = display }
             .action(action, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, Modifier.size(20.dp), if (selected) Ink else InkSecondary)
+        Icon(icon, Modifier.size(20.dp), Ink)
     }
 }
 
@@ -635,43 +633,68 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val count = state.document.pages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
     val displayed = if (page == last) "$page" else "$page–$last"
-    val progress = (last * 100f / count).roundToInt()
-    MirroredRow(
-        modifier.fillMaxWidth().height(STATUS_ROW_HEIGHT).background(PaperLift).topRule(1.dp)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (state.catalog == null) {
-            StatusText("14:32")
-            StatusText(chapterLabel(state, page), Modifier.widthIn(max = 250.dp))
-            StatusText("$displayed / $count · %$progress")
-            StatusText(stringResource(R.string.reader_reading_time))
-            StatusText(stringResource(R.string.reader_battery))
-        } else {
-            Text(
-                tr("Önceki"),
-                Modifier.heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("turn:-1").padding(horizontal = 6.dp).wrapContentHeight(),
-                color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            )
-            StatusText(
-                if (state.b("r.epub")) "${stringResource(R.string.reader_epub_position)} $page / $count · %${state.i("r.progress")}"
-                else "$displayed / $count",
-                Modifier.weight(1f).heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("gotoOpen")
-                    .testTag("reader-page-indicator").wrapContentHeight(),
-                align = TextAlign.Center,
-            )
-            Text(
-                tr("Sonraki"),
-                Modifier.heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("turn:1").padding(horizontal = 6.dp).wrapContentHeight(),
-                color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            )
-            Text(
-                tr("Menü"),
-                Modifier.heightIn(min = STATUS_ROW_HEIGHT).widthIn(min = 48.dp).action("zact:menu").padding(horizontal = 6.dp).wrapContentHeight(),
-                color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            )
-        }
+    val chapters = state.document.chapters
+    // Where the reader is inside the chapter, as the device's own reader shows it.
+    val chapterProgress = if (chapters.isEmpty()) "" else {
+        val index = chapters.indexOfLast { it.page <= page }.coerceAtLeast(0)
+        val start = chapters[index].page
+        val end = (chapters.getOrNull(index + 1)?.page ?: (count + 1)) - 1
+        stringResource(R.string.reader_status_chapter, (page - start + 1).coerceAtLeast(1), (end - start + 1).coerceAtLeast(1))
     }
+    MirroredRow(
+        modifier
+            .fillMaxWidth()
+            .height(STATUS_ROW_HEIGHT)
+            .background(Paper)
+            .action("zact:menu")
+            .padding(horizontal = 22.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(deviceStatusText(), Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        Text(chapterProgress, Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(
+            "$displayed / $count",
+            Modifier.weight(1f).testTag("reader-page-indicator"),
+            color = InkSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            maxLines = 1,
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+/** The clock and the battery level, kept current by the system's own broadcasts. */
+@Composable
+private fun deviceStatusText(): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var battery by remember { mutableStateOf<Int?>(null) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        fun level(intent: android.content.Intent?): Int? {
+            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+            return if (level >= 0 && scale > 0) level * 100 / scale else null
+        }
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(received: android.content.Context, intent: android.content.Intent) {
+                if (intent.action == android.content.Intent.ACTION_BATTERY_CHANGED) battery = level(intent) ?: battery
+                now = System.currentTimeMillis()
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_BATTERY_CHANGED)
+            addAction(android.content.Intent.ACTION_TIME_TICK)
+            addAction(android.content.Intent.ACTION_TIME_CHANGED)
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        battery = level(context.registerReceiver(receiver, filter)) ?: battery
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    val time = remember(now) { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(now)) }
+    return battery?.let { "$time · %$it" } ?: time
 }
 
 @Composable
@@ -702,8 +725,8 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
         modifier
             .widthIn(max = 520.dp)
             .fillMaxWidth()
-            .background(PaperLift)
-            .topRule(1.dp)
+            .background(Paper)
+            .topRule(1.5.dp)
             .consumeBackgroundTaps()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("reader-goto-bar"),
@@ -720,9 +743,8 @@ private fun GotoPageBar(state: UiState, modifier: Modifier = Modifier) {
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .focusRequester(focusRequester)
-                    .clip(ControlShape)
                     .background(Paper)
-                    .border(if (invalid) 2.dp else 1.dp, Ink, ControlShape)
+                    .border(if (invalid) 2.dp else 1.5.dp, Ink)
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .testTag("reader-goto-input"),
                 singleLine = true,
@@ -832,9 +854,8 @@ private fun BoxScope.QuickBar(state: UiState, bottom: Dp, penSupported: Boolean,
         .then(if (splitHorizontal && wide) Modifier.fillMaxWidth(0.5f) else Modifier)
         .padding(bottom = bottom)
         .registerOverlayBounds("quickBar")
-        .clip(CardShape)
-        .background(PaperLift)
-        .border(1.dp, HairlineStrong, CardShape)
+        .background(Paper)
+        .border(1.5.dp, Ink)
         .consumeBackgroundTaps()
         .padding(2.dp)
     val visible = if (open) tools else emptyList()
@@ -901,8 +922,8 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
         val source = state.s("r.ttsSource")
         val sentence = state.s("r.ttsSentence")
         Column(
-            modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(PaperLift).consumeBackgroundTaps()
-                .topRule().padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(Paper).consumeBackgroundTaps()
+                .topRule(1.5.dp).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (source.isNotEmpty() || sentence.isNotEmpty()) {
@@ -911,7 +932,7 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
                         val badge = stringResource(if (source == "ocr") R.string.reader_tts_source_ocr else R.string.reader_tts_source_embedded)
                         Text(
                             badge,
-                            Modifier.clip(PillShape).background(PaperTint).border(0.75.dp, HairlineStrong, PillShape)
+                            Modifier.background(Paper).border(1.dp, Ink)
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                             color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         )

@@ -286,9 +286,8 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                     Column(
                         Modifier
                             .weight(1f)
-                            .clip(CardShape)
                             .background(PaperLift)
-                            .border(1.dp, HairlineStrong, CardShape)
+                            .border(1.5.dp, Ink)
                             .padding(16.dp),
                     ) {
                         LibraryText(tr(label))
@@ -574,7 +573,7 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                             T(category.label, "set:set.cat:$position", Modifier.fillMaxWidth(), selected = index == position)
                         }
                     }
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
                     LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 24.dp, vertical = 8.dp)) {
                         items(matches) { (category, entry) -> SettingRow(state, entry, category, stackControls) }
                     }
@@ -618,9 +617,8 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
                     LibraryText(
                         tr(if (state.s("r.scope") == "all") "Tüm kitaplar" else "Bu kitap"),
                         Modifier
-                            .clip(PillShape)
-                            .background(PaperTint)
-                            .border(1.dp, HairlineStrong, PillShape)
+                            .background(PaperLift)
+                            .border(1.dp, Ink)
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         bold = true,
                     )
@@ -692,11 +690,10 @@ private fun QueryField(path: String, value: String, placeholder: String) {
         },
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 52.dp)
             .onFocusChanged { focused = it.isFocused }
-            .clip(ControlShape)
             .background(PaperLift)
-            .border(if (focused) 2.dp else 1.dp, if (focused) Ink else HairlineStrong, ControlShape)
+            .border(if (focused) 2.dp else 1.dp, Ink)
             .semantics { contentDescription = description },
         singleLine = true,
         textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),

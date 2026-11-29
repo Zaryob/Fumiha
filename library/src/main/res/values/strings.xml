@@ -116,4 +116,5 @@
     <string name="lib_filter_make_default">Make default for “%1$s”</string>
     <string name="lib_file_row">File: %1$s</string>
     <string name="lib_export_markdown">Export as Markdown</string>
+    <string name="lib_filter_ellipsis">Filter…</string>
 </resources>

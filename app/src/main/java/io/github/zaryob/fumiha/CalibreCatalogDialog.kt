@@ -52,8 +52,8 @@ internal fun CalibreCatalogDialog(model: CalibreCatalogModel) {
     Dialog(onDismissRequest = model::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.imePadding().padding(18.dp)) {
             Column(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(CardShape).background(PaperLift)
-                    .border(1.dp, HairlineStrong, CardShape).padding(20.dp),
+                Modifier.widthIn(max = 640.dp).fillMaxWidth().background(Paper)
+                    .border(1.5.dp, Ink).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

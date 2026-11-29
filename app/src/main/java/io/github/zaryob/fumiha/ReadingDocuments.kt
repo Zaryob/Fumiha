@@ -302,6 +302,10 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
     suspend fun wordsUnder(index: Int, mark: PdfInkMark): List<PdfTextWord> = wordsAt(index, mark::covers)
 
     @RequiresApi(35)
+    suspend fun wordsUnder(index: Int, marks: List<PdfInkMark>): List<PdfTextWord> =
+        wordsAt(index) { box -> marks.any { it.covers(box) } }
+
+    @RequiresApi(35)
     suspend fun wordAt(index: Int, point: Point): TextTarget? {
         val word = wordsAt(index) { box ->
             point.x.toFloat() in box.left..box.right && point.y.toFloat() in box.top..box.bottom

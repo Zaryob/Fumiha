@@ -95,7 +95,8 @@ private val iconPaths = mapOf(
     "highlighter" to "M9 13l7.5-7.5 3 3L12 16zM8 14l-3 4 4 2 2-3M4 21h9",
     "shapes" to "M4 16l4.5-8 4.5 8zM15.5 6.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7zM13 15h6v5h-6z",
     "lasso" to "M6 9c0-3 3-5 6.5-5S19 6 19 9.5 15.5 15 12 15s-6-2.5-6-6zm3.5 6l-1.5 3.5a2 2 0 0 0 2.5 2.5L13 19",
-    "redo" to "M15 8h5V3M20 8c-2-3.2-5.5-5-9.5-4.5A8.5 8.5 0 0 0 3.5 12a8.5 8.5 0 0 0 8.5 8.5c3.5 0 6.5-2 7.8-5",
+    // The undo arrow mirrored, so the two read as a pair.
+    "redo" to "M16 6l5 5-5 5M21 11H10a5 5 0 0 0 0 9h3",
     "expand" to "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
     "keyboard" to "M3 6h18v12H3zM6.5 10h.5M9.5 10h.5M12.5 10h.5M15.5 10h.5M6.5 13h.5M9.5 13h.5M12.5 13h.5M15.5 13h.5M8 16h8",
     "dotgrid" to "M6 6h.2M12 6h.2M18 6h.2M6 12h.2M12 12h.2M18 12h.2M6 18h.2M12 18h.2M18 18h.2",

@@ -116,7 +116,6 @@
     <string name="reader_full_refresh">Şimdi tam yenile</string>
     <string name="reader_display_unavailable">Cihaz ekran denetimleri kullanılamıyor.</string>
     <string name="reader_preview_empty_toc">Sayfa önizlemesini aç</string>
-    <string name="reader_pdf_layout">Sayfa yerleşimi</string>
     <string name="reader_previous_position">Önceki konuma dön</string>
     <string name="reader_search_content">İçerik</string>
     <string name="reader_search_marks">Yer imleri ve açıklamalar</string>
@@ -153,4 +152,26 @@
     <string name="reader_export_notebook">Markdown olarak dışa aktar</string>
     <string name="reader_tts_source_ocr">OCR</string>
     <string name="reader_tts_source_embedded">Metin</string>
+    <plurals name="reader_chapter_pages_left">
+        <item quantity="one">bölümde %1$d sayfa kaldı</item>
+        <item quantity="other">bölümde %1$d sayfa kaldı</item>
+    </plurals>
+    <string name="reader_bookmarks_plain">Yer imleri</string>
+    <string name="reader_bookmark_add">Bu sayfaya yer imi ekle</string>
+    <string name="reader_bookmark_remove">Yer imini kaldır</string>
+    <string name="reader_notes_and_highlights">Notlar ve vurgular</string>
+    <string name="reader_compare">Karşılaştır</string>
+    <string name="reader_compare_close">Karşılaştırmayı kapat</string>
+    <string name="reader_export">Dışa aktar</string>
+    <string name="reader_pages">Sayfalar</string>
+    <string name="reader_layout_options">Yerleşim seçenekleri</string>
+    <string name="reader_speech_start">Sesli okumayı başlat</string>
+    <string name="reader_pen_shape_short">Şekil</string>
+    <string name="reader_pen_undo_short">Geri</string>
+    <string name="reader_pen_redo_short">İleri</string>
+    <string name="reader_pen_fountain_short">Dolma</string>
+    <string name="reader_pen_ballpoint_short">Tükenmez</string>
+    <string name="reader_pen_marker_short">Fosforlu</string>
+    <string name="reader_pen_charcoal_short">Kömür</string>
+    <string name="reader_status_chapter">Bu bölüm (%1$d/%2$d)</string>
 </resources>

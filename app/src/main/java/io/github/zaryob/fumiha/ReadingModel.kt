@@ -40,6 +40,8 @@ import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
+import io.github.zaryob.fumiha.prototype.data.readerTabs
+import io.github.zaryob.fumiha.prototype.data.restoreReaderTabs
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
@@ -51,6 +53,7 @@ import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
@@ -92,6 +95,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var books = emptyMap<Int, Book>()
     private var lastSnapshot: LibrarySnapshot? = null
     private var readingBook: Book? = null
+    private var tabsRestored = false
+    private var persistedTabs: Pair<List<Int>, List<Int>>? = null
     private var readerForeground = false
     private var readingSession: ReadingSession? = null
     private var statsLoad: Job? = null
@@ -382,6 +387,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         try {
             dispatchAction(action)
         } finally {
+            persistTabs()
             updateCoverage()
         }
     }
@@ -403,6 +409,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "highlightEpubSelection" -> saveMark("", "highlight")
             "savePdfFolderAppearance" -> savePdfFolderAppearance()
             "resetPdfFolderAppearance" -> resetPdfFolderAppearance()
+            "tabclose" -> {
+                val next = state.reduce(action).takeIf { it.s("screen") == "reader" }?.i("r.book")
+                // The book taking over opens first, so the one being closed is saved under its own id.
+                if (next != null && next != state.i("r.book")) book(next)?.let { open(it, next) }
+                reduce(action)
+            }
             "open", "book" -> {
                 val id = payload.toIntOrNull() ?: return
                 if (command == "book" && state.b("lib.select")) reduce(action)
@@ -561,6 +573,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationDelete" -> deleteMark(payload)
             "inkGo" -> openInk(payload)
             "inkMarks" -> showInkMarks()
+            "inkMarkTexts" -> refreshInkMarkTexts()
             "inkMark", "inkMarkOcr" -> payload.toIntOrNull()?.let { extractInkMark(it, forceOcr = command == "inkMarkOcr") }
             "inkMarkAt" -> {
                 val page = payload.substringBefore(':').toIntOrNull()
@@ -1207,6 +1220,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         clearCatalogNotes()
         if (note == null && readingBook?.id == book.id && document != null) {
             state = state.reduce("open:$id")
+            persistTabs()
             if (citationTarget != null) openSearchResult(citationTarget)
             else if (citationPage != null) navigate("jump:$citationPage")
             onOpened?.invoke()
@@ -1222,6 +1236,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to state.penPreset(state.i("r.pen.slot")).tool, "r.inkProjection" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
+        persistTabs()
         val flowText = book.format == BookFormat.EPUB || book.format == BookFormat.TXT ||
             book.format == BookFormat.FB2 || book.format == BookFormat.MOBI
         val fixedFormat = book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR
@@ -1953,7 +1968,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val fixed = document as? FixedPageDocument ?: return
         val book = readingBook ?: return
         if (page !in 1..fixed.timeline.pages) return
-        val stroke = state.pageInk(page).getOrNull(index)?.takeIf { it.kind in penMarkTools } ?: return
+        val pageInk = state.pageInk(page)
+        val stroke = pageInk.getOrNull(index)?.takeIf { it.kind in penMarkTools } ?: return
+        // A passage marked line by line is read back as one piece of text.
+        val strokes = inkMarkGroups(pageInk).firstOrNull { index in it }?.map(pageInk::get) ?: listOf(stroke)
         if (page != state.i("r.page")) openInk(page.toString())
         val frame = currentPdf(includePan = true)?.frame?.takeIf { it.page == page }
         draftSelection = null
@@ -1966,22 +1984,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
             val words = try {
-                withContext(Dispatchers.IO) {
-                    val embedded = if (fixed is PdfDocument && !forceOcr && Build.VERSION.SDK_INT >= 35) {
-                        val dimensions = frame?.let { it.pageWidth to it.pageHeight }
-                            ?: fixed.renderForText(page, edge = 1)?.let { raster ->
-                                raster.bitmap.recycle()
-                                raster.width.toFloat() to raster.height.toFloat()
-                            }
-                        dimensions?.let { (width, height) ->
-                            fixed.wordsUnder(page, PdfInkMark(stroke, width, height))
-                        }.orEmpty()
-                    } else emptyList()
-                    embedded.ifEmpty {
-                        val recognized = pdfTextReader.readInkOcr(book, fixed, page)
-                        recognized.wordsUnder(PdfInkMark(stroke, recognized.width.toFloat(), recognized.height.toFloat()))
-                    }
-                }
+                inkMarkWords(fixed, book, page, strokes, forceOcr, frame?.let { it.pageWidth to it.pageHeight })
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -1993,6 +1996,71 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             state = state.update("r.tool.text" to text, "r.tool.inkLoading" to false)
         }
     }
+
+    private suspend fun inkMarkWords(
+        fixed: FixedPageDocument,
+        book: Book,
+        page: Int,
+        strokes: List<DemoStroke>,
+        forceOcr: Boolean,
+        shownSize: Pair<Float, Float>?,
+    ): List<PdfTextWord> = withContext(Dispatchers.IO) {
+        val embedded = if (fixed is PdfDocument && !forceOcr && Build.VERSION.SDK_INT >= 35) {
+            val dimensions = shownSize ?: fixed.renderForText(page, edge = 1)?.let { raster ->
+                raster.bitmap.recycle()
+                raster.width.toFloat() to raster.height.toFloat()
+            }
+            dimensions?.let { (width, height) ->
+                fixed.wordsUnder(page, strokes.map { PdfInkMark(it, width, height) })
+            }.orEmpty()
+        } else emptyList()
+        embedded.ifEmpty {
+            val recognized = pdfTextReader.readInkOcr(book, fixed, page)
+            recognized.wordsUnder(strokes.map { PdfInkMark(it, recognized.width.toFloat(), recognized.height.toFloat()) })
+        }
+    }
+
+    /**
+     * Reads the opening words of every pen mark in the book, so the notes list can show what was
+     * marked instead of only the page. Results are kept by page and first stroke, and a mark whose
+     * strokes have not changed is not read again.
+     */
+    private fun refreshInkMarkTexts() {
+        val fixed = document as? FixedPageDocument ?: return
+        val book = readingBook ?: return
+        val bookId = state.i("r.book")
+        inkMarkTextJob?.cancel()
+        inkMarkTextJob = viewModelScope.launch {
+            val prefix = "$bookId:"
+            val pages = (state.value("r.ink") as? Map<*, *>).orEmpty().keys.mapNotNull { key ->
+                key.toString().takeIf { it.startsWith(prefix) }?.substringAfter(':')?.toIntOrNull()
+            }.sorted()
+            for (page in pages) {
+                val pageInk = state.pageInk(page)
+                for (group in inkMarkGroups(pageInk)) {
+                    val strokes = group.map(pageInk::get)
+                    val key = "$page:${group.first()}"
+                    val signature = strokes.joinToString("|") { it.pts }.hashCode()
+                    if (inkMarkTextSignatures[key] == signature) continue
+                    val text = try {
+                        inkMarkWords(fixed, book, page, strokes, forceOcr = false, shownSize = null)
+                            .joinToString(" ") { it.text }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    if (document !== fixed) return@launch
+                    inkMarkTextSignatures[key] = signature
+                    val known = (state.value("r.inkMarkText") as? Map<*, *>).orEmpty()
+                    state = state.update("r.inkMarkText" to known + (key to text.take(INK_MARK_PREVIEW_LENGTH)))
+                }
+            }
+        }
+    }
+
+    private var inkMarkTextJob: Job? = null
+    private val inkMarkTextSignatures = mutableMapOf<String, Int>()
 
     private fun beginSelection(target: TextTarget) {
         draftSelection = target
@@ -2944,6 +3012,43 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    private fun tabIds(key: String) = (state.value(key) as? List<*>).orEmpty().filterIsInstance<Number>().map(Number::toInt)
+
+    private fun storedTabs(key: String): List<Int> = preferences.getString(key, null)?.let { raw ->
+        runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
+    }.orEmpty().mapNotNull(uiIds::get)
+
+    /** Brings back the tabs of the last run once the catalog is known, and drops tabs whose book is gone. */
+    private fun syncTabs() {
+        // An empty catalog is usually one that has not been read yet; it says nothing about the tabs.
+        if (books.isEmpty()) return
+        val first = !tabsRestored
+        tabsRestored = true
+        val (tabs, used) = restoreReaderTabs(
+            saved = if (first) storedTabs("r.tabs") else emptyList(),
+            savedUsed = if (first) storedTabs("r.tabsUsed") else emptyList(),
+            current = state.readerTabs(), currentUsed = tabIds("r.tabsUsed"), known = books.keys,
+        )
+        if (tabs != state.readerTabs() || used != tabIds("r.tabsUsed")) {
+            state = state.update("r.tabs" to tabs, "r.tabsUsed" to used)
+        }
+        if (first) persistedTabs = tabs to used
+        persistTabs()
+    }
+
+    /** Tabs are stored by the books' lasting ids; the numbers the screen uses change between runs. */
+    private fun persistTabs() {
+        if (!tabsRestored) return
+        val now = state.readerTabs() to tabIds("r.tabsUsed")
+        if (now == persistedTabs) return
+        persistedTabs = now
+        fun encode(ids: List<Int>) = JSONArray(ids.mapNotNull { books[it]?.id }).toString()
+        preferences.edit {
+            putString("r.tabs", encode(now.first))
+            putString("r.tabsUsed", encode(now.second))
+        }
+    }
+
     private fun updateCatalog(snapshot: LibrarySnapshot) = updateCatalog(snapshot, state.catalog?.loading == true)
 
     private fun updateCatalog(snapshot: LibrarySnapshot, loading: Boolean) {
@@ -3022,6 +3127,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             loading = loading, hasSources = snapshot.sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
         )
         state = state.withCatalog(views, catalog)
+        syncTabs()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
     }
 
@@ -3702,3 +3808,5 @@ private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.
 private val LIBRARY_FILTER_GROUPS = listOf("status", "fmt", "tag", "series", "author")
 
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"
+
+private const val INK_MARK_PREVIEW_LENGTH = 90

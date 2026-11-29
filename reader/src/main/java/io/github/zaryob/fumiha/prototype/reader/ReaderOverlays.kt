@@ -115,13 +115,11 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
     ) {
         MirroredRow(
             Modifier
-                .heightIn(min = 52.dp)
-                .clip(PillShape)
-                .background(PaperLift)
-                .border(0.75.dp, HairlineStrong, PillShape)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .heightIn(min = 48.dp)
+                .background(Paper)
+                .border(1.5.dp, Ink)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             actions.take(4).forEachIndexed { idx, t ->
                 val isSelected = style && t.icon == "highlight"
@@ -130,37 +128,35 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
-                        .clip(PillShape)
-                        .background(if (isSelected) PaperTint else Color.Transparent)
+                        .then(if (isSelected) Modifier.bottomRule(2.dp) else Modifier)
                         .semantics {
                             contentDescription = display
                             if (isSelected) this.selected = true
                         }
                         .action(t.key, role = Role.Button)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         display,
                         color = Ink,
-                        fontSize = 13.sp,
-                        fontWeight = if (t.icon == "note" || isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 14.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         maxLines = 1,
                     )
                 }
                 if (idx < 3) {
-                    Box(Modifier.width(1.dp).height(16.dp).background(HairlineStrong))
+                    Box(Modifier.width(1.dp).height(48.dp).background(Ink))
                 }
             }
             if (state.color) {
-                Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
+                Box(Modifier.width(1.dp).height(48.dp).background(Ink))
                 highlightColors.take(3).forEachIndexed { idx, (label, fill, _) ->
                     val active = state.i("r.hlc") == idx
                     val swatchLabel = tr(label)
                     Box(
                         Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
                             .semantics {
                                 contentDescription = swatchLabel
                                 if (active) this.selected = true
@@ -170,31 +166,30 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                     ) {
                         Box(
                             Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(if (active) Ink else Color.Transparent)
-                                .padding(2.5.dp)
-                                .clip(CircleShape)
+                                .then(if (active) Modifier.border(2.dp, Ink).padding(3.dp) else Modifier)
+                                .size(width = 24.dp, height = 14.dp)
                                 .background(fill)
-                                .border(1.dp, if (active) Paper else HairlineStrong, CircleShape),
+                                .border(1.dp, Ink),
                         )
                     }
                 }
             }
-            Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(16.dp).background(HairlineStrong))
-            actions.drop(4).forEach { t ->
+            Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+            actions.drop(4).forEachIndexed { idx, t ->
                 val display = tr(t.label)
                 Box(
                     Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
-                        .clip(PillShape)
                         .semantics { contentDescription = display }
                         .action(t.key, role = Role.Button)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(display, color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(display, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+                if (idx < actions.size - 5) {
+                    Box(Modifier.width(1.dp).height(48.dp).background(Ink))
                 }
             }
         }
@@ -202,9 +197,8 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(PaperLift)
-                    .border(1.dp, HairlineStrong, CardShape),
+                    .background(Paper)
+                    .border(1.5.dp, Ink),
             ) {
                 if (state.color) {
                     MirroredRow(Modifier.fillMaxWidth()) {
@@ -214,13 +208,14 @@ internal fun SelectionBar(state: UiState, modifier: Modifier) {
                                 Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
-                                    .background(if (selected) Ink else PaperLift)
+                                    .background(Paper)
+                                    .then(if (selected) Modifier.bottomRule(2.5.dp) else Modifier)
                                     .semantics { this.selected = selected }
                                     .action("set:r.hlc:$idx"),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             ) {
-                                Box(Modifier.size(16.dp).clip(CircleShape).background(fill).border(1.dp, HairlineStrong, CircleShape))
-                                Text(tr(label), color = if (selected) Paper else Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Box(Modifier.size(width = 22.dp, height = 12.dp).background(fill).border(1.dp, Ink))
+                                Text(tr(label), color = Ink, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                             }
                         }
                     }
@@ -334,22 +329,13 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .registerOverlayBounds("liveCard")
             .imePadding()
-            .clip(SheetTopShape)
-            .background(PaperLift)
-            .border(1.dp, HairlineStrong, SheetTopShape)
+            .background(Paper)
+            .border(1.5.dp, Ink)
             .consumeBackgroundTaps()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
             .testTag("reader-live-note"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .width(36.dp)
-                .height(4.dp)
-                .clip(PillShape)
-                .background(HairlineStrong),
-        )
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -369,18 +355,17 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                                 Modifier
                                     .widthIn(min = 48.dp)
                                     .heightIn(min = 48.dp)
-                                    .clip(PillShape)
-                                    .background(if (selected) Ink else PaperTint)
-                                    .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
+                                    .background(Paper)
+                                    .border(if (selected) 2.dp else 1.dp, Ink)
                                     .action("liveTarget:${nb.id}")
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     nb.title,
-                                    color = if (selected) Paper else Ink,
+                                    color = Ink,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                 )
                             }
@@ -388,8 +373,8 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            T(stringResource(R.string.reader_live_note_save), "liveSave", Modifier.heightIn(min = 56.dp),
-                selected = true, horizontalPadding = 12.dp, fontSize = 16)
+            T(stringResource(R.string.reader_live_note_save), "liveSave", Modifier.heightIn(min = 48.dp),
+                selected = true, horizontalPadding = 12.dp, fontSize = 15)
             B("close", "Vazgeç", "liveClose", Modifier.size(48.dp), io = true)
         }
 
@@ -421,9 +406,8 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(CardShape)
                 .background(Paper)
-                .border(1.dp, HairlineStrong, CardShape)
+                .border(1.dp, Ink)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -441,8 +425,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(104.dp)
-                    .clip(ControlShape)
-                    .border(1.dp, HairlineStrong, ControlShape),
+                    .border(1.dp, Ink),
             ) {
                 Canvas(
                     Modifier
@@ -538,13 +521,13 @@ internal fun ZonesScreen(state: UiState, modifier: Modifier) {
                             contentAlignment = Alignment.Center) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val w = 1.dp.toPx()
-                                drawRect(HairlineStrong, Offset(w / 2, w / 2),
+                                drawRect(Ink, Offset(w / 2, w / 2),
                                     Size(size.width - w, size.height - w),
                                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
                             }
-                            Text(localLabel, Modifier.clip(ControlShape).background(if (active) Ink else PaperLift)
-                                .border(1.dp, if (active) Ink else HairlineStrong, ControlShape).padding(horizontal = 10.dp, vertical = 6.dp),
-                                fontSize = 17.sp, color = if (active) Paper else Ink, fontWeight = FontWeight.ExtraBold,
+                            Text(localLabel, Modifier.background(Paper)
+                                .border(if (active) 2.dp else 1.dp, Ink).padding(horizontal = 10.dp, vertical = 6.dp),
+                                fontSize = 17.sp, color = Ink, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                                 textAlign = TextAlign.Center)
                         }
                     }
@@ -617,7 +600,7 @@ internal fun QuickSettings(state: UiState, modifier: Modifier) {
 
 @Composable
 private fun QuickToolSet(label: String, tools: List<Tool>, columns: Int, disabled: Boolean) {
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(PaperLift).border(1.dp, HairlineStrong, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallHeading(label)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             tools.chunked(columns).forEach { row ->

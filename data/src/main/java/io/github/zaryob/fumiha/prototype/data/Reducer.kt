@@ -71,6 +71,7 @@ internal class Reducer(private var state: UiState) {
                 save("sheet", "book")
             }
             "open" -> open(delta)
+            "tabclose" -> closeTab(delta)
             "finish" -> state = state.copy(books = state.books.map { book ->
                 if (book.id == delta) book.copy(p = if (book.p == 100) 0 else 100) else book
             })
@@ -111,7 +112,7 @@ internal class Reducer(private var state: UiState) {
                 toggle("r.panel", first)
                 save("r.more", null)
             }
-            "readerIndex" -> if (first in listOf("toc", "notes")) {
+            "readerIndex" -> if (first in listOf("toc", "notes", "bm", "ink")) {
                 menu(true, "toc")
                 put("r.toc", first)
             }
@@ -142,6 +143,9 @@ internal class Reducer(private var state: UiState) {
                 selectPenPreset(index)
                 save("r.pen.on", true)
                 save("r.pen.sub", if (same && text("r.pen.sub") != "style") "style" else null)
+                // Picking another pen is the whole errand: the bar folds back into its button.
+                // Tapping the pen already in hand opens its settings instead.
+                if (!same) save("r.pen.expanded", false)
             }
             "penPresetTip" -> if (first in readerPenTips) {
                 save("r.pen.tool", first)
@@ -152,7 +156,16 @@ internal class Reducer(private var state: UiState) {
                 val same = flag("r.pen.on") && first in penPanelTools && text("r.pen.tool") == first
                 save("r.pen.on", true)
                 if (first.isNotEmpty()) save("r.pen.tool", first)
-                save("r.pen.sub", if (same && text("r.pen.sub").isEmpty()) "hide" else null)
+                if (same) {
+                    save("r.pen.sub", if (text("r.pen.sub").isEmpty()) "hide" else null)
+                } else if (first == "shapes") {
+                    // Shapes are picked from their list; the bar folds once one is chosen.
+                    save("r.pen.sub", null)
+                } else {
+                    // A newly picked tool folds the bar away; its options open on a second tap.
+                    save("r.pen.sub", "hide".takeIf { first in penPanelTools })
+                    save("r.pen.expanded", false)
+                }
             }
             "lassoCancel" -> {
                 selectPenPreset(int("r.pen.slot"))
@@ -163,7 +176,8 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.on", true)
                 save("r.pen.tool", "shapes")
                 if (first in listOf("line", "rect", "circle")) save("r.pen.shape", first)
-                save("r.pen.sub", null)
+                save("r.pen.sub", "hide")
+                save("r.pen.expanded", false)
             }
             "penPalm" -> {
                 val next = !flag("r.pen.palm")
@@ -377,9 +391,37 @@ internal class Reducer(private var state: UiState) {
     private fun open(id: Int) {
         if (!reader) go("reader")
         save("r.book", id)
+        keepTab(id)
         save("r.err", false)
         save("r.sel", null)
         menu(false)
+    }
+
+    private fun ids(path: String) = list(path).filterIsInstance<Number>().map(Number::toInt)
+
+    /** Every opened book stays as a tab; past the limit the one looked at longest ago gives way. */
+    private fun keepTab(id: Int) {
+        var open = ids("r.tabs").let { if (id in it) it else it + id }
+        var used = ids("r.tabsUsed").filter { it != id && it in open } + id
+        while (open.size > READER_TAB_LIMIT) {
+            val oldest = open.firstOrNull { it !in used } ?: used.first()
+            open = open - oldest
+            used = used - oldest
+        }
+        save("r.tabs", open)
+        save("r.tabsUsed", used)
+    }
+
+    private fun closeTab(id: Int) {
+        val open = ids("r.tabs")
+        val index = open.indexOf(id)
+        if (index < 0) return
+        val rest = open - id
+        save("r.tabs", rest)
+        save("r.tabsUsed", ids("r.tabsUsed") - id)
+        if (!reader || int("r.book") != id) return
+        val next = rest.getOrNull(index) ?: rest.lastOrNull()
+        if (next == null) library() else open(next)
     }
 
     private fun moveQuickTool(tool: String, delta: Int) {

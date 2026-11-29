@@ -66,15 +66,15 @@ class PrototypeInteractionTest {
 
     @Test fun buttonLabelSettingShowsExistingIconActionText() {
         showTour(1)
-        button("Ara", "Search").assertIsDisplayed()
-        text("Ara", "Search").assertDoesNotExist()
+        button("Diğer", "More").assertIsDisplayed()
+        text("Diğer", "More").assertDoesNotExist()
 
         openSettings()
         text("Ekran ve yenileme", "Display and refresh").performClick()
         text("İkon + etiket", "Icon + label").performClick()
         back()
 
-        text("Ara", "Search").assertIsDisplayed()
+        text("Diğer", "More").assertIsDisplayed()
         button("Ara", "Search").performClick()
         compose.onNodeWithTag("prototype:search").assertIsDisplayed()
     }

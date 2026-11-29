@@ -94,13 +94,13 @@ internal val zoneActions = linkedMapOf(
 
 internal fun Modifier.topRule(thickness: Dp = 1.dp): Modifier = drawBehind {
     val line = thickness.toPx()
-    drawLine(HairlineStrong, Offset(0f, line / 2), Offset(size.width, line / 2), line)
+    drawLine(Ink, Offset(0f, line / 2), Offset(size.width, line / 2), line)
 }
 
 internal fun Modifier.bottomRule(thickness: Dp = 1.dp): Modifier = drawWithContent {
     drawContent()
     val line = thickness.toPx()
-    drawLine(Hairline, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
+    drawLine(Ink, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
 }
 
 @Composable
@@ -150,9 +150,8 @@ internal fun ReaderCard(modifier: Modifier = Modifier, content: @Composable Colu
     Column(
         modifier
             .fillMaxWidth()
-            .clip(SheetTopShape)
-            .background(PaperLift)
-            .border(1.dp, HairlineStrong, SheetTopShape)
+            .background(Paper)
+            .topRule(1.5.dp)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -220,9 +219,8 @@ internal fun ReaderField(
         },
         modifier
             .heightIn(min = 48.dp)
-            .clip(ControlShape)
             .background(Paper)
-            .border(1.dp, HairlineStrong, ControlShape)
+            .border(1.dp, Ink)
             .semantics { contentDescription = localLabel },
         textStyle = style,
         cursorBrush = SolidColor(Ink),

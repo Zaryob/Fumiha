@@ -522,9 +522,9 @@ internal fun SplitPane(
             .background(PaperLift)
             .consumeBackgroundTaps()
             .drawBehind {
-                val stroke = 1.dp.toPx()
-                if (horizontal) drawLine(HairlineStrong, Offset(stroke / 2, 0f), Offset(stroke / 2, size.height), stroke)
-                else drawLine(HairlineStrong, Offset(0f, stroke / 2), Offset(size.width, stroke / 2), stroke)
+                val stroke = 1.5.dp.toPx()
+                if (horizontal) drawLine(Ink, Offset(stroke / 2, 0f), Offset(stroke / 2, size.height), stroke)
+                else drawLine(Ink, Offset(0f, stroke / 2), Offset(size.width, stroke / 2), stroke)
             }
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .clipToBounds()

@@ -58,7 +58,7 @@ fun PaperTemplateSurface(
                 "dot" -> {
                     val step = 22.dp.toPx()
                     val r = 1.dp.toPx()
-                    val dotColor = InkTertiary.copy(alpha = 0.34f)
+                    val dotColor = InkTertiary
                     var y = step
                     while (y < h) {
                         var x = step
@@ -73,7 +73,7 @@ fun PaperTemplateSurface(
                     val step = 28.dp.toPx()
                     val marginX = 34.dp.toPx()
                     drawLine(
-                        color = HighlightRose.copy(alpha = 0.42f),
+                        color = HighlightRose,
                         start = Offset(marginX, 0f),
                         end = Offset(marginX, h),
                         strokeWidth = 1.dp.toPx(),
@@ -81,10 +81,10 @@ fun PaperTemplateSurface(
                     var y = step
                     while (y < h) {
                         drawLine(
-                            color = Hairline,
+                            color = InkTertiary,
                             start = Offset(0f, y),
                             end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx(),
+                            strokeWidth = 0.8.dp.toPx(),
                         )
                         y += step
                     }
@@ -94,12 +94,12 @@ fun PaperTemplateSurface(
                     val stroke = 0.8.dp.toPx()
                     var x = step
                     while (x < w) {
-                        drawLine(Hairline, Offset(x, 0f), Offset(x, h), strokeWidth = stroke)
+                        drawLine(InkTertiary, Offset(x, 0f), Offset(x, h), strokeWidth = stroke)
                         x += step
                     }
                     var y = step
                     while (y < h) {
-                        drawLine(Hairline, Offset(0f, y), Offset(w, y), strokeWidth = stroke)
+                        drawLine(InkTertiary, Offset(0f, y), Offset(w, y), strokeWidth = stroke)
                         y += step
                     }
                 }
@@ -117,24 +117,21 @@ fun CitationPill(
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
 ) {
-    val bg = if (emphasized) Ink else PaperTint
-    val fg = if (emphasized) Paper else Ink
     Row(
         modifier
-            .clip(PillShape)
-            .background(bg)
-            .border(1.dp, if (emphasized) Ink else HairlineStrong, PillShape)
+            .background(Paper)
+            .border(if (emphasized) 2.dp else 1.dp, Ink)
             .action(action)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon("open", Modifier.size(14.dp), fg)
+        Icon("open", Modifier.size(14.dp), Ink)
         Text(
             text = label,
-            color = fg,
+            color = Ink,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

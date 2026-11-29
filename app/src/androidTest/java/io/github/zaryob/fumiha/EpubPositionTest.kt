@@ -55,7 +55,8 @@ class EpubPositionTest {
                 input.performTextReplacement("2")
                 input.performImeAction()
                 compose.waitUntil(5_000) {
-                    compose.onAllNodes(hasText("/ 2 · %50")).fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(hasText("2 / 2")).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasText("%50", substring = true)).fetchSemanticsNodes().isNotEmpty()
                 }
             }
         } finally {

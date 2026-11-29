@@ -116,7 +116,6 @@
     <string name="reader_full_refresh">Refresh now</string>
     <string name="reader_display_unavailable">Device display controls are unavailable.</string>
     <string name="reader_preview_empty_toc">Open page preview</string>
-    <string name="reader_pdf_layout">Page layout</string>
     <string name="reader_previous_position">Previous position</string>
     <string name="reader_search_content">Content</string>
     <string name="reader_search_marks">Bookmarks and annotations</string>
@@ -153,4 +152,26 @@
     <string name="reader_export_notebook">Export as Markdown</string>
     <string name="reader_tts_source_ocr">OCR</string>
     <string name="reader_tts_source_embedded">Text</string>
+    <plurals name="reader_chapter_pages_left">
+        <item quantity="one">%1$d page left in chapter</item>
+        <item quantity="other">%1$d pages left in chapter</item>
+    </plurals>
+    <string name="reader_bookmarks_plain">Bookmarks</string>
+    <string name="reader_bookmark_add">Bookmark this page</string>
+    <string name="reader_bookmark_remove">Remove bookmark</string>
+    <string name="reader_notes_and_highlights">Notes and highlights</string>
+    <string name="reader_compare">Compare</string>
+    <string name="reader_compare_close">Close comparison</string>
+    <string name="reader_export">Export</string>
+    <string name="reader_pages">Pages</string>
+    <string name="reader_layout_options">Layout options</string>
+    <string name="reader_speech_start">Start read aloud</string>
+    <string name="reader_pen_shape_short">Shape</string>
+    <string name="reader_pen_undo_short">Undo</string>
+    <string name="reader_pen_redo_short">Redo</string>
+    <string name="reader_pen_fountain_short">Fountain</string>
+    <string name="reader_pen_ballpoint_short">Ballpoint</string>
+    <string name="reader_pen_marker_short">Highlighter</string>
+    <string name="reader_pen_charcoal_short">Charcoal</string>
+    <string name="reader_status_chapter">This chapter (%1$d/%2$d)</string>
 </resources>

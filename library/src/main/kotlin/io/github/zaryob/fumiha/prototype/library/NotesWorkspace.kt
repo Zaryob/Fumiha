@@ -124,9 +124,8 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                 Modifier
                     .widthIn(min = 48.dp)
                     .heightIn(min = 48.dp)
-                    .clip(PillShape)
-                    .background(if (sketchMode) Ink else PaperLift)
-                    .border(0.75.dp, if (sketchMode) Ink else HairlineStrong, PillShape)
+                    .background(Paper)
+                    .border(if (sketchMode) 2.dp else 1.dp, Ink)
                     .clickable(role = Role.Button) { sketchMode = !sketchMode }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +134,7 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                     stringResource(R.string.lib_notes_pen),
                     size = 13,
                     bold = sketchMode,
-                    color = if (sketchMode) Paper else Ink,
+                    color = Ink,
                 )
             }
             T(
@@ -192,7 +191,7 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
             if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     notebookPicker(Modifier.width(208.dp).fillMaxHeight())
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
                     notebookContent(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
@@ -216,8 +215,8 @@ private fun NewNotebookComposer(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(
-        modifier.clip(ControlShape).background(PaperLift)
-            .border(1.dp, HairlineStrong, ControlShape).padding(8.dp),
+        modifier.background(PaperLift)
+            .border(1.dp, Ink).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         BasicTextField(
@@ -251,14 +250,13 @@ private fun NoteTemplateChips(template: String) {
                 Modifier
                     .widthIn(min = 48.dp)
                     .heightIn(min = 48.dp)
-                    .clip(PillShape)
-                    .background(if (selected) PaperTint else Color.Transparent)
-                    .border(0.75.dp, if (selected) HairlineStrong else Hairline, PillShape)
+                    .background(Paper)
+                    .border(if (selected) 2.dp else 1.dp, Ink)
                     .action("noteTemplate:$id")
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LibraryText(tr(label), size = 13, bold = selected, color = if (selected) Ink else InkSecondary)
+                LibraryText(tr(label), size = 13, bold = selected, color = Ink)
             }
         }
     }
@@ -279,8 +277,8 @@ private fun NotebookSidebar(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(if (selected) PaperTint else Color.Transparent)
+                    .background(Paper)
+                    .border(if (selected) 2.dp else 1.dp, Ink)
                     .action("noteSelect:${nb.id}")
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -310,9 +308,8 @@ private fun NotebookStrip(
             val selected = nb.id == activeId
             Column(
                 Modifier
-                    .clip(ControlShape)
-                    .background(if (selected) PaperTint else PaperLift)
-                    .border(0.75.dp, if (selected) Ink else HairlineStrong, ControlShape)
+                    .background(Paper)
+                    .border(if (selected) 2.dp else 1.dp, Ink)
                     .action("noteSelect:${nb.id}")
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             ) {
@@ -693,9 +690,8 @@ private fun SketchActionButton(
         modifier
             .widthIn(min = 48.dp)
             .heightIn(min = 48.dp)
-            .clip(PillShape)
-            .background(if (emphasized && enabled) Ink else PaperLift)
-            .border(0.75.dp, if (emphasized && enabled) Ink else HairlineStrong, PillShape)
+            .background(Paper)
+            .border(if (emphasized && enabled) 2.dp else 1.dp, if (enabled) Ink else InkTertiary)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -704,11 +700,7 @@ private fun SketchActionButton(
             label,
             size = 13,
             bold = emphasized && enabled,
-            color = when {
-                !enabled -> InkTertiary
-                emphasized -> Paper
-                else -> Ink
-            },
+            color = if (enabled) Ink else InkTertiary,
         )
     }
 }
@@ -728,8 +720,8 @@ private fun StudyEntryCard(
     val editFocus = remember { FocusRequester() }
     LaunchedEffect(editing) { if (editing) editFocus.requestFocus() }
     Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(Paper)
-            .border(1.dp, HairlineStrong, CardShape).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().background(PaperLift)
+            .border(1.5.dp, Ink).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Column(Modifier.weight(1f).padding(vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -817,8 +809,7 @@ private fun StudyEntryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(150.dp)
-                        .clip(ControlShape)
-                        .border(0.75.dp, HairlineStrong, ControlShape),
+                        .border(1.dp, Ink),
                 ) {
                     PaperInkPreview(
                         strokes = entry.inkStrokes.map { PaperInkStroke(it.w, it.c, it.pts, it.paperAspect) },

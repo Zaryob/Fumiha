@@ -86,7 +86,7 @@ private val PrototypeColorScheme = lightColorScheme(
     inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Paper,
     error = Ink, onError = Paper,
     errorContainer = PaperDeep, onErrorContainer = Ink,
-    outline = HairlineStrong, outlineVariant = Hairline, scrim = Paper,
+    outline = Ink, outlineVariant = Ink, scrim = Paper,
     surfaceBright = PaperLift, surfaceDim = PaperDeep,
     surfaceContainer = PaperTint, surfaceContainerHigh = PaperDeep,
     surfaceContainerHighest = PaperDeep, surfaceContainerLow = PaperLift, surfaceContainerLowest = Paper,
@@ -189,11 +189,11 @@ fun Modifier.action(action: String, enabled: Boolean = true, role: Role = Role.B
     )
 }
 
-fun Modifier.topRule(width: Dp = 1.dp, color: Color = HairlineStrong): Modifier = drawBehind {
+fun Modifier.topRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
     drawRect(color = color, size = Size(size.width, width.toPx()))
 }
 
-fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Hairline): Modifier = drawBehind {
+fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
     val px = width.toPx()
     drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - px), size = Size(size.width, px))
 }

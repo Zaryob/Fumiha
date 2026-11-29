@@ -35,9 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -108,9 +105,8 @@ internal fun ReaderToolDialog(
                 dispatch = dispatch,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(CardShape)
-                    .background(PaperLift)
-                    .border(0.75.dp, HairlineStrong, CardShape)
+                    .background(Paper)
+                    .border(1.5.dp, Ink)
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp),
             )
@@ -134,10 +130,8 @@ internal fun ReaderToolDialog(
                 modifier = Modifier
                     .widthIn(max = 580.dp)
                     .fillMaxWidth()
-                    .shadow(8.dp, CardShape)
-                    .clip(CardShape)
-                    .background(PaperLift)
-                    .border(1.dp, Ink, CardShape)
+                    .background(Paper)
+                    .border(1.5.dp, Ink)
                     .clickable(interactionSource = interactionSource, indication = null) {}
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -162,16 +156,6 @@ private fun ReaderToolCardContent(
         modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (tool != "voices" && tool != "licenses" && tool != "relink") {
-            Box(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(34.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(InkTertiary.copy(alpha = 0.45f)),
-            )
-        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(title),
@@ -228,9 +212,8 @@ private fun ReaderToolCardContent(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = 260.dp)
-                            .clip(ControlShape)
                             .background(Paper)
-                            .border(0.75.dp, HairlineStrong, ControlShape)
+                            .border(1.dp, Ink)
                             .verticalScroll(rememberScrollState())
                             .padding(12.dp),
                         color = InkSecondary,
@@ -302,9 +285,8 @@ private fun ReaderToolCardContent(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .clip(ControlShape)
                         .background(Paper)
-                        .border(0.75.dp, HairlineStrong, ControlShape)
+                        .border(1.dp, Ink)
                         .padding(10.dp),
                 ) {
                     BasicTextField(

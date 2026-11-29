@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -40,15 +41,14 @@ import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.Choice
-import io.github.zaryob.fumiha.prototype.ui.ControlShape
-import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.Segment
 import io.github.zaryob.fumiha.prototype.ui.Sheet
 import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.util.Locale
 
@@ -61,61 +61,47 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
     val live = state.catalog != null
     when (sheet) {
         "add" -> Sheet(stringResource(R.string.lib_home_add), close, modifier) {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                T(stringResource(R.string.catalog_add_folder), "catalog:import", icon = "folder")
-                T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile", icon = "open")
-                T(stringResource(R.string.catalog_calibre), "openCalibre")
-            }
+            SheetListRow(stringResource(R.string.catalog_add_folder), "catalog:import")
+            SheetListRow(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
+            SheetListRow(stringResource(R.string.catalog_calibre), "openCalibre", lastRow = true)
         }
         "source" -> Sheet(tr("Koleksiyon"), close, modifier) {
-            val allLabel = stringResource(R.string.lib_all_documents)
-            val allSub = stringResource(R.string.lib_all_documents_sub)
-            val favLabel = stringResource(R.string.lib_source_favorites)
-            val favSub = stringResource(R.string.lib_source_favorites_sub)
-            val options = listOf(
-                SourceOption("all", "books", allLabel, allSub),
-                SourceOption("folders", "folder", "Klasörler", "Dosya sistemi yapısı"),
-                SourceOption("shelves", "shelf", "Raflar", "Senin oluşturdukların"),
-                SourceOption("favorites", "done", favLabel, favSub),
+            val activeSource = state.s("lib.source", "all")
+            SheetListRow(
+                label = stringResource(R.string.lib_all_documents),
+                action = "set:lib.source:all",
+                selected = activeSource == "all",
             )
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEach { option ->
-                    B(
-                        option.icon,
-                        option.label,
-                        "set:lib.source:${option.source}",
-                        Modifier.width(156.dp).height(74.dp),
-                        selected = option.source == state.s("lib.source"),
-                        sub = tr(option.detail),
-                        boxed = true,
-                    )
-                }
-            }
+            SheetListRow(
+                label = stringResource(R.string.lib_rail_folders),
+                action = "set:lib.source:folders",
+                selected = activeSource == "folders",
+            )
+            SheetListRow(
+                label = tr("Raflar"),
+                action = "set:lib.source:shelves",
+                selected = activeSource == "shelves",
+            )
+            SheetListRow(
+                label = stringResource(R.string.lib_source_favorites),
+                action = "set:lib.source:favorites",
+                selected = activeSource == "favorites",
+            )
+            SheetListRow(
+                label = stringResource(R.string.lib_filter_ellipsis),
+                action = "sheet:filter",
+                lastRow = true,
+            )
         }
         "home" -> Sheet(stringResource(R.string.lib_home_more), close, modifier) {
             val covers = state.s("lib.view", "cover") == "cover"
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                T("Sırala", "sheet:sort", icon = "sort")
-                T("Filtrele", "sheet:filter", icon = "filter")
-                T(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view",
-                    icon = if (covers) "list" else "grid")
-                T("Seç", "select", icon = "select")
-                if (live) T(stringResource(R.string.lib_refresh_catalog), "catalog:refresh", icon = "refresh")
-                T("İstatistik", "go:stats", icon = "stats")
-                T("Ayarlar", "go:settings", icon = "settings")
-            }
+            SheetListRow(tr("Sırala"), "sheet:sort")
+            SheetListRow(tr("Filtrele"), "sheet:filter")
+            SheetListRow(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view")
+            SheetListRow(tr("Seç"), "select")
+            if (live) SheetListRow(stringResource(R.string.lib_refresh_catalog), "catalog:refresh")
+            SheetListRow(tr("İstatistik"), "go:stats")
+            SheetListRow(tr("Ayarlar"), "go:settings", lastRow = true)
         }
         "sort" -> Sheet("Sırala", close, modifier) {
             FlowRow(
@@ -151,7 +137,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             BasicTextField(
                 name,
                 { name = it.take(80) },
-                Modifier.fillMaxWidth().clip(ControlShape).background(Paper).border(1.dp, HairlineStrong, ControlShape).padding(12.dp),
+                Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp),
                 textStyle = TextStyle(color = Ink, fontSize = 18.sp),
                 cursorBrush = SolidColor(Ink),
                 singleLine = true,
@@ -173,7 +159,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                     BasicTextField(
                         name,
                         { name = it.take(80) },
-                        Modifier.fillMaxWidth().clip(ControlShape).background(Paper).border(1.dp, HairlineStrong, ControlShape).padding(12.dp),
+                        Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp),
                         textStyle = TextStyle(color = Ink, fontSize = 18.sp),
                         cursorBrush = SolidColor(Ink),
                         singleLine = true,
@@ -228,7 +214,29 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
     }
 }
 
-private data class SourceOption(val source: String, val icon: String, val label: String, val detail: String)
+@Composable
+private fun SheetListRow(
+    label: String,
+    action: String,
+    selected: Boolean = false,
+    lastRow: Boolean = false,
+) {
+    MirroredRow(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .let { if (lastRow) it else it.bottomLine(1.dp) }
+            .semantics {
+                contentDescription = label
+                if (selected) this.selected = true
+            }
+            .action(action),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        LibraryText(label, size = 15, bold = selected, color = Ink, maxLines = 1)
+        LibraryText(if (selected) "✓" else "›", size = 14, bold = selected, color = if (selected) Ink else InkSecondary)
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -306,7 +314,7 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
         BasicTextField(
             query,
             { query = it },
-            Modifier.fillMaxWidth().clip(ControlShape).background(Paper).border(1.dp, HairlineStrong, ControlShape).padding(12.dp)
+            Modifier.fillMaxWidth().background(Paper).border(1.dp, Ink).padding(12.dp)
                 .semantics { contentDescription = label },
             textStyle = TextStyle(color = Ink, fontSize = 17.sp),
             cursorBrush = SolidColor(Ink),
@@ -356,7 +364,7 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.weight(1f).height(8.dp).clip(ControlShape).background(PaperTint)) {
+                    Box(Modifier.weight(1f).height(8.dp).background(Paper).border(1.dp, Ink)) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(Ink))
                     }
                     LibraryText("${stringResource(R.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)

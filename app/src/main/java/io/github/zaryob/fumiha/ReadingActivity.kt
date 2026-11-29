@@ -228,7 +228,7 @@ class ReadingActivity : FragmentActivity() {
         }
         setContent {
             val state = model.state
-            LaunchedEffect(state.b("r.menu"), state.s("r.panel")) {
+            LaunchedEffect(state.b("r.menu"), state.s("r.panel"), state.s("r.more")) {
                 refreshFrontLightIfVisible()
             }
             ReportDrawnWhen {
@@ -654,7 +654,8 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun refreshFrontLightIfVisible() {
-        if (booxDisplay != null && model.state.b("r.menu") && model.state.s("r.panel") == "display") {
+        // The light sliders sit in the view panel and under More; both need the device's range.
+        if (booxDisplay != null && model.state.b("r.menu") && model.state.s("r.panel") in FRONT_LIGHT_PANELS) {
             if (frontLightReadback?.isActive != true) refreshFrontLightReadout()
         }
     }
@@ -670,7 +671,6 @@ class ReadingActivity : FragmentActivity() {
 
     private fun onDisplayPage(document: ReadingDocument, key: String, view: View = window.decorView) {
         if (booxDisplay == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        booxDisplay?.applyPageUpdate(view, model.state.s("r.rf.mode"), textPage = document !is ComicDocument)
         val every = model.state.i("r.rf.every")
         if (!refreshCadence.pageDisplayed(document, key, every)) return
         view.postOnAnimation {
@@ -747,8 +747,17 @@ class ReadingActivity : FragmentActivity() {
                     android.graphics.Color.parseColor(hex)
                 }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
                 val width = penToolWidth(kind, state.i("r.pen.w", 3).toFloat())
-                OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, state.penShape(), color,
-                    argb, width, computeOnyxStrokeWidthPx(kind, width, LocalDensity.current.density), state.penPalmLock())
+                val density = LocalDensity.current.density
+                if (kind == "eraser") {
+                    // The firmware draws the eraser's track as wide as the eraser reaches.
+                    val mode = if (state.s("r.pen.erase") == "area") "area" else "stroke"
+                    val reachPx = 2f * penEraserRadius(mode) / READER_INK_WIDTH * projection.width
+                    OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, mode, "#000000",
+                        android.graphics.Color.BLACK, reachPx / density, reachPx, state.penPalmLock())
+                } else {
+                    OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, state.penShape(), color,
+                        argb, width, computeOnyxStrokeWidthPx(kind, width, density), state.penPalmLock())
+                }
             }
         } else null
 
@@ -780,9 +789,8 @@ class ReadingActivity : FragmentActivity() {
         if (erasing) {
             val mode = if (target.tool == "eraser") model.state.s("r.pen.erase", "stroke") else "stroke"
             val radius = penEraserRadius(mode)
-            if (model.erasePageInkAt(mode, radius, samples)) {
-                onyxPenSession?.requestPanelFlush(fullClear = false)
-            }
+            // The pen session hands the screen back once the erased page is drawn.
+            model.erasePageInkAt(mode, radius, samples)
             return
         }
         val endpoints = samples.map { it.x to it.y }
@@ -1185,3 +1193,5 @@ class ReadingActivity : FragmentActivity() {
 private const val MARK_EPUB_SELECTION = 0x4B616E73
 private const val SCRAP_EPUB_SELECTION = 0x4B616E74
 private const val HIGHLIGHT_EPUB_SELECTION = 0x4B616E75
+
+private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")

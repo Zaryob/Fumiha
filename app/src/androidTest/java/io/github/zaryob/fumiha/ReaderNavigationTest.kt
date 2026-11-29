@@ -40,8 +40,9 @@ class ReaderNavigationTest {
     @Test fun searchesOnlyBookmarksAndAnnotationsInMarksScope() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
         compose.onNode(hasText("Gezin") or hasText("Navigate")).performClick()
-        compose.onNode(hasContentDescription("Yer imi") or hasContentDescription("Bookmark")).performClick()
-        compose.onNode(hasContentDescription("Kitapta ara") or hasContentDescription("Find in book")).performClick()
+        compose.onNode(hasText("Yer imleri") or hasText("Bookmarks")).performClick()
+        compose.onNode(hasText("Bu sayfaya yer imi ekle") or hasText("Bookmark this page")).performClick()
+        compose.onNode(hasText("Arama") or hasText("Search")).performClick()
         compose.onNode(hasText("Yer imleri ve açıklamalar") or hasText("Bookmarks and annotations")).performClick()
         compose.onNode(hasText("Yer imi · sayfa 1") or hasText("Bookmark · page 1"))
             .assertIsDisplayed().performClick()
@@ -51,6 +52,7 @@ class ReaderNavigationTest {
     @Test fun sameDocumentComparisonTurnsPagesIndependently() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
         compose.onNode(hasText("Diğer") or hasText("More")).performClick()
+        compose.onNode(hasText("Karşılaştır") or hasText("Compare")).performClick()
         compose.onNode(hasText("Aynı belge") or hasText("Same document")).performClick()
         compose.onNodeWithTag("comparison-page-1").assertIsDisplayed()
         compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
@@ -63,7 +65,7 @@ class ReaderNavigationTest {
 
     @Test fun finishingInkWithPalmLockRestoresReaderTaps() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting"))
+        compose.onNode(hasText("Kalem") or hasText("Pen"))
             .assertIsDisplayed().performClick()
         // The touch lock lives in the bar's "More tools" panel, which must be closed before drawing.
         val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
@@ -87,7 +89,7 @@ class ReaderNavigationTest {
 
     @Test fun canSwitchPensAfterMarkingAndFindTheMarkInReaderNotes() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting")).performClick()
+        compose.onNode(hasText("Kalem") or hasText("Pen")).performClick()
         // The touch lock is saved across readers (another test leaves it on); finger strokes need it off.
         val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
         val palmLock = hasText("Dokunma kilidi") or hasText("Touch lock")
@@ -114,7 +116,7 @@ class ReaderNavigationTest {
         waitForPage("rendered-page-2")
         compose.onNodeWithTag("reader-zone-4").performClick()
         compose.onNode(hasText("Diğer") or hasText("More")).performClick()
-        compose.onNode(hasText("Notlar") or hasText("Notes")).performClick()
+        compose.onNode(hasText("Notlar ve vurgular") or hasText("Notes and highlights")).performClick()
         compose.onNode(hasText("Fosforlu kalem") or hasText("Highlighter pen"))
             .assertIsDisplayed().performClick()
         waitForPage("rendered-page-1")
@@ -128,6 +130,7 @@ class ReaderNavigationTest {
             withPdf {
                 compose.onNodeWithTag("reader-zone-4").performClick()
                 compose.onNode(hasText("Diğer") or hasText("More")).performClick()
+                compose.onNode(hasText("Karşılaştır") or hasText("Compare")).performClick()
                 compose.onNode(hasText("Başka PDF karşılaştır") or hasText("Compare another PDF")).performClick()
                 compose.onNodeWithTag("comparison-catalog").performScrollToNode(hasText(book.title))
                 compose.onNode(hasText(book.title)).performClick()
@@ -135,6 +138,9 @@ class ReaderNavigationTest {
                 compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
                     .performClick()
                 waitForPage("comparison-page-2")
+                // Returning to where the reader was is a row under Navigate, not a pill over the page.
+                compose.onNodeWithTag("reader-zone-4").performClick()
+                compose.onNode(hasText("Gezin") or hasText("Navigate")).performClick()
                 compose.onNode(hasText("Önceki konuma dön") or hasText("Previous position")).performClick()
                 waitForPage("comparison-page-1")
                 compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()

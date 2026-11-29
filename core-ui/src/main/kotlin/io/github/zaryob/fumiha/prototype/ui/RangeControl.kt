@@ -119,9 +119,8 @@ fun Control(
             modifier = Modifier
                 .width(76.dp)
                 .height(48.dp)
-                .clip(ControlShape)
-                .background(PaperTint)
-                .border(1.dp, HairlineStrong, ControlShape)
+                .background(Paper)
+                .border(1.dp, Ink)
                 .onFocusChanged {
                     if (fieldFocused && !it.isFocused) applyField()
                     fieldFocused = it.isFocused
@@ -234,9 +233,8 @@ fun BlackSlider(
         val trackY = trackTop + (size.height - trackTop) / 2
         fun xFor(value: Double): Float =
             halfThumb + if (span > 0) ((value - min) / span).coerceIn(0.0, 1.0).toFloat() * travel else 0f
-        val thumbRadius = 9.dp.toPx().coerceAtMost(height / 2f)
-        drawRect(HairlineStrong, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
-        drawRect(Ink, Offset(halfThumb, trackY - 0.75.dp.toPx()), Size((centerX - halfThumb).coerceAtLeast(0f), 1.5.dp.toPx()))
+        val thumbRadius = 8.5.dp.toPx().coerceAtMost(height / 2f)
+        drawRect(Ink, Offset(0f, trackY - 0.75.dp.toPx()), Size(size.width, 1.5.dp.toPx()))
         for (range in covered) {
             val left = halfThumb + range.start.toFloat() * travel
             val width = ((range.endInclusive - range.start).toFloat() * travel).coerceAtLeast(1.dp.toPx())
@@ -244,7 +242,7 @@ fun BlackSlider(
         }
         if (span > 0) {
             ticks.forEach { tick ->
-                drawRect(HairlineStrong, Offset(xFor(tick), trackTop + 9.dp.toPx()), Size(1.dp.toPx(), 8.dp.toPx()))
+                drawRect(Ink, Offset(xFor(tick), trackY - 5.5.dp.toPx()), Size(1.5.dp.toPx(), 11.dp.toPx()))
             }
         }
         val diamond = Path()
@@ -268,7 +266,7 @@ fun BlackSlider(
             }
         }
         drawCircle(
-            color = PaperLift,
+            color = Paper,
             radius = thumbRadius,
             center = Offset(centerX, trackY),
         )
@@ -276,7 +274,7 @@ fun BlackSlider(
             color = Ink,
             radius = thumbRadius,
             center = Offset(centerX, trackY),
-            style = Stroke(width = 1.75.dp.toPx()),
+            style = Stroke(width = 2.dp.toPx()),
         )
     }
 }

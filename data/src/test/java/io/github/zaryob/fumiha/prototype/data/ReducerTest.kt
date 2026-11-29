@@ -135,7 +135,8 @@ class ReducerTest {
             .reduce("penPalm")
             .reduce("noteTemplate:grid")
         assertTrue(state.b("r.pen.on"))
-        assertTrue(state.penExpanded())
+        // Picking a tool folds the bar back into its button; the pen itself stays on.
+        assertFalse(state.penExpanded())
         assertEquals("right", state.penDock())
         assertEquals("pencil", state.s("r.pen.tool"))
         assertTrue(state.penPalmLock())
@@ -197,6 +198,7 @@ class ReducerTest {
     @Test fun penSlotSelectsFirstThenTogglesItsSettingsPanel() {
         val selected = initialCatalogState().reduce("penSphere").reduce("penPreset:1")
         assertNull(selected.penPanel())
+        assertFalse(selected.penExpanded())
         val open = selected.reduce("penPreset:1")
         assertEquals("style", open.penPanel())
         assertNull(open.reduce("penPreset:1").penPanel())
@@ -204,14 +206,25 @@ class ReducerTest {
         assertNull(open.reduce("penSphere").reduce("penSphere").penPanel())
     }
 
-    @Test fun toolPanelsOpenWithTheToolAndHideOnASecondTap() {
+    @Test fun aPickedToolFoldsTheBarAndItsPanelOpensWhenTheBarIsReopened() {
         val erasing = initialCatalogState().reduce("penSphere").reduce("penTool:eraser")
-        assertEquals("eraser", erasing.penPanel())
-        assertEquals("eraser", erasing.reduce("set:r.pen.erase:area").penPanel())
-        val hidden = erasing.reduce("penTool:eraser")
+        assertNull(erasing.penPanel())
+        assertFalse(erasing.penExpanded())
+        val reopened = erasing.reduce("penSphere")
+        assertTrue(reopened.penExpanded())
+        assertEquals("eraser", reopened.penPanel())
+        assertEquals("eraser", reopened.reduce("set:r.pen.erase:area").penPanel())
+        val hidden = reopened.reduce("penTool:eraser")
         assertNull(hidden.penPanel())
         assertEquals("eraser", hidden.reduce("penTool:eraser").penPanel())
-        assertEquals("shapes", hidden.reduce("penTool:shapes").reduce("penShape:circle").penPanel())
+        // Shapes are chosen from their list, so the bar stays open until one is picked.
+        val shapes = hidden.reduce("penTool:shapes")
+        assertEquals("shapes", shapes.penPanel())
+        assertTrue(shapes.penExpanded())
+        val circle = shapes.reduce("penShape:circle")
+        assertEquals("circle", circle.penShape())
+        assertNull(circle.penPanel())
+        assertFalse(circle.penExpanded())
         val more = hidden.reduce("penSub:more")
         assertEquals("more", more.penPanel())
         assertEquals("dock", more.reduce("penSub:dock").penPanel())
@@ -457,6 +470,62 @@ class ReducerTest {
         assertEquals("nb-1", opened.s("notes.active"))
 
         assertFalse(listing.reduce("noteCreate:Yeni").b("notes.browse"))
+    }
+
+    @Test fun openingBooksKeepsThemAsTabs() {
+        val state = initialCatalogState().reduce("open:3").reduce("lib").reduce("open:7").reduce("open:3")
+        assertEquals(listOf(3, 7), state.readerTabs())
+        assertEquals(3, state.i("r.book"))
+        assertEquals("reader", state.s("screen"))
+    }
+
+    @Test fun sixthTabClosesTheLeastRecentlyUsedOne() {
+        var state = initialCatalogState()
+        (1..5).forEach { state = state.reduce("open:$it") }
+        state = state.reduce("open:1").reduce("open:6")
+        assertEquals(listOf(1, 3, 4, 5, 6), state.readerTabs())
+        assertEquals(6, state.i("r.book"))
+    }
+
+    @Test fun closingTheActiveTabMovesToItsNeighbour() {
+        var state = initialCatalogState().reduce("open:1").reduce("open:2").reduce("open:3").reduce("open:2")
+        state = state.reduce("tabclose:2")
+        assertEquals(listOf(1, 3), state.readerTabs())
+        assertEquals(3, state.i("r.book"))
+        state = state.reduce("tabclose:3")
+        assertEquals(1, state.i("r.book"))
+        assertEquals("reader", state.s("screen"))
+    }
+
+    @Test fun closingTheLastTabReturnsToTheLibrary() {
+        val state = initialCatalogState().reduce("open:4").reduce("tabclose:4")
+        assertTrue(state.readerTabs().isEmpty())
+        assertEquals("library", state.s("screen"))
+    }
+
+    @Test fun closingABackgroundTabKeepsTheOpenBook() {
+        val state = initialCatalogState().reduce("open:1").reduce("open:2").update("r.menu" to true).reduce("tabclose:1")
+        assertEquals(listOf(2), state.readerTabs())
+        assertEquals(2, state.i("r.book"))
+        assertTrue(state.b("r.menu"))
+    }
+
+    @Test fun savedTabsAreRestoredWithoutMissingBooks() {
+        val (tabs, used) = restoreReaderTabs(
+            saved = listOf(1, 2, 3), savedUsed = listOf(3, 1, 2),
+            current = listOf(9), currentUsed = listOf(9), known = setOf(1, 3, 9),
+        )
+        assertEquals(listOf(1, 3, 9), tabs)
+        assertEquals(listOf(3, 1, 9), used)
+    }
+
+    @Test fun restoredTabsStayWithinTheLimit() {
+        val (tabs, used) = restoreReaderTabs(
+            saved = listOf(1, 2, 3, 4, 5), savedUsed = listOf(5, 4, 3, 2, 1),
+            current = listOf(6), currentUsed = listOf(6), known = (1..6).toSet(),
+        )
+        assertEquals(listOf(1, 2, 3, 4, 6), tabs)
+        assertEquals(listOf(4, 3, 2, 1, 6), used)
     }
 
     private fun reader(fields: Map<String, Any?>): UiState {

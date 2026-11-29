@@ -63,6 +63,38 @@ fun DemoStroke.inkFields(): Map<String, Any> =
 
 val penMarkTools = setOf("marker", "underline", "strike")
 
+/**
+ * A passage marked line by line is one mark to the reader, not one per line. Marks of the same
+ * kind and colour drawn one after another on neighbouring lines are grouped; each group lists the
+ * positions of its strokes in [strokes], in drawing order.
+ */
+fun inkMarkGroups(strokes: List<DemoStroke>): List<List<Int>> {
+    val groups = mutableListOf<MutableList<Int>>()
+    var previous: DemoStroke? = null
+    var previousTop = 0f
+    var previousBottom = 0f
+    strokes.forEachIndexed { index, stroke ->
+        if (stroke.kind !in penMarkTools) return@forEachIndexed
+        val ys = parseStrokePoints(stroke.pts).map { it.second }.filter { it.isFinite() }
+        if (ys.isEmpty()) return@forEachIndexed
+        val top = ys.min() - stroke.pageWidth / 2
+        val bottom = ys.max() + stroke.pageWidth / 2
+        val reach = maxOf(stroke.pageWidth * INK_MARK_LINE_REACH, INK_MARK_MIN_REACH)
+        val last = previous
+        val joins = last != null && last.kind == stroke.kind && last.c == stroke.c &&
+            top - previousBottom <= reach && previousTop - bottom <= reach
+        if (joins) groups.last() += index else groups += mutableListOf(index)
+        previous = stroke
+        previousTop = top
+        previousBottom = bottom
+    }
+    return groups
+}
+
+// How far apart, in page ink units, two marks may sit and still belong to neighbouring lines.
+private const val INK_MARK_LINE_REACH = 1.6f
+private const val INK_MARK_MIN_REACH = 34f
+
 fun penToolWidth(tool: String, width: Float): Float = width * when (tool) {
     "pencil" -> 0.75f
     "brush" -> 1.9f
@@ -643,6 +675,30 @@ fun UiState.pdfSpread(): Boolean {
     return catalog != null && book?.fixed == true && b("r.landscape") && b("r.pdf.spread") &&
         s("r.pdf.layout", "page") == "page" && s("r.pdf.zoom") == "fit" && i("r.pdf.grid", 1) == 1 &&
         s("r.split").isEmpty() && !b("r.pen.on") && !b("r.pdf.select")
+}
+
+/** How many books can stay open as reader tabs. */
+const val READER_TAB_LIMIT = 5
+
+/** The books kept open as reader tabs, in the order they are shown. */
+fun UiState.readerTabs(): List<Int> = (value("r.tabs") as? List<*>).orEmpty().filterIsInstance<Number>().map(Number::toInt)
+
+/**
+ * Joins the tabs saved by an earlier run with the ones opened since, leaving out books that are gone.
+ * Returns the tabs in display order and in order of use, most recent last.
+ */
+fun restoreReaderTabs(
+    saved: List<Int>,
+    savedUsed: List<Int>,
+    current: List<Int>,
+    currentUsed: List<Int>,
+    known: Set<Int>,
+): Pair<List<Int>, List<Int>> {
+    val used = (savedUsed.filter { it !in currentUsed } + currentUsed).filter { it in known }.distinct()
+    val all = (saved + current).filter { it in known }.distinct()
+    val recency = all.filter { it !in used } + used
+    val kept = recency.takeLast(READER_TAB_LIMIT).toSet()
+    return all.filter { it in kept } to recency.filter { it in kept }
 }
 
 fun initialCatalogState(): UiState {

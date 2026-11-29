@@ -77,19 +77,29 @@ fun B(
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     var showLabel by remember(display, action) { mutableStateOf(false) }
-    val inverted = (selected || pressed) && !disabled
-    val foreground = when {
-        disabled -> DisabledInk
-        inverted -> Paper
-        else -> Ink
-    }
+    val active = (selected || pressed) && !disabled
+    val foreground = if (disabled) DisabledInk else Ink
+    val borderColor = if (disabled) DisabledInk else Ink
     Column(
         modifier = modifier
-            .widthIn(min = if (iconOnly) 56.dp else 64.dp)
-            .heightIn(min = 56.dp)
-            .clip(ControlShape)
-            .background(if (inverted) Ink else if (boxed) PaperLift else Color.Transparent)
-            .then(if (boxed) Modifier.border(1.dp, if (disabled) DisabledInk else HairlineStrong, ControlShape) else Modifier)
+            .widthIn(min = if (iconOnly) 48.dp else 64.dp)
+            .heightIn(min = 48.dp)
+            .background(if (boxed) Paper else Color.Transparent)
+            .then(
+                when {
+                    boxed -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
+                    active -> Modifier.drawBehind {
+                        val h = 2.dp.toPx()
+                        val pad = 8.dp.toPx()
+                        drawRect(
+                            color = Ink,
+                            topLeft = Offset(pad, size.height - h),
+                            size = Size((size.width - 2 * pad).coerceAtLeast(0f), h),
+                        )
+                    }
+                    else -> Modifier
+                }
+            )
             .combinedClickable(
                 enabled = !disabled,
                 role = Role.Button,
@@ -106,12 +116,12 @@ fun B(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        icon?.let { Icon(it, Modifier.size(if (iconOnly) 28.dp else 24.dp), foreground) }
+        icon?.let { Icon(it, Modifier.size(if (iconOnly) 24.dp else 22.dp), foreground) }
         if (!iconOnly) {
             Text(
                 display,
                 color = foreground,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 fontSize = 14.sp,
                 lineHeight = 16.sp,
@@ -122,10 +132,10 @@ fun B(
             Text(
                 it,
                 Modifier.widthIn(max = 150.dp),
-                color = foreground,
+                color = if (disabled) DisabledInk else InkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 lineHeight = 16.sp,
                 style = textStyle,
             )
@@ -160,9 +170,8 @@ private fun ButtonLabel(label: String, dismiss: () -> Unit) {
             modifier = Modifier
                 .widthIn(min = 48.dp)
                 .heightIn(min = 48.dp)
-                .clip(ControlShape)
-                .background(PaperLift)
-                .border(1.dp, HairlineStrong, ControlShape)
+                .background(Paper)
+                .border(1.5.dp, Ink)
                 .clickable(interactionSource = null, indication = null, onClick = dismiss)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
@@ -211,19 +220,28 @@ private fun TextControl(
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val inverted = (selected || pressed) && !disabled
-    val foreground = when {
-        disabled -> DisabledInk
-        inverted -> Paper
-        else -> Ink
-    }
+    val active = (selected || pressed) && !disabled
+    val foreground = if (disabled) DisabledInk else Ink
+    val borderColor = if (disabled) DisabledInk else Ink
     Row(
         modifier
             .widthIn(min = if (icon == null) 48.dp else 56.dp)
-            .heightIn(min = if (icon == null) 48.dp else 56.dp)
-            .then(if (outerBorder) Modifier.clip(ControlShape) else Modifier)
-            .background(if (inverted) Ink else if (outerBorder) PaperLift else Color.Transparent)
-            .then(if (outerBorder) Modifier.border(1.dp, if (disabled) DisabledInk else HairlineStrong, ControlShape) else Modifier)
+            .heightIn(min = 48.dp)
+            .background(if (outerBorder) Paper else Color.Transparent)
+            .then(
+                when {
+                    outerBorder -> Modifier.border(if (active) 2.dp else 1.dp, borderColor)
+                    active -> Modifier.drawBehind {
+                        val h = 2.5.dp.toPx()
+                        drawRect(
+                            color = Ink,
+                            topLeft = Offset(0f, size.height - h),
+                            size = Size(size.width, h),
+                        )
+                    }
+                    else -> Modifier
+                }
+            )
             .clickable(
                 enabled = !disabled,
                 role = Role.Button,
@@ -243,7 +261,7 @@ private fun TextControl(
         Text(
             display,
             color = foreground,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             fontSize = fontSize.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -268,9 +286,8 @@ fun Segment(options: List<Choice>, modifier: Modifier = Modifier, equalWidths: B
 private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidths: Boolean) {
     Row(
         modifier
-            .clip(ControlShape)
-            .background(PaperTint)
-            .border(1.dp, HairlineStrong, ControlShape),
+            .background(Paper)
+            .border(1.dp, Ink),
     ) {
         options.forEachIndexed { index, choice ->
             TextControl(
@@ -289,7 +306,7 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
                     Modifier
                         .width(1.dp)
                         .height(48.dp)
-                        .background(if (choice.disabled) DisabledInk else HairlineStrong),
+                        .background(if (choice.disabled) DisabledInk else Ink),
                 )
             }
         }
@@ -310,16 +327,39 @@ fun Toggle(path: String, value: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 fun Pager(action: String, page: Int, pages: Int, modifier: Modifier = Modifier) {
+    val prevLabel = tr("Önceki")
+    val nextLabel = tr("Sonraki")
+    val prevEnabled = page > 0
+    val nextEnabled = page < pages - 1
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        B("left", "Önceki", "$action:-1", io = true, disabled = page <= 0)
+        Box(
+            Modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = 48.dp)
+                .action("$action:-1", enabled = prevEnabled)
+                .semantics(mergeDescendants = true) { contentDescription = prevLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("‹", color = if (prevEnabled) Ink else DisabledInk, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
         Text(
             "${page + 1} / ${pages.coerceAtLeast(1)}",
-            modifier = Modifier.widthIn(min = 72.dp),
+            modifier = Modifier.widthIn(min = 64.dp),
             textAlign = TextAlign.Center,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 16.sp,
+            color = InkSecondary,
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.sp,
         )
-        B("right", "Sonraki", "$action:1", io = true, disabled = page >= pages - 1)
+        Box(
+            Modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = 48.dp)
+                .action("$action:1", enabled = nextEnabled)
+                .semantics(mergeDescendants = true) { contentDescription = nextLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("›", color = if (nextEnabled) Ink else DisabledInk, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
@@ -333,9 +373,8 @@ fun Sheet(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(SheetTopShape)
-            .background(PaperLift)
-            .border(1.dp, HairlineStrong, SheetTopShape)
+            .background(Paper)
+            .topRule(1.5.dp, Ink)
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -363,16 +402,13 @@ fun Chip(
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val background = if (selected || pressed) Ink else PaperTint
-    val foreground = if (selected || pressed) Paper else Ink
-    val borderColor = if (selected || pressed) Ink else HairlineStrong
+    val active = selected || pressed
     val display = tr(label)
     Row(
         modifier
             .height(48.dp)
-            .clip(PillShape)
-            .border(1.dp, borderColor, PillShape)
-            .background(background),
+            .background(Paper)
+            .border(if (active) 2.dp else 1.dp, Ink),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -384,19 +420,19 @@ fun Chip(
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(display, color = foreground, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(display, color = Ink, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
         }
         if (removeAction != null) {
             val remove = tr("Kaldır")
             Box(
                 Modifier
                     .size(48.dp)
-                    .drawBehind { drawRect(foreground.copy(alpha = 0.25f), Offset.Zero, Size(1.dp.toPx(), size.height)) }
+                    .drawBehind { drawRect(Ink, Offset.Zero, Size(1.dp.toPx(), size.height)) }
                     .action(removeAction)
                     .semantics { contentDescription = "$remove $display" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("×", color = foreground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("×", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

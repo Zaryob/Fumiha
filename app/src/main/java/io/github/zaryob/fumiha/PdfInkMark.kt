@@ -51,5 +51,7 @@ internal class PdfInkMark(stroke: DemoStroke, width: Float, height: Float) {
 
 internal data class PdfTextWord(val text: String, val bounds: PageBox)
 
-internal fun PdfPageText.wordsUnder(mark: PdfInkMark): List<PdfTextWord> =
-    blocks.flatMap { block -> block.lines.flatMap(PdfTextLine::words) }.filter { mark.covers(it.bounds) }
+internal fun PdfPageText.wordsUnder(mark: PdfInkMark): List<PdfTextWord> = wordsUnder(listOf(mark))
+
+internal fun PdfPageText.wordsUnder(marks: List<PdfInkMark>): List<PdfTextWord> =
+    blocks.flatMap { block -> block.lines.flatMap(PdfTextLine::words) }.filter { word -> marks.any { it.covers(word.bounds) } }

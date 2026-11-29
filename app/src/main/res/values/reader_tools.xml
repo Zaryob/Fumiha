@@ -142,8 +142,8 @@
     <string name="tools_ocr_rescan">Rescan selected pages</string>
     <string name="tools_search_bookmark">Bookmark · page %1$d</string>
     <string name="tools_sel_strike">Strike through</string>
-    <string name="tools_sel_wavy">Wavy underline</string>
-    <string name="tools_sel_note">Book comment</string>
+    <string name="tools_sel_wavy">Wavy line</string>
+    <string name="tools_sel_note">Write note</string>
     <string name="tools_sel_remove">Remove mark</string>
     <string name="tools_sel_save_note">Highlight with note</string>
     <string name="tools_sel_color">Highlight colour %1$d</string>
@@ -206,4 +206,5 @@
     <string name="tools_ocr_empty_page">No readable text was found on this page.</string>
     <string name="scrap_all_notebooks">All notebooks</string>
     <string name="scrap_page_of">Page %1$d / %2$d</string>
+    <string name="scrap_add_page_short">+ Page</string>
 </resources>

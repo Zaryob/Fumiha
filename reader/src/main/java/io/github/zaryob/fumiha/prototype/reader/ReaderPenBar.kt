@@ -141,12 +141,18 @@ internal fun PenBar(state: UiState, modifier: Modifier, maxWidth: Dp, maxHeight:
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(PaperLift)
-                .border(0.75.dp, HairlineStrong, CircleShape)
+                .border(if (state.b("r.pen.on")) 1.5.dp else 0.75.dp, if (state.b("r.pen.on")) Ink else HairlineStrong, CircleShape)
                 .semantics { contentDescription = sphereLabel }
                 .action("penSphere"),
             contentAlignment = Alignment.Center,
         ) {
-            Icon("pen", Modifier.size(28.dp), Ink)
+            // With the pen on, the button shows the tool in hand; a tap opens the bar to change it.
+            val penOn = state.b("r.pen.on")
+            when {
+                penOn && tool == "shapes" -> PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
+                penOn -> Icon(penToolIcon(tool), Modifier.size(28.dp), Ink)
+                else -> Icon("pen", Modifier.size(28.dp), InkSecondary)
+            }
         }
         return
     }
@@ -228,7 +234,9 @@ private fun PenStrip(
         for (index in 0..2) PenSlotButton(state, index)
         PenBarDivider(vertical)
         PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser")
-        PenBarButton("shapes", stringResource(R.string.reader_pen_shapes), "penTool:shapes", selected = tool == "shapes")
+        PenBarButton("shapes", stringResource(R.string.reader_pen_shapes), "penTool:shapes", selected = tool == "shapes") {
+            PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
+        }
         PenBarButton("lasso", stringResource(R.string.reader_pen_lasso), "penTool:lasso", selected = tool == "lasso")
         PenBarDivider(vertical)
         PenBarButton("undo", tr("Geri al"), undoAction, disabled = !hasUndo)
@@ -239,7 +247,7 @@ private fun PenStrip(
             badge = "lock".takeIf { state.penPalmLock() },
         )
         PenBarDivider(vertical)
-        PenDoneButton()
+        PenBarButton("close", stringResource(R.string.reader_pen_done), "pendone")
     }
     if (vertical) {
         Column(
@@ -278,6 +286,7 @@ private fun PenBarButton(
     selected: Boolean = false,
     disabled: Boolean = false,
     badge: String? = null,
+    glyph: (@Composable () -> Unit)? = null,
 ) {
     val fg = if (disabled) DisabledInk else Ink
     Box(
@@ -291,25 +300,8 @@ private fun PenBarButton(
             .action(action, enabled = !disabled, role = Role.Button),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, Modifier.size(26.dp), fg)
+        if (glyph != null) glyph() else Icon(icon, Modifier.size(26.dp), fg)
         if (badge != null) Icon(badge, Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp), fg)
-    }
-}
-
-@Composable
-private fun PenDoneButton() {
-    val label = stringResource(R.string.reader_pen_done)
-    Column(
-        Modifier
-            .size(56.dp)
-            .clip(ControlShape)
-            .semantics { contentDescription = label }
-            .action("pendone", role = Role.Button),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon("done", Modifier.size(24.dp), Ink)
-        Text(label, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -323,6 +315,13 @@ private fun penTipLabel(tip: String): String = when (tip) {
     "marker" -> stringResource(R.string.reader_marker_pen)
     "charcoal" -> stringResource(R.string.reader_charcoal_pen)
     else -> stringResource(R.string.reader_pen_fountain)
+}
+
+private fun penToolIcon(tool: String): String = when (tool) {
+    "eraser" -> "eraser"
+    "lasso" -> "lasso"
+    "underline", "strike" -> "highlighter"
+    else -> penTipIcon(tool)
 }
 
 private fun penTipIcon(tip: String): String = when (tip) {
@@ -344,7 +343,7 @@ private fun PenSlotButton(state: UiState, index: Int) {
     Column(
         Modifier
             .width(56.dp)
-            .heightIn(min = 58.dp)
+            .heightIn(min = 48.dp)
             .penSelection(selected)
             .semantics {
                 contentDescription = label
@@ -364,14 +363,6 @@ private fun PenSlotButton(state: UiState, index: Int) {
             drawLine(lineColor, Offset(inset, size.height / 2f), Offset(size.width - inset, size.height / 2f),
                 strokeWidth = stroke, cap = StrokeCap.Round)
         }
-        Text(
-            penTipLabel(preset.tool),
-            color = if (selected) Ink else InkSecondary,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-        )
     }
 }
 
@@ -735,6 +726,21 @@ private fun PanelButton(label: String, filled: Boolean, tag: String, onClick: ()
     }
 }
 
+/** The shape as it is drawn: the same picture in the list and, once picked, on the bar. */
+@Composable
+private fun PenShapeGlyph(shape: String, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        val pad = 3.dp.toPx()
+        when (shape) {
+            "rect" -> drawRect(color, Offset(pad, pad), Size(size.width - pad * 2, size.height - pad * 2), style = stroke)
+            "circle" -> drawCircle(color, size.minDimension / 2f - pad, style = stroke)
+            else -> drawLine(color, Offset(pad, size.height - pad), Offset(size.width - pad, pad),
+                strokeWidth = stroke.width, cap = StrokeCap.Round)
+        }
+    }
+}
+
 @Composable
 private fun PenShapesPanel(state: UiState) {
     val activeShape = state.penShape()
@@ -760,16 +766,7 @@ private fun PenShapesPanel(state: UiState) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                Canvas(Modifier.size(30.dp)) {
-                    val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
-                    val pad = 3.dp.toPx()
-                    when (key) {
-                        "line" -> drawLine(lineColor, Offset(pad, size.height - pad), Offset(size.width - pad, pad),
-                            strokeWidth = stroke.width, cap = StrokeCap.Round)
-                        "rect" -> drawRect(lineColor, Offset(pad, pad), Size(size.width - pad * 2, size.height - pad * 2), style = stroke)
-                        else -> drawCircle(lineColor, size.minDimension / 2f - pad, style = stroke)
-                    }
-                }
+                PenShapeGlyph(key, lineColor, Modifier.size(30.dp))
                 Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
