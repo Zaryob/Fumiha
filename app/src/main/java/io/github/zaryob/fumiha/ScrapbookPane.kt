@@ -32,6 +32,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -133,7 +136,9 @@ internal fun ScrapbookPane(
     var highlights by remember { mutableStateOf(false) }
     var layoutMenu by remember { mutableStateOf(false) }
     DisposableEffect(book) { onDispose { book.finishEditing(); book.flush() } }
-    BoxWithConstraints(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("scrapbook")) {
+    // No keyboard padding here: it would shrink and move the whole sheet each time the keyboard
+    // opens. The sheet lifts the box being typed in clear of the keyboard instead.
+    BoxWithConstraints(modifier.background(Paper).consumeBackgroundTaps().testTag("scrapbook")) {
     val sideBySide = maxWidth >= 560.dp
     // Half of the screen beside a book still has room for "Seç · Kalem · Metin" written out.
     val showToolLabels = maxWidth >= (if (highlights) 760.dp else 360.dp)
@@ -654,10 +659,16 @@ private fun BarButton(
 /** The sheet itself, scaled to fit; everything on it is positioned in sheet units. */
 @Composable
 private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    var boxTop by remember { mutableStateOf(0f) }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
-        val scale = with(density) { min(maxWidth.toPx() / SCRAP_WIDTH, maxHeight.toPx() / SCRAP_HEIGHT) }
+        val widthScale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
+        val heightScale = with(density) { maxHeight.toPx() / SCRAP_HEIGHT }
+        // A short, wide pane (the notebook under a book) would shrink the page to a stamp; there the
+        // page takes the width and scrolls instead.
+        val scale = if (heightScale < widthScale * SHEET_SCROLL_RATIO) widthScale else min(widthScale, heightScale)
         if (scale <= 0f) return@BoxWithConstraints
+        val tall = with(density) { SCRAP_HEIGHT * scale > maxHeight.toPx() + 1f }
         val sheetWidth = with(density) { (SCRAP_WIDTH * scale).toDp() }
         val sheetHeight = with(density) { (SCRAP_HEIGHT * scale).toDp() }
         val latest by rememberUpdatedState(book)
@@ -671,9 +682,22 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
         LaunchedEffect(writable) { if (!writable) book.penSheet = null else book.penSheet = book.sheetBounds }
         fun unit(value: Float) = with(density) { (value * scale).toDp() }
         fun font(value: Float) = with(density) { (value * scale).toSp() }
+        // While a box is being typed in, the sheet moves up just enough to keep it above the keyboard.
+        val keyboard = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+        val windowHeight = androidx.compose.ui.platform.LocalView.current.rootView.height
+        val editingItem = book.editing?.let { id -> page.items.firstOrNull { it.id == id } }
+        val sheetTop = if (tall) 0f else with(density) { (maxHeight.toPx() - SCRAP_HEIGHT * scale) / 2f }
+        val lift = if (keyboard > 0 && editingItem != null && windowHeight > 0) {
+            val itemBottom = boxTop + sheetTop + (editingItem.y + editingItem.h) * scale + with(density) { 24.dp.toPx() }
+            (itemBottom - (windowHeight - keyboard)).coerceAtLeast(0f)
+        } else 0f
+        Box(
+            if (tall) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier,
+            contentAlignment = Alignment.TopCenter,
+        ) {
         PaperTemplateSurface(
             template,
-            Modifier.size(sheetWidth, sheetHeight).shadow(1.dp).border(1.dp, HairlineStrong).clipToBounds()
+            Modifier.graphicsLayer { translationY = -lift }.size(sheetWidth, sheetHeight).border(1.dp, Ink).clipToBounds()
                 .testTag("scrapbook-sheet").onGloballyPositioned {
                     book.sheetBounds = it.boundsInRoot()
                     val writable = book.mode == "pen" && book.pending == null && book.editing == null
@@ -843,6 +867,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                 }
             }
         }
+        }
     }
 }
 
@@ -958,3 +983,6 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.wai
 private val NOTEBOOK_CARD_MIN = 168.dp
 // The notebook name row; the notebook list opens right under it.
 private val NOTEBOOK_HEADER_HEIGHT = 60.dp
+
+// Below this height-to-width share of the fitted size the page stops shrinking and scrolls.
+private const val SHEET_SCROLL_RATIO = 0.6f
