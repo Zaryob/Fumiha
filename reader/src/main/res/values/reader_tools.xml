@@ -45,6 +45,9 @@
     <string name="reader_underline_pen">Underline pen</string>
     <string name="reader_strike_pen">Strikethrough pen</string>
     <string name="reader_charcoal_pen">Charcoal pen</string>
+    <string name="reader_pen_calligraphy">Calligraphy</string>
+    <string name="reader_pen_calligraphy_left">Left-hand calligraphy</string>
+    <string name="reader_pen_nib">Nib</string>
     <string name="reader_pen_marks">Pen marks</string>
     <string name="reader_warm_light_down">Reduce warm light</string>
     <string name="reader_warm_light_up">Increase warm light</string>

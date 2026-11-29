@@ -136,14 +136,17 @@ internal class BooxDisplay private constructor(private val context: Context) {
      * SDK's setters only reach the app side. Any region brush another app left behind is cleared
      * first, and each call stands alone so one the firmware lacks does not stop the rest.
      */
-    fun applyFirmwareBrush(region: Rect, style: Int, widthPx: Float, colorArgb: Int, eraserParams: FloatArray? = null) {
+    fun applyFirmwareBrush(
+        region: Rect, style: Int, widthPx: Float, colorArgb: Int,
+        eraserParams: FloatArray? = null, penParams: FloatArray? = null,
+    ) {
         val helper = runCatching { Class.forName("android.onyx.ViewUpdateHelper") }.getOrNull() ?: return
         runCatching { helper.getMethod("clearScreenHandWritingRegionConfig").invoke(null) }
         runCatching { helper.getMethod("setStrokeStyle", Int::class.javaPrimitiveType).invoke(null, style) }
         runCatching { helper.getMethod("setStrokeWidth", Float::class.javaPrimitiveType).invoke(null, widthPx) }
         runCatching { helper.getMethod("setStrokeColor", Int::class.javaPrimitiveType).invoke(null, colorArgb) }
-        if (eraserParams != null) {
-            runCatching { helper.getMethod("setStrokeParameters", Int::class.javaPrimitiveType, FloatArray::class.java).invoke(null, style, eraserParams) }
+        (eraserParams ?: penParams)?.let { params ->
+            runCatching { helper.getMethod("setStrokeParameters", Int::class.javaPrimitiveType, FloatArray::class.java).invoke(null, style, params) }
         }
         runCatching {
             val strokeClass = Class.forName("android.onyx.handwriting.StrokeConfig")
@@ -159,6 +162,8 @@ internal class BooxDisplay private constructor(private val context: Context) {
                 set(stroke, "params", eraserParams)
                 set(stroke, "eraserRawDrawingEnabled", true)
                 set(stroke, "eraserRawDrawingPainter", style)
+            } else if (penParams != null) {
+                set(stroke, "params", penParams)
             }
             val pen = penClass.getDeclaredConstructor().newInstance()
             set(pen, "button", PEN_TIP_BUTTON)
@@ -167,6 +172,20 @@ internal class BooxDisplay private constructor(private val context: Context) {
             helper.getMethod("setScreenHandWritingRegionConfig", Rect::class.java, pens.javaClass).invoke(null, region, pens)
         }
     }
+
+    /**
+     * The square nib's settings as the device's reader sets them: the device's own for the style,
+     * with the nib's ratio and angle in the second and third places. The device keeps them too.
+     */
+    fun squareNibParameters(style: Int, ratio: Float, angle: Float): FloatArray? = runCatching {
+        val device = com.onyx.android.sdk.device.Device.currentDevice()
+        val saved = device.getStrokeParameters(style) ?: floatArrayOf(SQUARE_NIB_PRESSURE, 0f, 0f, SQUARE_NIB_SMOOTHING)
+        val params = saved.copyOf(maxOf(saved.size, 4))
+        params[1] = ratio
+        params[2] = angle
+        device.setStrokeParameters(style, params)
+        params
+    }.getOrNull()
 
     fun hardwareInkDebugSummary(): String = runCatching {
         val device = com.onyx.android.sdk.device.Device.currentDevice()
@@ -232,3 +251,7 @@ internal class BooxDisplay private constructor(private val context: Context) {
         }
     }
 }
+
+// The device's defaults for the square nib, as its pen engine logs them.
+private const val SQUARE_NIB_PRESSURE = 0.375f
+private const val SQUARE_NIB_SMOOTHING = 0.6f

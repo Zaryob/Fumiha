@@ -10,6 +10,8 @@ import com.onyx.android.sdk.pen.NeoCharcoalPenV2Wrapper
 import com.onyx.android.sdk.pen.NeoCharcoalPenWrapper
 import com.onyx.android.sdk.pen.NeoFountainPenWrapper
 import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
+import com.onyx.android.sdk.pen.NeoPenConfig
+import com.onyx.android.sdk.pen.NeoSquarePen
 import com.onyx.android.sdk.pen.PenRenderArgs
 import io.github.zaryob.fumiha.prototype.reader.NATIVE_SAMPLE_STRIDE
 import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
@@ -95,6 +97,7 @@ internal class OnyxStrokeRenderer(
         if (kind !in SUPPORTED) return false
         val count = samples.size / NATIVE_SAMPLE_STRIDE
         if (kind == "ballpoint") return drawBallpoint(canvas, samples, count, widthPx, argb)
+        if (isCalligraphyTool(kind)) return drawCalligraphy(canvas, kind, samples, count, widthPx, argb)
         val points = ArrayList<TouchPoint>(count)
         var tilted = false
         for (index in 0 until count) {
@@ -188,6 +191,50 @@ internal class OnyxStrokeRenderer(
         return true
     }
 
+    /**
+     * The square calligraphy nib, built as the device's reader builds it to draw a saved stroke: the
+     * engine's square pen with the nib's shape, ratio and angle, fed the stroke from pen down to up.
+     */
+    private fun drawCalligraphy(canvas: Canvas, kind: String, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
+        if (count < 2) return false
+        val points = ArrayList<TouchPoint>(count)
+        for (index in 0 until count) {
+            val at = index * NATIVE_SAMPLE_STRIDE
+            val pressure = samples[at + 2]
+            if (pressure < 0f) return false
+            points += TouchPoint(samples[at], samples[at + 1], pressure, widthPx, index.toLong())
+        }
+        val config = NeoSquarePen.Companion.defaultPenConfig().apply {
+            color = argb
+            width = widthPx
+            minWidth = SQUARE_NIB_MIN_WIDTH
+            brushShape = NeoPenConfig.NEOPEN_BRUSH_SHAPE_RECTANGLE
+            brushRatio = calligraphyNibRatio(widthPx)
+            brushAngle = calligraphyNibAngle(kind)
+            pressureSensitivity = SQUARE_NIB_PRESSURE_SENSITIVITY
+            smoothLevel = SQUARE_NIB_SMOOTH_LEVEL
+            maxTouchPressure = maxPressure
+        }
+        val pen = NeoSquarePen.Companion.create(config) ?: return false
+        return try {
+            val results = listOfNotNull(
+                pen.onPenDown(points.first(), true),
+                if (points.size > 2) pen.onPenMove(points.subList(1, points.size - 1), null, true) else null,
+                pen.onPenUp(points.last(), true),
+            )
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb; style = Paint.Style.FILL }
+            // As the engine's own render does: every step's settled ink, then the tail of the last.
+            results.forEach { it.first?.draw(canvas, fill) }
+            results.lastOrNull()?.second?.draw(canvas, fill)
+            true
+        } catch (error: Throwable) {
+            android.util.Log.w("FumihaInk", "calligraphy redraw failed", error)
+            false
+        } finally {
+            pen.destroy()
+        }
+    }
+
     private fun charcoalArgs(canvas: Canvas, points: List<TouchPoint>, widthPx: Float, argb: Int): PenRenderArgs =
         PenRenderArgs()
             .setCreateArgs(ShapeCreateArgs().setMaxPressure(maxPressure))
@@ -200,7 +247,11 @@ internal class OnyxStrokeRenderer(
             .setErase(false)
 
     private companion object {
-        val SUPPORTED = setOf("pen", "ballpoint", "brush", "charcoal", "pencil")
+        val SUPPORTED = setOf("pen", "ballpoint", "brush", "charcoal", "pencil", "calligraphy", "calligraphyLeft")
+        // The square nib as the device's pen engine logs it.
+        const val SQUARE_NIB_MIN_WIDTH = 0.001f
+        const val SQUARE_NIB_PRESSURE_SENSITIVITY = 0.375f
+        const val SQUARE_NIB_SMOOTH_LEVEL = 0.6f
         const val FIRMWARE_FOUNTAIN_EXTRA_PX = 3f
         // The pressure sensitivity the firmware's log shows for its fast pen, which the ballpoint uses.
         const val BALLPOINT_PRESSURE_SENSITIVITY = 0.3f

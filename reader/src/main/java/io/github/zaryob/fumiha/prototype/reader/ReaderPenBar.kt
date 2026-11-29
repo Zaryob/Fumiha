@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -81,6 +82,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.penEraseMode
+import io.github.zaryob.fumiha.prototype.data.fountainPenNibs
 import io.github.zaryob.fumiha.prototype.data.PEN_WIDTH_MAX
 import io.github.zaryob.fumiha.prototype.data.PEN_WIDTH_MIN
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -673,6 +675,8 @@ private fun penTipLabel(tip: String): String = when (tip) {
     "pencil" -> stringResource(R.string.reader_pen_pencil)
     "marker" -> stringResource(R.string.reader_marker_pen)
     "charcoal" -> stringResource(R.string.reader_charcoal_pen)
+    "calligraphy" -> stringResource(R.string.reader_pen_calligraphy)
+    "calligraphyLeft" -> stringResource(R.string.reader_pen_calligraphy_left)
     else -> stringResource(R.string.reader_pen_fountain)
 }
 
@@ -689,6 +693,8 @@ private fun penTipIcon(tip: String): String = when (tip) {
     "pencil" -> "pencil"
     "marker" -> "highlighter"
     "charcoal" -> "charcoal"
+    "calligraphy" -> "calligraphy"
+    "calligraphyLeft" -> "calligraphyLeft"
     else -> "pen"
 }
 
@@ -798,7 +804,8 @@ private fun PenStylePanel(state: UiState) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rowTips.forEach { tip ->
                     val label = penTipLabel(tip)
-                    val active = tool == tip
+                    // The calligraphy nibs are the fountain pen's, picked below it.
+                    val active = tool == tip || (tip == "pen" && tool in fountainPenNibs)
                     Column(
                         Modifier
                             .weight(1f)
@@ -817,6 +824,35 @@ private fun PenStylePanel(state: UiState) {
                         Text(label, color = Ink, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1, softWrap = false)
                     }
+                }
+            }
+        }
+    }
+    if (tool in fountainPenNibs) {
+        // The fountain pen's nibs, as on the device's own pen bar: round, or square for calligraphy.
+        PanelLabel(stringResource(R.string.reader_pen_nib))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            fountainPenNibs.forEach { nib ->
+                val label = penTipLabel(nib)
+                val active = tool == nib
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 56.dp)
+                        .penSelection(active)
+                        .semantics {
+                            contentDescription = label
+                            if (active) selected = true
+                        }
+                        .action("penPresetTip:$nib", role = Role.Button)
+                        .testTag("pen-nib-$nib")
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(penTipIcon(nib), Modifier.size(22.dp), Ink)
+                    Text(label, color = Ink, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

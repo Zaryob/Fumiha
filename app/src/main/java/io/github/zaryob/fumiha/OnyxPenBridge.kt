@@ -23,6 +23,8 @@ enum class OnyxPenTool(val toolId: String) {
     BRUSH("brush"),
     MARKER("marker"),
     CHARCOAL("charcoal"),
+    CALLIGRAPHY("calligraphy"),
+    CALLIGRAPHY_LEFT("calligraphyLeft"),
     UNDERLINE("underline"),
     STRIKE("strike"),
     SHAPES("shapes"),
@@ -33,7 +35,7 @@ enum class OnyxPenTool(val toolId: String) {
         get() = when (this) {
             // The firmware paints the eraser's track too; the ink goes when the pen lifts. The
             // lasso's loop is its dashed line as well: drawn by the app it stuttered, a refresh at a time.
-            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL, ERASER, LASSO -> true
+            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL, CALLIGRAPHY, CALLIGRAPHY_LEFT, ERASER, LASSO -> true
             UNDERLINE, STRIKE, SHAPES -> false
         }
 
@@ -58,12 +60,33 @@ internal fun OnyxPenTool.toTouchHelperStyle(): Int = when (this) {
     OnyxPenTool.BRUSH -> TouchHelper.STROKE_STYLE_NEO_BRUSH
     OnyxPenTool.MARKER -> TouchHelper.STROKE_STYLE_MARKER
     OnyxPenTool.CHARCOAL -> TouchHelper.STROKE_STYLE_CHARCOAL
+    OnyxPenTool.CALLIGRAPHY,
+    OnyxPenTool.CALLIGRAPHY_LEFT -> TouchHelper.STROKE_STYLE_SQUARE_PEN
     OnyxPenTool.UNDERLINE,
     OnyxPenTool.STRIKE,
     OnyxPenTool.SHAPES,
     OnyxPenTool.LASSO -> TouchHelper.STROKE_STYLE_DASH
     OnyxPenTool.ERASER -> ERASER_TRACK_STYLE
 }
+
+/**
+ * The square calligraphy nib, as the device's own reader sets it up: a flat nib whose width over
+ * its thickness grows with the pen's width up to 10. The engine turns the angle it is given a
+ * quarter turn further. Held for the right hand the nib lies at -135 degrees, so a stroke down and
+ * to the right comes out thick and one up and to the right thin; the left hand's nib, at -45, the
+ * other way round.
+ */
+internal fun calligraphyNibRatio(widthPx: Float): Float = (widthPx / CALLIGRAPHY_PX_PER_RATIO).coerceIn(1f, 10f)
+
+internal fun calligraphyParamAngle(tool: String): Float = if (tool == "calligraphyLeft") 45f else -45f
+
+/** The nib angle the engine draws with, for redrawing a saved stroke the same way. */
+internal fun calligraphyNibAngle(tool: String): Float = calligraphyParamAngle(tool) - 90f
+
+internal fun isCalligraphyTool(tool: String): Boolean = tool == "calligraphy" || tool == "calligraphyLeft"
+
+// The device's reader gives a 0.5 mm nib a width of 31.8 px and a ratio of 5.9.
+private const val CALLIGRAPHY_PX_PER_RATIO = 5.383f
 
 /**
  * The eraser's track as the firmware's own reader asks for it: a wide soft band over what the
@@ -142,6 +165,8 @@ internal interface PenSessionOps {
     fun setStrokeStyle(style: Int)
     fun setStrokeWidth(widthPx: Float)
     fun setStrokeColor(colorArgb: Int)
+    /** Extra settings for the brush, such as the calligraphy nib; null for a pen that has none. */
+    fun setStrokeParams(style: Int, params: Pair<Float, Float>?) = Unit
     fun enableUiPost()
     fun disableUiPost()
     fun hardwareInkDebugSummary(): String = ""
@@ -553,7 +578,10 @@ internal class OnyxPenController(
     private fun applyHardwareStyle(page: OnyxPenTarget) {
         val tool = OnyxPenTool.fromToolId(page.tool)
         // For the eraser the target's shape carries its mode.
-        ops.setStrokeStyle(if (tool == OnyxPenTool.ERASER) eraserTrackStyle(page.shape) else tool.toTouchHelperStyle())
+        val style = if (tool == OnyxPenTool.ERASER) eraserTrackStyle(page.shape) else tool.toTouchHelperStyle()
+        ops.setStrokeStyle(style)
+        ops.setStrokeParams(style,
+            if (isCalligraphyTool(page.tool)) calligraphyNibRatio(page.widthPx) to calligraphyParamAngle(page.tool) else null)
         ops.setStrokeWidth(page.widthPx)
         ops.setStrokeColor(page.colorArgb)
     }
@@ -706,6 +734,7 @@ internal class OnyxPenSession(
     private var regionStyle: Int? = null
     private var regionWidth: Float? = null
     private var regionColor: Int? = null
+    private var regionParams: FloatArray? = null
 
     /** Gives the firmware the pen tip's brush for the drawing region, once all of it is known. */
     private fun pushRegionStyle() {
@@ -719,6 +748,7 @@ internal class OnyxPenSession(
             android.graphics.Rect(limit.left + origin[0], limit.top + origin[1], limit.right + origin[0], limit.bottom + origin[1]),
             style, width, color,
             eraserParams = if (eraserTrack) eraserTrackParams(style, width) else null,
+            penParams = regionParams.takeUnless { eraserTrack },
         )
     }
 
@@ -777,6 +807,9 @@ internal class OnyxPenSession(
         override fun setStrokeWidth(widthPx: Float) {
             ensureHelper().setStrokeWidth(widthPx)
             regionWidth = widthPx
+        }
+        override fun setStrokeParams(style: Int, params: Pair<Float, Float>?) {
+            regionParams = params?.let { (ratio, angle) -> booxDisplay.squareNibParameters(style, ratio, angle) }
         }
         override fun setStrokeColor(colorArgb: Int) {
             ensureHelper().setStrokeColor(colorArgb)

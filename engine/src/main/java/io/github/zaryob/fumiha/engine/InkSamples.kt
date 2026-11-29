@@ -14,7 +14,8 @@ fun normalizeInkPressure(pressure: Float, maximum: Float): Float? =
     } else null
 
 fun usesPressureWidth(tool: String): Boolean =
-    tool == "pen" || tool == "brush" || tool == "pencil" || tool == "charcoal"
+    tool == "pen" || tool == "brush" || tool == "pencil" || tool == "charcoal" ||
+        tool == "calligraphy" || tool == "calligraphyLeft"
 
 /**
  * Tools whose hardware preview changes with pen pressure. The marker and the ballpoint are drawn at

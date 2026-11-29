@@ -81,6 +81,20 @@ class OnyxBridgeTest {
         assertTrue(!recordsInkTilt("ballpoint"))
     }
 
+    @Test fun theCalligraphyNibsAreTheDevicesSquarePenAtItsTwoAngles() {
+        // The device's square pen; the right hand's nib at -135 degrees, thick going down to the right.
+        assertEquals(TouchHelper.STROKE_STYLE_SQUARE_PEN, OnyxPenTool.fromToolId("calligraphy").toTouchHelperStyle())
+        assertEquals(TouchHelper.STROKE_STYLE_SQUARE_PEN, OnyxPenTool.fromToolId("calligraphyLeft").toTouchHelperStyle())
+        assertEquals(-135f, calligraphyNibAngle("calligraphy"))
+        assertEquals(-45f, calligraphyNibAngle("calligraphyLeft"))
+        // A 0.5 mm nib on the device: 31.8 px wide, ratio 5.9; the ratio stays within 1 and 10.
+        assertEquals(5.9f, calligraphyNibRatio(31.7923f), 0.01f)
+        assertEquals(10f, calligraphyNibRatio(200f))
+        assertEquals(1f, calligraphyNibRatio(2f))
+        assertTrue(OnyxPenTool.fromToolId("calligraphy").usesRawPreview)
+        assertTrue(io.github.zaryob.fumiha.engine.recordsInkPressure("calligraphyLeft"))
+    }
+
     @Test fun usesRegalForTextAndGrayscaleForIllustrations() {
         assertEquals(UpdateMode.REGAL, readerUpdateMode("regal", textPage = true))
         assertEquals(UpdateMode.GU, readerUpdateMode("regal", textPage = false))

@@ -105,6 +105,7 @@ fun penToolWidth(tool: String, width: Float): Float = width * when (tool) {
     "underline", "strike" -> 0.7f
     "lasso" -> 1.1f
     "charcoal" -> 1.6f
+    "calligraphy", "calligraphyLeft" -> 2.5f
     else -> 1f
 }
 
@@ -159,7 +160,13 @@ fun inkStrokeOpacity(kind: String, width: Float): Float = when {
     else -> 1f
 }
 
-val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal")
+val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal", "calligraphy", "calligraphyLeft")
+
+/**
+ * The nibs the fountain pen tip writes with, as on the device's own pen bar: the round nib and the
+ * square calligraphy nib held for the right hand or the left.
+ */
+val fountainPenNibs = listOf("pen", "calligraphy", "calligraphyLeft")
 val readerPenPresetKeys = (0..2).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
 data class ReaderPenPreset(val tool: String, val width: Int, val color: String)
 

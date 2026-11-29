@@ -69,6 +69,9 @@ private val iconPaths = mapOf(
     "underline" to "M7 4v7a5 5 0 0 0 10 0V4M5 20h14",
     "strikethrough" to "M16 6c-1-2-3-3-5-2s-3 4 0 5l3 1c4 2 3 7-1 8-3 1-5 0-6-2M4 12h16",
     "charcoal" to "M4 15L14 5l5 5L9 20H4zM11 8l5 5M3 22h18",
+    // A flat calligraphy nib, slanted for the right hand and for the left.
+    "calligraphy" to "M3 21l5-5M8 16l1-5 8-8 4 4-8 8zM13 7l4 4",
+    "calligraphyLeft" to "M21 21l-5-5M16 16l-1-5-8-8-4 4 8 8zM11 7l-4 4",
     "note" to "M6 3h13v18H6zM9 1v5M15 1v5M9 10h7M9 14h7M9 18h4",
     "dict" to "M3 5h5c2 0 3 1 4 3 1-2 2-3 4-3h5v13h-5c-2 0-3 1-4 2-1-1-2-2-4-2H3zM12 8v12M6 9h3M6 13h3M15 9h3M15 13h3",
     "copy" to "M8 8h12v12H8zM16 8V4H4v12h4",
