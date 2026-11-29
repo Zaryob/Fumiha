@@ -552,7 +552,9 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
         val state = model.state
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
-            state.s("r.tool.mode").isEmpty() && !state.b("r.pdf.select") && model.bookMap == null &&
+            // A selection's menu does not hold the page: turning it puts the menu away.
+            state.s("r.tool.mode").let { it.isEmpty() || it == "selection" || it == "annotation" } &&
+            !state.b("r.pdf.select") && model.bookMap == null &&
             model.pdfText == null && model.pdfOcr == null
         if (!reading || !event.hasNoModifiers()) return false
         // Arrow keys adjust the thickness slider while the pen settings panel is open.

@@ -956,6 +956,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         document.current = locator
         val page = locator.locations.position ?: state.i("r.page")
         val progress = document.progress(locator)
+        // A page turned inside the book view puts away the menu of a selection left on the old page.
+        if (page != state.i("r.page") && state.s("r.tool.mode") in listOf("selection", "annotation")) dismissTool()
         state = state.update(
             "r.page" to page.coerceIn(1, document.timeline.pages),
             "r.progress" to progress,
@@ -1389,7 +1391,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun navigate(action: String) {
-        if (state.s("r.tool.mode") in listOf("inkMark", "inkMarks")) dismissTool()
+        // Leaving the page puts away the menu of a selection or a mark on it: what it points at is
+        // no longer on screen. A note card being written stays.
+        if (state.s("r.tool.mode") in listOf("inkMark", "inkMarks", "selection", "annotation")) dismissTool()
         pendingPdfReveal = null
         pdfSelectionJob?.cancel()
         val command = action.substringBefore(':')
