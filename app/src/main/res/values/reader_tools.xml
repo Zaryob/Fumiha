@@ -81,6 +81,10 @@
     <string name="tools_underline">Underline</string>
     <string name="tools_dictionary_file">Add dictionary</string>
     <string name="tools_dictionary_importing">Importing dictionary…</string>
+    <string name="tools_dictionary_import_progress">Indexing dictionary (%1$d%%)</string>
+    <string name="tools_dictionary_searching">Looking up the selection…</string>
+    <string name="tools_dictionary_empty">No offline dictionary has been added yet.</string>
+    <string name="tools_dictionary_lookup_error">Could not read the offline dictionary.</string>
     <string name="tools_dictionary_import_error">Could not read the dictionary. Check the file and try again.</string>
     <string name="tools_dictionary_unsupported">No StarDict, GCIDE, or TSV dictionary was found in this archive.</string>
     <string name="tools_dictionary_missing">No definition found.</string>

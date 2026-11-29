@@ -1200,11 +1200,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (dictionaryImport?.isActive == true) return
         dictionaryImport = viewModelScope.launch {
             val app = getApplication<Application>()
-            dictionaryLookup?.cancel()
-            if (state.s("r.tool.mode") != "dictionary") report(app.getString(R.string.tools_dictionary_importing))
-            state = state.update("r.tool.importing" to true, "r.tool.definition" to app.getString(R.string.tools_dictionary_importing))
+            state = state.update(
+                "r.tool.importing" to true,
+                "dictionaryImportStatus" to app.getString(R.string.tools_dictionary_importing),
+            )
+            val progress = MutableStateFlow(0)
+            val feedback = launch {
+                progress.collect { percent ->
+                    if (percent > 0) state = state.update(
+                        "dictionaryImportStatus" to app.getString(R.string.tools_dictionary_import_progress, percent),
+                    )
+                }
+            }
             try {
-                val id = withContext(Dispatchers.IO) { dictionary.importFrom(files) }
+                val id = withContext(Dispatchers.IO) { dictionary.importFrom(files) { progress.value = it } }
                 preferences.edit { putLong("dictionary.source", id) }
                 if (state.s("r.tool.mode") == "dictionary") lookupDefinition()
                 else report(app.getString(R.string.tools_dictionary_imported))
@@ -1223,7 +1232,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     report(message)
                 }
             } finally {
-                state = state.update("r.tool.importing" to false)
+                feedback.cancel()
+                state = state.update("r.tool.importing" to false, "dictionaryImportStatus" to null)
             }
         }
     }
@@ -2406,26 +2416,47 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun lookupDefinition(fallBack: Boolean = true) {
         val selection = draftSelection ?: return
-        val term = selection.text.splitToSequence(Regex("\\s+")).firstOrNull { it.any(Char::isLetter) }.orEmpty()
-        if (term.isEmpty()) return
-        state = state.update("r.tool.mode" to "dictionary", "r.tool.text" to term, "r.tool.definition" to "")
+        val text = selection.text.replace("\u00ad", "").replace(Regex("[\\s\\p{Z}]+"), " ").trim()
+        val firstWord = text.splitToSequence(' ').firstOrNull { it.any(Char::isLetterOrDigit) } ?: return
+        val terms = listOf(text, firstWord).distinct()
+        val app = getApplication<Application>()
+        state = state.update(
+            "r.tool.mode" to "dictionary", "r.tool.text" to text,
+            "r.tool.definition" to app.getString(R.string.tools_dictionary_searching),
+        )
         dictionaryLookup?.cancel()
         val preferred = preferences.getLong("dictionary.source", -1)
         dictionaryLookup = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
+            val result = try {
+                withContext(Dispatchers.IO) {
                     val sources = dictionary.sources()
                     val ordered = sources.sortedByDescending { it.id == preferred }
-                    val match = (if (fallBack) ordered else ordered.take(1)).firstNotNullOfOrNull { source ->
-                        dictionary.definition(term, source.id)?.let { definition -> source.id to definition }
+                    val searchable = if (fallBack) ordered else ordered.take(1)
+                    val match = terms.firstNotNullOfOrNull { term ->
+                        searchable.firstNotNullOfOrNull { source ->
+                            dictionary.definition(term, source.id)?.let { Triple(term, source.id, it) }
+                        }
                     }
-                    Triple(sources, match?.first ?: ordered.firstOrNull()?.id, match?.second)
-                }.getOrNull()
+                    Triple(sources, ordered.firstOrNull()?.id, match)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Dictionary lookup failed", error)
+                null
             }
             if (draftSelection !== selection || state.s("r.tool.mode") != "dictionary") return@launch
+            val match = result?.third
+            val message = when {
+                match != null -> match.third
+                result == null -> app.getString(R.string.tools_dictionary_lookup_error)
+                state.b("r.tool.importing") -> ""
+                result.first.isEmpty() -> app.getString(R.string.tools_dictionary_empty)
+                else -> app.getString(R.string.tools_dictionary_missing)
+            }
             state = state.update(
-                "r.tool.sources" to result?.first, "r.tool.dictionary" to result?.second,
-                "r.tool.definition" to (result?.third ?: getApplication<Application>().getString(R.string.tools_dictionary_missing)),
+                "r.tool.sources" to result?.first, "r.tool.dictionary" to (match?.second ?: result?.second),
+                "r.tool.text" to (match?.first ?: text), "r.tool.definition" to message,
             )
         }
     }

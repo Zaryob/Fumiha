@@ -53,36 +53,50 @@ class ReaderIntegrationTest {
         val root = context.cacheDir.resolve("stardict-test-${UUID.randomUUID()}").apply { mkdirs() }
         val database = "${root.name}.db"
         try {
-            val definition = "Bir yağış türü.".toByteArray()
+            val definitions = listOf(
+                "kara bulut" to "<i>Koyu renkli bulut.</i>".toByteArray(),
+                "yağmur" to "<p>Bir <b>yağış</b> türü.</p>".toByteArray(),
+            )
             val index = ByteArrayOutputStream().also { buffer ->
                 DataOutputStream(buffer).use { result ->
-                    result.write("yağmur".toByteArray())
-                    result.writeByte(0)
-                    result.writeInt(0)
-                    result.writeInt(definition.size)
+                    var offset = 0
+                    for ((word, definition) in definitions) {
+                        result.write(word.toByteArray())
+                        result.writeByte(0)
+                        result.writeInt(offset)
+                        result.writeInt(definition.size)
+                        offset += definition.size
+                    }
                 }
             }.toByteArray()
             val info = root.resolve("weather.ifo").apply {
-                writeText("StarDict's dict ifo file\nversion=2.4.2\nbookname=Hava\nwordcount=1\n" +
-                    "idxfilesize=${index.size}\nsynwordcount=1\nsametypesequence=m\n")
+                writeText("StarDict's dict ifo file\nversion=2.4.2\nbookname=Hava\nwordcount=${definitions.size}\n" +
+                    "idxfilesize=${index.size}\nsynwordcount=1\nsametypesequence=h\n")
             }
             val words = root.resolve("weather.idx.gz").apply { GZIPOutputStream(outputStream()).use { it.write(index) } }
-            val data = root.resolve("weather.dict.dz").apply { GZIPOutputStream(outputStream()).use { it.write(definition) } }
+            val data = root.resolve("weather.dict.dz").apply {
+                GZIPOutputStream(outputStream()).use { output ->
+                    for ((_, definition) in definitions) output.write(definition)
+                }
+            }
             val synonyms = root.resolve("weather.syn").apply {
                 DataOutputStream(outputStream()).use { result ->
                     result.write("rain".toByteArray())
                     result.writeByte(0)
-                    result.writeInt(0)
+                    result.writeInt(1)
                 }
             }
             LocalDictionary(context, database).use { dictionary ->
                 val files = listOf(info, words, data, synonyms)
                 val inputs = files.map(Uri::fromFile)
-                val id = dictionary.importFrom(inputs)
+                val progress = mutableListOf<Int>()
+                val id = dictionary.importFrom(inputs) { progress.add(it) }
+                assertEquals(listOf(50), progress)
                 assertEquals("Hava", dictionary.sources().single().name)
                 assertEquals(id, dictionary.importFrom(listOf(Uri.fromFile(info))))
                 assertEquals("Bir yağış türü.", dictionary.definition("YAĞMUR", id))
                 assertEquals("Bir yağış türü.", dictionary.definition("rain", id))
+                assertEquals("Koyu renkli bulut.", dictionary.definition("Kara bulut.", id))
 
                 val archive = root.resolve("weather.zip")
                 ZipOutputStream(archive.outputStream()).use { zip ->
@@ -103,6 +117,25 @@ class ReaderIntegrationTest {
         } finally {
             context.deleteDatabase(database)
             root.deleteRecursively()
+        }
+    }
+
+    @Test fun dictionaryUpgradePreservesImportedPlainText() {
+        val name = "dictionary-v2-${UUID.randomUUID()}.db"
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { db ->
+                db.execSQL("CREATE TABLE dictionaries (id INTEGER PRIMARY KEY, name TEXT NOT NULL, source TEXT UNIQUE)")
+                db.execSQL("CREATE TABLE definitions (dictionary INTEGER, term TEXT, definition TEXT, PRIMARY KEY (dictionary, term)) WITHOUT ROWID")
+                db.execSQL("INSERT INTO dictionaries VALUES (1, 'Existing dictionary', 'file:///existing.ifo')")
+                db.execSQL("INSERT INTO definitions VALUES (1, 'distance', 'A distance < 2 m.')")
+                db.version = 2
+            }
+            LocalDictionary(context, name).use { dictionary ->
+                assertEquals(1L, dictionary.sources().single().id)
+                assertEquals("A distance < 2 m.", dictionary.definition("Distance?", 1L))
+            }
+        } finally {
+            context.deleteDatabase(name)
         }
     }
 

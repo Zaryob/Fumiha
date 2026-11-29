@@ -20,6 +20,8 @@ internal data class StarDictInfo(
     val fields: String,
     val synonyms: Int?,
 ) {
+    val htmlDefinitions get() = fields == "h"
+
     companion object {
         fun read(input: BufferedReader): StarDictInfo {
             if (input.readLine()?.removePrefix("\uFEFF") != "StarDict's dict ifo file") {
@@ -53,6 +55,7 @@ internal fun readStarDictEntries(
     data: RandomAccessFile,
     synonyms: InputStream?,
     checkCancelled: () -> Unit,
+    onProgress: (Int) -> Unit,
     add: (String, String) -> Unit,
 ) {
     synonyms?.use { synonymStream ->
@@ -67,8 +70,8 @@ internal fun readStarDictEntries(
             groups.getOrPut(ordinal, ::mutableListOf).add(alias)
         }
         if (input.read() != -1) throw IOException("Unexpected StarDict synonym data")
-        readStarDictIndex(info, indexStream, data, groups, checkCancelled, add)
-    } ?: readStarDictIndex(info, indexStream, data, emptyMap(), checkCancelled, add)
+        readStarDictIndex(info, indexStream, data, groups, checkCancelled, onProgress, add)
+    } ?: readStarDictIndex(info, indexStream, data, emptyMap(), checkCancelled, onProgress, add)
 }
 
 private fun readStarDictIndex(
@@ -77,26 +80,36 @@ private fun readStarDictIndex(
     data: RandomAccessFile,
     synonyms: Map<Int, List<String>>,
     checkCancelled: () -> Unit,
+    onProgress: (Int) -> Unit,
     add: (String, String) -> Unit,
 ) {
     val input = DataInputStream(stream.limited(info.indexBytes).buffered())
+    val dataSize = data.length()
     var bytesRead = 0L
+    var progress = 0
     repeat(info.words) { ordinal ->
         checkCancelled()
         val word = input.termBytes()
         val offset = if (info.wideOffsets) input.readLong() else input.readInt().toLong() and 0xffffffffL
         val length = input.readInt().toLong() and 0xffffffffL
         bytesRead += word.size + if (info.wideOffsets) 13 else 9
-        if (offset < 0 || offset > data.length() || length > data.length() - offset) {
+        if (offset < 0 || offset > dataSize || length > dataSize - offset) {
             throw IOException("Invalid StarDict definition range")
         }
         if (length in 1..262_144) {
             data.seek(offset)
             val buffer = ByteArray(length.toInt())
             data.readFully(buffer)
-            val definition = decodeStarDictDefinition(buffer, info.fields)
+            // Whole HTML entries can be rendered on demand instead of during indexing.
+            val definition = if (info.htmlDefinitions) buffer.toString(Charsets.UTF_8).trimEnd('\u0000')
+            else decodeStarDictDefinition(buffer, info.fields)
             add(word.toString(Charsets.UTF_8), definition)
             synonyms[ordinal]?.forEach { add(it, definition) }
+        }
+        val percent = (ordinal + 1) * 100 / info.words
+        if (percent in (progress + 1)..99) {
+            progress = percent
+            onProgress(percent)
         }
     }
     if (bytesRead != info.indexBytes || input.read() != -1) throw IOException("Invalid StarDict index size")
@@ -130,7 +143,7 @@ internal fun decodeStarDictDefinition(bytes: ByteArray, fields: String): String 
             }
             when (type) {
                 'm', 'l', 't', 'y' -> parts.add(text)
-                'g', 'h', 'x' -> parts.add(Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().trim())
+                'g', 'h', 'x' -> parts.add(starDictMarkupText(text))
             }
         } else if (type in 'A'..'Z') {
             if (final) break
@@ -147,3 +160,5 @@ internal fun decodeStarDictDefinition(bytes: ByteArray, fields: String): String 
     }
     return parts.filter(String::isNotBlank).joinToString("\n")
 }
+
+internal fun starDictMarkupText(text: String): String = Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().trim()

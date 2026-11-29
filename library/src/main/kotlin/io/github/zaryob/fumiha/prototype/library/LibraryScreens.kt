@@ -546,7 +546,7 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
     val index = state.i("set.cat").coerceIn(categories.indices)
     val live = state.catalog != null
     Column(modifier.fillMaxSize().imePadding()) {
-        LibraryHeader("Ayarlar", meta = tr(state.s("msg")))
+        LibraryHeader("Ayarlar", meta = state.s("dictionaryImportStatus").ifEmpty { tr(state.s("msg")) })
         Column(
             Modifier.fillMaxWidth().bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -23,11 +23,17 @@ internal class MissingStarDictFiles : IOException("Missing StarDict information,
 internal class UnsupportedDictionary : IOException("No supported dictionary found in archive")
 
 internal class LocalDictionary(private val context: Context, name: String = "dictionary.db") :
-    SQLiteOpenHelper(context, name, null, 2) {
+    SQLiteOpenHelper(context, name, null, 3) {
+    init { setWriteAheadLoggingEnabled(true) }
+
     override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE dictionaries (id INTEGER PRIMARY KEY, name TEXT NOT NULL, source TEXT UNIQUE)")
+        db.execSQL("""
+            CREATE TABLE dictionaries (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL, source TEXT UNIQUE, html INTEGER NOT NULL DEFAULT 0
+            )
+        """.trimIndent())
         db.execSQL("""
             CREATE TABLE definitions (
                 dictionary INTEGER NOT NULL REFERENCES dictionaries(id) ON DELETE CASCADE,
@@ -37,7 +43,11 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion == 1 && newVersion == 2)
+        check(oldVersion in 1..2 && newVersion == 3)
+        if (oldVersion == 2) {
+            db.execSQL("ALTER TABLE dictionaries ADD COLUMN html INTEGER NOT NULL DEFAULT 0")
+            return
+        }
         db.execSQL("ALTER TABLE definitions RENAME TO old_definitions")
         onCreate(db)
         db.execSQL("INSERT INTO dictionaries (id, name) SELECT 1, ? WHERE EXISTS (SELECT 1 FROM old_definitions)",
@@ -54,18 +64,28 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         val turkish = word.key(TURKISH)
         val common = word.key(Locale.ROOT)
         return readableDatabase.rawQuery(
-            "SELECT definition FROM definitions WHERE dictionary = ? AND term IN (?, ?) ORDER BY term = ? DESC LIMIT 1",
+            """
+                SELECT definition, html FROM definitions JOIN dictionaries ON dictionaries.id = definitions.dictionary
+                WHERE dictionary = ? AND term IN (?, ?) ORDER BY term = ? DESC
+            """.trimIndent(),
             arrayOf(dictionary.toString(), turkish, common, turkish),
-        ).use { if (it.moveToFirst()) it.getString(0) else null }
+        ).use { rows ->
+            while (rows.moveToNext()) {
+                val stored = rows.getString(0)
+                val definition = if (rows.getInt(1) == 0) stored else starDictMarkupText(stored).take(MAX_DEFINITION_CHARS)
+                if (definition.isNotBlank()) return@use definition
+            }
+            null
+        }
     }
 
-    suspend fun importFrom(uris: List<Uri>): Long {
+    suspend fun importFrom(uris: List<Uri>, onProgress: (Int) -> Unit = {}): Long {
         val selected = uris.distinct().map { it to displayName(it) }
         if (selected.isEmpty()) throw IOException("No dictionary selected")
         if (selected.size == 1) {
             val (uri, name) = selected.single()
             val key = name.lowercase(Locale.ROOT)
-            if (isDictionaryArchive(key)) return importArchive(uri, key)
+            if (isDictionaryArchive(key)) return importArchive(uri, key, onProgress)
             if (!starDictSuffixes.any(key::endsWith)) {
                 return importText(dictionaryInput(uri), name, uri.toString())
             }
@@ -83,7 +103,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                 }
             }
         }
-        return importStarDict(ifoName, files.keys, ifo.toString()) { dictionaryInput(files.getValue(it)) }
+        return importStarDict(ifoName, files.keys, ifo.toString(), onProgress) { dictionaryInput(files.getValue(it)) }
     }
 
     private suspend fun importText(stream: InputStream, filename: String, source: String): Long {
@@ -103,7 +123,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         }
     }
 
-    private suspend fun importArchive(uri: Uri, name: String): Long {
+    private suspend fun importArchive(uri: Uri, name: String, onProgress: (Int) -> Unit): Long {
         val job = coroutineContext
         val directory = Files.createTempDirectory(context.cacheDir.toPath(), "dictionary-").toFile()
         try {
@@ -112,15 +132,16 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
             val information = files.keys.filter { it.endsWith(".ifo") }
             if (information.isNotEmpty()) {
                 val ifo = information.singleOrNull() ?: throw MissingStarDictFiles()
-                return importStarDict(ifo, files.keys, source) { files.getValue(it).inputStream() }
+                return importStarDict(ifo, files.keys, source, onProgress) { files.getValue(it).inputStream() }
             }
             val gcide = files.keys.filter(::isGcideVolume).sorted()
             if (gcide.isNotEmpty()) {
                 val folder = gcide.first().substringBeforeLast('/', "").substringAfterLast('/')
                 val version = folder.substringAfter("gcide-", "").takeIf { it.length < 20 && it.firstOrNull()?.isDigit() == true }
                 return replace(if (version == null) "GCIDE" else "GCIDE $version", source) { add ->
-                    for (volume in gcide) {
+                    for ((index, volume) in gcide.withIndex()) {
                         files.getValue(volume).bufferedReader(Charsets.ISO_8859_1).use { readGcide(it, job::ensureActive, add) }
+                        if (index < gcide.lastIndex) onProgress((index + 1) * 100 / gcide.size)
                     }
                 }
             }
@@ -133,7 +154,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
     }
 
     private suspend fun importStarDict(
-        ifoName: String, names: Set<String>, source: String, open: (String) -> InputStream,
+        ifoName: String, names: Set<String>, source: String, onProgress: (Int) -> Unit, open: (String) -> InputStream,
     ): Long {
         val base = ifoName.removeSuffix(".ifo")
         val index = listOf("$base.idx", "$base.idx.gz").firstOrNull(names::contains) ?: throw MissingStarDictFiles()
@@ -156,9 +177,9 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                 }
             }
             RandomAccessFile(temporary, "r").use { data ->
-                return replace(info.name, source) { add ->
+                return replace(info.name, source, html = info.htmlDefinitions) { add ->
                     open(index).decompress(index.endsWith(".gz")).use { words ->
-                        readStarDictEntries(info, words, data, synonyms?.let(open), job::ensureActive, add)
+                        readStarDictEntries(info, words, data, synonyms?.let(open), job::ensureActive, onProgress, add)
                     }
                 }
             }
@@ -190,12 +211,12 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         }
     }
 
-    private fun replace(name: String, source: String, read: ((String, String) -> Unit) -> Unit): Long {
+    private fun replace(name: String, source: String, html: Boolean = false, read: ((String, String) -> Unit) -> Unit): Long {
         val db = writableDatabase
-        db.beginTransaction()
+        db.beginTransactionNonExclusive()
         try {
             db.execSQL("INSERT OR IGNORE INTO dictionaries (name, source) VALUES (?, ?)", arrayOf(name, source))
-            db.execSQL("UPDATE dictionaries SET name = ? WHERE source = ?", arrayOf(name, source))
+            db.execSQL("UPDATE dictionaries SET name = ?, html = ? WHERE source = ?", arrayOf(name, if (html) 1 else 0, source))
             val dictionary = db.rawQuery("SELECT id FROM dictionaries WHERE source = ?", arrayOf(source)).use {
                 check(it.moveToFirst())
                 it.getLong(0)
@@ -205,7 +226,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
             db.compileStatement("INSERT OR REPLACE INTO definitions VALUES (?, ?, ?)").use { insert ->
                 insert.bindLong(1, dictionary)
                 read { word, raw ->
-                    val definition = raw.trim().take(8_000)
+                    val definition = if (html) raw.trim() else raw.trim().take(MAX_DEFINITION_CHARS)
                     if (definition.isNotBlank()) {
                         for (term in listOf(word.key(TURKISH), word.key(Locale.ROOT)).distinct()) {
                             if (term.isBlank() || term.length > 160) continue
@@ -229,6 +250,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         trim().trim { !it.isLetterOrDigit() }.lowercase(locale)
 
     private companion object {
+        const val MAX_DEFINITION_CHARS = 8_000
         val TURKISH = Locale.forLanguageTag("tr")
         val starDictSuffixes = listOf(".ifo", ".idx", ".idx.gz", ".dict", ".dict.dz", ".dict.gz", ".syn")
     }

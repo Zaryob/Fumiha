@@ -299,11 +299,14 @@ private fun ReaderToolCardContent(
             if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
-                if (sources.isEmpty() && !state.b("r.tool.importing")) {
+                val importStatus = state.s("dictionaryImportStatus")
+                if (importStatus.isNotEmpty()) {
+                    Text(importStatus, color = InkSecondary, fontSize = 13.sp)
+                } else if (sources.isEmpty()) {
                     Text(stringResource(R.string.tools_dictionary_import_help), color = InkSecondary, fontSize = 13.sp)
                 }
                 if (sources.size == 1) Text(sources.single().name, color = Ink, fontWeight = FontWeight.Bold)
-                if (sources.size > 1 && !state.b("r.tool.importing")) {
+                if (sources.size > 1) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         sources.forEach { source -> T(source.name, "dictionarySource:${source.id}", selected = source.id == selected) }
                     }
