@@ -947,7 +947,8 @@ class ReadingActivity : FragmentActivity() {
             buildShapeStrokePoints(target.shape, endpoints.first(), endpoints.last()).map { (x, y) -> InkSample(x, y) }
         } else samples
         val markWidth = if (target.tool in penMarkTools) target.widthPx / target.projection.width * READER_INK_WIDTH else 0f
-        model.commitSnappedPageStroke(target.book, target.page, target.tool, target.widthDp, target.color, points, markWidth)
+        val dash = if (target.tool == "shapes") model.state.penDash() else ""
+        model.commitSnappedPageStroke(target.book, target.page, target.tool, target.widthDp, target.color, points, markWidth, dash)
     }
 
     @Composable

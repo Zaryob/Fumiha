@@ -184,9 +184,15 @@ internal class Reducer(private var state: UiState) {
             "penShape" -> {
                 save("r.pen.on", true)
                 save("r.pen.tool", "shapes")
-                if (first in listOf("line", "rect", "circle")) save("r.pen.shape", first)
+                if (first in penShapes) save("r.pen.shape", first)
                 save("r.pen.sub", "hide")
                 if (!flag("r.quick")) save("r.pen.expanded", false)
+            }
+            // A line style is picked beside the shapes; the panel stays open for the next choice.
+            "penDash" -> if (first in shapeLineStyles) {
+                save("r.pen.on", true)
+                save("r.pen.tool", "shapes")
+                save("r.pen.dash", first)
             }
             "penPalm" -> {
                 val next = !flag("r.pen.palm")
@@ -224,6 +230,7 @@ internal class Reducer(private var state: UiState) {
                     put("pts", args.getOrElse(2) { "" })
                     args.getOrNull(3)?.takeIf { it.isNotEmpty() }?.let { put("kind", it) }
                     args.getOrNull(4)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { put("pageWidth", it) }
+                    args.getOrNull(5)?.takeIf { it in shapeLineStyles && it != "solid" }?.let { put("dash", it) }
                 }
                 save(key, list(key) + stroke)
                 save(redoKey(splitMode), emptyList<Any>())

@@ -320,6 +320,38 @@ class ReducerTest {
         assertEquals(listOf("PDF"), pdfTab.strings("lib.f.fmt"))
     }
 
+    @Test fun everyShapeOfTheDevicesPickerIsDrawnAndKeepsItsLineStyle() {
+        assertEquals(9, penShapes.size)
+        for (shape in listOf("triangle", "trapezoid", "pentagon", "hexagon", "rect", "circle")) {
+            val points = buildShapeStrokePoints(shape, 100f to 100f, 300f to 260f)
+            // A closed shape ends where it starts and stays inside the dragged box.
+            assertEquals(shape, points.first().first, points.last().first, 0.5f)
+            assertEquals(shape, points.first().second, points.last().second, 0.5f)
+            assertTrue(shape, points.all { (x, y) -> x in 99f..301f && y in 99f..261f })
+        }
+        assertEquals(6, buildShapeStrokePoints("pentagon", 0f to 0f, 100f to 100f).size)
+        assertEquals(7, buildShapeStrokePoints("hexagon", 0f to 0f, 100f to 100f).size)
+        // The arrow ends on its tip's barbs, the wave reaches from start to end.
+        assertEquals(5, buildShapeStrokePoints("arrow", 0f to 0f, 200f to 0f).size)
+        val wave = buildShapeStrokePoints("wave", 0f to 50f, 300f to 50f)
+        assertEquals(0f, wave.first().first, 0.01f)
+        assertEquals(300f, wave.last().first, 0.01f)
+        assertTrue(wave.any { it.second != 50f })
+
+        assertNull(shapeDashIntervals("solid", 3f))
+        assertTrue(shapeLineStyles.drop(1).all { shapeDashIntervals(it, 3f) != null })
+
+        val drawn = initialCatalogState().reduce("open:0").reduce("penShape:hexagon").reduce("penDash:dashdot")
+            .reduce("ink:3:#1E1D1B:100,100 300,100 300,300:shapes:0:dashdot")
+        assertEquals("hexagon", drawn.penShape())
+        assertEquals("dashdot", drawn.penDash())
+        assertEquals("dashdot", drawn.ink().single().dash)
+        // A partly erased dashed shape keeps its style on what is left.
+        val erased = drawn.reduce("eraseInkAt:page:partial:10:200,95 200,105")
+        assertTrue(erased.ink().isNotEmpty())
+        assertTrue(erased.ink().all { it.dash == "dashdot" })
+    }
+
     @Test fun shapesGeometricEraseAndLassoRectWorkCleanly() {
         val shapePts = buildShapeStrokePoints("rect", 100f to 200f, 300f to 400f)
         assertEquals(5, shapePts.size)

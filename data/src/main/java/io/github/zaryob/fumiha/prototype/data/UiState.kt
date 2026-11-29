@@ -56,10 +56,13 @@ data class DemoStroke(
     val kind: String = "",
     val pageWidth: Float = 0f,
     val paperAspect: Float = 0f,
+    /** A shape's line style, one of [shapeLineStyles]; empty for a solid line. */
+    val dash: String = "",
 )
 
 fun DemoStroke.inkFields(): Map<String, Any> =
-    mapOf("w" to w, "c" to c, "pts" to pts, "kind" to kind, "pageWidth" to pageWidth, "paperAspect" to paperAspect)
+    mapOf("w" to w, "c" to c, "pts" to pts, "kind" to kind, "pageWidth" to pageWidth, "paperAspect" to paperAspect) +
+        (if (dash.isNotEmpty()) mapOf("dash" to dash) else emptyMap())
 
 val penMarkTools = setOf("marker", "underline", "strike")
 
@@ -120,6 +123,7 @@ fun parseDemoStroke(map: Map<*, *>): DemoStroke = DemoStroke(
     kind = map["kind"]?.toString().orEmpty(),
     pageWidth = (map["pageWidth"] as? Number)?.toFloat() ?: 0f,
     paperAspect = (map["paperAspect"] as? Number)?.toFloat() ?: 0f,
+    dash = map["dash"]?.toString()?.takeIf { it in shapeLineStyles }.orEmpty(),
 )
 
 fun parseInkFieldsList(items: List<Any?>): List<DemoStroke> = items.mapNotNull { item ->
@@ -238,6 +242,7 @@ data class UiState internal constructor(
                 (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),
                 it["kind"] as? String ?: "", (it["pageWidth"] as? Number)?.toFloat() ?: 0f,
                 (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
+                (it["dash"] as? String)?.takeIf { dash -> dash in shapeLineStyles }.orEmpty(),
             )
         }
     }
@@ -318,7 +323,9 @@ data class UiState internal constructor(
         !b("r.quick") && value("r.pen.expanded") != false -> true
         else -> penPanel() != null
     }
-    fun penShape(): String = s("r.pen.shape", "line")
+    fun penShape(): String = s("r.pen.shape", "line").takeIf { it in penShapes } ?: "line"
+    /** The line style shapes are drawn with: one of [shapeLineStyles]. */
+    fun penDash(): String = s("r.pen.dash").takeIf { it in shapeLineStyles } ?: "solid"
     fun penPalmLock(): Boolean = b("r.pen.palm")
     fun readerTouchEnabled(): Boolean = b("r.touch") && !(b("r.pen.on") && penPalmLock())
     fun liveNoteOpen(): Boolean = b("r.live.open")
@@ -675,6 +682,37 @@ fun applyEraseInkAtPayload(
     return encodeInkFieldsList(updated) to true
 }
 
+/** The shapes the pen draws, in the order the shape picker shows them, as on the device's own reader. */
+val penShapes = listOf("line", "wave", "arrow", "triangle", "circle", "rect", "trapezoid", "pentagon", "hexagon")
+
+/** A shape's line styles: solid, then dotted and the dashed kinds, as on the device's own reader. */
+val shapeLineStyles = listOf("solid", "dot", "dash", "longdash", "dashdot", "dashdotdot", "longshort")
+
+/**
+ * A line style's on and off lengths for a line [width] wide, in the same units; null for a solid
+ * line. A zero-length "on" with a round cap draws a dot.
+ */
+fun shapeDashIntervals(style: String, width: Float): FloatArray? {
+    val w = width.coerceAtLeast(1f)
+    val dot = 0.01f
+    return when (style) {
+        "dot" -> floatArrayOf(dot, w * 2.4f)
+        "dash" -> floatArrayOf(w * 3f, w * 2.2f)
+        "longdash" -> floatArrayOf(w * 6f, w * 2.4f)
+        "dashdot" -> floatArrayOf(w * 4.5f, w * 2f, dot, w * 2f)
+        "dashdotdot" -> floatArrayOf(w * 4.5f, w * 1.8f, dot, w * 1.8f, dot, w * 1.8f)
+        "longshort" -> floatArrayOf(w * 6.5f, w * 2f, w * 2f, w * 2f)
+        else -> null
+    }
+}
+
+/** The corners of a regular polygon with [sides] sides fitted in a box, one corner at the top. */
+private fun regularPolygon(sides: Int, cx: Float, cy: Float, rx: Float, ry: Float): List<Pair<Float, Float>> =
+    (0..sides).map { step ->
+        val theta = -kotlin.math.PI / 2 + step * 2 * kotlin.math.PI / sides
+        (cx + rx * kotlin.math.cos(theta)).toFloat() to (cy + ry * kotlin.math.sin(theta)).toFloat()
+    }
+
 fun buildShapeStrokePoints(
     shape: String,
     start: Pair<Float, Float>,
@@ -682,8 +720,46 @@ fun buildShapeStrokePoints(
 ): List<Pair<Float, Float>> {
     val (x1, y1) = start
     val (x2, y2) = end
+    val left = minOf(x1, x2)
+    val right = maxOf(x1, x2)
+    val top = minOf(y1, y2)
+    val bottom = maxOf(y1, y2)
     return when (shape) {
         "rect" -> listOf(x1 to y1, x2 to y1, x2 to y2, x1 to y2, x1 to y1)
+        // Point up, between the two corners the drag spans.
+        "triangle" -> listOf((left + right) / 2f to top, right to bottom, left to bottom, (left + right) / 2f to top)
+        "trapezoid" -> {
+            val inset = (right - left) / 4f
+            listOf(left + inset to top, right - inset to top, right to bottom, left to bottom, left + inset to top)
+        }
+        "pentagon" -> regularPolygon(5, (left + right) / 2f, (top + bottom) / 2f, (right - left) / 2f, (bottom - top) / 2f)
+        "hexagon" -> regularPolygon(6, (left + right) / 2f, (top + bottom) / 2f, (right - left) / 2f, (bottom - top) / 2f)
+        // The head's two barbs are drawn out from the tip and back, so the arrow stays one line.
+        "arrow" -> {
+            val angle = kotlin.math.atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
+            val length = kotlin.math.hypot((x2 - x1).toDouble(), (y2 - y1).toDouble())
+            val barb = (length * 0.22).coerceIn(10.0, 48.0)
+            fun barbAt(turn: Double) = (x2 - barb * kotlin.math.cos(angle + turn)).toFloat() to
+                (y2 - barb * kotlin.math.sin(angle + turn)).toFloat()
+            listOf(start, end, barbAt(0.5), end, barbAt(-0.5))
+        }
+        // A wave along the drag, a few crests long however far it reaches.
+        "wave" -> {
+            val dx = x2 - x1
+            val dy = y2 - y1
+            val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (length < 1f) listOf(start, end) else {
+                val nx = -dy / length
+                val ny = dx / length
+                val waves = (length / 46f).coerceAtLeast(1f)
+                val amplitude = 9f
+                (0..96).map { step ->
+                    val t = step / 96f
+                    val offset = amplitude * kotlin.math.sin(t * waves * 2 * kotlin.math.PI).toFloat()
+                    (x1 + dx * t + nx * offset) to (y1 + dy * t + ny * offset)
+                }
+            }
+        }
         "circle" -> {
             val cx = (x1 + x2) / 2f
             val cy = (y1 + y2) / 2f

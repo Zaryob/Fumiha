@@ -1,5 +1,11 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.PathEffect
+import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
+import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
+import io.github.zaryob.fumiha.prototype.data.shapeLineStyles
+import io.github.zaryob.fumiha.prototype.data.penShapes
 import io.github.zaryob.fumiha.prototype.ui.drawSliderThumb
 import io.github.zaryob.fumiha.prototype.ui.SliderThumbRadius
 import androidx.compose.foundation.Canvas
@@ -1070,50 +1076,127 @@ private fun PanelButton(label: String, filled: Boolean, tag: String, onClick: ()
 @Composable
 private fun PenShapeGlyph(shape: String, color: Color, modifier: Modifier) {
     Canvas(modifier) {
-        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         val pad = 3.dp.toPx()
-        when (shape) {
-            "rect" -> drawRect(color, Offset(pad, pad), Size(size.width - pad * 2, size.height - pad * 2), style = stroke)
-            "circle" -> drawCircle(color, size.minDimension / 2f - pad, style = stroke)
-            else -> drawLine(color, Offset(pad, size.height - pad), Offset(size.width - pad, pad),
-                strokeWidth = stroke.width, cap = StrokeCap.Round)
+        // The glyph is the shape itself, built the same way as the stroke, in a box the glyph's size.
+        val from = if (shape == "line" || shape == "wave" || shape == "arrow") pad to size.height - pad else pad to pad
+        val to = if (shape == "line" || shape == "wave" || shape == "arrow") size.width - pad to pad else size.width - pad to size.height - pad
+        val points = buildShapeStrokePoints(shape, from, to)
+        val path = Path().apply {
+            points.forEachIndexed { index, (x, y) -> if (index == 0) moveTo(x, y) else lineTo(x, y) }
         }
+        drawPath(path, color, style = stroke)
+    }
+}
+
+/** A line style as it looks: a short run of the line drawn in it. */
+@Composable
+private fun LineStyleGlyph(style: String, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val width = 2.dp.toPx()
+        val y = size.height / 2f
+        drawLine(color, Offset(2.dp.toPx(), y), Offset(size.width - 2.dp.toPx(), y), strokeWidth = width, cap = StrokeCap.Round,
+            pathEffect = shapeDashIntervals(style, width)?.let { PathEffect.dashPathEffect(it) })
     }
 }
 
 @Composable
+private fun penShapeLabel(shape: String): String = stringResource(when (shape) {
+    "wave" -> R.string.reader_pen_shape_wave
+    "arrow" -> R.string.reader_pen_shape_arrow
+    "triangle" -> R.string.reader_pen_shape_triangle
+    "circle" -> R.string.reader_pen_shape_circle
+    "rect" -> R.string.reader_pen_shape_rect
+    "trapezoid" -> R.string.reader_pen_shape_trapezoid
+    "pentagon" -> R.string.reader_pen_shape_pentagon
+    "hexagon" -> R.string.reader_pen_shape_hexagon
+    else -> R.string.reader_pen_shape_line
+})
+
+@Composable
+private fun lineStyleLabel(style: String): String = stringResource(when (style) {
+    "dot" -> R.string.reader_pen_line_dot
+    "dash" -> R.string.reader_pen_line_dash
+    "longdash" -> R.string.reader_pen_line_longdash
+    "dashdot" -> R.string.reader_pen_line_dashdot
+    "dashdotdot" -> R.string.reader_pen_line_dashdotdot
+    "longshort" -> R.string.reader_pen_line_longshort
+    else -> R.string.reader_pen_line_solid
+})
+
+/** The shapes, their line styles, colour and thickness, as on the device's own shape picker. */
+@Composable
 private fun PenShapesPanel(state: UiState) {
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
     val activeShape = state.penShape()
+    val activeDash = state.penDash()
     val lineColor = state.displayInk(state.s("r.pen.color", "#1E1D1B"))
+    val committed = state.i("r.pen.w", 3).coerceIn(PEN_WIDTH_MIN, PEN_WIDTH_MAX)
+    var draft by remember { mutableStateOf<Int?>(null) }
+    val shown = draft ?: committed
     PanelTitle(stringResource(R.string.reader_pen_shapes))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(
-            "line" to stringResource(R.string.reader_pen_shape_line),
-            "rect" to stringResource(R.string.reader_pen_shape_rect),
-            "circle" to stringResource(R.string.reader_pen_shape_circle),
-        ).forEach { (key, label) ->
-            val active = activeShape == key
-            Column(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 76.dp)
-                    .clip(ControlShape)
-                    .background(if (active) PaperTint else Color.Transparent)
-                    .border(if (active) 1.5.dp else 0.75.dp, if (active) Ink else InkTertiary, ControlShape)
-                    .choice(active)
-                    .action("penShape:$key", role = Role.Button)
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-            ) {
-                PenShapeGlyph(key, lineColor, Modifier.size(30.dp))
-                Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        penShapes.chunked(5).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { key ->
+                    val active = activeShape == key
+                    val label = penShapeLabel(key)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .penSelection(active)
+                            .semantics { contentDescription = label }
+                            .choice(active)
+                            .action("penShape:$key", role = Role.Button),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PenShapeGlyph(key, lineColor, Modifier.size(30.dp))
+                    }
+                }
+                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    PanelRule()
+    PanelLabel(stringResource(R.string.reader_pen_line_style))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        shapeLineStyles.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { style ->
+                    val active = activeDash == style
+                    val label = lineStyleLabel(style)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .penSelection(active)
+                            .semantics { contentDescription = label }
+                            .choice(active)
+                            .action("penDash:$style", role = Role.Button),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LineStyleGlyph(style, lineColor, Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 8.dp))
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
     PanelRule()
     PanelLabel(stringResource(R.string.reader_pen_color))
     PenColorRow(state)
+    PanelRule()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        PanelLabel(stringResource(R.string.reader_pen_line_width), Modifier.weight(1f))
+        Text("$shown", color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+    PenWidthSlider(
+        committed = committed,
+        shown = shown,
+        onPreview = { draft = it },
+        onCommit = { dispatch("set:r.pen.w:$it") },
+    )
 }
 
 @Composable

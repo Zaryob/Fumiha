@@ -10,6 +10,7 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
+import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import org.json.JSONArray
 import java.io.OutputStream
@@ -86,6 +87,9 @@ private fun drawInkPage(canvas: Canvas, title: String, page: InkPdfPage) {
         paint.alpha = (255 * inkStrokeOpacity(kind, storedWidth)).toInt()
         paint.strokeWidth = thickness.toFloat() * width / READER_INK_WIDTH
         paint.strokeCap = Paint.Cap.ROUND
+        // A dotted or dashed shape keeps its line style on paper.
+        paint.pathEffect = shapeDashIntervals(stroke.optString("dash"), paint.strokeWidth)
+            ?.let { android.graphics.DashPathEffect(it, 0f) }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             paint.blendMode = if (inkMultipliesOntoPage(kind)) android.graphics.BlendMode.MULTIPLY else null
         }

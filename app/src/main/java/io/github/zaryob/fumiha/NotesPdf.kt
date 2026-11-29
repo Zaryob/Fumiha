@@ -13,6 +13,7 @@ import android.text.TextPaint
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
@@ -159,6 +160,7 @@ internal fun drawStrokes(canvas: Canvas, strokes: List<DemoStroke>, left: Float,
         paint.alpha = (255 * inkStrokeOpacity(stroke.kind, stroke.w)).toInt()
         val thickness = stroke.pageWidth.takeIf { it > 0f } ?: stroke.w
         paint.strokeWidth = thickness * width / READER_INK_WIDTH
+        paint.pathEffect = shapeDashIntervals(stroke.dash, paint.strokeWidth)?.let { android.graphics.DashPathEffect(it, 0f) }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             paint.blendMode = if (inkMultipliesOntoPage(stroke.kind)) android.graphics.BlendMode.MULTIPLY else null
         }

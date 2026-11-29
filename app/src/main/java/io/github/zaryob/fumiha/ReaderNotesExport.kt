@@ -9,6 +9,8 @@ import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
+import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
+import io.github.zaryob.fumiha.prototype.data.shapeLineStyles
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
@@ -25,7 +27,8 @@ internal fun decodeInk(raw: String): List<DemoStroke> {
         val color = stroke.optString("c", "#000")
         val kind = stroke.optString("kind").ifBlank { if (color == "#E4C680") "marker" else "" }
         val pageWidth = stroke.optDouble("pageWidth", 0.0).toFloat().takeIf { it.isFinite() && it > 0 } ?: 0f
-        DemoStroke(width, color, points, kind, pageWidth, paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat())
+        DemoStroke(width, color, points, kind, pageWidth, paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat(),
+            dash = stroke.optString("dash").takeIf { it in shapeLineStyles }.orEmpty())
     }
 }
 
@@ -126,6 +129,7 @@ private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
         } else {
             val coordinates = points.joinToString(" ") { "${it.x.toInt()},${it.y.toInt()}" }
             append("<polyline points=\"$coordinates\" stroke=\"$color\" stroke-width=\"$width\" stroke-opacity=\"$opacity\" ")
+            shapeDashIntervals(stroke.dash, width)?.let { append("stroke-dasharray=\"${it.joinToString(" ")}\" ") }
             append("stroke-linecap=\"$cap\" stroke-linejoin=\"round\" fill=\"none\"/>\n")
         }
     }

@@ -95,6 +95,7 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
 import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
+import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
@@ -136,6 +137,7 @@ private data class StrokeData(
     val points: List<InkSample>,
     val kind: String,
     val pageWidth: Float = 0f,
+    val dash: String = "",
 )
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
@@ -232,7 +234,7 @@ internal fun InkLayer(
     val markSnapper = if (!split) LocalMarkSnapper.current else null
     val saved = state.ink(split)
     val strokes = remember(saved) {
-        saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth) }
+        saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash) }
     }
     val density = LocalDensity.current
     val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
@@ -399,7 +401,8 @@ internal fun InkLayer(
                         }
                         for (segment in segments) {
                             if (segment.distinct().size > 1) {
-                                dispatch("$key:${gesture.activeWidth}:${gesture.activeColor}:${encodeInkSamples(segment)}:$tool:$markWidth")
+                                val dash = if (tool == "shapes") state.penDash() else ""
+                                dispatch("$key:${gesture.activeWidth}:${gesture.activeColor}:${encodeInkSamples(segment)}:$tool:$markWidth:$dash")
                             }
                         }
                     }
@@ -436,7 +439,8 @@ internal fun InkLayer(
         val hwPreview = nativePreview?.value?.takeIf { it.points.isNotEmpty() && gesture.points.isEmpty() }
         val previewStroke = when {
             gesture.points.isNotEmpty() && !gesture.erasing ->
-                listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points, tool))
+                listOf(StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points, tool,
+                    dash = if (tool == "shapes") state.penDash() else ""))
             hwPreview != null -> {
                 val previewPoints = when (hwPreview.tool) {
                     "shapes" -> if (hwPreview.points.size >= 2) {
@@ -452,7 +456,8 @@ internal fun InkLayer(
                     } else hwPreview.points
                     else -> hwPreview.points
                 }
-                listOf(StrokeData(hwPreview.width, hwPreview.color, previewPoints, hwPreview.tool))
+                listOf(StrokeData(hwPreview.width, hwPreview.color, previewPoints, hwPreview.tool,
+                    dash = if (hwPreview.tool == "shapes") state.penDash() else ""))
             }
             else -> emptyList()
         }
@@ -471,6 +476,8 @@ internal fun InkLayer(
                     entry.pageWidth / READER_INK_WIDTH * projection.width
                 } else entry.width.dp.toPx()
                 val displayed = entry.points.map { sample -> displayPoint(sample) to sample.pressure }
+                // A shape drawn in a dotted or dashed style, in lengths that follow its width.
+                val shapeDash = shapeDashIntervals(entry.dash, displayWidth)?.let { PathEffect.dashPathEffect(it) }
                 // In-progress marker paths change every frame and would fill the native bitmap cache.
                 if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
                     val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
@@ -501,7 +508,7 @@ internal fun InkLayer(
                         line,
                         color,
                         style = Stroke(width = displayWidth, cap = StrokeCap.Round,
-                            join = StrokeJoin.Round, pathEffect = effect),
+                            join = StrokeJoin.Round, pathEffect = effect ?: shapeDash),
                         blendMode = if (!isLassoPreview && inkMultipliesOntoPage(entry.kind)) BlendMode.Multiply else BlendMode.SrcOver,
                     )
                 }

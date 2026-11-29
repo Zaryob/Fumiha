@@ -2434,6 +2434,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         color: String,
         samples: List<InkSample>,
         markWidth: Float,
+        dash: String = "",
     ) {
         if (tool == "underline" || tool == "strike") {
             val segments = snapPageMark(page, tool, samples)
@@ -2444,7 +2445,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 segments.map { DemoStroke(widthDp, color, encodeInkSamples(it), tool, markWidth) },
             )
         } else {
-            commitPageStroke(bookId, page, DemoStroke(widthDp, color, encodeInkSamples(samples), tool, markWidth))
+            commitPageStroke(bookId, page, DemoStroke(widthDp, color, encodeInkSamples(samples), tool, markWidth,
+                dash = dash.takeIf { it != "solid" }.orEmpty()))
         }
     }
 
@@ -2656,7 +2658,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
             "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
-            "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.speed") + readerPenPresetKeys
+            "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
@@ -2804,6 +2806,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),
+            "r.pen.shape" to (preferences.getString("r.pen.shape", "line") ?: "line"),
+            "r.pen.dash" to (preferences.getString("r.pen.dash", "solid") ?: "solid"),
             "r.rf.mode" to (preferences.getString("r.rf.mode", "regal") ?: "regal"),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
             "r.speed" to preferences.getFloat("r.speed", 1.0f).toDouble().coerceIn(0.5, 3.0),
