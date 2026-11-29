@@ -1211,6 +1211,18 @@ class ReadingActivity : FragmentActivity() {
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
     @OptIn(ExperimentalReadiumApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+    /**
+     * Lets a vertical Japanese or Chinese page use the screen's full height. Readium keeps such a
+     * book scrolling and caps its column at a horizontal line's length, which left the text a band
+     * across the middle of the screen.
+     */
+    private fun fillVerticalPage() {
+        val navigator = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull() ?: return
+        lifecycleScope.launch {
+            runCatching { navigator.evaluateJavascript(FILL_VERTICAL_PAGE) }
+        }
+    }
+
     @Composable
     private fun EpubPage(document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -1220,7 +1232,7 @@ class ReadingActivity : FragmentActivity() {
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         var epubSize by remember { mutableStateOf(IntSize.Zero) }
-        val preferences = epubPreferences(state, landscape = epubSize.width > epubSize.height)
+        val preferences = epubPreferences(state, landscape = epubSize.width > epubSize.height, vertical = document.publication.isVerticalCjk())
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
@@ -1292,6 +1304,11 @@ class ReadingActivity : FragmentActivity() {
                                 return false
                             }
                         },
+                        paginationListener = if (!document.publication.isVerticalCjk()) null else
+                            object : EpubNavigatorFragment.PaginationListener {
+                                override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) = fillVerticalPage()
+                                override fun onPageLoaded() = fillVerticalPage()
+                            },
                         configuration = config,
                     )
                     (factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment).also {

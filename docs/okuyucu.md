@@ -37,6 +37,10 @@ Metin seçilince seçimin altına yaslanan bir şerit açılır: vurgu, alt çiz
 
 Notlar HTML, Markdown ya da PDF olarak dışa aktarılır. Kalem izleri PDF'e sayfa etiketleriyle geçer.
 
+## Dikey Japonca
+
+Japonca ve Çince sağdan sola kitaplar dikey yazıyla, furiganasıyla açılır. Readium bu kitapları kaydırmalı kipe alıp sütun yüksekliğini yatay bir satırın uzunluğuyla sınırlıyor; metin ekranın ortasında dar bir bant olarak kalıyordu. Fumiha sayfa yüklenince bu sınırı kaldırır, sütun ekranın boyunu doldurur.
+
 ## Sözlük
 
 StarDict (`.ifo`, `.idx`/`.idx.gz`, `.dict`/`.dict.dz`, isteğe bağlı `.syn`) ve TSV sözlükleri içe aktarılır; arama tamamen cihazda yapılır.

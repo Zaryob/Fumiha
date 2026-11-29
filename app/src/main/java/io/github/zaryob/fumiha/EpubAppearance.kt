@@ -27,9 +27,10 @@ internal val epubAppearanceDefaults = mapOf(
 /**
  * The EPUB look the reader's settings ask for. [landscape] is whether the book view is wider than
  * it is tall: there "auto" lays the text in two columns, and upright in one. Readium's own "auto"
- * went by width alone and set two columns upright on a large E Ink screen.
+ * went by width alone and set two columns upright on a large E Ink screen. [vertical] lays a
+ * Japanese or Chinese book in vertical lines.
  */
-internal fun epubPreferences(state: UiState, landscape: Boolean = false) = EpubPreferences(
+internal fun epubPreferences(state: UiState, landscape: Boolean = false, vertical: Boolean = false) = EpubPreferences(
     fontFamily = when (state.s("r.f.family")) {
         "sans" -> FontFamily.SANS_SERIF
         "mono" -> FontFamily.MONOSPACE
@@ -58,4 +59,19 @@ internal fun epubPreferences(state: UiState, landscape: Boolean = false) = EpubP
     letterSpacing = state.n("r.a.letter").takeIf { it > 0 }?.times(2),
     publisherStyles = !state.b("r.a.nopub", true),
     scroll = false,
+    verticalText = true.takeIf { vertical },
 )
+
+/** Whether Readium lays [this] out in vertical lines: a right-to-left Japanese or Chinese book. */
+internal fun org.readium.r2.shared.publication.Publication.isVerticalCjk(): Boolean =
+    metadata.readingProgression == org.readium.r2.shared.publication.ReadingProgression.RTL &&
+        metadata.languages.any { it.startsWith("ja") || it.startsWith("zh") }
+
+/** Script that lifts Readium's line-length cap from a vertical page's column; safe to run twice. */
+internal const val FILL_VERTICAL_PAGE = """(function () {
+  if (document.getElementById('fumiha-vertical')) return;
+  var style = document.createElement('style');
+  style.id = 'fumiha-vertical';
+  style.textContent = 'html body { max-height: none !important; height: 100vh !important; }';
+  document.head.appendChild(style);
+})();"""
