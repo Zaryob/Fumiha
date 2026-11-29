@@ -85,7 +85,7 @@ class OnyxBridgeTest {
 
     @Test fun mapsAllPenToolsAndRefreshPresetsToOnyxSdkConstants() {
         assertEquals(TouchHelper.STROKE_STYLE_FOUNTAIN, OnyxPenTool.FOUNTAIN.toTouchHelperStyle())
-        assertEquals(TouchHelper.STROKE_STYLE_PENCIL, OnyxPenTool.PENCIL.toTouchHelperStyle())
+        assertEquals(TouchHelper.STROKE_STYLE_CHARCOAL_V2, OnyxPenTool.PENCIL.toTouchHelperStyle())
         assertEquals(TouchHelper.STROKE_STYLE_NEO_BRUSH, OnyxPenTool.BRUSH.toTouchHelperStyle())
         assertEquals(TouchHelper.STROKE_STYLE_MARKER, OnyxPenTool.MARKER.toTouchHelperStyle())
         assertEquals(TouchHelper.STROKE_STYLE_CHARCOAL, OnyxPenTool.CHARCOAL.toTouchHelperStyle())

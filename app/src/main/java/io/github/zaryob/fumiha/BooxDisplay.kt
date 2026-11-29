@@ -85,11 +85,12 @@ internal class BooxDisplay private constructor(private val context: Context) {
     /**
      * Hands finished ink over from the pen engine to the app's own drawing. The firmware's reader
      * does this with the handwriting repaint, which swaps the two without flashing the page; an
-     * ordinary update of the whole view runs a visible refresh after every pause in writing.
+     * ordinary update of the view runs a visible refresh after every pause in writing.
      */
-    fun invalidatePanel(view: View): Boolean = runCatching {
-        EpdController.handwritingRepaint(view, android.graphics.Rect(0, 0, view.width, view.height))
-        view.postInvalidate()
+    fun invalidatePanel(view: View, area: Rect? = null): Boolean = runCatching {
+        // Only the ink that was just drawn changes hands; repainting the whole page for it shows
+        // as a full refresh after every pause in writing.
+        EpdController.handwritingRepaint(view, area ?: Rect(0, 0, view.width, view.height))
         true
     }.getOrDefault(false)
 
@@ -103,14 +104,6 @@ internal class BooxDisplay private constructor(private val context: Context) {
         EpdController.applyAppScopeUpdate(context.packageName, false, true, UpdateMode.None, 0)
         EpdController.setViewDefaultUpdateMode(view, readerUpdateMode(profile, textPage))
     }.getOrDefault(false)
-
-    /**
-     * Redraws the page that was just shown in the profile's waveform. A page turn drawn by the
-     * toolkit alone leaves no trace of the requested mode in the driver's log; this request does.
-     */
-    fun applyPageUpdate(view: View, profile: String, textPage: Boolean) {
-        runCatching { EpdController.invalidate(view, readerUpdateMode(profile, textPage)) }
-    }
 
     fun restoreUpdateMode(view: View) {
         runCatching { EpdController.resetViewUpdateMode(view) }
@@ -135,12 +128,15 @@ internal class BooxDisplay private constructor(private val context: Context) {
      * SDK's setters only reach the app side. Any region brush another app left behind is cleared
      * first, and each call stands alone so one the firmware lacks does not stop the rest.
      */
-    fun applyFirmwareBrush(region: Rect, style: Int, widthPx: Float, colorArgb: Int) {
+    fun applyFirmwareBrush(region: Rect, style: Int, widthPx: Float, colorArgb: Int, eraserParams: FloatArray? = null) {
         val helper = runCatching { Class.forName("android.onyx.ViewUpdateHelper") }.getOrNull() ?: return
         runCatching { helper.getMethod("clearScreenHandWritingRegionConfig").invoke(null) }
         runCatching { helper.getMethod("setStrokeStyle", Int::class.javaPrimitiveType).invoke(null, style) }
         runCatching { helper.getMethod("setStrokeWidth", Float::class.javaPrimitiveType).invoke(null, widthPx) }
         runCatching { helper.getMethod("setStrokeColor", Int::class.javaPrimitiveType).invoke(null, colorArgb) }
+        if (eraserParams != null) {
+            runCatching { helper.getMethod("setStrokeParameters", Int::class.javaPrimitiveType, FloatArray::class.java).invoke(null, style, eraserParams) }
+        }
         runCatching {
             val strokeClass = Class.forName("android.onyx.handwriting.StrokeConfig")
             val penClass = Class.forName("android.onyx.handwriting.PenConfig")
@@ -150,6 +146,12 @@ internal class BooxDisplay private constructor(private val context: Context) {
             set(stroke, "strokeStyle", style)
             set(stroke, "strokeWidth", widthPx)
             set(stroke, "strokeColor", colorArgb)
+            if (eraserParams != null) {
+                // The firmware's own reader paints the eraser's track this way.
+                set(stroke, "params", eraserParams)
+                set(stroke, "eraserRawDrawingEnabled", true)
+                set(stroke, "eraserRawDrawingPainter", style)
+            }
             val pen = penClass.getDeclaredConstructor().newInstance()
             set(pen, "button", PEN_TIP_BUTTON)
             set(pen, "strokeConfig", stroke)

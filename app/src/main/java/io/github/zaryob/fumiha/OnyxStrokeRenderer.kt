@@ -6,6 +6,7 @@ import android.graphics.Paint
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.data.note.ShapeCreateArgs
 import com.onyx.android.sdk.pen.NeoBrushPenWrapper
+import com.onyx.android.sdk.pen.NeoCharcoalPenV2Wrapper
 import com.onyx.android.sdk.pen.NeoCharcoalPenWrapper
 import com.onyx.android.sdk.pen.NeoFountainPenWrapper
 import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
@@ -15,8 +16,8 @@ import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
 /**
  * Redraws saved fountain, brush, charcoal and marker strokes with the same BOOX pen engine that
  * paints the hardware preview, so a stroke keeps its shape when the preview layer is released.
- * The ballpoint and the pencil are painted by the firmware as an even line and are redrawn as
- * one. Pressure strokes saved without pressure and any engine failure fall back to the built-in
+ * The ballpoint shares the fountain pen's engine and the pencil the grained charcoal, as on the
+ * firmware. Strokes saved without pressure and any engine failure fall back to the built-in
  * renderer.
  */
 internal class OnyxStrokeRenderer(
@@ -89,20 +90,6 @@ internal class OnyxStrokeRenderer(
                 false
             }
         }
-        if (kind in EVEN) {
-            // The firmware paints these two at one width whatever the pressure.
-            if (!engineMarker || samples.size < 6) return false
-            val line = android.graphics.Path()
-            for (index in 0 until samples.size / 3) {
-                val x = samples[index * 3]
-                val y = samples[index * 3 + 1]
-                if (index == 0) line.moveTo(x, y) else line.lineTo(x, y)
-            }
-            paint.color = argb
-            paint.strokeWidth = widthPx
-            canvas.drawPath(line, paint)
-            return true
-        }
         if (kind !in SUPPORTED) return false
         val count = samples.size / 3
         val points = ArrayList<TouchPoint>(count)
@@ -116,6 +103,7 @@ internal class OnyxStrokeRenderer(
         return try {
             when (kind) {
                 "brush" -> NeoBrushPenWrapper.drawStroke(canvas, paint, points, widthPx, maxPressure, false)
+                "pencil" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb))
                 "charcoal" -> NeoCharcoalPenWrapper.drawNormalStroke(
                     PenRenderArgs()
                         .setCreateArgs(ShapeCreateArgs().setMaxPressure(maxPressure))
@@ -141,9 +129,19 @@ internal class OnyxStrokeRenderer(
         }
     }
 
+    private fun charcoalArgs(canvas: Canvas, points: List<TouchPoint>, widthPx: Float, argb: Int): PenRenderArgs =
+        PenRenderArgs()
+            .setCreateArgs(ShapeCreateArgs().setMaxPressure(maxPressure))
+            .setCanvas(canvas)
+            .setPaint(paint)
+            .setColor(argb)
+            .setStrokeWidth(widthPx)
+            .setPoints(points)
+            .setScreenMatrix(android.graphics.Matrix())
+            .setErase(false)
+
     private companion object {
-        val SUPPORTED = setOf("pen", "brush", "charcoal")
-        val EVEN = setOf("ballpoint", "pencil")
+        val SUPPORTED = setOf("pen", "ballpoint", "brush", "charcoal", "pencil")
         const val FIRMWARE_FOUNTAIN_EXTRA_PX = 3f
         const val MAX_MARKER_PIXELS = 6_000_000L
         const val UNKNOWN_MARKER_PRESSURE = 0.5f

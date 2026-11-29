@@ -25,7 +25,7 @@ class InkPenFixesTest {
         assertEquals(OnyxPenTool.ERASER, OnyxPenTool.fromToolId("eraser"))
         assertEquals(OnyxPenTool.LASSO, OnyxPenTool.fromToolId("lasso"))
 
-        assertEquals(com.onyx.android.sdk.pen.TouchHelper.STROKE_STYLE_PENCIL, OnyxPenTool.BALLPOINT.toTouchHelperStyle())
+        assertEquals(com.onyx.android.sdk.pen.TouchHelper.STROKE_STYLE_FOUNTAIN, OnyxPenTool.BALLPOINT.toTouchHelperStyle())
         assertTrue(OnyxPenTool.fromToolId("pen").usesRawPreview)
         assertTrue(OnyxPenTool.fromToolId("ballpoint").usesRawPreview)
         assertTrue(OnyxPenTool.fromToolId("marker").usesRawPreview)
@@ -36,7 +36,10 @@ class InkPenFixesTest {
         assertFalse(OnyxPenTool.STRIKE.usesRawPreview)
         assertFalse(OnyxPenTool.SHAPES.usesRawPreview)
         assertFalse(OnyxPenTool.LASSO.usesRawPreview)
-        assertFalse(OnyxPenTool.ERASER.usesRawPreview)
+        // The firmware paints the eraser's track, as its own reader does.
+        assertTrue(OnyxPenTool.ERASER.usesRawPreview)
+        assertEquals(com.onyx.android.sdk.pen.TouchHelper.STROKE_STYLE_DASH, eraserTrackStyle("area"))
+        assertEquals(ERASER_TRACK_STYLE, eraserTrackStyle("stroke"))
     }
 
     @Test
@@ -159,10 +162,11 @@ class InkPenFixesTest {
         controller.attach()
         controller.setForeground(true)
 
-        // 1. Eraser must disable raw render AFTER setRawDrawingEnabled(true) AND enable UI posting (enablePost=1),
-        //    NEVER disableUiPost (enablePost=0) which freezes Compose updates on physical BOOX E Ink!
+        // 1. A tool the app draws itself must disable raw render AFTER setRawDrawingEnabled(true) AND
+        //    enable UI posting (enablePost=1), NEVER disableUiPost (enablePost=0) which freezes
+        //    Compose updates on physical BOOX E Ink!
         fake.ops.clear()
-        val eraserTarget = target("eraser", widthPx = 10f)
+        val eraserTarget = target("lasso", widthPx = 10f)
         controller.configure(eraserTarget, emptyList(), uiRevision = "erase", inkRevision = 0)
         val enableIdx = fake.ops.indexOf("setRawDrawingEnabled(true)")
         val renderOffIdx = fake.ops.indexOf("setRawDrawingRenderEnabled(false)")
@@ -175,6 +179,25 @@ class InkPenFixesTest {
         fake.ops.clear()
         controller.configure(eraserTarget, emptyList(), uiRevision = "erase", inkRevision = 0)
         assertTrue("Identical reconfigure should do nothing, got: ${fake.ops}", fake.ops.isEmpty())
+
+        // 1c. The eraser's track is painted by the firmware; the ink goes when the pen lifts, and the
+        //     screen is handed back a moment later so the track disappears with it.
+        controller.configure(target("eraser", widthPx = 58f, shape = "stroke"), emptyList(), uiRevision = "eraser", inkRevision = 0)
+        fake.advanceBy(OnyxPenController.HARDWARE_UI_SETTLE_MS)
+        assertTrue("${fake.ops}", fake.ops.contains("setStrokeStyle($ERASER_TRACK_STYLE)"))
+        assertTrue("${fake.ops}", fake.ops.contains("setRawDrawingRenderEnabled(true)"))
+        controller.callbacks.onBeginRawDrawing(false, InkSample(100f, 100f))
+        controller.callbacks.onRawDrawingTouchPointMove(InkSample(180f, 100f))
+        assertTrue("Nothing is erased while the pen is down", delivered.isEmpty())
+        controller.callbacks.onRawDrawingTouchPointListReceived(listOf(InkSample(100f, 100f), InkSample(180f, 100f)), isErasing = false)
+        controller.callbacks.onEndRawDrawing(false)
+        assertTrue("The swept path is erased on lift", delivered.single().third)
+        fake.ops.clear()
+        fake.advanceBy(OnyxPenController.ERASER_FLUSH_DELAY_MS + 10L)
+        assertTrue("The track is cleared: ${fake.ops}", fake.ops.contains("invalidatePanel"))
+        fake.advanceBy(OnyxPenController.PANEL_FLUSH_REARM_MS + 10L)
+        delivered.clear()
+        previews.clear()
 
         // 2. A tool switch changes the pen UI. With the firmware painting the ink, raw drawing is
         //    paused so the toolbar reaches the screen, then started again with the new brush. The

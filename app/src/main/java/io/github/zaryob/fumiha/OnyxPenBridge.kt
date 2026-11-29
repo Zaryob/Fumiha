@@ -30,8 +30,9 @@ enum class OnyxPenTool(val toolId: String) {
 
     val usesRawPreview: Boolean
         get() = when (this) {
-            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL -> true
-            UNDERLINE, STRIKE, SHAPES, LASSO, ERASER -> false
+            // The firmware paints the eraser's track too; the ink goes when the pen lifts.
+            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL, ERASER -> true
+            UNDERLINE, STRIKE, SHAPES, LASSO -> false
         }
 
     companion object {
@@ -42,19 +43,36 @@ enum class OnyxPenTool(val toolId: String) {
     }
 }
 
+/**
+ * The firmware only paints a stroke live for the styles its pen engine knows. The plain pencil
+ * style is not one of them: with it the stroke stayed invisible until the page was repainted. The
+ * ballpoint therefore uses the engine's fast pen, and the pencil its grained charcoal, which is
+ * also what the firmware's own reader draws its pencil with.
+ */
 internal fun OnyxPenTool.toTouchHelperStyle(): Int = when (this) {
-    OnyxPenTool.FOUNTAIN -> TouchHelper.STROKE_STYLE_FOUNTAIN
-    OnyxPenTool.BALLPOINT,
-    OnyxPenTool.PENCIL -> TouchHelper.STROKE_STYLE_PENCIL
+    OnyxPenTool.FOUNTAIN,
+    OnyxPenTool.BALLPOINT -> TouchHelper.STROKE_STYLE_FOUNTAIN
+    OnyxPenTool.PENCIL -> TouchHelper.STROKE_STYLE_CHARCOAL_V2
     OnyxPenTool.BRUSH -> TouchHelper.STROKE_STYLE_NEO_BRUSH
     OnyxPenTool.MARKER -> TouchHelper.STROKE_STYLE_MARKER
     OnyxPenTool.CHARCOAL -> TouchHelper.STROKE_STYLE_CHARCOAL
     OnyxPenTool.UNDERLINE,
     OnyxPenTool.STRIKE,
     OnyxPenTool.SHAPES,
-    OnyxPenTool.LASSO,
-    OnyxPenTool.ERASER -> TouchHelper.STROKE_STYLE_DASH
+    OnyxPenTool.LASSO -> TouchHelper.STROKE_STYLE_DASH
+    OnyxPenTool.ERASER -> ERASER_TRACK_STYLE
 }
+
+/**
+ * The eraser's track as the firmware's own reader asks for it: a wide soft band over what the
+ * stroke eraser will take, and a dashed line round the area the area eraser will clear.
+ */
+internal const val ERASER_TRACK_STYLE = 8
+internal fun eraserTrackStyle(mode: String): Int =
+    if (mode == "area") TouchHelper.STROKE_STYLE_DASH else ERASER_TRACK_STYLE
+
+internal fun eraserTrackParams(style: Int, widthPx: Float): FloatArray =
+    if (style == TouchHelper.STROKE_STYLE_DASH) floatArrayOf(5f) else floatArrayOf(widthPx, 0.5f, 0.1f)
 
 internal fun computeOnyxStrokeWidthPx(tool: String, widthDp: Float, density: Float): Float =
     (widthDp * density).coerceIn(1f, 96f)
@@ -264,7 +282,11 @@ internal class OnyxPenController(
         val effectiveErasing = erasing || captured.tool == "eraser"
         ops.logInfo("stroke tool=${captured.tool} pts=${points.size} erasing=$effectiveErasing")
         onStroke(captured, points, effectiveErasing)
-        if (!effectiveErasing) {
+        if (effectiveErasing) {
+            // The firmware's track stays until the page is handed back; a moment's wait lets the
+            // app draw the page without the erased ink first.
+            if (usesHardwarePreview(captured)) scheduleIdleFlush(ERASER_FLUSH_DELAY_MS)
+        } else {
             if (usesHardwarePreview(captured)) {
                 val idleMs = when (OnyxPenTool.fromToolId(captured.tool)) {
                     OnyxPenTool.MARKER, OnyxPenTool.PENCIL, OnyxPenTool.CHARCOAL -> MARKER_FLUSH_IDLE_MS
@@ -289,7 +311,9 @@ internal class OnyxPenController(
     }
 
     fun requestPanelFlush(fullClear: Boolean = false) {
-        if (!attached || !foreground || target == null || !ops.isRawDrawingCreated()) return
+        // Ink erased while the pen is still down reaches the screen through the app's own drawing;
+        // the hand-over waits until the pen lifts.
+        if (isDrawingActive || !attached || !foreground || target == null || !ops.isRawDrawingCreated()) return
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
         performPanelFlush(fullClear)
@@ -498,7 +522,8 @@ internal class OnyxPenController(
 
     private fun applyHardwareStyle(page: OnyxPenTarget) {
         val tool = OnyxPenTool.fromToolId(page.tool)
-        ops.setStrokeStyle(tool.toTouchHelperStyle())
+        // For the eraser the target's shape carries its mode.
+        ops.setStrokeStyle(if (tool == OnyxPenTool.ERASER) eraserTrackStyle(page.shape) else tool.toTouchHelperStyle())
         ops.setStrokeWidth(page.widthPx)
         ops.setStrokeColor(page.colorArgb)
     }
@@ -564,6 +589,7 @@ internal class OnyxPenController(
         private val FLUSH_TOKEN = Any()
         private val REARM_TOKEN = Any()
         private val PREVIEW_TOKEN = Any()
+        const val ERASER_FLUSH_DELAY_MS = 120L
     }
 }
 
@@ -600,8 +626,10 @@ internal class OnyxPenSession(
             projectPoint(touchPoint)?.let { controller.callbacks.onRawDrawingTouchPointMove(it) }
         }
 
-        override fun onRawDrawingTouchPointListReceived(touchPointList: TouchPointList) =
+        override fun onRawDrawingTouchPointListReceived(touchPointList: TouchPointList) {
+            noteInkArea(touchPointList)
             controller.callbacks.onRawDrawingTouchPointListReceived(projectList(touchPointList, erasing = false), false)
+        }
 
         override fun onBeginRawErasing(shortcutErasing: Boolean, touchPoint: TouchPoint) =
             controller.callbacks.onBeginRawErasing(shortcutErasing)
@@ -613,6 +641,20 @@ internal class OnyxPenSession(
 
         override fun onRawErasingTouchPointListReceived(touchPointList: TouchPointList) =
             controller.callbacks.onRawErasingTouchPointListReceived(projectList(touchPointList, erasing = true))
+    }
+
+    // Where the firmware has painted ink since the screen was last handed back to the app.
+    private var inkArea: android.graphics.Rect? = null
+
+    private fun noteInkArea(list: TouchPointList) {
+        val points = list.points.orEmpty().filter { it.x.isFinite() && it.y.isFinite() }
+        if (points.isEmpty()) return
+        val margin = ((regionWidth ?: 0f) + INK_AREA_MARGIN_PX).toInt()
+        val stroke = android.graphics.Rect(
+            points.minOf { it.x }.toInt() - margin, points.minOf { it.y }.toInt() - margin,
+            points.maxOf { it.x }.toInt() + margin, points.maxOf { it.y }.toInt() + margin,
+        )
+        inkArea = inkArea?.apply { union(stroke) } ?: stroke
     }
 
     private fun projectList(list: TouchPointList, erasing: Boolean): List<InkSample> {
@@ -637,9 +679,11 @@ internal class OnyxPenSession(
         val width = regionWidth ?: return
         val color = regionColor ?: return
         val origin = IntArray(2).also(surfaceView::getLocationOnScreen)
+        val eraserTrack = style == ERASER_TRACK_STYLE || style == TouchHelper.STROKE_STYLE_DASH
         booxDisplay.applyFirmwareBrush(
             android.graphics.Rect(limit.left + origin[0], limit.top + origin[1], limit.right + origin[0], limit.bottom + origin[1]),
             style, width, color,
+            eraserParams = if (eraserTrack) eraserTrackParams(style, width) else null,
         )
     }
 
@@ -690,9 +734,10 @@ internal class OnyxPenSession(
         // firmware's own reader. So the style, width and colour are also given to the firmware
         // directly, the brush engine is switched to match, and the same is filed for the region.
         override fun setStrokeStyle(style: Int) {
-            ensureHelper().setStrokeStyle(style)
+            // The eraser track style is the firmware's own; the SDK may not know it.
+            runCatching { ensureHelper().setStrokeStyle(style) }
             regionStyle = style
-            runCatching { ensureHelper().setBrushRawDrawingEnabled(style !in listOf(TouchHelper.STROKE_STYLE_PENCIL, TouchHelper.STROKE_STYLE_DASH)) }
+            runCatching { ensureHelper().setBrushRawDrawingEnabled(true) }
         }
         override fun setStrokeWidth(widthPx: Float) {
             ensureHelper().setStrokeWidth(widthPx)
@@ -706,7 +751,16 @@ internal class OnyxPenSession(
         override fun enableUiPost() { booxDisplay.enableUiPost(surfaceView) }
         override fun disableUiPost() { booxDisplay.disableUiPost(surfaceView) }
         override fun hardwareInkDebugSummary(): String = booxDisplay.hardwareInkDebugSummary()
-        override fun invalidatePanel() { booxDisplay.invalidatePanel(surfaceView.rootView) }
+        override fun invalidatePanel() {
+            val root = surfaceView.rootView
+            val area = inkArea?.let { ink ->
+                val origin = IntArray(2).also(surfaceView::getLocationInWindow)
+                ink.offset(origin[0], origin[1])
+                ink.takeIf { it.intersect(0, 0, root.width, root.height) }
+            }
+            inkArea = null
+            booxDisplay.invalidatePanel(root, area)
+        }
         override fun refreshPanel() { booxDisplay.refresh(surfaceView.rootView) }
         override fun applyPalmLock(canvasScreenBounds: BooxRect, excludes: List<BooxRect>): Boolean =
             booxDisplay.applyPalmLock(canvasScreenBounds, excludes)
@@ -763,3 +817,5 @@ internal class OnyxPenSession(
         controller.detach()
     }
 }
+
+private const val INK_AREA_MARGIN_PX = 24f

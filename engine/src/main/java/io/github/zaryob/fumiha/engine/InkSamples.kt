@@ -13,10 +13,11 @@ fun usesPressureWidth(tool: String): Boolean =
     tool == "pen" || tool == "brush" || tool == "pencil" || tool == "charcoal"
 
 /**
- * Tools whose hardware preview changes with pen pressure. The marker is drawn at a fixed width by
- * the built-in renderer, but the BOOX engine widens it with pressure, so its pressure is kept too.
+ * Tools whose hardware preview changes with pen pressure. The marker and the ballpoint are drawn at
+ * a fixed width by the built-in renderer, but the BOOX engine shapes them with pressure, so their
+ * pressure is kept too.
  */
-fun recordsInkPressure(tool: String): Boolean = usesPressureWidth(tool) || tool == "marker"
+fun recordsInkPressure(tool: String): Boolean = usesPressureWidth(tool) || tool == "marker" || tool == "ballpoint"
 
 fun inkWidthFactor(pressure: Float?): Float = pressure?.let { 0.45f + it * 0.9f } ?: 1f
 
