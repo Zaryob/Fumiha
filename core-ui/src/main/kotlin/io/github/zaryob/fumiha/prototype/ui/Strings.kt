@@ -329,6 +329,7 @@ private val prototypeLabels = mapOf(
     "Tüm ayarlar" to R.string.p_tum_ayarlar,
     "Çizgiyi sil" to R.string.p_cizgiyi_sil,
     "Alanı sil" to R.string.p_alani_sil,
+    "Gelişmiş ayarlar" to R.string.p_gelismis_ayarlar,
     "Değdiği yeri sil" to R.string.p_degdigi_yeri_sil,
     "Sayfayı temizle" to R.string.p_sayfayi_temizle,
     "Kalem" to R.string.p_kalem,

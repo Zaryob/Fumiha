@@ -324,6 +324,7 @@
     <string name="p_tum_ayarlar">"All settings"</string>
     <string name="p_cizgiyi_sil">"Erase stroke"</string>
     <string name="p_degdigi_yeri_sil">"Erase what it touches"</string>
+    <string name="p_gelismis_ayarlar">"Advanced settings"</string>
     <string name="p_alani_sil">"Erase area"</string>
     <string name="p_sayfayi_temizle">"Clear page"</string>
     <string name="p_kalem">"Pen"</string>

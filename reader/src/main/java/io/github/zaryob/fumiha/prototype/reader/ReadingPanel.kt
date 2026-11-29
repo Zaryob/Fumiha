@@ -1142,12 +1142,10 @@ internal fun Strong(label: String, modifier: Modifier = Modifier) =
 @Composable
 private fun LookFlow(state: UiState) {
     if (state.catalog != null) {
-        ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
-        FontPreviewCards(state, includeDyslexic = true)
-        ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
-        MarginPresetRow(state)
-        StateSegment(state, "r.adv", "false" to "Temel", "true" to "Gelişmiş", modifier = Modifier.fillMaxWidth())
+        // The advanced settings open as their own list, as the More menu's lists do, instead of
+        // being added under the basic ones until the panel has to scroll.
         if (state.b("r.adv")) {
+            SubListBackRow(tr("Gelişmiş ayarlar"), "set:r.adv:false")
             Scope(state)
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Strong("Tema", Modifier.width(128.dp))
@@ -1168,7 +1166,13 @@ private fun LookFlow(state: UiState) {
                     StateSegment(state, "r.a.enc", "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
                 }
             }
+            return
         }
+        ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
+        FontPreviewCards(state, includeDyslexic = true)
+        ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+        MarginPresetRow(state)
+        MenuListRow(label = tr("Gelişmiş ayarlar"), action = "set:r.adv:true")
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
