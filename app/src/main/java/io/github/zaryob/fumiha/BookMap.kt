@@ -92,19 +92,25 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
     }
 
     Dialog(onDismissRequest = { dispatch("closeBookMap") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color.White).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The same paper and ink as the rest of the reader, not a white sheet of its own.
+        Column(Modifier.fillMaxSize().background(io.github.zaryob.fumiha.prototype.ui.Paper).padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.tools_book_map_title), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.tools_book_map_title), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
                     Text(snapshot.title, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 T(stringResource(R.string.tools_close), "closeBookMap")
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The position on the left, its actions on the right, all on one line.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (snapshot.epub) stringResource(R.string.tools_map_percent, visibleValue)
                     else stringResource(R.string.tools_map_page, visibleValue, snapshot.pages),
+                    Modifier.weight(1f),
                     color = Color.Black, fontWeight = FontWeight.Bold,
                 )
                 if (snapshot.canReturn) T(stringResource(R.string.tools_map_go_back), "bookMapReturn")
@@ -112,7 +118,8 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
             }
             BlackSlider(
                 visibleValue.toDouble(), start.toDouble(), end.toDouble(), 1.0,
-                stringResource(R.string.tools_map_position), Modifier.fillMaxWidth(),
+                // Room at both ends, so the thumb is not cut by the screen edge at the first page.
+                stringResource(R.string.tools_map_position), Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 onValueChange = { preview = it.roundToInt() },
                 onValueCommit = { target ->
                     preview = null
