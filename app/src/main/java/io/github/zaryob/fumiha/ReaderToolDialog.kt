@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,6 +116,9 @@ internal fun ReaderToolDialog(
         Box(
             Modifier
                 .fillMaxSize()
+                // The reader draws under the keyboard, so the card lifts itself above it to keep
+                // the note being typed in sight.
+                .imePadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
