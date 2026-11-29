@@ -171,7 +171,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 MarkCell(style, stringResource(label), swatch, Modifier.weight(1f)) { dispatch("markSelection:$style") }
             }
         }
-        if (state.color) SelectionColorRow(state, dispatch)
+        if (state.color) SelectionColorRow(state, dispatch, recolor = existing)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -269,7 +269,7 @@ private fun MarkCell(style: String, label: String, swatch: Color, modifier: Modi
 }
 
 @Composable
-private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit) {
+private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit, recolor: Boolean = false) {
     val colorLabels = listOf(
         R.string.tools_sel_yellow,
         R.string.tools_sel_blue,
@@ -295,7 +295,11 @@ private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit) {
                     .weight(1f)
                     .height(48.dp)
                     .semantics { contentDescription = label; if (active) selected = true }
-                    .clickable(role = Role.Button) { dispatch("set:r.hlc:$index") },
+                    .clickable(role = Role.Button) {
+                        dispatch("set:r.hlc:$index")
+                        // On a saved mark the colour is that mark's: it becomes a highlight in it.
+                        if (recolor) dispatch("markSelection:highlight")
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(

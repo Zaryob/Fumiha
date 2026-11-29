@@ -137,11 +137,13 @@ internal fun ReaderAnnotation.epubStyle(color: Boolean): org.readium.r2.navigato
     "strike" -> EpubStrikeStyle()
     "wavy" -> EpubWavyStyle()
     "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(android.graphics.Color.BLACK)
+    // The EPUB view lays its highlight over the text at about a third of the colour's strength, so
+    // the full swatch colours are passed: pale ones came out as a cream wash E Ink barely shows.
     else -> org.readium.r2.navigator.Decoration.Style.Highlight(
         if (color && colorIndex in 0..2) when (colorIndex) {
-            1 -> 0xFFB8CFE6.toInt()
-            2 -> 0xFFBBD7C5.toInt()
-            else -> 0xFFF2DE9B.toInt()
-        } else 0xFFB6B6B6.toInt(),
+            1 -> 0xFF2E5E8E.toInt()
+            2 -> 0xFF3D7051.toInt()
+            else -> 0xFFD4A017.toInt()
+        } else 0xFF6E6E6E.toInt(),
     )
 }
