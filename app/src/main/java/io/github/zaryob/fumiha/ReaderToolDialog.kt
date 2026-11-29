@@ -36,6 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -113,9 +120,30 @@ internal fun ReaderToolDialog(
             )
         }
     } else {
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focus = LocalFocusManager.current
+        // Where the card sits within the touch layer, so a touch on it is left to the card.
+        val layout = remember { arrayOfNulls<LayoutCoordinates>(2) }
         Box(
             Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { layout[0] = it }
+                // A touch on the page around the card, by hand or by pen, puts the card and the
+                // keyboard away instead of reaching the page.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val layer = layout[0]
+                        val card = layout[1]
+                        val onCard = layer != null && card != null && layer.isAttached && card.isAttached &&
+                            layer.localBoundingBoxOf(card).contains(down.position)
+                        if (onCard) return@awaitEachGesture
+                        down.consume()
+                        focus.clearFocus(force = true)
+                        keyboard?.hide()
+                        dispatch("dismissTool")
+                    }
+                }
                 // The reader draws under the keyboard, so the card lifts itself above it to keep
                 // the note being typed in sight.
                 .imePadding()
@@ -134,6 +162,7 @@ internal fun ReaderToolDialog(
                 modifier = Modifier
                     .widthIn(max = 580.dp)
                     .fillMaxWidth()
+                    .onGloballyPositioned { layout[1] = it }
                     .background(Paper)
                     .border(1.5.dp, Ink)
                     .clickable(interactionSource = interactionSource, indication = null) {}
