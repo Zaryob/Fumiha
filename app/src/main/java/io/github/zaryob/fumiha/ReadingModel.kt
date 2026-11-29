@@ -198,7 +198,31 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun customTemplateBitmap(id: String): Bitmap? = customTemplateStore.bitmap(id)
+    private val loadingTemplates = HashSet<Pair<String, Boolean>>()
+
+    /**
+     * The paper for [id] if it is in memory. Otherwise null while it is decoded in the background;
+     * [templateBitmapRevision] changes when it is ready. This is called while drawing.
+     */
+    fun customTemplateBitmap(id: String): Bitmap? = lookUpTemplate(id, thumbnail = false)
+
+    /** The same for a card or a preview, at a size that lets a whole screen of them stay in memory. */
+    fun customTemplateThumbnail(id: String): Bitmap? = lookUpTemplate(id, thumbnail = true)
+
+    private fun lookUpTemplate(id: String, thumbnail: Boolean): Bitmap? {
+        customTemplateStore.cached(id, thumbnail)?.let { return it }
+        val key = id to thumbnail
+        // A file that cannot be read stays in the set, so drawing does not keep asking for it.
+        if (loadingTemplates.add(key)) {
+            viewModelScope.launch {
+                if (withContext(Dispatchers.IO) { customTemplateStore.load(id, thumbnail) } != null) {
+                    loadingTemplates.remove(key)
+                    templateBitmapRevision++
+                }
+            }
+        }
+        return null
+    }
 
     fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null) {
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)

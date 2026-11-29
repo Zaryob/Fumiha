@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.data.StudyNoteEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -167,5 +168,19 @@ class ScrapPageTest {
         val templatedOnly = notebookPreview(listOf(cornellFirst, ruledBlank))
         assertEquals(ruledBlank, templatedOnly.page)
         assertEquals(2, templatedOnly.pageNumber)
+    }
+
+    @Test
+    fun aNoteSavedIntoACoveredNotebookStartsOnTheSecondPageAndLeavesTheCoverClean() {
+        val cover = ScrapPage(template = "cover-band")
+        val entry = StudyNoteEntry(id = "e", notebookId = "n", kind = "quote", quote = "Venedik", createdAt = 0L)
+
+        val (pages, target) = appendEntryToPages(listOf(cover), entry)
+
+        assertEquals(cover, pages[0])
+        assertEquals(1, target)
+        assertEquals(2, pages.size)
+        assertNull(pages[1].template)
+        assertFalse(pages[1].items.isEmpty())
     }
 }

@@ -475,7 +475,9 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                         .clickable(role = Role.Button) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    PagePreview(preview?.page ?: ScrapPage(), notebook.template, Modifier.fillMaxWidth())
+                    ThumbnailTemplates(model) {
+                        PagePreview(preview?.page ?: ScrapPage(), notebook.template, Modifier.fillMaxWidth())
+                    }
                     Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     if (preview != null) {

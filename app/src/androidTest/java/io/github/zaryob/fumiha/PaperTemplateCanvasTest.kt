@@ -124,4 +124,30 @@ class PaperTemplateCanvasTest {
             .copy(Bitmap.Config.ARGB_8888, false)
         assertEquals(Color.BLACK, captured.getPixel(captured.width / 2, captured.height / 2))
     }
+
+    /** The reader's note pad and ink strips are wide and short; the paper must not be squashed into them. */
+    @Test fun dotsKeepTheirShapeOnASurfaceThatIsNotPageShaped() {
+        val wide = render("dot", w = 1600, h = 320)
+        fun inked(x: Int, y: Int) = wide.getPixel(x, y) != paperBg
+        // How far apart the dot columns and the dot rows are, from the runs of marked pixels along each axis.
+        fun spacing(length: Int, markedAt: (Int) -> Boolean): Float {
+            val starts = (1 until length).filter { markedAt(it) && !markedAt(it - 1) }
+            assertTrue("Expected a row of dots, found ${starts.size}", starts.size >= 3)
+            return (starts.last() - starts.first()).toFloat() / (starts.size - 1)
+        }
+        val columns = spacing(wide.width) { x -> (0 until wide.height).any { inked(x, it) } }
+        val rows = spacing(wide.height) { y -> (0 until wide.width).any { inked(it, y) } }
+        assertEquals("columns=$columns rows=$rows", columns, rows, 2f)
+        // And they cover the pad from top to bottom rather than keeping a page's margins.
+        assertTrue((wide.height * 3 / 4 until wide.height).any { y -> (0 until wide.width).any { inked(it, y) } })
+    }
+
+    @Test fun aLayoutOnASurfaceThatIsNotPageShapedIsFittedAndCentred() {
+        val wide = render("cornell", w = 1600, h = 400)
+        // A 400px tall page is 300px wide, so nothing may be drawn outside the middle 300px.
+        for (y in 0 until wide.height) for (x in 0 until wide.width) {
+            if (x < 645 || x > 955) assertEquals("pixel $x,$y", paperBg, wide.getPixel(x, y))
+        }
+        assertTrue(nonPaperPixels(wide) > 100)
+    }
 }

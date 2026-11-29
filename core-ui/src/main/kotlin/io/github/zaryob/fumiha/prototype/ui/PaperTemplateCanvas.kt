@@ -26,6 +26,14 @@ private const val COLOR_DOT = 0x661E1D1B
 private const val COLOR_PRIMARY = 0x801E1D1B.toInt()
 private const val COLOR_ACCENT = 0xA69E4740.toInt()
 
+private const val PAGE_SHAPE_TOLERANCE = 0.01f
+
+/** The line spacing, in page units, of the papers that simply repeat. */
+private val TILED_STEPS = mapOf(
+    "dot" to 48f, "dot-tight" to 30f, "ruled" to 44f, "ruled-wide" to 70f, "ruled-narrow" to 43.5f,
+    "grid" to 50f, "grid-small" to 30f, "vertical" to 55f,
+)
+
 private val FIVE_W_LABELS = arrayOf("KİM", "NE", "NEREDE", "NE ZAMAN", "NEDEN", "NASIL")
 private val SWOT_LABELS = arrayOf("S", "W", "O", "T")
 private val ACADEMIC_LABELS = arrayOf("DERS", "KONU", "DÖNEM", "AD")
@@ -58,6 +66,7 @@ fun drawPaperTemplate(
     templateId: String,
     customBitmap: Bitmap? = null,
     backgroundColor: Int = DEFAULT_PAPER_BG,
+    tileUnitPx: Float? = null,
 ) {
     if (width <= 0f || height <= 0f) return
     val scratch = scratchLocal.get() ?: TemplateCanvasScratch()
@@ -92,10 +101,74 @@ fun drawPaperTemplate(
         }
         if (resolvedId == "blank") return
 
-        TemplateViewport(canvas, width, height, backgroundColor, scratch).drawBuiltIn(resolvedId)
+        val pageShaped = kotlin.math.abs(width / height - LOGICAL_WIDTH / LOGICAL_HEIGHT) <= PAGE_SHAPE_TOLERANCE
+        val step = TILED_STEPS[resolvedId]
+        when {
+            pageShaped -> TemplateViewport(canvas, width, height, backgroundColor, scratch).drawBuiltIn(resolvedId)
+            // A note pad or an ink strip: repeat the paper over all of it, at one scale for both directions.
+            step != null -> drawTiled(canvas, width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH), scratch)
+            // A layout or a cover has one right shape: fit the whole page and centre it.
+            else -> {
+                val fit = min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT)
+                canvas.translate((width - LOGICAL_WIDTH * fit) / 2f, (height - LOGICAL_HEIGHT * fit) / 2f)
+                TemplateViewport(canvas, LOGICAL_WIDTH * fit, LOGICAL_HEIGHT * fit, backgroundColor, scratch)
+                    .drawBuiltIn(resolvedId)
+            }
+        }
     } finally {
         scratch.linePaint.pathEffect = null
         canvas.restoreToCount(saveCount)
+    }
+}
+
+private fun drawTiled(
+    canvas: Canvas,
+    width: Float,
+    height: Float,
+    id: String,
+    step: Float,
+    unit: Float,
+    s: TemplateCanvasScratch,
+) {
+    val gap = max(4f, step * unit)
+    val first = gap / 2f
+    fun snap(value: Float) = floor(value) + 0.5f
+    if (id.startsWith("dot")) {
+        s.fillPaint.color = COLOR_DOT
+        val radius = max(1.1f, (if (id == "dot") 2.2f else 1.8f) * unit)
+        var y = first
+        while (y < height) {
+            var x = first
+            while (x < width) {
+                canvas.drawCircle(snap(x), snap(y), radius, s.fillPaint)
+                x += gap
+            }
+            y += gap
+        }
+        return
+    }
+    s.linePaint.color = COLOR_SECONDARY
+    s.linePaint.strokeWidth = max(1f, 1.4f * unit)
+    s.linePaint.pathEffect = null
+    if (id != "vertical") {
+        var y = first
+        while (y < height) {
+            canvas.drawLine(0f, snap(y), width, snap(y), s.linePaint)
+            y += gap
+        }
+    }
+    if (id == "vertical" || id.startsWith("grid")) {
+        var x = first
+        while (x < width) {
+            canvas.drawLine(snap(x), 0f, snap(x), height, s.linePaint)
+            x += gap
+        }
+    }
+    if (id == "ruled") {
+        s.linePaint.color = COLOR_ACCENT
+        s.linePaint.strokeWidth = max(1.1f, 1.8f * unit)
+        val margin = snap(min(138f * unit, width))
+        canvas.drawLine(margin, 0f, margin, height, s.linePaint)
     }
 }
 

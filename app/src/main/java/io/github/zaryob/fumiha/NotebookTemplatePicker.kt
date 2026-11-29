@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -76,6 +77,7 @@ import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.InkTertiary
+import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateCategory
@@ -282,13 +284,13 @@ private fun TemplateCatalog(
                             if (id == null) {
                                 AddCustomCard(Modifier.weight(1f), onAddCustom)
                             } else {
-                                TemplateCard(
+                                ThumbnailTemplates(model) { TemplateCard(
                                     id = id,
                                     label = templateName(model, id),
                                     selected = isSelected(id),
                                     onDelete = if (tab == PaperTemplateCategory.CUSTOM) ({ deleting = id }) else null,
                                     modifier = Modifier.weight(1f),
-                                ) { onPick(id) }
+                                ) { onPick(id) } }
                             }
                         }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -311,6 +313,18 @@ private fun TemplateCatalog(
         }
     }
     model.pendingPdfTemplate?.let { PdfPageDialog(model, it) }
+}
+
+/** Custom papers inside are drawn from their small copies. */
+@Composable
+internal fun ThumbnailTemplates(model: ReadingModel, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalCustomTemplateBitmap provides { id ->
+            model.templateBitmapRevision
+            model.customTemplateThumbnail(id)
+        },
+        content = content,
+    )
 }
 
 @Composable

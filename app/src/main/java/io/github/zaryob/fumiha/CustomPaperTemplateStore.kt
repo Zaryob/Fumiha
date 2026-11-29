@@ -47,6 +47,8 @@ private const val TEMPLATE_WIDTH = 1500
 private const val TEMPLATE_HEIGHT = 2000
 private const val PAPER_BG_COLOR = 0xFFFAF8F4.toInt()
 private const val TEMPLATE_CACHE_BYTES = 24 * 1024 * 1024
+private const val THUMBNAIL_CACHE_BYTES = 12 * 1024 * 1024
+private const val THUMBNAIL_SAMPLE = 4
 private val PDF_MAGIC = byteArrayOf('%'.code.toByte(), 'P'.code.toByte(), 'D'.code.toByte(), 'F'.code.toByte(), '-'.code.toByte())
 
 internal class CustomPaperTemplateStore(
@@ -62,15 +64,31 @@ internal class CustomPaperTemplateStore(
 
     fun list(): List<CustomPaperTemplate> = synchronized(indexLock) { readIndexLocked() }
 
-    fun bitmap(id: String): Bitmap? {
+    /** Small copies for cards and previews, so a screen full of them never crowds out the open page's paper. */
+    private val thumbnailCache = object : LruCache<String, Bitmap>(THUMBNAIL_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    private fun cache(thumbnail: Boolean) = if (thumbnail) thumbnailCache else bitmapCache
+
+    /** What is already in memory. Safe to call while drawing: it never touches a file. */
+    fun cached(id: String, thumbnail: Boolean = false): Bitmap? = cache(thumbnail).get(id)?.takeIf { !it.isRecycled }
+
+    /** Decodes the template unless it is in memory already; call this off the main thread. */
+    fun load(id: String, thumbnail: Boolean = false): Bitmap? {
         val target = pngFile(id) ?: return null
-        bitmapCache.get(id)?.takeIf { !it.isRecycled }?.let { return it }
+        cached(id, thumbnail)?.let { return it }
         if (!target.isFile) return null
-        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            if (thumbnail) inSampleSize = THUMBNAIL_SAMPLE
+        }
         val decoded = runCatching { BitmapFactory.decodeFile(target.absolutePath, opts) }.getOrNull() ?: return null
-        bitmapCache.put(id, decoded)
+        cache(thumbnail).put(id, decoded)
         return decoded
     }
+
+    fun bitmap(id: String): Bitmap? = load(id)
 
     suspend fun inspectOrImport(uri: Uri): CustomTemplateImportResult = withContext(Dispatchers.IO) {
         try {
@@ -174,6 +192,7 @@ internal class CustomPaperTemplateStore(
             }
         }
         bitmapCache.remove(id)
+        thumbnailCache.remove(id)
         pngFile(id)?.delete()
         Unit
     }

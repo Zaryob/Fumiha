@@ -63,7 +63,8 @@ fun PaperTemplateSurface(
     ) {
         Canvas(Modifier.matchParentSize()) {
             drawIntoCanvas {
-                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb())
+                // Off the page shape, one page unit is half a dp: dots 24dp apart whatever the pad's size.
+                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb(), 0.5.dp.toPx())
             }
         }
         content()

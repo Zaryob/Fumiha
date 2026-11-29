@@ -206,7 +206,8 @@ internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry
     val pages = existing.toMutableList()
     fun placeOnTail(w: Float, h: Float, apply: (ScrapPage, Float, Float) -> ScrapPage) {
         var target = pages.last()
-        var spot = target.firstFreeSpot(w, h)
+        // A cover takes only what the user puts on it by hand; saved notes start on the paper after it.
+        var spot = if (isCoverTemplateId(target.template)) null else target.firstFreeSpot(w, h)
         if (spot == null) {
             pages += ScrapPage()
             target = pages.last()

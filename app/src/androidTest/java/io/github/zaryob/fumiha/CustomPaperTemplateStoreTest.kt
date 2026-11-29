@@ -230,4 +230,23 @@ class CustomPaperTemplateStoreTest {
             }
         }
     }
+
+    @Test fun lookupsNeverDecodeAndThumbnailsAreSmallAndCachedApart() = runBlocking {
+        val imported = store.inspectOrImport(writeImageFile("lazy.png").toUri()) as CustomTemplateImportResult.Imported
+        val id = imported.template.id
+        val cold = CustomPaperTemplateStore(context, rootDir = File(tempDir, "templates"))
+
+        assertNull(cold.cached(id))
+        assertNull(cold.cached(id, thumbnail = true))
+
+        val thumb = checkNotNull(cold.load(id, thumbnail = true))
+        assertTrue("thumbnail ${thumb.width}x${thumb.height}", thumb.width <= 400 && thumb.height <= 520)
+        assertNotNull(cold.cached(id, thumbnail = true))
+        assertNull(cold.cached(id))
+
+        assertEquals(1500, checkNotNull(cold.load(id)).width)
+        cold.delete(id)
+        assertNull(cold.cached(id))
+        assertNull(cold.cached(id, thumbnail = true))
+    }
 }
