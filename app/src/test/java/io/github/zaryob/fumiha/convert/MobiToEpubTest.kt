@@ -34,6 +34,27 @@ class MobiToEpubTest {
         assertTrue("headings become the table of contents", report.navEntries >= 2)
     }
 
+    @Test fun aBookReadFromItsFileConvertsAsFromItsBytes() {
+        val count = 12
+        val images = List(count) { i ->
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(64 * 1024) { (it * 31 + i).toByte() }
+        }
+        val html = "<html><body>" + (1..count).joinToString("") { "<p>Resim $it<img recindex=\"%05d\"></p>".format(it) } + "</body></html>"
+        val book = buildMobi6(html.toByteArray(Charsets.UTF_8), title = "Resimli", author = "Yazar", images = images)
+        val source = temp.newFile("book.mobi").apply { writeBytes(book) }
+        val fromFile = temp.newFile("from-file.epub")
+        val fromBytes = temp.newFile("from-bytes.epub")
+        MobiToEpub.convert(source, fromFile)
+        MobiToEpub.convert(book, fromBytes)
+        assertEquals(count, validateEpub(fromFile).images)
+        fun entries(file: File) = ZipFile(file).use { zip ->
+            zip.entries().toList().associate { it.name to zip.getInputStream(it).readBytes().contentHashCode() }
+        }
+        assertEquals(entries(fromBytes), entries(fromFile))
+        // The archive starts with its uncompressed mimetype, as EPUB readers require.
+        assertEquals("mimetype", ZipFile(fromFile).use { it.entries().nextElement().name })
+    }
+
     @Test fun downloadedSamplesConvert() {
         val dir = File(System.getenv("FUMIHA_SAMPLES") ?: System.getProperty("fumiha.samples") ?: "")
         val files = dir.listFiles { f -> f.extension.lowercase() in setOf("mobi", "azw3", "azw", "prc") }.orEmpty()

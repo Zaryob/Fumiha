@@ -1,27 +1,39 @@
 package io.github.zaryob.fumiha.convert
 
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.charset.Charset
 
 internal class MobiDrmException : IOException("DRM-protected documents are not supported")
 internal class MobiFormatException(message: String) : IOException(message)
 
-/** Palm database records of a MOBI, PRC, AZW or AZW3 file. */
-internal class PalmDatabase(val bytes: ByteArray) {
+/**
+ * Palm database records of a MOBI, PRC, AZW or AZW3 file. A file is read through a memory map
+ * ([map]), so its pages come from storage as records are read and the system can drop them again,
+ * instead of the whole book sitting in the app's memory while it is converted.
+ */
+internal class PalmDatabase private constructor(private val data: ByteBuffer) {
+    constructor(bytes: ByteArray) : this(ByteBuffer.wrap(bytes))
+
+    private val size = data.capacity()
     val name: String
     val type: String
     private val offsets: IntArray
 
     init {
-        if (bytes.size < 86) throw MobiFormatException("Invalid PDB header")
-        name = String(bytes, 0, 32, Charsets.ISO_8859_1).substringBefore('\u0000').replace('_', ' ').trim()
-        type = String(bytes, 60, 8, Charsets.ISO_8859_1)
-        val count = u16(bytes, 76)
-        if (count <= 0 || 78 + count * 8 > bytes.size) throw MobiFormatException("Invalid PDB record table")
+        if (size < 86) throw MobiFormatException("Invalid PDB header")
+        name = String(read(0, 32), Charsets.ISO_8859_1).substringBefore('\u0000').replace('_', ' ').trim()
+        type = String(read(60, 8), Charsets.ISO_8859_1)
+        val count = data.getShort(76).toInt() and 0xFFFF
+        if (count <= 0 || 78 + count * 8 > size) throw MobiFormatException("Invalid PDB record table")
         // Offsets are clamped and kept ascending so a truncated or damaged file cannot index past its end.
         offsets = IntArray(count + 1) { index ->
-            if (index == count) bytes.size else u32(bytes, 78 + index * 8).coerceIn(0L, bytes.size.toLong()).toInt()
+            if (index == count) size
+            else (data.getInt(78 + index * 8).toLong() and 0xFFFFFFFFL).coerceIn(0L, size.toLong()).toInt()
         }
         for (i in 1..count) if (offsets[i] < offsets[i - 1]) offsets[i] = offsets[i - 1]
     }
@@ -30,16 +42,25 @@ internal class PalmDatabase(val bytes: ByteArray) {
 
     fun record(index: Int): ByteArray {
         if (index !in 0 until recordCount) return ByteArray(0)
-        val start = offsets[index].coerceIn(0, bytes.size)
-        val end = offsets[index + 1].coerceIn(start, bytes.size)
-        return bytes.copyOfRange(start, end)
+        val start = offsets[index].coerceIn(0, size)
+        val end = offsets[index + 1].coerceIn(start, size)
+        return read(start, end - start)
     }
 
     fun recordStartsWith(index: Int, tag: String): Boolean {
         if (index !in 0 until recordCount) return false
         val start = offsets[index]
         if (offsets[index + 1] - start < tag.length) return false
-        return tag.indices.all { bytes[start + it] == tag[it].code.toByte() }
+        return tag.indices.all { data.get(start + it) == tag[it].code.toByte() }
+    }
+
+    private fun read(start: Int, length: Int): ByteArray =
+        ByteArray(length).also { data.duplicate().apply { position(start) }.get(it) }
+
+    companion object {
+        fun map(file: File): PalmDatabase = RandomAccessFile(file, "r").use { access ->
+            PalmDatabase(access.channel.map(FileChannel.MapMode.READ_ONLY, 0, access.length()))
+        }
     }
 }
 
@@ -171,8 +192,9 @@ internal class MobiHeader(val db: PalmDatabase, val start: Int) {
 }
 
 /** Opens the MOBI 6 header and, for KF8 or hybrid files, the KF8 header. */
-internal class MobiFile(bytes: ByteArray) {
-    val db = PalmDatabase(bytes)
+internal class MobiFile(val db: PalmDatabase) {
+    constructor(bytes: ByteArray) : this(PalmDatabase(bytes))
+
     val mobi6: MobiHeader
     val kf8: MobiHeader?
 

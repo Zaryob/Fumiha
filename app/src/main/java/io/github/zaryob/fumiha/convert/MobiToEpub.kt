@@ -22,8 +22,12 @@ internal data class MobiSummary(
  * contents, search, selection and read-aloud all come along.
  */
 internal object MobiToEpub {
-    fun convert(source: ByteArray, target: File): MobiSummary {
-        val mobi = MobiFile(source)
+    fun convert(source: ByteArray, target: File): MobiSummary = convert(MobiFile(source), target)
+
+    /** Reads [source] through a memory map rather than copying the whole book into memory first. */
+    fun convert(source: File, target: File): MobiSummary = convert(MobiFile(PalmDatabase.map(source)), target)
+
+    private fun convert(mobi: MobiFile, target: File): MobiSummary {
         val temporary = File(target.parentFile, target.name + ".part")
         try {
             val summary = temporary.outputStream().buffered().use { out -> convert(mobi, out) }
@@ -38,14 +42,14 @@ internal object MobiToEpub {
         val kf8 = mobi.kf8
         val header = kf8 ?: mobi.mobi6
         val metadata = metadata(mobi, header)
-        val builder = EpubBuilder(metadata)
+        val builder = EpubBuilder(metadata, out)
         val resources = Resources(mobi.db, mobi.firstResource)
         val cover = header.exthInt(201)?.takeIf { it >= 0 }?.let(resources::image)
         val converted = if (kf8 != null) Kf8Book(mobi.db, kf8, resources).build(builder)
         else Mobi6Book(mobi.db, mobi.mobi6, resources).build(builder)
         resources.flush(builder)
         if (cover != null) builder.coverHref = cover.removePrefix("../")
-        builder.write(out)
+        builder.finish()
         return MobiSummary(metadata, header.exthInt(201)?.let(resources::bytes), kf8 != null, converted.first, converted.second, resources.count)
     }
 
@@ -394,6 +398,8 @@ private class Kf8Book(private val db: PalmDatabase, private val header: MobiHead
             }
             document.select("[data-AmznRemoved], [data-amznremoved]").forEach { it.removeAttr("data-AmznRemoved") }
             builder.addXhtml("text/" + part.name, EpubBuilder.serializeXhtml(document), inSpine = true)
+            // Written out; only the original markup is still needed, to resolve the contents.
+            part.text = ""
         }
         for ((index, name) in flowNames) {
             var content = String(flows[index], charset)

@@ -73,16 +73,17 @@ internal object Fb2ToEpub {
 
     fun convert(fb2: Document, out: java.io.OutputStream): Fb2Summary {
         val metadata = metadata(fb2)
-        val builder = EpubBuilder(metadata)
-        val binaries = fb2.select("binary").associate { binary ->
-            val data = runCatching { Base64.getMimeDecoder().decode(binary.wholeText().trim()) }.getOrDefault(ByteArray(0))
-            binary.attr("id") to data
+        val builder = EpubBuilder(metadata, out)
+        // Pictures are decoded one at a time as they are written, not all of them up front.
+        val binaryElements = fb2.select("binary").associateBy { it.attr("id") }
+        fun binary(id: String): ByteArray? = binaryElements[id]?.let { element ->
+            runCatching { Base64.getMimeDecoder().decode(element.wholeText().trim()) }.getOrNull()
         }
         val imageHrefs = linkedMapOf<String, String>()
         fun image(reference: String): String? {
             val id = reference.removePrefix("#")
             imageHrefs[id]?.let { return "../$it" }
-            val data = binaries[id]?.takeIf { it.isNotEmpty() } ?: return null
+            val data = binary(id)?.takeIf { it.isNotEmpty() } ?: return null
             val (type, extension) = imageMediaType(data) ?: return null
             val href = "images/" + safeName(id.substringBeforeLast('.')) + "-" + imageHrefs.size + "." + extension
             builder.addResource(href, type, data)
@@ -137,9 +138,9 @@ internal object Fb2ToEpub {
         builder.addResource("styles/fb2.css", "text/css", CSS.toByteArray())
         builder.nav = nav
         val coverId = fb2.selectFirst("description > title-info > coverpage")?.children()?.firstOrNull()?.let(::href)
-        val coverBytes = coverId?.removePrefix("#")?.let(binaries::get)?.takeIf { it.isNotEmpty() }
+        val coverBytes = coverId?.removePrefix("#")?.let(::binary)?.takeIf { it.isNotEmpty() }
         coverId?.let(::image)?.let { builder.coverHref = it.removePrefix("../") }
-        builder.write(out)
+        builder.finish()
         return Fb2Summary(metadata, coverBytes, units.size, nav.size)
     }
 

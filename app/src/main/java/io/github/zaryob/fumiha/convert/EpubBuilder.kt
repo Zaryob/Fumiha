@@ -4,7 +4,6 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Entities
 import org.jsoup.parser.Parser
-import java.io.File
 import java.io.OutputStream
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -29,15 +28,33 @@ internal data class NavPoint(val title: String, val href: String, val depth: Int
 /**
  * Writes a minimal EPUB 3 package. Text documents are passed as HTML of any quality: they are
  * re-serialised as well-formed XHTML so that Readium (and the WebView in XML mode) accept them.
+ *
+ * Each document and resource goes into the archive as soon as it is added, so a book's images and
+ * text are not all held in memory at once; the package file and the table of contents, which list
+ * them, follow in [finish]. Only the mimetype has to come first in an EPUB archive.
  */
-internal class EpubBuilder(private val metadata: ConvertedMetadata) {
-    private class Item(val id: String, val href: String, val mediaType: String, val bytes: ByteArray, val properties: String? = null)
+internal class EpubBuilder(private val metadata: ConvertedMetadata, stream: OutputStream) {
+    private class Item(val id: String, val href: String, val mediaType: String, val properties: String? = null)
 
     private val items = mutableListOf<Item>()
     private val spine = mutableListOf<String>()
     private val usedHrefs = hashSetOf<String>()
+    private val zip = ZipOutputStream(stream)
     var nav: List<NavPoint> = emptyList()
     var coverHref: String? = null
+
+    init {
+        val mimetype = "application/epub+zip".toByteArray(Charsets.US_ASCII)
+        zip.putNextEntry(ZipEntry("mimetype").apply {
+            method = ZipEntry.STORED
+            size = mimetype.size.toLong()
+            compressedSize = size
+            crc = CRC32().apply { update(mimetype) }.value
+        })
+        zip.write(mimetype)
+        zip.closeEntry()
+        zip.entry("META-INF/container.xml", CONTAINER.toByteArray())
+    }
 
     /** Adds a text document; [html] may be tag soup ([xml] = false) or XHTML-ish ([xml] = true). */
     fun addDocument(href: String, html: String, xml: Boolean = false, title: String = "") {
@@ -62,32 +79,18 @@ internal class EpubBuilder(private val metadata: ConvertedMetadata) {
     private fun add(href: String, mediaType: String, bytes: ByteArray, properties: String?): String {
         require(usedHrefs.add(href)) { "Duplicate EPUB entry $href" }
         val id = "i" + items.size
-        items += Item(id, href, mediaType, bytes, properties)
+        zip.entry("OEBPS/$href", bytes)
+        items += Item(id, href, mediaType, properties)
         return id
     }
 
-    fun write(target: File) {
-        target.outputStream().buffered().use { write(it) }
-    }
-
-    fun write(stream: OutputStream) {
+    /** Writes the cover page, the table of contents and the package file, and closes the archive. */
+    fun finish() {
         addCoverPage()
-        val navXhtml = buildNav()
-        ZipOutputStream(stream).use { zip ->
-            val mimetype = "application/epub+zip".toByteArray(Charsets.US_ASCII)
-            zip.putNextEntry(ZipEntry("mimetype").apply {
-                method = ZipEntry.STORED
-                size = mimetype.size.toLong()
-                compressedSize = size
-                crc = CRC32().apply { update(mimetype) }.value
-            })
-            zip.write(mimetype)
-            zip.closeEntry()
-            zip.entry("META-INF/container.xml", CONTAINER.toByteArray())
-            zip.entry("OEBPS/content.opf", buildOpf().toByteArray())
-            zip.entry("OEBPS/nav.xhtml", navXhtml.toByteArray())
-            for (item in items) zip.entry("OEBPS/" + item.href, item.bytes)
-        }
+        zip.entry("OEBPS/nav.xhtml", buildNav().toByteArray())
+        zip.entry("OEBPS/content.opf", buildOpf().toByteArray())
+        // Closes the stream it was given too, as writing the whole book at once did.
+        zip.close()
     }
 
     private fun ZipOutputStream.entry(name: String, bytes: ByteArray) {

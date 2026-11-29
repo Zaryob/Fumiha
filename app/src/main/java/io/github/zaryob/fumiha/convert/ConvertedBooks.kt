@@ -29,7 +29,7 @@ internal class ConvertedBooks(private val directory: File, private val keep: Int
             when (format) {
                 BookFormat.MOBI -> {
                     if (source.length() > MAX_SOURCE) throw IOException("Book is too large to convert")
-                    MobiToEpub.convert(source.readBytes(), target)
+                    MobiToEpub.convert(source, target)
                 }
                 BookFormat.FB2 -> Fb2ToEpub.convert(source, target)
                 else -> throw IOException("No converter for $format")
