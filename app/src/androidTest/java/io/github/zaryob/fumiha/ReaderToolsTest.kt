@@ -650,7 +650,9 @@ class ReaderToolsTest {
         val defaults = initialCatalogState()
         val original = epubPreferences(defaults)
         assertEquals(false, original.publisherStyles)
-        assertEquals(ColumnCount.AUTO, original.columnCount)
+        // "Automatic" columns follow the book view: one upright, two lying wide.
+        assertEquals(ColumnCount.ONE, original.columnCount)
+        assertEquals(ColumnCount.TWO, epubPreferences(defaults, landscape = true).columnCount)
         val customized = epubPreferences(defaults.update(
             "r.f.family" to "dyslexic", "r.f.weight" to 600.0, "r.a.cols" to 2,
             "r.a.hyph" to true, "r.a.indent" to true, "r.a.para" to .4,
