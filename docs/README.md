@@ -15,3 +15,4 @@ Note Air6 C üzerinde öğrendiklerimiz. Çoğu SDK belgesinde yazmıyor; cihazd
 | Belge | Konu |
 | --- | --- |
 | [Kalem](boox/kalem.md) | Mürekkebi firmware'e çizdirmek |
+| [Şekil sürükleme](boox/sekil-surukleme.md) | Kalem motoru ekranı tutarken uygulamanın çizdiği şekil |

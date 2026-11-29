@@ -51,4 +51,4 @@ Kitap sayfası, defter ve hızlı not aynı köprüyü kullanır.
 
 ## Şekiller
 
-Firmware şekil çizmez. Dikdörtgen, ok, alt çizgi gibi şekiller uygulama tarafından çizilir.
+Firmware şekil çizmez. Dikdörtgen, ok, alt çizgi gibi şekiller uygulama tarafından çizilir; bunun hikâyesi ayrı: [Şekil sürükleme](sekil-surukleme.md).
