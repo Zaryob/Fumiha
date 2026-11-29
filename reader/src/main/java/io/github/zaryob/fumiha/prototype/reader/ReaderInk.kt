@@ -238,7 +238,7 @@ internal fun InkLayer(
 ) {
     val dispatch = LocalDispatch.current
     val book = state.i("r.book")
-    val page = state.i("r.page")
+    val page = state.inkSheet()
     val tool = state.s("r.pen.tool")
     val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
     // A tap still folds open pen bars and panels when page taps are otherwise switched off.

@@ -189,6 +189,22 @@ fun penWidthFraction(width: Int): Float =
 const val READER_INK_WIDTH = 1000
 const val READER_INK_HEIGHT = 1333
 
+/**
+ * An EPUB page has no fixed number: the same position starts other text at another font size,
+ * margin or screen size. Its ink is saved on a sheet of the layout it was written in, numbered
+ * `layout * EPUB_INK_LAYOUT_STRIDE + position`, so it shows again only on that layout.
+ */
+const val EPUB_INK_LAYOUT_STRIDE = 10_000_000
+private const val EPUB_INK_LAYOUTS = 199
+
+/** The layout number an EPUB ink sheet is saved under, from a description of the layout. */
+fun epubInkLayout(signature: String): Int = (signature.hashCode() and Int.MAX_VALUE) % EPUB_INK_LAYOUTS + 1
+
+fun epubInkSheet(layout: Int, position: Int): Int = layout * EPUB_INK_LAYOUT_STRIDE + position.coerceIn(1, EPUB_INK_LAYOUT_STRIDE - 1)
+
+/** The page, or the EPUB position, an ink sheet is shown under in lists and exports. */
+fun inkSheetPage(sheet: Int): Int = sheet % EPUB_INK_LAYOUT_STRIDE
+
 internal data class Fixture(
     val initial: Map<String, Any?>,
     val tours: List<Map<String, Any?>>,
@@ -227,16 +243,22 @@ data class UiState internal constructor(
     fun reduce(action: String) = Reducer(this).dispatch(action)
     fun update(vararg values: Pair<String, Any?>) = Reducer(this).update(values)
 
+    /**
+     * The sheet the page in view writes its ink on: the page number, or in an EPUB its position
+     * on the layout it is read in (see [EPUB_INK_LAYOUT_STRIDE]).
+     */
+    fun inkSheet(): Int = if (b("r.epub")) i("r.inkSheet").takeIf { it > 0 } ?: i("r.page") else i("r.page")
+
     internal fun inkKey(split: Boolean = false) = if (split) {
         "r.splitInk.${i("r.book")}"
     } else {
-        "r.ink.${i("r.book")}:${i("r.page")}"
+        "r.ink.${i("r.book")}:${inkSheet()}"
     }
 
     fun redoKey(split: Boolean = false) = if (split) {
         "r.redoSplitInk.${i("r.book")}"
     } else {
-        "r.redoInk.${i("r.book")}:${i("r.page")}"
+        "r.redoInk.${i("r.book")}:${inkSheet()}"
     }
 
     fun ink(split: Boolean = false) = inkStrokes(list(inkKey(split)))

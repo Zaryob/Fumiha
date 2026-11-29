@@ -31,6 +31,23 @@ class ReducerTest {
         assertEquals(1f, inkStrokeOpacity(fountain.kind, fountain.w))
     }
 
+    @Test fun epubInkIsKeptWithTheLayoutItWasWrittenIn() {
+        val small = epubInkLayout("fontSize=1.0|1404x1872")
+        val large = epubInkLayout("fontSize=1.4|1404x1872")
+        assertTrue(small != large)
+        val reading = initialCatalogState().update("r.book" to 3, "r.epub" to true, "r.page" to 53)
+        val written = reading.update("r.inkSheet" to epubInkSheet(small, 53))
+            .reduce("ink:3:#1E1D1B:100,120 200,300:pen")
+        assertEquals(1, written.ink().size)
+        assertEquals(53, inkSheetPage(written.inkSheet()))
+        // The same position laid out larger is another page: the ink stays off it.
+        assertTrue(written.update("r.inkSheet" to epubInkSheet(large, 53)).ink().isEmpty())
+        assertEquals(1, written.update("r.inkSheet" to epubInkSheet(small, 53)).ink().size)
+        // A PDF page is its own sheet.
+        val pdf = initialCatalogState().update("r.book" to 3, "r.page" to 7, "r.inkSheet" to epubInkSheet(small, 53))
+        assertEquals(7, pdf.inkSheet())
+    }
+
     @Test fun backClosesOneReaderLayerAtATime() {
         var state = reader(mapOf("sel" to "note", "pen" to mapOf("on" to true), "panel" to "toc", "menu" to true))
         state = reduce(state, "back")

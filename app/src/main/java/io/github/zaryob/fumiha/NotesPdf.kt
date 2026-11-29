@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -216,7 +217,7 @@ internal fun writeReaderNotesPdf(context: Context, book: Book, notes: ReaderNote
         if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
             flow.space(6f)
             flow.text(context.getString(R.string.tools_notes_export_ink), headingPaint, after = 8f)
-            for ((page, strokes) in inkPages) flow.ink(strokes, context.getString(R.string.tools_notes_export_page, page))
+            for ((page, strokes) in inkPages) flow.ink(strokes, context.getString(R.string.tools_notes_export_page, inkSheetPage(page)))
             flow.ink(notebookInk, context.getString(R.string.tools_notes_export_ink_notebook))
         }
         flow.finish()

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import android.content.Context
 import android.text.TextUtils.htmlEncode
 import io.github.zaryob.fumiha.data.Book
@@ -75,7 +76,7 @@ internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: Re
     if (inkPages.isNotEmpty() || "notebook" in notes.ink) {
         append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_ink)), "</h2>\n")
         for ((page, raw) in inkPages) {
-            val label = context.getString(R.string.tools_notes_export_page, page)
+            val label = context.getString(R.string.tools_notes_export_page, inkSheetPage(page))
             appendInk(label, decodeInk(raw))
         }
         notes.ink["notebook"]?.let {

@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -379,7 +380,7 @@ class ReadingActivity : FragmentActivity() {
                         when (state.s("screen")) {
                             "reader", "zones", "qbset" -> {
                                 val document = model.document
-                                if (booxDisplay != null && document is FixedPageDocument && state.s("screen") == "reader") {
+                                if (booxDisplay != null && (document is FixedPageDocument || document is EpubDocument) && state.s("screen") == "reader") {
                                     OnyxHardwarePenHost(
                                         boox = booxDisplay!!,
                                         state = state,
@@ -971,7 +972,7 @@ class ReadingActivity : FragmentActivity() {
         val projection = state.value("r.inkProjection") as? InkProjection
         val canDraw = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
             state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !state.b("r.scrap.full") &&
-            state.s("r.split") != "ink" && !state.pdfSpread() && state.i("r.inkPage") == state.i("r.page") &&
+            state.s("r.split") != "ink" && !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page")) &&
             // While the pen engine holds the screen the panel shows nothing the app draws until the
             // pen lifts, so a shape being dragged appeared only once placed. Shapes and marks, which
             // the firmware cannot draw itself, are taken by the app as ordinary pen input instead.
@@ -992,10 +993,10 @@ class ReadingActivity : FragmentActivity() {
                     // The firmware draws the eraser's track as wide as the eraser reaches.
                     val mode = penEraseMode(state.s("r.pen.erase"))
                     val reachPx = 2f * penEraserRadius(mode) / READER_INK_WIDTH * projection.width
-                    OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, mode, "#000000",
+                    OnyxPenTarget(state.i("r.book"), state.inkSheet(), projection, it, kind, mode, "#000000",
                         android.graphics.Color.BLACK, reachPx / density, reachPx, state.penPalmLock())
                 } else {
-                    OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, state.penShape(), color,
+                    OnyxPenTarget(state.i("r.book"), state.inkSheet(), projection, it, kind, state.penShape(), color,
                         argb, width, computeOnyxStrokeWidthPx(kind, width, density), state.penPalmLock())
                 }
             }
@@ -1032,7 +1033,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun commitNativeInk(target: OnyxPenTarget, samples: List<InkSample>, erasing: Boolean) {
-        if (model.state.i("r.book") != target.book || model.state.i("r.page") != target.page) return
+        if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return
         // A pen touch on the page folds the open pen bars into their button, as a finger does. It
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
         if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
@@ -1240,7 +1241,7 @@ class ReadingActivity : FragmentActivity() {
 
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
-    @OptIn(ExperimentalReadiumApi::class)
+    @OptIn(ExperimentalReadiumApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
     @Composable
     private fun EpubPage(document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -1248,6 +1249,7 @@ class ReadingActivity : FragmentActivity() {
         var container by remember { mutableStateOf<FragmentContainerView?>(null) }
         var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
+        var epubSize by remember { mutableStateOf(IntSize.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         val preferences = epubPreferences(state)
         AndroidView(
@@ -1258,8 +1260,18 @@ class ReadingActivity : FragmentActivity() {
                     descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
                 }.also { container = it }
             },
-            modifier = modifier.onGloballyPositioned { epubOrigin = it.positionInRoot() },
+            modifier = modifier.onGloballyPositioned {
+                epubOrigin = it.positionInRoot()
+                epubSize = it.size
+            },
         )
+        // While the pen is out the book view takes no touch of its own: a pen stroke or a resting
+        // hand must not turn the page or start a selection under the ink.
+        if (state.b("r.pen.on")) Box(modifier.pointerInteropFilter { true })
+        val layoutKey = preferences.toString()
+        LaunchedEffect(document, layoutKey, epubSize) {
+            model.onEpubLayout(document, layoutKey, epubSize.width, epubSize.height)
+        }
         val host = container ?: return
         val customFontName = state.s("r.f.customName")
         val customFontPath = state.s("r.f.customPath")

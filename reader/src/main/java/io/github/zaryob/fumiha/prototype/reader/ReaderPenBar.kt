@@ -268,7 +268,7 @@ internal fun PenBar(
     val book = state.i("r.book")
     val isSplit = live && state.s("r.split") == "ink" && state.s("r.pen.surface") != "page"
     val area = if (isSplit) "split" else "page"
-    val inkPath = if (isSplit) "r.splitInk.$book" else "r.ink.$book:${state.i("r.page")}"
+    val inkPath = if (isSplit) "r.splitInk.$book" else "r.ink.$book:${state.inkSheet()}"
     val hasInk = state.ink(split = isSplit).isNotEmpty()
     val hasUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else hasInk
     val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.redoInk(split = isSplit).isNotEmpty()

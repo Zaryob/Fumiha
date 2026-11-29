@@ -170,7 +170,8 @@ private fun ReadingScreen(
     var drawBoxEnd by remember { mutableStateOf<Offset?>(null) }
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
-    val penSupported = book.fixed || split == "ink"
+    // An EPUB page takes ink too, kept with the layout it was written in.
+    val penSupported = book.fixed || split == "ink" || (live && state.b("r.epub"))
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     val statusHeight = if (status) STATUS_ROW_HEIGHT else 0.dp
     val footerHeight = statusHeight

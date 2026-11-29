@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -25,7 +26,7 @@ internal fun writeInkPdf(
         val paperNumber = if (slot == "notebook") Int.MAX_VALUE else slot.toIntOrNull() ?: return@mapNotNull null
         val strokes = runCatching { JSONArray(raw) }.getOrNull() ?: return@mapNotNull null
         val label = if (slot == "notebook") context.getString(R.string.tools_notes_export_ink_notebook)
-        else context.getString(R.string.tools_notes_export_page, paperNumber)
+        else context.getString(R.string.tools_notes_export_page, inkSheetPage(paperNumber))
         if (paperNumber > 0 && strokes.length() > 0) InkPdfPage(paperNumber, label, strokes) else null
     }.sortedBy { it.order }
     require(pages.isNotEmpty())

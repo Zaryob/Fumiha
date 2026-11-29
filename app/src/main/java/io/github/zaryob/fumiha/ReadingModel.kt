@@ -65,6 +65,8 @@ import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
+import io.github.zaryob.fumiha.prototype.data.epubInkLayout
+import io.github.zaryob.fumiha.prototype.data.epubInkSheet
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
@@ -1144,7 +1146,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "bm", "find", "backpos", "tts" -> dispatch(tool)
             "notebook" -> dispatch("notebookOpen")
             "split" -> dispatch("split:text")
-            "zoomreset", "pen", "eraser" -> if (document is FixedPageDocument) reduce("zact:$tool")
+            "zoomreset" -> if (document is FixedPageDocument) reduce("zact:$tool")
+            "pen", "eraser" -> if (document is FixedPageDocument || document is EpubDocument) reduce("zact:$tool")
             "fminus", "fplus" -> if (document is EpubDocument || document is PagedTextDocument) reduce("zact:$tool")
             "menu", "toc", "touchx", "progress", "look", "display", "refreshpanel" -> reduce("zact:$tool")
         }
@@ -1157,16 +1160,36 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val progress = document.progress(locator)
         // A page turned inside the book view puts away the menu of a selection left on the old page.
         if (page != state.i("r.page") && state.s("r.tool.mode") in listOf("selection", "annotation")) dismissTool()
+        val shown = page.coerceIn(1, document.timeline.pages)
         state = state.update(
-            "r.page" to page.coerceIn(1, document.timeline.pages),
+            "r.page" to shown,
             "r.progress" to progress,
             "r.canReturn" to (document.previous != null),
+            "r.inkSheet" to epubLayout?.let { epubInkSheet(it, shown) },
         )
         savePosition(locator.toJSON().toString(), progress.coerceAtLeast(1))
         val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
             .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
         displayedCoverage = slot..slot
         updateCoverage()
+    }
+
+    /** The layout an EPUB page is laid out in, as the reader shows it now; its ink is kept with it. */
+    private var epubLayout: Int? = null
+
+    /**
+     * The EPUB view, [width] by [height] pixels, laid out with [preferences]. Ink is written over
+     * the whole view, on a sheet of this layout and the position in view.
+     */
+    fun onEpubLayout(document: EpubDocument, preferences: String, width: Int, height: Int) {
+        if (this.document !== document || width <= 0 || height <= 0) return
+        val layout = epubInkLayout("$preferences|${width}x$height")
+        epubLayout = layout
+        val projection = InkProjection(0f, 0f, width.toFloat(), height.toFloat())
+        val sheet = epubInkSheet(layout, state.i("r.page"))
+        if (projection != state.value("r.inkProjection") || sheet != state.i("r.inkSheet")) {
+            state = state.update("r.inkProjection" to projection, "r.inkPage" to state.i("r.page"), "r.inkSheet" to sheet)
+        }
     }
 
     fun documentError(document: ReadingDocument) {
@@ -1478,6 +1501,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.epub" to (book.format == BookFormat.EPUB), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to state.penPreset(state.i("r.pen.slot")).tool, "r.inkProjection" to null,
+            "r.inkSheet" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
         persistTabs()
@@ -2651,7 +2675,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun commitPageStrokes(bookId: Int, page: Int, added: List<DemoStroke>) {
         if (added.isEmpty()) return
         val book = readingBook ?: return
-        if (state.i("r.book") != bookId || state.i("r.page") != page) return
+        if (state.i("r.book") != bookId || state.inkSheet() != page) return
         val path = "r.ink.$bookId:$page"
         val before = state.list(path)
         val strokes = before + added.map(DemoStroke::inkFields)
@@ -2697,7 +2721,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (samples.isEmpty()) return false
         val book = readingBook ?: return false
         val id = state.i("r.book")
-        val page = state.i("r.page")
+        val page = state.inkSheet()
         val path = "r.ink.$id:$page"
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
         val before = state.list(path)
@@ -2720,7 +2744,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             (command in listOf("undo", "redo", "clearink") &&
                 (payload == "split" || payload.isEmpty() && state.s("r.split") == "ink"))
         val id = state.i("r.book")
-        val page = state.i("r.page")
+        val page = state.inkSheet()
         val slot = if (split) "notebook" else page.toString()
         val path = if (split) "r.splitInk.$id" else "r.ink.$id:$page"
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
@@ -3542,6 +3566,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun closeDocument() {
         inkHistories.clear()
+        epubLayout = null
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null)
         closeComparison()
         finishReadingSession()
