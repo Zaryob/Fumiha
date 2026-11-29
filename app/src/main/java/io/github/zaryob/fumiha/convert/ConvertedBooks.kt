@@ -62,7 +62,7 @@ internal class ConvertedBooks(private val directory: File, private val keep: Int
 
     companion object {
         /** Raise when the converters' output changes in a way old copies should not be reused. */
-        const val VERSION = 1
+        const val VERSION = 2
         private const val MAX_SOURCE = 96L shl 20
     }
 }

@@ -176,6 +176,17 @@ internal class MobiFile(bytes: ByteArray) {
     val mobi6: MobiHeader
     val kf8: MobiHeader?
 
+    /**
+     * The record where images and fonts begin. In a hybrid file (MOBI 6 and KF8 together) they are
+     * stored once, in the MOBI 6 part, and the KF8 header's own index does not point at them.
+     */
+    val firstResource: Int
+        get() {
+            val hybrid = kf8 != null && kf8.start > 0
+            val header = if (hybrid) mobi6 else kf8 ?: mobi6
+            return header.absolute(header.firstResource)
+        }
+
     init {
         if (db.type != "BOOKMOBI" && db.type != "TEXtREAd") {
             if (db.type.startsWith("PDF")) throw MobiFormatException("Topaz/AZW4 is not supported")

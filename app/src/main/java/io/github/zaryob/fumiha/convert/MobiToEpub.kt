@@ -39,7 +39,7 @@ internal object MobiToEpub {
         val header = kf8 ?: mobi.mobi6
         val metadata = metadata(mobi, header)
         val builder = EpubBuilder(metadata)
-        val resources = Resources(mobi.db, header)
+        val resources = Resources(mobi.db, mobi.firstResource)
         val cover = header.exthInt(201)?.takeIf { it >= 0 }?.let(resources::image)
         val converted = if (kf8 != null) Kf8Book(mobi.db, kf8, resources).build(builder)
         else Mobi6Book(mobi.db, mobi.mobi6, resources).build(builder)
@@ -89,8 +89,7 @@ internal object MobiToEpub {
 }
 
 /** Images and fonts kept after the text records; added to the EPUB only when referenced. */
-private class Resources(private val db: PalmDatabase, header: MobiHeader) {
-    private val first = header.absolute(header.firstResource)
+private class Resources(private val db: PalmDatabase, private val first: Int) {
     private val used = linkedMapOf<Int, Pair<String, String>>()
     val count get() = used.size
 
@@ -324,7 +323,14 @@ private const val MAX_PART = 160_000
 private val BLOCK_START = Regex("(?i)<(?:h[1-6]|p|div)[\\s>]")
 
 private class Kf8Book(private val db: PalmDatabase, private val header: MobiHeader, private val resources: Resources) {
-    private class Part(val name: String, val start: Int, val end: Int, var text: String)
+    private class Part(val name: String, val start: Int, val end: Int, var text: String) {
+        /** The assembled markup, which link positions refer to, before any link in it is rewritten. */
+        val original = text
+        /** Every tag that can be linked to, in order: where it starts and ends, and its id. */
+        val anchors: List<Triple<Int, Int, String>> by lazy {
+            ID_ATTR.findAll(original).mapNotNull { m -> anchorOf(m.value)?.let { Triple(m.range.first, m.range.last + 1, it) } }.toList()
+        }
+    }
     private class Fragment(val insert: Int, val file: Int, val start: Int, val length: Int)
 
     private lateinit var parts: List<Part>
@@ -454,26 +460,30 @@ private class Kf8Book(private val db: PalmDatabase, private val header: MobiHead
     /** Resolves a position in the assembled text to "partNNNN.xhtml#id". */
     private fun target(pos: Int): String? {
         val part = parts.firstOrNull { pos >= it.start && pos < it.end } ?: parts.lastOrNull { pos >= it.start } ?: return null
-        val text = part.text
+        val text = part.original
         var at = (pos - part.start).coerceIn(0, text.length)
         val nextGt = text.indexOf('>', at)
         val nextLt = text.indexOf('<', at)
         if (nextLt == at || (nextGt >= 0 && (nextLt < 0 || nextGt < nextLt))) at = if (nextGt >= 0) nextGt + 1 else text.length
-        var best: String? = null
-        for (m in ID_ATTR.findAll(text.substring(0, at))) best = anchorOf(m.value)
-        // At the very top of a file there may be no attribute before the position: the next one will do.
-        if (best == null) ID_ATTR.find(text, at)?.let { best = anchorOf(it.value) }
+        // The last linkable tag that ends by the position, else (at the top of a file) the next one.
+        val anchors = part.anchors
+        var low = 0
+        var high = anchors.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (anchors[mid].second <= at) low = mid + 1 else high = mid
+        }
+        val best = anchors.getOrNull(low - 1)?.third ?: anchors.firstOrNull { it.first >= at }?.third
         return part.name + (best?.let { "#$it" } ?: "")
     }
 
-    /** The id a link should use for [tag]: its own id or name, else the id made from its aid. */
-    private fun anchorOf(tag: String): String? {
-        ATTR.findAll(tag).map { it.groupValues[1] to it.groupValues[2] }.toMap().let { attrs ->
+    companion object {
+        /** The id a link should use for [tag]: its own id or name, else the id made from its aid. */
+        private fun anchorOf(tag: String): String? {
+            val attrs = ATTR.findAll(tag).associate { it.groupValues[1] to it.groupValues[2] }
             return attrs["id"] ?: attrs["name"] ?: attrs["aid"]?.let { "aid-$it" }
         }
-    }
 
-    companion object {
         val ATTR = Regex("\\s(id|name|aid)=[\"']([^\"']+)[\"']")
         val POS_LINK = Regex("[\"']kindle:pos:fid:([0-9A-Va-v]{4}):off:([0-9A-Va-v]{10})[\"']")
         val FLOW_LINK = Regex("kindle:flow:([0-9A-Va-v]{4})\\?mime=([A-Za-z0-9/+.-]+)")

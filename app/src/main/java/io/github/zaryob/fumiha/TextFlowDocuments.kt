@@ -375,7 +375,7 @@ internal fun parseMobiBytes(bytes: ByteArray): ParsedTextContent {
     // The text of KF8 and of "high compression" (HUFF/CDIC) books is read like any other.
     val blocks = extractHtmlBlocks(mobiRawHtml(mobi))
     val coverIndex = header.exthInt(201)?.takeIf { it >= 0 }
-    val firstResource = header.absolute(header.firstResource)
+    val firstResource = mobi.firstResource
     val coverBytes = if (coverIndex != null && firstResource >= 0) {
         mobi.db.record(firstResource + coverIndex).takeIf { imageMediaType(it) != null }
     } else null
