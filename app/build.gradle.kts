@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// The upload key for Google Play stays out of the repository: keystore.properties at the root
+// names it (storeFile, storePassword, keyAlias, keyPassword). Without it a release is unsigned.
+val uploadKey = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.inputStream().use(::load) }
 }
 
 android {
@@ -40,7 +48,21 @@ android {
         }
     }
 
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        getByName("release") {
+            if (uploadKey != null) signingConfig = signingConfigs.getByName("upload")
+        }
         // The release code path, signed with the debug key so it installs over a debug build.
         // Used to measure speed on the device: a debuggable build turns off much of ART's
         // optimisation and runs Compose far slower than an installed release would.

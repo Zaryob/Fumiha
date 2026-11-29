@@ -12,7 +12,30 @@ JDK 17, Android SDK Platform 36, Build Tools 35.0.0, Platform Tools. SDK yolu `A
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Release yapısı şimdilik debug anahtarıyla imzalanır; cihaza kurulup gerçek hızda denenmesi için.
+`bench` yapısı release koduyla derlenir ama debug anahtarıyla imzalanır; cihaza kurulup gerçek hızda denenmesi için.
+
+## Google Play sürümü
+
+Yükleme anahtarı depoya girmez. Kökte takip edilmeyen bir `keystore.properties` anahtarı tanımlar:
+
+```properties
+storeFile=../fumiha-upload.jks
+storePassword=…
+keyAlias=upload
+keyPassword=…
+```
+
+Dosya varsa release yapısı bu anahtarla imzalanır, yoksa imzasız kalır.
+
+```sh
+./gradlew :app:bundleRelease
+```
+
+Çıktı `app/build/outputs/bundle/release/app-release.aab`. Bağımlılık değişince Hakkında'daki açık kaynak bildirimleri yeniden üretilir:
+
+```sh
+scripts/generate-licenses.py
+```
 
 CI her gönderimde derlemeyi, birim testlerini ve okuyucu entegrasyon testlerini çalıştırır (`.github/workflows/android.yml`).
 
