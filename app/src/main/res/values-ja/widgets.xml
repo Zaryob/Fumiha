@@ -5,6 +5,9 @@
     <string name="widget_library_covers">ライブラリ · 表紙</string>
     <string name="widget_library_grid">ライブラリ · グリッド</string>
     <string name="widget_library_shelf">ライブラリ · 本棚</string>
+    <string name="widget_library_row">ライブラリ · 横並び</string>
+    <string name="widget_library_notes">ライブラリとノート</string>
+    <string name="widget_library_notes_description">最近読んだ本と、最近書いたノート</string>
     <string name="widget_library_description">最近読んだ本</string>
     <string name="widget_library_empty">追加した本がここに表示されます。</string>
     <string name="widget_book_new">新着</string>

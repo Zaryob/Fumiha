@@ -5,6 +5,9 @@
     <string name="widget_library_covers">Kütüphane · kapaklar</string>
     <string name="widget_library_grid">Kütüphane · ızgara</string>
     <string name="widget_library_shelf">Kütüphane · raf</string>
+    <string name="widget_library_row">Kütüphane · sıra</string>
+    <string name="widget_library_notes">Kütüphane ve notlar</string>
+    <string name="widget_library_notes_description">En son okuduğunuz kitaplar ve en son yazdığınız defterler</string>
     <string name="widget_library_description">En son okuduğunuz kitaplar</string>
     <string name="widget_library_empty">Eklediğiniz kitaplar burada görünür.</string>
     <string name="widget_book_new">Yeni</string>

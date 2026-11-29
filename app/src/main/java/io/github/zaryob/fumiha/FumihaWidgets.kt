@@ -21,6 +21,7 @@ import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.StudyNotebook
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
+import io.github.zaryob.fumiha.prototype.ui.percentText
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.max
@@ -51,6 +52,12 @@ class LibraryGridWidgetProvider : FumihaWidgetProvider()
 /** Four covers side by side, for a wide strip of the home screen. */
 class LibraryShelfWidgetProvider : FumihaWidgetProvider()
 
+/** Three books side by side, a cell shorter than the grid. */
+class LibraryRowWidgetProvider : FumihaWidgetProvider()
+
+/** The books read last beside the notebooks written in last. */
+class LibraryNotesWidgetProvider : FumihaWidgetProvider()
+
 /** The notebooks written in last as a list, with a button that opens a new one. */
 class NotesWidgetProvider : FumihaWidgetProvider()
 
@@ -64,16 +71,20 @@ internal object FumihaWidgets {
         /** Items per row; one means a list with a row for each item. */
         val columns: Int,
         val rows: Int,
+        /** Whether the card shows the library list and the notes list side by side. */
+        val pair: Boolean = false,
     ) {
         LIBRARY_LIST(LibraryWidgetProvider::class.java, true, 1, 3),
         LIBRARY_COVERS(LibraryCoversWidgetProvider::class.java, true, 2, 1),
         LIBRARY_GRID(LibraryGridWidgetProvider::class.java, true, 3, 2),
         LIBRARY_SHELF(LibraryShelfWidgetProvider::class.java, true, 4, 1),
+        LIBRARY_ROW(LibraryRowWidgetProvider::class.java, true, 3, 1),
+        LIBRARY_NOTES(LibraryNotesWidgetProvider::class.java, true, 1, 3, pair = true),
         NOTES_LIST(NotesWidgetProvider::class.java, false, 1, 3),
         NOTES_GRID(NotesGridWidgetProvider::class.java, false, 3, 1);
 
         val count get() = columns * rows
-        val list get() = columns == 1
+        val notes get() = !library || pair
     }
 
     private const val COVER_WIDTH = 240
@@ -139,45 +150,59 @@ internal object FumihaWidgets {
         }
 
         suspend fun notebooks(): List<Pair<StudyNotebook, NotebookPreview>> = notebooks
-            ?: repository.studyNotebooks().take(Card.entries.filter { !it.library }.maxOf { it.count }).map {
+            ?: repository.studyNotebooks().take(Card.entries.filter { it.notes }.maxOf { it.count }).map {
                 it to notebookPreview(decodeScrapPages(repository.studyPages(it.id)))
             }.also { notebooks = it }
     }
 
     private suspend fun views(context: Context, card: Card, shelf: Shelf): RemoteViews {
+        if (!card.pair) return cardViews(context, card.library, card.columns, card.rows, shelf)
+        val views = RemoteViews(context.packageName, R.layout.widget_pair)
+        views.removeAllViews(R.id.widget_left)
+        views.removeAllViews(R.id.widget_right)
+        views.addView(R.id.widget_left, cardViews(context, library = true, columns = card.columns, rows = card.rows, shelf = shelf))
+        views.addView(R.id.widget_right, cardViews(context, library = false, columns = card.columns, rows = card.rows, shelf = shelf))
+        return views
+    }
+
+    private suspend fun cardViews(context: Context, library: Boolean, columns: Int, rows: Int, shelf: Shelf): RemoteViews {
+        val count = columns * rows
+        val list = columns == 1
         val views = RemoteViews(context.packageName, R.layout.widget_card)
         views.removeAllViews(R.id.widget_rows)
-        val items: List<RemoteViews> = if (card.library) {
+        val items: List<RemoteViews> = if (library) {
             views.setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_library)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_library_title))
             views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_library_empty))
             views.setOnClickPendingIntent(R.id.widget_header, link(context, "fumiha://library"))
-            shelf.books.take(card.count).map { bookView(context, card, it, shelf.cover(it)) }
+            shelf.books.take(count).map { bookView(context, list, it, shelf.cover(it)) }
         } else {
             views.setImageViewResource(R.id.widget_icon, R.drawable.ic_widget_notes)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_notes_title))
             views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_notes_empty))
             views.setOnClickPendingIntent(R.id.widget_header, link(context, "fumiha://notes"))
             views.setViewVisibility(R.id.widget_new, View.VISIBLE)
+            // Text set in the layout is read in the launcher's language, not the app's.
+            views.setTextViewText(R.id.widget_new_label, context.getString(R.string.widget_new_short))
             views.setOnClickPendingIntent(R.id.widget_new, link(context, "fumiha://notes/new"))
-            shelf.notebooks().take(card.count).map { (notebook, preview) -> noteView(context, card, notebook, preview) }
+            shelf.notebooks().take(count).map { (notebook, preview) -> noteView(context, list, notebook, preview) }
         }
         // Empty places keep every row and column the same size however few items there are.
-        val blank = if (card.library) {
-            if (card.list) R.layout.widget_book_row else R.layout.widget_book_cell
+        val blank = if (library) {
+            if (list) R.layout.widget_book_row else R.layout.widget_book_cell
         } else {
-            if (card.list) R.layout.widget_note_row else R.layout.widget_note_cell
+            if (list) R.layout.widget_note_row else R.layout.widget_note_cell
         }
-        val places = items + List(card.count - items.size) {
+        val places = items + List(count - items.size) {
             RemoteViews(context.packageName, blank).apply { setViewVisibility(R.id.widget_item, View.INVISIBLE) }
         }
-        if (card.list) {
+        if (list) {
             places.forEachIndexed { index, item ->
                 item.setViewVisibility(R.id.widget_divider, if (index == 0) View.GONE else View.VISIBLE)
                 views.addView(R.id.widget_rows, item)
             }
         } else {
-            places.chunked(card.columns).forEach { row ->
+            places.chunked(columns).forEach { row ->
                 val line = RemoteViews(context.packageName, R.layout.widget_cell_row)
                 row.forEach { line.addView(R.id.widget_cell_row, it) }
                 views.addView(R.id.widget_rows, line)
@@ -188,10 +213,10 @@ internal object FumihaWidgets {
         return views
     }
 
-    private fun bookView(context: Context, card: Card, book: Book, cover: Bitmap?): RemoteViews {
-        val row = RemoteViews(context.packageName, if (card.list) R.layout.widget_book_row else R.layout.widget_book_cell)
+    private fun bookView(context: Context, list: Boolean, book: Book, cover: Bitmap?): RemoteViews {
+        val row = RemoteViews(context.packageName, if (list) R.layout.widget_book_row else R.layout.widget_book_cell)
         row.setTextViewText(R.id.widget_item_title, book.title)
-        if (card.list) {
+        if (list) {
             row.setTextViewText(R.id.widget_item_detail,
                 listOf(book.author.trim(), book.format.label).filter(String::isNotEmpty).joinToString("  ·  "))
         }
@@ -200,28 +225,29 @@ internal object FumihaWidgets {
         } else {
             row.setViewVisibility(R.id.widget_thumb, View.GONE)
             row.setViewVisibility(R.id.widget_thumb_label, View.VISIBLE)
-            row.setTextViewText(R.id.widget_thumb_label, if (card.list) book.format.label else book.title)
+            row.setTextViewText(R.id.widget_thumb_label, if (list) book.format.label else book.title)
         }
         val progress = book.progress
         if (book.opened == null || progress == null) {
             row.setViewVisibility(R.id.widget_item_bar, View.GONE)
             row.setTextViewText(R.id.widget_item_percent,
-                if (card.list) context.getString(R.string.widget_book_new) else "${book.format.label}  ·  ${context.getString(R.string.widget_book_new)}")
+                if (list) context.getString(R.string.widget_book_new) else "${book.format.label}  ·  ${context.getString(R.string.widget_book_new)}")
         } else {
             row.setProgressBar(R.id.widget_item_bar, 100, progress.coerceIn(0, 100), false)
-            row.setTextViewText(R.id.widget_item_percent, "$progress%")
+            row.setTextViewText(R.id.widget_item_percent,
+                percentText(progress, context.resources.configuration.locales[0]))
         }
         row.setOnClickPendingIntent(R.id.widget_item, link(context, "fumiha://open?bookId=${Uri.encode(book.id)}"))
         return row
     }
 
-    private fun noteView(context: Context, card: Card, notebook: StudyNotebook, preview: NotebookPreview): RemoteViews {
-        val row = RemoteViews(context.packageName, if (card.list) R.layout.widget_note_row else R.layout.widget_note_cell)
+    private fun noteView(context: Context, list: Boolean, notebook: StudyNotebook, preview: NotebookPreview): RemoteViews {
+        val row = RemoteViews(context.packageName, if (list) R.layout.widget_note_row else R.layout.widget_note_cell)
         row.setTextViewText(R.id.widget_item_title, notebook.title)
         val pages = context.resources.getQuantityString(R.plurals.widget_note_pages, preview.pageCount, preview.pageCount)
         val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(notebook.updatedAt))
         row.setTextViewText(R.id.widget_item_detail, "$pages  ·  $date")
-        val width = if (card.list) 150 else COVER_WIDTH
+        val width = if (list) 150 else COVER_WIDTH
         row.setImageViewBitmap(R.id.widget_thumb, notebookThumbnail(notebook, preview.page, width, (width * SCRAP_HEIGHT / SCRAP_WIDTH).roundToInt()))
         row.setOnClickPendingIntent(R.id.widget_item, link(context, "fumiha://notes?id=${Uri.encode(notebook.id)}"))
         return row

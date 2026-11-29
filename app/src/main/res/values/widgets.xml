@@ -5,6 +5,9 @@
     <string name="widget_library_covers">Library · covers</string>
     <string name="widget_library_grid">Library · grid</string>
     <string name="widget_library_shelf">Library · shelf</string>
+    <string name="widget_library_row">Library · row</string>
+    <string name="widget_library_notes">Library and notes</string>
+    <string name="widget_library_notes_description">The books you read last and the notebooks you wrote in last</string>
     <string name="widget_library_description">The books you read last</string>
     <string name="widget_library_empty">Books you add will appear here.</string>
     <string name="widget_book_new">New</string>
