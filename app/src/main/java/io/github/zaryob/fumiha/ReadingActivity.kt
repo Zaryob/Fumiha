@@ -339,7 +339,17 @@ class ReadingActivity : FragmentActivity() {
                                         overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
                                         hasModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible,
                                         onAvailabilityChanged = { nativeStylusActive = it },
-                                        onLivePreview = { nativeLivePreview.value = it },
+                                        onLivePreview = { preview ->
+                                            // A shape or mark the app draws under the pen follows it in the
+                                            // fast waveform, and the reader's own mode returns once it is placed.
+                                            val starting = preview != null && nativeLivePreview.value == null
+                                            val ending = preview == null && nativeLivePreview.value != null
+                                            nativeLivePreview.value = preview
+                                            val view = window.decorView
+                                            if (starting) booxDisplay?.startFastPreview(view)
+                                            if (ending) booxDisplay?.applyReaderUpdateMode(view, model.state.s("r.rf.mode"),
+                                                textPage = model.document !is ComicDocument)
+                                        },
                                     )
                                 }
                                 PrototypeReader(state, comparisonContent = { modifier ->

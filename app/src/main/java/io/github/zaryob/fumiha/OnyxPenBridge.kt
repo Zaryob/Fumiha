@@ -239,16 +239,14 @@ internal class OnyxPenController(
             livePreviewPoints += anchor
             livePreviewPoints += point
         }
-        if (freehand) {
-            if (!livePreviewPosted) {
-                livePreviewPosted = true
-                ops.postDelayed(PREVIEW_TOKEN, 16L) {
-                    livePreviewPosted = false
-                    emitLivePreview()
-                }
+        // One preview per frame at most: the pen reports far more often than the screen can draw,
+        // and a shape sent on every report queued updates the panel could not keep up with.
+        if (!livePreviewPosted) {
+            livePreviewPosted = true
+            ops.postDelayed(PREVIEW_TOKEN, if (freehand) 16L else PREVIEW_SHAPE_FRAME_MS) {
+                livePreviewPosted = false
+                emitLivePreview()
             }
-        } else {
-            emitLivePreview()
         }
     }
 
@@ -602,6 +600,7 @@ internal class OnyxPenController(
         private val REARM_TOKEN = Any()
         private val PREVIEW_TOKEN = Any()
         const val ERASER_FLUSH_DELAY_MS = 120L
+        const val PREVIEW_SHAPE_FRAME_MS = 40L
     }
 }
 

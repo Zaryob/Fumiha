@@ -262,6 +262,8 @@ class InkPenFixesTest {
         controller.configure(target("shapes", shape = "rect"), emptyList(), uiRevision = "shapes1", inkRevision = 0)
         controller.callbacks.onBeginRawDrawing(false, InkSample(100f, 100f))
         controller.callbacks.onRawDrawingTouchPointMove(InkSample(250f, 250f))
+        // The preview is drawn once per frame, not on every pen report.
+        fake.advanceBy(OnyxPenController.PREVIEW_SHAPE_FRAME_MS + 1L)
         val activePreview = previews.lastOrNull()
         assertTrue("Expected live shape preview while dragging, got $previews", activePreview != null && activePreview.points.size >= 2)
         controller.callbacks.onRawDrawingTouchPointListReceived(listOf(InkSample(100f, 100f), InkSample(250f, 250f)), isErasing = false)
