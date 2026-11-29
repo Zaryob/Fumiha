@@ -907,7 +907,9 @@ class ReadingActivity : FragmentActivity() {
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         // A shape or mark being dragged is drawn on a transparent surface of its own above the page.
         val previewDensity = LocalDensity.current.density
-        val overlay = remember(previewDensity) { PenPreviewOverlay(previewDensity) }
+        val overlay = remember(previewDensity, boox) {
+            PenPreviewOverlay(previewDensity) { view, area -> boox.invalidatePanel(view, area) }
+        }
         val previewed = kind in PREVIEWED_PEN_TOOLS
         if (previewed) {
             AndroidView(factory = { context -> SurfaceView(context).also(overlay::attach) }, modifier = Modifier.fillMaxSize())

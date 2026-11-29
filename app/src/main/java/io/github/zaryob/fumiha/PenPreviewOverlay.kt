@@ -28,7 +28,13 @@ internal val PREVIEWED_PEN_TOOLS = setOf("shapes", "underline", "strike")
  * a redraw and an ordinary panel refresh of the whole page for every move of the pen, and trailed
  * it. On this surface only the area the preview covers, and covered a frame ago, is redrawn.
  */
-internal class PenPreviewOverlay(private val density: Float) : SurfaceHolder.Callback {
+internal class PenPreviewOverlay(
+    private val density: Float,
+    // Puts an area of a view on the panel. While the pen engine holds the screen the panel does not
+    // take a surface's new frame by itself; the handwriting repaint is what shows it.
+    private val repaint: (SurfaceView, Rect) -> Unit = { _, _ -> },
+) : SurfaceHolder.Callback {
+    private var frames = 0
     private var surface: SurfaceView? = null
     private var ready = false
     private var lastArea: Rect? = null
@@ -62,7 +68,10 @@ internal class PenPreviewOverlay(private val density: Float) : SurfaceHolder.Cal
     @Synchronized
     fun draw(preview: NativeInkPreview?, projection: InkProjection?, dash: String) {
         val holder = surface?.holder ?: return
-        if (!ready) return
+        if (!ready) {
+            android.util.Log.i("FumihaInk", "preview overlay not ready")
+            return
+        }
         val points = if (preview != null && projection != null) displayPoints(preview, projection) else emptyList()
         val width = (preview?.width ?: 0f) * density
         val area = if (points.isEmpty()) null else {
@@ -92,6 +101,11 @@ internal class PenPreviewOverlay(private val density: Float) : SurfaceHolder.Cal
             holder.unlockCanvasAndPost(canvas)
         }
         lastArea = area
+        surface?.let { repaint(it, Rect(dirty)) }
+        frames = if (preview == null) 0 else frames + 1
+        if (preview == null || frames % 10 == 1) {
+            android.util.Log.i("FumihaInk", "preview overlay frame=$frames area=$dirty points=${points.size}")
+        }
     }
 
     private fun clearAll(holder: SurfaceHolder) {
