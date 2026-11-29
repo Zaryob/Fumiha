@@ -491,7 +491,11 @@ internal fun InkLayer(
                         packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
                     }
                     var drawn = false
-                    drawIntoCanvas { drawn = nativeRenderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, color.toArgb()) }
+                    // The device's engine gives the pencil and charcoal their grain at full ink, as the
+                    // firmware drew them while the pen moved; fading them as well turned a stroke paler
+                    // the moment the pen lifted.
+                    val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
+                    drawIntoCanvas { drawn = nativeRenderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
                     if (drawn) return@forEachIndexed
                 }
                 if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
