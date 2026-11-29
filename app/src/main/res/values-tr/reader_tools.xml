@@ -115,8 +115,9 @@
     <string name="tools_font_imported">Yazı tipi yüklendi: %1$s</string>
     <string name="tools_font_import_error">Yazı tipi dosyası yüklenemedi (TTF veya OTF seçin).</string>
     <string name="tools_licenses_title">Açık kaynak bildirimleri</string>
-    <string name="tools_license_fumiha">Fumiha, GPLv3 (GNU General Public License v3.0) altında lisanslıdır. Okuma ve sözlükler çevrimdışı çalışır. Calibre sunucusuna bağlanırken ağ kullanılır.</string>
-    <string name="tools_license_readium">Readium Mobile Toolkit (BSD 3-Clause Lisansı)</string>
+    <string name="tools_license_fumiha">Fumiha, GNU General Public License v3.0 ile lisanslıdır. Lisansın tam metni aşağıda.</string>
+    <string name="tools_license_title">Lisans</string>
+    <string name="tools_license_third_party">Fumiha\'nın içerdiği kitaplıklar ve her birinin lisansı; ardından bildirimleri ve lisans metinleri.</string>
     <string name="tools_shelf_exists">Bu adda bir raf zaten var.</string>
     <string name="tools_shelf_renamed">Raf yeniden adlandırıldı.</string>
     <string name="tools_shelf_deleted">Raf silindi.</string>

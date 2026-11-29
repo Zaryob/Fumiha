@@ -815,7 +815,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
             "ttsPause" -> toggleSpeechPause()
             "ttsVoices" -> showVoices()
-            "showLicenses" -> showLicenses()
+            "showLicenses" -> showLicenses(payload)
             "ttsVoice" -> {
                 preferences.edit { putString("speech.voice", payload) }
                 state = state.update("r.tool.voice" to payload)
@@ -2405,12 +2405,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun showLicenses() {
+    /** Shows Fumiha's own licence, or with [kind] "thirdParty" the bundled libraries' notices. */
+    private fun showLicenses(kind: String) {
         voiceLookup?.cancel()
-        val readiumText = runCatching {
-            getApplication<Application>().assets.open("licenses/readium.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val file = if (kind == "fumiha") "licenses/fumiha.txt" else "licenses/third_party.txt"
+        val text = runCatching {
+            getApplication<Application>().assets.open(file).bufferedReader(Charsets.UTF_8).use { it.readText() }
         }.getOrDefault("")
-        state = state.update("r.tool.mode" to "licenses", "r.tool.text" to readiumText)
+        state = state.update("r.tool.mode" to "licenses", "r.tool.licenseKind" to kind, "r.tool.text" to text)
     }
 
     private fun speechVoice() = preferences.getString("speech.voice", "").orEmpty()

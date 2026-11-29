@@ -115,8 +115,9 @@
     <string name="tools_font_imported">Font loaded: %1$s</string>
     <string name="tools_font_import_error">Could not load font file (use TTF or OTF).</string>
     <string name="tools_licenses_title">Open-source notices</string>
-    <string name="tools_license_fumiha">Fumiha is licensed under GPLv3 (GNU General Public License v3.0) Reading and dictionaries work offline. Calibre uses the network when you connect to a server.</string>
-    <string name="tools_license_readium">Readium Mobile Toolkit (BSD 3-Clause License)</string>
+    <string name="tools_license_fumiha">Fumiha is licensed under the GNU General Public License v3.0. The full text follows.</string>
+    <string name="tools_license_title">License</string>
+    <string name="tools_license_third_party">The libraries Fumiha bundles, each with the licence it is used under, followed by their notices and licence texts.</string>
     <string name="tools_shelf_exists">A shelf with this name already exists.</string>
     <string name="tools_shelf_renamed">Shelf renamed.</string>
     <string name="tools_shelf_deleted">Shelf deleted.</string>

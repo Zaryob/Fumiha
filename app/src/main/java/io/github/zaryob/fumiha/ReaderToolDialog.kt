@@ -95,7 +95,7 @@ internal fun ReaderToolDialog(
         "dictionary" -> R.string.tools_dictionary
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
-        "licenses" -> R.string.tools_licenses_title
+        "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_title else R.string.tools_licenses_title
         "relink" -> R.string.tools_relink_title
         else -> return
     }
@@ -240,14 +240,14 @@ private fun ReaderToolCardContent(
                 val message = if (state.b("r.tool.inkLoading")) R.string.tools_ink_reading else R.string.tools_ink_empty
                 Text(stringResource(message), color = InkSecondary)
             } else if (tool == "licenses") {
-                Text(stringResource(R.string.tools_license_fumiha), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
-                Text(stringResource(R.string.tools_license_readium), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                val intro = if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_fumiha else R.string.tools_license_third_party
+                Text(stringResource(intro), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
                 if (text.isNotBlank()) {
                     Text(
                         text,
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
+                            .heightIn(max = 560.dp)
                             .background(Paper)
                             .border(1.dp, Ink)
                             .verticalScroll(rememberScrollState())

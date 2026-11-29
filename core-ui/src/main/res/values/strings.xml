@@ -155,6 +155,12 @@
     <string name="p_lisanslar">"Licenses"</string>
     <string name="p_acik_kaynak_bildirimleri">"Open-source notices"</string>
     <string name="p_goster">"Show"</string>
+    <string name="p_lisans">"License"</string>
+    <string name="p_oku">"Read"</string>
+    <string name="p_ml_kit_hizmet_sartlari">"ML Kit Terms of Service"</string>
+    <string name="p_jetpack_compose_ve_androidx">"Jetpack Compose and AndroidX"</string>
+    <string name="p_kotlin_ve_kotlinx">"Kotlin and kotlinx"</string>
+    <string name="p_okhttp_okio_ve_retrofit">"OkHttp, Okio and Retrofit"</string>
     <string name="p_eslesen_ayar_yok">"No matching settings."</string>
     <string name="p_ayarlarda_ara">"Search settings"</string>
     <string name="p_bu_kitap">"This book"</string>

@@ -358,6 +358,23 @@ private fun durationText(millis: Long): String {
     }
 }
 
+/** The main libraries Fumiha is built on, as listed under About; the full list is in the notices. */
+private val usedLibraries = listOf(
+    "Readium Kotlin Toolkit" to "BSD-3-Clause",
+    "Onyx BOOX SDK" to "BSD-3-Clause",
+    "Google ML Kit" to "ML Kit Hizmet Şartları",
+    "Jetpack Compose ve AndroidX" to "Apache-2.0",
+    "Kotlin ve kotlinx" to "Apache-2.0",
+    "OkHttp, Okio ve Retrofit" to "Apache-2.0",
+    "RxJava" to "Apache-2.0",
+    "Apache Commons" to "Apache-2.0",
+    "Guava" to "Apache-2.0",
+    "MMKV" to "BSD-3-Clause",
+    "jsoup" to "MIT",
+    "XZ for Java" to "0BSD",
+    "HiddenApiBypass" to "Apache-2.0",
+)
+
 private data class SettingsCategory(val label: String, val entries: List<SettingEntry>)
 
 private data class SettingEntry(
@@ -456,7 +473,9 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
     )),
     SettingsCategory("Hakkında", listOf(
         SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),
-        SettingEntry("Lisanslar", tr("Açık kaynak bildirimleri"), button("Göster", "showLicenses")),
+        SettingEntry("Lisans", "GNU General Public License v3.0", button("Oku", "showLicenses:fumiha")),
+    ) + usedLibraries.map { (name, licence) -> SettingEntry(name, tr(licence)) } + listOf(
+        SettingEntry("Lisanslar", tr("Açık kaynak bildirimleri"), button("Göster", "showLicenses:thirdParty")),
     )),
 ) else listOf(
     SettingsCategory(
