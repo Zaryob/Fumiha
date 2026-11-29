@@ -572,24 +572,19 @@ internal fun SplitPane(
                 T(
                     stringResource(if (splitRatio == "40") R.string.reader_split_ratio_60_40 else R.string.reader_split_ratio_50_50),
                     "set:r.splitRatio:$nextRatio",
-                    horizontalPadding = 8.dp,
-                    fontSize = 12,
+                    horizontalPadding = 10.dp,
+                    fontSize = 14,
                 )
-                Row(
-                    Modifier
-                        .clip(PillShape)
-                        .background(Paper)
-                        .border(1.dp, HairlineStrong, PillShape)
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    T("Metin", "set:r.split:text", selected = mode == "text", horizontalPadding = 8.dp, fontSize = 12)
-                    T("Çizim", "set:r.split:ink", selected = mode == "ink", horizontalPadding = 8.dp, fontSize = 12)
+                // Two plain buttons; the chosen one carries the frame. A rounded grey case around them
+                // drew over the inner frame and left half a curve beside "Metin".
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    T("Metin", "set:r.split:text", selected = mode == "text", horizontalPadding = 10.dp, fontSize = 14)
+                    T("Çizim", "set:r.split:ink", selected = mode == "ink", horizontalPadding = 10.dp, fontSize = 14)
                 }
-                T("Tam Not", "go:notes", horizontalPadding = 8.dp, fontSize = 12)
+                T("Tam Not", "go:notes", horizontalPadding = 10.dp, fontSize = 14)
             }
             val close = if (state.catalog != null && mode in listOf("doc", "other")) "compare:close" else "set:r.split:null"
-            T("Kapat", close, horizontalPadding = 10.dp, fontSize = 12)
+            T("Kapat", close, horizontalPadding = 10.dp, fontSize = 14)
         }
         if (mode == "text" || mode == "ink") {
             Row(
