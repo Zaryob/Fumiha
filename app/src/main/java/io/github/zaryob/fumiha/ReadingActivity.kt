@@ -156,10 +156,30 @@ class ReadingActivity : FragmentActivity() {
             keepScreenOn = { on ->
                 if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                screenKeptOn = on
+                updateStandbyLock()
             },
             sleepScreen = ::dimForSleep,
             wakeScreen = ::restoreAfterSleep,
         )
+    }
+    /** Whether the wake timer wants the screen on; the window flag follows it at once. */
+    private var screenKeptOn = false
+    /**
+     * A Boox puts itself on standby after its own auto-sleep time and ignores the window's
+     * keep-screen-on flag; only a wake lock holds it off. It grants one only to apps given full
+     * power access in the app's Boox optimisation settings, and releases it itself after 90
+     * minutes; otherwise the request is refused with a warning in the log and nothing else happens.
+     * The lock is held only while the reader is in front, since unlike the flag it would otherwise
+     * outlive the window.
+     */
+    private val standbyLock by lazy {
+        booxDisplay?.let {
+            @Suppress("DEPRECATION")
+            (getSystemService(POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.FULL_WAKE_LOCK, "Fumiha:reading")
+                .apply { setReferenceCounted(false) }
+        }
     }
     /** The front light (brightness, warmth) as it was before the sleep timer put it out. */
     private var lightBeforeSleep: Pair<Int?, Int?>? = null
@@ -614,13 +634,24 @@ class ReadingActivity : FragmentActivity() {
         model.setReaderForeground(true)
         readerResumed = true
         updateNativePenFocus()
+        updateStandbyLock()
     }
 
     override fun onPause() {
         readerResumed = false
         updateNativePenFocus()
+        updateStandbyLock()
         model.setReaderForeground(false)
         super.onPause()
+    }
+
+    private fun updateStandbyLock() {
+        val lock = standbyLock ?: return
+        if (screenKeptOn && readerResumed) {
+            if (!lock.isHeld) lock.acquire()
+        } else if (lock.isHeld) {
+            lock.release()
+        }
     }
 
     private fun updateNativePenFocus() {
