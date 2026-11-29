@@ -139,6 +139,9 @@
     <string name="tools_stardict_import_error">Choose a StarDict archive or select the matching .ifo, .idx or .idx.gz, and .dict or .dict.dz files together.</string>
     <string name="tools_dictionary_import_help">Add a StarDict dictionary, a GCIDE archive, or a UTF-8 TSV file.</string>
     <string name="tools_dictionary_imported">Dictionary added.</string>
+    <string name="tools_dictionary_removing">Removing dictionary…</string>
+    <string name="tools_dictionary_removed">Dictionary removed.</string>
+    <string name="tools_dictionary_remove_error">Could not remove the dictionary.</string>
     <string name="tools_ocr_auto">Automatic</string>
     <string name="tools_ocr_single">Single page</string>
     <string name="tools_ocr_spread">Two pages</string>

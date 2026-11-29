@@ -59,6 +59,8 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         buildList { while (rows.moveToNext()) add(DictionarySource(rows.getLong(0), rows.getString(1))) }
     }
 
+    fun remove(id: Long): Boolean = writableDatabase.delete("dictionaries", "id = ?", arrayOf(id.toString())) > 0
+
     fun definition(word: String, dictionary: Long): String? {
         val turkish = word.key(TURKISH)
         val common = word.key(Locale.ROOT)

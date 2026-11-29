@@ -139,6 +139,9 @@
     <string name="tools_stardict_import_error">Bir StarDict arşivi seç veya aynı sözlüğe ait .ifo, .idx ya da .idx.gz ve .dict ya da .dict.dz dosyalarını birlikte seç.</string>
     <string name="tools_dictionary_import_help">StarDict sözlüğü, GCIDE arşivi veya UTF-8 TSV dosyası ekle.</string>
     <string name="tools_dictionary_imported">Sözlük eklendi.</string>
+    <string name="tools_dictionary_removing">Sözlük kaldırılıyor…</string>
+    <string name="tools_dictionary_removed">Sözlük kaldırıldı.</string>
+    <string name="tools_dictionary_remove_error">Sözlük kaldırılamadı.</string>
     <string name="tools_ocr_auto">Otomatik</string>
     <string name="tools_ocr_single">Tek sayfa</string>
     <string name="tools_ocr_spread">Çift sayfa</string>

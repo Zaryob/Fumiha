@@ -46,6 +46,7 @@ import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.readerTabs
 import io.github.zaryob.fumiha.prototype.data.restoreReaderTabs
@@ -376,7 +377,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     var selectionAnchor by mutableStateOf<SelectionGeometry?>(null)
     private var pendingRelink: PendingRelink? = null
     private var pendingDeepLink: Pair<String, Int>? = null
-    private var dictionaryImport: Job? = null
+    private var dictionaryWrite: Job? = null
     private var dictionaryLookup: Job? = null
     private var dictionarySourcesLoad: Job? = null
     private var narration: Job? = null
@@ -803,6 +804,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 preferences.edit { putLong("dictionary.source", id) }
                 lookupDefinition(fallBack = false)
             }
+            "dictionaryRemoveRequest" -> if (dictionaryWrite?.isActive != true) {
+                val id = payload.toLongOrNull()
+                val source = state.list("dictionarySources").filterIsInstance<DictionarySource>().firstOrNull { it.id == id }
+                if (source != null) state = state.update("dictionaryPendingRemoval" to source)
+            }
+            "dictionaryRemoveCancel" -> state = state.update("dictionaryPendingRemoval" to null)
+            "dictionaryRemoveConfirm" -> removeDictionary()
             "dismissTool" -> dismissTool()
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
             "ttsPause" -> toggleSpeechPause()
@@ -1236,8 +1244,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun importDictionary(files: List<Uri>) {
-        if (dictionaryImport?.isActive == true) return
-        dictionaryImport = viewModelScope.launch {
+        if (dictionaryWrite?.isActive == true) return
+        dictionaryWrite = viewModelScope.launch {
             val app = getApplication<Application>()
             state = state.update(
                 "r.tool.importing" to true,
@@ -1273,6 +1281,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             } finally {
                 feedback.cancel()
                 state = state.update("r.tool.importing" to false, "dictionaryImportStatus" to null)
+            }
+        }
+    }
+
+    private fun removeDictionary() {
+        val source = state.value("dictionaryPendingRemoval") as? DictionarySource ?: return
+        state = state.update("dictionaryPendingRemoval" to null)
+        if (dictionaryWrite?.isActive == true) return
+        dictionaryWrite = viewModelScope.launch {
+            val app = getApplication<Application>()
+            state = state.update("dictionaryRemoving" to true)
+            report(app.getString(R.string.tools_dictionary_removing))
+            try {
+                withContext(Dispatchers.IO) { dictionary.remove(source.id) }
+                if (preferences.getLong("dictionary.source", -1) == source.id) {
+                    preferences.edit { remove("dictionary.source") }
+                }
+                val remaining = state.list("dictionarySources").filterIsInstance<DictionarySource>().filterNot { it.id == source.id }
+                state = state.update("dictionarySources" to remaining)
+                refreshDictionarySources()
+                if (state.s("r.tool.mode") == "dictionary") lookupDefinition()
+                report(app.getString(R.string.tools_dictionary_removed))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Could not remove offline dictionary", error)
+                report(app.getString(R.string.tools_dictionary_remove_error))
+            } finally {
+                state = state.update("dictionaryRemoving" to false)
             }
         }
     }
