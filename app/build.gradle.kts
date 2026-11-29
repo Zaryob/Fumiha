@@ -40,6 +40,16 @@ android {
         }
     }
 
+    buildTypes {
+        // The release code path, signed with the debug key so it installs over a debug build.
+        // Used to measure speed on the device: a debuggable build turns off much of ART's
+        // optimisation and runs Compose far slower than an installed release would.
+        create("bench") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
+    }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
