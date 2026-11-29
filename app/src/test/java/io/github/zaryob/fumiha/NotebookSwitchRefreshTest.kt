@@ -1,15 +1,17 @@
 package io.github.zaryob.fumiha
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotebookSwitchRefreshTest {
-    private val book = notebookView("reader", fullNotebook = false, split = "")
-    private val overBook = notebookView("reader", fullNotebook = true, split = "")
-    private val beside = notebookView("reader", fullNotebook = false, split = "text")
-    private val notes = notebookView("notes", fullNotebook = false, split = "")
-    private val library = notebookView("library", fullNotebook = false, split = "")
+    private fun reader(book: Int = 1, full: Boolean = false, split: String = "") = panelView("reader", book, false, full, split)!!
+    private val book = reader()
+    private val overBook = reader(full = true)
+    private val beside = reader(split = "text")
+    private val notes = panelView("notes", 1, false, false, "")!!
+    private val library = panelView("library", 1, false, false, "")!!
 
     @Test
     fun goingBetweenTheBookAndTheNotebookCleansThePanel() {
@@ -22,11 +24,21 @@ class NotebookSwitchRefreshTest {
     }
 
     @Test
-    fun staysQuietWhereNoNotebookComesOrGoes() {
-        assertFalse(leavesGhostsBehind(book, book))
+    fun anotherBookOrTheLibraryCleansThePanel() {
+        assertTrue(leavesGhostsBehind(book, reader(book = 2)))
+        assertTrue(leavesGhostsBehind(book, library))
+        assertTrue(leavesGhostsBehind(library, book))
+        assertTrue(leavesGhostsBehind(book, panelView("search", 1, false, false, "")!!))
+    }
+
+    @Test
+    fun staysQuietWhereTheScreenStaysTheSame() {
+        assertFalse(leavesGhostsBehind(book, reader()))
         assertFalse(leavesGhostsBehind(notes, notes))
-        assertFalse(leavesGhostsBehind(library, book))
-        assertFalse(leavesGhostsBehind(book, notebookView("zones", fullNotebook = false, split = "")))
-        assertFalse(leavesGhostsBehind(book, notebookView("reader", fullNotebook = false, split = "ink")))
+        assertFalse(leavesGhostsBehind(library, panelView("search", 1, false, false, "")!!))
+        assertFalse(leavesGhostsBehind(book, panelView("zones", 1, false, false, "")!!))
+        assertFalse(leavesGhostsBehind(book, reader(split = "ink")))
+        // A book still opening is judged once it is shown.
+        assertNull(panelView("reader", 2, true, false, ""))
     }
 }

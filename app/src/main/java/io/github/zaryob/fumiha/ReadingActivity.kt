@@ -384,12 +384,15 @@ class ReadingActivity : FragmentActivity() {
                     if (onyxPenSession?.requestPanelFlush(fullClear = false) == true) return@LaunchedEffect
                 }
             }
-            val notebookShown = notebookView(state.s("screen"), state.b("r.scrap.full"), state.s("r.split"))
-            val previousNotebookShown = remember { arrayOf(notebookShown) }
-            LaunchedEffect(notebookShown) {
-                val before = previousNotebookShown[0]
-                previousNotebookShown[0] = notebookShown
-                if (booxDisplay == null || !leavesGhostsBehind(before, notebookShown)) return@LaunchedEffect
+            // Another book, the library, or a notebook coming or going: one full refresh once it is drawn.
+            val shownView = panelView(state.s("screen"), state.i("r.book"), state.b("r.loading"),
+                state.b("r.scrap.full"), state.s("r.split"))
+            val previousView = remember { arrayOf(shownView ?: "") }
+            LaunchedEffect(shownView) {
+                val now = shownView ?: return@LaunchedEffect
+                val before = previousView[0]
+                previousView[0] = now
+                if (booxDisplay == null || !leavesGhostsBehind(before, now)) return@LaunchedEffect
                 delay(NOTEBOOK_SWITCH_REFRESH_MS)
                 cleanPanel()
             }
@@ -1187,7 +1190,7 @@ class ReadingActivity : FragmentActivity() {
 
     /** One full refresh. A pen engine holding the screen has to hand it over for that. */
     private fun cleanPanel() {
-        android.util.Log.i("FumihaInk", "full refresh after the notebook came or went")
+        android.util.Log.i("FumihaInk", "full refresh after the screen changed")
         val handedOver = (notebookPenSession ?: onyxPenSession ?: livePadPenSession)?.requestPanelFlush(fullClear = true)
         if (handedOver != true) refreshDisplay(window.decorView)
     }
