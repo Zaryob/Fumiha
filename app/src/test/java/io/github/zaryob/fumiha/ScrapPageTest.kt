@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -139,5 +140,32 @@ class ScrapPageTest {
         assertEquals("#662E5E8E", notebookInkColor("marker", "#2E5E8E"))
         assertEquals("#1E1D1B", notebookInkColor("pen", "#1E1D1B"))
         assertEquals("#AABBCC", notebookInkColor("pen", "#ABC"))
+    }
+
+    @Test
+    fun templatedBlankPageIsNotEmptyAndResetRestoresEmpty() {
+        val page = ScrapPage(template = "cornell")
+        assertFalse(page.isEmpty)
+        assertTrue(page.copy(template = null).isEmpty)
+    }
+
+    @Test
+    fun coverOnFirstPageWinsNotebookPreviewWhileNonCoverUsesLastWrittenPage() {
+        val cover = ScrapPage(template = "cover-band")
+        val written = ScrapPage(items = listOf(quote("q", 100f, 100f)))
+        val withCover = notebookPreview(listOf(cover, written, ScrapPage()))
+        assertEquals(cover, withCover.page)
+        assertEquals(1, withCover.pageNumber)
+        assertEquals(3, withCover.pageCount)
+
+        val cornellFirst = ScrapPage(template = "cornell")
+        val ruledBlank = ScrapPage(template = "ruled")
+        val withoutCover = notebookPreview(listOf(cornellFirst, written, ruledBlank))
+        assertEquals(written, withoutCover.page)
+        assertEquals(2, withoutCover.pageNumber)
+
+        val templatedOnly = notebookPreview(listOf(cornellFirst, ruledBlank))
+        assertEquals(ruledBlank, templatedOnly.page)
+        assertEquals(2, templatedOnly.pageNumber)
     }
 }

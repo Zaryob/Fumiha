@@ -437,4 +437,45 @@ class ScrapbookTest {
             }
         }
     }
+
+    @Test fun pageTemplateRoundTripsThroughJsonAndUndo(): Unit = runBlocking(Dispatchers.Main) {
+        val encoded = listOf(ScrapPage(template = "cover-minimal"), ScrapPage()).encodeNonEmptyPages()
+        assertEquals(1, encoded.size)
+        assertEquals("cover-minimal", decodeScrapPage(encoded.single().second).template)
+        assertEquals(null, decodeScrapPage("""{"items":[],"strokes":[]}""").template)
+        assertEquals(null, decodeScrapPage("""{"items":[],"strokes":[],"template":"invalid-id"}""").template)
+
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.Main + job)
+        val storage = linkedMapOf<Int, String>()
+        val controller = ScrapbookController(
+            scope = scope,
+            loadPages = { storage.entries.sortedBy { it.key }.map { it.key to it.value } },
+            loadLegacy = { emptyList() },
+            savePages = { _, pages ->
+                storage.clear()
+                for ((page, payload) in pages) storage[page] = payload
+            },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+        )
+        try {
+            controller.open("nb-template")
+            withTimeout(2_000) {
+                while (!controller.loaded) delay(10)
+            }
+            controller.setPageTemplate("cornell")
+            assertEquals("cornell", controller.page.template)
+            assertTrue(controller.canUndo)
+            controller.awaitWrites()
+            assertEquals("cornell", decodeScrapPage(storage[0]!!).template)
+
+            controller.undo()
+            assertEquals(null, controller.page.template)
+            assertFalse(controller.canUndo)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

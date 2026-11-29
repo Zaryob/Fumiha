@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.engine.isCoverTemplateId
+import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
@@ -65,8 +67,12 @@ internal data class ScrapStroke(val id: String, val width: Float, val color: Str
             points.any { (x, y) -> (x - px) * (x - px) + (y - py) * (y - py) <= slop * slop * 4 }
 }
 
-internal data class ScrapPage(val items: List<ScrapItem> = emptyList(), val strokes: List<ScrapStroke> = emptyList()) {
-    val isEmpty get() = items.isEmpty() && strokes.isEmpty()
+internal data class ScrapPage(
+    val items: List<ScrapItem> = emptyList(),
+    val strokes: List<ScrapStroke> = emptyList(),
+    val template: String? = null,
+) {
+    val isEmpty get() = items.isEmpty() && strokes.isEmpty() && template == null
 
     fun itemAt(x: Float, y: Float): ScrapItem? = items.lastOrNull { it.contains(x, y) }
     fun strokeAt(x: Float, y: Float): ScrapStroke? = strokes.lastOrNull { it.near(x, y, 14f) }
@@ -125,9 +131,14 @@ internal fun ScrapItem.at(x: Float, y: Float): ScrapItem {
 /** What a notebook shows in the list of notebooks. */
 internal data class NotebookPreview(val page: ScrapPage, val pageNumber: Int, val pageCount: Int)
 
-/** The last page that has something on it stands for the notebook; an empty notebook shows its first page. */
+/** A cover on the first page always stands for the notebook; otherwise prefer the last page with content. */
 internal fun notebookPreview(pages: List<ScrapPage>): NotebookPreview {
-    val index = pages.indexOfLast { !it.isEmpty }.coerceAtLeast(0)
+    pages.firstOrNull()?.takeIf { isCoverTemplateId(it.template) }?.let { cover ->
+        return NotebookPreview(cover, 1, pages.size.coerceAtLeast(1))
+    }
+    val index = pages.indexOfLast { it.items.isNotEmpty() || it.strokes.isNotEmpty() }
+        .takeIf { it >= 0 }
+        ?: pages.indexOfLast { !it.isEmpty }.coerceAtLeast(0)
     return NotebookPreview(pages.getOrNull(index) ?: ScrapPage(), index + 1, pages.size.coerceAtLeast(1))
 }
 
@@ -317,6 +328,7 @@ internal fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyE
 }
 
 internal fun ScrapPage.encode(): String = JSONObject().apply {
+    if (!template.isNullOrEmpty()) put("template", template)
     put("items", JSONArray(items.map { item ->
         JSONObject().put("id", item.id).put("kind", item.kind).put("x", item.x.toDouble()).put("y", item.y.toDouble())
             .put("w", item.w.toDouble()).put("h", item.h.toDouble()).put("text", item.text).put("bookKey", item.bookKey)
@@ -356,6 +368,7 @@ internal fun decodeScrapPage(raw: String): ScrapPage = runCatching {
                 },
             )
         }.filter { it.points.isNotEmpty() },
+        template = json.optString("template").trim().takeIf(::isValidPaperTemplateId),
     )
 }.getOrDefault(ScrapPage())
 
@@ -540,6 +553,12 @@ internal class ScrapbookController(
         pages[pageIndex] = after
         updateCanUndo()
         markDirty(pageIndex)
+    }
+
+    fun setPageTemplate(template: String?) {
+        val normalized = template?.trim()?.takeIf(::isValidPaperTemplateId)
+        finishEditing()
+        edit(remember = true) { it.copy(template = normalized) }
     }
 
     /** Keeps the page as it is now as one undo step, for an edit that then changes it many times. */
