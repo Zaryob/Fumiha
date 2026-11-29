@@ -30,9 +30,10 @@ enum class OnyxPenTool(val toolId: String) {
 
     val usesRawPreview: Boolean
         get() = when (this) {
-            // The firmware paints the eraser's track too; the ink goes when the pen lifts.
-            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL, ERASER -> true
-            UNDERLINE, STRIKE, SHAPES, LASSO -> false
+            // The firmware paints the eraser's track too; the ink goes when the pen lifts. The
+            // lasso's loop is its dashed line as well: drawn by the app it stuttered, a refresh at a time.
+            FOUNTAIN, BALLPOINT, PENCIL, BRUSH, MARKER, CHARCOAL, ERASER, LASSO -> true
+            UNDERLINE, STRIKE, SHAPES -> false
         }
 
     companion object {
@@ -290,6 +291,8 @@ internal class OnyxPenController(
             if (usesHardwarePreview(captured)) {
                 val idleMs = when (OnyxPenTool.fromToolId(captured.tool)) {
                     OnyxPenTool.MARKER, OnyxPenTool.PENCIL, OnyxPenTool.CHARCOAL -> MARKER_FLUSH_IDLE_MS
+                    // The dashed loop only marks the selection; the app draws its own box at once.
+                    OnyxPenTool.LASSO -> ERASER_FLUSH_DELAY_MS
                     else -> PEN_FLUSH_IDLE_MS
                 }
                 scheduleIdleFlush(idleMs)

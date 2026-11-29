@@ -32,10 +32,10 @@ class InkPenFixesTest {
         assertTrue(OnyxPenTool.fromToolId("pencil").usesRawPreview)
         assertTrue(OnyxPenTool.fromToolId("brush").usesRawPreview)
         assertTrue(OnyxPenTool.fromToolId("charcoal").usesRawPreview)
+        assertTrue(OnyxPenTool.LASSO.usesRawPreview)
         assertFalse(OnyxPenTool.UNDERLINE.usesRawPreview)
         assertFalse(OnyxPenTool.STRIKE.usesRawPreview)
         assertFalse(OnyxPenTool.SHAPES.usesRawPreview)
-        assertFalse(OnyxPenTool.LASSO.usesRawPreview)
         // The firmware paints the eraser's track, as its own reader does.
         assertTrue(OnyxPenTool.ERASER.usesRawPreview)
         assertEquals(com.onyx.android.sdk.pen.TouchHelper.STROKE_STYLE_DASH, eraserTrackStyle("area"))
@@ -166,7 +166,7 @@ class InkPenFixesTest {
         //    enable UI posting (enablePost=1), NEVER disableUiPost (enablePost=0) which freezes
         //    Compose updates on physical BOOX E Ink!
         fake.ops.clear()
-        val eraserTarget = target("lasso", widthPx = 10f)
+        val eraserTarget = target("shapes", widthPx = 10f)
         controller.configure(eraserTarget, emptyList(), uiRevision = "erase", inkRevision = 0)
         val enableIdx = fake.ops.indexOf("setRawDrawingEnabled(true)")
         val renderOffIdx = fake.ops.indexOf("setRawDrawingRenderEnabled(false)")
