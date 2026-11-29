@@ -472,6 +472,32 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    /**
+     * Moves what was read and written in book [from] to book [into], the same file reached
+     * another way, and removes [from]. Where both hold the same record, [into] keeps its own.
+     */
+    fun mergeBook(from: String, into: String) = writableDatabase.transaction {
+        for (table in listOf("reading_positions", "reader_attachments", "reading_history", "reading_sessions", "reading_coverage")) {
+            execSQL("UPDATE OR IGNORE $table SET book = ? WHERE book = ?", arrayOf(into, from))
+        }
+        execSQL(
+            """UPDATE books SET
+                progress = COALESCE(progress, (SELECT progress FROM books WHERE id = ?1)),
+                opened = MAX(COALESCE(opened, 0), COALESCE((SELECT opened FROM books WHERE id = ?1), 0)),
+                favorite = MAX(favorite, (SELECT favorite FROM books WHERE id = ?1)),
+                shelf_id = COALESCE(shelf_id, (SELECT shelf_id FROM books WHERE id = ?1))
+            WHERE id = ?2""",
+            arrayOf(from, into),
+        )
+        execSQL("UPDATE books SET opened = NULL WHERE id = ? AND opened = 0", arrayOf(into))
+        // Notebook pages and entries name the book they quote, in JSON that may escape slashes.
+        for ((old, new) in listOf(from to into, from.replace("/", "\\/") to into.replace("/", "\\/"))) {
+            execSQL("UPDATE study_pages SET payload = replace(payload, ?, ?) WHERE instr(payload, ?) > 0", arrayOf(old, new, old))
+            execSQL("UPDATE study_entries SET body = replace(body, ?, ?) WHERE instr(body, ?) > 0", arrayOf(old, new, old))
+        }
+        delete("books", "id = ?", arrayOf(from))
+    }
+
     fun removeSource(uri: String) {
         writableDatabase.delete("sources", "uri = ?", arrayOf(uri))
     }

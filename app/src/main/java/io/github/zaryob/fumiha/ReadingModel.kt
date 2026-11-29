@@ -513,6 +513,49 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         report(getApplication<Application>().getString(R.string.tools_folder_added, folderName, addedCount))
     }
 
+    /**
+     * Replaces a folder an earlier build saved by its file path with [uri], the same folder
+     * chosen in Android's file picker. Positions, notes, ink and settings of its books move to
+     * the books found there.
+     */
+    fun relinkFolder(previousUri: String, uri: android.net.Uri) = scan(queueAfterActive = true) {
+        val app = getApplication<Application>()
+        preferences.edit { putString("lastFolderUri", uri.toString()) }
+        repository.addFolder(uri)
+        val previous = repository.library.value.sources.firstOrNull { it.uri == previousUri } ?: return@scan
+        val (merged, total) = repository.mergeLegacyFolder(previous) { legacyDocumentUri(it)?.toString() }
+        movePreferences(merged)
+        state = state.update("lib.legacyLater" to false)
+        report(if (merged.size == total) app.getString(R.string.legacy_folder_done, previous.name, total)
+            else app.getString(R.string.legacy_folder_partial, previous.name, merged.size, total))
+    }
+
+    /** Carries settings saved under a book's old id, raw or digested, over to its new id. */
+    private fun movePreferences(ids: Map<String, String>) {
+        if (ids.isEmpty()) return
+        val renames = ids.flatMap { (old, new) -> listOf(old to new, old.digest() to new.digest()) }
+        val entries = preferences.all
+        preferences.edit {
+            for ((key, value) in entries) {
+                val newKey = renames.fold(key) { k, (old, new) -> k.replace(old, new) }
+                val newValue = if (value is String) renames.fold(value) { v, (old, new) -> v.replace(old, new) } else value
+                if (newKey == key && newValue == value) continue
+                if (newKey != key) {
+                    if (entries.containsKey(newKey)) continue
+                    remove(key)
+                }
+                when (newValue) {
+                    is String -> putString(newKey, newValue)
+                    is Int -> putInt(newKey, newValue)
+                    is Long -> putLong(newKey, newValue)
+                    is Float -> putFloat(newKey, newValue)
+                    is Boolean -> putBoolean(newKey, newValue)
+                    is Set<*> -> putStringSet(newKey, newValue.filterIsInstance<String>().toSet())
+                }
+            }
+        }
+    }
+
     fun openDeepLink(bookId: String, page: Int) {
         val match = books.entries.firstOrNull { (_, b) -> b.id == bookId }
         if (match == null) {

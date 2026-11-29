@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="legacy_folder_title">Choose your book folders again</string>
+    <string name="legacy_folder_body">Fumiha now reaches your books through Android’s file picker. Choose each folder below once more; your reading positions, notes and handwriting stay with the books.</string>
+    <string name="legacy_folder_choose">Choose</string>
+    <string name="legacy_folder_later">Later</string>
+    <string name="legacy_folder_done">%1$s is linked again: %2$d books.</string>
+    <string name="legacy_folder_partial">%1$s is linked again: %3$d books, %2$d found. The folder stays in the list; choose the one that holds the rest.</string>
+</resources>

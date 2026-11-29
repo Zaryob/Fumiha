@@ -127,7 +127,8 @@ class LibraryRepository private constructor(private val context: Context) {
         scanMutex.withLock {
             val failures = mutableListOf<String>()
             for (source in snapshot.value.sources) {
-                if (source.uri == OPENED_BOOKS) continue
+                // A folder an earlier build read directly waits to be chosen again in the picker.
+                if (source.uri == OPENED_BOOKS || source.uri.startsWith("file:")) continue
                 try {
                     scan(documents.describe(Uri.parse(source.uri)))
                 } catch (cancelled: CancellationException) {
@@ -182,6 +183,28 @@ class LibraryRepository private constructor(private val context: Context) {
             snapshot.value.books.first { it.id == id }
         }
     }
+
+    /**
+     * After [previous], a folder an earlier build saved by its path, has been chosen again in
+     * the picker, moves each of its books' records to the same book found there and removes
+     * [previous] once all of them are found. Returns the pairs of old and new ids that were merged, and how many books
+     * [previous] had.
+     */
+    suspend fun mergeLegacyFolder(previous: Source, documentFor: (String) -> String?): Pair<Map<String, String>, Int> =
+        withContext(Dispatchers.IO) {
+            scanMutex.withLock {
+                change {
+                    val known = database.knownBooks().keys
+                    val prefix = previous.uri.trimEnd('/') + "/"
+                    val legacy = known.filter { it.startsWith(prefix) }
+                    val merged = legacy.mapNotNull { old -> documentFor(old)?.takeIf { it in known }?.let { old to it } }.toMap()
+                    merged.forEach { (old, new) -> database.mergeBook(old, new) }
+                    // Books not found yet keep the old folder, so it can be chosen again for them.
+                    if (merged.size == legacy.size) database.removeSource(previous.uri)
+                    merged to legacy.size
+                }
+            }
+        }
 
     suspend fun removeFolder(source: Source) = withContext(Dispatchers.IO) {
         scanMutex.withLock {

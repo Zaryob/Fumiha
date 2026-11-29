@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="legacy_folder_title">Kitap klasörlerini yeniden seç</string>
+    <string name="legacy_folder_body">Fumiha artık kitaplarına Android’in dosya seçicisiyle ulaşıyor. Aşağıdaki her klasörü bir kez daha seç; okuma konumların, notların ve el yazıların kitaplarla birlikte kalır.</string>
+    <string name="legacy_folder_choose">Seç</string>
+    <string name="legacy_folder_later">Sonra</string>
+    <string name="legacy_folder_done">%1$s yeniden bağlandı: %2$d kitap.</string>
+    <string name="legacy_folder_partial">%1$s yeniden bağlandı: %3$d kitaptan %2$d tanesi bulundu. Klasör listede kalıyor; kalanları içeren klasörü seç.</string>
+</resources>

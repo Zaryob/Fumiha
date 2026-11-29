@@ -1,0 +1,121 @@
+package io.github.zaryob.fumiha
+
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.Paper
+
+/*
+ * Earlier builds read book folders straight from storage, with "All files access", and saved
+ * them, and the books in them, by their file:// paths. Fumiha now reaches folders only through
+ * Android's file picker, so such a folder is chosen once more; what was read and written in
+ * its books then moves to the same books found through the picker.
+ */
+
+private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+
+/** Whether [sourceUri] is a folder saved by an earlier build that Fumiha can no longer read. */
+internal fun isLegacyFolder(sourceUri: String): Boolean = sourceUri.startsWith("file:")
+
+/**
+ * The document Android's file picker shows for [fileUri], a file or folder on device storage,
+ * or null when it is elsewhere. Primary storage is [primaryRoot]; a card or USB volume is under
+ * /storage, named by its id.
+ */
+internal fun legacyDocumentUri(
+    fileUri: String,
+    primaryRoot: String = Environment.getExternalStorageDirectory().absolutePath,
+): Uri? {
+    val path = Uri.parse(fileUri).path?.trimEnd('/') ?: return null
+    val documentId = when {
+        path == primaryRoot -> "primary:"
+        path.startsWith("$primaryRoot/") -> "primary:" + path.removePrefix("$primaryRoot/")
+        path.startsWith("/storage/") -> path.removePrefix("/storage/").let {
+            it.substringBefore('/') + ":" + it.substringAfter('/', "")
+        }
+        else -> return null
+    }
+    return DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE, documentId)
+}
+
+/** Where the picker opens to choose [sourceUri] again: the same folder, when Android allows it. */
+internal fun legacyFolderPickerStart(sourceUri: String): Uri? = legacyDocumentUri(sourceUri)
+
+/** Asks for each folder an earlier build saved to be chosen again in Android's file picker. */
+@Composable
+internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
+    if (state.s("screen") == "reader" || state.b("lib.legacyLater")) return
+    val folders = state.catalog?.sources.orEmpty().filter { isLegacyFolder(it.uri) }
+    if (folders.isEmpty()) return
+    Dialog(onDismissRequest = { dispatch("set:lib.legacyLater:true") }) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                stringResource(R.string.legacy_folder_title),
+                color = Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(stringResource(R.string.legacy_folder_body), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+            folders.forEach { folder ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(folder.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(Uri.parse(folder.uri).path.orEmpty(), color = InkSecondary, fontSize = 13.sp)
+                    }
+                    DialogButton(stringResource(R.string.legacy_folder_choose), strong = true) {
+                        dispatch("catalog:relinkFolder:${folder.uri}")
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                DialogButton(stringResource(R.string.legacy_folder_later), strong = false) {
+                    dispatch("set:lib.legacyLater:true")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogButton(label: String, strong: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .border(if (strong) 1.5.dp else 1.dp, Ink)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal)
+    }
+}
