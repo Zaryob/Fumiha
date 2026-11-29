@@ -202,15 +202,17 @@ internal class OnyxStrokeRenderer(
             val at = index * NATIVE_SAMPLE_STRIDE
             val pressure = samples[at + 2]
             if (pressure < 0f) return false
-            points += TouchPoint(samples[at], samples[at + 1], pressure, widthPx, index.toLong())
+            points += TouchPoint(samples[at], samples[at + 1], pressure, calligraphyRedrawWidth(widthPx), index.toLong())
         }
         val config = NeoSquarePen.Companion.defaultPenConfig().apply {
             color = argb
-            width = widthPx
+            // The nib's ratio follows the width given to the engine, as while writing; its size the
+            // width the engine actually draws with.
+            width = calligraphyRedrawWidth(widthPx)
             minWidth = SQUARE_NIB_MIN_WIDTH
             brushShape = NeoPenConfig.NEOPEN_BRUSH_SHAPE_RECTANGLE
             brushRatio = calligraphyNibRatio(widthPx)
-            brushAngle = calligraphyNibAngle(kind)
+            brushAngle = calligraphyRedrawAngle(kind)
             pressureSensitivity = SQUARE_NIB_PRESSURE_SENSITIVITY
             smoothLevel = SQUARE_NIB_SMOOTH_LEVEL
             maxTouchPressure = maxPressure

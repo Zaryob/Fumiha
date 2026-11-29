@@ -80,8 +80,22 @@ internal fun calligraphyNibRatio(widthPx: Float): Float = (widthPx / CALLIGRAPHY
 
 internal fun calligraphyParamAngle(tool: String): Float = if (tool == "calligraphyLeft") 45f else -45f
 
-/** The nib angle the engine draws with, for redrawing a saved stroke the same way. */
+/** The nib angle the device's pen engine draws with while the pen moves. */
 internal fun calligraphyNibAngle(tool: String): Float = calligraphyParamAngle(tool) - 90f
+
+/**
+ * The nib angle for redrawing a saved stroke in the app. The engine measures its angle on the
+ * panel, which lies mirrored against the app's canvas, so the same number turned the nib the other
+ * way: the thick parts of a stroke came out thin and the thin ones thick once the pen lifted.
+ */
+internal fun calligraphyRedrawAngle(tool: String): Float = -calligraphyNibAngle(tool)
+
+/**
+ * The square nib's width for a redraw. The device's pen engine builds the square pen twice as wide
+ * as the width it is given (it logs 64.7 px for 32.3), so a stroke redrawn at the given width came
+ * out half as thick once the pen lifted.
+ */
+internal fun calligraphyRedrawWidth(widthPx: Float): Float = widthPx * 2f
 
 internal fun isCalligraphyTool(tool: String): Boolean = tool == "calligraphy" || tool == "calligraphyLeft"
 

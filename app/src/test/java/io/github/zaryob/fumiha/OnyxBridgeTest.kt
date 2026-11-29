@@ -87,6 +87,11 @@ class OnyxBridgeTest {
         assertEquals(TouchHelper.STROKE_STYLE_SQUARE_PEN, OnyxPenTool.fromToolId("calligraphyLeft").toTouchHelperStyle())
         assertEquals(-135f, calligraphyNibAngle("calligraphy"))
         assertEquals(-45f, calligraphyNibAngle("calligraphyLeft"))
+        // Redrawn on the app's canvas, which lies mirrored against the panel, the nib turns the other way.
+        assertEquals(135f, calligraphyRedrawAngle("calligraphy"))
+        assertEquals(45f, calligraphyRedrawAngle("calligraphyLeft"))
+        // The engine draws the square pen twice as wide as it is given.
+        assertEquals(64.6875f, calligraphyRedrawWidth(32.34375f))
         // A 0.5 mm nib on the device: 31.8 px wide, ratio 5.9; the ratio stays within 1 and 10.
         assertEquals(5.9f, calligraphyNibRatio(31.7923f), 0.01f)
         assertEquals(10f, calligraphyNibRatio(200f))
