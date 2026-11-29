@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily as ReadiumFontFamily
 
 class OnyxBridgeTest {
@@ -183,5 +184,13 @@ class OnyxBridgeTest {
             ReadiumFontFamily.SERIF,
             epubPreferences(base.update("r.f.family" to "custom", "r.f.customName" to "")).fontFamily,
         )
+    }
+
+    @Test fun automaticEpubColumnsFollowTheBookViewsOrientation() {
+        val auto = initialCatalogState().update("r.a.cols" to "auto")
+        assertEquals(ColumnCount.ONE, epubPreferences(auto, landscape = false).columnCount)
+        assertEquals(ColumnCount.TWO, epubPreferences(auto, landscape = true).columnCount)
+        assertEquals(ColumnCount.TWO, epubPreferences(auto.update("r.a.cols" to "2"), landscape = false).columnCount)
+        assertEquals(ColumnCount.ONE, epubPreferences(auto.update("r.a.cols" to "1"), landscape = true).columnCount)
     }
 }

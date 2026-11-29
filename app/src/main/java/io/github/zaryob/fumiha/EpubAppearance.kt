@@ -24,7 +24,12 @@ internal val epubAppearanceDefaults = mapOf(
 )
 
 @OptIn(ExperimentalReadiumApi::class)
-internal fun epubPreferences(state: UiState) = EpubPreferences(
+/**
+ * The EPUB look the reader's settings ask for. [landscape] is whether the book view is wider than
+ * it is tall: there "auto" lays the text in two columns, and upright in one. Readium's own "auto"
+ * went by width alone and set two columns upright on a large E Ink screen.
+ */
+internal fun epubPreferences(state: UiState, landscape: Boolean = false) = EpubPreferences(
     fontFamily = when (state.s("r.f.family")) {
         "sans" -> FontFamily.SANS_SERIF
         "mono" -> FontFamily.MONOSPACE
@@ -44,7 +49,7 @@ internal fun epubPreferences(state: UiState) = EpubPreferences(
     columnCount = when (state.s("r.a.cols")) {
         "1" -> ColumnCount.ONE
         "2" -> ColumnCount.TWO
-        else -> ColumnCount.AUTO
+        else -> if (landscape) ColumnCount.TWO else ColumnCount.ONE
     },
     hyphens = state.b("r.a.hyph"),
     paragraphIndent = 1.0.takeIf { state.b("r.a.indent") },

@@ -1249,9 +1249,9 @@ class ReadingActivity : FragmentActivity() {
         var container by remember { mutableStateOf<FragmentContainerView?>(null) }
         var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
-        var epubSize by remember { mutableStateOf(IntSize.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
-        val preferences = epubPreferences(state)
+        var epubSize by remember { mutableStateOf(IntSize.Zero) }
+        val preferences = epubPreferences(state, landscape = epubSize.width > epubSize.height)
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
