@@ -64,6 +64,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.penToolWidth
+import io.github.zaryob.fumiha.prototype.data.penEraseMode
+import io.github.zaryob.fumiha.prototype.data.penEraserRadius
+import io.github.zaryob.fumiha.prototype.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -397,6 +401,17 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 singleLine = false,
             )
+            // The pad writes with the reader's pen in hand; its bar picks the pen and the eraser.
+            val penTool = state.s("r.pen.tool", "pen")
+            val penWidth = penToolWidth(penTool, state.i("r.pen.w", 3).toFloat())
+            val penInkHex = state.s("r.pen.color", "#1E1D1B").let { hex ->
+                val rgb = hex.removePrefix("#").let { if (it.length == 3) it.map { c -> "$c$c" }.joinToString("") else it.takeLast(6) }
+                if (penTool == "marker") "#66$rgb" else "#$rgb"
+            }
+            NotePenBar(
+                state, vertical = false, canUndo = strokes.isNotEmpty(), undoAction = "liveUndoInk",
+                hasInk = strokes.isNotEmpty(), clearAction = "liveClearInk", panelWidth = 360.dp, panelMaxHeight = 420.dp,
+            )
             val activePoints = remember { mutableStateListOf<Offset>() }
             var padSize by remember { mutableStateOf(IntSize.Zero) }
             val livePad = LocalLiveNotePad.current
@@ -443,9 +458,13 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                                 }
                                 MotionEvent.ACTION_UP -> {
                                     activePoints.add(norm(event.x, event.y))
-                                    if (activePoints.size > 1) {
-                                        val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                                        dispatch("liveInk:3:#1E1D1B:$pts:${w / h}")
+                                    val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
+                                    if (penTool == "eraser") {
+                                        // A finger erases like the stylus: what the track crossed goes on lift.
+                                        val mode = penEraseMode(state.s("r.pen.erase"))
+                                        dispatch("liveErase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
+                                    } else if (activePoints.size > 1) {
+                                        dispatch("liveInk:$penWidth:$penInkHex:$pts:${w / h}")
                                     }
                                     activePoints.clear()
                                     true
@@ -458,17 +477,21 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                             }
                         },
                 ) {
+                    // Each stroke keeps the pen it was written with: its colour and its width.
                     val savedPaths = strokes.map { s ->
-                        s.pts.trim().split(' ').mapNotNull { raw ->
+                        Triple(s.pts.trim().split(' ').mapNotNull { raw ->
                             val p = raw.split(',')
                             val x = p.getOrNull(0)?.toFloatOrNull()
                             val y = p.getOrNull(1)?.toFloatOrNull()
                             if (x != null && y != null) Offset(x / READER_INK_WIDTH * size.width, y / READER_INK_HEIGHT * size.height) else null
-                        }
+                        }, parsePaperInkColor(s.c), s.w)
                     } + if (activePoints.isNotEmpty()) {
-                        listOf(activePoints.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) })
+                        listOf(Triple(activePoints.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) },
+                            // The eraser leaves a thin grey track until the lift, as the stylus does.
+                            if (penTool == "eraser") Color(0x801E1D1B) else parsePaperInkColor(penInkHex),
+                            if (penTool == "eraser") 2f else penWidth))
                     } else emptyList()
-                    savedPaths.forEach { pts ->
+                    savedPaths.forEach { (pts, inkColor, inkWidth) ->
                         if (pts.size < 2) return@forEach
                         // Curves through the midpoints, so handwriting stays round instead of angular.
                         val path = Path().apply {
@@ -480,7 +503,8 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                             }
                             lineTo(pts.last().x, pts.last().y)
                         }
-                        drawPath(path, Ink, style = Stroke(width = LIVE_NOTE_INK_WIDTH.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        val width = inkWidth.takeIf { it > 0f }?.dp?.toPx() ?: LIVE_NOTE_INK_WIDTH.toPx()
+                        drawPath(path, inkColor, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
             }
@@ -488,10 +512,7 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 T(stringResource(R.string.reader_live_note_to_desk), "liveToSplit", icon = "split", horizontalPadding = 10.dp, fontSize = 14)
                 Spacer(Modifier.weight(1f))
-                if (strokes.isNotEmpty()) {
-                    B("undo", "Geri al", "liveUndoInk", Modifier.size(48.dp), io = true)
-                    T("Temizle", "liveClearInk", horizontalPadding = 10.dp, fontSize = 14)
-                }
+
             }
         }
     }
