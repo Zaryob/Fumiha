@@ -31,6 +31,15 @@ E-ink için yapıldı: gölge yok, animasyon yok, sayfanın üstünde yüzen bir
 - **Taranmış kitaplar:** Çift sayfa taramalar dahil cihazda metin tanıma; tanınan metinde arama, alıntı ve sesli okuma.
 - **Senin, çevrimdışı:** Hesap, reklam ve analiz yok ([gizlilik politikası](PRIVACY.md)). Çevrimdışı sözlükler, sesli okuma, isteğe bağlı Calibre kataloğu, yedekleme.
 
+## Ana ekran
+
+Uygulamayı açmadan kaldığın yerden devam et. Kartlar BOOX başlatıcısının sunduğu boyutlarda: son okuduğun kitaplar liste, büyük kapak, ızgara, raf ya da sıra olarak; son yazdığın defterler liste ya da sayfa olarak; ya da ikisi yan yana.
+
+<p align="center">
+  <img src="docs/images/widget-pair-tr.jpg" width="62%" alt="Kütüphane ve notlar widget'ı, 6×3">
+  <img src="docs/images/widget-row-tr.jpg" width="35%" alt="Kütüphane sırası widget'ı, 4×3">
+</p>
+
 ## Kurulum
 
 Android 8.0 ve üzerinde çalışır; 10 inç e-ink tabletler için tasarlandı. Kendin derlemek için JDK 17 ve Android SDK Platform 36 gerekir:
