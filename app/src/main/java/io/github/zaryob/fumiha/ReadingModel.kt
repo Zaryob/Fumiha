@@ -433,6 +433,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "nextch" -> dispatch("ch:1")
                     "prevch" -> dispatch("ch:-1")
                     "backpos", "bm" -> dispatch(zone)
+                    "notebook" -> dispatch("notebookOpen")
                     "fplus", "fminus" -> if (document is EpubDocument || document is PagedTextDocument) {
                         reduce("step:r.f.size:${if (zone == "fplus") 1 else -1}:12:36")
                     }
@@ -674,6 +675,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "scrapClose" -> closeScrapbookOverlay()
+            "notebookOpen" -> openBookNotebook()
             "scrapUndo" -> {
                 scrapbook.finishEditing()
                 scrapbook.undo()
@@ -944,6 +946,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "prevch" -> navigate("ch:-1")
             "nextch" -> navigate("ch:1")
             "bm", "find", "backpos", "tts" -> dispatch(tool)
+            "notebook" -> dispatch("notebookOpen")
             "split" -> dispatch("split:text")
             "zoomreset", "pen", "eraser" -> if (document is FixedPageDocument) reduce("zact:$tool")
             "fminus", "fplus" -> if (document is EpubDocument || document is PagedTextDocument) reduce("zact:$tool")
@@ -3574,6 +3577,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (state.s("r.split") in listOf("doc", "other")) closeComparison()
         dismissTool()
         stageScrapQuote(quote)
+        rememberBookNotebook()
         scrapbook.mode = "select"
         state = if (placement == "split") {
             val style = state.s("r.splitStyle").ifEmpty { "h" }
@@ -3659,7 +3663,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }.sortedWith(compareBy<ScrapItem> { it.bookTitle }.thenBy { it.page })
     }
 
+    /**
+     * Opens the book's notebook over the book in one step, with the way back to the page on top:
+     * the notebook made for this book, else the one last used with it, else the one in use.
+     */
+    private fun openBookNotebook() {
+        val book = readingBook ?: return
+        if (state.s("r.split") in listOf("doc", "other")) closeComparison()
+        dismissTool()
+        state = state.update("r.scrap.full" to true, "r.scrap.highlights" to false, "r.pen.on" to false,
+            "r.menu" to false, "r.panel" to null, "r.split" to state.s("r.split").takeIf { it.isNotEmpty() && it != "text" })
+        viewModelScope.launch {
+            val notebooks = repository.studyNotebooks()
+            val id = notebooks.firstOrNull { it.bookId == book.id }?.id
+                ?: preferences.getString("notes.book.${book.id}", null)?.takeIf { remembered -> notebooks.any { it.id == remembered } }
+                ?: state.s("notes.active").ifEmpty { null }
+            if (id != null && id != state.s("notes.active")) reduce("noteSelect:$id")
+            refreshStudyNotebooks(id)
+        }
+    }
+
+    /** The notebook last used with the open book, opened again from that book. */
+    private fun rememberBookNotebook() {
+        val book = readingBook ?: return
+        val id = scrapbook.notebookId.takeIf { it.isNotEmpty() } ?: return
+        preferences.edit { putString("notes.book.${book.id}", id) }
+    }
+
     private fun closeScrapbookOverlay() {
+        rememberBookNotebook()
         scrapbook.pending = null
         scrapbook.cancelDrag()
         scrapbook.finishEditing()

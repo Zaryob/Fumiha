@@ -67,14 +67,14 @@ class ReducerTest {
     @Test fun readerQuickToolsMoveInOrderAndReset() {
         val start = initialCatalogState()
         val changed = start.reduce("qbt:find").reduce("qbm:find:-1")
-        assertEquals(listOf("pen", "eraser", "touchx", "menu", "toc", "bm", "prev", "next", "find", "tts"), changed.strings("r.qb"))
+        assertEquals(listOf("pen", "eraser", "touchx", "menu", "toc", "notebook", "bm", "prev", "next", "find", "tts"), changed.strings("r.qb"))
         assertEquals(changed.strings("r.qb"), changed.reduce("qbm:pen:-1").strings("r.qb"))
         assertEquals(start.strings("r.qb"), changed.reduce("qbreset").strings("r.qb"))
     }
 
     @Test fun quickToolDraggedToAPlaceLandsThere() {
         val start = initialCatalogState()
-        assertEquals(listOf("toc", "pen", "eraser", "touchx", "menu", "bm", "prev", "next", "tts"),
+        assertEquals(listOf("toc", "pen", "eraser", "touchx", "menu", "notebook", "bm", "prev", "next", "tts"),
             start.reduce("qbmove:toc:0").strings("r.qb"))
         assertEquals(start.strings("r.qb"), start.reduce("qbmove:toc:99").strings("r.qb"))
     }

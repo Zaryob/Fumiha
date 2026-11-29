@@ -84,6 +84,7 @@ internal val quickTools = listOf(
     Tool("blank", "addpage", "Boş sayfa"), Tool("shot", "crop", "Ekran görüntüsü"),
     Tool("prevch", "prevch", "Önceki bölüm"), Tool("nextch", "nextch", "Sonraki bölüm"),
     Tool("progress", "progress", "İlerleme"), Tool("look", "aa", "Görünüm"),
+    Tool("notebook", "notes", "Çalışma defteri"),
     Tool("display", "contrast", "Ekran"), Tool("refreshpanel", "refresh", "Yenileme modu"),
 )
 internal val zoneActions = linkedMapOf(
@@ -91,7 +92,7 @@ internal val zoneActions = linkedMapOf(
     "prevch" to "Önceki bölüm", "menu" to "Menü", "bm" to "Yer imi",
     "toc" to "İçindekiler", "goto" to "Sayfaya git", "backpos" to "Önceki konum",
     "fplus" to "Yazı büyüt", "fminus" to "Yazı küçült", "tts" to "Sesli okuma",
-    "refresh" to "Tam yenileme", "none" to "Hiçbiri",
+    "refresh" to "Tam yenileme", "notebook" to "Çalışma defteri", "none" to "Hiçbiri",
 )
 
 internal fun Modifier.topRule(thickness: Dp = 1.dp): Modifier = drawBehind {

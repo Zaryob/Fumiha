@@ -257,6 +257,8 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", Modifier.weight(1f))
             MenuStripButton("split", stringResource(R.string.reader_menu_split), "panel:split",
                 panel == "split" || panel == "notebook" || state.s("r.split").isNotEmpty(), Modifier.weight(1f))
+            // The book's notebook, one tap away, opening over the book with the way back on top.
+            MenuStripButton("notes", stringResource(R.string.reader_menu_notebook), "notebookOpen", false, Modifier.weight(1f))
             if (state.b("r.epd")) {
                 MenuStripButton("refresh", tr("Yenile"), "panel:refresh", panel == "refresh", Modifier.weight(1f))
             }
@@ -363,7 +365,7 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
                 action = "split:text",
                 trailing = if (state.s("r.split") == "text") "${tr("Açık")} ›" else "›",
             )
-            MenuListRow(label = stringResource(R.string.reader_open_full_notebook), action = "go:notes")
+            MenuListRow(label = stringResource(R.string.reader_open_full_notebook), action = "notebookOpen")
             MenuListRow(label = stringResource(R.string.reader_notes_and_highlights), action = "readerIndex:notes")
             MenuListRow(label = stringResource(R.string.reader_export_notebook), action = "exportStudyNote", lastRow = true)
         }
@@ -540,7 +542,7 @@ private fun SplitControls(state: UiState, book: DemoBook) {
     LabeledSegment(state, stringResource(R.string.reader_split_style), "r.splitStyle",
         "h" to stringResource(R.string.reader_split_side_by_side), "v" to stringResource(R.string.reader_split_stacked))
     if (comparing) MenuListRow(label = stringResource(R.string.reader_compare_close), action = "compare:close")
-    MenuListRow(label = stringResource(R.string.reader_open_full_notebook), action = "go:notes")
+    MenuListRow(label = stringResource(R.string.reader_open_full_notebook), action = "notebookOpen")
     MenuListRow(label = stringResource(R.string.reader_export_notebook), action = "exportStudyNote", lastRow = true)
 }
 

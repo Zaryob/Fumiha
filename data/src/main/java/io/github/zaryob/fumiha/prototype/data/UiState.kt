@@ -760,7 +760,7 @@ fun initialCatalogState(): UiState {
         "r" to mapOf(
             "page" to 1, "prev" to 1, "toc" to "toc", "touch" to true,
             "gest" to true, "status" to true, "scope" to "all", "theme" to "Varsayılan",
-            "qb" to listOf("pen", "eraser", "touchx", "menu", "toc", "bm", "prev", "next", "tts"),
+            "qb" to listOf("pen", "eraser", "touchx", "menu", "toc", "notebook", "bm", "prev", "next", "tts"),
             "quick" to true, "quickOpen" to false, "splitStyle" to "h",
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),

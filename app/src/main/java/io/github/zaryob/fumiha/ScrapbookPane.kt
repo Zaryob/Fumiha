@@ -187,7 +187,8 @@ internal fun ScrapbookPane(
                         choosing = false
                         layoutMenu = !layoutMenu
                     }
-                    BarButton("expand", stringResource(R.string.scrap_full_screen)) { dispatch("go:notes") }
+                    // Full screen over the book, so the way back to the page stays one tap away.
+                    BarButton("expand", stringResource(R.string.scrap_full_screen)) { dispatch("notebookOpen") }
                     BarButton("close", stringResource(R.string.scrap_close)) { dispatch("split:text") }
                 }
                 else -> BarButton("highlighter", stringResource(R.string.scrap_highlights)) {
