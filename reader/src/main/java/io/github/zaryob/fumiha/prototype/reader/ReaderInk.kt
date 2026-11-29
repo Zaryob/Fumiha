@@ -153,7 +153,8 @@ val LocalLiveNotePad = staticCompositionLocalOf<LiveNotePad?> { null }
 
 /**
  * Redraws a saved stroke with the device's own pen engine so it keeps the look of the hardware
- * preview. [samples] packs x, y and normalised pressure (-1 when absent) per point, in pixels.
+ * preview. [samples] packs [NATIVE_SAMPLE_STRIDE] values per point: x and y in pixels, normalised
+ * pressure (-1 when absent) and the pen's tilt (NaN when absent).
  * Returning false falls back to the built-in renderer.
  */
 fun interface NativeStrokeRenderer {
@@ -161,6 +162,9 @@ fun interface NativeStrokeRenderer {
 }
 
 val LocalNativeStrokeRenderer = staticCompositionLocalOf<NativeStrokeRenderer?> { null }
+
+/** Each sample handed to the native renderer: x, y, pressure (-1 if none), tilt x and y (NaN if none). */
+const val NATIVE_SAMPLE_STRIDE = 5
 
 /** Live hardware-stylus stroke preview rendered in Compose when native EPD overlay preview is disabled. */
 data class NativeInkPreview(
@@ -463,11 +467,15 @@ internal fun InkLayer(
                 val displayed = entry.points.map { sample -> displayPoint(sample) to sample.pressure }
                 // In-progress marker paths change every frame and would fill the native bitmap cache.
                 if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
-                    val packed = FloatArray(displayed.size * 3)
+                    val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
                     displayed.forEachIndexed { index, (point, pressure) ->
-                        packed[index * 3] = point.x
-                        packed[index * 3 + 1] = point.y
-                        packed[index * 3 + 2] = pressure ?: -1f
+                        val at = index * NATIVE_SAMPLE_STRIDE
+                        val sample = entry.points[index]
+                        packed[at] = point.x
+                        packed[at + 1] = point.y
+                        packed[at + 2] = pressure ?: -1f
+                        packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+                        packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
                     }
                     var drawn = false
                     drawIntoCanvas { drawn = nativeRenderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, color.toArgb()) }

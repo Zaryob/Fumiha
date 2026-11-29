@@ -12,6 +12,7 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.recordsInkPressure
+import io.github.zaryob.fumiha.engine.recordsInkTilt
 import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
 
 /** Pen tools supported by the BOOX floating stylus bar and TouchHelper raw drawing engine. */
@@ -88,11 +89,15 @@ internal fun computeStylusLimitAndExcludes(
     return limit to excludes
 }
 
-internal fun projectOnyxSample(x: Float, y: Float, pressure: Float?, page: InkProjection): InkSample =
+internal fun projectOnyxSample(
+    x: Float, y: Float, pressure: Float?, page: InkProjection, tilt: Pair<Int, Int>? = null,
+): InkSample =
     InkSample(
         ((x - page.left) / page.width).coerceIn(0f, 1f) * READER_INK_WIDTH,
         ((y - page.top) / page.height).coerceIn(0f, 1f) * READER_INK_HEIGHT,
         pressure,
+        tilt?.first,
+        tilt?.second,
     )
 
 internal data class OnyxPenTarget(
@@ -619,7 +624,8 @@ internal class OnyxPenSession(
         val page = currentTargetForProjection ?: return null
         if (!touchPoint.x.isFinite() || !touchPoint.y.isFinite()) return null
         val pressure = if (recordsInkPressure(page.tool)) normalizeInkPressure(touchPoint.pressure, maxPressure) else null
-        return projectOnyxSample(touchPoint.x, touchPoint.y, pressure, page.projection)
+        val tilt = if (recordsInkTilt(page.tool)) touchPoint.tiltX to touchPoint.tiltY else null
+        return projectOnyxSample(touchPoint.x, touchPoint.y, pressure, page.projection, tilt)
     }
 
     private val rawCallback = object : RawInputCallback() {
@@ -670,7 +676,8 @@ internal class OnyxPenSession(
         return list.points.orEmpty().mapNotNull { point ->
             if (!point.x.isFinite() || !point.y.isFinite()) return@mapNotNull null
             val pressure = if (pressureSensitive) normalizeInkPressure(point.pressure, maxPressure) else null
-            projectOnyxSample(point.x, point.y, pressure, page.projection)
+            val tilt = if (pressureSensitive && recordsInkTilt(page.tool)) point.tiltX to point.tiltY else null
+            projectOnyxSample(point.x, point.y, pressure, page.projection, tilt)
         }
     }
 

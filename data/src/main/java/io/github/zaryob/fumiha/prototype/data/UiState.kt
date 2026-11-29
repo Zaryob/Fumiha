@@ -595,7 +595,7 @@ fun eraseStrokesWithMode(
                     val p = if (prev.pressure != null && cur.pressure != null) {
                         prev.pressure!! + (cur.pressure!! - prev.pressure!!) * f
                     } else prev.pressure ?: cur.pressure
-                    dense += InkSample(prev.x + dx * f, prev.y + dy * f, p)
+                    dense += InkSample(prev.x + dx * f, prev.y + dy * f, p, prev.tiltX, prev.tiltY)
                 }
             }
             dense += cur

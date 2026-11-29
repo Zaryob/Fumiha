@@ -11,6 +11,7 @@ import com.onyx.android.sdk.pen.NeoCharcoalPenWrapper
 import com.onyx.android.sdk.pen.NeoFountainPenWrapper
 import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
 import com.onyx.android.sdk.pen.PenRenderArgs
+import io.github.zaryob.fumiha.prototype.reader.NATIVE_SAMPLE_STRIDE
 import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
 
 /**
@@ -51,11 +52,12 @@ internal class OnyxStrokeRenderer(
     private fun drawMarker(canvas: Canvas, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
         val key = listOf(samples.contentHashCode(), samples.size, widthPx, argb)
         val image = markerImages.get(key) ?: run {
-            val count = samples.size / 3
+            val count = samples.size / NATIVE_SAMPLE_STRIDE
             val raw = ArrayList<TouchPoint>(count)
             for (index in 0 until count) {
-                val pressure = samples[index * 3 + 2].takeIf { it >= 0f } ?: UNKNOWN_MARKER_PRESSURE
-                raw += TouchPoint(samples[index * 3], samples[index * 3 + 1], pressure * maxPressure, widthPx, index.toLong())
+                val at = index * NATIVE_SAMPLE_STRIDE
+                val pressure = samples[at + 2].takeIf { it >= 0f } ?: UNKNOWN_MARKER_PRESSURE
+                raw += TouchPoint(samples[at], samples[at + 1], pressure * maxPressure, widthPx, index.toLong())
             }
             val points = NeoMarkerPenWrapper.computeStrokePoints(raw, widthPx, maxPressure) ?: return false
             if (points.isEmpty()) return false
@@ -91,19 +93,34 @@ internal class OnyxStrokeRenderer(
             }
         }
         if (kind !in SUPPORTED) return false
-        val count = samples.size / 3
+        val count = samples.size / NATIVE_SAMPLE_STRIDE
+        if (kind == "ballpoint") return drawBallpoint(canvas, samples, count, widthPx, argb)
         val points = ArrayList<TouchPoint>(count)
+        var tilted = false
         for (index in 0 until count) {
-            val pressure = samples[index * 3 + 2]
+            val at = index * NATIVE_SAMPLE_STRIDE
+            val pressure = samples[at + 2]
             if (pressure < 0f) return false
-            points += TouchPoint(samples[index * 3], samples[index * 3 + 1], pressure * maxPressure, widthPx, index.toLong())
+            val tiltX = samples[at + 3]
+            val tiltY = samples[at + 4]
+            points += if (kind == "pencil" && !tiltX.isNaN() && !tiltY.isNaN()) {
+                tilted = true
+                val tx = tiltX.toInt()
+                val ty = tiltY.toInt()
+                TouchPoint(samples[at], samples[at + 1], pressure * maxPressure,
+                    TouchPoint.tilt2Size(tx, ty).toFloat(), tx, ty, index.toLong())
+            } else {
+                TouchPoint(samples[at], samples[at + 1], pressure * maxPressure, widthPx, index.toLong())
+            }
         }
         paint.color = argb
         paint.strokeWidth = widthPx
         return try {
             when (kind) {
                 "brush" -> NeoBrushPenWrapper.drawStroke(canvas, paint, points, widthPx, maxPressure, false)
-                "pencil" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb))
+                // The firmware's pencil widens as the pen leans; a stroke that kept its tilt is
+                // redrawn the same way so it does not shrink once the page is repainted.
+                "pencil" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
                 "charcoal" -> NeoCharcoalPenWrapper.drawNormalStroke(
                     PenRenderArgs()
                         .setCreateArgs(ShapeCreateArgs().setMaxPressure(maxPressure))
@@ -127,6 +144,26 @@ internal class OnyxStrokeRenderer(
             failed = true
             false
         }
+    }
+
+    /**
+     * The firmware writes the ballpoint with its fast fountain pen at a low pressure sensitivity
+     * and three pixels wider than asked, so the line it shows is nearly even. The saved stroke is
+     * drawn as that even line; the full-pressure fountain engine made a thin ballpoint visibly
+     * thinner or fatter once the page was repainted.
+     */
+    private fun drawBallpoint(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
+        if (count < 2) return false
+        val path = android.graphics.Path()
+        for (index in 0 until count) {
+            val x = samples[index * NATIVE_SAMPLE_STRIDE]
+            val y = samples[index * NATIVE_SAMPLE_STRIDE + 1]
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        paint.color = argb
+        paint.strokeWidth = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
+        canvas.drawPath(path, paint)
+        return true
     }
 
     private fun charcoalArgs(canvas: Canvas, points: List<TouchPoint>, widthPx: Float, argb: Int): PenRenderArgs =

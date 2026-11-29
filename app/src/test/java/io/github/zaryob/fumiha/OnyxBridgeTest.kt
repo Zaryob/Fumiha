@@ -11,6 +11,7 @@ import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.engine.inkWidthFactor
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.parseInkSamples
+import io.github.zaryob.fumiha.engine.recordsInkTilt
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
@@ -64,6 +65,19 @@ class OnyxBridgeTest {
         assertEquals(listOf(InkSample(5f, 8f), InkSample(10f, 20f, .125f)),
             parseInkSamples("5,8 " + encodeInkSamples(listOf(InkSample(10f, 20f, projected.pressure)))))
         assertTrue(inkWidthFactor(.125f) < inkWidthFactor(.875f))
+    }
+
+    @Test fun aPencilStrokeKeepsThePensTiltThroughASave() {
+        val paper = InkProjection(0f, 0f, 1000f, 1333f)
+        val tilted = projectOnyxSample(100f, 200f, .5f, paper, 30 to -12)
+        val restored = parseInkSamples(encodeInkSamples(listOf(tilted, InkSample(5f, 6f, null, 4, 7))))
+        assertEquals(InkSample(100f, 200f, .5f, 30, -12), restored[0])
+        // A sample with tilt but no pressure keeps its tilt and stays without pressure.
+        assertEquals(InkSample(5f, 6f, null, 4, 7), restored[1])
+        // Strokes saved before tilt was kept still read as they did.
+        assertEquals(listOf(InkSample(1f, 2f, .3f)), parseInkSamples("1,2,300"))
+        assertTrue(recordsInkTilt("pencil"))
+        assertTrue(!recordsInkTilt("ballpoint"))
     }
 
     @Test fun usesRegalForTextAndGrayscaleForIllustrations() {
