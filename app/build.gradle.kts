@@ -62,6 +62,11 @@ android {
     buildTypes {
         getByName("release") {
             if (uploadKey != null) signingConfig = signingConfigs.getByName("upload")
+            // Shrinking takes the unused parts of Readium, Compose and ML Kit out of the app, which
+            // otherwise carries 60 MB of code into memory on every start.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // The release code path, signed with the debug key so it installs over a debug build.
         // Used to measure speed on the device: a debuggable build turns off much of ART's
