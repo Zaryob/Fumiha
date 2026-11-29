@@ -252,7 +252,10 @@ data class UiState internal constructor(
         }
     }
 
-    fun liveNoteInk() = list("r.live.ink").mapNotNull { stroke ->
+    /** The handwriting on the note card of a highlight. */
+    fun noteCardInk() = padInk("r.tool.ink")
+    fun liveNoteInk() = padInk("r.live.ink")
+    private fun padInk(key: String) = list(key).mapNotNull { stroke ->
         (stroke as? Map<*, *>)?.let {
             DemoStroke(
                 (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),

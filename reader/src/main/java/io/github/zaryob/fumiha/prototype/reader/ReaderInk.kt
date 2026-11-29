@@ -147,6 +147,8 @@ val LocalNativeStylusInput = staticCompositionLocalOf { false }
 class LiveNotePad {
     var bounds by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     var nativePen by mutableStateOf(false)
+    /** Which pad it is: "live" for the live note, "note" for a highlight's note card. */
+    var prefix by mutableStateOf("live")
 }
 
 val LocalLiveNotePad = staticCompositionLocalOf<LiveNotePad?> { null }

@@ -242,22 +242,25 @@ internal class Reducer(private var state: UiState) {
             "liveOpen" -> openLiveNote(payload, "text")
             "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
             "liveText" -> save("r.live.text", payload)
-            "liveInk" -> {
+            // The handwriting pads: "live" for the live note, "note" for a highlight's note card.
+            "liveInk", "noteInk" -> {
+                val key = padInkKey(command)
                 val stroke = buildMap {
                     put("w", first.toDoubleOrNull())
                     put("c", second)
                     put("pts", args.getOrElse(2) { "" })
                     args.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }?.let { put("paperAspect", it) }
                 }
-                save("r.live.ink", list("r.live.ink") + stroke)
+                save(key, list(key) + stroke)
             }
-            "liveUndoInk" -> save("r.live.ink", list("r.live.ink").dropLast(1))
-            // The live note's eraser: "<mode>:<radius>:<points>", in the pad's ink units.
-            "liveErase" -> {
-                val (updated, changed) = applyEraseInkAtPayload(list("r.live.ink"), "live:$payload", first)
-                if (changed) save("r.live.ink", updated)
+            "liveUndoInk", "noteUndoInk" -> padInkKey(command).let { save(it, list(it).dropLast(1)) }
+            // A pad's eraser: "<mode>:<radius>:<points>", in the pad's ink units.
+            "liveErase", "noteErase" -> {
+                val key = padInkKey(command)
+                val (updated, changed) = applyEraseInkAtPayload(list(key), "live:$payload", first)
+                if (changed) save(key, updated)
             }
-            "liveClearInk" -> save("r.live.ink", emptyList<Any>())
+            "liveClearInk", "noteClearInk" -> save(padInkKey(command), emptyList<Any>())
             "liveTarget" -> save("notes.active", first)
             "liveSave" -> commitLiveNote(openSplitAfter = false)
             "liveToSplit" -> commitLiveNote(openSplitAfter = true)
@@ -441,6 +444,8 @@ internal class Reducer(private var state: UiState) {
         val next = rest.getOrNull(index) ?: rest.lastOrNull()
         if (next == null) library() else open(next)
     }
+
+    private fun padInkKey(command: String) = if (command.startsWith("note")) "r.tool.ink" else "r.live.ink"
 
     private fun penFold() {
         save("r.quickOpen", false)

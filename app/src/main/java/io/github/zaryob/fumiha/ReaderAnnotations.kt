@@ -27,6 +27,8 @@ internal data class ReaderAnnotation(
     val colorIndex: Int = -1,
     /** One of [ANNOTATION_STYLES]; older saves only say whether the mark is an underline. */
     val style: String = if (underline) "underline" else "highlight",
+    /** Handwriting on the note: strokes as the note card's pad keeps them ("w", "c", "pts", "paperAspect"). */
+    val ink: List<Map<String, Any?>> = emptyList(),
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", target.page)
@@ -36,6 +38,7 @@ internal data class ReaderAnnotation(
         put("underline", underline)
         put("style", style)
         if (colorIndex >= 0) put("hlc", colorIndex)
+        if (ink.isNotEmpty()) put("ink", JSONArray(ink.map { stroke -> JSONObject(stroke.filterValues { it != null }) }))
         put("boxes", JSONArray(target.boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
     }.toString()
 
@@ -54,10 +57,28 @@ internal data class ReaderAnnotation(
                 json.optString("note"), json.optBoolean("underline"), json.optInt("hlc", -1),
                 json.optString("style").takeIf { it in ANNOTATION_STYLES }
                     ?: if (json.optBoolean("underline")) "underline" else "highlight",
+                decodeNoteInk(json.optJSONArray("ink")),
             )
         }.getOrNull()
     }
 }
+
+/** A note's handwriting, read back into the form the note card's pad keeps it in. */
+internal fun decodeNoteInk(array: JSONArray?): List<Map<String, Any?>> = List(array?.length() ?: 0) { index ->
+    checkNotNull(array).optJSONObject(index)
+}.filterNotNull().mapNotNull { stroke ->
+    val points = stroke.optString("pts")
+    if (points.isBlank()) null else buildMap {
+        put("w", stroke.optDouble("w", 3.0))
+        put("c", stroke.optString("c", "#1E1D1B"))
+        put("pts", points)
+        stroke.optDouble("paperAspect").takeIf { it.isFinite() && it > 0 }?.let { put("paperAspect", it) }
+    }
+}
+
+/** The note card's handwriting, as the state keeps it. */
+internal fun noteCardInk(raw: List<Any?>): List<Map<String, Any?>> =
+    raw.filterIsInstance<Map<*, *>>().map { stroke -> stroke.entries.associate { (key, value) -> key.toString() to value } }
 
 internal fun TextTarget.encodeCitation(): String = JSONObject().apply {
     put("page", page)

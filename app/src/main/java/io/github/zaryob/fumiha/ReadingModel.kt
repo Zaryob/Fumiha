@@ -2082,7 +2082,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun beginSelection(target: TextTarget) {
         draftSelection = target
         textFocus = target
-        state = state.update("r.tool.mode" to "selection", "r.tool.text" to target.text.take(2_000), "r.pdf.select" to false, "msg" to "")
+        state = state.update("r.tool.mode" to "selection", "r.tool.text" to target.text.take(2_000), "r.pdf.select" to false,
+            "r.tool.ink" to null, "msg" to "")
     }
 
     private fun dismissTool() {
@@ -2094,7 +2095,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionEnds = null
         selectionAnchor = null
         pendingRelink = null
-        state = state.update("r.tool.mode" to null)
+        state = state.update("r.tool.mode" to null, "r.tool.ink" to null)
     }
 
     private fun showVoices() {
@@ -2140,7 +2141,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val selected = draftSelection ?: return
         val colorIdx = if (style == "highlight" && state.color) state.i("r.hlc") else -1
         val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)),
-            note.trim().take(4_000), style != "highlight", colorIdx, style)
+            note.trim().take(4_000), style != "highlight", colorIdx, style, noteCardInk(state.list("r.tool.ink")))
         updateAnnotations(annotations + mark)
         dismissTool()
         write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
@@ -2178,14 +2179,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         draftSelection = mark.target
         textFocus = mark.target
         state = state.update("r.tool.mode" to "annotation", "r.tool.id" to id,
-            "r.tool.text" to mark.target.text, "r.tool.note" to mark.note)
+            "r.tool.text" to mark.target.text, "r.tool.note" to mark.note, "r.tool.ink" to mark.ink)
     }
 
     private fun editMark(note: String) {
         val book = readingBook ?: return
         val id = state.s("r.tool.id")
         val before = annotations.firstOrNull { it.id == id } ?: return
-        val mark = before.copy(note = note.trim().take(4_000))
+        val mark = before.copy(note = note.trim().take(4_000), ink = noteCardInk(state.list("r.tool.ink")))
         updateAnnotations(annotations.map { if (it.id == id) mark else it })
         dismissTool()
         if (mark != before) write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
@@ -2194,7 +2195,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun updateAnnotations(items: List<ReaderAnnotation>) {
         annotations = items
         state = state.update("r.annotations" to items.map {
-            ReaderResult(it.id, listOf(it.note, it.target.text).filter(String::isNotBlank).joinToString(" · "), it.target.page)
+            // A note written by hand only still shows that it has one.
+            val note = it.note.ifBlank { if (it.ink.isNotEmpty()) "✎" else "" }
+            ReaderResult(it.id, listOf(note, it.target.text).filter(String::isNotBlank).joinToString(" · "), it.target.page)
         })
     }
 

@@ -617,6 +617,17 @@ class ReducerTest {
         assertEquals(picked.penPreset(1).tool, picked.s("r.pen.tool"))
     }
 
+    @Test fun aHighlightNotesHandwritingIsKeptApartFromTheLiveNote() {
+        val written = initialCatalogState()
+            .reduce("liveInk:3:#1E1D1B:100,300 500,300:4")
+            .reduce("noteInk:3:#1E1D1B:100,900 500,900:4")
+        assertEquals("100,300 500,300", written.liveNoteInk().single().pts)
+        assertEquals("100,900 500,900", written.noteCardInk().single().pts)
+        assertTrue(written.reduce("noteErase:stroke:18:300,850 300,950").noteCardInk().isEmpty())
+        assertTrue(written.reduce("noteUndoInk").noteCardInk().isEmpty())
+        assertEquals(1, written.reduce("noteClearInk").liveNoteInk().size)
+    }
+
     @Test fun aTouchOnThePageFoldsThePenToolsIntoTheirButton() {
         val open = initialCatalogState().update("screen" to "reader", "r.pen.on" to true, "r.pen.expanded" to true,
             "r.pen.tool" to "pen", "r.pen.sub" to "style")

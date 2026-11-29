@@ -317,9 +317,13 @@ class ReadingActivity : FragmentActivity() {
                             androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
                         }
                         val livePadBounds = liveNotePad.bounds
-                        if (booxDisplay != null && livePadBounds != null && penSheet == null && state.liveNoteOpen() &&
-                            !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()
-                        ) {
+                        // The pad in front: the live note's, or a highlight's note card over it.
+                        val padInFront = if (liveNotePad.prefix == "note") {
+                            state.s("r.tool.mode") in listOf("selectionNote", "annotationNote")
+                        } else {
+                            state.liveNoteOpen() && state.s("r.tool.mode").isEmpty()
+                        }
+                        if (booxDisplay != null && livePadBounds != null && penSheet == null && padInFront && !state.b("r.pen.on")) {
                             LiveNotePenHost(booxDisplay!!, livePadBounds, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
                         } else if (liveNotePad.nativePen) {
                             androidx.compose.runtime.SideEffect { liveNotePad.nativePen = false }
@@ -836,9 +840,9 @@ class ReadingActivity : FragmentActivity() {
                 val pts = samples.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
                 if (erasing) {
                     val mode = if (current.tool == "eraser") current.mode else "stroke"
-                    if (samples.isNotEmpty()) dispatch("liveErase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
+                    if (samples.isNotEmpty()) dispatch("${liveNotePad.prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
                 } else if (samples.size > 1) {
-                    dispatch("liveInk:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$aspect")
+                    dispatch("${liveNotePad.prefix}Ink:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$aspect")
                 }
             }, onAvailabilityChanged = { liveNotePad.nativePen = it }, hardwarePreview = true)
         }

@@ -30,6 +30,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.zaryob.fumiha.prototype.reader.NoteInkPad
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -331,6 +334,10 @@ private fun ReaderToolCardContent(
                         minLines = 2,
                         maxLines = 6,
                     )
+                }
+                // The note can be written by hand too, with the same pens and pad as the lasso's note.
+                CompositionLocalProvider(LocalDispatch provides dispatch) {
+                    NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth())
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

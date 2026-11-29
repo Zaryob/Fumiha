@@ -476,6 +476,12 @@ class ReaderToolsTest {
 
             val colored = ReaderAnnotation("color-mark", TextTarget(1, "İstanbul"), "", underline = false, colorIndex = 2)
             assertEquals(colored, ReaderAnnotation.decode(colored.id, colored.encode()))
+            // A note written by hand keeps its strokes; a mark saved before handwriting reads with none.
+            val written = colored.copy(id = "ink-note", ink = listOf(
+                mapOf("w" to 3.0, "c" to "#1E1D1B", "pts" to "10,20 30,40", "paperAspect" to 4.0),
+            ))
+            assertEquals(written, ReaderAnnotation.decode(written.id, written.encode()))
+            assertEquals(emptyList<Map<String, Any?>>(), ReaderAnnotation.decode("old", colored.encode())?.ink)
         }
     }
 
