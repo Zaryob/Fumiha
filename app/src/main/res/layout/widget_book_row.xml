@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_row"
+    android:id="@+id/widget_item"
     android:layout_width="match_parent"
     android:layout_height="0dp"
     android:layout_weight="1"
@@ -9,7 +9,7 @@
         android:id="@+id/widget_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#8A867E" />
+        android:background="#CFCBC3" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -18,52 +18,74 @@
         android:paddingTop="8dp"
         android:paddingBottom="8dp">
         <FrameLayout
-            android:layout_width="58dp"
-            android:layout_height="match_parent"
-            android:background="@drawable/widget_thumb_frame"
-            android:padding="1dp">
+            android:layout_width="64dp"
+            android:layout_height="88dp"
+>
             <ImageView
                 android:id="@+id/widget_thumb"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
-                android:scaleType="centerCrop" />
+                android:scaleType="fitCenter" />
             <TextView
                 android:id="@+id/widget_thumb_label"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:ellipsize="end"
+                android:fontFamily="serif"
+                android:background="@drawable/widget_thumb_frame"
                 android:gravity="center"
-                android:textColor="#5B574F"
-                android:textSize="11sp"
+                android:padding="4dp"
+                android:textColor="#1E1D1B"
+                android:textSize="10sp"
                 android:visibility="gone" />
         </FrameLayout>
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginStart="14dp"
             android:layout_weight="1"
             android:orientation="vertical">
             <TextView
-                android:id="@+id/widget_row_title"
+                android:id="@+id/widget_item_title"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
+                android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="2"
                 android:textColor="#1E1D1B"
                 android:textSize="16sp" />
-            <LinearLayout
+            <TextView
+                android:id="@+id/widget_item_detail"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#5B574F"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:id="@+id/widget_item_progress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
+                <ProgressBar
+                    android:id="@+id/widget_item_bar"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="0dp"
+                    android:layout_height="4dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:progressDrawable="@drawable/widget_progress" />
                 <TextView
-                    android:id="@+id/widget_row_meta"
+                    android:id="@+id/widget_item_percent"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:maxLines="1"
-                    android:textColor="#5B574F"
-                    android:textSize="14sp" />
+                    android:textColor="#1E1D1B"
+                    android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

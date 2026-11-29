@@ -56,17 +56,41 @@
         <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider" tools:node="remove" />
         <receiver android:name=".ReaderChosenReceiver" android:exported="false" />
-        <receiver android:name=".LibraryWidgetProvider" android:exported="false" android:label="@string/widget_library_title">
+        <receiver android:name=".LibraryWidgetProvider" android:exported="false" android:label="@string/widget_library_list">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_library_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_library_list" />
         </receiver>
-        <receiver android:name=".NotesWidgetProvider" android:exported="false" android:label="@string/widget_notes_title">
+        <receiver android:name=".LibraryCoversWidgetProvider" android:exported="false" android:label="@string/widget_library_covers">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_notes_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_library_covers" />
+        </receiver>
+        <receiver android:name=".LibraryGridWidgetProvider" android:exported="false" android:label="@string/widget_library_grid">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_library_grid" />
+        </receiver>
+        <receiver android:name=".LibraryShelfWidgetProvider" android:exported="false" android:label="@string/widget_library_shelf">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_library_shelf" />
+        </receiver>
+        <receiver android:name=".NotesWidgetProvider" android:exported="false" android:label="@string/widget_notes_list">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_notes_list" />
+        </receiver>
+        <receiver android:name=".NotesGridWidgetProvider" android:exported="false" android:label="@string/widget_notes_grid">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_notes_grid" />
         </receiver>
 
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

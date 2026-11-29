@@ -6,17 +6,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FumihaWidgetsTest {
-    private fun book(id: String, opened: Long?) = Book(id, "$id.pdf", BookFormat.PDF, id, opened = opened)
+    private fun book(id: String, opened: Long?, added: Long = 0L) =
+        Book(id, "$id.pdf", BookFormat.PDF, id, opened = opened, added = added)
 
     @Test
-    fun libraryCardShowsTheThreeBooksOpenedLastNewestFirst() {
+    fun libraryCardShowsTheBooksOpenedLastNewestFirst() {
         val books = listOf(book("never", null), book("old", 10L), book("newest", 40L), book("mid", 20L),
             book("recent", 30L), book("zero", 0L))
-        assertEquals(listOf("newest", "recent", "mid"), FumihaWidgets.recentBooks(books).map { it.id })
+        assertEquals(listOf("newest", "recent", "mid"), FumihaWidgets.recentBooks(books, 3).map { it.id })
     }
 
     @Test
-    fun libraryCardIsEmptyWhenNoBookWasOpened() {
-        assertEquals(emptyList<Book>(), FumihaWidgets.recentBooks(listOf(book("never", null))))
+    fun booksAddedLastFillThePlacesLeftAfterTheOpenedOnes() {
+        val books = listOf(book("first", null, added = 1L), book("read", 5L), book("latest", null, added = 9L))
+        assertEquals(listOf("read", "latest", "first"), FumihaWidgets.recentBooks(books, 6).map { it.id })
     }
 }

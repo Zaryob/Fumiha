@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A line sketch of the card for the launcher's widget picker. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp" android:height="120dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#FFFFFF" android:pathData="M10,12h80a6,6 0,0 1,6 6v64a6,6 0,0 1,-6 6h-80a6,6 0,0 1,-6 -6v-64a6,6 0,0 1,6 -6z" android:strokeColor="#1E1D1B" android:strokeWidth="1.6" />
+    <path android:pathData="M12,22h22" android:strokeColor="#1E1D1B" android:strokeWidth="2.4" android:strokeLineCap="round" />
+    <path android:pathData="M10,28h80" android:strokeColor="#1E1D1B" android:strokeWidth="1" />
+    <path android:fillColor="#F6F4EF" android:pathData="M12,32h10v14h-10z" android:strokeColor="#1E1D1B" android:strokeWidth="1" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,34h34v1.6h-34z" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,38h22v1.6h-22z" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,43h50v1.6h-50z" />
+    <path android:fillColor="#F6F4EF" android:pathData="M12,50h10v14h-10z" android:strokeColor="#1E1D1B" android:strokeWidth="1" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,52h34v1.6h-34z" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,56h22v1.6h-22z" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,61h50v1.6h-50z" />
+    <path android:fillColor="#F6F4EF" android:pathData="M12,68h10v14h-10z" android:strokeColor="#1E1D1B" android:strokeWidth="1" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,70h34v1.6h-34z" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,74h22v1.6h-22z" />
+    <path android:fillColor="#B5B1A8" android:pathData="M26,79h50v1.6h-50z" />
+
+</vector>

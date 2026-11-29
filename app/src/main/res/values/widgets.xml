@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_library_title">Library</string>
+    <string name="widget_library_list">Library · list</string>
+    <string name="widget_library_covers">Library · covers</string>
+    <string name="widget_library_grid">Library · grid</string>
+    <string name="widget_library_shelf">Library · shelf</string>
     <string name="widget_library_description">The books you read last</string>
-    <string name="widget_library_empty">Books you open will appear here.</string>
+    <string name="widget_library_empty">Books you add will appear here.</string>
+    <string name="widget_book_new">New</string>
     <string name="widget_notes_title">Notes</string>
+    <string name="widget_notes_list">Notes · list</string>
+    <string name="widget_notes_grid">Notes · pages</string>
     <string name="widget_notes_description">The notebooks you wrote in last</string>
     <string name="widget_notes_empty">Your notebooks will appear here.</string>
     <string name="widget_new_notebook">New notebook</string>
+    <string name="widget_new_short">New</string>
     <string name="widget_new_notebook_title">Notebook %d</string>
     <plurals name="widget_note_pages">
         <item quantity="one">%d page</item>
