@@ -99,6 +99,7 @@ import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
 import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
+import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
@@ -750,7 +751,7 @@ class ReadingActivity : FragmentActivity() {
                 val density = LocalDensity.current.density
                 if (kind == "eraser") {
                     // The firmware draws the eraser's track as wide as the eraser reaches.
-                    val mode = if (state.s("r.pen.erase") == "area") "area" else "stroke"
+                    val mode = penEraseMode(state.s("r.pen.erase"))
                     val reachPx = 2f * penEraserRadius(mode) / READER_INK_WIDTH * projection.width
                     OnyxPenTarget(state.i("r.book"), state.i("r.page"), projection, it, kind, mode, "#000000",
                         android.graphics.Color.BLACK, reachPx / density, reachPx, state.penPalmLock())
@@ -787,7 +788,7 @@ class ReadingActivity : FragmentActivity() {
     private fun commitNativeInk(target: OnyxPenTarget, samples: List<InkSample>, erasing: Boolean) {
         if (model.state.i("r.book") != target.book || model.state.i("r.page") != target.page) return
         if (erasing) {
-            val mode = if (target.tool == "eraser") model.state.s("r.pen.erase", "stroke") else "stroke"
+            val mode = if (target.tool == "eraser") penEraseMode(model.state.s("r.pen.erase")) else "stroke"
             val radius = penEraserRadius(mode)
             // The pen session hands the screen back once the erased page is drawn.
             model.erasePageInkAt(mode, radius, samples)

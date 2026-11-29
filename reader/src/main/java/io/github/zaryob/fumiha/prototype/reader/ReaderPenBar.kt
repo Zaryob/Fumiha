@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.PEN_WIDTH_MAX
 import io.github.zaryob.fumiha.prototype.data.PEN_WIDTH_MIN
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -680,11 +681,13 @@ private fun Modifier.choice(selected: Boolean): Modifier = semantics { if (selec
 @Composable
 private fun PenEraserPanel(state: UiState, hasInk: Boolean, clearAction: String) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
-    val mode = if (state.s("r.pen.erase") == "area") "area" else "stroke"
+    val mode = penEraseMode(state.s("r.pen.erase"))
     var confirming by remember { mutableStateOf(false) }
     PanelTitle(tr("Silgi"))
     PenRow("eraser", tr("Çizgiyi sil"), Modifier.choice(mode == "stroke").action("set:r.pen.erase:stroke"),
         framed = true, selected = mode == "stroke", trailing = "done".takeIf { mode == "stroke" })
+    PenRow("eraser", tr("Değdiği yeri sil"), Modifier.choice(mode == "partial").action("set:r.pen.erase:partial"),
+        framed = true, selected = mode == "partial", trailing = "done".takeIf { mode == "partial" })
     PenRow("lasso", tr("Alanı sil"), Modifier.choice(mode == "area").action("set:r.pen.erase:area"),
         framed = true, selected = mode == "area", trailing = "done".takeIf { mode == "area" })
     PanelRule()

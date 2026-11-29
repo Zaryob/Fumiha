@@ -107,6 +107,12 @@ fun penToolWidth(tool: String, width: Float): Float = width * when (tool) {
 
 fun penEraserRadius(mode: String): Float = if (mode == "area") 34f else 18f
 
+/**
+ * The eraser's modes: "stroke" takes whole strokes it touches, "partial" rubs out only the ink
+ * under it like a real eraser, and "area" also clears what a closed loop encloses.
+ */
+fun penEraseMode(saved: String): String = saved.takeIf { it == "area" || it == "partial" } ?: "stroke"
+
 fun parseDemoStroke(map: Map<*, *>): DemoStroke = DemoStroke(
     w = (map["w"] as? Number)?.toFloat() ?: 3f,
     c = map["c"]?.toString() ?: "#1E1D1B",
@@ -533,13 +539,15 @@ fun eraseStrokesWithMode(
     eraserPoints: List<Pair<Float, Float>>,
     radius: Float,
     areaMode: Boolean,
+    // The partial eraser rubs only along its path; a loop it closes does not clear its inside.
+    fillLoop: Boolean = true,
 ): List<DemoStroke> {
     if (strokes.isEmpty() || eraserPoints.isEmpty()) return strokes
     val hitIndices = findErasedStrokeIndices(strokes, eraserPoints, radius)
     if (!areaMode) {
         return if (hitIndices.isEmpty()) strokes else strokes.filterIndexed { index, _ -> index !in hitIndices }
     }
-    val loop = eraserLoop(eraserPoints)
+    val loop = if (fillLoop) eraserLoop(eraserPoints) else null
     if (hitIndices.isEmpty() && loop == null) return strokes
     val eraserSegs = eraserPoints.zipWithNext()
     fun pointErased(x: Float, y: Float, extraHalfW: Float): Boolean {
@@ -623,9 +631,10 @@ fun applyEraseInkAtPayload(
     defaultEraseMode: String,
 ): Pair<List<Any?>, Boolean> {
     val parts = payload.split(':')
-    // Support both legacy "<surface>:<radius>:<pts>" and "<surface>:<area|stroke>:<radius>:<pts>".
-    val explicitMode = parts.getOrNull(1)?.takeIf { it == "area" || it == "stroke" }
-    val areaMode = (explicitMode ?: defaultEraseMode) == "area"
+    // Support both legacy "<surface>:<radius>:<pts>" and "<surface>:<area|partial|stroke>:<radius>:<pts>".
+    val explicitMode = parts.getOrNull(1)?.takeIf { it == "area" || it == "partial" || it == "stroke" }
+    val mode = penEraseMode(explicitMode ?: defaultEraseMode)
+    val areaMode = mode != "stroke"
     val radiusIndex = if (explicitMode != null) 2 else 1
     val radius = parts.getOrNull(radiusIndex)?.toFloatOrNull() ?: 28f
     val ptsRaw = parts.drop(radiusIndex + 1).joinToString(":")
@@ -637,7 +646,7 @@ fun applyEraseInkAtPayload(
         if (removed.isEmpty()) return before to false
         return before.filterIndexed { index, _ -> index !in removed } to true
     }
-    val updated = eraseStrokesWithMode(strokes, pts, radius, areaMode = true)
+    val updated = eraseStrokesWithMode(strokes, pts, radius, areaMode = true, fillLoop = mode == "area")
     if (updated == strokes) return before to false
     return encodeInkFieldsList(updated) to true
 }

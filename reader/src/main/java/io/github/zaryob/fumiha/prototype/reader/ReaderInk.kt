@@ -96,6 +96,7 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
 import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
+import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
@@ -172,6 +173,7 @@ private class PenGesture {
     var leftPaper = false
     var erasing = false
     var eraseArea = false
+    var eraseMode = "stroke"
     var lasso = false
     var shapeMode: String? = null
     var shapeStart = Offset.Zero
@@ -300,7 +302,8 @@ internal fun InkLayer(
                 gesture.lasso = tool == "lasso" && !gesture.erasing
                 gesture.capturePressure = type == MotionEvent.TOOL_TYPE_STYLUS && !gesture.erasing && usesPressureWidth(tool)
                 gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
-                gesture.eraseArea = state.s("r.pen.erase") == "area"
+                gesture.eraseMode = penEraseMode(state.s("r.pen.erase"))
+                gesture.eraseArea = gesture.eraseMode != "stroke"
                 gesture.activeColor = state.s("r.pen.color", "#1E1D1B")
                 gesture.activeWidth = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
                 val startPt = paperPoint(event.x, event.y)
@@ -348,8 +351,8 @@ internal fun InkLayer(
                     if (gesture.erasing) {
                         val surface = if (split) "split" else "page"
                         if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
-                            val r = penEraserRadius("area").roundToInt()
-                            dispatch("eraseInkAt:$surface:area:$r:${encodeInkSamples(gesture.points)}")
+                            val r = penEraserRadius(gesture.eraseMode).roundToInt()
+                            dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
                         } else if (state.catalog != null) {
                             dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
                         } else {

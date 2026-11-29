@@ -538,4 +538,20 @@ class ReducerTest {
     }
 
     private fun reduce(state: UiState, action: String) = Reducer(state).dispatch(action)
+
+    @Test fun thePartialEraserRubsOnlyWhatItCrossesAndLeavesALoopsInsideAlone() {
+        fun line(y: Float) = mapOf("w" to 3f, "c" to "#1E1D1B", "pts" to "100,$y 500,$y")
+        val inside = line(300f)
+        val crossed = line(100f)
+        // A closed loop around the first line that also cuts across the second one.
+        val loop = "page:partial:10:50,250 550,250 550,350 50,350 50,250 300,40 300,160"
+        val (after, changed) = applyEraseInkAtPayload(listOf(inside, crossed), loop, "stroke")
+        assertTrue(changed)
+        val strokes = after.map { parseDemoStroke(it as Map<*, *>) }
+        // The enclosed line survives untouched; the crossed one is cut in two places, into three.
+        assertEquals(inside["pts"], strokes.first().pts)
+        assertEquals(4, strokes.size)
+        assertEquals("partial", penEraseMode("partial"))
+        assertEquals("stroke", penEraseMode(""))
+    }
 }
