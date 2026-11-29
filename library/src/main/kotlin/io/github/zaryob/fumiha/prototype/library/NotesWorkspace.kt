@@ -300,22 +300,11 @@ private fun NotebookStrip(
     activeId: String,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        notebooks.forEach { nb ->
-            val selected = nb.id == activeId
-            Column(
-                Modifier
-                    .background(Paper)
-                    .border(if (selected) 2.dp else 1.dp, Ink)
-                    .action("noteSelect:${nb.id}")
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-            ) {
-                LibraryText(nb.title, size = 14, bold = selected, color = Ink, maxLines = 1)
-            }
-        }
+    val dispatch = LocalDispatch.current
+    Box(modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        io.github.zaryob.fumiha.prototype.ui.NotebookPicker(
+            notebooks.map { it.id to it.title }, activeId, { dispatch("noteSelect:$it") },
+        )
     }
 }
 

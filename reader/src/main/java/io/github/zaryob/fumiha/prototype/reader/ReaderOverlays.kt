@@ -347,32 +347,9 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Bold,
                 )
                 if (notebooks.isNotEmpty()) {
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        notebooks.forEach { nb ->
-                            val selected = nb.id == activeId
-                            Row(
-                                Modifier
-                                    .widthIn(min = 48.dp)
-                                    .heightIn(min = 48.dp)
-                                    .background(Paper)
-                                    .border(if (selected) 2.dp else 1.dp, Ink)
-                                    .action("liveTarget:${nb.id}")
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    nb.title,
-                                    color = Ink,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
+                    io.github.zaryob.fumiha.prototype.ui.NotebookPicker(
+                        notebooks.map { it.id to it.title }, activeId, { dispatch("liveTarget:$it") }, fontSize = 14,
+                    )
                 }
             }
             T(stringResource(R.string.reader_live_note_save), "liveSave", Modifier.heightIn(min = 48.dp),

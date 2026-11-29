@@ -597,25 +597,10 @@ internal fun SplitPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                notebooks.forEach { nb ->
-                    val selected = nb.id == activeNbId
-                    Row(
-                        Modifier
-                            .clip(PillShape)
-                            .background(if (selected) PaperTint else Paper)
-                            .border(1.dp, if (selected) Ink else HairlineStrong, PillShape)
-                            .action("noteSelect:${nb.id}")
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            nb.title,
-                            color = Ink,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                if (notebooks.isNotEmpty()) {
+                    io.github.zaryob.fumiha.prototype.ui.NotebookPicker(
+                        notebooks.map { it.id to it.title }, activeNbId, { dispatch("noteSelect:$it") }, fontSize = 13,
+                    )
                 }
                 Row(
                     Modifier
