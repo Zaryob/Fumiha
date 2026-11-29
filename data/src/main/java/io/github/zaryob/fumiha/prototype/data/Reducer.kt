@@ -154,6 +154,9 @@ internal class Reducer(private var state: UiState) {
                 // Tapping the pen already in hand opens its settings instead.
                 if (!same && !flag("r.quick")) save("r.pen.expanded", false)
             }
+            // A pen picked on a notebook page or in the live note: the pen changes, the book's page
+            // stays out of pen mode.
+            "penPick" -> first.toIntOrNull()?.takeIf { it in 0..2 }?.let { selectPenPreset(it) }
             "penPresetTip" -> if (first in readerPenTips) {
                 save("r.pen.tool", first)
                 save("r.pen.presets.${int("r.pen.slot")}.tool", first)
@@ -250,6 +253,11 @@ internal class Reducer(private var state: UiState) {
                 save("r.live.ink", list("r.live.ink") + stroke)
             }
             "liveUndoInk" -> save("r.live.ink", list("r.live.ink").dropLast(1))
+            // The live note's eraser: "<mode>:<radius>:<points>", in the pad's ink units.
+            "liveErase" -> {
+                val (updated, changed) = applyEraseInkAtPayload(list("r.live.ink"), "live:$payload", first)
+                if (changed) save("r.live.ink", updated)
+            }
             "liveClearInk" -> save("r.live.ink", emptyList<Any>())
             "liveTarget" -> save("notes.active", first)
             "liveSave" -> commitLiveNote(openSplitAfter = false)

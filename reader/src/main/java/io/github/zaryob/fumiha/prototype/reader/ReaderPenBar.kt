@@ -419,6 +419,88 @@ private fun PenStrip(
     }
 }
 
+/**
+ * The pen bar for writing surfaces beside the page: a notebook page and the live note. It shares
+ * the reader's three pens and eraser, so a pen set up once writes the same everywhere, and leaves
+ * out the page's own tools (shapes, lasso, shortcuts). Picking a pen here does not put the book's
+ * page into pen mode. A second tap on the pen in hand, or on the eraser, opens its options.
+ */
+@Composable
+fun NotePenBar(
+    state: UiState,
+    vertical: Boolean,
+    canUndo: Boolean,
+    undoAction: String,
+    hasInk: Boolean,
+    clearAction: String,
+    modifier: Modifier = Modifier,
+    panelWidth: Dp = 300.dp,
+    panelMaxHeight: Dp = 520.dp,
+) {
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    var panel by remember { mutableStateOf<String?>(null) }
+    val tool = state.s("r.pen.tool")
+    val strip: @Composable () -> Unit = {
+        val items: @Composable () -> Unit = {
+            for (index in 0..2) {
+                PenSlotButton(state, index) {
+                    val preset = state.penPreset(index)
+                    val inHand = index == state.i("r.pen.slot") && tool == preset.tool
+                    if (inHand) panel = if (panel == "style") null else "style"
+                    else {
+                        dispatch("penPick:$index")
+                        panel = null
+                    }
+                }
+            }
+            PenBarDivider(vertical)
+            val eraserLabel = tr("Silgi")
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .penSelection(tool == "eraser")
+                    .semantics { contentDescription = eraserLabel; if (tool == "eraser") selected = true }
+                    .clickable(role = Role.Button) {
+                        if (tool == "eraser") panel = if (panel == "eraser") null else "eraser"
+                        else {
+                            dispatch("set:r.pen.tool:eraser")
+                            panel = null
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Icon("eraser", Modifier.size(26.dp), Ink) }
+            PenBarDivider(vertical)
+            PenBarButton("undo", tr("Geri al"), undoAction, disabled = !canUndo)
+        }
+        val container = Modifier
+            .registerOverlayBounds("notePenBar")
+            .clip(BarShape)
+            .background(Paper)
+            .border(1.5.dp, Ink, BarShape)
+            .consumeBackgroundTaps()
+            .testTag("note-pen-bar")
+        if (vertical) {
+            Column(container.width(BarThickness).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)) { items() }
+        } else {
+            Row(container.height(BarThickness).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) { items() }
+        }
+    }
+    val options: @Composable () -> Unit = {
+        panel?.let { kind ->
+            if (kind != "eraser" || tool == "eraser") {
+                PenPanel(state, kind, panelWidth, panelMaxHeight, hasInk, clearAction)
+            }
+        }
+    }
+    if (vertical) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(BarEdge), verticalAlignment = Alignment.Top) { strip(); options() }
+    } else {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(BarEdge)) { strip(); options() }
+    }
+}
+
 /** Both floating bars fold with the same mark, so it is never mistaken for a page arrow. */
 @Suppress("UNUSED_PARAMETER")
 private fun foldIcon(side: String): String = "collapse"
@@ -590,7 +672,7 @@ private fun penTipIcon(tip: String): String = when (tip) {
 }
 
 @Composable
-private fun PenSlotButton(state: UiState, index: Int) {
+private fun PenSlotButton(state: UiState, index: Int, onPick: (() -> Unit)? = null) {
     val preset = state.penPreset(index)
     val selected = index == state.i("r.pen.slot") && state.s("r.pen.tool") == preset.tool
     val label = stringResource(R.string.reader_pen_preset, index + 1)
@@ -606,7 +688,7 @@ private fun PenSlotButton(state: UiState, index: Int) {
                 stateDescription = detail
                 if (selected) this.selected = true
             }
-            .action("penPreset:$index", role = Role.Button)
+            .then(if (onPick != null) Modifier.clickable(role = Role.Button, onClick = onPick) else Modifier.action("penPreset:$index", role = Role.Button))
             .padding(vertical = 3.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

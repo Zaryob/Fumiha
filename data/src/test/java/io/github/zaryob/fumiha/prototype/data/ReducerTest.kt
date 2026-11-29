@@ -609,4 +609,20 @@ class ReducerTest {
         assertEquals("partial", penEraseMode("partial"))
         assertEquals("stroke", penEraseMode(""))
     }
+
+    @Test fun aPenPickedBesideThePageLeavesThePageOutOfPenMode() {
+        val picked = initialCatalogState().reduce("penPick:1")
+        assertFalse(picked.b("r.pen.on"))
+        assertEquals(1, picked.i("r.pen.slot"))
+        assertEquals(picked.penPreset(1).tool, picked.s("r.pen.tool"))
+    }
+
+    @Test fun theLiveNoteEraserTakesTheStrokeItCrosses() {
+        val written = initialCatalogState()
+            .reduce("liveInk:3:#1E1D1B:100,300 500,300:4")
+            .reduce("liveInk:3:#1E1D1B:100,900 500,900:4")
+        val erased = written.reduce("liveErase:stroke:18:300,250 300,350")
+        assertEquals(1, erased.liveNoteInk().size)
+        assertEquals("100,900 500,900", erased.liveNoteInk().single().pts)
+    }
 }
