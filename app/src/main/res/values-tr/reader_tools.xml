@@ -209,4 +209,23 @@
     <string name="scrap_add_page_short">+ Sayfa</string>
     <string name="tools_study_export_pdf_filename">%1$s.pdf</string>
     <string name="tools_study_export_untitled">Çalışma Defteri</string>
+    <string name="scrap_paper_template">Şablon</string>
+    <string name="scrap_notebook_name">Defter adı</string>
+    <string name="scrap_template_this_page">Bu sayfa</string>
+    <string name="scrap_template_whole_notebook">Tüm defter</string>
+    <string name="scrap_template_reset_default">Defter varsayılanına dön</string>
+    <string name="scrap_template_summary">Kağıt: %1$s  ·  Kapak: %2$s</string>
+    <string name="scrap_cat_recent">En Son</string>
+    <string name="scrap_cat_general">Genel</string>
+    <string name="scrap_cat_work">İş</string>
+    <string name="scrap_cat_study">Ders</string>
+    <string name="scrap_cat_other">Diğer</string>
+    <string name="scrap_cat_cover">Kapak</string>
+    <string name="scrap_cat_custom">Özel</string>
+    <string name="scrap_custom_add">+ Ekle</string>
+    <string name="scrap_custom_hint">PDF ve resim formatlarını destekler</string>
+    <string name="scrap_custom_template">Özel şablon</string>
+    <string name="scrap_custom_delete_confirm">“%1$s” silinsin mi?</string>
+    <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seçin</string>
+    <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>
 </resources>

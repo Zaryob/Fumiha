@@ -204,7 +204,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
         val id = "nb-$now"
-        val cleanTitle = title.trim().ifEmpty { "Çalışma Defteri" }
+        val cleanTitle = title.trim().ifEmpty { "Çalışma Defteri ${state.studyNotebooks().size + 1}" }
         val paper = normalizePaperTemplateId(paperTemplate)
         val cover = coverTemplate?.trim()?.takeIf(::isCoverTemplateId)
         val bookKey = readingBook?.id

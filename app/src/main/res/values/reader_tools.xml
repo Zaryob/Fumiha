@@ -209,4 +209,23 @@
     <string name="scrap_add_page_short">+ Page</string>
     <string name="tools_study_export_pdf_filename">%1$s.pdf</string>
     <string name="tools_study_export_untitled">Study notebook</string>
+    <string name="scrap_paper_template">Paper</string>
+    <string name="scrap_notebook_name">Notebook name</string>
+    <string name="scrap_template_this_page">This page</string>
+    <string name="scrap_template_whole_notebook">Whole notebook</string>
+    <string name="scrap_template_reset_default">Use notebook default</string>
+    <string name="scrap_template_summary">Paper: %1$s  ·  Cover: %2$s</string>
+    <string name="scrap_cat_recent">Recent</string>
+    <string name="scrap_cat_general">General</string>
+    <string name="scrap_cat_work">Work</string>
+    <string name="scrap_cat_study">Study</string>
+    <string name="scrap_cat_other">Other</string>
+    <string name="scrap_cat_cover">Cover</string>
+    <string name="scrap_cat_custom">Custom</string>
+    <string name="scrap_custom_add">+ Add</string>
+    <string name="scrap_custom_hint">PDF and image files</string>
+    <string name="scrap_custom_template">Custom template</string>
+    <string name="scrap_custom_delete_confirm">Delete “%1$s”?</string>
+    <string name="scrap_pdf_pick_page">Choose the page to use as a template</string>
+    <string name="scrap_no_recent_templates">Templates you use will appear here.</string>
 </resources>

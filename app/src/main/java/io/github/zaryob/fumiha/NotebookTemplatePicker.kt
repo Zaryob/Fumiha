@@ -1,0 +1,481 @@
+package io.github.zaryob.fumiha
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.engine.COVER_NONE_ID
+import io.github.zaryob.fumiha.engine.isCoverTemplateId
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.BuiltInPaperTemplateCatalog
+import io.github.zaryob.fumiha.prototype.ui.CardShape
+import io.github.zaryob.fumiha.prototype.ui.ControlShape
+import io.github.zaryob.fumiha.prototype.ui.Hairline
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Icon
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTemplateCategory
+import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.prototype.ui.paperTemplateLabel
+
+private val TEMPLATE_CARD_GAP = 14.dp
+
+/**
+ * A new notebook: its name, the paper its pages are made of and, optionally, a cover for its first
+ * page. The two choices live on different tabs so picking one never replaces the other.
+ */
+@Composable
+internal fun NewNotebookCreatorPane(
+    model: ReadingModel,
+    state: UiState,
+    onRequestCustomImport: ((String) -> Unit) -> Unit,
+    onCancel: () -> Unit,
+    onCreated: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var paper by rememberSaveable {
+        mutableStateOf(model.recentTemplates.firstOrNull { !isCoverTemplateId(it) } ?: "dot")
+    }
+    var cover by rememberSaveable { mutableStateOf(COVER_NONE_ID) }
+    var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
+    BackHandler(onBack = onCancel)
+    Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PickerButton("back", stringResource(R.string.scrap_back), onClick = onCancel)
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (title.isEmpty()) {
+                    Text(stringResource(R.string.scrap_notebook_name), color = InkTertiary, fontSize = 17.sp, maxLines = 1)
+                }
+                BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("notebook-create-title"),
+                    singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 17.sp), cursorBrush = SolidColor(Ink))
+            }
+            PickerButton(null, stringResource(R.string.scrap_cancel), onClick = onCancel)
+            PickerButton(null, stringResource(R.string.scrap_create), emphasized = true,
+                modifier = Modifier.testTag("notebook-create-confirm")) {
+                model.createNotebook(title, paper, cover.takeIf { it != COVER_NONE_ID })
+                onCreated()
+            }
+        }
+        Text(
+            stringResource(
+                R.string.scrap_template_summary,
+                templateName(model, paper),
+                templateName(model, cover),
+            ),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            color = InkSecondary, fontSize = 14.sp, maxLines = 2,
+        )
+        TemplateCatalog(
+            model = model,
+            tab = tab,
+            onTab = { tab = it },
+            showCovers = true,
+            includeNoCover = true,
+            isSelected = { it == if (tab == PaperTemplateCategory.COVER) cover else paper },
+            onPick = { if (it == COVER_NONE_ID || isCoverTemplateId(it)) cover = it else paper = it },
+            onAddCustom = { onRequestCustomImport { paper = it } },
+            onDeleted = { if (paper == it) paper = "dot" },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+    }
+}
+
+/** Changes the paper of the open page (undoable) or the default paper of the whole notebook. */
+@Composable
+internal fun NotebookTemplatePickerPane(
+    model: ReadingModel,
+    pageTemplate: String?,
+    notebookTemplate: String,
+    onRequestCustomImport: ((String) -> Unit) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var wholeNotebook by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
+    val book = model.scrapbook
+    // An import can finish after the user has turned the page or switched notebooks.
+    val target = remember { book.notebookId to book.pageIndex }
+    val currentOnClose by rememberUpdatedState(onClose)
+    fun apply(id: String, toNotebook: Boolean) {
+        if (book.notebookId != target.first) return
+        if (toNotebook) model.applyTemplateToNotebook(id)
+        else if (book.pageIndex == target.second) model.applyTemplateToCurrentPage(id)
+        currentOnClose()
+    }
+    BackHandler(onBack = onClose)
+    Column(modifier.background(Paper).consumeBackgroundTaps().testTag("notebook-template-picker")) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PickerButton("back", stringResource(R.string.scrap_back), onClick = onClose)
+            Text(stringResource(R.string.scrap_paper_template), Modifier.weight(1f), color = Ink, fontSize = 20.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ScopeButton(stringResource(R.string.scrap_template_this_page), !wholeNotebook, "template-scope-page") {
+                wholeNotebook = false
+            }
+            ScopeButton(stringResource(R.string.scrap_template_whole_notebook), wholeNotebook, "template-scope-notebook") {
+                wholeNotebook = true
+                if (tab == PaperTemplateCategory.COVER) tab = PaperTemplateCategory.GENERAL
+            }
+            if (!wholeNotebook && pageTemplate != null) {
+                PickerButton(null, stringResource(R.string.scrap_template_reset_default),
+                    modifier = Modifier.testTag("template-reset-page")) {
+                    model.applyTemplateToCurrentPage(null)
+                    onClose()
+                }
+            }
+        }
+        val selected = if (wholeNotebook) notebookTemplate else pageTemplate ?: notebookTemplate
+        val toNotebook = wholeNotebook
+        TemplateCatalog(
+            model = model,
+            tab = tab,
+            onTab = { tab = it },
+            // A cover belongs to one page, never to every page of a notebook.
+            showCovers = !wholeNotebook,
+            includeNoCover = false,
+            isSelected = { it == selected },
+            onPick = { apply(it, toNotebook) },
+            onAddCustom = { onRequestCustomImport { apply(it, toNotebook) } },
+            onDeleted = {},
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun TemplateCatalog(
+    model: ReadingModel,
+    tab: PaperTemplateCategory,
+    onTab: (PaperTemplateCategory) -> Unit,
+    showCovers: Boolean,
+    includeNoCover: Boolean,
+    isSelected: (String) -> Boolean,
+    onPick: (String) -> Unit,
+    onAddCustom: () -> Unit,
+    onDeleted: (String) -> Unit,
+    modifier: Modifier,
+) {
+    var deleting by remember { mutableStateOf<String?>(null) }
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PaperTemplateCategory.entries.filter { showCovers || it != PaperTemplateCategory.COVER }.forEach { category ->
+                ScopeButton(stringResource(categoryLabel(category)), category == tab, "template-tab-${category.id}") {
+                    onTab(category)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        val ids = when (tab) {
+            // Covers are not paper, so they never show up among the recently used ones.
+            PaperTemplateCategory.RECENT -> model.recentTemplates.filter { id ->
+                !isCoverTemplateId(id) && (!isCustomTemplateId(id) || model.customTemplates.any { it.id == id })
+            }
+            PaperTemplateCategory.CUSTOM -> model.customTemplates.map { it.id }
+            else -> BuiltInPaperTemplateCatalog.filter { it.category == tab && (includeNoCover || it.id != COVER_NONE_ID) }
+                .map { it.id }
+        }
+        // Each tab starts from its top.
+        val scroll = remember(tab) { androidx.compose.foundation.ScrollState(0) }
+        BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp)) {
+            if (tab == PaperTemplateCategory.RECENT && ids.isEmpty()) {
+                Text(stringResource(R.string.scrap_no_recent_templates), color = InkSecondary, fontSize = 15.sp)
+                return@BoxWithConstraints
+            }
+            val columns = when {
+                maxWidth >= 600.dp -> 4
+                maxWidth >= 380.dp -> 3
+                else -> 2
+            }
+            // Fixed rows of equal shares: wrapping by measured width drops a column at some densities.
+            val cells: List<String?> = if (tab == PaperTemplateCategory.CUSTOM) listOf(null) + ids else ids
+            Column(verticalArrangement = Arrangement.spacedBy(TEMPLATE_CARD_GAP)) {
+                cells.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(TEMPLATE_CARD_GAP)) {
+                        row.forEach { id ->
+                            if (id == null) {
+                                AddCustomCard(Modifier.weight(1f), onAddCustom)
+                            } else {
+                                TemplateCard(
+                                    id = id,
+                                    label = templateName(model, id),
+                                    selected = isSelected(id),
+                                    onDelete = if (tab == PaperTemplateCategory.CUSTOM) ({ deleting = id }) else null,
+                                    modifier = Modifier.weight(1f),
+                                ) { onPick(id) }
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+    deleting?.let { id ->
+        PickerDialog(stringResource(R.string.scrap_custom_delete_confirm, templateName(model, id)), { deleting = null }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PickerButton(null, stringResource(R.string.scrap_delete), emphasized = true,
+                    modifier = Modifier.testTag("template-custom-delete-confirm")) {
+                    model.deleteCustomTemplate(id)
+                    onDeleted(id)
+                    deleting = null
+                }
+                PickerButton(null, stringResource(R.string.scrap_cancel)) { deleting = null }
+            }
+        }
+    }
+    model.pendingPdfTemplate?.let { PdfPageDialog(model, it) }
+}
+
+@Composable
+private fun TemplateCard(
+    id: String,
+    label: String,
+    selected: Boolean,
+    onDelete: (() -> Unit)?,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box {
+            val face = Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT)
+                .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else HairlineStrong)
+                .testTag("scrapbook-template-$id")
+                .semantics { this.selected = selected; contentDescription = label }
+                .clickable(role = Role.Button, onClick = onClick)
+            if (id == COVER_NONE_ID) {
+                Box(face.background(PaperLift), contentAlignment = Alignment.Center) {
+                    Text(label, color = InkSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
+            } else {
+                PaperTemplateSurface(id, face) {}
+            }
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(Ink, CardShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon("done", Modifier.size(16.dp), Paper) }
+            }
+            if (onDelete != null) {
+                val delete = stringResource(R.string.scrap_delete)
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(48.dp).testTag("template-custom-delete-$id")
+                        .semantics { contentDescription = delete }
+                        .clickable(role = Role.Button, onClick = onDelete),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(32.dp).background(Paper, ControlShape).border(1.dp, HairlineStrong, ControlShape),
+                        contentAlignment = Alignment.Center) { Icon("trash", Modifier.size(16.dp), Ink) }
+                }
+            }
+        }
+        Text(label, Modifier.fillMaxWidth(), color = Ink, fontSize = 13.sp, textAlign = TextAlign.Center,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun AddCustomCard(modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT)
+            .drawBehind {
+                drawRoundRect(
+                    InkSecondary,
+                    cornerRadius = CornerRadius(6.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))),
+                )
+            }
+            .testTag("template-custom-add").clickable(role = Role.Button, onClick = onClick).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon("plus", Modifier.size(24.dp), Ink)
+        Text(stringResource(R.string.scrap_custom_add), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center)
+        Text(stringResource(R.string.scrap_custom_hint), color = InkSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Which page of a PDF becomes the paper. Pages are drawn only as they scroll into view. */
+@Composable
+private fun PdfPageDialog(model: ReadingModel, pending: CustomTemplateImportResult.NeedsPdfPageChoice) {
+    PickerDialog(stringResource(R.string.scrap_pdf_pick_page), model::dismissPdfTemplateChoice) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(110.dp),
+            Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items((0 until pending.pageCount).toList(), key = { it }) { index ->
+                val thumb by produceState<Bitmap?>(null, pending.uri, index) {
+                    value = model.renderPdfTemplateThumb(pending.uri, index)
+                }
+                val label = stringResource(R.string.scrap_page_short, index + 1)
+                Column(
+                    Modifier.testTag("template-pdf-page-$index").semantics { contentDescription = label }
+                        .clickable(role = Role.Button) { model.confirmPdfTemplatePage(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT).background(PaperLift)
+                        .border(1.dp, HairlineStrong)) {
+                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                    }
+                    Text(label, color = Ink, fontSize = 13.sp)
+                }
+            }
+        }
+        PickerButton(null, stringResource(R.string.scrap_cancel), onClick = model::dismissPdfTemplateChoice)
+    }
+}
+
+@Composable
+private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ScopeButton(label: String, active: Boolean, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(ControlShape)
+            .background(if (active) PaperTint else PaperLift)
+            .border(if (active) 2.dp else 1.dp, if (active) Ink else HairlineStrong, ControlShape)
+            .testTag(tag).semantics { selected = active }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun PickerButton(
+    icon: String?,
+    label: String,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(ControlShape)
+            .then(if (emphasized) Modifier.border(1.5.dp, Ink, ControlShape) else Modifier)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) Icon(icon, Modifier.size(20.dp), Ink)
+        else Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun templateName(model: ReadingModel, id: String): String {
+    val custom = stringResource(R.string.scrap_custom_template)
+    return paperTemplateLabel(id) { wanted -> model.customTemplates.firstOrNull { it.id == wanted }?.name ?: custom }
+}
+
+private fun categoryLabel(category: PaperTemplateCategory): Int = when (category) {
+    PaperTemplateCategory.RECENT -> R.string.scrap_cat_recent
+    PaperTemplateCategory.GENERAL -> R.string.scrap_cat_general
+    PaperTemplateCategory.WORK -> R.string.scrap_cat_work
+    PaperTemplateCategory.STUDY -> R.string.scrap_cat_study
+    PaperTemplateCategory.OTHER -> R.string.scrap_cat_other
+    PaperTemplateCategory.COVER -> R.string.scrap_cat_cover
+    PaperTemplateCategory.CUSTOM -> R.string.scrap_cat_custom
+}

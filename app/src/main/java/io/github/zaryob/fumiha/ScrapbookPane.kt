@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,6 @@ import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.InkTertiary
-import io.github.zaryob.fumiha.prototype.ui.NoteTemplateChoices
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
@@ -135,7 +135,24 @@ internal fun ScrapbookPane(
     var choosing by remember { mutableStateOf(false) }
     var highlights by remember { mutableStateOf(false) }
     var layoutMenu by remember { mutableStateOf(false) }
+    var creatingNotebook by remember { mutableStateOf(false) }
+    var pickingTemplate by remember(book.notebookId) { mutableStateOf(false) }
+    val pickCustomFile = LocalPickCustomTemplateFile.current
     DisposableEffect(book) { onDispose { book.finishEditing(); book.flush() } }
+    val notebookTemplate = active?.template ?: state.noteTemplate()
+    // The choosers take the page's place, so the pen engine lets go of the sheet underneath.
+    if (creatingNotebook || pickingTemplate) {
+        val paneModifier = if (placement == "split") modifier.registerOverlayBounds("splitPane") else modifier
+        val requestImport: ((String) -> Unit) -> Unit = { onImported -> pickCustomFile?.invoke(onImported) }
+        if (creatingNotebook) {
+            NewNotebookCreatorPane(model, state, requestImport, onCancel = { creatingNotebook = false },
+                onCreated = { creatingNotebook = false }, modifier = paneModifier)
+        } else {
+            NotebookTemplatePickerPane(model, book.page.template, notebookTemplate, requestImport,
+                onClose = { pickingTemplate = false }, modifier = paneModifier)
+        }
+        return
+    }
     // No keyboard padding here: it would shrink and move the whole sheet each time the keyboard
     // opens. The sheet lifts the box being typed in clear of the keyboard instead.
     BoxWithConstraints(modifier.background(Paper).consumeBackgroundTaps().testTag("scrapbook")) {
@@ -240,7 +257,11 @@ internal fun ScrapbookPane(
                         .background(Paper)
                         .border(1.5.dp, Ink),
                 ) {
-                    NotebookChooser(state, book.notebookId, dispatch) { choosing = false }
+                    NotebookChooser(state, book.notebookId, dispatch, onNew = {
+                        book.finishEditing()
+                        choosing = false
+                        creatingNotebook = true
+                    }) { choosing = false }
                 }
             }
         }
@@ -255,6 +276,13 @@ internal fun ScrapbookPane(
             ModeButton("keyboard", stringResource(R.string.scrap_text), "text", book, showToolLabels)
             Spacer(Modifier.weight(1f))
             if (book.selection.isNotEmpty()) BarButton("trash", stringResource(R.string.scrap_delete)) { book.deleteSelection() }
+            BarButton("ruled", stringResource(R.string.scrap_paper_template), text = showToolLabels, emphasized = pickingTemplate,
+                enabled = book.loaded, modifier = Modifier.testTag("scrapbook-template-button")) {
+                book.finishEditing()
+                choosing = false
+                layoutMenu = false
+                pickingTemplate = true
+            }
             BarButton("undo", stringResource(R.string.scrap_undo), enabled = book.canUndo) { book.finishEditing(); book.undo() }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
@@ -271,7 +299,7 @@ internal fun ScrapbookPane(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-            if (book.loaded) ScrapSheet(book, state.noteTemplate(), dispatch, state)
+            if (book.loaded) ScrapSheet(book, book.page.template ?: notebookTemplate, dispatch, state)
             else Text(stringResource(R.string.scrap_loading), color = InkSecondary)
             // In pen mode the reader's pen bar stands at the left: the same three pens and eraser.
             if (book.loaded && book.mode == "pen") {
@@ -419,29 +447,20 @@ internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onC
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
-    var title by remember { mutableStateOf("") }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val pickCustomFile = LocalPickCustomTemplateFile.current
+    if (creating) {
+        NewNotebookCreatorPane(model, state, { onImported -> pickCustomFile?.invoke(onImported) },
+            onCancel = { creating = false }, onCreated = { creating = false }, modifier = modifier)
+        return
+    }
     val previews = model.notebookPreviews
     Column(
         modifier.background(Paper).consumeBackgroundTaps().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 18.dp).testTag("notebook-index"),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon("plus", Modifier.size(20.dp), InkSecondary)
-            Box(Modifier.weight(1f)) {
-                if (title.isEmpty()) Text(stringResource(R.string.scrap_new_notebook), color = InkTertiary, fontSize = 17.sp)
-                BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("notebook-index-title"), singleLine = true,
-                    textStyle = TextStyle(color = Ink, fontSize = 17.sp), cursorBrush = SolidColor(Ink))
-            }
-            BarButton(null, stringResource(R.string.scrap_create), text = true, emphasized = true) {
-                dispatch("noteCreate:${title.trim()}")
-                title = ""
-            }
-        }
+        NewNotebookButton("notebook-index-new") { creating = true }
         // As many columns as fit, with the cards sharing the width, so no strip of the screen is left
         // empty and more notebooks are in view at once.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -456,7 +475,7 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                         .clickable(role = Role.Button) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    PagePreview(preview?.page ?: ScrapPage(), Modifier.fillMaxWidth())
+                    PagePreview(preview?.page ?: ScrapPage(), notebook.template, Modifier.fillMaxWidth())
                     Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
                     if (preview != null) {
@@ -471,12 +490,12 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
 
 /** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
 @Composable
-private fun PagePreview(page: ScrapPage, modifier: Modifier) {
-    BoxWithConstraints(modifier.border(1.dp, HairlineStrong).background(PaperLift)) {
+private fun PagePreview(page: ScrapPage, notebookTemplate: String, modifier: Modifier) {
+    BoxWithConstraints(modifier.border(1.dp, HairlineStrong)) {
         val density = LocalDensity.current
         val scale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
         val height = with(density) { (SCRAP_HEIGHT * scale).toDp() }
-        Box(Modifier.fillMaxWidth().height(height).clipToBounds()) {
+        PaperTemplateSurface(page.template ?: notebookTemplate, Modifier.fillMaxWidth().height(height).clipToBounds()) {
             Canvas(Modifier.fillMaxSize()) {
                 page.strokes.forEach { stroke ->
                     val path = Path()
@@ -506,8 +525,7 @@ private fun PagePreview(page: ScrapPage, modifier: Modifier) {
 }
 
 @Composable
-private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String) -> Unit, close: () -> Unit) {
-    var title by remember { mutableStateOf("") }
+private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String) -> Unit, onNew: () -> Unit, close: () -> Unit) {
     var renamingId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingId by remember { mutableStateOf<String?>(null) }
@@ -579,42 +597,20 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
                 }
             }
         }
-        val activeTemplate = state.noteTemplate()
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NoteTemplateChoices.forEach { (id, label) ->
-                val current = id == activeTemplate
-                Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape)
-                        .background(if (current) PaperTint else PaperLift)
-                        .border(if (current) 2.dp else 1.dp, if (current) Ink else HairlineStrong, ControlShape)
-                        .testTag("scrapbook-template-$id")
-                        .semantics { selected = current }
-                        .clickable(role = Role.Button) { dispatch("noteTemplate:$id") }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, color = Ink, fontSize = 14.sp,
-                        fontWeight = if (current) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-                }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon("plus", Modifier.size(20.dp), InkSecondary)
-            Box(Modifier.weight(1f)) {
-                if (title.isEmpty()) Text(stringResource(R.string.scrap_new_notebook), color = InkTertiary, fontSize = 17.sp)
-                BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("scrapbook-new-title"), singleLine = true,
-                    textStyle = TextStyle(color = Ink, fontSize = 17.sp), cursorBrush = SolidColor(Ink))
-            }
-            BarButton(null, stringResource(R.string.scrap_create), text = true, emphasized = true) {
-                dispatch("noteCreate:${title.trim()}")
-                title = ""
-                close()
-            }
-        }
+        NewNotebookButton("scrapbook-new-notebook", onNew)
+    }
+}
+
+@Composable
+private fun NewNotebookButton(tag: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape)
+            .testTag(tag).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon("plus", Modifier.size(20.dp), InkSecondary)
+        Text(stringResource(R.string.scrap_new_notebook), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -648,11 +644,12 @@ private fun BarButton(
     text: Boolean = false,
     emphasized: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val tint = if (enabled) Ink else InkTertiary
     Row(
-        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(ControlShape)
+        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(ControlShape)
             .then(if (emphasized) Modifier.border(1.5.dp, Ink, ControlShape) else Modifier)
             .semantics { contentDescription = label }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)

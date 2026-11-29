@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -30,6 +33,7 @@ import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
+import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -46,6 +50,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -390,12 +395,10 @@ class ScrapbookTest {
         }
     }
 
-    @Test fun notebookChooserSwitchesPaperTemplate(): Unit = runBlocking {
+    @Test fun templatePickerAppliesPerPageWithUndoAndWholeNotebookDefault(): Unit = runBlocking {
         val model = withContext(Dispatchers.Main) {
             ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
-                withTimeout(5_000) {
-                    while (!m.scrapbook.loaded) delay(25)
-                }
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
             }
         }
         val title = "Kagit-${UUID.randomUUID()}"
@@ -412,28 +415,164 @@ class ScrapbookTest {
                 }
                 createdId = model.state.studyNotebooks().first { it.title == title }.id
             }
-
             compose.setContent {
                 PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
-                    ScrapbookPane(model, model.state, "full", Modifier.size(640.dp, 820.dp), model::dispatch)
+                    ScrapbookPane(model, model.state, "full", Modifier.size(800.dp, 1000.dp), model::dispatch)
                 }
             }
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-scope-page").assertIsDisplayed()
+            compose.onNodeWithTag("scrapbook-template-cornell").performClick()
+            compose.waitForIdle()
+            assertEquals("cornell", model.scrapbook.page.template)
+            assertEquals("dot", model.state.noteTemplate())
 
-            compose.onNodeWithTag("scrapbook-title").performClick()
-            compose.onNodeWithTag("scrapbook-template-ruled").assertIsDisplayed().performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.scrap_undo)).performClick()
+            compose.waitForIdle()
+            assertNull(model.scrapbook.page.template)
+
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-scope-notebook").performClick()
+            compose.onNodeWithTag("scrapbook-template-ruled").performClick()
             compose.waitForIdle()
             withContext(Dispatchers.Main) {
-                withTimeout(5_000) {
-                    while (model.state.noteTemplate() != "ruled") delay(25)
-                }
+                withTimeout(5_000) { while (model.state.noteTemplate() != "ruled") delay(25) }
                 assertEquals("ruled", model.state.noteTemplate())
             }
         } finally {
-            createdId?.let { id ->
-                withContext(Dispatchers.Main) {
-                    model.dispatch("noteDelete:$id")
-                    delay(100)
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); delay(100) } }
+        }
+    }
+
+    @Test fun creatingNotebookWithCoverSetsFirstPageToCoverAndSecondPageToInnerPaper(): Unit = runBlocking {
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
+                m.dispatch("notesIndex")
+            }
+        }
+        val title = "Kapakli-${UUID.randomUUID()}"
+        var createdId: String? = null
+        try {
+            compose.setContent {
+                PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                    ScrapbookPane(model, model.state, "full", Modifier.size(900.dp, 1100.dp), model::dispatch)
                 }
+            }
+            compose.onNodeWithTag("notebook-index-new").performClick()
+            compose.onNodeWithTag("notebook-create-title").performTextInput(title)
+            compose.onNodeWithTag("scrapbook-template-cornell").performClick()
+            compose.onNodeWithTag("template-tab-cover").performClick()
+            compose.onNodeWithTag("scrapbook-template-cover-band").performClick()
+            compose.onNodeWithTag("notebook-create-confirm").performClick()
+            compose.waitForIdle()
+
+            withContext(Dispatchers.Main) {
+                withTimeout(5_000) {
+                    while (true) {
+                        val id = model.state.studyNotebooks().firstOrNull { it.title == title }?.id
+                        if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded) break
+                        delay(25)
+                    }
+                }
+                createdId = model.state.studyNotebooks().first { it.title == title }.id
+                assertEquals("cornell", model.state.noteTemplate())
+                assertEquals("cover-band", model.scrapbook.page.template)
+                model.scrapbook.addPage()
+                assertEquals(1, model.scrapbook.pageIndex)
+                assertNull(model.scrapbook.page.template)
+            }
+        } finally {
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); delay(100) } }
+        }
+    }
+
+    @Test fun customTemplatePdfPageChoiceResetDefaultAndCoverScopeVisibilityWork(): Unit = runBlocking {
+        val pdfFile = files.newFile("custom-multi.pdf")
+        val doc = AndroidPdfDocument()
+        try {
+            repeat(2) { idx ->
+                val p = doc.startPage(AndroidPdfDocument.PageInfo.Builder(300, 400, idx + 1).create())
+                p.canvas.drawColor(if (idx == 0) AndroidColor.WHITE else AndroidColor.LTGRAY)
+                p.canvas.drawRect(30f, 30f, 150f, 90f, Paint().apply { color = AndroidColor.BLACK })
+                doc.finishPage(p)
+            }
+            pdfFile.outputStream().use(doc::writeTo)
+        } finally {
+            doc.close()
+        }
+
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
+            }
+        }
+        val title = "Ozel-${UUID.randomUUID()}"
+        var createdId: String? = null
+        var importedTemplate: String? = null
+        try {
+            withContext(Dispatchers.Main) {
+                model.dispatch("noteCreate:$title")
+                withTimeout(5_000) {
+                    while (true) {
+                        val id = model.state.studyNotebooks().firstOrNull { it.title == title }?.id
+                        if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded) break
+                        delay(25)
+                    }
+                }
+                createdId = model.state.studyNotebooks().first { it.title == title }.id
+            }
+
+            compose.setContent {
+                PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                    CompositionLocalProvider(
+                        LocalCustomTemplateBitmap provides { id ->
+                            model.templateBitmapRevision
+                            model.customTemplateBitmap(id)
+                        },
+                        LocalPickCustomTemplateFile provides { onImported ->
+                            model.importCustomTemplate(Uri.fromFile(pdfFile), onImported)
+                        },
+                    ) {
+                        ScrapbookPane(model, model.state, "full", Modifier.size(800.dp, 1000.dp), model::dispatch)
+                    }
+                }
+            }
+
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-tab-cover").assertIsDisplayed()
+            compose.onNodeWithTag("template-scope-notebook").performClick()
+            assertTrue(compose.onAllNodes(hasTestTag("template-tab-cover")).fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithTag("template-scope-page").performClick()
+            compose.onNodeWithTag("template-tab-cover").assertIsDisplayed()
+
+            compose.onNodeWithTag("template-tab-custom").performClick()
+            compose.onNodeWithTag("template-custom-add").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("template-pdf-page-1")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("template-pdf-page-1").performClick()
+            compose.waitUntil(5_000) { model.scrapbook.page.template?.startsWith("custom:") == true }
+            val importedId = checkNotNull(model.scrapbook.page.template)
+            importedTemplate = importedId
+
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-reset-page").assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            assertNull(model.scrapbook.page.template)
+
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-tab-custom").performClick()
+            compose.onNodeWithTag("template-custom-delete-$importedId").performClick()
+            compose.onNodeWithTag("template-custom-delete-confirm").performClick()
+            withContext(Dispatchers.Main) {
+                withTimeout(5_000) { while (model.customTemplates.any { it.id == importedId }) delay(25) }
+            }
+        } finally {
+            withContext(Dispatchers.Main) {
+                // Only what this test added: a real device may hold the user's own templates.
+                importedTemplate?.let(model::deleteCustomTemplate)
+                createdId?.let { id -> model.dispatch("noteDelete:$id"); delay(100) }
             }
         }
     }
