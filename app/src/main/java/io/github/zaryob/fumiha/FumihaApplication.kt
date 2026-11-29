@@ -6,17 +6,16 @@ import com.onyx.android.sdk.rx.RxManager
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
- * Initializes Onyx hidden-API exemptions on Android 11+ and configures Onyx SDK context
- * when running on BOOX e-ink hardware (while staying harmless on non-BOOX devices and tests).
+ * On BOOX e-ink hardware, opens the hidden APIs the Onyx SDK calls (Android 11+) and gives the
+ * SDK the app context. Other devices keep Android's normal restrictions.
  */
 class FumihaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        if (!BooxDisplay.isBooxVendor()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { HiddenApiBypass.addHiddenApiExemptions("") }
         }
-        if (BooxDisplay.isBooxVendor()) {
-            runCatching { RxManager.Builder.initAppContext(this) }
-        }
+        runCatching { RxManager.Builder.initAppContext(this) }
     }
 }
