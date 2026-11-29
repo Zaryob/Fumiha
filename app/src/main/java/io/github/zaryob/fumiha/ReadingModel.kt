@@ -387,7 +387,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** Where the selection sits on screen, so its menu can open beside it instead of over it. */
     var selectionAnchor by mutableStateOf<SelectionGeometry?>(null)
     private var pendingRelink: PendingRelink? = null
-    private var pendingDeepLink: Pair<String, Int>? = null
+    private var pendingDeepLink: Pair<String, Int?>? = null
     private var dictionaryWrite: Job? = null
     private var dictionaryLookup: Job? = null
     private var dictionarySourcesLoad: Job? = null
@@ -578,14 +578,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun openDeepLink(bookId: String, page: Int) {
+    /** Opens a book from a link: at [page] when it names one, else where it was left. */
+    fun openDeepLink(bookId: String, page: Int?) {
         val match = books.entries.firstOrNull { (_, b) -> b.id == bookId }
         if (match == null) {
-            pendingDeepLink = bookId to page.coerceAtLeast(1)
+            pendingDeepLink = bookId to page
             return
         }
         pendingDeepLink = null
-        open(match.value, match.key, citationPage = page.coerceAtLeast(1))
+        open(match.value, match.key, citationPage = page)
     }
 
     fun openFile(uri: Uri, mime: String?) {

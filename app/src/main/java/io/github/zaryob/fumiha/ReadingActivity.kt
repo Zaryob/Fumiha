@@ -591,7 +591,8 @@ class ReadingActivity : FragmentActivity() {
             data.scheme == "content" -> model.openFile(data, intent.type)
             data.scheme == "fumiha" && data.host == "open" -> {
                 val bookId = data.getQueryParameter("bookId").orEmpty()
-                val page = data.getQueryParameter("page")?.toIntOrNull() ?: 1
+                // A link without a page, as from the home screen card, opens where the reader left off.
+                val page = data.getQueryParameter("page")?.toIntOrNull()?.takeIf { it > 0 }
                 if (bookId.isNotEmpty()) model.openDeepLink(bookId, page)
             }
             // The home screen widgets: the library, a notebook, all notebooks, or a new one.
