@@ -47,7 +47,7 @@ data class Book(
 private val placeholderBookTitles = setOf("untitled", "untitled document", "document", "unknown", "adlanmamış", "adsız")
 
 internal fun resolveBookTitle(title: String, filename: String): String {
-    val cleanTitle = title.trim()
+    val cleanTitle = cleanMetadataText(title)
     if (cleanTitle.isNotEmpty() && cleanTitle.lowercase() !in placeholderBookTitles) return cleanTitle
     val base = filename.trim().substringAfterLast('/').substringBeforeLast('.')
         .replace(Regex("""[_-]+"""), " ")
@@ -140,3 +140,68 @@ data class StudyNoteEntry(
     val createdAt: Long,
     val sortOrder: Int = 0,
 )
+
+// PDFDocEncoding differs from Latin-1 only in 0x80–0xA0; 0x9A is the Turkish dotless ı.
+private val pdfDocHigh = charArrayOf(
+    '\u2022', '\u2020', '\u2021', '\u2026', '\u2014', '\u2013', '\u0192', '\u2044',
+    '\u2039', '\u203A', '\u2212', '\u2030', '\u201E', '\u201C', '\u201D', '\u2018',
+    '\u2019', '\u201A', '\u2122', '\uFB01', '\uFB02', '\u0141', '\u0152', '\u0160',
+    '\u0178', '\u017D', '\u0131', '\u0142', '\u0153', '\u0161', '\u017E', '\uFFFD', '\u20AC',
+)
+
+/**
+ * Decodes a PDF text string: UTF-16 or UTF-8 when it carries a byte order mark, UTF-8 when its
+ * bytes are valid UTF-8 (many tools write Turkish titles that way without saying so), and
+ * PDFDocEncoding otherwise.
+ */
+internal fun decodePdfText(bytes: ByteArray): String {
+    if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+        return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).trim()
+    }
+    if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
+        return String(bytes, 3, bytes.size - 3, Charsets.UTF_8).trim()
+    }
+    strictUtf8(bytes)?.let { return it.trim() }
+    return buildString(bytes.size) {
+        for (byte in bytes) {
+            val code = byte.toInt() and 0xff
+            append(if (code in 0x80..0xA0) pdfDocHigh[code - 0x80] else code.toChar())
+        }
+    }.trim()
+}
+
+private fun strictUtf8(bytes: ByteArray): String? = runCatching {
+    Charsets.UTF_8.newDecoder()
+        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+}.getOrNull()
+
+/**
+ * Repairs text that was UTF-8 read as Latin-1 ("YarÄ±nÄ±n" back to "Yarının"), and drops text that
+ * is still unreadable afterwards, such as the scrambled strings of an encrypted PDF, so the file
+ * name is shown instead.
+ */
+internal fun cleanMetadataText(text: String): String {
+    var value = text.trim()
+    if (value.isEmpty()) return ""
+    if (value.all { it.code <= 0xff } && value.any { it.code >= 0x80 }) {
+        strictUtf8(ByteArray(value.length) { value[it].code.toByte() })?.let { value = it.trim() }
+    }
+    return value.takeIf(::readableText).orEmpty()
+}
+
+private val titlePunctuation = setOf('.', ',', ':', ';', '\'', '"', '!', '?', '(', ')', '[', ']', '-', '–', '—', '&', '/', '’', '‘',
+    '“', '”', '«', '»', '+', '#', '*', '_', '…', '·')
+
+private fun readableText(value: String): Boolean {
+    if (value.isBlank()) return false
+    if (value.any { (it.isISOControl() && !it.isWhitespace()) || it == '\uFFFD' || it in '\uE000'..'\uF8FF' }) return false
+    val plain = value.count { it.isLetterOrDigit() || it.isWhitespace() || it in titlePunctuation }
+    // Latin letters with stray symbols between them are what a wrong decoding leaves behind.
+    val odd = value.count { it.code in 0x80..0xBF || it in "¤¦§¨©ª«¬®¯°±²³´µ¶¸¹º¼½¾¿×÷" }
+    return plain >= value.length * 0.85 && odd <= value.length * 0.1
+}
+
+/** A title saved before decoding was fixed, which a rescan should read again. */
+internal fun titleNeedsRepair(title: String): Boolean = title.isNotBlank() && cleanMetadataText(title) != title.trim()

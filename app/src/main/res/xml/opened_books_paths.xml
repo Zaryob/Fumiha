@@ -1,3 +1,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="opened" path="opened-books/" />
+    <!-- Books in folders picked with the built-in browser, handed to another reader. -->
+    <external-path name="storage" path="." />
+    <root-path name="volumes" path="/storage/" />
 </paths>

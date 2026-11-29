@@ -293,7 +293,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val beforeIds = repository.library.value.books.mapTo(mutableSetOf(), Book::id)
         preferences.edit { putString("lastFolderUri", uri.toString()) }
         repository.addFolder(uri)
-        val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
+        val docId = if (uri.scheme == "file") uri.path.orEmpty() else android.provider.DocumentsContract.getTreeDocumentId(uri)
         val key = folderKey(uri.toString(), docId)
         val after = repository.library.value
         val addedCount = after.books.count { it.id !in beforeIds }

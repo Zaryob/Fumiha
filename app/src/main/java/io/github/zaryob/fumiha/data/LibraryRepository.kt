@@ -107,6 +107,11 @@ class LibraryRepository private constructor(private val context: Context) {
 
     suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
         scanMutex.withLock {
+            if (uri.scheme == "file") {
+                // A folder from the built-in browser is read directly; there is no grant to keep.
+                scan(documents.describe(uri))
+                return@withLock
+            }
             require(DocumentsContract.isTreeUri(uri)) { "Select a folder in Android’s file picker." }
             val alreadyGranted = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
             resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -380,6 +385,7 @@ class LibraryRepository private constructor(private val context: Context) {
     }
 
     private fun release(uri: Uri) {
+        if (uri.scheme == "file") return
         try {
             resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {

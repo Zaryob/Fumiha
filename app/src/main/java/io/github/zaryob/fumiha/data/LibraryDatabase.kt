@@ -788,7 +788,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         "SELECT id, filename, format, title, author, pages, size, modified, added, opened, favorite, progress, shelf_id, series, series_index, tags FROM books $where",
     ) {
         Book(
-            getString(0), getString(1), BookFormat.valueOf(getString(2)), getString(3), getString(4),
+            // Titles saved before PDF text decoding was fixed are repaired as they are read.
+            getString(0), getString(1), BookFormat.valueOf(getString(2)),
+            resolveBookTitle(getString(3).orEmpty(), getString(1).orEmpty()), cleanMetadataText(getString(4).orEmpty()),
             if (isNull(5)) null else getInt(5), getLong(6), getLong(7), getLong(8),
             if (isNull(9)) null else getLong(9), getInt(10) != 0,
             if (isNull(11)) null else getInt(11), if (isNull(12)) null else getLong(12),

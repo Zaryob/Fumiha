@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_browser_title">Choose a book folder</string>
+    <string name="folder_browser_internal">Internal storage</string>
+    <string name="folder_browser_volumes">Storage</string>
+    <string name="folder_browser_up">Up one folder</string>
+    <string name="folder_browser_loading">Reading the folder…</string>
+    <string name="folder_browser_empty">No folders here.</string>
+    <string name="folder_browser_added">Already in the library</string>
+    <string name="folder_browser_add">Add this folder</string>
+    <string name="folder_browser_system">Use Android’s file picker</string>
+    <string name="folder_browser_access_title">Fumiha needs access to your files</string>
+    <string name="folder_browser_access_body">To list folders and keep them up to date, allow “All files access” for Fumiha in the next screen, then come back here. Fumiha only reads book files; it changes nothing.</string>
+    <string name="folder_browser_access_grant">Allow file access</string>
+    <plurals name="folder_browser_books">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
+    <plurals name="folder_browser_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="folder_browser_books_here">
+        <item quantity="one">%1$d book directly in this folder; subfolders are scanned too.</item>
+        <item quantity="other">%1$d books directly in this folder; subfolders are scanned too.</item>
+    </plurals>
+</resources>

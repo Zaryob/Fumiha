@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_browser_title">Kitap klasörü seç</string>
+    <string name="folder_browser_internal">Dahili depolama</string>
+    <string name="folder_browser_volumes">Depolama</string>
+    <string name="folder_browser_up">Üst klasör</string>
+    <string name="folder_browser_loading">Klasör okunuyor…</string>
+    <string name="folder_browser_empty">Burada klasör yok.</string>
+    <string name="folder_browser_added">Zaten kütüphanede</string>
+    <string name="folder_browser_add">Bu klasörü ekle</string>
+    <string name="folder_browser_system">Android dosya seçicisini kullan</string>
+    <string name="folder_browser_access_title">Fumiha dosyalarına erişmek istiyor</string>
+    <string name="folder_browser_access_body">Klasörleri listeleyip güncel tutabilmesi için açılacak ekranda Fumiha’ya “Tüm dosyalara erişim” izni verin, sonra buraya dönün. Fumiha yalnız kitap dosyalarını okur, hiçbir şeyi değiştirmez.</string>
+    <string name="folder_browser_access_grant">Dosya erişimine izin ver</string>
+    <plurals name="folder_browser_books">
+        <item quantity="one">%1$d kitap</item>
+        <item quantity="other">%1$d kitap</item>
+    </plurals>
+    <plurals name="folder_browser_folders">
+        <item quantity="one">%1$d klasör</item>
+        <item quantity="other">%1$d klasör</item>
+    </plurals>
+    <plurals name="folder_browser_books_here">
+        <item quantity="one">Bu klasörde %1$d kitap var; alt klasörler de taranır.</item>
+        <item quantity="other">Bu klasörde %1$d kitap var; alt klasörler de taranır.</item>
+    </plurals>
+</resources>

@@ -155,7 +155,11 @@ internal fun openBook(
     alwaysChoose: Boolean,
     onDirectLaunch: () -> Unit,
 ): String? {
-    val uri = bookUri(activity, book, source, folder) ?: return "Folder access expired. Add the folder again."
+    val found = bookUri(activity, book, source, folder) ?: return "Folder access expired. Add the folder again."
+    // Another app can't read a file path from here; it gets a content link to the same file.
+    val uri = if (found.scheme == "file") {
+        androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.opened-books", java.io.File(found.path!!))
+    } else found
     val view = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, book.format.mime)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -212,13 +216,17 @@ internal fun shareBook(activity: Activity, book: Book, source: String?, folder: 
 internal fun bookUri(context: Context, book: Book, source: String?, folder: String?): Uri? =
     accessibleBookLocation(context, book, source, folder)?.let { Uri.parse(it.uri) }
 
+/** A book in a folder picked in the built-in browser is readable while the app has storage access. */
+private fun readableFile(uri: String): Boolean =
+    Uri.parse(uri).path?.let { java.io.File(it).canRead() } == true
+
 internal fun accessibleBookLocation(context: Context, book: Book, source: String?, folder: String?): BookLocation? {
     val grants = context.contentResolver.persistedUriPermissions
         .filter { it.isReadPermission }.mapTo(mutableSetOf()) { it.uri.toString() }
     val preferred = book.location(source, folder)
     return (listOfNotNull(preferred) + book.locations)
         .firstOrNull {
-            it.source in grants || it.source == OPENED_BOOKS &&
+            it.source in grants || it.source.startsWith("file:") && readableFile(it.uri) || it.source == OPENED_BOOKS &&
                 (it.uri in grants || Uri.parse(it.uri).authority == "${context.packageName}.opened-books")
         }
 }

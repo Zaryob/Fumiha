@@ -267,11 +267,11 @@ internal fun parsePdfMetadataText(raw: String): Metadata {
         }
     }
     return Metadata(
-        title = title.take(512),
-        author = author.take(512),
-        series = series.take(256),
+        title = cleanMetadataText(title).take(512),
+        author = cleanMetadataText(author).take(512),
+        series = cleanMetadataText(series).take(256),
         seriesIndex = seriesIndex,
-        tags = tags.toList(),
+        tags = tags.map(::cleanMetadataText).filter { it.isNotEmpty() },
     )
 }
 
@@ -326,13 +326,7 @@ private fun extractPdfDictValue(raw: String, key: String): String {
     }
 }
 
-private fun decodePdfBytes(raw: String): String {
-    if (raw.length >= 2 && raw[0].code == 0xFE && raw[1].code == 0xFF) {
-        val bytes = ByteArray(raw.length) { raw[it].code.toByte() }
-        return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).trim()
-    }
-    return raw.trim()
-}
+private fun decodePdfBytes(raw: String): String = decodePdfText(ByteArray(raw.length) { raw[it].code.toByte() })
 
 private fun decodePdfHex(hex: String): String {
     if (hex.length < 2) return ""
@@ -340,11 +334,7 @@ private fun decodePdfHex(hex: String): String {
     val bytes = ByteArray(even.length / 2) { i ->
         even.substring(i * 2, i * 2 + 2).toIntOrNull(16)?.toByte() ?: 0
     }
-    return if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
-        String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).trim()
-    } else {
-        String(bytes, Charsets.ISO_8859_1).trim()
-    }
+    return decodePdfText(bytes)
 }
 
 private fun FileInputStream.readUpTo(limit: Int): ByteArray {

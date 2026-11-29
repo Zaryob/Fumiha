@@ -144,6 +144,10 @@ import java.io.File
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
     private val calibre: CalibreCatalogModel by viewModels()
+    private val folderBrowser = FolderBrowser()
+    private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        folderBrowser.accessCheck += 1
+    }
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
     private val refreshCadence = ReaderRefreshCadence()
     private val pagedRenderHandle = PagedTextRenderHandle()
@@ -415,6 +419,15 @@ class ReadingActivity : FragmentActivity() {
                             }
                         }
                         CalibreCatalogDialog(calibre)
+                        FolderBrowserDialog(
+                            browser = folderBrowser,
+                            addedPaths = state.catalog?.sources.orEmpty().mapNotNullTo(mutableSetOf()) { source ->
+                                android.net.Uri.parse(source.uri).takeIf { it.scheme == "file" }?.path
+                            },
+                            onPick = { model.addFolder(android.net.Uri.fromFile(it)) },
+                            onSystemPicker = ::openSystemFolderPicker,
+                            onRequestAccess = ::requestStorageAccess,
+                        )
                     }
                 }
             }
@@ -466,8 +479,34 @@ class ReadingActivity : FragmentActivity() {
         super.onStop()
     }
 
+    private fun openSystemFolderPicker() {
+        val initial = model.lastFolderUri()?.takeIf { it.scheme == "content" }
+            ?: android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")
+        folderPicker.launch(initial)
+    }
+
+    private fun requestStorageAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val app = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                android.net.Uri.parse("package:$packageName"))
+            try {
+                startActivity(app)
+            } catch (_: ActivityNotFoundException) {
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                } catch (_: ActivityNotFoundException) {
+                    model.report(getString(R.string.folder_browser_system))
+                }
+            }
+        } else {
+            storagePermission.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        // Returning from the system's file-access screen: the folder browser checks again.
+        if (folderBrowser.visible) folderBrowser.accessCheck += 1
         model.setReaderForeground(true)
         readerResumed = true
         updateNativePenFocus()
@@ -550,9 +589,8 @@ class ReadingActivity : FragmentActivity() {
             }
             action == "openCalibre" -> calibre.open()
             action == "catalog:import" -> {
-                val initial = model.lastFolderUri()
-                    ?: android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")
-                folderPicker.launch(initial)
+                val last = model.lastFolderUri()?.takeIf { it.scheme == "file" }?.path?.let(::File)
+                folderBrowser.open(last?.parentFile?.takeIf { it.canRead() })
             }
             action == "openExportedFile" -> {
                 val rawUri = model.state.s("exportedFileUri")

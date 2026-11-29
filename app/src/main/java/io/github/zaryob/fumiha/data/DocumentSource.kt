@@ -10,6 +10,7 @@ import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import java.io.File
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
@@ -21,6 +22,11 @@ internal class DocumentSource(
     private val metadata: DocumentMetadata,
 ) {
     fun describe(tree: Uri): Source {
+        if (tree.scheme == "file") {
+            val dir = File(tree.path ?: throw IOException("Folder path missing"))
+            if (!dir.isDirectory || !dir.canRead()) throw IOException("Folder unavailable")
+            return Source(tree.toString(), dir.name.ifBlank { dir.path })
+        }
         val docId = DocumentsContract.getTreeDocumentId(tree)
         val root = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
         val name = resolver.query(root, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
@@ -33,6 +39,7 @@ internal class DocumentSource(
 
     suspend fun scan(source: Source, known: Map<String, Book>): ScannedSource {
         val tree = Uri.parse(source.uri)
+        if (tree.scheme == "file") return scanFiles(source, known)
         val root = Folder(source.uri, DocumentsContract.getTreeDocumentId(tree), null, source.name)
         val folders = mutableListOf(root)
         val books = mutableListOf<FoundBook>()
@@ -59,10 +66,53 @@ internal class DocumentSource(
                 val id = DocumentsContract.buildDocumentUri(tree.authority!!, document.id).toString()
                 val previous = known[id]?.takeIf {
                     document.modified > 0 && it.modified == document.modified && it.size == document.size &&
-                        it.filename == document.name && it.format == format
+                        it.filename == document.name && it.format == format && !titleNeedsRepair(it.title)
                 }
                 val book = previous ?: readBook(id, uri, document, format)
                 books.add(FoundBook(book, BookLocation(source.uri, folder.id, uri.toString())))
+            }
+        }
+        return ScannedSource(folders, books)
+    }
+
+    /**
+     * Walks a folder the app reads directly, after the reader picked it in the built-in folder
+     * browser. Hidden folders are skipped, as the device's own library does.
+     */
+    private suspend fun scanFiles(source: Source, known: Map<String, Book>): ScannedSource {
+        val rootDir = File(Uri.parse(source.uri).path ?: throw IOException("Folder path missing"))
+        if (!rootDir.isDirectory || !rootDir.canRead()) throw IOException("Folder unavailable")
+        val root = Folder(source.uri, rootDir.absolutePath, null, source.name)
+        val folders = mutableListOf(root)
+        val books = mutableListOf<FoundBook>()
+        val queued = ArrayDeque(listOf(rootDir to root))
+        val visited = mutableSetOf(rootDir.canonicalPath)
+        while (queued.isNotEmpty()) {
+            coroutineContext.ensureActive()
+            val (dir, folder) = queued.removeFirst()
+            val children = dir.listFiles()?.sortedBy { it.name.lowercase() } ?: continue
+            for (file in children) {
+                coroutineContext.ensureActive()
+                if (file.name.startsWith('.')) continue
+                if (file.isDirectory) {
+                    if (visited.add(runCatching { file.canonicalPath }.getOrDefault(file.absolutePath))) {
+                        val child = Folder(source.uri, file.absolutePath, folder.id, file.name)
+                        queued.addLast(file to child)
+                        folders.add(child)
+                    }
+                    continue
+                }
+                val format = BookFormat.detect(file.name, "") ?: continue
+                val uri = Uri.fromFile(file)
+                val id = uri.toString()
+                val modified = file.lastModified()
+                val size = file.length()
+                val previous = known[id]?.takeIf {
+                    modified > 0 && it.modified == modified && it.size == size && it.filename == file.name && it.format == format &&
+                        !titleNeedsRepair(it.title)
+                }
+                val book = previous ?: readBook(id, uri, Entry(id, file.name, format.mime, size, modified, 0), format)
+                books.add(FoundBook(book, BookLocation(source.uri, folder.id, id)))
             }
         }
         return ScannedSource(folders, books)
