@@ -14,5 +14,6 @@ Note Air6 C üzerinde öğrendiklerimiz. Çoğu SDK belgesinde yazmıyor; cihazd
 
 | Belge | Konu |
 | --- | --- |
+| [Ekran ve yenileme](boox/ekran-ve-yenileme.md) | Dalga biçimleri, tam yenileme, ön ışık |
 | [Kalem](boox/kalem.md) | Mürekkebi firmware'e çizdirmek |
 | [Şekil sürükleme](boox/sekil-surukleme.md) | Kalem motoru ekranı tutarken uygulamanın çizdiği şekil |
