@@ -1,0 +1,38 @@
+Fumiha is a library, a reader and a notebook made for e-ink tablets. Built on a BOOX Note Air6 C, it treats the page, the pen and the notebook as one way of reading.
+
+<b>Read calmly</b>
+• PDF, EPUB, CBZ, CBR, TXT, FB2 and DRM-free MOBI
+• The page stays in front: a tap opens a short menu, and it is gone when you go back to reading
+• Crop, columns, right-to-left comics, contrast and whitening for PDFs
+• Fonts, sizes, spacing and margins for EPUBs, with your own fonts
+• Vertical Japanese with ruby
+• Page browser, contents, bookmarks and search, with a way back to where you were
+• A second pane to read another place or another book side by side
+
+<b>Write by hand</b>
+• Fountain pen, ballpoint, pencil, charcoal, brush and marker, in three pen slots of your own
+• On BOOX tablets the device's own pen engine lays down the ink, so writing keeps up with the pen
+• Shapes, underlines and strike-throughs that settle on the line of text
+• An eraser for whole strokes, an area, or only what it touches
+• Export your handwriting as PDF
+
+<b>Keep a notebook</b>
+• Drop a passage you marked onto a notebook page, write beside it with the pen, type under it
+• Every quote remembers its book: tap it to go back to the page, then back to your notebook
+• Ruled, dotted, grid and many more papers, covers, and papers made from your own image or PDF
+• Book on the left, notebook on the right, on a landscape screen
+
+<b>Scanned books too</b>
+• Text recognition on the device for scanned PDFs, including two-page spreads
+• Search, select, quote and read aloud recognised text
+
+<b>Yours, offline</b>
+• No account, no ads, no analytics
+• Offline dictionaries (StarDict and TSV) and read aloud with your device's voices
+• Your books stay where they are; Fumiha only reads the folders you choose
+• Optional Calibre Content Server catalog
+• Backup and restore of everything you read and wrote
+
+Fumiha works on any Android 8.0 or later tablet. On BOOX devices it uses the panel's refresh modes, the front light and the pen engine.
+
+Fumiha is free software under the GNU GPL v3.0.

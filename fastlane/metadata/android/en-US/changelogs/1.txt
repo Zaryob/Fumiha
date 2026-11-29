@@ -1,0 +1,1 @@
+First release of Fumiha: library, reader, handwriting and notebook for e-ink tablets.

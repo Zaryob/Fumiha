@@ -1,0 +1,1 @@
+Fumiha'nın ilk sürümü: e-ink tabletler için kitaplık, okuyucu, el yazısı ve defter.
