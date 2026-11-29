@@ -744,6 +744,9 @@ class ReadingActivity : FragmentActivity() {
             }
             else -> model.dispatch(action)
         }
+        if (action == "scrapUndo" || action == "scrapClearInk") {
+            notebookPenSession?.requestPanelFlush(fullClear = action == "scrapClearInk")
+        }
         if (inkEdit) {
             onyxPenSession?.requestPanelFlush(fullClear = action.startsWith("clearink")) ?: run { penUiRevision++ }
         }
@@ -817,8 +820,8 @@ class ReadingActivity : FragmentActivity() {
                     val mode = if (current.tool == "eraser") current.mode else "stroke"
                     notebook.edit { page -> page.erased(mode, penEraserRadius(mode), samples.map { it.x to it.y }) { notebook.newId("s") } }
                 } else if (samples.isNotEmpty()) {
-                    val stroke = ScrapStroke(notebook.newId("s"), current.widthPx / sheet.width * SCRAP_WIDTH,
-                        notebookInkColor(current.tool, current.color), samples.map { it.x to it.y })
+                    val stroke = penStroke(notebook.newId("s"), current.widthPx / sheet.width * SCRAP_WIDTH,
+                        notebookInkColor(current.tool, current.color), current.tool, samples)
                     notebook.edit { it.copy(strokes = it.strokes + stroke) }
                 }
             }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true)
@@ -834,7 +837,9 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         // Anything else that changes the page has to reach the screen, so the engine yields for it.
-        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.canUndo)
+        // Not whether undo is possible: that turns on with the first stroke, and taking the engine off then
+        // would interrupt the writing. Undo and clearing hand the screen over themselves.
+        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection)
         LaunchedEffect(session, target, revision, overlays) { session.configure(target, overlays, revision, 0) }
     }
 

@@ -31,6 +31,7 @@ import io.github.zaryob.fumiha.data.LibraryDatabase
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
@@ -393,6 +394,16 @@ class ScrapbookTest {
             repository.hide(setOf(book.id))
             dir.deleteRecursively()
         }
+    }
+
+    @Test fun aPensNibPressureAndTiltSurviveSaving() {
+        val written = penStroke("s", 6f, "#1E1D1B", "pencil", listOf(
+            InkSample(10f, 20f, 0.25f, 12, -7), InkSample(30f, 40f, null), InkSample(50f, 60f, 1f)))
+        val plain = ScrapStroke("old", 3f, "#1E1D1B", listOf(1f to 2f, 3f to 4f))
+
+        val read = decodeScrapPage(ScrapPage(strokes = listOf(written, plain)).encode()).strokes
+
+        assertEquals(listOf(written, plain), read)
     }
 
     @Test fun templatePickerAppliesPerPageWithUndoAndWholeNotebookDefault(): Unit = runBlocking {

@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
@@ -88,6 +89,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
+import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
+import io.github.zaryob.fumiha.prototype.reader.drawNotebookInk
 import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.ControlShape
 import io.github.zaryob.fumiha.prototype.ui.Hairline
@@ -476,7 +480,7 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ThumbnailTemplates(model) {
-                        PagePreview(preview?.page ?: ScrapPage(), notebook.template, Modifier.fillMaxWidth())
+                        PagePreview(preview?.page ?: ScrapPage(), notebook.template, state.color, Modifier.fillMaxWidth())
                     }
                     Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
@@ -490,20 +494,38 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
     }
 }
 
+/** A stroke on a sheet shown at [scale] pixels to the unit. */
+private fun DrawScope.drawScrapStroke(stroke: ScrapStroke, scale: Float, colorScreen: Boolean, renderer: NativeStrokeRenderer?) {
+    if (stroke.kind.isNotEmpty()) {
+        // The page's drawing gives each tip its own strength, so the stored see-through part is left out.
+        val color = if (stroke.color.length == 9) "#" + stroke.color.takeLast(6) else stroke.color
+        drawNotebookInk(stroke.kind, color, stroke.width, stroke.samples(), colorScreen, renderer)
+        return
+    }
+    // Saved before notebooks kept the pen: a plain line, as it has always looked.
+    val color = parsePaperInkColor(stroke.color)
+    val width = (stroke.width * scale).coerceAtLeast(1f)
+    if (stroke.points.size == 1) {
+        val (x, y) = stroke.points.first()
+        drawCircle(color, width / 2f, Offset(x * scale, y * scale))
+        return
+    }
+    val path = Path()
+    stroke.points.forEachIndexed { index, (x, y) -> if (index == 0) path.moveTo(x * scale, y * scale) else path.lineTo(x * scale, y * scale) }
+    drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
 /** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
 @Composable
-private fun PagePreview(page: ScrapPage, notebookTemplate: String, modifier: Modifier) {
+private fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier.border(1.dp, HairlineStrong)) {
         val density = LocalDensity.current
         val scale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
         val height = with(density) { (SCRAP_HEIGHT * scale).toDp() }
         PaperTemplateSurface(page.template ?: notebookTemplate, Modifier.fillMaxWidth().height(height).clipToBounds()) {
+            val renderer = LocalNativeStrokeRenderer.current
             Canvas(Modifier.fillMaxSize()) {
-                page.strokes.forEach { stroke ->
-                    val path = Path()
-                    stroke.points.forEachIndexed { index, (x, y) -> if (index == 0) path.moveTo(x * scale, y * scale) else path.lineTo(x * scale, y * scale) }
-                    drawPath(path, Ink, style = Stroke((stroke.width * scale).coerceAtLeast(1f), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
+                page.strokes.forEach { drawScrapStroke(it, scale, colorScreen, renderer) }
             }
             page.items.forEach { item ->
                 val shape = RoundedCornerShape(2.dp)
@@ -753,7 +775,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                                     } else {
                                         val widthPx = io.github.zaryob.fumiha.prototype.data.penToolWidth(tool, pen.i("r.pen.w", 3).toFloat()).dp.toPx()
                                         val stroke = ScrapStroke(controller.newId("s"), widthPx / scale,
-                                            notebookInkColor(tool, pen.s("r.pen.color", "#1E1D1B")), sheetPoints)
+                                            notebookInkColor(tool, pen.s("r.pen.color", "#1E1D1B")), sheetPoints, kind = tool)
                                         controller.edit { it.copy(strokes = it.strokes + stroke) }
                                     }
                                 }
@@ -815,6 +837,12 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                     }
                 },
         ) {
+            // The written ink has its own layer, so the device's engine does not redraw it all while
+            // something is being dragged over it.
+            val renderer = LocalNativeStrokeRenderer.current
+            Canvas(Modifier.fillMaxSize()) {
+                page.strokes.forEach { drawScrapStroke(it, scale, state.color, renderer) }
+            }
             Canvas(Modifier.fillMaxSize()) {
                 fun draw(points: List<Offset>, width: Float, color: Color) {
                     if (points.size == 1) drawCircle(color, width / 2, points.first())
@@ -823,8 +851,6 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                     }, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
                 page.strokes.forEach { stroke ->
-                    val points = stroke.points.map { (x, y) -> Offset(x * scale, y * scale) }
-                    draw(points, (stroke.width * scale).coerceAtLeast(1.5f), parsePaperInkColor(stroke.color))
                     if (stroke.id in book.selection) {
                         drawRect(Ink, Offset(stroke.left * scale - 6f, stroke.top * scale - 6f),
                             Size((stroke.right - stroke.left) * scale + 12f, (stroke.bottom - stroke.top) * scale + 12f),

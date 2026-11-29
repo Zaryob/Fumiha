@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
@@ -25,6 +26,7 @@ import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A notebook page is laid out on a fixed sheet, so a composition survives rotation unchanged. */
 internal const val SCRAP_WIDTH = 1000f
@@ -57,7 +59,24 @@ internal data class ScrapItem(
     fun contains(px: Float, py: Float) = px in x..(x + w) && py in y..bottom
 }
 
-internal data class ScrapStroke(val id: String, val width: Float, val color: String, val points: List<Pair<Float, Float>>) {
+/** How the pen was held at one point of a stroke. */
+internal data class PenFeel(val pressure: Float? = null, val tiltX: Int? = null, val tiltY: Int? = null)
+
+internal data class ScrapStroke(
+    val id: String,
+    val width: Float,
+    val color: String,
+    val points: List<Pair<Float, Float>>,
+    /** The pen tip it was written with; blank for strokes saved as a plain line. */
+    val kind: String = "",
+    /** One for each of [points], or empty when the pen told nothing. */
+    val feel: List<PenFeel> = emptyList(),
+) {
+    fun samples(): List<InkSample> = points.mapIndexed { index, (x, y) ->
+        val held = feel.getOrNull(index)
+        InkSample(x, y, held?.pressure, held?.tiltX, held?.tiltY)
+    }
+
     val left get() = points.minOf { it.first }
     val top get() = points.minOf { it.second }
     val right get() = points.maxOf { it.first }
@@ -65,6 +84,25 @@ internal data class ScrapStroke(val id: String, val width: Float, val color: Str
     fun near(px: Float, py: Float, slop: Float) =
         px in (left - slop)..(right + slop) && py in (top - slop)..(bottom + slop) &&
             points.any { (x, y) -> (x - px) * (x - px) + (y - py) * (y - py) <= slop * slop * 4 }
+}
+
+internal fun penStroke(id: String, width: Float, color: String, kind: String, samples: List<InkSample>) = ScrapStroke(
+    id, width, color, samples.map { it.x to it.y }, kind,
+    if (samples.all { it.pressure == null && it.tiltX == null }) emptyList()
+    else samples.map { PenFeel(it.pressure, it.tiltX, it.tiltY) },
+)
+
+private fun ScrapStroke.encodeFeel(): String = feel.joinToString(" ") { held ->
+    val pressure = held.pressure?.let { (it.coerceIn(0f, 1f) * 1_000f).roundToInt() } ?: -1
+    if (held.tiltX != null && held.tiltY != null) "$pressure:${held.tiltX}:${held.tiltY}" else "$pressure"
+}
+
+private fun decodeFeel(raw: String): List<PenFeel> = if (raw.isEmpty()) emptyList() else raw.split(' ').map { token ->
+    val parts = token.split(':')
+    PenFeel(
+        parts[0].toIntOrNull()?.takeIf { it in 0..1_000 }?.div(1_000f),
+        parts.getOrNull(1)?.toIntOrNull(), parts.getOrNull(2)?.toIntOrNull(),
+    )
 }
 
 internal data class ScrapPage(
@@ -343,6 +381,10 @@ internal fun ScrapPage.encode(): String = JSONObject().apply {
     put("strokes", JSONArray(strokes.map { stroke ->
         JSONObject().put("id", stroke.id).put("w", stroke.width.toDouble()).put("c", stroke.color)
             .put("pts", stroke.points.joinToString(" ") { (x, y) -> "${(x * 10).toInt() / 10f},${(y * 10).toInt() / 10f}" })
+            .apply {
+                if (stroke.kind.isNotEmpty()) put("kind", stroke.kind)
+                if (stroke.feel.isNotEmpty()) put("feel", stroke.encodeFeel())
+            }
     }))
 }.toString()
 
@@ -371,6 +413,8 @@ internal fun decodeScrapPage(raw: String): ScrapPage = runCatching {
                     val y = point.substringAfter(',', "").toFloatOrNull()
                     if (x != null && y != null) x to y else null
                 },
+                kind = stroke.optString("kind"),
+                feel = decodeFeel(stroke.optString("feel")),
             )
         }.filter { it.points.isNotEmpty() },
         template = json.optString("template").trim().takeIf(::isValidPaperTemplateId),
@@ -762,8 +806,7 @@ internal class ScrapbookController(
 internal fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>>, newId: () -> String): ScrapPage {
     if (strokes.isEmpty() || sweep.isEmpty()) return this
     val demo = strokes.map { stroke ->
-        DemoStroke(stroke.width, stroke.color, io.github.zaryob.fumiha.engine.encodeInkSamples(
-            stroke.points.map { (x, y) -> io.github.zaryob.fumiha.engine.InkSample(x, y) }))
+        DemoStroke(stroke.width, stroke.color, io.github.zaryob.fumiha.engine.encodeInkSamples(stroke.samples()), stroke.kind)
     }
     val originals = demo.zip(strokes).toMap()
     val left = io.github.zaryob.fumiha.prototype.data.eraseStrokesWithMode(
@@ -771,7 +814,7 @@ internal fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Floa
     )
     if (left == demo) return this
     return copy(strokes = left.map { piece ->
-        originals[piece] ?: ScrapStroke(newId(), piece.w, piece.c, parseStrokePoints(piece.pts))
+        originals[piece] ?: penStroke(newId(), piece.w, piece.c, piece.kind, io.github.zaryob.fumiha.engine.parseInkSamples(piece.pts))
     })
 }
 

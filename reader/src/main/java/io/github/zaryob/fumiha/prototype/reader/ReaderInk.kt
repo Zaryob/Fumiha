@@ -469,61 +469,8 @@ internal fun InkLayer(
         }
     } else Modifier
 
-    fun DrawScope.displayPoint(paper: InkSample) = Offset(
-        (projection?.left ?: 0f) + paper.x / READER_INK_WIDTH * (projection?.width ?: size.width),
-        (projection?.top ?: 0f) + paper.y / READER_INK_HEIGHT * (projection?.height ?: size.height),
-    )
-
-    fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) {
-        if (entry.points.isEmpty()) return
-        val rawColor = if (state.color || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
-        val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
-        val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
-        val displayWidth = if (entry.pageWidth > 0f && projection != null) {
-            entry.pageWidth / READER_INK_WIDTH * projection.width
-        } else entry.width.dp.toPx()
-        val displayed = entry.points.map { sample -> displayPoint(sample) to sample.pressure }
-        // A shape drawn in a dotted or dashed style, in lengths that follow its width.
-        val shapeDash = shapeDashIntervals(entry.dash, displayWidth)?.let { PathEffect.dashPathEffect(it) }
-        // In-progress marker paths change every frame and would fill the native bitmap cache.
-        if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
-            val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
-            displayed.forEachIndexed { index, (point, pressure) ->
-                val at = index * NATIVE_SAMPLE_STRIDE
-                val sample = entry.points[index]
-                packed[at] = point.x
-                packed[at + 1] = point.y
-                packed[at + 2] = pressure ?: -1f
-                packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
-                packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
-            }
-            var drawn = false
-            // The device's engine gives the pencil and charcoal their grain at full ink, as the
-            // firmware drew them while the pen moved; fading them as well turned a stroke paler
-            // the moment the pen lifted.
-            val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
-            drawIntoCanvas { drawn = nativeRenderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
-            if (drawn) return
-        }
-        if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
-            drawPath(pressureOutline(displayed, displayWidth), color)
-        } else if (displayed.size == 1) {
-            drawCircle(color, displayWidth / 2f, displayed.first().first)
-        } else {
-            val line = Path().apply {
-                displayed.forEachIndexed { index, (point, _) ->
-                    if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
-                }
-            }
-            drawPath(
-                line,
-                color,
-                style = Stroke(width = displayWidth, cap = StrokeCap.Round,
-                    join = StrokeJoin.Round, pathEffect = effect ?: shapeDash),
-                blendMode = if (!isLassoPreview && inkMultipliesOntoPage(entry.kind)) BlendMode.Multiply else BlendMode.SrcOver,
-            )
-        }
-    }
+    fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
+        drawStrokeEntry(entry, projection, state.color, nativeRenderer, isPreview, isLassoPreview)
 
     fun DrawScope.clipToPaper(block: DrawScope.() -> Unit) {
         val left = projection?.left ?: 0f
@@ -579,6 +526,88 @@ internal fun InkLayer(
             }
         }
     }
+}
+
+private fun DrawScope.displayPoint(paper: InkSample, projection: InkProjection?) = Offset(
+    (projection?.left ?: 0f) + paper.x / READER_INK_WIDTH * (projection?.width ?: size.width),
+    (projection?.top ?: 0f) + paper.y / READER_INK_HEIGHT * (projection?.height ?: size.height),
+)
+
+/** One stroke as a book page shows it. */
+private fun DrawScope.drawStrokeEntry(
+    entry: StrokeData,
+    projection: InkProjection?,
+    colorScreen: Boolean,
+    nativeRenderer: NativeStrokeRenderer?,
+    isPreview: Boolean,
+    isLassoPreview: Boolean,
+) {
+    if (entry.points.isEmpty()) return
+    val rawColor = if (colorScreen || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
+    val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
+    val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
+    val displayWidth = if (entry.pageWidth > 0f && projection != null) {
+        entry.pageWidth / READER_INK_WIDTH * projection.width
+    } else entry.width.dp.toPx()
+    val displayed = entry.points.map { sample -> displayPoint(sample, projection) to sample.pressure }
+    // A shape drawn in a dotted or dashed style, in lengths that follow its width.
+    val shapeDash = shapeDashIntervals(entry.dash, displayWidth)?.let { PathEffect.dashPathEffect(it) }
+    // In-progress marker paths change every frame and would fill the native bitmap cache.
+    if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
+        val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
+        displayed.forEachIndexed { index, (point, pressure) ->
+            val at = index * NATIVE_SAMPLE_STRIDE
+            val sample = entry.points[index]
+            packed[at] = point.x
+            packed[at + 1] = point.y
+            packed[at + 2] = pressure ?: -1f
+            packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+            packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
+        }
+        var drawn = false
+        // The device's engine gives the pencil and charcoal their grain at full ink, as the
+        // firmware drew them while the pen moved; fading them as well turned a stroke paler
+        // the moment the pen lifted.
+        val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
+        drawIntoCanvas { drawn = nativeRenderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
+        if (drawn) return
+    }
+    if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
+        drawPath(pressureOutline(displayed, displayWidth), color)
+    } else if (displayed.size == 1) {
+        drawCircle(color, displayWidth / 2f, displayed.first().first)
+    } else {
+        val line = Path().apply {
+            displayed.forEachIndexed { index, (point, _) ->
+                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+            }
+        }
+        drawPath(
+            line,
+            color,
+            style = Stroke(width = displayWidth, cap = StrokeCap.Round,
+                join = StrokeJoin.Round, pathEffect = effect ?: shapeDash),
+            blendMode = if (!isLassoPreview && inkMultipliesOntoPage(entry.kind)) BlendMode.Multiply else BlendMode.SrcOver,
+        )
+    }
+}
+
+/**
+ * Draws a stroke written on a notebook sheet that fills this canvas, with the very drawing a book
+ * page uses, so a pen looks the same in both. [width] is in sheet units, like the points.
+ */
+fun DrawScope.drawNotebookInk(
+    kind: String,
+    color: String,
+    width: Float,
+    samples: List<InkSample>,
+    colorScreen: Boolean,
+    nativeRenderer: NativeStrokeRenderer?,
+) {
+    val sheet = InkProjection(0f, 0f, size.width, size.height)
+    val widthDp = width / READER_INK_WIDTH * size.width / density
+    drawStrokeEntry(StrokeData(widthDp, color, samples, kind, pageWidth = width), sheet, colorScreen, nativeRenderer,
+        isPreview = false, isLassoPreview = false)
 }
 
 private fun onStrokeSegment(stroke: StrokeData, aPt: Offset, bPt: Offset, radius: Float): Boolean {

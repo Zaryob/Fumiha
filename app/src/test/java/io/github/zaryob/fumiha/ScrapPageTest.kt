@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.engine.InkSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -190,5 +191,34 @@ class ScrapPageTest {
         assertNull(listOf(ScrapPage(template = "cornell"), ScrapPage()).followingPage().template)
         assertNull(listOf(ScrapPage(template = "cover-band")).followingPage().template)
         assertNull(emptyList<ScrapPage>().followingPage().template)
+    }
+
+    private val penSamples = listOf(
+        InkSample(100f, 200f, 0.2f), InkSample(300f, 200f, 0.9f, 12, -7), InkSample(500f, 200f, 0.4f),
+    )
+
+    @Test
+    fun aPenStrokeKeepsItsNibPressureAndTilt() {
+        val written = penStroke("s", 6f, "#1E1D1B", "charcoal", penSamples)
+
+        assertEquals("charcoal", written.kind)
+        assertEquals(penSamples, written.samples())
+        val moved = ScrapPage(strokes = listOf(written)).moved(setOf("s"), 10f, 20f).strokes.single()
+        assertEquals(penSamples.map { it.copy(x = it.x + 10f, y = it.y + 20f) }, moved.samples())
+    }
+
+    @Test
+    fun cuttingAStrokeWithTheEraserLeavesPiecesWrittenWithTheSamePen() {
+        val line = List(41) { InkSample(100f + it * 10f, 200f, 0.5f) }
+        val page = ScrapPage(strokes = listOf(penStroke("s", 6f, "#1E1D1B", "brush", line)))
+        var next = 0
+
+        val left = page.erased("area", 20f, listOf(300f to 150f, 300f to 250f)) { "p${next++}" }.strokes
+
+        assertTrue("expected the stroke to be cut, got ${left.size} piece(s)", left.size >= 2)
+        left.forEach { piece ->
+            assertEquals("brush", piece.kind)
+            assertTrue(piece.samples().all { it.pressure == 0.5f })
+        }
     }
 }
