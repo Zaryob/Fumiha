@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import io.github.zaryob.fumiha.prototype.ui.drawSliderThumb
+import io.github.zaryob.fumiha.prototype.ui.SliderThumbRadius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -837,7 +839,7 @@ private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit
     val preview by rememberUpdatedState(onPreview)
     val commit by rememberUpdatedState(onCommit)
     var focused by remember { mutableStateOf(false) }
-    val thumbRadius = 11.dp
+    val thumbRadius = SliderThumbRadius
     fun step(delta: Int): Boolean {
         val next = (saved + delta).coerceIn(PEN_WIDTH_MIN, PEN_WIDTH_MAX)
         if (next != saved) commit(next)
@@ -915,8 +917,7 @@ private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit
         }
         drawPath(rail, Ink)
         val thumb = Offset(start + penWidthFraction(shown) * (end - start), centerY)
-        drawCircle(PaperLift, radius, thumb)
-        drawCircle(Ink, radius, thumb, style = Stroke(1.5.dp.toPx()))
+        drawSliderThumb(thumb, radius)
         if (focused) drawCircle(Ink, radius + 4.dp.toPx(), thumb, style = Stroke(2.dp.toPx()))
     }
 }

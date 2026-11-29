@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import io.github.zaryob.fumiha.prototype.ui.drawSliderThumb
+import io.github.zaryob.fumiha.prototype.ui.SliderThumbRadius
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -815,7 +817,7 @@ private fun ChapterProgressRail(
             val x = radius + f * travel
             drawRect(Ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
         }
-        drawCircle(Ink, radius = radius, center = Offset(radius + fraction * travel, y))
+        drawSliderThumb(Offset(radius + fraction * travel, y), radius)
     }
 }
 

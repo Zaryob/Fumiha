@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.ui.BlackSlider
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.Image
@@ -24,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -128,7 +128,11 @@ internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                                 Box(Modifier.offset(x = left).fillMaxHeight().width(2.dp).background(Color.Black))
                             }
                         }
-                        Slider(division, { division = it }, valueRange = 20f..80f, enabled = !running)
+                        // The same slider as everywhere else in the reader; it holds still while reading runs.
+                        BlackSlider(division.toDouble(), 20.0, 80.0, 1.0, stringResource(R.string.tools_ocr_division, percent),
+                            Modifier.fillMaxWidth(),
+                            onValueChange = { if (!running) division = it.toFloat() },
+                            onValueCommit = { value -> if (!running && value != null) division = value.toFloat() })
                     }
                     CompositionLocalProvider(LocalDispatch provides { force = !force }) {
                         T(stringResource(R.string.tools_ocr_rescan), "ocrRescan", selected = force, disabled = running)

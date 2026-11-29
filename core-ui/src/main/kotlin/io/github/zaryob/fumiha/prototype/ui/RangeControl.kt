@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -265,18 +266,17 @@ fun BlackSlider(
                 SliderMarkerShape.DOT -> drawCircle(Ink, radius = 3.dp.toPx(), center = Offset(x, 23.dp.toPx()))
             }
         }
-        drawCircle(
-            color = Paper,
-            radius = thumbRadius,
-            center = Offset(centerX, trackY),
-        )
-        drawCircle(
-            color = Ink,
-            radius = thumbRadius,
-            center = Offset(centerX, trackY),
-            style = Stroke(width = 2.dp.toPx()),
-        )
+        drawSliderThumb(Offset(centerX, trackY), thumbRadius)
     }
+}
+
+/** How far a slider's thumb reaches from its centre, the same on every slider in the app. */
+val SliderThumbRadius = 8.5.dp
+
+/** The one thumb every slider draws: an open ring on the paper, so all of them look alike. */
+fun DrawScope.drawSliderThumb(center: Offset, radius: Float = SliderThumbRadius.toPx()) {
+    drawCircle(color = Paper, radius = radius, center = center)
+    drawCircle(color = Ink, radius = radius, center = center, style = Stroke(width = 2.dp.toPx()))
 }
 
 private fun quantize(value: Double, min: Double, max: Double, step: Double): Double {
