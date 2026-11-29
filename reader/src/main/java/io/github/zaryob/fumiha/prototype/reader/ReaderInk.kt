@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
@@ -143,6 +145,16 @@ private data class StrokeData(
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
 
+/**
+ * Told the window area a stroke or shape being drawn by the app now covers, and null when it ends,
+ * so an E Ink panel can update just that area quickly while the pen moves.
+ */
+fun interface InkPreviewFrame {
+    fun onPreview(area: android.graphics.Rect?)
+}
+
+val LocalInkPreviewFrame = staticCompositionLocalOf<InkPreviewFrame?> { null }
+
 /** Whether the device has a pen of its own: then only the pen draws, and a hand only taps. */
 val LocalPenOnlyDrawing = staticCompositionLocalOf { false }
 
@@ -245,6 +257,23 @@ internal fun InkLayer(
     val density = LocalDensity.current
     val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val previewFrame = if (split) null else LocalInkPreviewFrame.current
+    val layerOrigin = remember { floatArrayOf(0f, 0f) }
+    // The window area the stroke being drawn covers, for the panel to update just that.
+    fun reportPreview() {
+        val frame = previewFrame ?: return
+        if (gesture.points.isEmpty() || gesture.erasing) return
+        val size = canvasSize
+        val width = (projection?.width ?: size.width.toFloat())
+        val height = (projection?.height ?: size.height.toFloat())
+        val xs = gesture.points.map { (projection?.left ?: 0f) + it.x / READER_INK_WIDTH * width }
+        val ys = gesture.points.map { (projection?.top ?: 0f) + it.y / READER_INK_HEIGHT * height }
+        val margin = with(density) { gesture.activeWidth.dp.toPx() } + with(density) { 12.dp.toPx() }
+        frame.onPreview(android.graphics.Rect(
+            (layerOrigin[0] + xs.min() - margin).toInt(), (layerOrigin[1] + ys.min() - margin).toInt(),
+            (layerOrigin[0] + xs.max() + margin).toInt() + 1, (layerOrigin[1] + ys.max() + margin).toInt() + 1,
+        ))
+    }
     val pointerInput = if (enabled) Modifier.pointerInteropFilter { event ->
         val size = canvasSize
         fun paperPoint(x: Float, y: Float): Offset {
@@ -368,6 +397,7 @@ internal fun InkLayer(
                             }
                         }
                         visit(paperPoint(x, y), event.getPressure(idx))
+                        reportPreview()
                     } else if ((Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
                         gesture.fingerMoved = true
                     }
@@ -422,9 +452,11 @@ internal fun InkLayer(
                 gesture.fingerDrawPending = false
                 gesture.shapeMode = null
                 gesture.pointer = -1
+                previewFrame?.onPreview(null)
                 true
             }
             MotionEvent.ACTION_CANCEL -> {
+                previewFrame?.onPreview(null)
                 gesture.points.clear()
                 gesture.erased.clear()
                 gesture.lasso = false
@@ -499,7 +531,15 @@ internal fun InkLayer(
         clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) { block() }
     }
 
-    Box(modifier.onSizeChanged { canvasSize = it }.then(pointerInput).testTag(if (split) "reader-split-ink" else "reader-ink")) {
+    Box(
+        modifier.onSizeChanged { canvasSize = it }
+            .onGloballyPositioned { coords ->
+                val origin = coords.positionInWindow()
+                layerOrigin[0] = origin.x
+                layerOrigin[1] = origin.y
+            }
+            .then(pointerInput).testTag(if (split) "reader-split-ink" else "reader-ink"),
+    ) {
         // The saved strokes are drawn on their own layer and only again when they change. A shape or
         // stroke being dragged redraws only the layer above, so the page's other ink, which the
         // device's engine draws stroke by stroke, is not drawn again for every move of the pen.

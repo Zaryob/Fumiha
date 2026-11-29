@@ -105,6 +105,14 @@ internal class BooxDisplay private constructor(private val context: Context) {
         EpdController.setViewDefaultUpdateMode(view, readerUpdateMode(profile, textPage))
     }.getOrDefault(false)
 
+    /** Updates one area of the panel in the given waveform, leaving the rest of the screen alone. */
+    fun refreshRegion(view: View, area: Rect, fast: Boolean): Boolean = runCatching {
+        val clipped = Rect(area).takeIf { it.intersect(0, 0, view.width, view.height) } ?: return@runCatching false
+        EpdController.refreshScreenRegion(view, clipped.left, clipped.top, clipped.right, clipped.bottom,
+            if (fast) UpdateMode.DU else UpdateMode.GU)
+        true
+    }.getOrDefault(false)
+
     fun restoreUpdateMode(view: View) {
         runCatching { EpdController.resetViewUpdateMode(view) }
     }

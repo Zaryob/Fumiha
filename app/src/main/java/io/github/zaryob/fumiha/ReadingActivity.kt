@@ -289,11 +289,15 @@ class ReadingActivity : FragmentActivity() {
             }
             var nativeStylusActive by remember { mutableStateOf(false) }
             val nativeLivePreview = remember { mutableStateOf<NativeInkPreview?>(null) }
+            // A shape the app draws under the pen reaches the panel area by area, in the fast waveform.
+            val inkPreviewRepaint = remember(booxDisplay) { booxDisplay?.let { InkPreviewRepaint(it, window.decorView) } }
+            DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
                 CompositionLocalProvider(
                     LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
                     LocalNativeStylusInput provides nativeStylusActive,
                     io.github.zaryob.fumiha.prototype.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
+                    io.github.zaryob.fumiha.prototype.reader.LocalInkPreviewFrame provides inkPreviewRepaint,
                     io.github.zaryob.fumiha.prototype.reader.LocalLiveNotePad provides liveNotePad,
                     LocalNativeStrokeRenderer provides nativeStrokeRenderer,
                     LocalNativeLiveInkPreview provides nativeLivePreview,
