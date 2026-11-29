@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.ui
 
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,18 +13,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.engine.inkWidthFactor
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,9 +42,12 @@ val NoteTemplateChoices: List<Pair<String, String>> = listOf(
     "blank" to "Düz",
 )
 
+val LocalCustomTemplateBitmap: ProvidableCompositionLocal<(String) -> Bitmap?> =
+    staticCompositionLocalOf { { null } }
+
 /**
  * Vector paper template backdrop shared across Çalışma Notları, Live Note Card, and Split Pane.
- * Draws crisp hairline dots, rules, or square grid directly on warm PaperLift without blurry bitmaps.
+ * Draws crisp e-ink-tuned guides, covers, or aspect-fitted custom templates directly onto native Canvas.
  */
 @Composable
 fun PaperTemplateSurface(
@@ -47,62 +56,14 @@ fun PaperTemplateSurface(
     surfaceColor: Color = PaperLift,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val bmp = if (isCustomTemplateId(template)) LocalCustomTemplateBitmap.current(template) else null
     Box(
         modifier
             .background(surfaceColor),
     ) {
         Canvas(Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            when (template) {
-                "dot" -> {
-                    val step = 22.dp.toPx()
-                    val r = 1.dp.toPx()
-                    val dotColor = InkTertiary
-                    var y = step
-                    while (y < h) {
-                        var x = step
-                        while (x < w) {
-                            drawCircle(dotColor, radius = r, center = Offset(x, y))
-                            x += step
-                        }
-                        y += step
-                    }
-                }
-                "ruled" -> {
-                    val step = 28.dp.toPx()
-                    val marginX = 34.dp.toPx()
-                    drawLine(
-                        color = HighlightRose,
-                        start = Offset(marginX, 0f),
-                        end = Offset(marginX, h),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                    var y = step
-                    while (y < h) {
-                        drawLine(
-                            color = InkTertiary,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 0.8.dp.toPx(),
-                        )
-                        y += step
-                    }
-                }
-                "grid" -> {
-                    val step = 22.dp.toPx()
-                    val stroke = 0.8.dp.toPx()
-                    var x = step
-                    while (x < w) {
-                        drawLine(InkTertiary, Offset(x, 0f), Offset(x, h), strokeWidth = stroke)
-                        x += step
-                    }
-                    var y = step
-                    while (y < h) {
-                        drawLine(InkTertiary, Offset(0f, y), Offset(w, y), strokeWidth = stroke)
-                        y += step
-                    }
-                }
+            drawIntoCanvas {
+                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb())
             }
         }
         content()
