@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -449,9 +450,16 @@ fun NotePenBar(
     modifier: Modifier = Modifier,
     panelWidth: Dp = 300.dp,
     panelMaxHeight: Dp = 520.dp,
+    /** Changes with each pen touch on the page the bar writes on, which folds its open panel. */
+    foldOn: Any? = null,
+    /** Told which panel is open, or null once it folds. */
+    onPanelChanged: ((String?) -> Unit)? = null,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     var panel by remember { mutableStateOf<String?>(null) }
+    // A pen touch on the page folds the open panel, as it folds the pen bars on a book page.
+    LaunchedEffect(foldOn) { panel = null }
+    LaunchedEffect(panel) { onPanelChanged?.invoke(panel) }
     val tool = state.s("r.pen.tool")
     val strip: @Composable () -> Unit = {
         val items: @Composable () -> Unit = {

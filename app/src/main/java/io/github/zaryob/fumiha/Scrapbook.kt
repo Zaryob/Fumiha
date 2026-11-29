@@ -451,6 +451,10 @@ internal class ScrapbookController(
     var nativePen by mutableStateOf(false)
     /** Where the sheet is on screen while the pen may write on it; null otherwise. */
     var penSheet by mutableStateOf<Rect?>(null)
+    /** Counts pen touches on the sheet; each one folds the pen bar's open panel, as on a book page. */
+    var penTouches by mutableStateOf(0)
+    /** The pen bar's open panel, if any: the pen engine has to let the screen redraw when it opens or folds. */
+    var penPanel by mutableStateOf<String?>(null)
     var canUndo by mutableStateOf(false)
         private set
     var sheetBounds: Rect? = null

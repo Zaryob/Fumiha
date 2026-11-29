@@ -310,7 +310,8 @@ internal fun ScrapbookPane(
                 io.github.zaryob.fumiha.prototype.reader.NotePenBar(
                     state, vertical = true, canUndo = book.canUndo, undoAction = "scrapUndo",
                     hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.TopStart), foldOn = book.penTouches,
+                    onPanelChanged = { book.penPanel = it },
                 )
             }
         }
@@ -753,6 +754,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                                 // resting on the page must not write: only the pen draws there.
                                 if (controller.nativePen) return@awaitEachGesture
                                 controller.finishEditing()
+                                controller.penTouches++
                                 val points = mutableListOf(down.position)
                                 liveStroke = points.toList()
                                 val finished = trackDrag(down.id) { position ->

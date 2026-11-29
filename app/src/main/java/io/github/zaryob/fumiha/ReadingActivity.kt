@@ -272,10 +272,15 @@ class ReadingActivity : FragmentActivity() {
             val refreshDocument = model.document.takeIf { state.s("screen") == "reader" }
             val refreshProfile = state.s("r.rf.mode")
             val pdfTextVisible = model.pdfText != null
-            DisposableEffect(refreshDocument != null, refreshDocument is ComicDocument, refreshProfile, pdfTextVisible) {
+            // A notebook on its own screen is written on as a book page is, so it updates the panel in the
+            // same grey waveform: the device's fast one left a charcoal or pencil stroke thin and pale
+            // once the pen engine handed it over.
+            val notebookScreen = state.s("screen") == "notes"
+            DisposableEffect(refreshDocument != null, refreshDocument is ComicDocument, refreshProfile, pdfTextVisible, notebookScreen) {
                 val view = window.decorView
-                val readerMode = booxDisplay?.takeIf { refreshDocument != null }
-                readerMode?.applyReaderUpdateMode(view, refreshProfile, textPage = refreshDocument !is ComicDocument)
+                val readerMode = booxDisplay?.takeIf { refreshDocument != null || notebookScreen }
+                readerMode?.applyReaderUpdateMode(view, refreshProfile,
+                    textPage = refreshDocument != null && refreshDocument !is ComicDocument)
                 onDispose { readerMode?.restoreUpdateMode(view) }
             }
             // While the pen is on, the pen engine holds the screen and lets the bars through faint and
@@ -807,7 +812,8 @@ class ReadingActivity : FragmentActivity() {
         val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
         // The notebook writes with the reader's pen in hand, so a pen set up once writes the same
         // on the page, in the notebook and in the live note.
-        val pen = notePen(model.state, sheet, LocalDensity.current.density)
+        val density = LocalDensity.current.density
+        val pen = notePen(model.state, sheet, density)
         val target = OnyxPenTarget(-1, notebook.pageIndex, InkProjection(sheet.left, sheet.top, sheet.width, sheet.height), bounds,
             pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
@@ -815,7 +821,8 @@ class ReadingActivity : FragmentActivity() {
         val host = surface ?: return
         val session = remember(host, boox) {
             OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
-                val current = notePen(model.state, sheet, 1f)
+                // The width in pixels the engine drew with, so the kept stroke is as thick as the one written.
+                val current = notePen(model.state, sheet, density)
                 if (erasing) {
                     val mode = if (current.tool == "eraser") current.mode else "stroke"
                     notebook.edit { page -> page.erased(mode, penEraserRadius(mode), samples.map { it.x to it.y }) { notebook.newId("s") } }
@@ -824,7 +831,10 @@ class ReadingActivity : FragmentActivity() {
                         notebookInkColor(current.tool, current.color), current.tool, samples)
                     notebook.edit { it.copy(strokes = it.strokes + stroke) }
                 }
-            }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true)
+            }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true,
+                // The pen bar's panel folds as soon as the pen touches the sheet; the engine takes the
+                // new screen once the pen lifts.
+                onPenDown = { notebook.penTouches++ })
         }
         DisposableEffect(session) {
             notebookPenSession = session
@@ -839,8 +849,22 @@ class ReadingActivity : FragmentActivity() {
         // Anything else that changes the page has to reach the screen, so the engine yields for it.
         // Not whether undo is possible: that turns on with the first stroke, and taking the engine off then
         // would interrupt the writing. Undo and clearing hand the screen over themselves.
-        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection)
+        // The pen panel opening or folding is drawn by the app, so it counts too, as on a book page.
+        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.penPanel)
         LaunchedEffect(session, target, revision, overlays) { session.configure(target, overlays, revision, 0) }
+        // As on a book page: the engine lets a panel that opens or folds through faint and see-through,
+        // so once it has taken the new bounds it hands the screen back with the handwriting repaint.
+        val barKey = notebook.penPanel to pen.tool
+        val previousBars = remember { arrayOf(barKey) }
+        LaunchedEffect(session, barKey) {
+            val changed = previousBars[0] != barKey
+            previousBars[0] = barKey
+            if (!changed) return@LaunchedEffect
+            repeat(8) {
+                delay(PEN_BAR_FLUSH_DELAY_MS)
+                if (session.requestPanelFlush(fullClear = false)) return@LaunchedEffect
+            }
+        }
     }
 
     /** The pen in hand, as a notebook page or the live note's pad draws with it. */

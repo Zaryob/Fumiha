@@ -160,7 +160,13 @@ internal class OnyxPenController(
     private val onAvailabilityChanged: (Boolean) -> Unit,
     private val onLivePreview: (NativeInkPreview?) -> Unit = {},
     private val useHardwareInkPreview: Boolean = true,
+    /**
+     * Told when the pen touches down. A change to the screen made then is held back from the engine
+     * until the pen lifts, since taking the engine off mid-stroke would cut the line.
+     */
+    private val onPenDown: (() -> Unit)? = null,
 ) {
+    private var syncAfterStroke = false
     private var attached = false
     private var foreground = false
     private var overlays = emptyList<BooxRect>()
@@ -200,6 +206,7 @@ internal class OnyxPenController(
 
     private fun beginStroke(startPoint: InkSample?, allowLivePreview: Boolean) {
         isDrawingActive = true
+        onPenDown?.invoke()
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
         val page = target
@@ -272,6 +279,14 @@ internal class OnyxPenController(
         isDrawingActive = false
         activeStroke = null
         clearLivePreview()
+        resumeHeldSync()
+    }
+
+    /** Applies a change that arrived while the pen was down, now that it has lifted. */
+    private fun resumeHeldSync() {
+        if (!syncAfterStroke) return
+        syncAfterStroke = false
+        ops.postDelayed(HELD_SYNC_TOKEN, 0L) { sync() }
     }
 
     private fun commit(points: List<InkSample>, erasing: Boolean) {
@@ -286,6 +301,7 @@ internal class OnyxPenController(
         val effectiveErasing = erasing || captured.tool == "eraser"
         ops.logInfo("stroke tool=${captured.tool} pts=${points.size} erasing=$effectiveErasing")
         onStroke(captured, points, effectiveErasing)
+        resumeHeldSync()
         if (effectiveErasing) {
             // The firmware's track stays until the page is handed back; a moment's wait lets the
             // app draw the page without the erased ink first.
@@ -365,6 +381,10 @@ internal class OnyxPenController(
         if (inkRevision != appliedInkRevision) {
             appliedInkRevision = inkRevision
             repaintPending = true
+        }
+        if (page != null && onPenDown != null && isDrawingActive) {
+            syncAfterStroke = true
+            return
         }
         if (page == null) closeInput() else sync()
     }
@@ -598,6 +618,7 @@ internal class OnyxPenController(
         private val REPAINT_TOKEN = Any()
         private val FLUSH_TOKEN = Any()
         private val REARM_TOKEN = Any()
+        private val HELD_SYNC_TOKEN = Any()
         private val PREVIEW_TOKEN = Any()
         const val ERASER_FLUSH_DELAY_MS = 120L
         const val PREVIEW_SHAPE_FRAME_MS = 40L
@@ -610,6 +631,7 @@ internal class OnyxPenSession(
     onStroke: (OnyxPenTarget, List<InkSample>, Boolean) -> Unit,
     onAvailabilityChanged: (Boolean) -> Unit,
     onLivePreview: (NativeInkPreview?) -> Unit = {},
+    onPenDown: (() -> Unit)? = null,
     // Whether the firmware paints the stroke itself while the pen moves. That is the fast path;
     // a surface with a single fixed pen can use it even where the reader's page cannot.
     private val hardwarePreview: Boolean = booxDisplay.useHardwareInkPreview,
@@ -799,7 +821,7 @@ internal class OnyxPenSession(
         }
     }
 
-    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview, hardwarePreview)
+    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview, hardwarePreview, onPenDown)
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) = controller.sync()
