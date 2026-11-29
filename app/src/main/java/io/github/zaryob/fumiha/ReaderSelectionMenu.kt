@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,8 +142,9 @@ private fun SelectionGrip(which: String, corner: Offset, lineHeight: Float, surf
 }
 
 /**
- * Flat E Ink strip anchored right below the passage: highlight it, add it to the notebook, or
- * open the list of self-styled marks and actions via ···. Colour switching appears on saved marks.
+ * Flat E Ink strip anchored right below the passage. The marks come first and each is one tap,
+ * shown the way it will look on the page; the colour for them sits right below. Notebook, note,
+ * copy and dictionary follow, and the rarer actions wait behind ···.
  */
 @Composable
 private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Composable (() -> Unit)?, dispatch: (String) -> Unit) {
@@ -149,46 +152,62 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
     var more by remember(existing) { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val maxMenuWidth = (LocalConfiguration.current.screenWidthDp.dp - 24.dp).coerceAtLeast(300.dp)
-    val baseMenuWidth = if (!existing && dragHandle != null) 384.dp else 336.dp
     Column(
         Modifier
-            .width(minOf(baseMenuWidth, maxMenuWidth))
+            .width(minOf(SELECTION_MENU_WIDTH, maxMenuWidth))
             .background(Paper)
             .border(1.5.dp, Ink)
             .consumeBackgroundTaps()
             .testTag("selection-menu"),
     ) {
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!existing) {
-                StripCell(
-                    text = stringResource(R.string.tools_highlight),
-                    tag = "selection-style-highlight",
-                    modifier = Modifier.weight(1f),
-                ) { dispatch("markSelection:highlight") }
-                Box(Modifier.width(1.dp).height(48.dp).background(Ink))
-                StripCell(
-                    text = stringResource(R.string.scrap_add_to_notebook),
-                    tag = "selection-add-notebook",
-                    modifier = Modifier.weight(1.4f),
-                ) { dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full") }
-                if (dragHandle != null) {
-                    Box(Modifier.width(1.dp).height(48.dp).background(Ink))
-                    dragHandle()
-                }
-            } else {
-                StripCell(
-                    text = stringResource(R.string.scrap_add_to_notebook),
-                    tag = "selection-add-notebook",
-                    modifier = Modifier.weight(1.3f),
-                ) { dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full") }
-                Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(
+                "highlight" to R.string.tools_highlight,
+                "underline" to R.string.tools_underline,
+                "strike" to R.string.tools_sel_strike,
+                "wavy" to R.string.tools_sel_wavy,
+            ).forEachIndexed { index, (style, label) ->
+                if (index > 0) StripDivider()
+                MarkCell(style, stringResource(label), swatch, Modifier.weight(1f)) { dispatch("markSelection:$style") }
+            }
+        }
+        if (state.color) SelectionColorRow(state, dispatch)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .drawBehind {
+                    val s = 1.dp.toPx()
+                    drawLine(Ink, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StripCell(
+                text = stringResource(R.string.scrap_add_to_notebook),
+                tag = "selection-add-notebook",
+                modifier = Modifier.weight(1.4f),
+            ) { dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full") }
+            StripDivider()
+            StripCell(stringResource(R.string.tools_sel_note), "selection-action-noteTool", Modifier.weight(1f)) {
+                dispatch("noteTool")
+            }
+            StripDivider()
+            StripCell(stringResource(R.string.tools_copy_selection), "selection-action-copySelection", Modifier.weight(1f)) {
+                dispatch("copySelection")
+            }
+            if (existing) {
+                StripDivider()
                 StripCell(
                     text = stringResource(R.string.tools_sel_remove),
                     tag = "selection-remove",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.1f),
                 ) { dispatch("annotationDelete:${state.s("r.tool.id")}") }
             }
-            Box(Modifier.width(1.dp).height(48.dp).background(Ink))
+            if (!existing && dragHandle != null) {
+                StripDivider()
+                dragHandle()
+            }
+            StripDivider()
             StripCell(
                 text = "···",
                 tag = "selection-more",
@@ -196,9 +215,6 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 accessibilityLabel = stringResource(R.string.scrap_more),
                 active = more,
             ) { more = !more }
-        }
-        if (existing && state.color) {
-            SelectionColorRow(state, dispatch)
         }
         if (more) {
             Column(
@@ -210,22 +226,45 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                     }
                     .padding(horizontal = 16.dp),
             ) {
-                if (existing) {
-                    StyleMarkRow("highlight", stringResource(R.string.tools_highlight), swatch, dispatch)
-                }
-                StyleMarkRow("underline", stringResource(R.string.tools_underline), swatch, dispatch)
-                StyleMarkRow("strike", stringResource(R.string.tools_sel_strike), swatch, dispatch)
-                StyleMarkRow("wavy", stringResource(R.string.tools_sel_wavy), swatch, dispatch)
-                SelectionListRow(stringResource(R.string.tools_copy_selection), "copySelection", dispatch)
                 SelectionListRow(stringResource(R.string.tools_dictionary), "dictionary", dispatch)
-                SelectionListRow(stringResource(R.string.tools_sel_note), "noteTool", dispatch)
-                val showSearch = state.b("r.searchSupported")
-                if (showSearch) {
+                if (state.b("r.searchSupported")) {
                     SelectionListRow(stringResource(R.string.tools_search_selection), "findSelection", dispatch)
                 }
                 SelectionListRow(stringResource(R.string.tools_share_selection), "shareSelection", dispatch, lastRow = true)
             }
         }
+    }
+}
+
+private val SELECTION_MENU_WIDTH = 460.dp
+
+@Composable
+private fun StripDivider() {
+    Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+}
+
+/** One mark, written in the style it puts on the page, so it reads at a glance without an icon. */
+@Composable
+private fun MarkCell(style: String, label: String, swatch: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .testTag("selection-style-$style")
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.markSample(style, swatch),
+            color = Ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+        )
     }
 }
 
@@ -307,65 +346,41 @@ private fun StripCell(
     }
 }
 
-@Composable
-private fun StyleMarkRow(style: String, label: String, swatch: Color, dispatch: (String) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .drawBehind {
-                val s = 1.dp.toPx()
-                drawLine(Ink, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
-            }
-            .testTag("selection-style-$style")
-            .semantics { contentDescription = label }
-            .clickable(role = Role.Button) { dispatch("markSelection:$style") },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            modifier = Modifier.drawWithContent {
-                val stroke = 1.5.dp.toPx()
-                when (style) {
-                    "highlight" -> {
-                        drawRect(swatch, Offset(0f, size.height * 0.15f), Size(size.width, size.height * 0.78f))
-                        drawContent()
-                    }
-                    "underline" -> {
-                        drawContent()
-                        val y = size.height + 1.dp.toPx()
-                        drawLine(Ink, Offset(0f, y), Offset(size.width, y), stroke)
-                    }
-                    "strike" -> {
-                        drawContent()
-                        val y = size.height * 0.54f
-                        drawLine(Ink, Offset(0f, y), Offset(size.width, y), stroke)
-                    }
-                    "wavy" -> {
-                        drawContent()
-                        val y = size.height + 2.dp.toPx()
-                        val wave = 2.5.dp.toPx()
-                        val path = Path().apply {
-                            moveTo(0f, y)
-                            var x = 0f
-                            var up = true
-                            while (x < size.width) {
-                                val next = minOf(x + wave * 2f, size.width)
-                                quadraticTo((x + next) / 2f, y + if (up) -wave else wave, next, y)
-                                x = next
-                                up = !up
-                            }
-                        }
-                        drawPath(path, Ink, style = Stroke(1.3.dp.toPx()))
-                    }
-                    else -> drawContent()
+private fun Modifier.markSample(style: String, swatch: Color): Modifier = drawWithContent {
+    val stroke = 1.5.dp.toPx()
+    when (style) {
+        "highlight" -> {
+            drawRect(swatch, Offset(0f, size.height * 0.15f), Size(size.width, size.height * 0.78f))
+            drawContent()
+        }
+        "underline" -> {
+            drawContent()
+            val y = size.height + 1.dp.toPx()
+            drawLine(Ink, Offset(0f, y), Offset(size.width, y), stroke)
+        }
+        "strike" -> {
+            drawContent()
+            val y = size.height * 0.54f
+            drawLine(Ink, Offset(0f, y), Offset(size.width, y), stroke)
+        }
+        "wavy" -> {
+            drawContent()
+            val y = size.height + 2.dp.toPx()
+            val wave = 2.5.dp.toPx()
+            val path = Path().apply {
+                moveTo(0f, y)
+                var x = 0f
+                var up = true
+                while (x < size.width) {
+                    val next = minOf(x + wave * 2f, size.width)
+                    quadraticTo((x + next) / 2f, y + if (up) -wave else wave, next, y)
+                    x = next
+                    up = !up
                 }
-            },
-            color = Ink,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-        )
+            }
+            drawPath(path, Ink, style = Stroke(1.3.dp.toPx()))
+        }
+        else -> drawContent()
     }
 }
 
