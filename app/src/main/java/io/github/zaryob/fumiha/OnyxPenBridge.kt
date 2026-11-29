@@ -70,6 +70,9 @@ internal fun OnyxPenTool.toTouchHelperStyle(): Int = when (this) {
  * stroke eraser will take, and a dashed line round the area the area eraser will clear.
  */
 internal const val ERASER_TRACK_STYLE = 8
+
+/** The charcoal styles, which the device's reader sends with the device's own stroke parameters. */
+internal val DEVICE_PARAMETER_STYLES = setOf(TouchHelper.STROKE_STYLE_CHARCOAL, TouchHelper.STROKE_STYLE_CHARCOAL_V2)
 internal fun eraserTrackStyle(mode: String): Int =
     if (mode == "area") TouchHelper.STROKE_STYLE_DASH else ERASER_TRACK_STYLE
 
@@ -694,10 +697,16 @@ internal class OnyxPenSession(
         val color = regionColor ?: return
         val origin = IntArray(2).also(surfaceView::getLocationOnScreen)
         val eraserTrack = style == ERASER_TRACK_STYLE || style == TouchHelper.STROKE_STYLE_DASH
+        // The grained styles take the device's own parameters, as the device's reader gives them.
+        val params = when {
+            eraserTrack -> eraserTrackParams(style, width)
+            style in DEVICE_PARAMETER_STYLES -> booxDisplay.deviceStrokeParameters(style)
+            else -> null
+        }
+        android.util.Log.i("FumihaInk", "brush style=$style width=$width params=${params?.joinToString()}")
         booxDisplay.applyFirmwareBrush(
             android.graphics.Rect(limit.left + origin[0], limit.top + origin[1], limit.right + origin[0], limit.bottom + origin[1]),
-            style, width, color,
-            eraserParams = if (eraserTrack) eraserTrackParams(style, width) else null,
+            style, width, color, params = params, eraserTrack = eraserTrack,
         )
     }
 

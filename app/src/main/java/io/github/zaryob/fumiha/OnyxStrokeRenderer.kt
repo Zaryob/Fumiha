@@ -10,6 +10,9 @@ import com.onyx.android.sdk.pen.NeoCharcoalPenV2Wrapper
 import com.onyx.android.sdk.pen.NeoCharcoalPenWrapper
 import com.onyx.android.sdk.pen.NeoFountainPenWrapper
 import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
+import com.onyx.android.sdk.pen.NeoPenConfig
+import com.onyx.android.sdk.pen.NeoPencilPen
+import com.onyx.android.sdk.pen.PencilNeoPenRender
 import com.onyx.android.sdk.pen.PenRenderArgs
 import io.github.zaryob.fumiha.prototype.reader.NATIVE_SAMPLE_STRIDE
 import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
@@ -27,6 +30,8 @@ internal class OnyxStrokeRenderer(
     // the firmware painted the live stroke; where the app paints it at a fixed width, the saved
     // stroke keeps that even band instead of turning into an uneven one on release.
     private val engineMarker: Boolean = true,
+    // The screen's density, which the pencil's grain is scaled by.
+    private val dpi: Float = 320f,
 ) : NativeStrokeRenderer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -120,7 +125,9 @@ internal class OnyxStrokeRenderer(
                 "brush" -> NeoBrushPenWrapper.drawStroke(canvas, paint, points, widthPx, maxPressure, false)
                 // The firmware's pencil widens as the pen leans; a stroke that kept its tilt is
                 // redrawn the same way so it does not shrink once the page is repainted.
-                "pencil" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
+                "pencil" -> if (!drawPencil(canvas, points, widthPx, argb, tilted)) {
+                    NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
+                }
                 "charcoal" -> NeoCharcoalPenWrapper.drawNormalStroke(
                     PenRenderArgs()
                         .setCreateArgs(ShapeCreateArgs().setMaxPressure(maxPressure))
@@ -164,6 +171,33 @@ internal class OnyxStrokeRenderer(
         paint.strokeWidth = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
         canvas.drawPath(path, paint)
         return true
+    }
+
+    /**
+     * The pencil's grain as the device's own reader draws a saved pencil stroke: its pencil pen on
+     * the grained charcoal engine, laid down through the pen's brush masks.
+     */
+    private fun drawPencil(canvas: Canvas, points: List<TouchPoint>, widthPx: Float, argb: Int, tilted: Boolean): Boolean {
+        val config = NeoPencilPen.Companion.defaultPenConfig().apply {
+            type = NeoPenConfig.NEOPEN_PEN_TYPE_CHARCOAL_V2
+            width = widthPx
+            color = argb
+            pressureSensitivity = 0f
+            velocitySensitivity = 0f
+            maxTouchPressure = maxPressure
+            dpi = this@OnyxStrokeRenderer.dpi
+            displayScaleX = 1f
+            displayScaleY = 1f
+            tiltEnabled = tilted
+        }
+        val pen = NeoPencilPen.Companion.create(config) ?: return false
+        val render = PencilNeoPenRender(pen)
+        return try {
+            render.render(canvas, paint, points)
+            true
+        } finally {
+            render.destroyPen()
+        }
     }
 
     private fun charcoalArgs(canvas: Canvas, points: List<TouchPoint>, widthPx: Float, argb: Int): PenRenderArgs =
