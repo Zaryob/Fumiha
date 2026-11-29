@@ -2771,7 +2771,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.pen.slot" to preferences.getInt("r.pen.slot", 0).coerceIn(0, 2),
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
-            "opt.volKeys" to preferences.getBoolean("opt.volKeys", false),
+            // The volume keys turn pages unless the reader switched it off, as on the device's own reader.
+            "opt.volKeys" to preferences.getBoolean("opt.volKeys", true),
             "opt.invKeys" to preferences.getBoolean("opt.invKeys", false),
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
             "opt.exp" to (preferences.getString("opt.exp", "pdf") ?: "pdf"),

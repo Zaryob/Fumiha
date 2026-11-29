@@ -734,7 +734,7 @@ fun initialCatalogState(): UiState {
         "color" to true,
         "hand" to "right",
         "lib" to mapOf("source" to "all", "view" to "cover", "sort" to "recent", "page" to 0),
-        "opt" to mapOf("autoScan" to false, "volKeys" to false),
+        "opt" to mapOf("autoScan" to false, "volKeys" to true),
         "zp" to "classic",
         "zones" to touchZonePreset("classic", false),
         "notes" to mapOf(
