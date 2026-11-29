@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -904,9 +905,26 @@ class ReadingActivity : FragmentActivity() {
 
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
+        // A shape or mark being dragged is drawn on a transparent surface of its own above the page.
+        val previewDensity = LocalDensity.current.density
+        val overlay = remember(previewDensity) { PenPreviewOverlay(previewDensity) }
+        val previewed = kind in PREVIEWED_PEN_TOOLS
+        if (previewed) {
+            AndroidView(factory = { context -> SurfaceView(context).also(overlay::attach) }, modifier = Modifier.fillMaxSize())
+        }
+        val currentProjection by rememberUpdatedState(state.value("r.inkProjection") as? InkProjection)
+        val currentDash by rememberUpdatedState(state.penDash())
+        val currentPreviewed by rememberUpdatedState(previewed)
         val host = surface ?: return
         val session = remember(host, boox) {
-            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview)
+            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, { preview ->
+                if (currentPreviewed && (preview == null || preview.tool in PREVIEWED_PEN_TOOLS)) {
+                    overlay.draw(preview, currentProjection, currentDash)
+                    if (preview == null) onLivePreview(null)
+                } else {
+                    onLivePreview(preview)
+                }
+            })
         }
         DisposableEffect(session) {
             onyxPenSession = session

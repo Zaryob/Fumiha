@@ -146,8 +146,6 @@ internal interface PenSessionOps {
     fun disableUiPost()
     fun hardwareInkDebugSummary(): String = ""
     fun invalidatePanel()
-    /** Repaints one area of the pen surface, given in its own pixels, with the handwriting update. */
-    fun repaintArea(area: BooxRect) = Unit
     fun refreshPanel()
     fun applyPalmLock(canvasScreenBounds: BooxRect, excludes: List<BooxRect>): Boolean
     fun releasePalmLock()
@@ -176,10 +174,6 @@ internal class OnyxPenController(
     private var resumeAt = 0L
     private var appliedInkRevision = 0
     private var repaintPending = false
-    // While the app's own preview is on screen, the panel is updated area by area instead of by
-    // the ordinary refresh; this says so, and which area the last frame covered.
-    private var previewHoldsPost = false
-    private var previewArea: BooxRect? = null
     private var isDrawingActive = false
     private var rawRenderPausedForFlush = false
     private var debugLogged = false
@@ -219,11 +213,6 @@ internal class OnyxPenController(
         clearLivePreview()
         if (allowLivePreview && captured != null && !usesHardwarePreview(captured) && captured.tool != "eraser") {
             livePreviewTarget = captured
-            // The preview is put on the panel area by area below, with the handwriting update; the
-            // ordinary refresh of every frame trailed the pen. It comes back when the preview ends.
-            ops.disableUiPost()
-            previewHoldsPost = true
-            previewArea = null
             if (startPoint != null) {
                 livePreviewPoints += startPoint
                 emitLivePreview()
@@ -265,29 +254,9 @@ internal class OnyxPenController(
         val page = livePreviewTarget ?: return
         if (livePreviewPoints.isEmpty()) return
         onLivePreview(NativeInkPreview(page.tool, page.shape, page.widthDp, page.color, livePreviewPoints.toList()))
-        if (!previewHoldsPost) return
-        // The area the preview now covers, and the one it covered, so the old frame is cleared too.
-        val projection = page.projection
-        val margin = page.widthPx + PREVIEW_MARGIN_PX
-        val xs = livePreviewPoints.map { projection.left + it.x / READER_INK_WIDTH * projection.width }
-        val ys = livePreviewPoints.map { projection.top + it.y / READER_INK_HEIGHT * projection.height }
-        val now = BooxRect((xs.min() - margin).toInt(), (ys.min() - margin).toInt(),
-            (xs.max() + margin).toInt() + 1, (ys.max() + margin).toInt() + 1)
-        val before = previewArea
-        previewArea = now
-        val area = if (before == null) now else BooxRect(minOf(before.left, now.left), minOf(before.top, now.top),
-            maxOf(before.right, now.right), maxOf(before.bottom, now.bottom))
-        // The app draws the new frame first; the panel is told a moment later.
-        ops.postDelayed(PREVIEW_REPAINT_TOKEN, PREVIEW_REPAINT_DELAY_MS) { if (previewHoldsPost) ops.repaintArea(area) }
     }
 
     private fun clearLivePreview() {
-        if (previewHoldsPost) {
-            ops.cancelPosted(PREVIEW_REPAINT_TOKEN)
-            previewHoldsPost = false
-            previewArea = null
-            ops.enableUiPost()
-        }
         if (livePreviewTarget != null || livePreviewPoints.isNotEmpty()) {
             if (livePreviewPosted) {
                 ops.cancelPosted(PREVIEW_TOKEN)
@@ -632,9 +601,6 @@ internal class OnyxPenController(
         private val PREVIEW_TOKEN = Any()
         const val ERASER_FLUSH_DELAY_MS = 120L
         const val PREVIEW_SHAPE_FRAME_MS = 40L
-        const val PREVIEW_REPAINT_DELAY_MS = 24L
-        const val PREVIEW_MARGIN_PX = 24f
-        private val PREVIEW_REPAINT_TOKEN = Any()
     }
 }
 
@@ -807,12 +773,6 @@ internal class OnyxPenSession(
             }
             inkArea = null
             booxDisplay.invalidatePanel(root, area)
-        }
-        override fun repaintArea(area: BooxRect) {
-            val root = surfaceView.rootView
-            val origin = IntArray(2).also(surfaceView::getLocationInWindow)
-            val rect = android.graphics.Rect(area.left + origin[0], area.top + origin[1], area.right + origin[0], area.bottom + origin[1])
-            if (rect.intersect(0, 0, root.width, root.height)) booxDisplay.invalidatePanel(root, rect)
         }
         override fun refreshPanel() { booxDisplay.refresh(surfaceView.rootView) }
         override fun applyPalmLock(canvasScreenBounds: BooxRect, excludes: List<BooxRect>): Boolean =
