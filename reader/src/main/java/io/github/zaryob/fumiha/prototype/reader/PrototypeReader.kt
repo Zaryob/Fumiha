@@ -681,7 +681,8 @@ private fun deviceStatusText(): String {
         onDispose { context.unregisterReceiver(receiver) }
     }
     val time = remember(now) { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(now)) }
-    return battery?.let { "$time · %$it" } ?: time
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return battery?.let { "$time · ${io.github.zaryob.fumiha.prototype.ui.percentText(it, locale)}" } ?: time
 }
 
 @Composable

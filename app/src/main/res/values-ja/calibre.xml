@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calibre_title">Calibre コンテンツサーバー</string>
+    <string name="calibre_close">閉じる</string>
+    <string name="calibre_address">サーバーアドレス</string>
+    <string name="calibre_username">ユーザー名（任意）</string>
+    <string name="calibre_password">パスワード（任意）</string>
+    <string name="calibre_connect">接続</string>
+    <string name="calibre_search">検索</string>
+    <string name="calibre_empty">本やカテゴリーはありません。</string>
+    <string name="calibre_download">%1$s をダウンロード</string>
+    <string name="calibre_back">戻る</string>
+    <string name="calibre_server">サーバー設定</string>
+    <string name="calibre_previous">前のページ</string>
+    <string name="calibre_next">次のページ</string>
+    <string name="calibre_working">Calibre に接続しています…</string>
+    <string name="calibre_added">本をライブラリに追加しました。</string>
+    <string name="calibre_invalid_address">HTTP または HTTPS のサーバーアドレスを入力してください。</string>
+    <string name="calibre_auth_error">サーバーの認証情報を確認してください。HTTP の場合、Calibre で匿名アクセスを許可するか、ダイジェスト認証を使用する必要があります。</string>
+    <string name="calibre_connection_error">Calibre からカタログや本を取得できませんでした。サーバーアドレスを確認して、もう一度お試しください。</string>
+</resources>

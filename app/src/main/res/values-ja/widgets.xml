@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_library_title">ライブラリ</string>
+    <string name="widget_library_list">ライブラリ · リスト</string>
+    <string name="widget_library_covers">ライブラリ · 表紙</string>
+    <string name="widget_library_grid">ライブラリ · グリッド</string>
+    <string name="widget_library_shelf">ライブラリ · 本棚</string>
+    <string name="widget_library_description">最近読んだ本</string>
+    <string name="widget_library_empty">追加した本がここに表示されます。</string>
+    <string name="widget_book_new">新着</string>
+    <string name="widget_notes_title">ノート</string>
+    <string name="widget_notes_list">ノート · リスト</string>
+    <string name="widget_notes_grid">ノート · ページ</string>
+    <string name="widget_notes_description">最近書いたノート</string>
+    <string name="widget_notes_empty">ノートがここに表示されます。</string>
+    <string name="widget_new_notebook">新しいノート</string>
+    <string name="widget_new_short">新規</string>
+    <string name="widget_new_notebook_title">ノート %d</string>
+    <plurals name="widget_note_pages">
+        <item quantity="other">%dページ</item>
+    </plurals>
+</resources>

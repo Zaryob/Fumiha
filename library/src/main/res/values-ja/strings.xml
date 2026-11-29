@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lib_find_author">著者を検索</string>
+    <string name="lib_no_matching_authors">一致する著者はありません。</string>
+    <string name="lib_stats_loading">読書統計を読み込み中…</string>
+    <string name="lib_stats_error">読書統計を読み込めませんでした。</string>
+    <string name="lib_stats_seconds">%1$d秒</string>
+    <plurals name="lib_selected_count">
+        <item quantity="other">%1$d件選択中</item>
+    </plurals>
+    <plurals name="lib_filter_count">
+        <item quantity="other">絞り込み %1$d件</item>
+    </plurals>
+    <string name="lib_pinned_count">%1$s · 固定</string>
+    <string name="lib_continue_meta">%1$s · %2$d%% · 第7章 · 残り3時間20分</string>
+    <string name="lib_percent">%1$d%%</string>
+    <plurals name="lib_book_count">
+        <item quantity="other">%1$d冊</item>
+    </plurals>
+    <plurals name="lib_days_ago">
+        <item quantity="other">%1$d日前</item>
+    </plurals>
+    <plurals name="lib_delete_books">
+        <item quantity="other">%1$d冊を削除</item>
+    </plurals>
+    <string name="lib_delete_one">「%1$s」を削除しますか？</string>
+    <plurals name="lib_page_count">
+        <item quantity="other">%1$dページ</item>
+    </plurals>
+    <string name="lib_note_meta">%1$s · %2$dページ · %3$s</string>
+    <string name="lib_note_epub_meta">%1$s · 位置 %2$d · %3$s</string>
+    <string name="lib_note_searching">保存したノートを検索中…</string>
+    <string name="lib_note_search_error">保存したノートを検索できませんでした。</string>
+    <string name="lib_note_highlight">ハイライト</string>
+    <string name="lib_note_underline">下線</string>
+    <string name="lib_note_notebook">テキストノート</string>
+    <string name="lib_quote">「%1$s」</string>
+    <string name="lib_note">メモ：%1$s</string>
+    <string name="lib_minutes">%1$d分</string>
+    <string name="lib_hours">%1$d時間</string>
+    <string name="lib_hours_minutes">%1$d時間%2$d分</string>
+    <string name="lib_zones_help">3×3 マップ · %1$s</string>
+    <plurals name="lib_shortcut_count">
+        <item quantity="other">%1$d個のボタンを選択中</item>
+    </plurals>
+    <string name="lib_notes_workspace">学習ノート</string>
+    <string name="lib_notes_new">新しいノート</string>
+    <string name="lib_notes_new_hint">ノートのタイトル</string>
+    <string name="lib_notes_create">作成</string>
+    <string name="lib_notes_empty">このノートにはまだ項目がありません。本の文章を選択するか、下にメモを追加してください。</string>
+    <string name="lib_notes_input_hint">考えやまとめを書く…</string>
+    <string name="lib_notes_save">メモを保存</string>
+    <string name="lib_notes_jump_source">%1$s · %2$dページへ移動</string>
+    <string name="lib_notes_template_dot">ドット</string>
+    <string name="lib_notes_template_ruled">罫線</string>
+    <string name="lib_notes_template_grid">方眼</string>
+    <string name="lib_notes_template_blank">無地</string>
+    <string name="lib_notes_count">%1$d件</string>
+    <string name="lib_notes_sketch_attached">手書きスケッチ付き</string>
+    <string name="lib_notes_pen">スケッチ</string>
+    <string name="lib_notes_export">書き出し</string>
+    <string name="lib_notes_sketch_save">スケッチを保存</string>
+    <string name="lib_notes_sketch_undo">元に戻す</string>
+    <string name="lib_notes_sketch_clear">消去</string>
+    <string name="lib_notes_sketch_hint">シートに直接書くか描いてください</string>
+    <string name="lib_notes_rename">名前を変更</string>
+    <string name="lib_notes_delete">削除</string>
+    <string name="lib_notes_delete_confirm">「%1$s」と中のすべての項目を削除しますか？</string>
+    <string name="lib_notes_edit">編集</string>
+    <string name="lib_notes_move_up">上へ</string>
+    <string name="lib_notes_move_down">下へ</string>
+    <string name="lib_notes_save_changes">保存</string>
+    <string name="lib_notes_cancel">キャンセル</string>
+    <string name="lib_notes_edit_hint">メモを編集…</string>
+    <string name="lib_continue_pill">続きを読む</string>
+    <string name="lib_hero_reading_label">読書中</string>
+    <string name="lib_hero_resume">続きから →</string>
+    <string name="lib_rail_library">ライブラリ</string>
+    <string name="lib_rail_notes">ノート</string>
+    <string name="lib_rail_folders">フォルダ</string>
+    <string name="lib_rail_last_book">最後の本</string>
+    <string name="lib_tab_all">すべて</string>
+    <string name="lib_tab_books">本</string>
+    <string name="lib_tab_papers">論文（PDF）</string>
+    <string name="lib_refresh_catalog">フォルダを再スキャン</string>
+    <string name="lib_notes_new_entry">新しいメモ</string>
+    <string name="lib_notes_paper">論文 · %1$s</string>
+    <string name="lib_notes_entry_actions">メモの操作</string>
+    <string name="lib_notes_delete_entry_confirm">このメモを削除しますか？</string>
+    <string name="lib_home_notebooks">ノート</string>
+    <string name="lib_home_add">追加</string>
+    <string name="lib_home_more">その他</string>
+    <string name="lib_home_last_notebook">最後のノート</string>
+    <plurals name="lib_home_notebook_items">
+        <item quantity="other">%d件</item>
+    </plurals>
+    <string name="lib_source_favorites">お気に入り</string>
+    <string name="lib_source_favorites_sub">スターを付けた資料</string>
+    <string name="lib_all_documents">すべての資料</string>
+    <string name="lib_all_documents_sub">ライブラリ内のすべて</string>
+    <string name="lib_shelves_empty">本棚はまだありません。本棚を作って本をまとめましょう。</string>
+    <string name="lib_search_notebooks">ノート（タイトル、引用、メモ）</string>
+    <string name="lib_search_empty_notebooks">一致するノートや引用はありません。</string>
+    <string name="lib_stats_empty">読書を始めると、ここに読書統計が表示されます。</string>
+    <string name="lib_stats_today">今日</string>
+    <string name="lib_stats_week">今週</string>
+    <string name="lib_stats_all">全期間</string>
+    <string name="lib_filter_make_default">「%1$s」の既定にする</string>
+    <string name="lib_file_row">ファイル：%1$s</string>
+    <string name="lib_export_markdown">Markdown で書き出し</string>
+    <string name="lib_filter_ellipsis">絞り込み…</string>
+</resources>

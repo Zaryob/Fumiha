@@ -36,6 +36,7 @@ import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.data.StudyNotebook
 import io.github.zaryob.fumiha.data.UnsupportedDictionary
 import io.github.zaryob.fumiha.data.digest
+import io.github.zaryob.fumiha.prototype.ui.percentText
 import io.github.zaryob.fumiha.data.resolveBookTitle
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
@@ -247,7 +248,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
         val id = "nb-$now"
-        val cleanTitle = title.trim().ifEmpty { "Çalışma Defteri ${state.studyNotebooks().size + 1}" }
+        val cleanTitle = title.trim().ifEmpty { getApplication<Application>().getString(R.string.notebook_default_numbered, state.studyNotebooks().size + 1) }
         val paper = normalizePaperTemplateId(paperTemplate)
         val cover = coverTemplate?.trim()?.takeIf(::isCoverTemplateId)
         val bookKey = readingBook?.id?.takeIf { linkToBook }
@@ -1017,7 +1018,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     )
                     write {
                         try {
-                            repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                            repository.ensureDefaultStudyNotebook(getApplication<Application>().getString(R.string.notebook_default_name))
                             repository.addStudyEntry(entry, submitted.takeIf { draftKey != null })
                             if (draftKey != null && state.s(draftKey) == submitted) {
                                 state = state.update(draftKey to "")
@@ -1078,7 +1079,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         createdAt = System.currentTimeMillis(),
                     )
                     write {
-                        repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                        repository.ensureDefaultStudyNotebook(getApplication<Application>().getString(R.string.notebook_default_name))
                         repository.addStudyEntry(entry)
                         refreshStudyNotebooks(activeId)
                     }
@@ -3456,6 +3457,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             return
         }
         lastSnapshot = snapshot
+        val app = getApplication<Application>()
         val current = System.currentTimeMillis()
         books = snapshot.books.associateBy { uiIds.getOrPut(it.id) { uiIds.size + 1 } }
         val directFolderBooks = mutableMapOf<String, MutableSet<String>>()
@@ -3469,9 +3471,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val posLabel = when {
                 pagesCount > 0 && book.progress != null && (book.format == BookFormat.PDF || book.format == BookFormat.CBZ || book.format == BookFormat.CBR) -> {
                     val est = ((book.progress / 100.0) * pagesCount).roundToInt().coerceIn(1, pagesCount)
-                    "s. $est / $pagesCount"
+                    app.getString(R.string.catalog_page_of, est, pagesCount)
                 }
-                book.progress != null && book.progress > 0 -> "%${book.progress}"
+                book.progress != null && book.progress > 0 -> percentText(book.progress, app.resources.configuration.locales[0])
                 else -> ""
             }
             DemoBook(
@@ -3699,7 +3701,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         notebookRefresh = viewModelScope.launch {
             val existing = repository.studyNotebooks()
             val notebooks = if (existing.isNotEmpty()) existing
-            else listOf(repository.ensureDefaultStudyNotebook("Çalışma Defteri"))
+            else listOf(repository.ensureDefaultStudyNotebook(getApplication<Application>().getString(R.string.notebook_default_name)))
             val activeId = preferredId?.takeIf { id -> notebooks.any { it.id == id } }
                 ?: state.s("notes.active").takeIf { id -> notebooks.any { it.id == id } }
                 ?: preferences.getString("notes.lastNotebook", null)?.takeIf { id -> notebooks.any { it.id == id } }
@@ -3865,7 +3867,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.flush()
             }
             write {
-                repository.ensureDefaultStudyNotebook("Çalışma Defteri")
+                repository.ensureDefaultStudyNotebook(getApplication<Application>().getString(R.string.notebook_default_name))
                 if (placedInOpen) {
                     scrapbook.awaitWrites()
                 } else {

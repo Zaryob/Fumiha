@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_access_error">このフォルダーを読み込めませんでした。Android でアクセス権を確認して、もう一度お試しください。</string>
+    <string name="catalog_write_error">ライブラリを更新できませんでした。</string>
+    <string name="document_open_error">このドキュメントを開けませんでした。</string>
+    <string name="document_cbr_compressed_error">圧縮された CBR アーカイブには独自仕様の UnRAR が必要なため、GPLv3 のもとではオフラインで対応していません。</string>
+    <string name="document_drm_error">この本は DRM で保護されているため開けません。</string>
+    <string name="document_mobi_compression_error">この MOBI 圧縮形式には対応していません。</string>
+    <string name="notebook_default_name">ノート</string>
+    <string name="notebook_default_numbered">ノート %1$d</string>
+    <string name="catalog_page_of">%1$d / %2$d ページ</string>
+</resources>

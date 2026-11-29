@@ -558,7 +558,7 @@ private fun HeroContinueCard(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LibraryText(tr("Okumaya devam et").uppercase(turkish), size = 11, bold = true, color = Ink, maxLines = 1)
+            LibraryText(tr("Okumaya devam et").uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), size = 11, bold = true, color = Ink, maxLines = 1)
             LibraryText(now.t, size = 20, bold = true, serif = true, maxLines = 1, color = Ink)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -583,7 +583,7 @@ private fun HeroNotebookCard(notebook: StudyNotebookView, pad: Dp) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LibraryText(stringResource(R.string.lib_home_last_notebook).uppercase(turkish), size = 11, bold = true,
+            LibraryText(stringResource(R.string.lib_home_last_notebook).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), size = 11, bold = true,
                 color = Ink, maxLines = 1)
             LibraryText(notebook.title, size = 20, bold = true, serif = true, maxLines = 1, color = Ink)
         }

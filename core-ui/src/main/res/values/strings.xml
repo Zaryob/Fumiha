@@ -155,6 +155,7 @@
     <string name="p_lisanslar">"Licenses"</string>
     <string name="p_acik_kaynak_bildirimleri">"Open-source notices"</string>
     <string name="p_goster">"Show"</string>
+    <string name="p_calisma_defteri">"Notebook"</string>
     <string name="p_lisans">"License"</string>
     <string name="p_oku">"Read"</string>
     <string name="p_ml_kit_hizmet_sartlari">"ML Kit Terms of Service"</string>

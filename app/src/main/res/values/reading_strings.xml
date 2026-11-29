@@ -5,4 +5,7 @@
     <string name="document_cbr_compressed_error">Compressed CBR archives require proprietary UnRAR and are not supported offline under GPLv3.</string>
     <string name="document_drm_error">This DRM-protected book cannot be opened.</string>
     <string name="document_mobi_compression_error">This MOBI compression format is not supported.</string>
+    <string name="notebook_default_name">Notebook</string>
+    <string name="notebook_default_numbered">Notebook %1$d</string>
+    <string name="catalog_page_of">p. %1$d / %2$d</string>
 </resources>

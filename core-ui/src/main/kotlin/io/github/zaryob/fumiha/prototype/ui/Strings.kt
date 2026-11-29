@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 
 // Shared catalog keyed by the prototype's Turkish labels. Model text and already
@@ -161,6 +162,7 @@ private val prototypeLabels = mapOf(
     "Lisanslar" to R.string.p_lisanslar,
     "Açık kaynak bildirimleri" to R.string.p_acik_kaynak_bildirimleri,
     "Göster" to R.string.p_goster,
+    "Çalışma defteri" to R.string.p_calisma_defteri,
     "Lisans" to R.string.p_lisans,
     "Oku" to R.string.p_oku,
     "ML Kit Hizmet Şartları" to R.string.p_ml_kit_hizmet_sartlari,
@@ -463,3 +465,11 @@ private val prototypeLabels = mapOf(
 
 @Composable
 fun tr(label: String): String = prototypeLabels[label]?.let { stringResource(it) } ?: label
+
+/** A percentage written the way [locale] writes it: "%40" in Turkish, "40%" in English and Japanese. */
+fun percentText(value: Int, locale: java.util.Locale): String =
+    java.text.NumberFormat.getPercentInstance(locale).format(value / 100.0)
+
+/** A percentage in the app's language. */
+@Composable
+fun percent(value: Int): String = percentText(value, LocalConfiguration.current.locales[0])

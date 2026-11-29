@@ -138,7 +138,7 @@ private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
 }
 
 internal fun Appendable.writeStudyNotebookMarkdown(title: String, entries: List<StudyEntryView>) {
-    append("# ").append(title.ifBlank { "Çalışma Defteri" }).append("\n\n")
+    append("# ").append(title.ifBlank { "Notebook" }).append("\n\n")
     for (entry in entries) {
         val meta = listOfNotNull(
             entry.bookTitle.takeIf { it.isNotBlank() },
@@ -173,7 +173,7 @@ internal fun Appendable.writeStudyNotebookMarkdown(title: String, entries: List<
 }
 
 internal fun Appendable.writeStudyNotebookPlainText(title: String, entries: List<StudyEntryView>) {
-    append(title.ifBlank { "Çalışma Defteri" }).append("\n\n")
+    append(title.ifBlank { "Notebook" }).append("\n\n")
     for (entry in entries) {
         val meta = listOfNotNull(
             entry.bookTitle.takeIf { it.isNotBlank() },

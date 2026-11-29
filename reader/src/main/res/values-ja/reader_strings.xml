@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_chapter">第%1$d章 · %2$s</string>
+    <string name="reader_page_number">%1$dページ</string>
+    <string name="reader_page_short">p. %1$d</string>
+    <string name="reader_figure">図%1$d</string>
+    <string name="reader_crop_auto">自動トリミング</string>
+    <string name="reader_crop_manual">手動トリミング</string>
+    <string name="reader_crop_manual_odd">手動トリミング · 奇数ページ</string>
+    <string name="reader_reading_time">この章 残り12分 · この本 残り3時間20分</string>
+    <string name="reader_battery" formatted="false">バッテリー 78%</string>
+    <string name="reader_broken_message">ファイルが破損しているか、DRMで保護されているか、対応していない形式です。\nライブラリのほかの本には影響ありません。</string>
+    <string name="reader_return_position">前回の位置に戻る（p. %1$d）</string>
+    <string name="reader_bookmarks">しおり（%1$d）</string>
+    <string name="reader_notes">メモ（%1$d）</string>
+    <string name="reader_handwriting">手書き（%1$d）</string>
+    <plurals name="reader_strokes">
+        <item quantity="other">%1$d画 · p. %2$d</item>
+    </plurals>
+    <string name="reader_you_are_here">現在地 · p. %1$d</string>
+    <string name="reader_sample_mark">街はいま、長い眠りから覚めようともがく疲れた老人のように…</string>
+    <string name="reader_sample_sentence">街はいま、長い眠りから覚めようともがく疲れた老人のように静まり返っていた。</string>
+    <string name="reader_note_title">メモを追加 · p. %1$d</string>
+    <string name="reader_dictionary_definition">1. 外部の刺激をほとんど感じなくなった休息の状態。\n2. 比喩 身の回りで起きていることに気づかないこと。</string>
+    <string name="reader_dictionary_source">出典：オフラインStarDict辞書（%1$d / %2$d）</string>
+    <string name="reader_footnote">作者は、街の時が止まっていた年月をほのめかしている。同じ比喩は第十一章で、意味を反転させて再び登場する。</string>
+    <string name="reader_zone_action">セル%1$dの動作</string>
+    <string name="reader_quick_buttons">%1$d / 10 ボタン</string>
+    <string name="reader_split_text">%1$s · テキストメモ</string>
+    <string name="reader_split_handwriting">%1$s · 手書きメモ</string>
+    <string-array name="reader_body">
+        <item>フェリーが桟橋に着いたとき、すでに夜になっていた。雨に濡れた岸壁の石は黒ずみ、街灯の淡い光が水面に揺れる線を描いていた。乗客が二人、三人と岸へ降りていくあいだ、彼は古いスーツケースを手に、船首の先に立っていた。</item>
+        <item>何年も前にこの港を発った朝のことを思い出した。あのころは、何もかもがもっと大きく、騒がしく見えた。|街はいま、長い眠りから覚めようともがく疲れた老人のように静まり返っていた。|荷運びたちの呼び声でさえ、幕の向こうの遠くから聞こえてくるようだった。</item>
+        <item>彼はもう一度、ポケットの手紙を確かめた。何度も開いては折りたたんだせいで紙はやわらかくなり、角はすり切れていた。一語残らず覚えているのに、読むたびに、行間に見落としたものが見つかることを願っていた。</item>
+        <item>「旦那、馬車はいかがです？」と声がした。振り向くと、帽子を眉まで深くかぶった若い男がいた。馬の吐く息が冷たい空気に白く広がり、車輪の下の水たまりが街灯の光を二つに割っていた。</item>
+        <item>「丘の上の家まで」と彼は言った。御者は一瞬ためらったが、何も聞かずに手綱を取った。街の狭い路地、雨戸を閉ざした店、しずくの垂れる軒が一つずつ過ぎていくあいだも、彼にはまだ港の匂いが残っていた。</item>
+        <item>家は、彼が出ていったときとは違っていた。庭の塀はところどころ崩れ、窓の半分はツタに覆われていた。それでも扉には真鍮のノッカーがあり、彼は思わず、子どものころのように三度たたいた。</item>
+        <item>中から足音が聞こえた。はじめは遠く、やがて近くに。床板のきしみの一つ一つに覚えがあった。扉が開くと、ランプの光が彼の顔を照らし、しばらくのあいだ、二人とも何も言わなかった。</item>
+    </string-array>
+    <string-array name="reader_hits">
+        <item>彼はもう一度、ポケットの手紙を確かめた。</item>
+        <item>暗記している手紙が、机の上にあった。</item>
+        <item>「この手紙はあなた宛てに来たのですか？」と見知らぬ人が尋ねた。</item>
+        <item>彼はノートに挟まれた二通目の手紙を見つけた。</item>
+        <item>「あの手紙にすべて書いた」と彼は言った。</item>
+    </string-array>
+    <string-array name="reader_demo_notes">
+        <item>何度も開いては折りたたんだせいで紙はやわらかくなり、角はすり切れていた。</item>
+        <item>街は、長い眠りから覚めようともがく疲れた老人のように静まり返っていた。</item>
+        <item>彼は、青い夜が黒い朝に変わる場所に立っていた。</item>
+        <item>朝起きたら、今日もまた人に会うのだと自分に言い聞かせなさい。</item>
+        <item>摩擦係数は速度の二乗ではなく、速度そのものに比例する。</item>
+    </string-array>
+    <string name="reader_live_note_title">ライブ学習メモ</string>
+    <string name="reader_live_note_target">保存先のノート</string>
+    <string name="reader_live_note_text_mode">キーボード</string>
+    <string name="reader_live_note_ink_mode">手書きパッド</string>
+    <string name="reader_live_note_hint">この引用への考察やまとめを追加…</string>
+    <string name="reader_live_note_save">ノートに保存</string>
+    <string name="reader_live_note_to_desk">サイドデスクで開く</string>
+    <string name="reader_return_to_note">%1$sに戻る</string>
+    <string name="reader_return_to_study_note">学習メモに戻る</string>
+    <string name="reader_pen_sphere">ペンツールバー</string>
+    <string name="reader_pen_collapse">ペンバーを閉じる</string>
+    <string name="reader_pen_done">完了</string>
+    <string name="reader_pen_palm_lock">タッチロック</string>
+    <string name="reader_pen_redo">やり直す</string>
+    <string name="reader_pen_lasso">投げ縄</string>
+    <string name="reader_pen_pencil">鉛筆</string>
+    <string name="reader_pen_dock_top">上に配置</string>
+    <string name="reader_pen_dock_left">左に配置</string>
+    <string name="reader_pen_dock_right">右に配置</string>
+    <string name="reader_pen_dock">バーを移動</string>
+    <string name="reader_pen_dock_bottom_short">下</string>
+    <string name="reader_pen_dock_top_short">上</string>
+    <string name="reader_pen_dock_left_short">左</string>
+    <string name="reader_pen_dock_side_short">ボタンの横</string>
+    <string name="reader_pen_dock_right_short">右</string>
+    <string name="reader_pen_shapes">図形</string>
+    <string name="reader_pen_shape_line">直線</string>
+    <string name="reader_pen_shape_rect">四角形</string>
+    <string name="reader_pen_shape_circle">円</string>
+    <string name="reader_pen_shape_wave">波線</string>
+    <string name="reader_pen_shape_arrow">矢印</string>
+    <string name="reader_pen_shape_triangle">三角形</string>
+    <string name="reader_pen_shape_trapezoid">台形</string>
+    <string name="reader_pen_shape_pentagon">五角形</string>
+    <string name="reader_pen_shape_hexagon">六角形</string>
+    <string name="reader_pen_line_style">線種</string>
+    <string name="reader_pen_line_solid">実線</string>
+    <string name="reader_pen_line_dot">点線</string>
+    <string name="reader_pen_line_dash">破線</string>
+    <string name="reader_pen_line_longdash">長破線</string>
+    <string name="reader_pen_line_dashdot">一点鎖線</string>
+    <string name="reader_pen_line_dashdotdot">二点鎖線</string>
+    <string name="reader_pen_line_longshort">長短線</string>
+    <string name="reader_pen_line_width">線の太さ</string>
+    <string name="reader_pen_lasso_capture">ノートに取り込む</string>
+    <string name="reader_split_new_notebook">+ 新規</string>
+    <string name="reader_split_notebook_hint">ノートのタイトル</string>
+    <string name="reader_split_notebook_add">追加</string>
+    <string name="reader_split_note_hint">p. %1$dのメモや数式を追加…</string>
+    <string name="reader_split_ratio_60_40">60/40</string>
+    <string name="reader_split_ratio_50_50">50/50</string>
+    <string name="reader_pen_preset">ペン%1$d</string>
+    <string name="reader_pen_settings">ペンの設定</string>
+    <string name="reader_pen_tip">ペン先</string>
+    <string name="reader_pen_thin">細い</string>
+    <string name="reader_pen_thick">太い</string>
+    <string name="reader_pen_color">色</string>
+    <string name="reader_pen_sample">試し書き</string>
+    <string name="reader_pen_width_value">太さ %1$d</string>
+    <string name="reader_pen_slot_state">%1$s、太さ %2$d</string>
+    <string name="reader_pen_clear">ページを消去…</string>
+    <string name="reader_pen_clear_question">このページの書き込みをすべて消去しますか？</string>
+    <string name="reader_pen_clear_undo_hint">「元に戻す」で復元できます。</string>
+    <string name="reader_pen_clear_confirm">消去</string>
+    <string name="reader_pen_more">その他のツール</string>
+    <string name="reader_pen_underline">下線</string>
+    <string name="reader_pen_strike">取り消し線</string>
+    <string name="reader_pen_on">オン</string>
+    <string name="reader_pen_off">オフ</string>
+    <string name="reader_pen_fountain">万年筆</string>
+    <string name="reader_pen_ballpoint">ボールペン</string>
+    <string name="reader_front_light">フロントライト</string>
+    <string name="reader_front_light_warm">暖色ライト</string>
+    <string name="reader_front_light_minimum">最小</string>
+    <string name="reader_navigation">移動</string>
+    <string name="reader_note_index">メモ</string>
+    <string name="reader_display">表示</string>
+    <string name="reader_full_refresh">今すぐリフレッシュ</string>
+    <string name="reader_display_unavailable">端末の画面設定は利用できません。</string>
+    <string name="reader_preview_empty_toc">ページのプレビューを開く</string>
+    <string name="reader_previous_position">前の位置</string>
+    <string name="reader_search_content">本文</string>
+    <string name="reader_search_marks">しおりと注釈</string>
+    <string name="reader_search_count">%1$d件</string>
+    <string name="reader_go_to_epub_position">位置へ移動</string>
+    <string name="reader_epub_position">位置</string>
+    <string name="reader_compare_same">同じドキュメント</string>
+    <string name="reader_compare_other">別のPDFと比較</string>
+    <string name="reader_compare_previous">比較側の前のページ</string>
+    <string name="reader_compare_next">比較側の次のページ</string>
+    <string name="reader_compare_page">比較側のページ</string>
+    <string name="reader_compare_bookmark">比較側のしおり</string>
+    <string name="reader_compare_error">比較するドキュメントを開けませんでした。</string>
+    <string name="reader_compare_no_pdf">ライブラリにほかのPDFはありません。</string>
+    <string name="reader_menu_navigate">移動</string>
+    <string name="reader_menu_view">表示</string>
+    <string name="reader_menu_pen">ペン</string>
+    <string name="reader_menu_notebook">ノート</string>
+    <string name="reader_menu_more">その他</string>
+    <string name="reader_notebook_quote">ノートの引用 · %1$s · p. %2$d</string>
+    <string name="reader_scrap_undone">ノートから削除しました</string>
+    <string name="reader_empty_toc_explanation">このPDFには目次が埋め込まれていません。</string>
+    <string name="reader_browse_pages">ページを一覧</string>
+    <string name="reader_goto_range_error">1～%1$dのページを入力してください。</string>
+    <string name="reader_goto_go">移動</string>
+    <string name="reader_make_default">デフォルトにする</string>
+    <string name="reader_open_split_desk">本の横に開く</string>
+    <string name="reader_open_full_notebook">全画面ノート</string>
+    <string name="reader_group_reading">読書ツール</string>
+    <string name="reader_group_pdf">PDFとOCR</string>
+    <string name="reader_group_compare">比較</string>
+    <string name="reader_group_export">書き出し</string>
+    <string name="reader_group_settings">設定</string>
+    <string name="reader_export_notebook">ノートを書き出す</string>
+    <string name="reader_tts_source_ocr">OCR</string>
+    <string name="reader_tts_source_embedded">テキスト</string>
+    <plurals name="reader_chapter_pages_left">
+        <item quantity="other">この章 残り%1$dページ</item>
+    </plurals>
+    <string name="reader_bookmarks_plain">しおり</string>
+    <string name="reader_bookmark_add">このページにしおりを挟む</string>
+    <string name="reader_bookmark_remove">しおりを外す</string>
+    <string name="reader_notes_and_highlights">メモとハイライト</string>
+    <string name="reader_compare">比較</string>
+    <string name="reader_compare_close">比較を閉じる</string>
+    <string name="reader_export">書き出し</string>
+    <string name="reader_pages">ページ</string>
+    <string name="reader_layout_options">レイアウト設定</string>
+    <string name="reader_speech_start">読み上げを開始</string>
+    <string name="reader_pen_shape_short">図形</string>
+    <string name="reader_pen_undo_short">元に戻す</string>
+    <string name="reader_pen_redo_short">やり直し</string>
+    <string name="reader_pen_fountain_short">万年筆</string>
+    <string name="reader_pen_ballpoint_short">ボールペン</string>
+    <string name="reader_pen_marker_short">マーカー</string>
+    <string name="reader_pen_charcoal_short">木炭</string>
+    <string name="reader_status_chapter">この章（%1$d/%2$d）</string>
+    <string name="reader_quick_title">フローティングツールバー</string>
+    <string name="reader_quick_enable">ペンボタンからツールバーを開く</string>
+    <string name="reader_quick_customize">ツールバーのボタン</string>
+    <string name="reader_quick_reset">リセット</string>
+    <string name="reader_quick_remove_hint">タップで削除 · 長押ししてドラッグで並べ替え</string>
+    <string name="reader_quick_add_hint">タップで追加</string>
+    <string name="reader_quick_full">ツールバーがいっぱいです。ボタンは最大%1$d個までです。</string>
+    <string name="reader_menu_split">分割表示</string>
+    <string name="reader_refresh_every">全画面リフレッシュの間隔</string>
+    <string name="reader_refresh_never">オフ</string>
+    <string name="reader_refresh_every_hint">全画面リフレッシュまでにめくるページ数です。少ないほど残像が早く消え、多いほど画面のちらつきが減ります。</string>
+    <string name="reader_split_same">このドキュメント</string>
+    <string name="reader_split_other">別のドキュメント</string>
+    <string name="reader_split_notebook">ノート</string>
+    <string name="reader_split_ink">手書きメモ</string>
+    <string name="reader_split_style">分割</string>
+    <string name="reader_split_side_by_side">左右に並べる</string>
+    <string name="reader_split_stacked">上下に並べる</string>
+    <string name="reader_total">合計：%1$d</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_reverse_volume_keys">音量キーのページめくりを反転</string>
+    <string name="catalog_backup_category">バックアップ</string>
+    <string name="catalog_export_backup">バックアップを保存</string>
+    <string name="catalog_backup_contents">ノート、しおり、読書の進み具合、本棚</string>
+    <string name="catalog_save_backup_file">ファイルを保存</string>
+    <string name="catalog_restore_backup">バックアップから復元</string>
+    <string name="catalog_backup_restore_help">先に本をライブラリに追加してください。既存の読書データはそのまま残ります。</string>
+    <string name="catalog_open_book_file">本のファイルを開く</string>
+    <string name="catalog_choose_book_file">ファイルを選択</string>
+    <string name="catalog_add_folder">フォルダを追加</string>
+    <string name="catalog_empty">本が入ったフォルダを追加するか、ファイルを選択してください。</string>
+    <string name="lib_switch_to_list">リスト表示</string>
+    <string name="lib_switch_to_covers">表紙表示</string>
+    <string name="catalog_loading">ライブラリを読み込み中…</string>
+    <string name="catalog_favorites">お気に入り</string>
+    <string name="catalog_favorite">お気に入りに追加</string>
+    <string name="catalog_remove_favorite">お気に入りから削除</string>
+    <string name="catalog_shelf_name">本棚の名前</string>
+    <string name="catalog_rename_shelf">本棚の名前を変更</string>
+    <string name="catalog_delete_shelf">本棚を削除</string>
+    <string name="catalog_delete_shelf_confirm">本棚「%1$s」を削除しますか？中の本はライブラリに残ります。</string>
+    <string name="catalog_save">保存</string>
+    <string name="catalog_dictionary">オフライン辞書</string>
+    <string name="catalog_dictionary_help">StarDict、GCIDE アーカイブ、UTF-8 TSV ファイルに対応しています。</string>
+    <string name="catalog_add_dictionary">辞書を追加</string>
+    <string name="catalog_dictionary_loading">インストール済みの辞書を読み込み中…</string>
+    <string name="catalog_dictionary_empty">オフライン辞書がインストールされていません。</string>
+    <string name="catalog_dictionary_list_error">インストール済みの辞書を読み込めませんでした。</string>
+    <string name="catalog_calibre">Calibre</string>
+    <string name="catalog_browse">参照</string>
+    <string name="catalog_supported_formats">PDF、EPUB、CBZ、非圧縮 CBR、TXT、FB2、MOBI</string>
+    <string name="catalog_device_refresh_default">端末の既定</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="legacy_folder_title">本のフォルダーを選び直してください</string>
+    <string name="legacy_folder_body">Fumiha は Android のファイル選択画面から本にアクセスするようになりました。下の各フォルダーをもう一度選んでください。読書位置、メモ、手書きは本と一緒に残ります。</string>
+    <string name="legacy_folder_choose">選択</string>
+    <string name="legacy_folder_later">後で</string>
+    <string name="legacy_folder_done">%1$s を再リンクしました：%2$d冊</string>
+    <string name="legacy_folder_partial">%1$s を再リンクしました：%3$d冊中%2$d冊が見つかりました。フォルダーはリストに残ります。残りの本があるフォルダーを選んでください。</string>
+</resources>

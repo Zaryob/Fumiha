@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.reader
 
 import io.github.zaryob.fumiha.prototype.ui.drawSliderThumb
+import io.github.zaryob.fumiha.prototype.ui.percent
 import io.github.zaryob.fumiha.prototype.ui.SliderThumbRadius
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -633,9 +634,9 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             val chIdx = chapters.indexOfLast { it.page <= shownPage }.coerceAtLeast(0)
             val nextStart = chapters.getOrNull(chIdx + 1)?.page ?: (count + 1)
             val left = (nextStart - shownPage - 1).coerceAtLeast(0)
-            "%$shownProgress · " + pluralStringResource(R.plurals.reader_chapter_pages_left, left, left)
+            percent(shownProgress) + " · " + pluralStringResource(R.plurals.reader_chapter_pages_left, left, left)
         } else {
-            "%$shownProgress"
+            percent(shownProgress)
         }
 
         // Everything about where the reader is sits on this one panel: the book, the page, the
@@ -718,13 +719,13 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
     if (recent.isNotEmpty()) MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Strong("Son okunanlar")
         recent.forEach { b ->
-            T("${b.t} · %${b.p}", "open:${b.id}", Modifier.weight(1f))
+            T("${b.t} · ${percent(b.p)}", "open:${b.id}", Modifier.weight(1f))
         }
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Strong("Sayfaya git")
         PageNumber(page, count)
-        Text("/ $count · %$progress", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("/ $count · ${percent(progress)}", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         T(stringResource(R.string.reader_return_position, state.i("r.prev")), "backpos")
     }
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -733,10 +734,10 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             B("fplus", "Yazı büyüt", "step:r.f.size:1:12:36", Modifier.weight(1f), io = true, sub = "${state.i("r.f.size")} pt")
         } else {
             B("zout", "Uzaklaştır", "step:r.pdf.manual:-10:50:400", Modifier.weight(1f), io = true)
-            B("zin", "Yakınlaştır", "step:r.pdf.manual:10:50:400", Modifier.weight(1f), io = true, sub = "%${(state.zoom() * 100).roundToInt()}")
+            B("zin", "Yakınlaştır", "step:r.pdf.manual:10:50:400", Modifier.weight(1f), io = true, sub = percent((state.zoom() * 100).roundToInt()))
         }
         B("dim", "Işık azalt", "step:r.light:-10:0:100", Modifier.weight(1f), io = true)
-        B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = "%${state.i("r.light")}")
+        B("light", "Işık artır", "step:r.light:10:0:100", Modifier.weight(1f), io = true, sub = percent(state.i("r.light")))
         B("bookmark", "Yer imi", "bm", Modifier.weight(1f), io = true, selected = page in state.ints("r.bms"))
         B("search", "Kitapta ara", "find", Modifier.weight(1f), io = true)
     }
