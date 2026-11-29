@@ -702,7 +702,7 @@ private val emptyDocument = DocumentTimeline(1, emptyList(), emptyList())
 
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
     "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split", "progress", "look", "display",
-    "refreshpanel")
+    "refreshpanel", "notebook")
 
 /** The pen button starts above the bottom corner, where the BOOX system's own floating button sits. */
 const val DEFAULT_FAB_Y = 0.72
