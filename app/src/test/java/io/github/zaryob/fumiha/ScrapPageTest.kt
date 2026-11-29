@@ -183,4 +183,12 @@ class ScrapPageTest {
         assertNull(pages[1].template)
         assertFalse(pages[1].items.isEmpty())
     }
+
+    @Test
+    fun aNewPageTakesThePaperOfThePageBeforeItButNeverItsCover() {
+        assertEquals("cornell", listOf(ScrapPage(), ScrapPage(template = "cornell")).followingPage().template)
+        assertNull(listOf(ScrapPage(template = "cornell"), ScrapPage()).followingPage().template)
+        assertNull(listOf(ScrapPage(template = "cover-band")).followingPage().template)
+        assertNull(emptyList<ScrapPage>().followingPage().template)
+    }
 }

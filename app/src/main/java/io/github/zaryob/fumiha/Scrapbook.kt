@@ -191,6 +191,10 @@ internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
     return pages
 }
 
+/** The page to put after these: on the same paper as the last one, except that a cover is not repeated. */
+internal fun List<ScrapPage>.followingPage(): ScrapPage =
+    ScrapPage(template = lastOrNull()?.template?.takeUnless(::isCoverTemplateId))
+
 /** Appends a single live/study note into free spots at the end of existing free-form pages. */
 internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry): Pair<List<ScrapPage>, Int> {
     val (quote, text, ink) = entryParts(entry)
@@ -209,7 +213,7 @@ internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry
         // A cover takes only what the user puts on it by hand; saved notes start on the paper after it.
         var spot = if (isCoverTemplateId(target.template)) null else target.firstFreeSpot(w, h)
         if (spot == null) {
-            pages += ScrapPage()
+            pages += pages.followingPage()
             target = pages.last()
             spot = SCRAP_MARGIN to SCRAP_MARGIN
         }
@@ -540,7 +544,7 @@ internal class ScrapbookController(
     fun addPage() {
         if (!loaded) return
         finishEditing()
-        pages += ScrapPage()
+        pages += pages.followingPage()
         selectPage(pages.lastIndex)
         markDirty(pageIndex)
     }
@@ -651,8 +655,9 @@ internal class ScrapbookController(
         val height = estimateScrapHeight(item.text, item.w, item.isQuote)
         val spot = page.firstFreeSpot(item.w, height)
         if (spot == null) {
-            pages += ScrapPage()
+            pages += pages.followingPage()
             goTo(pages.lastIndex)
+            markDirty(pageIndex)
             place(SCRAP_MARGIN, SCRAP_MARGIN)
         } else place(spot.first, spot.second)
     }
