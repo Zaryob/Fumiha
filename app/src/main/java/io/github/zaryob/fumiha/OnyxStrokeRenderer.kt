@@ -83,6 +83,9 @@ internal class OnyxStrokeRenderer(
         return true
     }
 
+    // Saved ink is drawn on a thread of its own while a stroke's preview is drawn on the main one;
+    // the shared paint and the pen engine take one stroke at a time.
+    @Synchronized
     override fun draw(canvas: Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean {
         if (failed || maxPressure <= 0f) return false
         if (kind == "marker") {

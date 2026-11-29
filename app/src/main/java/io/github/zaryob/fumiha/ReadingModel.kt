@@ -2342,6 +2342,69 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             Point(last.right.roundToInt() - 1, last.centerY().roundToInt())
     }
 
+    /**
+     * A finger tap on a pen mark on an EPUB page, at [x], [y] in the page view: reads the words the
+     * mark covers out of the page, and offers them as a PDF mark's words are offered, to quote in a
+     * notebook or look up. A passage marked line by line is read as one piece. Returns whether the
+     * tap was on a mark.
+     */
+    fun openEpubInkMark(x: Float, y: Float): Boolean {
+        if (document !is EpubDocument) return false
+        val navigator = epubNavigator ?: return false
+        val projection = state.value("r.inkProjection") as? InkProjection ?: return false
+        val ink = state.ink()
+        val index = ink.indexOfLast {
+            it.kind in penMarkTools &&
+                PdfInkMark(it, projection.width, projection.height).hit(x - projection.left, y - projection.top, EPUB_MARK_SLOP_PX)
+        }
+        if (index < 0) return false
+        val strokes = inkMarkGroups(ink).firstOrNull { index in it }?.map(ink::get) ?: listOf(ink[index])
+        draftSelection = null
+        textFocus = null
+        state = state.update(
+            "r.menu" to false, "r.panel" to null, "r.pen.on" to false,
+            "r.tool.mode" to "inkMark", "r.tool.inkIndex" to index, "r.tool.inkKind" to ink[index].kind,
+            // The words come from the page itself, so there is nothing to recognise.
+            "r.tool.text" to "", "r.tool.inkLoading" to true, "r.tool.inkOcr" to true,
+        )
+        val page = state.i("r.page")
+        pdfSelectionJob?.cancel()
+        pdfSelectionJob = viewModelScope.launch {
+            val lines = JSONArray(strokes.mapNotNull { epubMarkLine(it, projection) }.map { JSONArray(it.toList()) })
+            val raw = try {
+                navigator.evaluateJavascript(EPUB_MARK_TEXT_SCRIPT.replace("/*LINES*/", lines.toString()))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            val text = raw?.let { runCatching { JSONArray("[$it]").optString(0) }.getOrNull() }.orEmpty()
+                .replace(Regex("\\s+"), " ").trim().take(4_000)
+            if (document !is EpubDocument || state.s("r.tool.mode") != "inkMark") return@launch
+            if (text.isNotBlank()) draftSelection = TextTarget(page, text)
+            state = state.update("r.tool.text" to text, "r.tool.inkLoading" to false)
+        }
+        return true
+    }
+
+    /**
+     * One marked line of an EPUB page as the page view shows it: where the mark starts and ends
+     * across, and the height to read it at. An underline sits below its words, so it is read a
+     * little higher up.
+     */
+    private fun epubMarkLine(stroke: io.github.zaryob.fumiha.prototype.data.DemoStroke, projection: InkProjection): FloatArray? {
+        val points = io.github.zaryob.fumiha.prototype.data.parseStrokePoints(stroke.pts)
+            .filter { (px, py) -> px.isFinite() && py.isFinite() }
+            .map { (px, py) ->
+                projection.left + px / READER_INK_WIDTH * projection.width to
+                    projection.top + py / READER_INK_HEIGHT * projection.height
+            }
+        if (points.isEmpty()) return null
+        val ys = points.map { it.second }.sorted()
+        val lift = if (stroke.kind == "underline") stroke.pageWidth / READER_INK_WIDTH * projection.width * 2f + 6f else 0f
+        return floatArrayOf(points.minOf { it.first }, points.maxOf { it.first }, ys[ys.size / 2] - lift)
+    }
+
     private fun showInkMarks() {
         if (document !is FixedPageDocument) return
         state = state.update("r.menu" to false, "r.panel" to null, "r.pen.on" to false,
@@ -4289,3 +4352,40 @@ private const val INK_MARK_PREVIEW_LENGTH = 90
 
 /** Minutes without a touch before a reader left open goes to sleep, until the reader picks another. */
 internal const val DEFAULT_SLEEP_MINUTES = 30
+
+/** How far from a pen mark on an EPUB page, in view pixels, a finger may tap and still open it. */
+private const val EPUB_MARK_SLOP_PX = 18f
+
+/**
+ * Reads the words under marked lines of an EPUB page. Each line is [left, right, y] in the page
+ * view's pixels; the text between the two ends is taken, widened to whole words, and the lines are
+ * joined in order.
+ */
+private const val EPUB_MARK_TEXT_SCRIPT = """(function (lines) {
+  var ratio = window.devicePixelRatio || 1;
+  function word(ch) { return !!ch && /[\p{L}\p{N}'’-]/u.test(ch); }
+  function at(x, y) {
+    if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+    var p = document.caretPositionFromPoint && document.caretPositionFromPoint(x, y);
+    if (!p) return null;
+    var r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r;
+  }
+  var out = [];
+  lines.forEach(function (line) {
+    var y = line[2] / ratio;
+    var a = at(line[0] / ratio + 1, y), b = at(line[1] / ratio - 1, y);
+    if (!a || !b) return;
+    var range = document.createRange();
+    try {
+      range.setStart(a.startContainer, a.startOffset);
+      range.setEnd(b.startContainer, b.startOffset);
+      if (range.collapsed) { range.setStart(b.startContainer, b.startOffset); range.setEnd(a.startContainer, a.startOffset); }
+    } catch (e) { return; }
+    var s = range.startContainer, e = range.endContainer;
+    if (s.nodeType === 3) { var i = range.startOffset; while (i > 0 && word(s.data[i - 1])) i--; range.setStart(s, i); }
+    if (e.nodeType === 3) { var j = range.endOffset; while (j < e.data.length && word(e.data[j])) j++; range.setEnd(e, j); }
+    var text = range.toString().replace(/\s+/g, ' ').trim();
+    if (text) out.push(text);
+  });
+  return out.join(' ');
+})(/*LINES*/)"""

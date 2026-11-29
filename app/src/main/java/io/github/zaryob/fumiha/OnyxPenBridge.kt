@@ -218,6 +218,10 @@ internal class OnyxPenController(
     private var lastPausedChange: Any? = null
     private var resumeAt = 0L
     private var appliedInkRevision = 0
+    /** Until when a change of the pen bar only folds it away, which the engine need not pause for. */
+    private var foldExpectedUntil = 0L
+    /** The book and page the engine last wrote on, to notice the reader moving to another. */
+    private var appliedSheet: Pair<Int, Int>? = null
     private var repaintPending = false
     private var isDrawingActive = false
     private var rawRenderPausedForFlush = false
@@ -421,11 +425,27 @@ internal class OnyxPenController(
             appliedInkRevision = inkRevision
             repaintPending = true
         }
+        // Ink the engine painted on the page just left stays on the panel, over the new page, until
+        // the app's drawing of that page is let through and the screen is refreshed.
+        val sheet = page?.let { it.book to it.page }
+        if (sheet != null) {
+            if (appliedSheet != null && sheet != appliedSheet) repaintPending = true
+            appliedSheet = sheet
+        }
         if (page != null && onPenDown != null && isDrawingActive) {
             syncAfterStroke = true
             return
         }
         if (page == null) closeInput() else sync()
+    }
+
+    /**
+     * The pen bar is about to fold because the pen came near the page. Folding only takes the app's
+     * drawing away, so the engine keeps writing instead of pausing for it: a pause here lost the
+     * first stroke to the app's slower path, and it reached the screen only when the pen lifted.
+     */
+    fun expectFold() {
+        foldExpectedUntil = ops.uptimeMillis() + FOLD_WINDOW_MS
     }
 
     fun setForeground(isForeground: Boolean) {
@@ -462,6 +482,20 @@ internal class OnyxPenController(
         if (ops.isRawDrawingCreated() && ops.isRawDrawingInputEnabled() && inputEnabled &&
             !repaintPending && !rawRenderPausedForFlush && !styleChanged && !regionChanged && !uiChanged
         ) {
+            syncPalmLock(page, region)
+            return
+        }
+
+        if ((uiChanged || regionChanged) && ops.uptimeMillis() < foldExpectedUntil &&
+            ops.isRawDrawingCreated() && ops.isRawDrawingInputEnabled() && inputEnabled &&
+            !repaintPending && !rawRenderPausedForFlush && !styleChanged
+        ) {
+            // The bar folding away: the engine takes the larger page as it is and lets the app's
+            // drawing of the folded bar through, without stopping the pen.
+            ops.setLimitRect(region.first, region.second)
+            ops.enableUiPost()
+            appliedRegion = region
+            appliedUiKey = uiKey
             syncPalmLock(page, region)
             return
         }
@@ -647,6 +681,8 @@ internal class OnyxPenController(
     companion object {
         const val UI_SETTLE_MS = 160L
         const val HARDWARE_UI_SETTLE_MS = 420L
+        /** How long after the pen's hover a change of the bar still counts as its folding. */
+        const val FOLD_WINDOW_MS = 600L
         const val INK_REPAINT_DELAY_MS = 80L
         const val INK_REPAINT_SETTLE_MS = 320L
         // The firmware's own reader leaves finished strokes as the pen engine painted them and only
@@ -889,6 +925,8 @@ internal class OnyxPenSession(
     }
 
     fun setForeground(isForeground: Boolean) = controller.setForeground(isForeground)
+
+    fun expectFold() = controller.expectFold()
 
     fun requestPanelFlush(fullClear: Boolean = false) = controller.requestPanelFlush(fullClear)
 

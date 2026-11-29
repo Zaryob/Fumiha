@@ -398,6 +398,33 @@ class InkPenFixesTest {
         assertFalse(fake.ops.any { it.startsWith("setStroke") })
     }
 
+    @Test
+    fun movingToAnotherPageRefreshesThePanelOverInkLeftByTheEngine() {
+        val fake = FakePenOps()
+        val controller = OnyxPenController(ops = fake, onStroke = { _, _, _ -> }, onAvailabilityChanged = {}, onLivePreview = {})
+        fun target(page: Int) = OnyxPenTarget(
+            book = 1, page = page, projection = InkProjection(0f, 0f, 1000f, 1333.333f),
+            bounds = BooxRect(0, 0, 1000, 1400), tool = "pen", shape = "line", color = "#1E1D1B",
+            colorArgb = 0xFF1E1D1B.toInt(), widthDp = 3f, widthPx = 6f, palmLock = false,
+        )
+        controller.attach()
+        controller.setForeground(true)
+        controller.configure(target(2), emptyList(), uiRevision = "pen", inkRevision = 0)
+        fake.advanceBy(OnyxPenController.HARDWARE_UI_SETTLE_MS + 10L)
+
+        // The same page configured again changes nothing.
+        fake.ops.clear()
+        controller.configure(target(2), emptyList(), uiRevision = "pen", inkRevision = 0)
+        assertTrue("${fake.ops}", fake.ops.isEmpty())
+
+        // Turning the page lets the app's drawing through and refreshes the whole panel.
+        controller.configure(target(3), emptyList(), uiRevision = "pen", inkRevision = 0)
+        assertTrue("${fake.ops}", fake.ops.contains("setRawDrawingEnabled(false)") && fake.ops.contains("enableUiPost"))
+        fake.advanceBy(OnyxPenController.INK_REPAINT_SETTLE_MS + 10L)
+        assertTrue("${fake.ops}", fake.ops.contains("refreshPanel"))
+        assertTrue("The pen writes again on the new page: ${fake.ops}", fake.ops.last { it.startsWith("setRawDrawingEnabled") } == "setRawDrawingEnabled(true)")
+    }
+
     private class FakePenOps : PenSessionOps {
         val ops = mutableListOf<String>()
         private data class Scheduled(val token: Any, val runAt: Long, val block: () -> Unit)

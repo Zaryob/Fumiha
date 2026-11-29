@@ -38,6 +38,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -255,6 +259,11 @@ internal fun InkLayer(
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash) }
     }
     val density = LocalDensity.current
+    // The saved ink as one picture, drawn off the main thread and only for strokes it does not hold
+    // yet. Redrawing every stroke through the pen engine on each change of the page made pages with
+    // much ink slow to open and froze the reader for seconds with charcoal, whose grain the engine
+    // rebuilds from textures every time.
+    var baked by remember { mutableStateOf<BakedInk?>(null) }
     val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val previewFrame = if (split) null else LocalInkPreviewFrame.current
@@ -274,7 +283,10 @@ internal fun InkLayer(
             (layerOrigin[0] + xs.max() + margin).toInt() + 1, (layerOrigin[1] + ys.max() + margin).toInt() + 1,
         ))
     }
-    val pointerInput = if (enabled) Modifier.pointerInteropFilter { event ->
+    // With the device's own pen engine the pen never reaches this layer and a hand never draws, so
+    // the layer leaves touches alone: a finger keeps the page's own taps, long presses and swipes
+    // (selecting text, opening a mark) while the pen is out.
+    val pointerInput = if (enabled && !nativeStylus) Modifier.pointerInteropFilter { event ->
         val size = canvasSize
         fun paperPoint(x: Float, y: Float): Offset {
             val inkW = READER_INK_WIDTH.toFloat()
@@ -472,6 +484,23 @@ internal fun InkLayer(
     fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
         drawStrokeEntry(entry, projection, state.color, nativeRenderer, isPreview, isLassoPreview)
 
+    val colorScreen = state.color
+    LaunchedEffect(saved, canvasSize, projection, colorScreen, density) {
+        val size = canvasSize
+        if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
+        val previous = baked
+        val next = withContext(InkBakery) {
+            bakeInk(previous, saved, strokes, InkBakeConfig(size, projection, colorScreen, density.density), nativeRenderer)
+        }
+        if (next !== previous) {
+            baked = next
+            previous?.let { old -> if (old.software !== next.software) old.software.recycle() }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { baked?.software?.recycle() }
+    }
+
     fun DrawScope.clipToPaper(block: DrawScope.() -> Unit) {
         val left = projection?.left ?: 0f
         val top = projection?.top ?: 0f
@@ -491,8 +520,22 @@ internal fun InkLayer(
         // stroke being dragged redraws only the layer above, so the page's other ink, which the
         // device's engine draws stroke by stroke, is not drawn again for every move of the pen.
         Canvas(Modifier.matchParentSize()) {
-            val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
-            clipToPaper { shown.forEach { drawEntry(it, isPreview = false, isLassoPreview = false) } }
+            val layer = baked
+            val fits = layer != null && layer.config.size == canvasSize && layer.config.projection == projection &&
+                layer.config.colorScreen == colorScreen
+            if (layer != null && fits && gesture.erased.isEmpty()) {
+                // Multiplied, as a marker is, so print under the ink stays as dark as it was.
+                drawImage(layer.display, blendMode = BlendMode.Multiply)
+                // Strokes saved since the picture was made are drawn as they are until it catches up;
+                // after an erase or undo the earlier picture shows for that moment.
+                val held = layer.strokes.size
+                if (saved.size > held && saved.subList(0, held) == layer.strokes) {
+                    clipToPaper { strokes.subList(held, strokes.size).forEach { drawEntry(it, isPreview = false, isLassoPreview = false) } }
+                }
+            } else {
+                val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
+                clipToPaper { shown.forEach { drawEntry(it, isPreview = false, isLassoPreview = false) } }
+            }
         }
         Canvas(Modifier.matchParentSize()) {
             val hwPreview = nativePreview?.value?.takeIf { it.points.isNotEmpty() && gesture.points.isEmpty() }
@@ -901,4 +944,70 @@ internal fun SplitPane(
             }
         }
     }
+}
+
+
+/** What a baked ink picture was drawn for: if any of it changes, it is drawn again from the start. */
+private data class InkBakeConfig(
+    val size: IntSize,
+    val projection: InkProjection?,
+    val colorScreen: Boolean,
+    val density: Float,
+)
+
+/** The saved strokes [strokes] drawn into [software], with [display] the copy the screen shows. */
+private class BakedInk(
+    val config: InkBakeConfig,
+    val strokes: List<DemoStroke>,
+    val software: android.graphics.Bitmap,
+    val display: androidx.compose.ui.graphics.ImageBitmap,
+)
+
+/** One thread draws the ink pictures, so the pen engine is never driven from two at once. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val InkBakery = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+
+/**
+ * Draws [saved] into a picture. When [previous] was drawn the same way and [saved] only adds
+ * strokes to what it holds, only the added strokes are drawn, onto a copy of it.
+ */
+private suspend fun bakeInk(
+    previous: BakedInk?,
+    saved: List<DemoStroke>,
+    strokes: List<StrokeData>,
+    config: InkBakeConfig,
+    nativeRenderer: NativeStrokeRenderer?,
+): BakedInk {
+    val reuse = previous?.takeIf {
+        it.config == config && !it.software.isRecycled && saved.size >= it.strokes.size && saved.subList(0, it.strokes.size) == it.strokes
+    }
+    if (reuse != null && reuse.strokes.size == saved.size) return reuse
+    val context = kotlin.coroutines.coroutineContext
+    val from = reuse?.strokes?.size ?: 0
+    val software = reuse?.software?.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        ?: android.graphics.Bitmap.createBitmap(config.size.width, config.size.height, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = androidx.compose.ui.graphics.Canvas(software.asImageBitmap())
+        val size = androidx.compose.ui.geometry.Size(config.size.width.toFloat(), config.size.height.toFloat())
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(config.density), androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, size,
+        ) {
+            val projection = config.projection
+            val left = projection?.left ?: 0f
+            val top = projection?.top ?: 0f
+            clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
+                for (index in from until strokes.size) {
+                    context.ensureActive()
+                    drawStrokeEntry(strokes[index], projection, config.colorScreen, nativeRenderer, isPreview = false, isLassoPreview = false)
+                }
+            }
+        }
+    } catch (error: Throwable) {
+        software.recycle()
+        throw error
+    }
+    // The screen draws from graphics memory; the software picture is kept to add the next strokes to.
+    val display = runCatching { software.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull()
+        ?: software.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+    return BakedInk(config, saved, software, display.asImageBitmap())
 }

@@ -186,6 +186,15 @@ class ReadingActivity : FragmentActivity() {
     private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     /** The touch that woke the screen goes no further, so it does not also turn the page. */
     private var swallowingWakeTouch = false
+    /** Where the pen writes on the page, and the bars and panels over it, for the pen's hover. */
+    private var penHoverPage: BooxRect? = null
+    private var penHoverOverlays: List<BooxRect> = emptyList()
+    private var penHoverFolded = false
+    /** The page area the pen writes in, and whether the pen engine is taking the pen there now. */
+    private var penSurface: BooxRect? = null
+    private var penEngineActive = false
+    /** A pen touch on the page that the engine takes, kept from the views beneath. */
+    private var swallowingPenTouch = false
     private val refreshCadence = ReaderRefreshCadence()
     private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
@@ -290,6 +299,11 @@ class ReadingActivity : FragmentActivity() {
                 return dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
             }
 
+            override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+                foldPenToolsOnHover(event)
+                return callback.dispatchGenericMotionEvent(event)
+            }
+
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     swallowingWakeTouch = wakeTimer.activity()
@@ -300,6 +314,7 @@ class ReadingActivity : FragmentActivity() {
                     }
                     return true
                 }
+                if (keepPenTouchFromViews(event)) return true
                 return callback.dispatchTouchEvent(event)
             }
         }
@@ -448,7 +463,10 @@ class ReadingActivity : FragmentActivity() {
                                         region = overlayBounds["inkViewport"],
                                         overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
                                         hasModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible,
-                                        onAvailabilityChanged = { nativeStylusActive = it },
+                                        onAvailabilityChanged = {
+                                            nativeStylusActive = it
+                                            penEngineActive = it
+                                        },
                                         onLivePreview = { nativeLivePreview.value = it },
                                     )
                                 }
@@ -635,6 +653,53 @@ class ReadingActivity : FragmentActivity() {
         readerResumed = true
         updateNativePenFocus()
         updateStandbyLock()
+    }
+
+    /**
+     * Folds the pen bar and its panels as the pen comes near the page, before it writes: once the
+     * pen engine holds the screen, a panel folded at the first touch only went away when the pen
+     * lifted. A pen held over a bar or panel leaves it open, so its buttons can still be pressed.
+     */
+    private fun foldPenToolsOnHover(event: MotionEvent) {
+        if (event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_EXIT -> penHoverFolded = false
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                if (penHoverFolded) return
+                val page = penHoverPage ?: return
+                val x = event.x.roundToInt()
+                val y = event.y.roundToInt()
+                fun BooxRect.holds(margin: Int) = x in (left - margin)..(right + margin) && y in (top - margin)..(bottom + margin)
+                if (!page.holds(0) || penHoverOverlays.any { it.holds(PEN_HOVER_MARGIN_PX) }) return
+                if (!model.state.penToolsOpen()) return
+                penHoverFolded = true
+                onyxPenSession?.expectFold()
+                dispatch("penFold")
+            }
+        }
+    }
+
+    /**
+     * The pen engine reads the pen itself, but the window is handed the same touch: on the page it
+     * reached the book view, and a pen set down in a page-turn zone turned the page. While the engine
+     * takes the pen, a pen touch on the page goes no further. The pen still presses the bars and
+     * panels, and while the engine pauses the app's own ink layer still takes the stroke.
+     */
+    private fun keepPenTouchFromViews(event: MotionEvent): Boolean {
+        val pen = event.getToolType(0).let { it == MotionEvent.TOOL_TYPE_STYLUS || it == MotionEvent.TOOL_TYPE_ERASER }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val surface = penSurface
+            val x = event.x.roundToInt()
+            val y = event.y.roundToInt()
+            fun BooxRect.holds() = x in left..right && y in top..bottom
+            swallowingPenTouch = pen && penEngineActive && surface != null && surface.holds() &&
+                penHoverOverlays.none { it.holds() }
+        }
+        val swallow = swallowingPenTouch
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            swallowingPenTouch = false
+        }
+        return swallow
     }
 
     override fun onTrimMemory(level: Int) {
@@ -1086,12 +1151,21 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         } else null
+        // The pen's hover folds the pen bar over the page it writes on, not over the bars themselves.
+        androidx.compose.runtime.SideEffect {
+            penHoverPage = target?.bounds
+            penHoverOverlays = overlays
+            penSurface = region.takeIf { target != null }
+        }
 
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
         val session = remember(host, boox) {
-            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview)
+            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview,
+                // The pen bar and its panels fold as soon as the pen writes on the page, as in a
+                // notebook; the engine takes the new screen once the pen lifts.
+                onPenDown = { runOnUiThread { if (model.state.penToolsOpen()) dispatch("penFold") } })
         }
         DisposableEffect(session) {
             onyxPenSession = session
@@ -1363,8 +1437,12 @@ class ReadingActivity : FragmentActivity() {
             },
         )
         // While the pen is out the book view takes no touch of its own: a pen stroke or a resting
-        // hand must not turn the page or start a selection under the ink.
-        if (state.b("r.pen.on")) Box(modifier.pointerInteropFilter { true })
+        // hand must not turn the page or start a selection under the ink. With the device's own pen
+        // engine the pen never reaches the view, so a finger keeps its taps and long presses there,
+        // and the palm lock is what keeps a resting hand off the page.
+        if (state.b("r.pen.on") && !io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput.current) {
+            Box(modifier.pointerInteropFilter { true })
+        }
         val layoutKey = preferences.toString()
         LaunchedEffect(document, layoutKey, epubSize) {
             model.onEpubLayout(document, layoutKey, epubSize.width, epubSize.height)
@@ -1441,6 +1519,8 @@ class ReadingActivity : FragmentActivity() {
                         val view = fragment.view ?: return false
                         if (view.width == 0 || view.height == 0) return false
                         if (model.state.s("r.split") != "text") host.requestFocus()
+                        // A tap on a pen mark opens the words it marks instead of turning the page.
+                        if (model.openEpubInkMark(event.point.x, event.point.y)) return true
                         dispatch("zone:${touchZoneIndex(event.point.x / view.width, event.point.y / view.height)}")
                         return true
                     }
@@ -1617,3 +1697,6 @@ private const val PEN_BAR_FLUSH_DELAY_MS = 250L
 
 // The pen bar and its options panel on a notebook page or in the live note; the pen engine keeps off them.
 private val NOTE_PEN_OVERLAYS = setOf("notePenBar", "penPanel")
+
+/** How near to a pen bar or panel the pen may hover and still leave it open, for its buttons. */
+private const val PEN_HOVER_MARGIN_PX = 48

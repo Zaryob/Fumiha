@@ -43,6 +43,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -219,9 +223,26 @@ private fun ReadingScreen(
             if (status) {
                 ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
-            if (zoneEnabled && !pen && !state.liveNoteOpen() && (!live || !state.b("r.epub") || menu)) {
+            // With the device's own pen engine a finger never draws, so the page keeps its taps, long
+            // presses and swipes while the pen is out; only the pen's own touches are set aside.
+            val fingerPage = pen && LocalNativeStylusInput.current
+            if (zoneEnabled && (!pen || fingerPage) && !state.liveNoteOpen() && (!live || !state.b("r.epub") || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
-                val zones = (if (live) documentSurface else Modifier.fillMaxSize()).pointerInput(flow, menu, touch, spread) {
+                val penTouches = if (fingerPage) Modifier.pointerInput(Unit) {
+                    // Seen before the page's gestures, so a pen touching down while its engine is
+                    // briefly paused does not turn the page or select text.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
+                            down.consume()
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                } else Modifier
+                val zones = (if (live) documentSurface else Modifier.fillMaxSize()).then(penTouches).pointerInput(flow, menu, touch, spread) {
                     detectTapGestures(
                         onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
                         onLongPress = if (!menu && live && !state.b("r.epub") && !book.fixed) {
