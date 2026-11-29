@@ -221,7 +221,8 @@ internal fun InkLayer(
     val page = state.i("r.page")
     val tool = state.s("r.pen.tool")
     val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
-    val touch = state.b("r.touch") && !state.penPalmLock()
+    // A tap still folds open pen bars and panels when page taps are otherwise switched off.
+    val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
     val nativeStylus = !split && LocalNativeStylusInput.current
     val nativeRenderer = LocalNativeStrokeRenderer.current

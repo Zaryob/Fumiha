@@ -305,6 +305,16 @@ data class UiState internal constructor(
             else -> null
         }
     }
+    /**
+     * Whether the pen's bars or a panel beside them are open, rather than folded into the pen
+     * button. Any touch on the page, by hand or by pen, folds them.
+     */
+    fun penToolsOpen(): Boolean = when {
+        b("r.quick") && b("r.quickOpen") -> true
+        !b("r.pen.on") -> false
+        !b("r.quick") && value("r.pen.expanded") != false -> true
+        else -> penPanel() != null
+    }
     fun penShape(): String = s("r.pen.shape", "line")
     fun penPalmLock(): Boolean = b("r.pen.palm")
     fun readerTouchEnabled(): Boolean = b("r.touch") && !(b("r.pen.on") && penPalmLock())

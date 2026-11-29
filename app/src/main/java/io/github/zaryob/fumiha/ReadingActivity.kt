@@ -921,6 +921,9 @@ class ReadingActivity : FragmentActivity() {
 
     private fun commitNativeInk(target: OnyxPenTarget, samples: List<InkSample>, erasing: Boolean) {
         if (model.state.i("r.book") != target.book || model.state.i("r.page") != target.page) return
+        // A pen touch on the page folds the open pen bars into their button, as a finger does. It
+        // waits for the lift: changing the bars mid-stroke would interrupt the pen.
+        if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
         if (erasing) {
             val mode = if (target.tool == "eraser") penEraseMode(model.state.s("r.pen.erase")) else "stroke"
             val radius = penEraserRadius(mode)

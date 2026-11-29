@@ -3009,10 +3009,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.bms" to bookmarks.keys.sorted())
     }
 
-    /** A tap on the page puts the open floating tool bar away, and does nothing else. */
+    /** A tap on the page folds the open pen bars and panels into the pen button, and does nothing else. */
     private fun closeFloatingBar(): Boolean {
-        if (!state.b("r.quick") || !state.b("r.quickOpen") || state.b("r.menu")) return false
-        state = state.update("r.quickOpen" to false, "r.pen.sub" to null)
+        if (state.b("r.menu") || !state.penToolsOpen()) return false
+        reduce("penFold")
         return true
     }
 

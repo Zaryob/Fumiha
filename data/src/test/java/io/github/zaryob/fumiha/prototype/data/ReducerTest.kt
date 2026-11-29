@@ -617,6 +617,20 @@ class ReducerTest {
         assertEquals(picked.penPreset(1).tool, picked.s("r.pen.tool"))
     }
 
+    @Test fun aTouchOnThePageFoldsThePenToolsIntoTheirButton() {
+        val open = initialCatalogState().update("screen" to "reader", "r.pen.on" to true, "r.pen.expanded" to true,
+            "r.pen.tool" to "pen", "r.pen.sub" to "style")
+        assertTrue(open.penToolsOpen())
+        val folded = open.reduce("zone:4")
+        assertFalse(folded.penToolsOpen())
+        // The pen stays in hand; only its bars fold away.
+        assertTrue(folded.b("r.pen.on"))
+        // An eraser's panel is hidden, not reopened, when the bars come back.
+        val eraser = open.update("r.pen.tool" to "eraser", "r.pen.sub" to null).reduce("penFold")
+        assertEquals("hide", eraser.s("r.pen.sub"))
+        assertFalse(eraser.penToolsOpen())
+    }
+
     @Test fun theLiveNoteEraserTakesTheStrokeItCrosses() {
         val written = initialCatalogState()
             .reduce("liveInk:3:#1E1D1B:100,300 500,300:4")

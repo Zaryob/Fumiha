@@ -86,10 +86,7 @@ internal class Reducer(private var state: UiState) {
             }
             "up" -> up()
             "zone" -> when {
-                flag("r.quick") && flag("r.quickOpen") && !flag("r.menu") -> {
-                    save("r.quickOpen", false)
-                    save("r.pen.sub", null)
-                }
+                state.penToolsOpen() && !flag("r.menu") -> penFold()
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 flag("r.menu") -> menu(false)
                 flag("r.touch") && !(flag("r.pen.on") && flag("r.pen.palm")) -> zoneAction(list("zones").getOrNull(delta)?.toString().orEmpty())
@@ -126,6 +123,8 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.sub", null)
             }
             "penSphere" -> penSphere()
+            // A touch on the page folds the pen's bars and panels back into the pen button.
+            "penFold" -> penFold()
             "penDock" -> {
                 // "side" follows the folded button's edge, so left and right are no longer pinned.
                 save("r.pen.dock", first.takeIf { it in listOf("top", "bottom") })
@@ -441,6 +440,12 @@ internal class Reducer(private var state: UiState) {
         if (!reader || int("r.book") != id) return
         val next = rest.getOrNull(index) ?: rest.lastOrNull()
         if (next == null) library() else open(next)
+    }
+
+    private fun penFold() {
+        save("r.quickOpen", false)
+        save("r.pen.expanded", false)
+        save("r.pen.sub", "hide".takeIf { text("r.pen.tool") in penPanelTools })
     }
 
     private fun penSphere() {
