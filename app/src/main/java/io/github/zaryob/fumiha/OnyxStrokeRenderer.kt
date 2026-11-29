@@ -103,7 +103,7 @@ internal class OnyxStrokeRenderer(
             if (pressure < 0f) return false
             val tiltX = samples[at + 3]
             val tiltY = samples[at + 4]
-            points += if (kind == "pencil" && !tiltX.isNaN() && !tiltY.isNaN()) {
+            points += if ((kind == "pencil" || kind == "charcoal") && !tiltX.isNaN() && !tiltY.isNaN()) {
                 tilted = true
                 val tx = tiltX.toInt()
                 val ty = tiltY.toInt()
@@ -121,17 +121,9 @@ internal class OnyxStrokeRenderer(
                 // The firmware's pencil widens as the pen leans; a stroke that kept its tilt is
                 // redrawn the same way so it does not shrink once the page is repainted.
                 "pencil" -> NeoCharcoalPenV2Wrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
-                "charcoal" -> NeoCharcoalPenWrapper.drawNormalStroke(
-                    PenRenderArgs()
-                        .setCreateArgs(ShapeCreateArgs().setMaxPressure(maxPressure))
-                        .setCanvas(canvas)
-                        .setPaint(paint)
-                        .setColor(argb)
-                        .setStrokeWidth(widthPx)
-                        .setPoints(points)
-                        .setScreenMatrix(android.graphics.Matrix())
-                        .setErase(false),
-                )
+                // The firmware's charcoal widens as the pen leans too; drawn without the tilt, a stroke
+                // written with the pen leaning dropped to a thin line the moment the page was repainted.
+                "charcoal" -> NeoCharcoalPenWrapper.drawNormalStroke(charcoalArgs(canvas, points, widthPx, argb).setTiltEnabled(tilted))
                 else -> {
                     // The firmware's log shows it building the fountain pen three pixels wider
                     // than the width it is given; the saved stroke is drawn as wide as that.

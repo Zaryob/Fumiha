@@ -23,8 +23,11 @@ fun usesPressureWidth(tool: String): Boolean =
  */
 fun recordsInkPressure(tool: String): Boolean = usesPressureWidth(tool) || tool == "marker" || tool == "ballpoint"
 
-/** The BOOX pencil widens as the pen leans, so its strokes keep the pen's tilt. */
-fun recordsInkTilt(tool: String): Boolean = tool == "pencil"
+/**
+ * The BOOX pencil and charcoal widen as the pen leans (the firmware builds both with tilt on, at a
+ * tilt scale of 3), so their strokes keep the pen's tilt.
+ */
+fun recordsInkTilt(tool: String): Boolean = tool == "pencil" || tool == "charcoal"
 
 fun inkWidthFactor(pressure: Float?): Float = pressure?.let { 0.45f + it * 0.9f } ?: 1f
 

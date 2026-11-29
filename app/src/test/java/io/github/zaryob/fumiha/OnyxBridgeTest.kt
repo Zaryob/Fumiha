@@ -77,6 +77,7 @@ class OnyxBridgeTest {
         // Strokes saved before tilt was kept still read as they did.
         assertEquals(listOf(InkSample(1f, 2f, .3f)), parseInkSamples("1,2,300"))
         assertTrue(recordsInkTilt("pencil"))
+        assertTrue(recordsInkTilt("charcoal"))
         assertTrue(!recordsInkTilt("ballpoint"))
     }
 
