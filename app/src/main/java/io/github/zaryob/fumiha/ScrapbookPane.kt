@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -42,11 +43,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -127,112 +131,115 @@ internal fun ScrapbookPane(
     val active = notebooks.firstOrNull { it.id == book.notebookId } ?: notebooks.firstOrNull { it.id == state.s("notes.active") }
     var choosing by remember { mutableStateOf(false) }
     var highlights by remember { mutableStateOf(false) }
+    var layoutMenu by remember { mutableStateOf(false) }
     DisposableEffect(book) { onDispose { book.finishEditing(); book.flush() } }
-    BoxWithConstraints(modifier.background(PaperLift).consumeBackgroundTaps().imePadding().testTag("scrapbook")) {
+    BoxWithConstraints(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("scrapbook")) {
     val sideBySide = maxWidth >= 560.dp
+    // Half of the screen beside a book still has room for "Seç · Kalem · Metin" written out.
+    val showToolLabels = maxWidth >= (if (highlights) 760.dp else 360.dp)
     if (highlights && !sideBySide) {
         ScrapbookHighlights(model, state, Modifier.fillMaxSize(), allowDrag = false, onClose = { highlights = false },
             onPick = { highlights = false })
         return@BoxWithConstraints
     }
-    val splitHorizontal = state.s("r.splitStyle", "h") != "v"
     Row(Modifier.fillMaxSize()) {
     if (highlights) {
         ScrapbookHighlights(model, state, Modifier.weight(.42f).fillMaxHeight(), allowDrag = true,
             onClose = { highlights = false }, onPick = {})
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
     }
     Column(
         Modifier.weight(1f).fillMaxHeight()
-            .then(
-                if (placement == "split") {
-                    Modifier.registerOverlayBounds("splitPane").drawBehind {
-                        val s = 1.5.dp.toPx()
-                        if (splitHorizontal) drawLine(Ink, Offset(s / 2f, 0f), Offset(s / 2f, size.height), s)
-                        else drawLine(Ink, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
-                    }
-                } else Modifier
-            ),
+            .then(if (placement == "split") Modifier.registerOverlayBounds("splitPane").border(1.dp, HairlineStrong) else Modifier),
     ) {
-        // Single calm header row: title selector on left, plain text tools and undo on right.
+        // Header: where you are, a way to another notebook, and out.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .background(Paper)
-                .drawBehind {
-                    val s = 1.5.dp.toPx()
-                    drawLine(Ink, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
-                }
-                .padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (placement) {
-                "overlay" -> ScrapTopChevron(stringResource(R.string.scrap_back_to_book)) { dispatch("scrapClose") }
-                "full" -> ScrapTopChevron(stringResource(R.string.scrap_all_notebooks)) { dispatch("notesIndex") }
+                "overlay" -> BarButton("back", stringResource(R.string.scrap_back_to_book)) { dispatch("scrapClose") }
+                "full" -> BarButton("back", stringResource(R.string.scrap_all_notebooks)) { dispatch("notesIndex") }
             }
             Row(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("scrapbook-title")
-                    .clickable(role = Role.Button) { choosing = !choosing }
-                    .padding(end = 4.dp),
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape).testTag("scrapbook-title")
+                    .clickable(role = Role.Button) { layoutMenu = false; choosing = !choosing }.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    active?.title ?: stringResource(R.string.scrap_notebook),
-                    color = Ink,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
+                    if (choosing) stringResource(R.string.scrap_notebook) else (active?.title ?: stringResource(R.string.scrap_notebook)),
+                    color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Text(if (choosing) "⌃" else "⌄", color = InkSecondary, fontSize = 15.sp)
+                Text(if (choosing) "⌃" else "⌄", color = InkSecondary, fontSize = 18.sp)
             }
-            ModeButton(stringResource(R.string.scrap_select), "select", book)
-            ModeButton(stringResource(R.string.scrap_pen), "pen", book)
-            ModeButton(stringResource(R.string.scrap_text), "text", book)
-            if (book.selection.isNotEmpty()) {
-                ScrapTopWord(stringResource(R.string.scrap_delete)) { book.deleteSelection() }
-            }
-            ScrapTopWord(stringResource(R.string.scrap_undo), enabled = book.canUndo) {
-                book.finishEditing()
-                book.undo()
-            }
-        }
-        if (choosing) {
-            NotebookChooser(
-                state = state,
-                activeId = book.notebookId,
-                placement = placement,
-                onOpenHighlights = {
+            when (placement) {
+                "split" -> {
+                    BarButton("split", stringResource(R.string.scrap_layout), emphasized = layoutMenu) {
+                        choosing = false
+                        layoutMenu = !layoutMenu
+                    }
+                    BarButton("expand", stringResource(R.string.scrap_full_screen)) { dispatch("go:notes") }
+                    BarButton("close", stringResource(R.string.scrap_close)) { dispatch("split:text") }
+                }
+                else -> BarButton("highlighter", stringResource(R.string.scrap_highlights)) {
                     book.finishEditing()
                     choosing = false
                     highlights = !highlights
-                },
-                dispatch = dispatch,
-                close = { choosing = false },
-            )
+                }
+            }
+            BarButton("share", stringResource(R.string.scrap_export)) { dispatch("exportStudyNote") }
+        }
+        if (placement == "split" && layoutMenu && !choosing) {
+            val style = state.s("r.splitStyle", "h")
+            val ratio = state.s("r.splitRatio", "55").ifEmpty { "55" }
+            val swapped = state.b("r.splitSwap")
+            FlowRow(
+                Modifier.fillMaxWidth().background(PaperLift).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BarButton(null, stringResource(R.string.scrap_side_by_side), text = true, emphasized = style == "h") {
+                    dispatch("set:r.splitStyle:h")
+                }
+                BarButton(null, stringResource(R.string.scrap_stacked), text = true, emphasized = style == "v") {
+                    dispatch("set:r.splitStyle:v")
+                }
+                listOf("55" to "45/55", "50" to "50/50", "40" to "60/40").forEach { (key, label) ->
+                    BarButton(null, label, text = true, emphasized = ratio == key) { dispatch("set:r.splitRatio:$key") }
+                }
+                BarButton("swap", stringResource(R.string.scrap_swap_sides), text = true, emphasized = swapped) {
+                    dispatch("tog:r.splitSwap")
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        if (choosing) {
+            NotebookChooser(state, book.notebookId, dispatch) { choosing = false }
             return@Column
         }
+        // Tools.
+        Row(
+            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ModeButton("select", stringResource(R.string.scrap_select), "select", book, showToolLabels)
+            ModeButton("pen", stringResource(R.string.scrap_pen), "pen", book, showToolLabels)
+            ModeButton("keyboard", stringResource(R.string.scrap_text), "text", book, showToolLabels)
+            Spacer(Modifier.weight(1f))
+            if (book.selection.isNotEmpty()) BarButton("trash", stringResource(R.string.scrap_delete)) { book.deleteSelection() }
+            BarButton("undo", stringResource(R.string.scrap_undo), enabled = book.canUndo) { book.finishEditing(); book.undo() }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         val pending = book.pending
         if (pending != null) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Paper)
-                    .drawBehind {
-                        val s = 1.dp.toPx()
-                        drawLine(Ink, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
-                    }
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .testTag("scrapbook-placing"),
+                Modifier.fillMaxWidth().background(PaperTint).padding(horizontal = 14.dp, vertical = 6.dp).testTag("scrapbook-placing"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -241,68 +248,27 @@ internal fun ScrapbookPane(
                 BarButton(null, stringResource(R.string.scrap_cancel), text = true) { book.pending = null }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
             if (book.loaded) ScrapSheet(book, state.noteTemplate(), dispatch)
             else Text(stringResource(R.string.scrap_loading), color = InkSecondary)
         }
-        // Calm bottom page row directly on the sheet backdrop: ‹  2 / 6  ›  + Sayfa
+        // Pages.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         ) {
-            val prevEnabled = book.pageIndex > 0
-            val nextEnabled = book.pageIndex < book.pages.lastIndex
-            val prevPageLabel = stringResource(R.string.scrap_previous_page)
-            val nextPageLabel = stringResource(R.string.scrap_next_page)
-            val addPageLabel = stringResource(R.string.scrap_add_page)
-            Box(
-                Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = prevPageLabel }
-                    .clickable(enabled = prevEnabled, role = Role.Button) {
-                        book.finishEditing()
-                        book.goTo(book.pageIndex - 1)
-                    },
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.clip(ControlShape).border(1.dp, HairlineStrong, ControlShape),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("‹", color = if (prevEnabled) Ink else InkTertiary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                BarButton("left", stringResource(R.string.scrap_previous_page), enabled = book.pageIndex > 0) { book.finishEditing(); book.goTo(book.pageIndex - 1) }
+                Text("${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}", Modifier.widthIn(min = 64.dp).testTag("scrapbook-page"),
+                    color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                BarButton("right", stringResource(R.string.scrap_next_page), enabled = book.pageIndex < book.pages.lastIndex) { book.finishEditing(); book.goTo(book.pageIndex + 1) }
             }
-            Text(
-                "${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}",
-                Modifier.testTag("scrapbook-page"),
-                color = InkSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            Box(
-                Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = nextPageLabel }
-                    .clickable(enabled = nextEnabled, role = Role.Button) {
-                        book.finishEditing()
-                        book.goTo(book.pageIndex + 1)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("›", color = if (nextEnabled) Ink else InkTertiary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Box(
-                Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = addPageLabel }
-                    .clickable(role = Role.Button) {
-                        book.finishEditing()
-                        book.addPage()
-                    }
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(R.string.scrap_add_page_short), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.clip(ControlShape).border(1.dp, HairlineStrong, ControlShape)) {
+                BarButton("plus", stringResource(R.string.scrap_add_page)) { book.finishEditing(); book.addPage() }
             }
         }
     }
@@ -321,7 +287,7 @@ private fun ScrapbookSourcePane(model: ReadingModel, state: UiState, modifier: M
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Paper).consumeBackgroundTaps(),
         ) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Row(
                 Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -350,17 +316,17 @@ private fun ScrapbookHighlights(
         if (allBooks) catalog = model.libraryScrapHighlights()
     }
     val items = if (allBooks) catalog else current
-    Column(modifier.background(Paper).consumeBackgroundTaps().pointerInput(Unit) {
+    Column(modifier.background(PaperLift).consumeBackgroundTaps().pointerInput(Unit) {
         detectDragGestures { change, _ -> change.consume() }
     }) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarButton("back", stringResource(R.string.scrap_back), onClick = onClose)
             Text(stringResource(R.string.scrap_highlights), Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, maxLines = 1)
             if (inReader) {
                 BarButton(null, stringResource(if (allBooks) R.string.scrap_all_books else R.string.scrap_this_book)) { allBooks = !allBooks }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.5.dp).background(Ink))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         if (items.isNullOrEmpty()) {
             Text(stringResource(if (items == null) R.string.scrap_loading else R.string.scrap_no_highlights),
                 Modifier.padding(16.dp), color = InkSecondary)
@@ -377,7 +343,7 @@ private fun ScrapbookHighlights(
                     }
                     if (allowDrag) ScrapbookDragHandle(book, item, onClick = pick)
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             }
         }
     }
@@ -431,11 +397,11 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).background(Paper).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon("plus", Modifier.size(20.dp), Ink)
+            Icon("plus", Modifier.size(20.dp), InkSecondary)
             Box(Modifier.weight(1f)) {
                 if (title.isEmpty()) Text(stringResource(R.string.scrap_new_notebook), color = InkTertiary, fontSize = 17.sp)
                 BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("notebook-index-title"), singleLine = true,
@@ -450,7 +416,7 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
             state.studyNotebooks().forEach { notebook ->
                 val preview = previews[notebook.id]
                 Column(
-                    Modifier.width(184.dp).testTag("notebook-index-item")
+                    Modifier.width(184.dp).clip(ControlShape).testTag("notebook-index-item")
                         .clickable(role = Role.Button) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -469,7 +435,7 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
 /** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
 @Composable
 private fun PagePreview(page: ScrapPage, modifier: Modifier) {
-    BoxWithConstraints(modifier.border(1.5.dp, Ink).background(PaperLift)) {
+    BoxWithConstraints(modifier.border(1.dp, HairlineStrong).background(PaperLift)) {
         val density = LocalDensity.current
         val scale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
         val height = with(density) { (SCRAP_HEIGHT * scale).toDp() }
@@ -482,13 +448,14 @@ private fun PagePreview(page: ScrapPage, modifier: Modifier) {
                 }
             }
             page.items.forEach { item ->
+                val shape = RoundedCornerShape(2.dp)
                 Text(
                     item.text,
                     Modifier
                         .offset { IntOffset((item.x * scale).roundToInt(), (item.y * scale).roundToInt()) }
                         .width(with(density) { (item.w * scale).toDp() })
                         .heightIn(max = with(density) { (max(item.h, 60f) * scale).toDp() })
-                        .then(if (item.isQuote) Modifier.border(1.dp, Ink).background(PaperLift) else Modifier)
+                        .then(if (item.isQuote) Modifier.border(0.75.dp, HairlineStrong, shape).background(Paper, shape) else Modifier)
                         .padding(with(density) { (10f * scale).toDp() }),
                     color = Ink,
                     fontSize = with(density) { (30f * scale).toSp() },
@@ -501,30 +468,23 @@ private fun PagePreview(page: ScrapPage, modifier: Modifier) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NotebookChooser(
-    state: UiState,
-    activeId: String,
-    placement: String,
-    onOpenHighlights: () -> Unit,
-    dispatch: (String) -> Unit,
-    close: () -> Unit,
-) {
+private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String) -> Unit, close: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var renamingId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deletingId by remember { mutableStateOf<String?>(null) }
     val notebooks = state.studyNotebooks()
     Column(
-        Modifier.fillMaxSize().background(Paper).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         notebooks.forEach { notebook ->
             val current = notebook.id == activeId
             when {
                 renamingId == notebook.id -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape)
+                        .border(1.5.dp, Ink, ControlShape).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -544,7 +504,8 @@ private fun NotebookChooser(
                     BarButton("close", stringResource(R.string.scrap_cancel)) { renamingId = null }
                 }
                 deletingId == notebook.id -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).background(PaperTint)
+                        .border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -556,23 +517,24 @@ private fun NotebookChooser(
                     BarButton(null, stringResource(R.string.scrap_cancel), text = true) { deletingId = null }
                 }
                 else -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                        .border(if (current) 2.dp else 1.dp, Ink)
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape)
+                        .border(if (current) 2.dp else 1.dp, if (current) Ink else HairlineStrong, ControlShape)
                         .semantics { selected = current }
                         .clickable(role = Role.Button) { dispatch("noteSelect:${notebook.id}"); close() }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(notebook.title, Modifier.weight(1f), color = Ink, fontSize = 16.sp,
+                    Icon("notes", Modifier.size(20.dp), InkSecondary)
+                    Text(notebook.title, Modifier.weight(1f), color = Ink, fontSize = 17.sp,
                         fontWeight = if (current) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    BarButton(null, stringResource(R.string.scrap_rename), text = true) {
+                    BarButton("edit", stringResource(R.string.scrap_rename)) {
                         deletingId = null
                         renamingId = notebook.id
                         renameText = notebook.title
                     }
                     if (notebooks.size > 1) {
-                        BarButton(null, stringResource(R.string.scrap_delete), text = true) {
+                        BarButton("trash", stringResource(R.string.scrap_delete)) {
                             renamingId = null
                             deletingId = notebook.id
                         }
@@ -581,13 +543,13 @@ private fun NotebookChooser(
             }
         }
         val activeTemplate = state.noteTemplate()
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteTemplateChoices.forEach { (id, label) ->
                 val current = id == activeTemplate
                 Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp)
-                        .background(Paper)
-                        .border(if (current) 2.dp else 1.dp, Ink)
+                    Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape)
+                        .background(if (current) PaperTint else PaperLift)
+                        .border(if (current) 2.dp else 1.dp, if (current) Ink else HairlineStrong, ControlShape)
                         .testTag("scrapbook-template-$id")
                         .semantics { selected = current }
                         .clickable(role = Role.Button) { dispatch("noteTemplate:$id") }
@@ -600,14 +562,15 @@ private fun NotebookChooser(
             }
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.dp, Ink).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Icon("plus", Modifier.size(20.dp), InkSecondary)
             Box(Modifier.weight(1f)) {
-                if (title.isEmpty()) Text(stringResource(R.string.scrap_new_notebook), color = InkTertiary, fontSize = 16.sp)
+                if (title.isEmpty()) Text(stringResource(R.string.scrap_new_notebook), color = InkTertiary, fontSize = 17.sp)
                 BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("scrapbook-new-title"), singleLine = true,
-                    textStyle = TextStyle(color = Ink, fontSize = 16.sp), cursorBrush = SolidColor(Ink))
+                    textStyle = TextStyle(color = Ink, fontSize = 17.sp), cursorBrush = SolidColor(Ink))
             }
             BarButton(null, stringResource(R.string.scrap_create), text = true, emphasized = true) {
                 dispatch("noteCreate:${title.trim()}")
@@ -615,105 +578,16 @@ private fun NotebookChooser(
                 close()
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
-        ChooserActionRow(stringResource(R.string.scrap_highlights)) { onOpenHighlights() }
-        ChooserActionRow(stringResource(R.string.scrap_export), lastRow = placement != "split") {
-            close()
-            dispatch("exportStudyNote")
-        }
-        if (placement == "split") {
-            val style = state.s("r.splitStyle", "h")
-            val ratio = state.s("r.splitRatio", "55").ifEmpty { "55" }
-            val swapped = state.b("r.splitSwap")
-            FlowRow(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                BarButton(null, stringResource(R.string.scrap_side_by_side), text = true, emphasized = style == "h") {
-                    dispatch("set:r.splitStyle:h")
-                }
-                BarButton(null, stringResource(R.string.scrap_stacked), text = true, emphasized = style == "v") {
-                    dispatch("set:r.splitStyle:v")
-                }
-                listOf("55" to "45/55", "50" to "50/50", "40" to "60/40").forEach { (key, label) ->
-                    BarButton(null, label, text = true, emphasized = ratio == key) { dispatch("set:r.splitRatio:$key") }
-                }
-                BarButton(null, stringResource(R.string.scrap_swap_sides), text = true, emphasized = swapped) {
-                    dispatch("tog:r.splitSwap")
-                }
-            }
-            ChooserActionRow(stringResource(R.string.scrap_full_screen)) {
-                close()
-                dispatch("go:notes")
-            }
-            ChooserActionRow(stringResource(R.string.scrap_close), lastRow = true) {
-                close()
-                dispatch("split:text")
-            }
-        }
     }
 }
 
 @Composable
-private fun ChooserActionRow(label: String, lastRow: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .let {
-                if (lastRow) it else it.drawBehind {
-                    val s = 1.dp.toPx()
-                    drawLine(Ink, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
-                }
-            }
-            .semantics { contentDescription = label }
-            .clickable(role = Role.Button, onClick = onClick),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Normal, maxLines = 1)
-        Text("›", color = InkSecondary, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun ScrapTopChevron(accessibilityLabel: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .widthIn(min = 36.dp)
-            .heightIn(min = 48.dp)
-            .semantics { contentDescription = accessibilityLabel }
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(end = 4.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text("‹", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun ScrapTopWord(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
-            .semantics { contentDescription = label }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = if (enabled) Ink else InkTertiary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
-}
-
-@Composable
-private fun ModeButton(label: String, mode: String, book: ScrapbookController) {
+private fun ModeButton(icon: String, label: String, mode: String, book: ScrapbookController, showLabel: Boolean) {
     val active = book.mode == mode
-    Box(
-        Modifier
-            .widthIn(min = 48.dp)
-            .heightIn(min = 48.dp)
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(ControlShape)
+            .background(if (active) PaperTint else Color.Transparent)
+            .border(if (active) 2.dp else 1.dp, if (active) Ink else HairlineStrong, ControlShape)
             .semantics { selected = active; contentDescription = label }
             .testTag("scrapbook-mode-$mode")
             .clickable(role = Role.Button) {
@@ -721,20 +595,12 @@ private fun ModeButton(label: String, mode: String, book: ScrapbookController) {
                 book.mode = mode
                 if (mode != "select") book.selection = emptySet()
             }
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            label,
-            modifier = if (active) Modifier.drawBehind {
-                val h = 2.dp.toPx()
-                drawRect(Ink, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, h))
-            } else Modifier,
-            color = Ink,
-            fontSize = 14.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        Icon(icon, Modifier.size(18.dp), Ink)
+        if (showLabel) Text(label, color = Ink, fontSize = 15.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -749,17 +615,15 @@ private fun BarButton(
 ) {
     val tint = if (enabled) Ink else InkTertiary
     Row(
-        Modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
-            .then(if (emphasized) Modifier.border(1.5.dp, Ink) else Modifier)
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(ControlShape)
+            .then(if (emphasized) Modifier.border(1.5.dp, Ink, ControlShape) else Modifier)
             .semantics { contentDescription = label }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
-        if (icon != null) Icon(icon, Modifier.size(18.dp), tint)
+        if (icon != null) Icon(icon, Modifier.size(20.dp), tint)
         if (text || icon == null) Text(label, color = tint, fontSize = 14.sp, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
@@ -786,7 +650,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
         fun font(value: Float) = with(density) { (value * scale).toSp() }
         PaperTemplateSurface(
             template,
-            Modifier.size(sheetWidth, sheetHeight).clipToBounds()
+            Modifier.size(sheetWidth, sheetHeight).shadow(1.dp).border(1.dp, HairlineStrong).clipToBounds()
                 .testTag("scrapbook-sheet").onGloballyPositioned {
                     book.sheetBounds = it.boundsInRoot()
                     val writable = book.mode == "pen" && book.pending == null && book.editing == null
@@ -928,21 +792,21 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                 }
             }
             book.dragPreview?.let { item ->
+                val radius = unit(14f)
+                val shape = RoundedCornerShape(radius)
                 val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
                 Column(
-                    Modifier
-                        .offset { IntOffset((item.x * scale).roundToInt(), (item.y * scale).roundToInt()) }
-                        .width(unit(item.w))
-                        .background(PaperLift)
+                    Modifier.offset { IntOffset((item.x * scale).roundToInt(), (item.y * scale).roundToInt()) }
+                        .width(unit(item.w)).background(PaperTint, shape)
                         .drawBehind {
-                            drawRect(
+                            val corner = radius.toPx()
+                            drawRoundRect(
                                 color = Ink,
-                                style = Stroke(width = 1.5.dp.toPx(), pathEffect = dash),
+                                cornerRadius = CornerRadius(corner, corner),
+                                style = Stroke(width = 2.dp.toPx(), pathEffect = dash),
                             )
                         }
-                        .testTag("scrapbook-drop-preview")
-                        .padding(horizontal = unit(20f), vertical = unit(18f)),
-                    verticalArrangement = Arrangement.spacedBy(unit(12f)),
+                        .testTag("scrapbook-drop-preview").padding(unit(20f)),
                 ) {
                     Text(item.text, color = Ink, fontFamily = FontFamily.Serif, fontSize = font(30f),
                         lineHeight = font(42f), maxLines = 6, overflow = TextOverflow.Ellipsis)
@@ -951,8 +815,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                         item.page.takeIf { it > 0 }?.let { "s. $it" },
                     ).joinToString(" · ")
                     if (meta.isNotEmpty()) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
-                        Text("$meta ↗", color = Ink, fontSize = font(22f), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(meta, color = InkSecondary, fontSize = font(22f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -968,33 +831,30 @@ private fun QuoteCard(
     font: (Float) -> androidx.compose.ui.unit.TextUnit,
     openSource: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(PaperLift)
-            .border(if (selected) 2.5.dp else 1.5.dp, Ink)
-            .padding(horizontal = unit(20f), vertical = unit(18f)),
-        verticalArrangement = Arrangement.spacedBy(unit(12f)),
+    val shape = RoundedCornerShape(unit(14f))
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(PaperLift)
+            .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else HairlineStrong, shape)
+            .padding(unit(18f)),
+        horizontalArrangement = Arrangement.spacedBy(unit(12f)),
     ) {
-        Text(item.text, color = Ink, fontFamily = FontFamily.Serif, fontSize = font(30f), lineHeight = font(42f))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .testTag("scrapbook-source")
-                .clickable(role = Role.Button, onClick = openSource)
-                .padding(top = unit(2f)),
-            horizontalArrangement = Arrangement.spacedBy(unit(8f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val pageBadge = item.pageLabel.ifBlank { if (item.page > 0) stringResource(R.string.scrap_page_short, item.page) else "" }
-            val sourceText = buildString {
-                append(item.bookTitle.ifBlank { stringResource(R.string.scrap_source) })
-                if (pageBadge.isNotEmpty()) append(" · $pageBadge")
+        Icon("drag", Modifier.padding(top = unit(6f)).size(unit(26f)), InkSecondary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(unit(10f))) {
+            Text(item.text, color = Ink, fontFamily = FontFamily.Serif, fontSize = font(30f), lineHeight = font(42f))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Row(
+                Modifier.fillMaxWidth().clip(ControlShape).testTag("scrapbook-source")
+                    .clickable(role = Role.Button, onClick = openSource).padding(vertical = unit(6f)),
+                horizontalArrangement = Arrangement.spacedBy(unit(8f)),
+            ) {
+                Text(item.bookTitle.ifBlank { stringResource(R.string.scrap_source) }, Modifier.weight(1f),
+                    color = InkSecondary, fontSize = font(22f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val pageBadge = item.pageLabel.ifBlank { if (item.page > 0) stringResource(R.string.scrap_page_short, item.page) else "" }
+                if (pageBadge.isNotEmpty()) {
+                    Text(pageBadge, color = InkSecondary, fontSize = font(22f), maxLines = 1, softWrap = false)
+                }
+                Text("↗", color = InkSecondary, fontSize = font(22f), maxLines = 1, softWrap = false)
             }
-            Text(sourceText, Modifier.weight(1f, fill = false), color = Ink, fontSize = font(22f), fontWeight = FontWeight.Medium,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("↗", color = Ink, fontSize = font(22f), fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1010,8 +870,8 @@ private fun TextBox(
     val editing = book.editing == item.id
     val style = TextStyle(color = Ink, fontSize = font(30f), lineHeight = font(42f))
     val frame = when {
-        editing -> Modifier.border(1.5.dp, Ink)
-        selected -> Modifier.border(2.5.dp, Ink)
+        editing -> Modifier.border(1.5.dp, Ink, ControlShape)
+        selected -> Modifier.border(2.5.dp, Ink, ControlShape)
         else -> Modifier
     }
     Box(Modifier.fillMaxWidth().then(frame).padding(unit(8f))) {
