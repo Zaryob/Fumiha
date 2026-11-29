@@ -155,21 +155,44 @@ internal class OnyxStrokeRenderer(
     private fun drawBallpoint(canvas: Canvas, samples: FloatArray, count: Int, widthPx: Float, argb: Int): Boolean {
         if (count < 2) return false
         val full = if (engineMarker) widthPx + FIRMWARE_FOUNTAIN_EXTRA_PX else widthPx
-        // The firmware's fast pen follows pressure a little (its sensitivity is 0.3): the line it
-        // draws sits between seven tenths and all of its full width. Drawn at full width throughout,
-        // the saved line came out thicker and heavier than the one written.
-        fun widthAt(index: Int): Float {
-            val pressure = samples[index * NATIVE_SAMPLE_STRIDE + 2]
-            val factor = if (pressure >= 0f) 1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure.coerceIn(0f, 1f)) else 1f
-            return full * factor
+        // The firmware's fast pen follows pressure a little (its sensitivity is 0.3), and smoothly:
+        // its line sits between seven tenths and all of its full width. The pressure is evened out
+        // along the stroke first, so the width swells and thins gradually instead of jumping.
+        val raw = FloatArray(count) { index -> samples[index * NATIVE_SAMPLE_STRIDE + 2] }
+        val radius = FloatArray(count) { index ->
+            var sum = 0f
+            var weight = 0
+            for (near in (index - BALLPOINT_SMOOTHING)..(index + BALLPOINT_SMOOTHING)) {
+                val pressure = raw.getOrNull(near) ?: continue
+                if (pressure < 0f) continue
+                sum += pressure.coerceIn(0f, 1f)
+                weight++
+            }
+            val pressure = if (weight > 0) sum / weight else 1f
+            full * (1f - BALLPOINT_PRESSURE_SENSITIVITY * (1f - pressure)) / 2f
         }
         paint.color = argb
+        val style = paint.style
+        paint.style = Paint.Style.FILL
+        // A band of overlapping round dabs, close enough that its edge stays smooth however the
+        // width changes from one point to the next.
         for (index in 1 until count) {
-            val from = (index - 1) * NATIVE_SAMPLE_STRIDE
-            val to = index * NATIVE_SAMPLE_STRIDE
-            paint.strokeWidth = (widthAt(index - 1) + widthAt(index)) / 2f
-            canvas.drawLine(samples[from], samples[from + 1], samples[to], samples[to + 1], paint)
+            val fromX = samples[(index - 1) * NATIVE_SAMPLE_STRIDE]
+            val fromY = samples[(index - 1) * NATIVE_SAMPLE_STRIDE + 1]
+            val toX = samples[index * NATIVE_SAMPLE_STRIDE]
+            val toY = samples[index * NATIVE_SAMPLE_STRIDE + 1]
+            val length = kotlin.math.hypot(toX - fromX, toY - fromY)
+            val step = (minOf(radius[index - 1], radius[index]) * 0.5f).coerceAtLeast(0.5f)
+            val dabs = (length / step).toInt().coerceAtLeast(1)
+            for (dab in 0 until dabs) {
+                val t = dab / dabs.toFloat()
+                canvas.drawCircle(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t,
+                    radius[index - 1] + (radius[index] - radius[index - 1]) * t, paint)
+            }
         }
+        canvas.drawCircle(samples[(count - 1) * NATIVE_SAMPLE_STRIDE], samples[(count - 1) * NATIVE_SAMPLE_STRIDE + 1],
+            radius[count - 1], paint)
+        paint.style = style
         return true
     }
 
@@ -189,6 +212,8 @@ internal class OnyxStrokeRenderer(
         const val FIRMWARE_FOUNTAIN_EXTRA_PX = 3f
         // The pressure sensitivity the firmware's log shows for its fast pen, which the ballpoint uses.
         const val BALLPOINT_PRESSURE_SENSITIVITY = 0.3f
+        // How many points either side even out the ballpoint's pressure.
+        const val BALLPOINT_SMOOTHING = 4
         const val MAX_MARKER_PIXELS = 6_000_000L
         const val UNKNOWN_MARKER_PRESSURE = 0.5f
     }

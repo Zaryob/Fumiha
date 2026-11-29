@@ -105,16 +105,6 @@ internal class BooxDisplay private constructor(private val context: Context) {
         EpdController.setViewDefaultUpdateMode(view, readerUpdateMode(profile, textPage))
     }.getOrDefault(false)
 
-    /**
-     * The fast black and white waveform for a preview the app draws while the pen moves, such as a
-     * shape being dragged. The reader's own mode follows every frame through a full update and
-     * trailed the pen by a large step; the panel catches up properly once the shape is placed.
-     */
-    fun startFastPreview(view: View): Boolean = runCatching {
-        EpdController.applyAppScopeUpdate(context.packageName, false, true, UpdateMode.None, 0)
-        EpdController.setViewDefaultUpdateMode(view, UpdateMode.ANIMATION)
-    }.getOrDefault(false)
-
     fun restoreUpdateMode(view: View) {
         runCatching { EpdController.resetViewUpdateMode(view) }
     }
