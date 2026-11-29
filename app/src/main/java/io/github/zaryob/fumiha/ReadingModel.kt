@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
@@ -21,6 +22,10 @@ import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.isCoverTemplateId
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
+import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
@@ -139,6 +144,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     var notebookPreviews by mutableStateOf<Map<String, NotebookPreview>>(emptyMap())
         private set
 
+    private val customTemplateStore = CustomPaperTemplateStore(application)
+    var customTemplates by mutableStateOf<List<CustomPaperTemplate>>(emptyList())
+        private set
+    var recentTemplates by mutableStateOf(loadRecentTemplates())
+        private set
+    var pendingPdfTemplate by mutableStateOf<CustomTemplateImportResult.NeedsPdfPageChoice?>(null)
+        private set
+    private var pendingPdfTemplateCallback: ((String) -> Unit)? = null
+    var templateBitmapRevision by mutableIntStateOf(0)
+        private set
+    private var lastCreatedNotebookMs = 0L
+
     private fun loadNotebookPreviews() {
         viewModelScope.launch {
             // Wait for edits still being written, so the page just left shows as it was left.
@@ -149,6 +166,142 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             notebookPreviews = previews
         }
     }
+
+    private fun loadRecentTemplates(): List<String> {
+        val raw = preferences.getString("notes.recentTemplates", null).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val items = runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.optString(it) }
+        }.getOrElse { raw.split(',') }
+        return items.map(String::trim).filter(::isValidPaperTemplateId).distinct().take(8)
+    }
+
+    private fun saveRecentTemplates(items: List<String>) {
+        preferences.edit { putString("notes.recentTemplates", JSONArray(items).toString()) }
+    }
+
+    private fun recordRecentTemplate(template: String) {
+        val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
+        val updated = (listOf(clean) + recentTemplates.filterNot { it == clean }).take(8)
+        if (updated != recentTemplates) {
+            recentTemplates = updated
+            saveRecentTemplates(updated)
+        }
+    }
+
+    private fun warmCustomTemplateBitmap(id: String) {
+        if (!isCustomTemplateId(id)) return
+        viewModelScope.launch {
+            val bmp = withContext(Dispatchers.IO) { customTemplateStore.bitmap(id) }
+            if (bmp != null) templateBitmapRevision++
+        }
+    }
+
+    fun customTemplateBitmap(id: String): Bitmap? = customTemplateStore.bitmap(id)
+
+    fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null) {
+        val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
+        lastCreatedNotebookMs = now
+        val id = "nb-$now"
+        val cleanTitle = title.trim().ifEmpty { "Çalışma Defteri" }
+        val paper = normalizePaperTemplateId(paperTemplate)
+        val cover = coverTemplate?.trim()?.takeIf(::isCoverTemplateId)
+        val bookKey = readingBook?.id
+        preferences.edit { putInt("notes.page.$id", 0) }
+        state = state.update("notes.template" to paper)
+        reduce("noteCreate:$cleanTitle")
+        recordRecentTemplate(paper)
+        if (isCustomTemplateId(paper)) warmCustomTemplateBitmap(paper)
+        write {
+            repository.createStudyNotebook(id, cleanTitle, NotePaperTemplate(paper), bookKey)
+            if (cover != null) {
+                repository.saveStudyPages(id, listOf(0 to ScrapPage(template = cover).encode()))
+            }
+            refreshStudyNotebooks(id, reload = true)
+            loadNotebookPreviews()
+        }
+    }
+
+    fun applyTemplateToCurrentPage(template: String?) {
+        if (template != null) {
+            val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
+            scrapbook.setPageTemplate(clean)
+            recordRecentTemplate(clean)
+            if (isCustomTemplateId(clean)) warmCustomTemplateBitmap(clean)
+        } else {
+            scrapbook.setPageTemplate(null)
+        }
+        loadNotebookPreviews()
+    }
+
+    fun applyTemplateToNotebook(template: String) {
+        val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
+        dispatch("noteTemplate:$clean")
+        recordRecentTemplate(clean)
+    }
+
+    fun importCustomTemplate(uri: Uri, onImported: ((String) -> Unit)? = null) {
+        viewModelScope.launch {
+            when (val result = customTemplateStore.inspectOrImport(uri)) {
+                is CustomTemplateImportResult.Imported -> {
+                    pendingPdfTemplate = null
+                    pendingPdfTemplateCallback = null
+                    customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+                    templateBitmapRevision++
+                    onImported?.invoke(result.template.id)
+                }
+                is CustomTemplateImportResult.NeedsPdfPageChoice -> {
+                    pendingPdfTemplate = result
+                    pendingPdfTemplateCallback = onImported
+                }
+                CustomTemplateImportResult.Failed -> {
+                    pendingPdfTemplate = null
+                    pendingPdfTemplateCallback = null
+                    report("Şablon içe aktarılamadı")
+                }
+            }
+        }
+    }
+
+    fun confirmPdfTemplatePage(pageIndex: Int, onImported: ((String) -> Unit)? = null) {
+        val pending = pendingPdfTemplate ?: return
+        val savedCallback = onImported ?: pendingPdfTemplateCallback
+        pendingPdfTemplate = null
+        pendingPdfTemplateCallback = null
+        viewModelScope.launch {
+            val imported = customTemplateStore.importPdfPage(pending.uri, pending.displayName, pageIndex)
+            if (imported != null) {
+                customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+                templateBitmapRevision++
+                savedCallback?.invoke(imported.id)
+            } else {
+                report("Şablon içe aktarılamadı")
+            }
+        }
+    }
+
+    fun dismissPdfTemplateChoice() {
+        pendingPdfTemplate = null
+        pendingPdfTemplateCallback = null
+    }
+
+    fun deleteCustomTemplate(id: String) {
+        if (!isCustomTemplateId(id)) return
+        if (id in recentTemplates) {
+            val filtered = recentTemplates.filterNot { it == id }
+            recentTemplates = filtered
+            saveRecentTemplates(filtered)
+        }
+        viewModelScope.launch {
+            customTemplateStore.delete(id)
+            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+            templateBitmapRevision++
+        }
+    }
+
+    suspend fun renderPdfTemplateThumb(uri: Uri, pageIndex: Int): Bitmap? =
+        customTemplateStore.renderPdfPageThumbnail(uri, pageIndex)
 
     /** The open notebook's free-form pages. */
     val scrapbook = ScrapbookController(
@@ -215,6 +368,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     init {
         viewModelScope.launch { repository.library.collect(::updateCatalog) }
+        viewModelScope.launch {
+            val warmed = withContext(Dispatchers.IO) {
+                customTemplateStore.list().also { list ->
+                    list.take(2).forEach { customTemplateStore.bitmap(it.id) }
+                }
+            }
+            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+            if (warmed.isNotEmpty()) templateBitmapRevision++
+        }
         scan {
             repository.load()
             refreshStudyNotebooks()
@@ -696,17 +858,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 reduce(action)
                 refreshStudyNotebooks(payload)
             }
-            "noteCreate" -> {
-                val id = "nb-${System.currentTimeMillis()}"
-                val title = payload.trim().ifEmpty { "Çalışma Defteri" }
-                val template = NotePaperTemplate.fromId(state.noteTemplate())
-                val bookKey = readingBook?.id
-                reduce("noteCreate:$title")
-                write {
-                    repository.createStudyNotebook(id, title, template, bookKey)
-                    refreshStudyNotebooks(id)
-                }
-            }
+            "noteCreate" -> createNotebook(payload, state.noteTemplate(), null)
             "noteRename" -> {
                 val targetId = payload.substringBefore(':')
                 val title = payload.substringAfter(':', "").trim()
@@ -731,9 +883,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "noteTemplate" -> {
-                val template = NotePaperTemplate.fromId(payload)
+                val clean = payload.trim().takeIf(::isValidPaperTemplateId) ?: return
+                val template = NotePaperTemplate(clean)
                 val activeId = state.s("notes.active")
                 reduce(action)
+                if (isCustomTemplateId(clean)) warmCustomTemplateBitmap(clean)
                 if (activeId.isNotEmpty()) {
                     write {
                         repository.updateStudyNotebookTemplate(activeId, template)
@@ -3402,6 +3556,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "notes.entries" to entryMaps,
             )
             preferences.edit().putString("notes.lastNotebook", activeId).apply()
+            activeNotebook?.template?.id?.takeIf(::isCustomTemplateId)?.let(::warmCustomTemplateBitmap)
             scrapbook.open(activeId, reload)
         }
     }

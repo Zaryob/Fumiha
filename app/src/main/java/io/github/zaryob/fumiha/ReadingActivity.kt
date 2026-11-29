@@ -110,6 +110,7 @@ import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
+import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeLiveInkPreview
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
@@ -218,6 +219,12 @@ class ReadingActivity : FragmentActivity() {
     private val backupSource = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.backup(uri, restore = true)
     }
+    private var pendingCustomTemplateCallback: ((String) -> Unit)? = null
+    private val customTemplatePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val callback = pendingCustomTemplateCallback
+        pendingCustomTemplateCallback = null
+        if (uri != null) model.importCustomTemplate(uri, callback)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         supportFragmentManager.fragmentFactory = EpubNavigatorFragment.createDummyFactory()
@@ -294,6 +301,19 @@ class ReadingActivity : FragmentActivity() {
             DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
                 CompositionLocalProvider(
+                    LocalCustomTemplateBitmap provides { id ->
+                        model.templateBitmapRevision
+                        model.customTemplateBitmap(id)
+                    },
+                    LocalPickCustomTemplateFile provides { onImported ->
+                        pendingCustomTemplateCallback = onImported
+                        try {
+                            customTemplatePicker.launch(arrayOf("image/*", "application/pdf"))
+                        } catch (_: ActivityNotFoundException) {
+                            pendingCustomTemplateCallback = null
+                            model.report(getString(R.string.tools_open_file_error))
+                        }
+                    },
                     LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
                     LocalNativeStylusInput provides nativeStylusActive,
                     io.github.zaryob.fumiha.prototype.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
