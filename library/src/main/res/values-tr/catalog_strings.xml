@@ -24,6 +24,9 @@
     <string name="catalog_dictionary">Çevrimdışı sözlükler</string>
     <string name="catalog_dictionary_help">StarDict, GCIDE arşivleri ve UTF-8 TSV dosyaları.</string>
     <string name="catalog_add_dictionary">Sözlük ekle</string>
+    <string name="catalog_dictionary_loading">Yüklü sözlükler okunuyor…</string>
+    <string name="catalog_dictionary_empty">Yüklü çevrimdışı sözlük yok.</string>
+    <string name="catalog_dictionary_list_error">Yüklü sözlükler okunamadı.</string>
     <string name="catalog_calibre">Calibre</string>
     <string name="catalog_browse">Göz at</string>
     <string name="catalog_supported_formats">PDF, EPUB, CBZ, sıkıştırmasız CBR, TXT, FB2 ve MOBI</string>

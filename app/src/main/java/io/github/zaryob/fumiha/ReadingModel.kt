@@ -376,6 +376,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pendingDeepLink: Pair<String, Int>? = null
     private var dictionaryImport: Job? = null
     private var dictionaryLookup: Job? = null
+    private var dictionarySourcesLoad: Job? = null
     private var narration: Job? = null
     private var speechEngine: OfflineSpeech? = null
     private var voiceLookup: Job? = null
@@ -1195,6 +1196,21 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun selectedText(): String? = draftSelection?.text?.takeIf { state.s("r.tool.mode") in listOf("selection", "annotation") }
+
+    fun refreshDictionarySources() {
+        dictionarySourcesLoad?.cancel()
+        dictionarySourcesLoad = viewModelScope.launch {
+            try {
+                val sources = withContext(Dispatchers.IO) { dictionary.sources() }
+                state = state.update("dictionarySources" to sources, "dictionarySourcesError" to false)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Could not list offline dictionaries", error)
+                state = state.update("dictionarySourcesError" to true)
+            }
+        }
+    }
 
     fun importDictionary(files: List<Uri>) {
         if (dictionaryImport?.isActive == true) return

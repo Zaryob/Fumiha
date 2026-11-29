@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.zaryob.fumiha.R
+import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
@@ -16,8 +17,6 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
-
-internal data class DictionarySource(val id: Long, val name: String)
 
 internal class MissingStarDictFiles : IOException("Missing StarDict information, index or data file")
 internal class UnsupportedDictionary : IOException("No supported dictionary found in archive")

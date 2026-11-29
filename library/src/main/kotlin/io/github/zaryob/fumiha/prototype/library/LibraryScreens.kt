@@ -51,6 +51,7 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
+import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.ui.CardShape
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
@@ -435,11 +436,18 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Hız", control = number("r.speed", 0.5, 3.0, 0.1)),
         SettingEntry("Ses", state.s("r.tool.voice").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
     )),
-    SettingsCategory("Sözlük ve notlar", listOf(
-        SettingEntry(stringResource(R.string.catalog_dictionary), stringResource(R.string.catalog_dictionary_help),
-            button(stringResource(R.string.catalog_add_dictionary), "importDictionary")),
-        SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")),
-    )),
+    SettingsCategory("Sözlük ve notlar", buildList {
+        add(SettingEntry(stringResource(R.string.catalog_dictionary), stringResource(R.string.catalog_dictionary_help),
+            button(stringResource(R.string.catalog_add_dictionary), "importDictionary")))
+        val sources = state.list("dictionarySources").filterIsInstance<DictionarySource>()
+        when {
+            state.b("dictionarySourcesError") -> add(SettingEntry(stringResource(R.string.catalog_dictionary_list_error)))
+            state.value("dictionarySources") == null -> add(SettingEntry(stringResource(R.string.catalog_dictionary_loading)))
+            sources.isEmpty() -> add(SettingEntry(stringResource(R.string.catalog_dictionary_empty)))
+            else -> sources.forEach { source -> add(SettingEntry(source.name)) }
+        }
+        add(SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")))
+    }),
     SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
         SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),
             button(stringResource(R.string.catalog_save_backup_file), "catalog:exportBackup")),

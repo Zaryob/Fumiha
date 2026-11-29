@@ -243,6 +243,10 @@ class ReadingActivity : FragmentActivity() {
         }
         setContent {
             val state = model.state
+            val settingsShown = state.s("screen") == "settings"
+            LaunchedEffect(settingsShown, state.b("r.tool.importing")) {
+                if (settingsShown) model.refreshDictionarySources()
+            }
             LaunchedEffect(state.b("r.menu"), state.s("r.panel"), state.s("r.more")) {
                 refreshFrontLightIfVisible()
             }

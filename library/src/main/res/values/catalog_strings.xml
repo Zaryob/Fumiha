@@ -24,6 +24,9 @@
     <string name="catalog_dictionary">Offline dictionaries</string>
     <string name="catalog_dictionary_help">StarDict, GCIDE archives, and UTF-8 TSV files.</string>
     <string name="catalog_add_dictionary">Add dictionary</string>
+    <string name="catalog_dictionary_loading">Loading installed dictionaries…</string>
+    <string name="catalog_dictionary_empty">No offline dictionaries installed.</string>
+    <string name="catalog_dictionary_list_error">Could not load installed dictionaries.</string>
     <string name="catalog_calibre">Calibre</string>
     <string name="catalog_browse">Browse</string>
     <string name="catalog_supported_formats">PDF, EPUB, CBZ, uncompressed CBR, TXT, FB2, and MOBI</string>
