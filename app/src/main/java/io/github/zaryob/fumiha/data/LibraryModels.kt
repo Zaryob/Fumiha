@@ -188,9 +188,24 @@ internal fun cleanMetadataText(text: String): String {
     var value = text.trim()
     if (value.isEmpty()) return ""
     if (value.all { it.code <= 0xff } && value.any { it.code >= 0x80 }) {
-        strictUtf8(ByteArray(value.length) { value[it].code.toByte() })?.let { value = it.trim() }
+        val bytes = ByteArray(value.length) { value[it].code.toByte() }
+        val repaired = strictUtf8(bytes) ?: turkishWindowsText(value, bytes)
+        repaired?.let { value = it.trim() }
     }
     return value.takeIf(::readableText).orEmpty()
+}
+
+/** The letters a Turkish Windows title shows when read as Latin-1: ı ş ğ İ Ş Ğ as ý þ ð Ý Þ Ð. */
+private const val TURKISH_WINDOWS_TELLS = "ýþðÝÞÐ"
+
+/**
+ * Reads again, as Windows-1254, a title written on Turkish Windows ("Aþkýn Metafiziði" back to
+ * "Aşkın Metafiziği"). Those six letters are otherwise met almost only in Icelandic.
+ */
+private fun turkishWindowsText(value: String, bytes: ByteArray): String? {
+    if (value.none { it in TURKISH_WINDOWS_TELLS }) return null
+    val charset = runCatching { java.nio.charset.Charset.forName("windows-1254") }.getOrNull() ?: return null
+    return String(bytes, charset)
 }
 
 private val titlePunctuation = setOf('.', ',', ':', ';', '\'', '"', '!', '?', '(', ')', '[', ']', '-', '–', '—', '&', '/', '’', '‘',

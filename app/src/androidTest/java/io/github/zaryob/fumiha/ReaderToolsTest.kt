@@ -860,7 +860,10 @@ class ReaderToolsTest {
             </x:xmpmeta>
             /Series (Tasarım Dizisi) /SeriesIndex (4)
         """.trimIndent()
-        val parsedPdfMeta = io.github.zaryob.fumiha.data.parsePdfMetadataText(pdfXmp)
+        // The file's bytes, read one character a byte as the library reads a PDF.
+        val parsedPdfMeta = io.github.zaryob.fumiha.data.parsePdfMetadataText(
+            String(pdfXmp.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1),
+        )
         assertEquals("Ölçü ve Oran", parsedPdfMeta.title)
         assertEquals("K. Mimar", parsedPdfMeta.author)
         assertEquals("Tasarım Dizisi", parsedPdfMeta.series)

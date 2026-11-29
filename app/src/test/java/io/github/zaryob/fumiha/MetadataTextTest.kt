@@ -33,6 +33,14 @@ class MetadataTextTest {
         assertTrue(titleNeedsRepair(broken))
     }
 
+    @Test fun turkishWindowsTitleReadAsLatin1IsRepaired() {
+        val broken = String("Aşkın Metafiziği".toByteArray(charset("windows-1254")), Charsets.ISO_8859_1)
+        assertEquals("Aþkýn Metafiziði", broken)
+        assertEquals("Aşkın Metafiziği", cleanMetadataText(broken))
+        assertTrue(titleNeedsRepair(broken))
+        assertEquals("İstanbul Ğ Ş", cleanMetadataText(String("İstanbul Ğ Ş".toByteArray(charset("windows-1254")), Charsets.ISO_8859_1)))
+    }
+
     @Test fun scrambledTitleFallsBackToTheFileName() {
         assertEquals("", cleanMetadataText("ŷ~\u0096ºrÓ%»S¯Í\u0081Üiq±Þ>C"))
         assertEquals("guitar aerobics", resolveBookTitle("ŷ~\u0096ºrÓ%»S¯Í\u0081Üiq±Þ>C", "guitar_aerobics.pdf"))
