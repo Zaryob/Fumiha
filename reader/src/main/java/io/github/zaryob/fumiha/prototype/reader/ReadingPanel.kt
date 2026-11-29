@@ -265,8 +265,8 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             if (state.b("r.epd")) {
                 MenuStripButton("refresh", tr("Yenile"), "panel:refresh", panel == "refresh", Modifier.weight(1f))
             }
-            MenuStripButton("contrast", stringResource(R.string.reader_display), "panel:display", panel == "display", Modifier.weight(1f),
-                enabled = book.fixed || hasDisplayHardware(state))
+            // Always there: besides the light and tone it holds the sleep timer.
+            MenuStripButton("contrast", stringResource(R.string.reader_display), "panel:display", panel == "display", Modifier.weight(1f))
             MenuStripButton("more", stringResource(R.string.reader_menu_more), "panel:more", panel == "more", Modifier.weight(1f))
         }
     }
@@ -375,6 +375,7 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
         "display" -> {
             if (live && book.fixed) PdfToneControls(state)
             DisplayControls(state)
+            if (live) SleepControls(state)
         }
         "refresh" -> RefreshControls(state)
         "split" -> if (live) SplitControls(state, book) else MorePanel(state)
@@ -511,6 +512,16 @@ private fun DisplayControls(state: UiState) {
         if (state.b("r.light.temperature")) R.string.reader_front_light_temperature
         else R.string.reader_front_light_warm,
     ))
+}
+
+/** At bedtime, from the book itself: how long the reader may be left untouched before the screen sleeps. */
+@Composable
+private fun SleepControls(state: UiState) {
+    LabeledSegment(
+        state, tr("Uyku zamanlayıcısı"), "opt.sleep",
+        "0" to tr("Kapalı"), "15" to tr("15 dk"), "30" to tr("30 dk"), "60" to tr("60 dk"),
+    )
+    Caption(tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"))
 }
 
 /** How the panel redraws: the update mode, and how many page turns pass between full refreshes. */

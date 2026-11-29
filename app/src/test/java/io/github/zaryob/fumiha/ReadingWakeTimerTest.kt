@@ -1,0 +1,73 @@
+package io.github.zaryob.fumiha
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReadingWakeTimerTest {
+    private val events = mutableListOf<String>()
+    private var screenOn = false
+
+    private fun timer() = ReadingWakeTimer(
+        clock = System::currentTimeMillis,
+        keepScreenOn = { screenOn = it },
+        sleepScreen = { events += "sleep" },
+        wakeScreen = { events += "wake" },
+    )
+
+    @Test fun keepsTheScreenOnWhileReadingAndLetsGoAfterward() = runBlocking {
+        val timer = timer()
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 0) }
+        delay(50)
+        assertTrue(screenOn)
+        job.cancel()
+        job.join()
+        assertFalse(screenOn)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test fun sleepsWhenLeftUntouchedAndATouchWakesItWithoutTurningThePage() = runBlocking {
+        val timer = timer()
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 200) }
+        delay(100)
+        assertFalse("a touch before the timer ends is ordinary reading", timer.activity())
+        delay(150)
+        assertFalse("the touch restarted the countdown", timer.asleep)
+        delay(200)
+        assertTrue(timer.asleep)
+        assertFalse(screenOn)
+        assertEquals(listOf("sleep"), events)
+        assertTrue("the waking touch is used up", timer.activity())
+        assertTrue(screenOn)
+        assertEquals(listOf("sleep", "wake"), events)
+        delay(300)
+        assertTrue("it sleeps again when left alone", timer.asleep)
+        job.cancel()
+        job.join()
+        assertEquals(listOf("sleep", "wake", "sleep", "wake"), events)
+        assertFalse(screenOn)
+    }
+
+    @Test fun readingAloudKeepsItAwake() = runBlocking {
+        val timer = timer()
+        var speaking = true
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 100, busy = { speaking }) }
+        delay(300)
+        assertFalse(timer.asleep)
+        speaking = false
+        delay(5_300)
+        assertTrue(timer.asleep)
+        job.cancel()
+    }
+
+    @Test fun switchedOffItNeverHoldsTheScreen() = runBlocking {
+        val timer = timer()
+        timer.run(keepAwake = false, sleepAfterMs = 100)
+        assertFalse(screenOn)
+        assertFalse(timer.activity())
+    }
+}

@@ -455,4 +455,14 @@
     <string name="p_fosforlu">"Highlighter"</string>
     <string name="p_komur">"Charcoal"</string>
     <string name="p_arti_sayfa">"+ Page"</string>
+    <string name="p_okurken_ekrani_acik_tut">"Keep screen on while reading"</string>
+    <string name="p_ekran_kendiliginden_kararmaz">"The screen does not dim by itself while a book is open"</string>
+    <string name="p_uyku_zamanlayicisi">"Sleep timer"</string>
+    <string name="p_uyku_zamanlayicisi_yardim">"Left untouched this long, the light goes out and the device is left to sleep"</string>
+    <string name="p_10_dk">"10 min"</string>
+    <string name="p_20_dk">"20 min"</string>
+    <string name="p_30_dk">"30 min"</string>
+    <string name="p_45_dk">"45 min"</string>
+    <string name="p_60_dk">"60 min"</string>
+    <string name="p_90_dk">"90 min"</string>
 </resources>

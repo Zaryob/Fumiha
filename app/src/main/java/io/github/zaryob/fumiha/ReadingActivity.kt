@@ -9,6 +9,8 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.view.Menu
 import android.view.MenuItem
 import android.view.SurfaceView
@@ -148,6 +150,22 @@ class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
     private val calibre: CalibreCatalogModel by viewModels()
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
+    private val wakeTimer by lazy {
+        ReadingWakeTimer(
+            clock = android.os.SystemClock::uptimeMillis,
+            keepScreenOn = { on ->
+                if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            },
+            sleepScreen = ::dimForSleep,
+            wakeScreen = ::restoreAfterSleep,
+        )
+    }
+    /** The front light (brightness, warmth) as it was before the sleep timer put it out. */
+    private var lightBeforeSleep: Pair<Int?, Int?>? = null
+    private var brightnessBeforeSleep = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    /** The touch that woke the screen goes no further, so it does not also turn the page. */
+    private var swallowingWakeTouch = false
     private val refreshCadence = ReaderRefreshCadence()
     private val pagedRenderHandle = PagedTextRenderHandle()
     private var onyxPenSession: OnyxPenSession? = null
@@ -247,8 +265,23 @@ class ReadingActivity : FragmentActivity() {
         hideSystemBars()
         val callback = window.callback
         window.callback = object : Window.Callback by callback {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-                dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN && wakeTimer.activity()) return true
+                return dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
+            }
+
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    swallowingWakeTouch = wakeTimer.activity()
+                }
+                if (swallowingWakeTouch) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        swallowingWakeTouch = false
+                    }
+                    return true
+                }
+                return callback.dispatchTouchEvent(event)
+            }
         }
         setContent {
             val state = model.state
@@ -258,6 +291,13 @@ class ReadingActivity : FragmentActivity() {
             }
             LaunchedEffect(state.b("r.menu"), state.s("r.panel"), state.s("r.more")) {
                 refreshFrontLightIfVisible()
+            }
+            // The screen stays on while a book is open; with a sleep timer it goes dark once left untouched.
+            val reading = state.s("screen") == "reader"
+            val keepAwake = reading && state.b("opt.awake", true)
+            val sleepMinutes = state.i("opt.sleep", DEFAULT_SLEEP_MINUTES)
+            LaunchedEffect(keepAwake, sleepMinutes) {
+                wakeTimer.run(keepAwake, sleepMinutes * 60_000L, busy = { model.state.b("r.tts") })
             }
             ReportDrawnWhen {
                 state.catalog?.loading == false && (intent.action != Intent.ACTION_VIEW ||
@@ -640,6 +680,8 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun dispatch(action: String) {
+        // Page turns and pen strokes that do not pass through the touch path still count as reading.
+        wakeTimer.activity()
         val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
             // A tap on the page puts an open selection away instead of turning the page under it.
@@ -755,6 +797,39 @@ class ReadingActivity : FragmentActivity() {
         }
         if (inkEdit) {
             onyxPenSession?.requestPanelFlush(fullClear = action.startsWith("clearink")) ?: run { penUiRevision++ }
+        }
+    }
+
+    /**
+     * Puts the front light out on e-ink devices, or darkens the screen elsewhere; the system's own
+     * sleep then follows, since the screen is no longer kept on. Android does not let an app switch
+     * the screen off itself.
+     */
+    private fun dimForSleep() {
+        val boox = booxDisplay
+        if (boox != null) {
+            val cold = boox.frontLightLevel(warm = false)?.index
+            // Where the second channel is a colour temperature it is left as it is.
+            val warm = if (boox.usesTemperatureControl) null else boox.frontLightLevel(warm = true)?.index
+            lightBeforeSleep = cold to warm
+            if (cold != null) boox.setFrontLightStep(warm = false, 0)
+            if (warm != null) boox.setFrontLightStep(warm = true, 0)
+        } else {
+            window.attributes = window.attributes.also {
+                brightnessBeforeSleep = it.screenBrightness
+                it.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
+            }
+        }
+    }
+
+    private fun restoreAfterSleep() {
+        val saved = lightBeforeSleep
+        lightBeforeSleep = null
+        if (booxDisplay != null) {
+            saved?.first?.let { applyFrontLightStep(warm = false, it) }
+            saved?.second?.let { applyFrontLightStep(warm = true, it) }
+        } else {
+            window.attributes = window.attributes.also { it.screenBrightness = brightnessBeforeSleep }
         }
     }
 

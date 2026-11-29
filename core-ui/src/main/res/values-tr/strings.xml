@@ -455,4 +455,14 @@
     <string name="p_fosforlu">"Fosforlu"</string>
     <string name="p_komur">"Kömür"</string>
     <string name="p_arti_sayfa">"+ Sayfa"</string>
+    <string name="p_okurken_ekrani_acik_tut">"Okurken ekranı açık tut"</string>
+    <string name="p_ekran_kendiliginden_kararmaz">"Kitap açıkken ekran kendiliğinden kararmaz"</string>
+    <string name="p_uyku_zamanlayicisi">"Uyku zamanlayıcısı"</string>
+    <string name="p_uyku_zamanlayicisi_yardim">"Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"</string>
+    <string name="p_10_dk">"10 dk"</string>
+    <string name="p_20_dk">"20 dk"</string>
+    <string name="p_30_dk">"30 dk"</string>
+    <string name="p_45_dk">"45 dk"</string>
+    <string name="p_60_dk">"60 dk"</string>
+    <string name="p_90_dk">"90 dk"</string>
 </resources>

@@ -3038,7 +3038,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         readingBook?.takeIf {
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp",
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp", "opt.awake", "opt.sleep",
             "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
@@ -3167,6 +3167,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             // The volume keys turn pages unless the reader switched it off, as on the device's own reader.
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", true),
             "opt.invKeys" to preferences.getBoolean("opt.invKeys", false),
+            // The screen stays on while reading; untouched for this many minutes it may sleep (0: never).
+            "opt.awake" to preferences.getBoolean("opt.awake", true),
+            "opt.sleep" to preferences.getInt("opt.sleep", DEFAULT_SLEEP_MINUTES),
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
             "opt.exp" to (preferences.getString("opt.exp", "pdf") ?: "pdf"),
             "labels" to (preferences.getString("labels", "auto") ?: "auto"),
@@ -4272,3 +4275,6 @@ private val LIBRARY_FILTER_GROUPS = listOf("status", "fmt", "tag", "series", "au
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"
 
 private const val INK_MARK_PREVIEW_LENGTH = 90
+
+/** Minutes without a touch before a reader left open goes to sleep, until the reader picks another. */
+internal const val DEFAULT_SLEEP_MINUTES = 30

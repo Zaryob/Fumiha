@@ -455,4 +455,14 @@
     <string name="p_fosforlu">"蛍光ペン"</string>
     <string name="p_komur">"木炭"</string>
     <string name="p_arti_sayfa">"＋ ページ"</string>
+    <string name="p_okurken_ekrani_acik_tut">"読書中は画面をオンのままにする"</string>
+    <string name="p_ekran_kendiliginden_kararmaz">"本を開いている間は画面が自動で暗くなりません"</string>
+    <string name="p_uyku_zamanlayicisi">"スリープタイマー"</string>
+    <string name="p_uyku_zamanlayicisi_yardim">"この時間操作がないと、ライトを消して端末をスリープに任せます"</string>
+    <string name="p_10_dk">"10分"</string>
+    <string name="p_20_dk">"20分"</string>
+    <string name="p_30_dk">"30分"</string>
+    <string name="p_45_dk">"45分"</string>
+    <string name="p_60_dk">"60分"</string>
+    <string name="p_90_dk">"90分"</string>
 </resources>

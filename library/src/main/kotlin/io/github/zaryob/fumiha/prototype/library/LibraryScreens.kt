@@ -441,6 +441,12 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             options("r.rf.every", "0" to stringResource(R.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",
                 "10" to "10", "20" to "20", "30" to "30", "50" to "50"),
         ),
+        SettingEntry("Okurken ekranı açık tut", tr("Kitap açıkken ekran kendiliğinden kararmaz"), toggle("opt.awake")),
+        SettingEntry(
+            "Uyku zamanlayıcısı",
+            tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"),
+            options("opt.sleep", "0" to "Kapalı", "10" to "10 dk", "20" to "20 dk", "30" to "30 dk", "45" to "45 dk", "60" to "60 dk", "90" to "90 dk"),
+        ),
         SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")),
         SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),
         SettingEntry(

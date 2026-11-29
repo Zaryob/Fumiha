@@ -461,6 +461,16 @@ private val prototypeLabels = mapOf(
     "Fosforlu" to R.string.p_fosforlu,
     "Kömür" to R.string.p_komur,
     "+ Sayfa" to R.string.p_arti_sayfa,
+    "Okurken ekranı açık tut" to R.string.p_okurken_ekrani_acik_tut,
+    "Kitap açıkken ekran kendiliğinden kararmaz" to R.string.p_ekran_kendiliginden_kararmaz,
+    "Uyku zamanlayıcısı" to R.string.p_uyku_zamanlayicisi,
+    "Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır" to R.string.p_uyku_zamanlayicisi_yardim,
+    "10 dk" to R.string.p_10_dk,
+    "20 dk" to R.string.p_20_dk,
+    "30 dk" to R.string.p_30_dk,
+    "45 dk" to R.string.p_45_dk,
+    "60 dk" to R.string.p_60_dk,
+    "90 dk" to R.string.p_90_dk,
 )
 
 @Composable
