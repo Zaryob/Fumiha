@@ -143,6 +143,9 @@ private data class StrokeData(
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
 
+/** Whether the device has a pen of its own: then only the pen draws, and a hand only taps. */
+val LocalPenOnlyDrawing = staticCompositionLocalOf { false }
+
 /**
  * The live note's writing pad: where it sits in the window, so the device's pen engine can write
  * into it, and whether the engine is doing so (then the pad leaves the pen to it).
@@ -230,6 +233,8 @@ internal fun InkLayer(
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
     val nativeStylus = !split && LocalNativeStylusInput.current
+    // On a device with its own pen a hand never draws, even where the app takes the pen itself.
+    val penOnly = !split && (nativeStylus || LocalPenOnlyDrawing.current)
     val nativeRenderer = LocalNativeStrokeRenderer.current
     val nativePreview = if (!split) LocalNativeLiveInkPreview.current else null
     val markSnapper = if (!split) LocalMarkSnapper.current else null
@@ -332,7 +337,7 @@ internal fun InkLayer(
                 gesture.lastPaperPoint = null
                 gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
                 val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch
-                gesture.penTool = !deferToTapCheck && !(nativeStylus && !stylusOrEraser)
+                gesture.penTool = !deferToTapCheck && !(penOnly && !stylusOrEraser)
                 gesture.fingerDrawPending = deferToTapCheck
                 if (gesture.penTool) {
                     gesture.shapeStart = startPt
@@ -347,7 +352,7 @@ internal fun InkLayer(
                     val y = event.getY(idx)
                     // With the device's pen engine only the pen writes; a hand resting on the page
                     // while writing must not leave ink of its own.
-                    if (!gesture.penTool && gesture.fingerDrawPending && !nativeStylus &&
+                    if (!gesture.penTool && gesture.fingerDrawPending && !penOnly &&
                         (Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
                         gesture.penTool = true
                         gesture.fingerDrawPending = false

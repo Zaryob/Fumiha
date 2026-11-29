@@ -293,6 +293,7 @@ class ReadingActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
                     LocalNativeStylusInput provides nativeStylusActive,
+                    io.github.zaryob.fumiha.prototype.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
                     io.github.zaryob.fumiha.prototype.reader.LocalLiveNotePad provides liveNotePad,
                     LocalNativeStrokeRenderer provides nativeStrokeRenderer,
                     LocalNativeLiveInkPreview provides nativeLivePreview,
@@ -877,7 +878,11 @@ class ReadingActivity : FragmentActivity() {
         val projection = state.value("r.inkProjection") as? InkProjection
         val canDraw = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
             state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !state.b("r.scrap.full") &&
-            state.s("r.split") != "ink" && !state.pdfSpread() && state.i("r.inkPage") == state.i("r.page")
+            state.s("r.split") != "ink" && !state.pdfSpread() && state.i("r.inkPage") == state.i("r.page") &&
+            // While the pen engine holds the screen the panel shows nothing the app draws until the
+            // pen lifts, so a shape being dragged appeared only once placed. Shapes and marks, which
+            // the firmware cannot draw itself, are taken by the app as ordinary pen input instead.
+            kind !in PREVIEWED_PEN_TOOLS
         val target = if (canDraw && region != null && projection != null) {
             val paper = BooxRect(projection.left.roundToInt(), projection.top.roundToInt(),
                 (projection.left + projection.width).roundToInt(), (projection.top + projection.height).roundToInt())
@@ -905,28 +910,9 @@ class ReadingActivity : FragmentActivity() {
 
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
-        // A shape or mark being dragged is drawn on a transparent surface of its own above the page.
-        val previewDensity = LocalDensity.current.density
-        val overlay = remember(previewDensity, boox) {
-            PenPreviewOverlay(previewDensity) { view, area -> boox.invalidatePanel(view, area) }
-        }
-        val previewed = kind in PREVIEWED_PEN_TOOLS
-        if (previewed) {
-            AndroidView(factory = { context -> SurfaceView(context).also(overlay::attach) }, modifier = Modifier.fillMaxSize())
-        }
-        val currentProjection by rememberUpdatedState(state.value("r.inkProjection") as? InkProjection)
-        val currentDash by rememberUpdatedState(state.penDash())
-        val currentPreviewed by rememberUpdatedState(previewed)
         val host = surface ?: return
         val session = remember(host, boox) {
-            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, { preview ->
-                if (currentPreviewed && (preview == null || preview.tool in PREVIEWED_PEN_TOOLS)) {
-                    overlay.draw(preview, currentProjection, currentDash)
-                    if (preview == null) onLivePreview(null)
-                } else {
-                    onLivePreview(preview)
-                }
-            })
+            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview)
         }
         DisposableEffect(session) {
             onyxPenSession = session
