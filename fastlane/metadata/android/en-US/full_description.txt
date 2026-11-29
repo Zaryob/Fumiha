@@ -31,6 +31,7 @@ Fumiha is a library, a reader and a notebook made for e-ink tablets. Built on a 
 • Offline dictionaries (StarDict and TSV) and read aloud with your device's voices
 • Your books stay where they are; Fumiha only reads the folders you choose
 • Optional Calibre Content Server catalog
+• Home screen cards for the books and notebooks you used last
 • Backup and restore of everything you read and wrote
 
 Fumiha works on any Android 8.0 or later tablet. On BOOX devices it uses the panel's refresh modes, the front light and the pen engine.

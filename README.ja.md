@@ -36,8 +36,8 @@
 アプリを開かずに続きから。カードは BOOX ランチャーと同じサイズで用意しています。最近読んだ本はリスト、大きな表紙、グリッド、本棚、横並びで、最近書いたノートはリストかページで、あるいは両方を並べて表示できます。
 
 <p align="center">
-  <img src="docs/images/widget-pair-ja.jpg" width="62%" alt="ライブラリとノートのウィジェット（6×3）">
-  <img src="docs/images/widget-row-ja.jpg" width="35%" alt="ライブラリ横並びのウィジェット（4×3）">
+  <img src="docs/images/ja-07.jpg" width="31%" alt="タブレットのホーム画面のウィジェット">
+  <img src="docs/images/widget-pair-ja.jpg" width="66%" alt="ライブラリとノートのウィジェット（6×3）">
 </p>
 
 ## インストール

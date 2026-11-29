@@ -36,8 +36,8 @@ E-ink için yapıldı: gölge yok, animasyon yok, sayfanın üstünde yüzen bir
 Uygulamayı açmadan kaldığın yerden devam et. Kartlar BOOX başlatıcısının sunduğu boyutlarda: son okuduğun kitaplar liste, büyük kapak, ızgara, raf ya da sıra olarak; son yazdığın defterler liste ya da sayfa olarak; ya da ikisi yan yana.
 
 <p align="center">
-  <img src="docs/images/widget-pair-tr.jpg" width="62%" alt="Kütüphane ve notlar widget'ı, 6×3">
-  <img src="docs/images/widget-row-tr.jpg" width="35%" alt="Kütüphane sırası widget'ı, 4×3">
+  <img src="docs/images/tr-07.jpg" width="31%" alt="Tablette ana ekran kartları">
+  <img src="docs/images/widget-pair-tr.jpg" width="66%" alt="Kütüphane ve notlar widget'ı, 6×3">
 </p>
 
 ## Kurulum

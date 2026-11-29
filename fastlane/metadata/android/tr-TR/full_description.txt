@@ -31,6 +31,7 @@ Fumiha, e-ink tabletler için yapılmış bir kitaplık, okuyucu ve çalışma d
 • Çevrimdışı sözlükler (StarDict ve TSV) ve cihazının sesleriyle sesli okuma
 • Kitapların olduğu yerde kalır; Fumiha yalnız seçtiğin klasörleri okur
 • İsteğe bağlı Calibre Content Server kataloğu
+• Son okuduğun kitaplar ve yazdığın defterler için ana ekran kartları
 • Okuduğun ve yazdığın her şeyin yedeği ve geri yüklenmesi
 
 Fumiha Android 8.0 ve üzeri her tablette çalışır. BOOX cihazlarda panelin yenileme kiplerini, ön ışığı ve kalem motorunu kullanır.

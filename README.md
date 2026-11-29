@@ -72,8 +72,8 @@ It is built for e-ink. No shadows, no animations, nothing floating over the page
 Pick up where you left off without opening the app. The cards come in the sizes the BOOX launcher offers: the books you read last as a list, large covers, a grid, a shelf or a row; the notebooks you wrote in last as a list or as pages; or both side by side.
 
 <p align="center">
-  <img src="docs/images/widget-pair-en.jpg" width="62%" alt="Library and notes widget, 6×3">
-  <img src="docs/images/widget-row-en.jpg" width="35%" alt="Library row widget, 4×3">
+  <img src="docs/images/en-07.jpg" width="31%" alt="Home screen cards on a tablet">
+  <img src="docs/images/widget-pair-en.jpg" width="66%" alt="Library and notes widget, 6×3">
 </p>
 
 ## Install
