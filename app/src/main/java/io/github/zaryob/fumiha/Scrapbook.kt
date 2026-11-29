@@ -728,3 +728,36 @@ internal class ScrapbookController(
         writer = launched
     }
 }
+
+/**
+ * Takes the eraser's sweep off a notebook page, in the reader's eraser modes: "stroke" removes the
+ * strokes it touches, "partial" rubs out only the ink under it, and "area" also clears a closed
+ * loop's inside. Untouched strokes keep their ids; the pieces left of a rubbed stroke get new ones.
+ */
+internal fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>>, newId: () -> String): ScrapPage {
+    if (strokes.isEmpty() || sweep.isEmpty()) return this
+    val demo = strokes.map { stroke ->
+        DemoStroke(stroke.width, stroke.color, io.github.zaryob.fumiha.engine.encodeInkSamples(
+            stroke.points.map { (x, y) -> io.github.zaryob.fumiha.engine.InkSample(x, y) }))
+    }
+    val originals = demo.zip(strokes).toMap()
+    val left = io.github.zaryob.fumiha.prototype.data.eraseStrokesWithMode(
+        demo, sweep, radius, areaMode = mode != "stroke", fillLoop = mode == "area",
+    )
+    if (left == demo) return this
+    return copy(strokes = left.map { piece ->
+        originals[piece] ?: ScrapStroke(newId(), piece.w, piece.c, parseStrokePoints(piece.pts))
+    })
+}
+
+/** The colour a notebook stroke keeps from the pen in hand; the marker's is see-through. */
+internal fun notebookInkColor(tool: String, hex: String): String {
+    val clean = hex.trim().removePrefix("#")
+    val rgb = when (clean.length) {
+        3 -> clean.map { "$it$it" }.joinToString("")
+        6 -> clean
+        8 -> clean.takeLast(6)
+        else -> "1E1D1B"
+    }
+    return if (tool == "marker") "#66$rgb" else "#$rgb"
+}

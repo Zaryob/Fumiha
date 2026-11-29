@@ -113,4 +113,31 @@ class ScrapPageTest {
         assertEquals("ink", page.strokeAt(705f, 708f)?.id)
         assertNull(page.strokeAt(300f, 300f))
     }
+
+    @Test
+    fun theNotebookEraserFollowsTheReadersModes() {
+        val crossed = ScrapStroke("long", 3f, "#1E1D1B", listOf(100f to 300f, 500f to 300f))
+        val far = ScrapStroke("far", 3f, "#1E1D1B", listOf(100f to 900f, 500f to 900f))
+        val page = ScrapPage(strokes = listOf(crossed, far))
+        val sweep = listOf(300f to 250f, 300f to 350f)
+        var next = 0
+        val newId = { "n${next++}" }
+
+        // The stroke eraser takes the whole stroke it touches.
+        assertEquals(listOf("far"), page.erased("stroke", 18f, sweep, newId).strokes.map { it.id })
+        // The partial eraser cuts it where it passed and leaves both ends.
+        val rubbed = page.erased("partial", 18f, sweep, newId).strokes
+        assertEquals(3, rubbed.size)
+        assertTrue(rubbed.any { it.id == "far" })
+        assertTrue(rubbed.filter { it.id != "far" }.all { piece -> piece.points.none { (x, _) -> x in 285f..315f } })
+        // Nothing swept, nothing changed.
+        assertEquals(page, page.erased("partial", 18f, listOf(800f to 600f), newId))
+    }
+
+    @Test
+    fun aMarkerStrokeIsSeeThroughInTheNotebook() {
+        assertEquals("#662E5E8E", notebookInkColor("marker", "#2E5E8E"))
+        assertEquals("#1E1D1B", notebookInkColor("pen", "#1E1D1B"))
+        assertEquals("#AABBCC", notebookInkColor("pen", "#ABC"))
+    }
 }

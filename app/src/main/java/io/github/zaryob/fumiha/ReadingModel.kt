@@ -674,6 +674,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
             }
             "scrapClose" -> closeScrapbookOverlay()
+            "scrapUndo" -> {
+                scrapbook.finishEditing()
+                scrapbook.undo()
+            }
+            "scrapClearInk" -> scrapbook.edit { it.copy(strokes = emptyList()) }
             "scrapHighlights" -> {
                 dismissTool()
                 state = state.update("r.scrap.highlights" to !state.b("r.scrap.highlights"))

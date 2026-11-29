@@ -312,7 +312,7 @@ class ReadingActivity : FragmentActivity() {
                     Box(Modifier.fillMaxSize().background(Paper)) {
                         val penSheet = model.scrapbook.penSheet
                         if (booxDisplay != null && penSheet != null && !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()) {
-                            NotebookPenHost(booxDisplay!!, penSheet)
+                            NotebookPenHost(booxDisplay!!, penSheet, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
                         } else if (model.scrapbook.nativePen) {
                             androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
                         }
@@ -320,7 +320,7 @@ class ReadingActivity : FragmentActivity() {
                         if (booxDisplay != null && livePadBounds != null && penSheet == null && state.liveNoteOpen() &&
                             !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()
                         ) {
-                            LiveNotePenHost(booxDisplay!!, livePadBounds)
+                            LiveNotePenHost(booxDisplay!!, livePadBounds, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
                         } else if (liveNotePad.nativePen) {
                             androidx.compose.runtime.SideEffect { liveNotePad.nativePen = false }
                         }
@@ -758,21 +758,26 @@ class ReadingActivity : FragmentActivity() {
      * then handed to the notebook like any other.
      */
     @Composable
-    private fun NotebookPenHost(boox: BooxDisplay, sheet: androidx.compose.ui.geometry.Rect) {
+    private fun NotebookPenHost(boox: BooxDisplay, sheet: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>) {
         val notebook = model.scrapbook
         val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
-        val widthPx = (3f * sheet.width / SCRAP_WIDTH).coerceAtLeast(2f)
+        // The notebook writes with the reader's pen in hand, so a pen set up once writes the same
+        // on the page, in the notebook and in the live note.
+        val pen = notePen(model.state, sheet, LocalDensity.current.density)
         val target = OnyxPenTarget(-1, notebook.pageIndex, InkProjection(sheet.left, sheet.top, sheet.width, sheet.height), bounds,
-            "ballpoint", "line", "#1E1D1B", android.graphics.Color.rgb(30, 29, 27), 3f, widthPx, false)
+            pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
         val session = remember(host, boox) {
             OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
+                val current = notePen(model.state, sheet, 1f)
                 if (erasing) {
-                    notebook.edit { page -> page.copy(strokes = page.strokes.filterNot { stroke -> samples.any { stroke.near(it.x, it.y, 14f) } }) }
+                    val mode = if (current.tool == "eraser") current.mode else "stroke"
+                    notebook.edit { page -> page.erased(mode, penEraserRadius(mode), samples.map { it.x to it.y }) { notebook.newId("s") } }
                 } else if (samples.isNotEmpty()) {
-                    val stroke = ScrapStroke(notebook.newId("s"), 3f, "#1E1D1B", samples.map { it.x to it.y })
+                    val stroke = ScrapStroke(notebook.newId("s"), current.widthPx / sheet.width * SCRAP_WIDTH,
+                        notebookInkColor(current.tool, current.color), samples.map { it.x to it.y })
                     notebook.edit { it.copy(strokes = it.strokes + stroke) }
                 }
             }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true)
@@ -789,7 +794,26 @@ class ReadingActivity : FragmentActivity() {
         }
         // Anything else that changes the page has to reach the screen, so the engine yields for it.
         val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.canUndo)
-        LaunchedEffect(session, target, revision) { session.configure(target, emptyList(), revision, 0) }
+        LaunchedEffect(session, target, revision, overlays) { session.configure(target, overlays, revision, 0) }
+    }
+
+    /** The pen in hand, as a notebook page or the live note's pad draws with it. */
+    private data class NotePen(val tool: String, val mode: String, val color: String, val argb: Int, val widthDp: Float, val widthPx: Float)
+
+    private fun notePen(state: UiState, surface: androidx.compose.ui.geometry.Rect, density: Float): NotePen {
+        val tool = state.s("r.pen.tool", "pen").takeIf { it in io.github.zaryob.fumiha.prototype.data.readerPenTips || it == "eraser" } ?: "pen"
+        val color = state.s("r.pen.color", "#1E1D1B")
+        val argb = runCatching {
+            val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
+            android.graphics.Color.parseColor(hex)
+        }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
+        if (tool == "eraser") {
+            val mode = penEraseMode(state.s("r.pen.erase"))
+            val reach = 2f * penEraserRadius(mode) / READER_INK_WIDTH * surface.width
+            return NotePen(tool, mode, "#000000", android.graphics.Color.BLACK, reach / density, reach)
+        }
+        val widthDp = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
+        return NotePen(tool, "line", color, argb, widthDp, computeOnyxStrokeWidthPx(tool, widthDp, density))
     }
 
     /**
@@ -797,20 +821,24 @@ class ReadingActivity : FragmentActivity() {
      * app alone could only follow the pen a few times a second on E Ink.
      */
     @Composable
-    private fun LiveNotePenHost(boox: BooxDisplay, pad: androidx.compose.ui.geometry.Rect) {
+    private fun LiveNotePenHost(boox: BooxDisplay, pad: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>) {
         val bounds = BooxRect(pad.left.roundToInt(), pad.top.roundToInt(), pad.right.roundToInt(), pad.bottom.roundToInt())
-        val widthPx = io.github.zaryob.fumiha.prototype.reader.LIVE_NOTE_INK_WIDTH.value * LocalDensity.current.density
+        val pen = notePen(model.state, pad, LocalDensity.current.density)
         val target = OnyxPenTarget(-2, 0, InkProjection(pad.left, pad.top, pad.width, pad.height), bounds,
-            "ballpoint", "line", "#1E1D1B", android.graphics.Color.rgb(30, 29, 27), 2.4f, widthPx, false)
+            pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
         val aspect = pad.width / pad.height.coerceAtLeast(1f)
         val session = remember(host, boox) {
             OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
-                if (!erasing && samples.size > 1) {
-                    val pts = samples.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                    dispatch("liveInk:3:#1E1D1B:$pts:$aspect")
+                val current = notePen(model.state, pad, 1f)
+                val pts = samples.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
+                if (erasing) {
+                    val mode = if (current.tool == "eraser") current.mode else "stroke"
+                    if (samples.isNotEmpty()) dispatch("liveErase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
+                } else if (samples.size > 1) {
+                    dispatch("liveInk:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$aspect")
                 }
             }, onAvailabilityChanged = { liveNotePad.nativePen = it }, hardwarePreview = true)
         }
@@ -824,8 +852,8 @@ class ReadingActivity : FragmentActivity() {
                 liveNotePad.nativePen = false
             }
         }
-        val revision = listOf(model.state.list("r.live.ink").size, model.state.s("r.live.text"))
-        LaunchedEffect(session, target, revision) { session.configure(target, emptyList(), revision, 0) }
+        val revision = listOf(model.state.list("r.live.ink").size, model.state.s("r.live.text"), overlays)
+        LaunchedEffect(session, target, revision) { session.configure(target, overlays, revision, 0) }
     }
 
     @Composable
@@ -1312,3 +1340,6 @@ private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
 
 /** The pen session reconfigures its excluded bars on the next frame; the flush follows it. */
 private const val PEN_BAR_FLUSH_DELAY_MS = 250L
+
+// The pen bar and its options panel on a notebook page or in the live note; the pen engine keeps off them.
+private val NOTE_PEN_OVERLAYS = setOf("notePenBar", "penPanel")

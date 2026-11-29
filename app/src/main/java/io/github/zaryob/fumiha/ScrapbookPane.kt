@@ -270,8 +270,16 @@ internal fun ScrapbookPane(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-            if (book.loaded) ScrapSheet(book, state.noteTemplate(), dispatch)
+            if (book.loaded) ScrapSheet(book, state.noteTemplate(), dispatch, state)
             else Text(stringResource(R.string.scrap_loading), color = InkSecondary)
+            // In pen mode the reader's pen bar stands at the left: the same three pens and eraser.
+            if (book.loaded && book.mode == "pen") {
+                io.github.zaryob.fumiha.prototype.reader.NotePenBar(
+                    state, vertical = true, canUndo = book.canUndo, undoAction = "scrapUndo",
+                    hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
+                    modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
         }
         // Pages.
         Row(
@@ -658,7 +666,8 @@ private fun BarButton(
 
 /** The sheet itself, scaled to fit; everything on it is positioned in sheet units. */
 @Composable
-private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (String) -> Unit) {
+private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (String) -> Unit, state: UiState) {
+    val penState by rememberUpdatedState(state)
     var boxTop by remember { mutableStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
@@ -729,10 +738,23 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                                 }
                                 liveStroke = emptyList()
                                 if (finished) {
-                                    val stroke = ScrapStroke(controller.newId("s"), 3f, "#1E1D1B", points.map {
+                                    // A finger writes, or erases, with the same pen as the stylus.
+                                    val pen = penState
+                                    val tool = pen.s("r.pen.tool", "pen")
+                                    val sheetPoints = points.map {
                                         (it.x / scale).coerceIn(0f, SCRAP_WIDTH) to (it.y / scale).coerceIn(0f, SCRAP_HEIGHT)
-                                    })
-                                    controller.edit { it.copy(strokes = it.strokes + stroke) }
+                                    }
+                                    if (tool == "eraser") {
+                                        val mode = io.github.zaryob.fumiha.prototype.data.penEraseMode(pen.s("r.pen.erase"))
+                                        controller.edit { page ->
+                                            page.erased(mode, io.github.zaryob.fumiha.prototype.data.penEraserRadius(mode), sheetPoints) { controller.newId("s") }
+                                        }
+                                    } else {
+                                        val widthPx = io.github.zaryob.fumiha.prototype.data.penToolWidth(tool, pen.i("r.pen.w", 3).toFloat()).dp.toPx()
+                                        val stroke = ScrapStroke(controller.newId("s"), widthPx / scale,
+                                            notebookInkColor(tool, pen.s("r.pen.color", "#1E1D1B")), sheetPoints)
+                                        controller.edit { it.copy(strokes = it.strokes + stroke) }
+                                    }
                                 }
                             }
                             "text" -> {
