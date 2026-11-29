@@ -133,7 +133,10 @@ private fun FumihaRailShell(
 ) {
     val screen = state.s("screen")
     Column(modifier.fillMaxSize().background(Paper)) {
-        if (screen == "library" || screen == "notes") HomeTopBar(state, screen)
+        // An open notebook has its own header, with the way back to all notebooks and from there to
+        // the library; the home bar above it made two bars stacked on top of the page.
+        val notebookOpen = screen == "notes" && state.catalog != null && !state.b("notes.browse")
+        if (screen == "library" || (screen == "notes" && !notebookOpen)) HomeTopBar(state, screen)
         content(Modifier.weight(1f).fillMaxWidth())
     }
 }
