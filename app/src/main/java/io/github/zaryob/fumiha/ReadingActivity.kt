@@ -794,8 +794,10 @@ class ReadingActivity : FragmentActivity() {
         wakeTimer.activity()
         val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
-            // A tap on the page puts an open selection away instead of turning the page under it.
-            action.startsWith("zone:") && model.state.s("r.tool.mode") in listOf("selection", "annotation") ->
+            // A tap on the page puts an open selection away instead of turning the page under it, on a
+            // PDF page as on any other.
+            (action.startsWith("zone:") || action.startsWith("reader:tap:")) &&
+                model.state.s("r.tool.mode") in listOf("selection", "annotation") ->
                 model.dispatch("dismissTool")
             action.startsWith("reader:selectText:") -> {
                 val parts = action.removePrefix("reader:selectText:").split(':')
@@ -1169,7 +1171,16 @@ class ReadingActivity : FragmentActivity() {
             OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview,
                 // The pen bar and its panels fold as soon as the pen writes on the page, as in a
                 // notebook; the engine takes the new screen once the pen lifts.
-                onPenDown = { runOnUiThread { if (model.state.penToolsOpen()) dispatch("penFold") } })
+                onPenDown = {
+                    runOnUiThread {
+                        if (model.state.penToolsOpen()) {
+                            // Folding at the touch is the same fold as at the hover: the engine takes the
+                            // larger page without pausing, which lost the next touches for a moment.
+                            onyxPenSession?.expectFold()
+                            dispatch("penFold")
+                        }
+                    }
+                })
         }
         DisposableEffect(session) {
             onyxPenSession = session

@@ -491,8 +491,20 @@ internal class OnyxPenController(
             !repaintPending && !rawRenderPausedForFlush && !styleChanged
         ) {
             // The bar folding away: the engine takes the larger page as it is and lets the app's
-            // drawing of the folded bar through, without stopping the pen.
-            ops.setLimitRect(region.first, region.second)
+            // drawing of the folded bar through, without waiting for the screen to settle.
+            if (regionChanged) {
+                // The engine takes a new area only while it is off, as when it starts; given one while
+                // on, it kept refusing the pen where the folded bar had been. The pen is only hovering,
+                // so the switch costs no ink, and switching on resets the brush, which is set again after.
+                ops.setRawDrawingEnabled(false)
+                ops.setLimitRect(region.first, region.second)
+                ops.setRawDrawingEnabled(true)
+                val renderPreview = usesHardwarePreview(page)
+                ops.setRawDrawingRenderEnabled(renderPreview)
+                if (renderPreview) applyHardwareStyle(page)
+            } else {
+                ops.setLimitRect(region.first, region.second)
+            }
             ops.enableUiPost()
             appliedRegion = region
             appliedUiKey = uiKey
@@ -827,7 +839,11 @@ internal class OnyxPenSession(
         }
 
         override fun setLimitRect(limit: BooxRect, excludes: List<BooxRect>) {
-            ensureHelper().setLimitRect(limit.toAndroidRect(), excludes.map(BooxRect::toAndroidRect))
+            // The engine keeps the areas it was last told to leave alone when it is given none, so a
+            // pen bar that folded away went on refusing the pen where it had been. A single pixel in
+            // the screen's corner, outside any page, stands in for "none" and replaces them.
+            val kept = excludes.map(BooxRect::toAndroidRect).ifEmpty { listOf(android.graphics.Rect(0, 0, 1, 1)) }
+            ensureHelper().setLimitRect(limit.toAndroidRect(), kept)
             regionLimit = limit
         }
 
