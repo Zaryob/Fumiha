@@ -239,4 +239,6 @@
     <string name="scrap_custom_delete_confirm">「%1$s」を削除しますか？</string>
     <string name="scrap_pdf_pick_page">テンプレートとして使うページを選んでください</string>
     <string name="scrap_no_recent_templates">使用したテンプレートがここに表示されます。</string>
+    <string name="tools_ocr_reading_page">ページの文字を読み取っています…</string>
+    <string name="tools_ocr_no_text_here">ここには文字が見つかりませんでした。</string>
 </resources>

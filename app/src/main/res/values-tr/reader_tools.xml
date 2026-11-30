@@ -238,4 +238,6 @@
     <string name="scrap_custom_delete_confirm">“%1$s” silinsin mi?</string>
     <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seçin</string>
     <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>
+    <string name="tools_ocr_reading_page">Sayfanın metni okunuyor…</string>
+    <string name="tools_ocr_no_text_here">Burada metin bulunamadı.</string>
 </resources>

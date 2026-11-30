@@ -1597,6 +1597,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         onOpened: (() -> Unit)? = null,
     ) {
         clearCatalogNotes()
+        // A notebook's quotes open their book at a page or passage and leave a way back to the
+        // notebook; any other opening, from a tab, the library or the home screen, puts it away, so it
+        // no longer follows the reader from book to book.
+        if (note == null && citationPage == null && citationTarget == null && state.value("r.returnNote") != null) {
+            state = state.update("r.returnNote" to null)
+        }
         if (note == null && readingBook?.id == book.id && document != null) {
             state = state.reduce("open:$id")
             persistTabs()
@@ -2326,7 +2332,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     }
                 } else null
                 native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
-            }
+            } ?: recognizeAndSelect(pdf, book, page, from, to)
             if (document !== pdf || state.i("r.page") != page) return@launch
             if (selection != null) {
                 beginSelection(selection)
@@ -2334,6 +2340,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 pdfSelectionEnds = if (from == to && !keepEnds) selection.ends() ?: (from to to) else from to to
             } else if (state.b("r.pdf.select")) report(getApplication<Application>().getString(R.string.tools_ocr_select_help))
         }
+    }
+
+    /**
+     * A press on a page that has neither a text layer there nor recognised text yet, as a scanned
+     * page has: the page is read on the device first, which takes a few seconds and is kept, and the
+     * selection is made from what was read. Without it a long press on such a page did nothing at all.
+     */
+    private suspend fun recognizeAndSelect(pdf: PdfDocument, book: Book, page: Int, from: Point, to: Point): TextTarget? {
+        val app = getApplication<Application>()
+        report(app.getString(R.string.tools_ocr_reading_page))
+        val text = try {
+            pdfTextReader.read(book, pdf, page)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        val selection = withContext(Dispatchers.Default) { text?.selectText(page, from, to) }
+        report(if (selection == null && document === pdf) app.getString(R.string.tools_ocr_no_text_here) else null)
+        return selection
     }
 
     private fun TextTarget.ends(): Pair<Point, Point>? {

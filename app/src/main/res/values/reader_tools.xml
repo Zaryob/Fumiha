@@ -238,4 +238,6 @@
     <string name="scrap_custom_delete_confirm">Delete “%1$s”?</string>
     <string name="scrap_pdf_pick_page">Choose the page to use as a template</string>
     <string name="scrap_no_recent_templates">Templates you use will appear here.</string>
+    <string name="tools_ocr_reading_page">Reading the page’s text…</string>
+    <string name="tools_ocr_no_text_here">No text was found here.</string>
 </resources>
