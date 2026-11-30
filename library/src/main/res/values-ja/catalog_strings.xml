@@ -32,4 +32,9 @@
     <string name="catalog_browse">参照</string>
     <string name="catalog_supported_formats">PDF、EPUB、CBZ、非圧縮 CBR、TXT、FB2、MOBI</string>
     <string name="catalog_device_refresh_default">端末の既定</string>
+    <string name="catalog_dictionary_remove">削除</string>
+    <string name="catalog_dictionary_remove_question">この辞書とすべての定義を削除しますか？</string>
+    <string name="catalog_dictionary_remove_confirm">削除</string>
+    <string name="catalog_dictionary_remove_cancel">キャンセル</string>
+    <string name="catalog_dictionary_removing">辞書を削除しています…</string>
 </resources>

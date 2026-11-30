@@ -288,10 +288,14 @@ private data class LibraryDimensions(
     val pad: Dp,
     val gap: Dp,
     val coverHeight: Dp,
+    val captionHeight: Dp,
     val pageSize: Int,
 )
 
-private fun libraryDimensions(width: Dp, height: Dp, heroRows: Int, covers: Boolean, footerHeight: Dp): LibraryDimensions {
+private fun libraryDimensions(width: Dp, height: Dp, heroRows: Int, covers: Boolean, footerHeight: Dp, fontScale: Float): LibraryDimensions {
+    // Under each cover: 7 dp, a two-line 14 sp title, 3 dp, and one 13 sp line, at 1.3 line height.
+    // Measured from the type rather than guessed, so every row fits and the last one is not cut off.
+    val caption = (10f + (2 * 14 * 1.3f + 13 * 1.3f) * fontScale + 2f).dp
     val columns = when {
         width < 520.dp -> 3
         width < 960.dp -> 4
@@ -306,19 +310,19 @@ private fun libraryDimensions(width: Dp, height: Dp, heroRows: Int, covers: Bool
     val bodyHeight = (height - topBar - hero - footerHeight - 20.dp).coerceAtLeast(220.dp)
     val cellWidth = (width - pad * 2 - gap * (columns - 1)).coerceAtLeast(100.dp) / columns
     var coverHeight = (cellWidth / 0.72f).coerceIn(124.dp, 224.dp)
-    var rows = floor((bodyHeight + gap) / (coverHeight + 52.dp + gap)).toInt()
+    var rows = floor((bodyHeight + gap) / (coverHeight + caption + gap)).toInt()
     // A leftover strip nearly a row tall is better spent on one more row of slightly smaller covers.
-    val tighter = (bodyHeight + gap) / (rows + 1) - gap - 52.dp
+    val tighter = (bodyHeight + gap) / (rows + 1) - gap - caption
     if (rows >= 1 && tighter >= coverHeight * 0.8f) {
         rows += 1
         coverHeight = tighter
     }
     if (rows < 2) {
         rows = 2
-        coverHeight = ((bodyHeight - gap) / 2 - 52.dp).coerceAtLeast(108.dp)
+        coverHeight = ((bodyHeight - gap) / 2 - caption).coerceAtLeast(108.dp)
     }
     val pageSize = if (covers) rows * columns else floor(bodyHeight / 76.dp).toInt().coerceAtLeast(1)
-    return LibraryDimensions(columns, pad, gap, coverHeight, pageSize)
+    return LibraryDimensions(columns, pad, gap, coverHeight, caption, pageSize)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -342,7 +346,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val heroBook = recent.firstOrNull()
         val showHero = source == "all" && !selection && heroBook != null && !firstRun && folder.isEmpty() && shelf == null
         val heroRows = if (!showHero) 0 else if (state.studyNotebooks().isEmpty()) 1 else 2
-        val dimensions = libraryDimensions(maxWidth, maxHeight, heroRows, covers, footerHeight)
+        val dimensions = libraryDimensions(maxWidth, maxHeight, heroRows, covers, footerHeight, androidx.compose.ui.platform.LocalDensity.current.fontScale)
         val (folderSubfolders, folderEntries) = remember(state, source, folder) {
             if (source == "folders" && folder.isNotEmpty() && live) {
                 state.folderBooks(folder)
@@ -822,6 +826,7 @@ private fun BookGrid(
                                 Modifier.width(dimensions.coverHeight * 0.72f).fillMaxHeight().selectionOutline(isSelected),
                                 padding = dimensions.coverHeight * 0.052f,
                             )
+                            if (!selecting) ReadingStateTag(book, Modifier.align(Alignment.TopCenter).width(dimensions.coverHeight * 0.72f))
                             if (selecting) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp)
@@ -834,10 +839,11 @@ private fun BookGrid(
                             }
                         }
                         Column(
-                            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 7.dp),
+                            Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
+                            // Always two lines tall, so a short title does not lift its row's authors and pages.
+                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, minLines = 2, color = Ink)
                             val progressMeta = "${book.f} · ${book.positionLabel.ifBlank { bookProgress(book) }}"
                             if (book.a.isNotBlank()) {
                                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -852,6 +858,24 @@ private fun BookGrid(
                 }
                 repeat(dimensions.columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+/**
+ * A tag on the cover's top edge for a book not yet opened or read to its end, so either shows at a
+ * glance among the covers.
+ */
+@Composable
+private fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
+    val label = when (book.p) {
+        0 -> tr("Yeni")
+        100 -> tr("Bitti")
+        else -> return
+    }
+    Box(modifier, contentAlignment = Alignment.TopEnd) {
+        Box(Modifier.padding(top = 6.dp, end = 0.dp).background(Ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
+            LibraryText(label.uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), size = 11, bold = true, color = Paper, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1061,6 +1085,7 @@ internal fun LibraryText(
     align: TextAlign = TextAlign.Start,
     color: Color = Ink,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    minLines: Int = 1,
 ) {
     BasicText(
         text,
@@ -1075,6 +1100,7 @@ internal fun LibraryText(
             platformStyle = PlatformTextStyle(includeFontPadding = false),
         ),
         maxLines = maxLines,
+        minLines = minLines,
         softWrap = softWrap,
         overflow = overflow,
     )

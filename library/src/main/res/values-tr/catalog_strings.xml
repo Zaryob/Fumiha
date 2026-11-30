@@ -31,4 +31,9 @@
     <string name="catalog_browse">Göz at</string>
     <string name="catalog_supported_formats">PDF, EPUB, CBZ, sıkıştırmasız CBR, TXT, FB2 ve MOBI</string>
     <string name="catalog_device_refresh_default">Cihaz varsayılanı</string>
+    <string name="catalog_dictionary_remove">Sil</string>
+    <string name="catalog_dictionary_remove_question">Bu sözlük ve tüm tanımları silinsin mi?</string>
+    <string name="catalog_dictionary_remove_confirm">Sil</string>
+    <string name="catalog_dictionary_remove_cancel">Vazgeç</string>
+    <string name="catalog_dictionary_removing">Sözlük siliniyor…</string>
 </resources>

@@ -31,4 +31,9 @@
     <string name="catalog_browse">Browse</string>
     <string name="catalog_supported_formats">PDF, EPUB, CBZ, uncompressed CBR, TXT, FB2, and MOBI</string>
     <string name="catalog_device_refresh_default">Device default</string>
+    <string name="catalog_dictionary_remove">Remove</string>
+    <string name="catalog_dictionary_remove_question">Remove this dictionary and all its definitions?</string>
+    <string name="catalog_dictionary_remove_confirm">Remove</string>
+    <string name="catalog_dictionary_remove_cancel">Cancel</string>
+    <string name="catalog_dictionary_removing">Removing a dictionary…</string>
 </resources>

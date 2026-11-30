@@ -386,6 +386,7 @@ private data class SettingEntry(
 
 private sealed interface SettingControl {
     data class Button(val label: String, val action: String) : SettingControl
+    data class Buttons(val buttons: List<Pair<String, String>>) : SettingControl
     data class Switch(val path: String) : SettingControl
     data class Options(val path: String, val values: List<Pair<String, String>>) : SettingControl
     data class Number(val path: String, val min: Double, val max: Double, val step: Double) : SettingControl
@@ -467,7 +468,22 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             state.b("dictionarySourcesError") -> add(SettingEntry(stringResource(R.string.catalog_dictionary_list_error)))
             state.value("dictionarySources") == null -> add(SettingEntry(stringResource(R.string.catalog_dictionary_loading)))
             sources.isEmpty() -> add(SettingEntry(stringResource(R.string.catalog_dictionary_empty)))
-            else -> sources.forEach { source -> add(SettingEntry(source.name)) }
+            else -> {
+                // Removing deletes every definition, so the row asks again in place before it does.
+                val pending = (state.value("dictionaryPendingRemoval") as? DictionarySource)?.id
+                val removing = state.b("dictionaryRemoving")
+                sources.forEach { source ->
+                    add(when {
+                        removing -> SettingEntry(source.name, stringResource(R.string.catalog_dictionary_removing))
+                        pending == source.id -> SettingEntry(source.name, stringResource(R.string.catalog_dictionary_remove_question),
+                            SettingControl.Buttons(listOf(
+                                stringResource(R.string.catalog_dictionary_remove_cancel) to "dictionaryRemoveCancel",
+                                stringResource(R.string.catalog_dictionary_remove_confirm) to "dictionaryRemoveConfirm",
+                            )))
+                        else -> SettingEntry(source.name, control = button(stringResource(R.string.catalog_dictionary_remove), "dictionaryRemoveRequest:${source.id}"))
+                    })
+                }
+            }
         }
         add(SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")))
     }),
@@ -666,6 +682,9 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
         Box(modifier, contentAlignment = Alignment.CenterEnd) {
             when (control) {
                 is SettingControl.Button -> T(control.label, control.action)
+                is SettingControl.Buttons -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    control.buttons.forEach { (label, action) -> T(label, action) }
+                }
                 is SettingControl.Switch -> Toggle(control.path, state.b(control.path))
                 is SettingControl.Options -> SettingOptions(
                     control.path,

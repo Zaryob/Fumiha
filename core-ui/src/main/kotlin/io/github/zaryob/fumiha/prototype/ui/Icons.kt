@@ -27,7 +27,9 @@ private val iconPaths = mapOf(
     "back" to "M11 6l-6 6 6 6M5 12h15",
     "left" to "M15 5l-7 7 7 7",
     "right" to "M9 5l7 7-7 7",
-    "menu" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 9h8M8 12h8M8 15h8",
+    // Menu, contents and notebook sit side by side on the quick bar, so each has its own outline:
+    // a ring of dots, a bulleted list with no frame, and a spiral-bound notebook.
+    "menu" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12a1.2 1.2 0 1 0 0 .1M12 12a1.2 1.2 0 1 0 0 .1M16 12a1.2 1.2 0 1 0 0 .1",
     "collapse" to "M12 4v16M4 7l5 5-5 5M20 7l-5 5 5 5",
     "up" to "M5 15l7-7 7 7",
     "down" to "M5 9l7 7 7-7",
@@ -43,7 +45,7 @@ private val iconPaths = mapOf(
     "stats" to "M4 20V10M10 20V4M16 20v-8M22 20H2",
     "settings" to "M4 6h16M4 12h16M4 18h16M9 3v6M15 9v6M8 15v6",
     "bookmark" to "M6 3h12v18l-6-5-6 5z",
-    "toc" to "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4",
+    "toc" to "M4 6a1 1 0 1 0 0 .1M4 12a1 1 0 1 0 0 .1M4 18a1 1 0 1 0 0 .1M9 6h11M9 12h11M9 18h7",
     "layout" to "M4 4h16v16H4zM12 4v16M4 12h8",
     "more" to "M4 11h2v2H4zM11 11h2v2h-2zM18 11h2v2h-2z",
     "light" to "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
@@ -108,7 +110,7 @@ private val iconPaths = mapOf(
     "keyboard" to "M3 6h18v12H3zM6.5 10h.5M9.5 10h.5M12.5 10h.5M15.5 10h.5M6.5 13h.5M9.5 13h.5M12.5 13h.5M15.5 13h.5M8 16h8",
     "dotgrid" to "M6 6h.2M12 6h.2M18 6h.2M6 12h.2M12 12h.2M18 12h.2M6 18h.2M12 18h.2M18 18h.2",
     "ruled" to "M4 7h16M4 12h16M4 17h16M7 4v16",
-    "notes" to "M6 3h10l4 4v14H6zM16 3v4h4M9 11h7M9 15h7M9 19h4",
+    "notes" to "M8 3h11v18H8zM5 7h5M5 12h5M5 17h5M12 3v18",
     "split" to "M3 4h18v16H3zM12 4v16M6 9h3M15 9h3",
     "swap" to "M7 7h12M15 3l4 4-4 4M17 17H5M9 13l-4 4 4 4",
     "palette" to "M12 3a9 9 0 0 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.3-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A3.7 3.7 0 0 0 21 10.7C21 6.4 17 3 12 3z",
