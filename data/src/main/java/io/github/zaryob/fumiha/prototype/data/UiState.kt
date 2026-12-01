@@ -35,7 +35,17 @@ data class DemoBook(
 data class DemoShelf(val n: String, val ids: List<Int>, val catalogId: Long? = null)
 data class CatalogFolder(val id: String, val name: String, val parent: String?, val bookCount: Int)
 data class CatalogSource(val uri: String, val name: String, val bookCount: Int)
-data class ReaderResult(val id: String, val text: String, val page: Int)
+data class ReaderResult(
+    val id: String,
+    val text: String,
+    val page: Int,
+    val style: String = "",
+    val colorIndex: Int = -1,
+    val chapter: String = "",
+    val createdAt: Long = 0L,
+    val note: String = "",
+    val quote: String = "",
+)
 enum class CatalogNoteKind { HIGHLIGHT, UNDERLINE, NOTEBOOK }
 data class CatalogNoteResult(val id: String, val book: Int, val page: Int?, val quote: String, val note: String, val kind: CatalogNoteKind)
 data class CatalogReadingStats(val todayMillis: Long, val daysMillis: List<Long>, val totalMillis: Long, val booksMillis: Map<Int, Long>)
@@ -58,11 +68,14 @@ data class DemoStroke(
     val paperAspect: Float = 0f,
     /** A shape's line style, one of [shapeLineStyles]; empty for a solid line. */
     val dash: String = "",
+    /** Text content for a keyboard text-box annotation on the ink layer (`kind == "textbox"`). */
+    val text: String = "",
 )
 
 fun DemoStroke.inkFields(): Map<String, Any> =
     mapOf("w" to w, "c" to c, "pts" to pts, "kind" to kind, "pageWidth" to pageWidth, "paperAspect" to paperAspect) +
-        (if (dash.isNotEmpty()) mapOf("dash" to dash) else emptyMap())
+        (if (dash.isNotEmpty()) mapOf("dash" to dash) else emptyMap()) +
+        (if (text.isNotEmpty()) mapOf("text" to text) else emptyMap())
 
 val penMarkTools = setOf("marker", "underline", "strike")
 
@@ -125,6 +138,7 @@ fun parseDemoStroke(map: Map<*, *>): DemoStroke = DemoStroke(
     pageWidth = (map["pageWidth"] as? Number)?.toFloat() ?: 0f,
     paperAspect = (map["paperAspect"] as? Number)?.toFloat() ?: 0f,
     dash = map["dash"]?.toString()?.takeIf { it in shapeLineStyles }.orEmpty(),
+    text = map["text"]?.toString().orEmpty(),
 )
 
 fun parseInkFieldsList(items: List<Any?>): List<DemoStroke> = items.mapNotNull { item ->
@@ -151,10 +165,11 @@ fun snapLinearMarkPoints(points: List<Pair<Float, Float>>, tool: String): List<P
 // A marker keeps its full colour but is multiplied onto the page, so the print underneath stays
 // black instead of being washed out (translucent) or painted over (opaque). Only untyped wide
 // strokes from older saves keep the translucent highlighter look.
-fun inkMultipliesOntoPage(kind: String): Boolean = kind == "marker"
+fun inkMultipliesOntoPage(kind: String): Boolean = kind == "marker" || kind == "fill"
 
 fun inkStrokeOpacity(kind: String, width: Float): Float = when {
     kind.isEmpty() && width >= 10f -> 0.32f
+    kind == "fill" -> 0.42f
     kind == "pencil" -> 0.74f
     kind == "charcoal" -> 0.82f
     else -> 1f
@@ -162,12 +177,54 @@ fun inkStrokeOpacity(kind: String, width: Float): Float = when {
 
 val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal", "calligraphy", "calligraphyLeft")
 
+const val PEN_SLOT_MIN = 1
+const val PEN_SLOT_DEFAULT = 3
+const val PEN_SLOT_MAX = 5
+
+fun defaultPenPreset(index: Int): ReaderPenPreset {
+    val tool = when (index) {
+        0 -> "pen"
+        1, 2 -> "marker"
+        3 -> "ballpoint"
+        else -> "pencil"
+    }
+    val color = when (index) {
+        1 -> "#D4A017"
+        2 -> "#2E5E8E"
+        3 -> "#B84336"
+        4 -> "#3D7051"
+        else -> "#1E1D1B"
+    }
+    val width = if (index >= 4) 4 else 3
+    return ReaderPenPreset(tool, width, color)
+}
+
+/** 16 e-ink-friendly pen colors (preserving the original 5 in front). */
+val penPalette16: List<Pair<String, String>> = listOf(
+    "#1E1D1B" to "Siyah",
+    "#2E5E8E" to "Mavi",
+    "#D4A017" to "Sarı",
+    "#B84336" to "Kırmızı",
+    "#3D7051" to "Yeşil",
+    "#6B4E9B" to "Mor",
+    "#C86A28" to "Turuncu",
+    "#1E7A8C" to "Turkuaz",
+    "#6E473B" to "Kahverengi",
+    "#B44B7D" to "Pembe",
+    "#4E5D6C" to "Arduvaz",
+    "#7D8C38" to "Zeytin",
+    "#8C867C" to "Gri",
+    "#3A7BD5" to "Gök mavisi",
+    "#D98C5F" to "Mercan",
+    "#F2EFE9" to "Beyaz",
+)
+
 /**
  * The nibs the fountain pen tip writes with, as on the device's own pen bar: the round nib and the
  * square calligraphy nib held for the right hand or the left.
  */
 val fountainPenNibs = listOf("pen", "calligraphy", "calligraphyLeft")
-val readerPenPresetKeys = (0..2).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
+val readerPenPresetKeys = (0 until PEN_SLOT_MAX).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
 data class ReaderPenPreset(val tool: String, val width: Int, val color: String)
 
 const val PEN_WIDTH_MIN = 1
@@ -255,11 +312,21 @@ data class UiState internal constructor(
         "r.ink.${i("r.book")}:${inkSheet()}"
     }
 
+    fun undoKey(split: Boolean = false) = if (split) {
+        "r.undoSplitInk.${i("r.book")}"
+    } else {
+        "r.undoInk.${i("r.book")}:${inkSheet()}"
+    }
+
     fun redoKey(split: Boolean = false) = if (split) {
         "r.redoSplitInk.${i("r.book")}"
     } else {
         "r.redoInk.${i("r.book")}:${inkSheet()}"
     }
+
+    fun canUndoInk(split: Boolean = false): Boolean = list(undoKey(split)).isNotEmpty()
+    fun canRedoInk(split: Boolean = false): Boolean = list(redoKey(split)).isNotEmpty()
+    fun canUndoPadInk(prefix: String): Boolean = list(if (prefix == "note") "r.tool.undo" else "r.live.undo").isNotEmpty()
 
     fun ink(split: Boolean = false) = inkStrokes(list(inkKey(split)))
 
@@ -272,18 +339,15 @@ data class UiState internal constructor(
                 it["kind"] as? String ?: "", (it["pageWidth"] as? Number)?.toFloat() ?: 0f,
                 (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
                 (it["dash"] as? String)?.takeIf { dash -> dash in shapeLineStyles }.orEmpty(),
+                it["text"] as? String ?: "",
             )
         }
     }
 
-    fun redoInk(split: Boolean = false) = list(redoKey(split)).mapNotNull { stroke ->
-        (stroke as? Map<*, *>)?.let {
-            DemoStroke(
-                (it["w"] as? Number)?.toFloat() ?: 3f, it["c"].toString(), it["pts"].toString(),
-                it["kind"] as? String ?: "", (it["pageWidth"] as? Number)?.toFloat() ?: 0f,
-                (it["paperAspect"] as? Number)?.toFloat() ?: 0f,
-            )
-        }
+    fun redoInk(split: Boolean = false): List<DemoStroke> {
+        val raw = list(redoKey(split))
+        val last = raw.lastOrNull()
+        return if (last is List<*>) inkStrokes(last) else inkStrokes(raw)
     }
 
     /** The handwriting on the note card of a highlight. */
@@ -298,17 +362,17 @@ data class UiState internal constructor(
         }
     }
 
+    fun penSlotCount(): Int = i("r.pen.slotCount", PEN_SLOT_DEFAULT).coerceIn(PEN_SLOT_MIN, PEN_SLOT_MAX)
+
     fun penPreset(index: Int): ReaderPenPreset {
         val prefix = "r.pen.presets.$index"
-        val fallbackTool = if (index == 0) s("r.pen.tool").takeIf { it in readerPenTips } ?: "pen" else "marker"
-        val fallbackColor = when (index) {
-            1 -> "#D4A017"
-            2 -> "#2E5E8E"
-            else -> s("r.pen.color", "#1E1D1B")
-        }
+        val def = defaultPenPreset(index)
+        val fallbackTool = if (index == 0) s("r.pen.tool").takeIf { it in readerPenTips } ?: def.tool else def.tool
+        val fallbackColor = if (index == 0) s("r.pen.color", def.color).ifBlank { def.color } else def.color
+        val fallbackWidth = if (index == 0) i("r.pen.w", def.width) else def.width
         return ReaderPenPreset(
             s("$prefix.tool").takeIf { it in readerPenTips } ?: fallbackTool,
-            i("$prefix.w", if (index == 0) i("r.pen.w", 3) else 3).coerceIn(1, 18),
+            i("$prefix.w", fallbackWidth).coerceIn(1, 18),
             s("$prefix.color").ifBlank { fallbackColor },
         )
     }
@@ -356,6 +420,49 @@ data class UiState internal constructor(
     /** The line style shapes are drawn with: one of [shapeLineStyles]. */
     fun penDash(): String = s("r.pen.dash").takeIf { it in shapeLineStyles } ?: "solid"
     fun penPalmLock(): Boolean = b("r.pen.palm")
+    fun penScribbleErase(): Boolean = b("r.pen.scribbleErase")
+    fun penCircleHighlight(): Boolean = value("r.pen.circleHighlight") != false
+    fun isNightMode(): Boolean = b("r.night") || s("r.bg") == "night"
+    fun readingBackground(): String = if (b("r.night")) "night" else s("r.bg", "doc").takeIf { it in readingBackgrounds } ?: "doc"
+    fun customTheme(slot: Int): CustomReadingTheme {
+        val clean = slot.coerceIn(0, CUSTOM_THEME_COUNT - 1)
+        val prefix = "r.customThemes.$clean"
+        val defaultName = if (clean == 0) "Özel 1" else "Özel 2"
+        val name = s("$prefix.name").ifBlank { defaultName }
+        val saved = b("$prefix.saved")
+        val raw = value("$prefix.values") as? Map<*, *>
+        val values = raw?.entries?.mapNotNull { (k, v) -> (k as? String)?.let { it to v } }?.toMap().orEmpty()
+        return CustomReadingTheme(clean, name, saved, values)
+    }
+
+    /** Returns the subset of `r.notes.selected` annotation IDs that pass the active Notes panel filters. */
+    fun visibleSelectedNoteIds(): Set<String> {
+        val rawSelected = strings("r.notes.selected").toSet()
+        if (rawSelected.isEmpty()) return emptySet()
+        val annotations = list("r.annotations").filterIsInstance<ReaderResult>()
+        val query = s("r.notes.q").trim()
+        val type = s("r.notes.type").ifEmpty { "all" }
+        val color = i("r.notes.color", -2)
+        val chapterFilter = s("r.notes.chapter").ifEmpty { "all" }
+        val chapters = document.chapters
+        val currentChapterIdx = if (chapters.isNotEmpty()) document.chapterAt(i("r.page", 1)) else -1
+        return annotations.asSequence()
+            .filter { item ->
+                val style = item.style.ifEmpty { "highlight" }
+                val matchesQuery = query.isEmpty() ||
+                    item.text.contains(query, ignoreCase = true) ||
+                    item.chapter.contains(query, ignoreCase = true) ||
+                    item.page.toString().contains(query)
+                val matchesType = type == "all" || style == type
+                val matchesColor = color < -1 || item.colorIndex == color
+                val matchesChapter = chapterFilter == "all" ||
+                    (chapterFilter == "current" && chapters.isNotEmpty() && document.chapterAt(item.page) == currentChapterIdx)
+                matchesQuery && matchesType && matchesColor && matchesChapter
+            }
+            .map(ReaderResult::id)
+            .filter { it in rawSelected }
+            .toSet()
+    }
     fun readerTouchEnabled(): Boolean = b("r.touch") && !(b("r.pen.on") && penPalmLock())
     fun liveNoteOpen(): Boolean = b("r.live.open")
     fun noteTemplate(): String = s("notes.template", "dot")
@@ -534,24 +641,41 @@ fun findErasedStrokeIndices(
         if (pts.isEmpty()) return@forEachIndexed
         val maxD = radius + maxOf(stroke.w, stroke.pageWidth) / 2f
         val maxDSq = maxD * maxD
-        val intersects = if (pts.size == 1) {
-            val (sx, sy) = pts[0]
-            eraserPoints.any { (ex, ey) -> (ex - sx) * (ex - sx) + (ey - sy) * (ey - sy) <= maxDSq } ||
-                eraserPoints.zipWithNext().any { (e0, e1) ->
-                    pointNearSegment(sx, sy, e0.first, e0.second, e1.first, e1.second, maxDSq)
-                }
-        } else {
-            val pointHit = eraserPoints.any { (ex, ey) ->
-                pts.zipWithNext().any { (a, b) ->
-                    pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq)
+        val intersects = when {
+            stroke.kind == "fill" && pts.size >= 3 -> {
+                eraserPoints.any { (ex, ey) -> pointInLoop(ex, ey, pts) } ||
+                    eraserPoints.any { (ex, ey) -> pts.zipWithNext().any { (a, b) -> pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq) } }
+            }
+            stroke.kind == "textbox" && pts.isNotEmpty() -> {
+                val (tx, ty) = pts[0]
+                val lines = stroke.text.lines().ifEmpty { listOf("") }
+                val lineH = (stroke.w * 2.2f).coerceAtLeast(22f)
+                val boxW = (lines.maxOf { it.length } * stroke.w * 1.15f).coerceIn(90f, 520f)
+                val boxH = (lines.size * lineH).coerceAtLeast(lineH)
+                eraserPoints.any { (ex, ey) ->
+                    ex in (tx - radius)..(tx + boxW + radius) && ey in (ty - lineH - radius)..(ty + boxH + radius)
                 }
             }
-            val segHit = eraserPoints.zipWithNext().any { (e0, e1) ->
-                pts.zipWithNext().any { (a, b) ->
-                    segmentsWithinDistance(e0.first, e0.second, e1.first, e1.second, a.first, a.second, b.first, b.second, maxDSq)
-                }
+            pts.size == 1 -> {
+                val (sx, sy) = pts[0]
+                eraserPoints.any { (ex, ey) -> (ex - sx) * (ex - sx) + (ey - sy) * (ey - sy) <= maxDSq } ||
+                    eraserPoints.zipWithNext().any { (e0, e1) ->
+                        pointNearSegment(sx, sy, e0.first, e0.second, e1.first, e1.second, maxDSq)
+                    }
             }
-            pointHit || segHit
+            else -> {
+                val pointHit = eraserPoints.any { (ex, ey) ->
+                    pts.zipWithNext().any { (a, b) ->
+                        pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq)
+                    }
+                }
+                val segHit = eraserPoints.zipWithNext().any { (e0, e1) ->
+                    pts.zipWithNext().any { (a, b) ->
+                        segmentsWithinDistance(e0.first, e0.second, e1.first, e1.second, a.first, a.second, b.first, b.second, maxDSq)
+                    }
+                }
+                pointHit || segHit
+            }
         }
         if (intersects) hit.add(index)
     }
@@ -807,7 +931,16 @@ private val emptyDocument = DocumentTimeline(1, emptyList(), emptyList())
 
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
     "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split", "progress", "look", "display",
-    "refreshpanel", "notebook")
+    "refreshpanel", "notebook", "night")
+
+val readingBackgrounds = setOf("doc", "light", "sepia", "night")
+const val CUSTOM_THEME_COUNT = 2
+data class CustomReadingTheme(val slot: Int, val name: String, val saved: Boolean, val values: Map<String, Any?>)
+val customThemeSnapshotKeys = listOf(
+    "r.f.size", "r.f.family", "r.f.weight", "r.f.line", "r.f.margin",
+    "r.a.align", "r.a.cols", "r.a.hyph", "r.a.indent", "r.a.para", "r.a.letter", "r.a.nopub",
+    "r.bg", "r.night",
+)
 
 /** The pen button starts above the bottom corner, where the BOOX system's own floating button sits. */
 const val DEFAULT_FAB_Y = 0.72
@@ -852,7 +985,16 @@ fun initialCatalogState(): UiState {
         "color" to true,
         "hand" to "right",
         "lib" to mapOf("source" to "all", "view" to "cover", "sort" to "recent", "page" to 0),
-        "opt" to mapOf("autoScan" to false, "volKeys" to true),
+        "opt" to mapOf(
+            "autoScan" to false,
+            "volKeys" to true,
+            "exitConfirm" to false,
+            "exp" to "pdf",
+            "expFolder" to "ask",
+            "expChapter" to true,
+            "expTime" to true,
+            "expPage" to true,
+        ),
         "zp" to "classic",
         "zones" to touchZonePreset("classic", false),
         "notes" to mapOf(
@@ -865,12 +1007,17 @@ fun initialCatalogState(): UiState {
         "r" to mapOf(
             "page" to 1, "prev" to 1, "toc" to "toc", "touch" to true,
             "gest" to true, "status" to true, "scope" to "all", "theme" to "Varsayılan",
+            "night" to false, "bg" to "doc", "exitConfirm" to false,
+            "notes" to mapOf(
+                "q" to "", "type" to "all", "color" to -2, "chapter" to "all",
+                "select" to false, "selected" to emptyList<String>(), "confirmDelete" to false,
+            ),
             "qb" to listOf("pen", "eraser", "touchx", "menu", "toc", "notebook", "bm", "prev", "next", "tts"),
             "quick" to true, "quickOpen" to false, "splitStyle" to "h",
             "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
             "a" to mapOf("align" to "justify"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
-            "pen" to mapOf("on" to false, "tool" to "pen", "shape" to "line", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "palm" to false, "sub" to null),
+            "pen" to mapOf("on" to false, "tool" to "pen", "shape" to "line", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "palm" to false, "scribbleErase" to false, "circleHighlight" to true, "sub" to null),
             "live" to mapOf("open" to false, "mode" to "text", "quote" to "", "text" to "", "page" to 1, "ink" to emptyList<Any>()),
         ),
     )

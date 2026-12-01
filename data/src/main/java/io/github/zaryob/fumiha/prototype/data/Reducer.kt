@@ -28,7 +28,44 @@ internal class Reducer(private var state: UiState) {
         if (command != "stub") save("msg", "")
         when (command) {
             "go" -> go(first)
-            "lib" -> library()
+            "libDirect" -> library()
+            "lib" -> if (reader && !flag("r.err") && flag("opt.exitConfirm") && !flag("r.exitConfirm")) {
+                save("r.exitConfirm", true)
+            } else library()
+            "exitDocumentConfirm" -> {
+                save("r.exitConfirm", false)
+                if (state.catalog != null && list("stack").lastOrNull() == "search") {
+                    save("screen", "search")
+                    save("stack", list("stack").dropLast(1))
+                } else library()
+            }
+            "exitDocumentCancel" -> save("r.exitConfirm", false)
+            "notesSelectToggle" -> {
+                val next = !flag("r.notes.select")
+                save("r.notes.select", next)
+                save("r.notes.selected", emptyList<String>())
+                save("r.notes.confirmDelete", false)
+            }
+            "notesSelectItem" -> if (payload.isNotEmpty()) {
+                val cur = list("r.notes.selected").filterIsInstance<String>()
+                save("r.notes.selected", if (payload in cur) cur - payload else cur + payload)
+                save("r.notes.confirmDelete", false)
+            }
+            "notesSelectAll" -> {
+                val ids = payload.split(',').filter { it.isNotBlank() }.distinct()
+                val cur = list("r.notes.selected").filterIsInstance<String>()
+                save("r.notes.selected", if (ids.isNotEmpty() && ids.all { it in cur }) emptyList() else ids)
+                save("r.notes.confirmDelete", false)
+            }
+            "notesFilterReset" -> {
+                save("r.notes.q", "")
+                save("r.notes.type", "all")
+                save("r.notes.color", -2)
+                save("r.notes.chapter", "all")
+                save("r.notes.selected", emptyList<String>())
+                save("r.notes.confirmDelete", false)
+                save("r.tocPage", 0)
+            }
             "back" -> back()
             "sheet" -> toggle("sheet", first)
             "set" -> {
@@ -145,18 +182,119 @@ internal class Reducer(private var state: UiState) {
                 menu(false)
             } else penSphere()
             "penSub" -> toggle("r.pen.sub", first)
-            "penPreset" -> first.toIntOrNull()?.takeIf { it in 0..2 }?.let { index ->
-                val same = flag("r.pen.on") && int("r.pen.slot") == index && text("r.pen.tool") in readerPenTips
-                selectPenPreset(index)
-                save("r.pen.on", true)
-                save("r.pen.sub", if (same && text("r.pen.sub") != "style") "style" else null)
-                // Picking another pen is the whole errand: the bar folds back into its button.
-                // Tapping the pen already in hand opens its settings instead.
-                if (!same && !flag("r.quick")) save("r.pen.expanded", false)
+            "penPreset" -> {
+                val count = state.copy(fields = fields).penSlotCount()
+                first.toIntOrNull()?.takeIf { it in 0 until count }?.let { index ->
+                    val same = flag("r.pen.on") && int("r.pen.slot") == index && text("r.pen.tool") in readerPenTips
+                    selectPenPreset(index)
+                    save("r.pen.on", true)
+                    save("r.pen.sub", if (same && text("r.pen.sub") != "style") "style" else null)
+                    // Picking another pen is the whole errand: the bar folds back into its button.
+                    // Tapping the pen already in hand opens its settings instead.
+                    if (!same && !flag("r.quick")) save("r.pen.expanded", false)
+                }
+            }
+            "penPresetAdd" -> {
+                val cur = state.copy(fields = fields).penSlotCount()
+                if (cur < PEN_SLOT_MAX) {
+                    val nextCount = cur + 1
+                    save("r.pen.slotCount", nextCount)
+                    val preset = defaultPenPreset(cur)
+                    save("r.pen.presets.$cur.tool", preset.tool)
+                    save("r.pen.presets.$cur.w", preset.width)
+                    save("r.pen.presets.$cur.color", preset.color)
+                    selectPenPreset(cur)
+                    save("r.pen.on", true)
+                    save("r.pen.sub", "style")
+                }
+            }
+            "penPresetRemove" -> {
+                val cur = state.copy(fields = fields).penSlotCount()
+                val idx = first.toIntOrNull() ?: int("r.pen.slot")
+                if (cur > PEN_SLOT_MIN && idx in 0 until cur) {
+                    val snapshot = state.copy(fields = fields)
+                    for (i in idx until cur - 1) {
+                        val moved = snapshot.penPreset(i + 1)
+                        save("r.pen.presets.$i.tool", moved.tool)
+                        save("r.pen.presets.$i.w", moved.width)
+                        save("r.pen.presets.$i.color", moved.color)
+                    }
+                    val last = cur - 1
+                    save("r.pen.slotCount", last)
+                    for (s in last until PEN_SLOT_MAX) {
+                        save("r.pen.presets.$s.tool", null)
+                        save("r.pen.presets.$s.w", null)
+                        save("r.pen.presets.$s.color", null)
+                    }
+                    val targetSlot = int("r.pen.slot").coerceIn(0, last - 1)
+                    selectPenPreset(targetSlot)
+                    save("r.pen.sub", null)
+                }
             }
             // A pen picked on a notebook page or in the live note: the pen changes, the book's page
             // stays out of pen mode.
-            "penPick" -> first.toIntOrNull()?.takeIf { it in 0..2 }?.let { selectPenPreset(it) }
+            "penPick" -> {
+                val count = state.copy(fields = fields).penSlotCount()
+                first.toIntOrNull()?.takeIf { it in 0 until count }?.let { selectPenPreset(it) }
+            }
+            "inkTextOpen" -> {
+                // payload: [split|page:]x:y:editIndex (editIndex = -1 for new)
+                val hasSurface = first == "split" || first == "page"
+                val splitMode = if (hasSurface) first == "split" else text("r.split") == "ink"
+                val base = if (hasSurface) 1 else 0
+                val x = args.getOrNull(base)?.toFloatOrNull() ?: 500f
+                val y = args.getOrNull(base + 1)?.toFloatOrNull() ?: 500f
+                val editIdx = args.getOrNull(base + 2)?.toIntOrNull() ?: -1
+                val existing = if (editIdx >= 0) state.copy(fields = fields).ink(splitMode).getOrNull(editIdx) else null
+                save("r.pen.textDraft", mapOf(
+                    "open" to true,
+                    "split" to splitMode,
+                    "x" to x.toDouble(),
+                    "y" to y.toDouble(),
+                    "editIndex" to editIdx,
+                    "size" to (existing?.w?.toInt() ?: 16).coerceIn(10, 40),
+                    "color" to (existing?.c?.ifBlank { null } ?: text("r.pen.color").ifEmpty { "#1E1D1B" }),
+                    "text" to (existing?.text ?: ""),
+                ))
+            }
+            "inkTextClose" -> save("r.pen.textDraft", null)
+            "inkFill" -> {
+                // payload: [split|page:]color:pts
+                val hasSurface = first == "split" || first == "page"
+                val splitMode = if (hasSurface) first == "split" else text("r.split") == "ink"
+                val rest = if (hasSurface) payload.substringAfter(':', "") else payload
+                val rawColor = rest.substringBefore(':')
+                val color = rawColor.ifBlank { text("r.pen.color").ifEmpty { "#1E1D1B" } }
+                val pts = rest.substringAfter(':', "")
+                if (pts.isNotBlank()) {
+                    val stroke = DemoStroke(2f, color, pts, kind = "fill").inkFields()
+                    commitInkEdit(splitMode, list(strokeKey(splitMode)) + stroke)
+                }
+            }
+            "inkTextCommit" -> {
+                // payload: [split|page:]x:y:size:color:editIndex:encodedText
+                val hasSurface = first == "split" || first == "page"
+                val splitMode = if (hasSurface) first == "split" else flag("r.pen.textDraft.split")
+                val parts = if (hasSurface) payload.substringAfter(':', "").split(':', limit = 6) else payload.split(':', limit = 6)
+                val x = parts.getOrNull(0)?.toFloatOrNull()
+                val y = parts.getOrNull(1)?.toFloatOrNull()
+                val size = parts.getOrNull(2)?.toFloatOrNull()?.coerceIn(10f, 40f) ?: 16f
+                val color = parts.getOrNull(3)?.ifBlank { "#1E1D1B" } ?: "#1E1D1B"
+                val editIdx = parts.getOrNull(4)?.toIntOrNull() ?: -1
+                val encoded = parts.getOrNull(5).orEmpty()
+                val decoded = runCatching { java.net.URLDecoder.decode(encoded, "UTF-8") }.getOrDefault(encoded).trim()
+                if (x != null && y != null && decoded.isNotEmpty()) {
+                    val entry = DemoStroke(size, color, "${x.roundToInt()},${y.roundToInt()}", kind = "textbox", text = decoded).inkFields()
+                    val cur = list(strokeKey(splitMode))
+                    val updated = if (editIdx in cur.indices) {
+                        cur.mapIndexed { i, item -> if (i == editIdx) entry else item }
+                    } else {
+                        cur + entry
+                    }
+                    commitInkEdit(splitMode, updated)
+                }
+                save("r.pen.textDraft", null)
+            }
             "penPresetTip" -> if (first in readerPenTips) {
                 save("r.pen.tool", first)
                 save("r.pen.presets.${int("r.pen.slot")}.tool", first)
@@ -200,52 +338,87 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.palm", next)
                 save("msg", if (next) "El dokunuşu kilitlendi · yalnız kalem" else if (flag("r.touch")) "El dokunuşu açıldı" else "Parmak dokunuşu kapalı · yalnız kalem")
             }
+            "penScribbleErase" -> {
+                val next = !flag("r.pen.scribbleErase")
+                save("r.pen.scribbleErase", next)
+            }
+            "penCircleHighlight" -> {
+                val next = value("r.pen.circleHighlight") == false
+                save("r.pen.circleHighlight", next)
+            }
             "undo" -> {
-                val key = strokeKey()
-                val strokes = list(key)
-                if (strokes.isNotEmpty()) {
-                    save(redoKey(), list(redoKey()) + strokes.last())
-                    save(key, strokes.dropLast(1))
+                val splitMode = first == "split" || (first.isEmpty() && text("r.split") == "ink" && text("r.pen.surface") != "page")
+                val key = strokeKey(splitMode)
+                val uKey = undoKey(splitMode)
+                val rKey = redoKey(splitMode)
+                val current = list(key)
+                val undoStack = list(uKey)
+                if (undoStack.isNotEmpty()) {
+                    val prev = undoStack.last() as? List<*> ?: emptyList<Any?>()
+                    save(uKey, undoStack.dropLast(1))
+                    save(rKey, (list(rKey) + listOf(current)).takeLast(30))
+                    save(key, prev)
+                } else if (current.isNotEmpty()) {
+                    save(rKey, (list(rKey) + listOf(current)).takeLast(30))
+                    save(key, current.dropLast(1))
                 }
                 save("r.pen.sub", null)
             }
             "redo" -> {
-                val rKey = redoKey()
-                val redo = list(rKey)
-                if (redo.isNotEmpty()) {
-                    save(strokeKey(), list(strokeKey()) + redo.last())
-                    save(rKey, redo.dropLast(1))
+                val splitMode = first == "split" || (first.isEmpty() && text("r.split") == "ink" && text("r.pen.surface") != "page")
+                val key = strokeKey(splitMode)
+                val uKey = undoKey(splitMode)
+                val rKey = redoKey(splitMode)
+                val redoStack = list(rKey)
+                if (redoStack.isNotEmpty()) {
+                    val current = list(key)
+                    val lastEntry = redoStack.last()
+                    val restored = if (lastEntry is List<*>) lastEntry else current + lastEntry
+                    save(uKey, (list(uKey) + listOf(current)).takeLast(30))
+                    save(rKey, redoStack.dropLast(1))
+                    save(key, restored)
                 }
                 save("r.pen.sub", null)
             }
             "clearink" -> {
-                save(strokeKey(), emptyList<Any>())
-                save(redoKey(), emptyList<Any>())
+                val splitMode = first == "split" || (first.isEmpty() && text("r.split") == "ink" && text("r.pen.surface") != "page")
+                if (list(strokeKey(splitMode)).isNotEmpty()) commitInkEdit(splitMode, emptyList<Any>())
             }
             "ink", "inksplit" -> {
                 val splitMode = command == "inksplit"
                 val key = strokeKey(splitMode)
+                val pts = args.getOrElse(2) { "" }
+                val kind = args.getOrNull(3).orEmpty()
+                val toolForCheck = kind.ifEmpty { text("r.pen.tool").ifEmpty { "pen" } }
+                val before = list(key)
+                if (flag("r.pen.scribbleErase") && toolForCheck in scribbleEraseTools && before.isNotEmpty()) {
+                    val erased = findScribbleErasedIndices(parseInkFieldsList(before), parseStrokePoints(pts))
+                    if (erased.isNotEmpty()) {
+                        commitInkEdit(splitMode, before.filterIndexed { index, _ -> index !in erased })
+                        return state.copy(fields = fields)
+                    }
+                }
                 val stroke = buildMap {
                     put("w", first.toDoubleOrNull())
                     put("c", second)
-                    put("pts", args.getOrElse(2) { "" })
-                    args.getOrNull(3)?.takeIf { it.isNotEmpty() }?.let { put("kind", it) }
+                    put("pts", pts)
+                    kind.takeIf { it.isNotEmpty() }?.let { put("kind", it) }
                     args.getOrNull(4)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { put("pageWidth", it) }
                     args.getOrNull(5)?.takeIf { it in shapeLineStyles && it != "solid" }?.let { put("dash", it) }
                 }
-                save(key, list(key) + stroke)
-                save(redoKey(splitMode), emptyList<Any>())
+                commitInkEdit(splitMode, before + stroke)
             }
             "eraseink", "erasesplit" -> {
-                val key = strokeKey(command == "erasesplit")
-                save(key, list(key).filterIndexed { index, _ -> index != delta })
+                val splitMode = command == "erasesplit"
+                val before = list(strokeKey(splitMode))
+                val updated = before.filterIndexed { index, _ -> index != delta }
+                if (updated != before) commitInkEdit(splitMode, updated)
             }
             "eraseInkAt" -> {
                 val splitMode = first == "split"
-                val key = strokeKey(splitMode)
-                val before = list(key)
+                val before = list(strokeKey(splitMode))
                 val (updated, changed) = applyEraseInkAtPayload(before, payload, state.copy(fields = fields).s("r.pen.erase", "stroke"))
-                if (changed) save(key, updated)
+                if (changed) commitInkEdit(splitMode, updated)
             }
             "liveOpen" -> openLiveNote(payload, "text")
             "liveMode" -> save("r.live.mode", if (first == "ink") "ink" else "text")
@@ -253,22 +426,47 @@ internal class Reducer(private var state: UiState) {
             // The handwriting pads: "live" for the live note, "note" for a highlight's note card.
             "liveInk", "noteInk" -> {
                 val key = padInkKey(command)
+                val pts = args.getOrElse(2) { "" }
+                val activeTool = text("r.pen.tool").ifEmpty { "pen" }
+                val before = list(key)
+                if (flag("r.pen.scribbleErase") && activeTool in scribbleEraseTools && before.isNotEmpty()) {
+                    val erased = findScribbleErasedIndices(parseInkFieldsList(before), parseStrokePoints(pts))
+                    if (erased.isNotEmpty()) {
+                        commitPadInkEdit(command, before.filterIndexed { index, _ -> index !in erased })
+                        return state.copy(fields = fields)
+                    }
+                }
                 val stroke = buildMap {
                     put("w", first.toDoubleOrNull())
                     put("c", second)
-                    put("pts", args.getOrElse(2) { "" })
+                    put("pts", pts)
                     args.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }?.let { put("paperAspect", it) }
                 }
-                save(key, list(key) + stroke)
+                commitPadInkEdit(command, before + stroke)
             }
-            "liveUndoInk", "noteUndoInk" -> padInkKey(command).let { save(it, list(it).dropLast(1)) }
+            "liveUndoInk", "noteUndoInk" -> {
+                val key = padInkKey(command)
+                val uKey = padUndoKey(command)
+                val undoStack = list(uKey)
+                val current = list(key)
+                if (undoStack.isNotEmpty()) {
+                    val prev = undoStack.last() as? List<*> ?: emptyList<Any?>()
+                    save(uKey, undoStack.dropLast(1))
+                    save(key, prev)
+                } else if (current.isNotEmpty()) {
+                    save(key, current.dropLast(1))
+                }
+            }
             // A pad's eraser: "<mode>:<radius>:<points>", in the pad's ink units.
             "liveErase", "noteErase" -> {
                 val key = padInkKey(command)
                 val (updated, changed) = applyEraseInkAtPayload(list(key), "live:$payload", first)
-                if (changed) save(key, updated)
+                if (changed) commitPadInkEdit(command, updated)
             }
-            "liveClearInk", "noteClearInk" -> save(padInkKey(command), emptyList<Any>())
+            "liveClearInk", "noteClearInk" -> {
+                val key = padInkKey(command)
+                if (list(key).isNotEmpty()) commitPadInkEdit(command, emptyList<Any>())
+            }
             "liveTarget" -> save("notes.active", first)
             "liveSave" -> commitLiveNote(openSplitAfter = false)
             "liveToSplit" -> commitLiveNote(openSplitAfter = true)
@@ -335,6 +533,10 @@ internal class Reducer(private var state: UiState) {
             }
             "qbreset" -> save("r.qb", state.fixture.initial.valueAt("r.qb"))
             "theme" -> theme(payload)
+            "themeSave" -> saveCustomTheme(first.toIntOrNull(), payload.substringAfter(':', ""))
+            "themeRename" -> renameCustomTheme(first.toIntOrNull(), payload.substringAfter(':', ""))
+            "themeReset" -> resetCustomTheme(first.toIntOrNull())
+            "nightMode" -> toggleNightMode()
             "tts" -> tts()
             "sel" -> save("r.sel", first.ifEmpty { null })
             "hl" -> {
@@ -371,13 +573,14 @@ internal class Reducer(private var state: UiState) {
         save("lib.shelf", null)
         save("lib.page", 0)
         save("stack", emptyList<String>())
-        mapOf("menu" to false, "panel" to null, "sel" to null, "tts" to false, "err" to false)
+        mapOf("menu" to false, "panel" to null, "sel" to null, "tts" to false, "err" to false, "exitConfirm" to false)
             .forEach { (key, value) -> save("r.$key", value) }
     }
 
     private fun back() {
         when {
             reader && !flag("r.err") -> when {
+                flag("r.exitConfirm") -> save("r.exitConfirm", false)
                 flag("r.live.open") -> save("r.live.open", false)
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
@@ -389,6 +592,7 @@ internal class Reducer(private var state: UiState) {
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
                 flag("r.menu") -> save("r.menu", false)
                 flag("r.tts") -> save("r.tts", false)
+                flag("opt.exitConfirm") -> save("r.exitConfirm", true)
                 state.catalog != null && list("stack").lastOrNull() == "search" -> {
                     save("screen", "search")
                     save("stack", list("stack").dropLast(1))
@@ -418,11 +622,22 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun open(id: Int) {
+        val switchingBook = int("r.book") != id
         if (!reader) go("reader")
         save("r.book", id)
         keepTab(id)
         save("r.err", false)
+        save("r.exitConfirm", false)
         save("r.sel", null)
+        if (switchingBook) {
+            save("r.notes.q", "")
+            save("r.notes.type", "all")
+            save("r.notes.color", -2)
+            save("r.notes.chapter", "all")
+            save("r.notes.select", false)
+            save("r.notes.selected", emptyList<String>())
+            save("r.notes.confirmDelete", false)
+        }
         menu(false)
     }
 
@@ -454,6 +669,28 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun padInkKey(command: String) = if (command.startsWith("note")) "r.tool.ink" else "r.live.ink"
+    private fun padUndoKey(command: String) = if (command.startsWith("note")) "r.tool.undo" else "r.live.undo"
+
+    private fun commitPadInkEdit(command: String, next: List<Any?>) {
+        val key = padInkKey(command)
+        val uKey = padUndoKey(command)
+        val before = list(key)
+        if (before == next) return
+        save(uKey, (list(uKey) + listOf(before)).takeLast(30))
+        save(key, next)
+    }
+
+    private fun commitInkEdit(split: Boolean, next: List<Any?>) {
+        val key = strokeKey(split)
+        val uKey = undoKey(split)
+        val rKey = redoKey(split)
+        val before = list(key)
+        if (before == next) return
+        save(uKey, (list(uKey) + listOf(before)).takeLast(30))
+        save(rKey, emptyList<Any>())
+        save(key, next)
+        save("r.pen.surface", if (split) "split" else "page")
+    }
 
     private fun penFold() {
         save("r.quickOpen", false)
@@ -513,6 +750,7 @@ internal class Reducer(private var state: UiState) {
             "backpos" -> backPosition()
             "fplus" -> step("r.f.size", 1.0, 12.0, 36.0)
             "fminus" -> step("r.f.size", -1.0, 12.0, 36.0)
+            "night" -> toggleNightMode()
             "tts" -> tts()
             "refresh" -> save("msg", "Tam yenileme yapıldı")
             "pen" -> {
@@ -592,15 +830,94 @@ internal class Reducer(private var state: UiState) {
         menu(false)
     }
 
+    private fun toggleNightMode() {
+        val next = !(flag("r.night") || text("r.bg") == "night")
+        save("r.night", next)
+        save("r.nightFromTheme", false)
+        if (next) {
+            if (text("r.bg") != "night") save("r.bgBeforeNight", text("r.bg").ifEmpty { "doc" })
+            save("r.bg", "night")
+        } else {
+            val previous = text("r.bgBeforeNight").takeIf { it in readingBackgrounds && it != "night" } ?: "doc"
+            save("r.bg", previous)
+        }
+    }
+
     private fun theme(name: String) {
+        val wasNightTheme = text("r.theme") == "Gece" || flag("r.nightFromTheme")
+        if (name.startsWith("custom:")) {
+            val slot = name.substringAfter("custom:").toIntOrNull()?.takeIf { it in 0 until CUSTOM_THEME_COUNT } ?: return
+            val current = state.copy(fields = fields).customTheme(slot)
+            if (current.saved && current.values.isNotEmpty()) {
+                current.values.forEach { (key, value) -> if (key in customThemeSnapshotKeys) save(key, value) }
+                val savedBg = current.values["r.bg"]?.toString()
+                val savedNight = current.values["r.night"] == true || savedBg == "night"
+                if (savedBg != null || current.values.containsKey("r.night")) {
+                    if (savedNight) {
+                        save("r.night", true)
+                        save("r.bg", "night")
+                    } else {
+                        save("r.night", false)
+                        save("r.bg", savedBg?.takeIf { it in readingBackgrounds && it != "night" } ?: "doc")
+                    }
+                } else if (wasNightTheme) {
+                    val previous = text("r.bgBeforeNight").takeIf { it in readingBackgrounds && it != "night" } ?: "doc"
+                    save("r.night", false)
+                    save("r.bg", previous)
+                }
+                save("r.nightFromTheme", false)
+                save("r.theme", name)
+            } else {
+                saveCustomTheme(slot, current.name)
+            }
+            return
+        }
         val values = when (name) {
             "Sıkı" -> listOf(16, 1.3, 28, 400)
             "Ferah" -> listOf(20, 1.8, 88, 400)
             "Büyük punto" -> listOf(28, 1.5, 40, 600)
+            "Kalın" -> listOf(19, 1.55, 56, 600)
+            "Gece" -> listOf(19, 1.55, 56, 400)
             else -> listOf(19, 1.55, 56, 400)
         }
         save("r.theme", name)
         listOf("size", "line", "margin", "weight").zip(values).forEach { (key, value) -> save("r.f.$key", value) }
+        if (name == "Gece") {
+            if (text("r.bg") != "night") save("r.bgBeforeNight", text("r.bg").ifEmpty { "doc" })
+            save("r.night", true)
+            save("r.bg", "night")
+            save("r.nightFromTheme", true)
+        } else if (wasNightTheme) {
+            val previous = text("r.bgBeforeNight").takeIf { it in readingBackgrounds && it != "night" } ?: "doc"
+            save("r.night", false)
+            save("r.bg", previous)
+            save("r.nightFromTheme", false)
+        }
+    }
+
+    private fun saveCustomTheme(slot: Int?, rawName: String) {
+        val index = slot?.takeIf { it in 0 until CUSTOM_THEME_COUNT } ?: return
+        val existing = state.copy(fields = fields).customTheme(index)
+        val cleanName = rawName.trim().take(24).ifEmpty { existing.name }
+        val snapshot = customThemeSnapshotKeys.associateWith { key -> value(key) }
+        save("r.customThemes.$index.name", cleanName)
+        save("r.customThemes.$index.saved", true)
+        save("r.customThemes.$index.values", snapshot)
+        save("r.theme", "custom:$index")
+    }
+
+    private fun renameCustomTheme(slot: Int?, rawName: String) {
+        val index = slot?.takeIf { it in 0 until CUSTOM_THEME_COUNT } ?: return
+        val cleanName = rawName.trim().take(24).ifEmpty { if (index == 0) "Özel 1" else "Özel 2" }
+        save("r.customThemes.$index.name", cleanName)
+    }
+
+    private fun resetCustomTheme(slot: Int?) {
+        val index = slot?.takeIf { it in 0 until CUSTOM_THEME_COUNT } ?: return
+        save("r.customThemes.$index.name", if (index == 0) "Özel 1" else "Özel 2")
+        save("r.customThemes.$index.saved", false)
+        save("r.customThemes.$index.values", emptyMap<String, Any?>())
+        if (text("r.theme") == "custom:$index") save("r.theme", "Varsayılan")
     }
 
     private fun put(path: String, newValue: Any?) {
@@ -613,6 +930,27 @@ internal class Reducer(private var state: UiState) {
         save(path, value)
         if (path.startsWith("lib.") && path != "lib.page") save("lib.page", 0)
         when (path) {
+            "r.bg" -> {
+                val bg = value?.toString().orEmpty()
+                save("r.nightFromTheme", false)
+                if (bg == "night") {
+                    save("r.night", true)
+                } else if (bg in readingBackgrounds) {
+                    save("r.night", false)
+                    save("r.bgBeforeNight", bg)
+                }
+            }
+            "r.night" -> {
+                val night = value == true
+                save("r.nightFromTheme", false)
+                if (night) {
+                    if (text("r.bg") != "night") save("r.bgBeforeNight", text("r.bg").ifEmpty { "doc" })
+                    save("r.bg", "night")
+                } else if (text("r.bg") == "night") {
+                    val prev = text("r.bgBeforeNight").takeIf { it in readingBackgrounds && it != "night" } ?: "doc"
+                    save("r.bg", prev)
+                }
+            }
             "lib.source" -> {
                 save("screen", "library")
                 save("lib.dir", null)
@@ -637,22 +975,27 @@ internal class Reducer(private var state: UiState) {
             "r.pen.w", "r.pen.color" -> if (text("r.pen.tool") in readerPenTips) {
                 save("r.pen.presets.${int("r.pen.slot")}.${path.substringAfterLast('.')}", value)
             }
-            "r.toc" -> save("r.tocPage", 0)
+            "r.toc", "r.notes.q", "r.notes.type", "r.notes.color", "r.notes.chapter" -> {
+                save("r.tocPage", 0)
+                save("r.notes.selected", emptyList<String>())
+                save("r.notes.confirmDelete", false)
+            }
             "r.pdf.grid" -> if (int(path) > 1) save("r.menu", false)
         }
     }
 
     private fun selectPenPreset(index: Int) {
         val current = state.copy(fields = fields)
-        for (slot in 0..2) {
+        val slotCount = current.penSlotCount()
+        for (slot in 0 until slotCount) {
             val prefix = "r.pen.presets.$slot"
             val preset = current.penPreset(slot)
             save("$prefix.tool", preset.tool)
             save("$prefix.w", preset.width)
             save("$prefix.color", preset.color)
         }
-        val preset = state.copy(fields = fields).penPreset(index)
-        save("r.pen.slot", index)
+        val preset = state.copy(fields = fields).penPreset(index.coerceIn(0, slotCount - 1))
+        save("r.pen.slot", index.coerceIn(0, slotCount - 1))
         save("r.pen.tool", preset.tool)
         save("r.pen.w", preset.width)
         save("r.pen.color", preset.color)
@@ -901,6 +1244,7 @@ internal class Reducer(private var state: UiState) {
     }
 
     private fun strokeKey(split: Boolean = false) = state.copy(fields = fields).inkKey(split)
+    private fun undoKey(split: Boolean = false) = state.copy(fields = fields).undoKey(split)
     private fun redoKey(split: Boolean = false) = state.copy(fields = fields).redoKey(split)
     private fun value(path: String) = fields.valueAt(path)
     private fun text(path: String) = value(path)?.toString().orEmpty()
@@ -919,7 +1263,7 @@ internal class Reducer(private var state: UiState) {
     }
 
     private companion object {
-        val textFields = setOf("q.text", "set.q", "r.find", "dev", "notes.query", "r.live.text")
+        val textFields = setOf("q.text", "set.q", "r.find", "dev", "notes.query", "r.live.text", "r.notes.q")
         val ascendingSorts = setOf("title", "author", "series")
         val filterGroups = listOf("status", "fmt", "tag", "series", "author")
     }

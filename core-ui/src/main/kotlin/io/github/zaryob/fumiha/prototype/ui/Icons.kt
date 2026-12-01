@@ -124,6 +124,9 @@ private val iconPaths = mapOf(
     "info" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v6M12 7v1",
     "progress" to "M3 12h18M3 9v6M21 9v6M14 8h3v8h-3z",
     "contrast" to "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 3v18M12 7h4M12 11h5M12 15h4",
+    "fill" to "M19 11l-8-8l-8 8l8 8l8-8zM5 11h14M20 14c1.2 1.8 2 3 2 4a2 2 0 0 1-4 0c0-1 0.8-2.2 2-4z",
+    "textbox" to "M4 5h16v14H4zM8 9h8M12 9v7",
+    "translate" to "M4 5h9M8.5 3v2M5 5c0 4 2.5 7 6 8.5M12 5c-1 3.5-3.5 6.5-7 8.5M13 19l4-10l4 10M14.5 16h5",
 )
 private val vectors by lazy {
     iconPaths.mapValues { (name, path) ->
