@@ -433,7 +433,7 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
             if (penTool == "marker") "#66$rgb" else "#$rgb"
         }
         NotePenBar(
-            state, vertical = false, canUndo = strokes.isNotEmpty(), undoAction = "${prefix}UndoInk",
+            state, vertical = false, canUndo = state.canUndoPadInk(prefix) || strokes.isNotEmpty(), undoAction = "${prefix}UndoInk",
             hasInk = strokes.isNotEmpty(), clearAction = "${prefix}ClearInk", panelWidth = 360.dp, panelMaxHeight = 420.dp,
         )
         val activePoints = remember { mutableStateListOf<Offset>() }

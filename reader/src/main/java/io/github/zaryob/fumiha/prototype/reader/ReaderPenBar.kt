@@ -83,8 +83,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.fountainPenNibs
+import io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX
+import io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN
 import io.github.zaryob.fumiha.prototype.data.PEN_WIDTH_MAX
 import io.github.zaryob.fumiha.prototype.data.PEN_WIDTH_MIN
+import io.github.zaryob.fumiha.prototype.data.penPalette16
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
@@ -266,12 +269,12 @@ internal fun PenBar(
 ) {
     val live = state.catalog != null
     val book = state.i("r.book")
-    val isSplit = live && state.s("r.split") == "ink" && state.s("r.pen.surface") != "page"
+    val isSplit = state.s("r.split") == "ink" && state.s("r.pen.surface") != "page"
     val area = if (isSplit) "split" else "page"
     val inkPath = if (isSplit) "r.splitInk.$book" else "r.ink.$book:${state.inkSheet()}"
     val hasInk = state.ink(split = isSplit).isNotEmpty()
-    val hasUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else hasInk
-    val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.redoInk(split = isSplit).isNotEmpty()
+    val hasUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else (state.canUndoInk(split = isSplit) || hasInk)
+    val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.canRedoInk(split = isSplit)
     val tool = state.s("r.pen.tool")
     val dock = dockOverride ?: state.penDock()
     val tag = if (tool == "eraser") "reader-eraser" else "reader-pen"
@@ -286,8 +289,8 @@ internal fun PenBar(
             dock = dock,
             maxLength = length,
             reversed = anchoredEnd == true,
-            undoAction = if (live) "undo:$area" else "undo",
-            redoAction = if (live) "redo:$area" else "redo",
+            undoAction = "undo:$area",
+            redoAction = "redo:$area",
             hasUndo = hasUndo,
             hasRedo = hasRedo,
         )
@@ -300,7 +303,7 @@ internal fun PenBar(
                 width = width,
                 maxHeight = height,
                 hasInk = hasInk,
-                clearAction = if (live) "clearink:$area" else "clearink",
+                clearAction = "clearink:$area",
             )
         }
     }
@@ -360,13 +363,19 @@ private fun PenStrip(
     val eraserOnShortcuts = withShortcuts && "eraser" in state.strings("r.qb")
     // The handwriting shortcut, lit while the pen is on, already puts the pen away.
     val penOnShortcuts = withShortcuts && "pen" in state.strings("r.qb")
+    val slotCount = state.penSlotCount()
+    val slotButtons: List<@Composable () -> Unit> = buildList {
+        for (index in 0 until slotCount) {
+            add { PenSlotButton(state, index) }
+        }
+        if (slotCount < PEN_SLOT_MAX) {
+            add { PenBarButton("plus", stringResource(R.string.reader_pen_add_slot), "penPresetAdd") }
+        }
+    }
     val entries: List<@Composable () -> Unit> = (if (withShortcuts) emptyList() else listOf<@Composable () -> Unit>(
         { PenBarButton(foldIcon(dock), stringResource(R.string.reader_pen_collapse), "penSphere") },
         { PenBarDivider(vertical) },
-    )) + listOf(
-        { PenSlotButton(state, 0) },
-        { PenSlotButton(state, 1) },
-        { PenSlotButton(state, 2) },
+    )) + slotButtons + listOf(
         { PenBarDivider(vertical) },
         { if (!eraserOnShortcuts) PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },
         {
@@ -374,6 +383,8 @@ private fun PenStrip(
                 PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
             }
         },
+        { PenBarButton("fill", stringResource(R.string.reader_pen_fill), "penTool:fill", selected = tool == "fill") },
+        { PenBarButton("textbox", stringResource(R.string.reader_pen_textbox), "penTool:textbox", selected = tool == "textbox") },
         { PenBarButton("lasso", stringResource(R.string.reader_pen_lasso), "penTool:lasso", selected = tool == "lasso") },
         { PenBarDivider(vertical) },
         { PenBarButton("undo", tr("Geri al"), undoAction, disabled = !hasUndo) },
@@ -465,7 +476,8 @@ fun NotePenBar(
     val tool = state.s("r.pen.tool")
     val strip: @Composable () -> Unit = {
         val items: @Composable () -> Unit = {
-            for (index in 0..2) {
+            val noteSlots = state.penSlotCount()
+            for (index in 0 until noteSlots) {
                 PenSlotButton(state, index) {
                     val preset = state.penPreset(index)
                     val inHand = index == state.i("r.pen.slot") && tool == preset.tool
@@ -475,6 +487,9 @@ fun NotePenBar(
                         panel = null
                     }
                 }
+            }
+            if (noteSlots < PEN_SLOT_MAX) {
+                PenBarButton("plus", stringResource(R.string.reader_pen_add_slot), "penPresetAdd")
             }
             PenBarDivider(vertical)
             val eraserLabel = tr("Silgi")
@@ -796,7 +811,22 @@ private fun PenStylePanel(state: UiState) {
     var draft by remember(slot) { mutableStateOf<Int?>(null) }
     val shown = draft ?: committed
 
-    PanelTitle(stringResource(R.string.reader_pen_settings))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.reader_pen_settings), Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (state.penSlotCount() > PEN_SLOT_MIN) {
+            val removeLabel = stringResource(R.string.reader_pen_remove_slot)
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(ControlShape)
+                    .semantics { contentDescription = removeLabel }
+                    .action("penPresetRemove:$slot", role = Role.Button),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon("trash", Modifier.size(20.dp), Ink)
+            }
+        }
+    }
     PanelRule()
     PanelLabel(stringResource(R.string.reader_pen_tip))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -979,33 +1009,53 @@ private fun PenWidthSlider(committed: Int, shown: Int, onPreview: (Int?) -> Unit
 
 @Composable
 private fun PenColorRow(state: UiState) {
-    val colors = if (state.color) listOf(
-        "#1E1D1B" to "Siyah", "#2E5E8E" to "Mavi", "#D4A017" to "Sarı", "#B84336" to "Kırmızı", "#3D7051" to "Yeşil",
-    ) else listOf("#1E1D1B" to "Siyah", "#8C867C" to "Gri")
-    val active = state.s("r.pen.color")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        colors.forEach { (hex, name) ->
-            val selected = active == hex || (hex == "#1E1D1B" && active == "#000") || (hex == "#8C867C" && active == "#777")
-            val label = tr(name)
-            val fill = swatch(hex)
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(ControlShape)
-                    .semantics {
-                        contentDescription = label
-                        if (selected) this.selected = true
+    val colors = if (state.color) penPalette16 else listOf(
+        "#1E1D1B" to "Siyah", "#555555" to "Koyu gri", "#8C867C" to "Gri", "#F2EFE9" to "Beyaz",
+    )
+    val active = state.s("r.pen.color", "#1E1D1B")
+    val normalizedHex = when {
+        active == "#000" -> "#1E1D1B"
+        active == "#777" -> "#8C867C"
+        else -> active.uppercase()
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        colors.chunked(4).forEach { rowColors ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                rowColors.forEach { (hex, name) ->
+                    val selected = active.equals(hex, ignoreCase = true) ||
+                        (hex == "#1E1D1B" && active == "#000") || (hex == "#8C867C" && active == "#777")
+                    val label = "${tr(name)} $hex"
+                    val fill = swatch(hex)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(ControlShape)
+                            .semantics {
+                                contentDescription = label
+                                if (selected) this.selected = true
+                            }
+                            .action("set:r.pen.color:$hex", role = Role.Button),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // The ring and check mark the choice without relying on hue.
+                        if (selected) Box(Modifier.size(38.dp).border(2.dp, Ink, CircleShape))
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(fill).border(1.dp, InkTertiary, CircleShape))
+                        if (selected) Icon("done", Modifier.size(16.dp), if (fill.luminance() > 0.45f) Ink else Paper)
                     }
-                    .action("set:r.pen.color:$hex", role = Role.Button),
-                contentAlignment = Alignment.Center,
-            ) {
-                // The ring and check mark the choice without relying on hue.
-                if (selected) Box(Modifier.size(42.dp).border(2.dp, Ink, CircleShape))
-                Box(Modifier.size(32.dp).clip(CircleShape).background(fill).border(1.dp, InkTertiary, CircleShape))
-                if (selected) Icon("done", Modifier.size(18.dp), if (fill.luminance() > 0.45f) Ink else Paper)
+                }
+                repeat(4 - rowColors.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        val activeName = colors.firstOrNull { (hex, _) ->
+            active.equals(hex, ignoreCase = true) || (hex == "#1E1D1B" && active == "#000") || (hex == "#8C867C" && active == "#777")
+        }?.second?.let { tr(it) }
+        Text(
+            listOfNotNull(activeName, normalizedHex).joinToString(" · "),
+            color = InkSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -1251,11 +1301,23 @@ private fun PenShapesPanel(state: UiState) {
 @Composable
 private fun PenMorePanel(state: UiState) {
     val locked = state.penPalmLock()
+    val scribbleErase = state.penScribbleErase()
+    val circleHighlight = state.penCircleHighlight()
     PanelTitle(stringResource(R.string.reader_pen_more))
     val lockState = stringResource(if (locked) R.string.reader_pen_on else R.string.reader_pen_off)
     PenRow("lock", stringResource(R.string.reader_pen_palm_lock),
         Modifier.semantics { stateDescription = lockState; if (locked) selected = true }.action("penPalm"),
         selected = locked, state = lockState)
+    PanelRule()
+    PanelLabel(stringResource(R.string.reader_pen_smart))
+    val scribbleState = stringResource(if (scribbleErase) R.string.reader_pen_on else R.string.reader_pen_off)
+    PenRow("eraser", stringResource(R.string.reader_pen_scribble_erase),
+        Modifier.semantics { stateDescription = scribbleState; if (scribbleErase) selected = true }.action("penScribbleErase"),
+        selected = scribbleErase, state = scribbleState)
+    val circleState = stringResource(if (circleHighlight) R.string.reader_pen_on else R.string.reader_pen_off)
+    PenRow("highlighter", stringResource(R.string.reader_pen_circle_highlight),
+        Modifier.semantics { stateDescription = circleState; if (circleHighlight) selected = true }.action("penCircleHighlight"),
+        selected = circleHighlight, state = circleState)
     PanelRule()
     PenRow("drag", stringResource(R.string.reader_pen_dock), Modifier.action("penSub:dock"), trailing = "right")
 }

@@ -86,6 +86,7 @@ internal val quickTools = listOf(
     Tool("progress", "progress", "İlerleme"), Tool("look", "aa", "Görünüm"),
     Tool("notebook", "notes", "Çalışma defteri"),
     Tool("display", "contrast", "Ekran"), Tool("refreshpanel", "refresh", "Yenileme modu"),
+    Tool("night", "sleep", "Gece modu"),
 )
 internal val zoneActions = linkedMapOf(
     "next" to "Sonraki sayfa", "prev" to "Önceki sayfa", "nextch" to "Sonraki bölüm",
@@ -192,7 +193,7 @@ internal fun ReaderControl(
     unit: String = "",
 ) {
     val dispatch = LocalDispatch.current
-    val tone = path.substringAfterLast('.').takeIf { path in listOf("r.pdf.contrast", "r.pdf.enh", "r.pdf.bleach") }
+    val tone = path.substringAfterLast('.').takeIf { path in listOf("r.pdf.contrast", "r.pdf.enh", "r.pdf.bleach", "r.pdf.sharpen", "r.pdf.watermark") }
     Control(path, label, state.n(path), min, max, step, unit = unit, modifier = Modifier.fillMaxWidth(),
         onPreview = tone?.let { key -> { value -> dispatch("pdfTonePreview:$key:${value?.toInt()?.toString().orEmpty()}") } })
 }

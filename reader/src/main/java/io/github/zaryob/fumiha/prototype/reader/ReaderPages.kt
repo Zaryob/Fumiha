@@ -105,8 +105,20 @@ internal fun FlowPage(
     val margin = state.i("r.f.margin")
     val body = stringArrayResource(R.array.reader_body)
     val paragraphs = body.indices.toList().let { if (page % 2 == 0) it else it.drop(1) + it.take(1) }
+    val bgMode = state.readingBackground()
+    val pageBg = when (bgMode) {
+        "night" -> Color(0xFF141414)
+        "sepia" -> Color(0xFFF6EFE2)
+        "light" -> Color.White
+        else -> Color.Transparent
+    }
+    val textColor = when (bgMode) {
+        "night" -> Color(0xFFE6E4DE)
+        "sepia" -> Color(0xFF2B2418)
+        else -> Color.Black
+    }
     val style = TextStyle(
-        color = Color.Black,
+        color = textColor,
         fontFamily = family,
         fontSize = fontPoints.sp,
         lineHeight = (fontPoints * state.n("r.f.line")).sp,
@@ -118,7 +130,7 @@ internal fun FlowPage(
         textIndent = TextIndent(firstLine = if (state.b("r.a.indent")) (fontPoints * 1.4f).sp else 0.sp),
     )
     val sectionTitle = state.document.chapters.firstOrNull { it.page == page }?.title
-    Box(modifier.clipToBounds()) {
+    Box(modifier.background(pageBg).clipToBounds()) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = margin.dp).padding(top = 44.dp, bottom = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(40.dp),

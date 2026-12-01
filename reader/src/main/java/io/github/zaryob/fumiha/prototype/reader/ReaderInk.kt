@@ -103,7 +103,9 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
 import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
 import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
+import io.github.zaryob.fumiha.prototype.data.findEnclosingClosedPolygon
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
+import io.github.zaryob.fumiha.prototype.data.findTextBoxIndexAt
 import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
@@ -145,6 +147,7 @@ private data class StrokeData(
     val kind: String,
     val pageWidth: Float = 0f,
     val dash: String = "",
+    val text: String = "",
 )
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
@@ -256,7 +259,7 @@ internal fun InkLayer(
     val markSnapper = if (!split) LocalMarkSnapper.current else null
     val saved = state.ink(split)
     val strokes = remember(saved) {
-        saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash) }
+        saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
     val density = LocalDensity.current
     // The saved ink as one picture, drawn off the main thread and only for strokes it does not hold
@@ -283,6 +286,7 @@ internal fun InkLayer(
             (layerOrigin[0] + xs.max() + margin).toInt() + 1, (layerOrigin[1] + ys.max() + margin).toInt() + 1,
         ))
     }
+    val fillNoAreaMessage = stringResource(R.string.reader_pen_fill_no_area)
     // With the device's own pen engine the pen never reaches this layer and a hand never draws, so
     // the layer leaves touches alone: a finger keeps the page's own taps, long presses and swipes
     // (selecting text, opening a mark) while the pen is out.
@@ -377,7 +381,7 @@ internal fun InkLayer(
                 gesture.pointerStartPoint = startPt
                 gesture.lastPaperPoint = null
                 gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
-                val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch
+                val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch && tool != "fill" && tool != "textbox"
                 gesture.penTool = !deferToTapCheck && !(penOnly && !stylusOrEraser)
                 gesture.fingerDrawPending = deferToTapCheck
                 if (gesture.penTool) {
@@ -430,6 +434,21 @@ internal fun InkLayer(
                             val key = if (split) "erasesplit" else "eraseink"
                             gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
                         }
+                    } else if (tool == "fill") {
+                        val surface = if (split) "split" else "page"
+                        val tap = paperPoint(event.x, event.y)
+                        val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
+                        if (poly != null) {
+                            val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
+                            dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
+                        } else {
+                            dispatch("stub:$fillNoAreaMessage")
+                        }
+                    } else if (tool == "textbox") {
+                        val surface = if (split) "split" else "page"
+                        val tap = paperPoint(event.x, event.y)
+                        val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
+                        dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
                         val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
                         if (box != null) {
@@ -481,16 +500,17 @@ internal fun InkLayer(
         }
     } else Modifier
 
-    fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
-        drawStrokeEntry(entry, projection, state.color, nativeRenderer, isPreview, isLassoPreview)
-
     val colorScreen = state.color
-    LaunchedEffect(saved, canvasSize, projection, colorScreen, density) {
+    val nightMode = !split && state.readingBackground() == "night"
+    fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
+        drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode)
+
+    LaunchedEffect(saved, canvasSize, projection, colorScreen, nightMode, density) {
         val size = canvasSize
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
         val previous = baked
         val next = withContext(InkBakery) {
-            bakeInk(previous, saved, strokes, InkBakeConfig(size, projection, colorScreen, density.density), nativeRenderer)
+            bakeInk(previous, saved, strokes, InkBakeConfig(size, projection, colorScreen, nightMode, density.density), nativeRenderer)
         }
         if (next !== previous) {
             baked = next
@@ -522,10 +542,18 @@ internal fun InkLayer(
         Canvas(Modifier.matchParentSize()) {
             val layer = baked
             val fits = layer != null && layer.config.size == canvasSize && layer.config.projection == projection &&
-                layer.config.colorScreen == colorScreen
+                layer.config.colorScreen == colorScreen && layer.config.nightMode == nightMode
             if (layer != null && fits && gesture.erased.isEmpty()) {
-                // Multiplied, as a marker is, so print under the ink stays as dark as it was.
-                drawImage(layer.display, blendMode = BlendMode.Multiply)
+                // On light paper, Multiply keeps black print underneath highlighters crisp; on a dark
+                // night page Multiply would darken all ink into black, so SrcOver is used instead.
+                drawImage(layer.display, blendMode = if (nightMode) BlendMode.SrcOver else BlendMode.Multiply)
+                if (!nightMode && strokes.any { isWhiteInkHex(it.color) }) {
+                    clipToPaper {
+                        strokes.filter { isWhiteInkHex(it.color) }.forEach {
+                            drawEntry(it, isPreview = false, isLassoPreview = false)
+                        }
+                    }
+                }
                 // Strokes saved since the picture was made are drawn as they are until it catches up;
                 // after an erase or undo the earlier picture shows for that moment.
                 val held = layer.strokes.size
@@ -576,6 +604,26 @@ private fun DrawScope.displayPoint(paper: InkSample, projection: InkProjection?)
     (projection?.top ?: 0f) + paper.y / READER_INK_HEIGHT * (projection?.height ?: size.height),
 )
 
+private val monochromeInkWhitelist = setOf(
+    "#000", "#000000", "#1E1D1B",
+    "#555", "#555555",
+    "#777", "#8C867C",
+    "#FFF", "#FFFFFF", "#F2EFE9",
+)
+
+private fun isWhiteInkHex(hex: String): Boolean = hex.uppercase() in setOf("#FFF", "#FFFFFF", "#F2EFE9")
+
+private fun resolveDisplayInkColor(hex: String, colorScreen: Boolean, nightMode: Boolean): Color {
+    val upper = hex.trim().uppercase()
+    val allowed = if (colorScreen || upper in monochromeInkWhitelist) swatch(hex) else Ink
+    if (!nightMode) return allowed
+    return when (upper) {
+        "#000", "#000000", "#1E1D1B" -> Color(0xFFECEAE4)
+        "#555", "#555555" -> Color(0xFFB8B5AE)
+        else -> if (!colorScreen && upper !in monochromeInkWhitelist) Color(0xFFECEAE4) else allowed
+    }
+}
+
 /** One stroke as a book page shows it. */
 private fun DrawScope.drawStrokeEntry(
     entry: StrokeData,
@@ -584,10 +632,13 @@ private fun DrawScope.drawStrokeEntry(
     nativeRenderer: NativeStrokeRenderer?,
     isPreview: Boolean,
     isLassoPreview: Boolean,
+    nightMode: Boolean = false,
 ) {
     if (entry.points.isEmpty()) return
-    val rawColor = if (colorScreen || entry.color in listOf("#000", "#1E1D1B", "#777", "#8C867C")) swatch(entry.color) else Ink
-    val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = inkStrokeOpacity(entry.kind, entry.width))
+    val rawColor = resolveDisplayInkColor(entry.color, colorScreen, nightMode)
+    val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
+    val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
+    val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
     val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
     val displayWidth = if (entry.pageWidth > 0f && projection != null) {
         entry.pageWidth / READER_INK_WIDTH * projection.width
@@ -595,6 +646,36 @@ private fun DrawScope.drawStrokeEntry(
     val displayed = entry.points.map { sample -> displayPoint(sample, projection) to sample.pressure }
     // A shape drawn in a dotted or dashed style, in lengths that follow its width.
     val shapeDash = shapeDashIntervals(entry.dash, displayWidth)?.let { PathEffect.dashPathEffect(it) }
+    if (entry.kind == "textbox" && entry.text.isNotBlank()) {
+        val anchor = displayed.first().first
+        val scale = (projection?.width ?: size.width) / READER_INK_WIDTH.toFloat()
+        val pxSize = (entry.width * 1.9f * scale).coerceAtLeast(12f)
+        drawIntoCanvas { canvas ->
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = rawColor.toArgb()
+                this.textSize = pxSize
+            }
+            val lineStep = pxSize * 1.28f
+            entry.text.lines().forEachIndexed { idx, line ->
+                canvas.nativeCanvas.drawText(line, anchor.x, anchor.y + idx * lineStep, paint)
+            }
+        }
+        return
+    }
+    if (entry.kind == "fill" && displayed.size >= 3) {
+        val fillPath = Path().apply {
+            displayed.forEachIndexed { index, (point, _) ->
+                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+            }
+            close()
+        }
+        drawPath(
+            fillPath,
+            color,
+            blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
+        )
+        return
+    }
     // In-progress marker paths change every frame and would fill the native bitmap cache.
     if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
         val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
@@ -630,7 +711,7 @@ private fun DrawScope.drawStrokeEntry(
             color,
             style = Stroke(width = displayWidth, cap = StrokeCap.Round,
                 join = StrokeJoin.Round, pathEffect = effect ?: shapeDash),
-            blendMode = if (!isLassoPreview && inkMultipliesOntoPage(entry.kind)) BlendMode.Multiply else BlendMode.SrcOver,
+            blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
         )
     }
 }
@@ -673,6 +754,7 @@ internal fun SplitPane(
         "doc" -> if (state.catalog != null) state.s("r.compare.title")
             else "${book.t} · " + stringResource(R.string.reader_page_short, state.i("r.page"))
         "other" -> tr("Başka belge seç")
+        "translate" -> stringResource(R.string.reader_split_translate)
         "text" -> activeNb?.title ?: stringResource(R.string.reader_split_text, book.t)
         else -> activeNb?.title ?: stringResource(R.string.reader_split_handwriting, book.t)
     }
@@ -890,6 +972,102 @@ internal fun SplitPane(
                     }
                 }
             }
+            "translate" -> {
+                val langs = listOf("en", "tr", "de", "fr", "es", "it", "ja", "ru", "ar", "zh")
+                val src = state.s("r.translate.src", "en").ifBlank { "en" }
+                val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+                val status = state.s("r.translate.status")
+                val result = state.s("r.translate.text")
+                val missingModels = state.s("r.translate.missing")
+                val unsupportedLang = state.s("r.translate.unsupportedLang")
+                var pickingSide by remember { mutableStateOf<String?>(null) }
+                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    T(
+                        "${src.uppercase()} ▾",
+                        action = "",
+                        selected = pickingSide == "src",
+                        horizontalPadding = 12.dp,
+                        fontSize = 13,
+                        modifier = Modifier.clickable(role = Role.Button) {
+                            pickingSide = if (pickingSide == "src") null else "src"
+                        },
+                    )
+                    T("⇄", "translateSwap", horizontalPadding = 10.dp, fontSize = 13)
+                    T(
+                        "${dst.uppercase()} ▾",
+                        action = "",
+                        selected = pickingSide == "dst",
+                        horizontalPadding = 12.dp,
+                        fontSize = 13,
+                        modifier = Modifier.clickable(role = Role.Button) {
+                            pickingSide = if (pickingSide == "dst") null else "dst"
+                        },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    B("refresh", stringResource(R.string.reader_translate_refresh), "translatePage", io = true)
+                }
+                if (pickingSide != null) {
+                    val side = pickingSide!!
+                    val activeCode = if (side == "src") src else dst
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        langs.forEach { code ->
+                            Box(
+                                Modifier
+                                    .border(if (activeCode == code) 1.5.dp else 1.dp, if (activeCode == code) Ink else HairlineStrong, CardShape)
+                                    .background(if (activeCode == code) Ink else Paper, CardShape)
+                                    .clickable(role = Role.Button) {
+                                        pickingSide = null
+                                        dispatch("translateLang:$side:$code")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    code.uppercase(),
+                                    color = if (activeCode == code) Paper else Ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (unsupportedLang.isNotBlank()) {
+                    Caption(stringResource(R.string.reader_translate_unsupported_lang, unsupportedLang.uppercase()))
+                }
+                val statusMessage = when (status) {
+                    "need_model" -> stringResource(R.string.reader_translate_need_model, missingModels.ifBlank { "${src.uppercase()} / ${dst.uppercase()}" })
+                    "same_lang" -> stringResource(R.string.reader_translate_same_lang, src.uppercase())
+                    "downloading" -> stringResource(R.string.reader_translate_downloading)
+                    "translating" -> stringResource(R.string.reader_translate_working)
+                    "empty" -> stringResource(R.string.reader_translate_empty)
+                    "error" -> state.s("r.translate.error").ifBlank { stringResource(R.string.reader_translate_error) }
+                    else -> ""
+                }
+                if (statusMessage.isNotEmpty()) {
+                    Caption(statusMessage)
+                }
+                if (status == "need_model") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        T(stringResource(R.string.reader_translate_download_wifi), "translateDownload:wifi", selected = true, horizontalPadding = 12.dp, fontSize = 13)
+                        T(stringResource(R.string.reader_translate_download_any), "translateDownload:any", horizontalPadding = 12.dp, fontSize = 13)
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    if (result.isNotBlank()) {
+                        Text(
+                            result,
+                            color = Ink,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 16.sp,
+                            lineHeight = 25.sp,
+                        )
+                    }
+                }
+            }
             "doc" -> if (state.catalog != null) {
                 val page = state.i("r.compare.page", 1)
                 val total = state.i("r.compare.total")
@@ -952,6 +1130,7 @@ private data class InkBakeConfig(
     val size: IntSize,
     val projection: InkProjection?,
     val colorScreen: Boolean,
+    val nightMode: Boolean,
     val density: Float,
 )
 
@@ -998,7 +1177,7 @@ private suspend fun bakeInk(
             clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
                 for (index in from until strokes.size) {
                     context.ensureActive()
-                    drawStrokeEntry(strokes[index], projection, config.colorScreen, nativeRenderer, isPreview = false, isLassoPreview = false)
+                    drawStrokeEntry(strokes[index], projection, config.colorScreen, nativeRenderer, isPreview = false, isLassoPreview = false, nightMode = config.nightMode)
                 }
             }
         }

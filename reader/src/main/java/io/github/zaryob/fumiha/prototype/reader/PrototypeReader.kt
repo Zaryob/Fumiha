@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha.prototype.reader
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -197,7 +198,12 @@ private fun ReadingScreen(
     ReaderPageLayout(state, !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"), modifier) {
         val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
         val narrowTab = state.s("r.narrowPane", "notebook").ifEmpty { "notebook" }
-        BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(Paper).clipToBounds().testTag("reader")
+        val surfaceBg = when (state.readingBackground()) {
+            "night" -> Color(0xFF121212)
+            "sepia" -> Color(0xFFF6EFE2)
+            else -> Paper
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(surfaceBg).clipToBounds().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
@@ -493,6 +499,119 @@ private fun ReadingScreen(
                         Text(tr(state.s("msg")), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+                if (state.b("r.pen.textDraft.open")) {
+                    InkTextBoxDialog(state, Modifier.align(Alignment.Center))
+                }
+                if (state.b("r.exitConfirm")) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .consumeBackgroundTaps()
+                            .registerOverlayBounds("exitConfirm"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            Modifier
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth(0.86f)
+                                .background(Paper, CardShape)
+                                .border(1.5.dp, Ink, CardShape)
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.reader_exit_confirm_title),
+                                color = Ink,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                stringResource(R.string.reader_exit_confirm_body),
+                                color = InkSecondary,
+                                fontSize = 14.sp,
+                            )
+                            MirroredRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            ) {
+                                T(stringResource(R.string.reader_exit_confirm_cancel), "exitDocumentCancel")
+                                T(stringResource(R.string.reader_exit_confirm_leave), "exitDocumentConfirm", selected = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    val surface = if (state.b("r.pen.textDraft.split")) "split" else "page"
+    val x = state.n("r.pen.textDraft.x", 500.0).roundToInt()
+    val y = state.n("r.pen.textDraft.y", 500.0).roundToInt()
+    val editIndex = state.i("r.pen.textDraft.editIndex", -1)
+    val initialText = state.s("r.pen.textDraft.text")
+    val initialSize = state.i("r.pen.textDraft.size", 16).coerceIn(10, 40)
+    val color = state.s("r.pen.textDraft.color").ifBlank { state.s("r.pen.color", "#1E1D1B") }
+    var draftText by remember(surface, x, y, editIndex, initialText) { mutableStateOf(initialText) }
+    var draftSize by remember(surface, x, y, editIndex, initialSize) { mutableStateOf(initialSize) }
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.25f))
+            .consumeBackgroundTaps()
+            .registerOverlayBounds("inkTextBox")
+            .imePadding(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(0.88f)
+                .background(Paper, CardShape)
+                .border(1.5.dp, Ink, CardShape)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                stringResource(R.string.reader_pen_textbox),
+                color = Ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            ReaderField(
+                value = draftText,
+                onChange = { draftText = it },
+                label = stringResource(R.string.reader_pen_textbox_hint),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                singleLine = false,
+            )
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.reader_pen_textbox_size), color = InkSecondary, fontSize = 13.sp)
+                listOf(12, 16, 22, 28).forEach { sz ->
+                    Box(
+                        Modifier
+                            .border(if (draftSize == sz) 1.5.dp else 1.dp, if (draftSize == sz) Ink else HairlineStrong, ControlShape)
+                            .background(if (draftSize == sz) PaperTint else Paper, ControlShape)
+                            .clickable(role = Role.Button) { draftSize = sz }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text("${sz}pt", color = Ink, fontSize = 13.sp, fontWeight = if (draftSize == sz) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                T(stringResource(R.string.reader_exit_confirm_cancel), "inkTextClose")
+                val encoded = remember(draftText) { java.net.URLEncoder.encode(draftText.trim(), "UTF-8") }
+                T(
+                    tr("Kaydet"),
+                    "inkTextCommit:$surface:$x:$y:$draftSize:$color:$editIndex:$encoded",
+                    selected = true,
+                    disabled = draftText.isBlank(),
+                )
             }
         }
     }
@@ -649,23 +768,33 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
         val end = (chapters.getOrNull(index + 1)?.page ?: (count + 1)) - 1
         stringResource(R.string.reader_status_chapter, (page - start + 1).coerceAtLeast(1), (end - start + 1).coerceAtLeast(1))
     }
+    val statusBg = when (state.readingBackground()) {
+        "night" -> Color(0xFF121212)
+        "sepia" -> Color(0xFFF6EFE2)
+        else -> Paper
+    }
+    val statusInk = when (state.readingBackground()) {
+        "night" -> Color(0xFFC2C0BA)
+        "sepia" -> Color(0xFF5D5344)
+        else -> InkSecondary
+    }
     MirroredRow(
         modifier
             .fillMaxWidth()
             .height(STATUS_ROW_HEIGHT)
-            .background(Paper)
+            .background(statusBg)
             .action("zact:menu")
             .padding(horizontal = 22.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(deviceStatusText(), Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp, maxLines = 1,
+        Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
-        Text(chapterProgress, Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp, maxLines = 1,
+        Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
             "$displayed / $count",
             Modifier.weight(1f).testTag("reader-page-indicator"),
-            color = InkSecondary,
+            color = statusInk,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,

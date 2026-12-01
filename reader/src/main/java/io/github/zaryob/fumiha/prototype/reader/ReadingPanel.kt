@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
+import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -373,6 +374,9 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
             MenuListRow(label = stringResource(R.string.reader_export_notebook), action = "exportStudyNote", lastRow = true)
         }
         "display" -> {
+            Option(stringResource(R.string.reader_night_mode), Modifier.fillMaxWidth()) {
+                Toggle("r.night", state.isNightMode())
+            }
             if (live && book.fixed) PdfToneControls(state)
             DisplayControls(state)
             if (live) SleepControls(state)
@@ -502,6 +506,8 @@ private fun PdfToneControls(state: UiState) {
     ReaderControl(state, "r.pdf.contrast", "Kontrast", 0.0, 100.0, 5.0, "%")
     ReaderControl(state, "r.pdf.enh", "Koyu güçlendirme", 0.0, 100.0, 5.0, "%")
     ReaderControl(state, "r.pdf.bleach", "Açık renk ağartma", 0.0, 100.0, 5.0, "%")
+    ReaderControl(state, "r.pdf.sharpen", stringResource(R.string.reader_pdf_sharpen), 0.0, 100.0, 5.0, "%")
+    ReaderControl(state, "r.pdf.watermark", stringResource(R.string.reader_pdf_watermark_fade), 0.0, 100.0, 5.0, "%")
 }
 
 @Composable
@@ -552,6 +558,7 @@ private fun SplitControls(state: UiState, book: DemoBook) {
         SplitChoice("books", stringResource(R.string.reader_split_other), "compare:choose", split == "other")
         SplitChoice("notes", stringResource(R.string.reader_split_notebook), "split:text", split == "text")
         if (book.fixed) SplitChoice("pen", stringResource(R.string.reader_split_ink), "split:ink", split == "ink")
+        SplitChoice("translate", stringResource(R.string.reader_split_translate), "split:translate", split == "translate")
     }
     LabeledSegment(state, stringResource(R.string.reader_split_style), "r.splitStyle",
         "h" to stringResource(R.string.reader_split_side_by_side), "v" to stringResource(R.string.reader_split_stacked))
@@ -698,6 +705,24 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             }
             B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = chapters.isEmpty() || chapterAt >= chapters.lastIndex)
             if (book.fixed) B("grid", stringResource(R.string.reader_pages), "pdfPreview:4", io = true)
+        }
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(
+                stringResource(R.string.reader_night_mode),
+                "nightMode",
+                icon = "sleep",
+                selected = state.isNightMode(),
+                horizontalPadding = 10.dp,
+                fontSize = 13,
+            )
+            T(
+                tr("Sesli okuma"),
+                "tts",
+                icon = "speak",
+                selected = state.b("r.tts"),
+                horizontalPadding = 10.dp,
+                fontSize = 13,
+            )
         }
         val gotoLabel = if (epub) stringResource(R.string.reader_go_to_epub_position) else tr("Sayfaya git")
         val fieldLabel = if (epub) stringResource(R.string.reader_epub_position) else tr("Sayfa")
@@ -872,6 +897,7 @@ private fun InlinePageBox(page: Int, maxPage: Int, label: String) {
 private data class Entry(
     val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
     val action: String? = null, val deleteAction: String? = null,
+    val annotationId: String? = null, val noteType: String = "", val colorIndex: Int = -1, val chapter: String = "",
 )
 
 @Composable
@@ -912,9 +938,94 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         modifier = Modifier.fillMaxWidth(),
     )
     val annotations = state.list("r.annotations").filterIsInstance<ReaderResult>()
+    val notesQuery = state.s("r.notes.q").trim()
+    val notesType = state.s("r.notes.type").ifEmpty { "all" }
+    val notesColor = state.i("r.notes.color", -2)
+    val notesChapter = state.s("r.notes.chapter").ifEmpty { "all" }
+    val notesSelectMode = live && toc == "notes" && state.b("r.notes.select")
+    val rawNotesSelectedIds = if (notesSelectMode) state.strings("r.notes.selected").toSet() else emptySet()
+    val currentChapterTitle = chapterLabel(state, p)
     if (live && toc == "notes") {
         val dispatch = LocalDispatch.current
         LaunchedEffect(allInk) { dispatch("inkMarkTexts") }
+    }
+    val allNoteEntries = if (toc == "notes" && live) buildList {
+        annotations.forEach { item ->
+            val style = item.style.ifEmpty { "highlight" }
+            val pageStr = stringResource(R.string.reader_page_short, item.page)
+            val detail = listOfNotNull(item.chapter.takeIf { it.isNotBlank() }, pageStr).joinToString(" · ")
+            add(Entry(
+                page = item.page,
+                label = item.text,
+                detail = detail,
+                icon = "note",
+                selected = item.id in rawNotesSelectedIds,
+                action = if (notesSelectMode) "notesSelectItem:${item.id}" else "annotationInspect:${item.id}",
+                deleteAction = if (notesSelectMode) null else "annotationDelete:${item.id}",
+                annotationId = item.id,
+                noteType = style,
+                colorIndex = item.colorIndex,
+                chapter = chapterLabel(state, item.page).ifEmpty { item.chapter },
+            ))
+        }
+        // A passage marked line by line is one entry, titled with the words it starts with.
+        val markTexts = state.value("r.inkMarkText") as? Map<*, *>
+        for ((page, _) in inkForBook) {
+            val pageInk = state.pageInk(page)
+            inkMarkGroups(pageInk).forEach { group ->
+                val index = group.first()
+                val kind = pageInk[index].kind
+                val label = stringResource(when (kind) {
+                    "underline" -> R.string.reader_underline_pen
+                    "strike" -> R.string.reader_strike_pen
+                    else -> R.string.reader_marker_pen
+                })
+                val displayPage = inkSheetPage(page)
+                val pageLabel = stringResource(R.string.reader_page_short, displayPage)
+                val words = markTexts?.get("$page:$index")?.toString().orEmpty()
+                add(Entry(
+                    page = displayPage,
+                    label = words.ifEmpty { label },
+                    detail = if (words.isEmpty()) pageLabel else "$label · $pageLabel",
+                    icon = "highlighter",
+                    action = "inkMarkAt:$page:$index",
+                    noteType = "ink",
+                    chapter = chapterLabel(state, displayPage),
+                ))
+            }
+        }
+        state.list("r.bookScrapQuotes").forEach { raw ->
+            val map = raw as? Map<*, *> ?: return@forEach
+            val noteId = map["noteId"]?.toString().orEmpty()
+            val noteTitle = map["noteTitle"]?.toString().orEmpty().ifEmpty { "Defter" }
+            val scrapPage = (map["scrapPage"] as? Number)?.toInt() ?: 0
+            val itemId = map["itemId"]?.toString().orEmpty()
+            val quoteText = map["text"]?.toString().orEmpty()
+            val bookPage = (map["page"] as? Number)?.toInt() ?: 1
+            if (noteId.isNotEmpty() && quoteText.isNotEmpty()) {
+                add(Entry(
+                    page = bookPage,
+                    label = quoteText,
+                    detail = stringResource(R.string.reader_notebook_quote, noteTitle, scrapPage + 1),
+                    icon = "notes",
+                    action = "scrapToastOpen:$noteId:$scrapPage:$itemId",
+                    noteType = "highlight",
+                    chapter = chapterLabel(state, bookPage),
+                ))
+            }
+        }
+    }.sortedBy(Entry::page) else emptyList()
+    val filteredNoteEntries = if (toc == "notes" && live) allNoteEntries.filter { entry ->
+        (notesQuery.isEmpty() || entry.label.contains(notesQuery, ignoreCase = true) || entry.detail.contains(notesQuery, ignoreCase = true)) &&
+            (notesType == "all" || entry.noteType == notesType) &&
+            (notesColor < -1 || entry.colorIndex == notesColor) &&
+            (notesChapter == "all" || (notesChapter == "current" && currentChapterTitle.isNotEmpty() && entry.chapter == currentChapterTitle))
+    } else emptyList()
+    val notesFiltersActive = notesQuery.isNotEmpty() || notesType != "all" || notesColor >= -1 || notesChapter != "all"
+    val selectableIds = remember(filteredNoteEntries) { filteredNoteEntries.mapNotNull(Entry::annotationId) }
+    val notesSelectedIds = remember(rawNotesSelectedIds, selectableIds) {
+        val visibleSet = selectableIds.toSet()
+        rawNotesSelectedIds.filter { it in visibleSet }.toSet()
     }
     val entries = when (toc) {
         "ink" -> inkForBook.map { (page, count) ->
@@ -927,47 +1038,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             Entry(page, chapterLabel(state, page).ifEmpty { stringResource(R.string.reader_page_short, page) },
                 stringResource(R.string.reader_page_short, page), "bookmark", deleteAction = "bmdel:$page".takeIf { live })
         }
-        "notes" -> if (!live) notes else buildList {
-            annotations.forEach { item ->
-                add(Entry(item.page, item.text, stringResource(R.string.reader_page_short, item.page),
-                    icon = "note", action = "annotationInspect:${item.id}", deleteAction = "annotationDelete:${item.id}"))
-            }
-            // A passage marked line by line is one entry, titled with the words it starts with.
-            val markTexts = state.value("r.inkMarkText") as? Map<*, *>
-            for ((page, _) in inkForBook) {
-                val pageInk = state.pageInk(page)
-                inkMarkGroups(pageInk).forEach { group ->
-                    val index = group.first()
-                    val label = stringResource(when (pageInk[index].kind) {
-                        "underline" -> R.string.reader_underline_pen
-                        "strike" -> R.string.reader_strike_pen
-                        else -> R.string.reader_marker_pen
-                    })
-                    val pageLabel = stringResource(R.string.reader_page_short, page)
-                    val words = markTexts?.get("$page:$index")?.toString().orEmpty()
-                    add(Entry(page, words.ifEmpty { label }, if (words.isEmpty()) pageLabel else "$label · $pageLabel",
-                        icon = "highlighter", action = "inkMarkAt:$page:$index"))
-                }
-            }
-            state.list("r.bookScrapQuotes").forEach { raw ->
-                val map = raw as? Map<*, *> ?: return@forEach
-                val noteId = map["noteId"]?.toString().orEmpty()
-                val noteTitle = map["noteTitle"]?.toString().orEmpty().ifEmpty { "Defter" }
-                val scrapPage = (map["scrapPage"] as? Number)?.toInt() ?: 0
-                val itemId = map["itemId"]?.toString().orEmpty()
-                val quoteText = map["text"]?.toString().orEmpty()
-                val bookPage = (map["page"] as? Number)?.toInt() ?: 1
-                if (noteId.isNotEmpty() && quoteText.isNotEmpty()) {
-                    add(Entry(
-                        page = bookPage,
-                        label = quoteText,
-                        detail = stringResource(R.string.reader_notebook_quote, noteTitle, scrapPage + 1),
-                        icon = "notes",
-                        action = "scrapToastOpen:$noteId:$scrapPage:$itemId",
-                    ))
-                }
-            }
-        }.sortedBy(Entry::page)
+        "notes" -> if (!live) notes else filteredNoteEntries
         "find" -> stringArrayResource(R.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
             Entry(page, hit, stringResource(R.string.reader_page_short, page))
         }
@@ -981,10 +1052,89 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             Entry(chapter.page, chapterLabel(state, chapter.page), detail, selected = selected)
         }
     }
-    val per = if (sheet) ((height.value - 210f) / 50f).toInt().coerceAtLeast(3)
-    else ((height.value * .4f - 230f) / 50f).toInt().coerceAtLeast(2)
+    val notesChromePx = if (live && toc == "notes") 125f else 0f
+    val per = if (sheet) ((height.value - 210f - notesChromePx) / 50f).toInt().coerceAtLeast(3)
+    else ((height.value * .4f - 230f - notesChromePx) / 50f).toInt().coerceAtLeast(2)
     val pages = ceil(entries.size.toDouble() / per).toInt()
     val page = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
+    if (live && toc == "notes") {
+        val dispatch = LocalDispatch.current
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReaderField(
+                value = state.s("r.notes.q"),
+                onChange = { dispatch("set:r.notes.q:$it") },
+                label = stringResource(R.string.reader_notes_search_hint),
+                modifier = Modifier.weight(1f),
+            )
+            if (annotations.isNotEmpty()) {
+                T(
+                    stringResource(if (notesSelectMode) R.string.reader_notes_bulk_done else R.string.reader_notes_bulk_select),
+                    "notesSelectToggle",
+                    selected = notesSelectMode,
+                    horizontalPadding = 10.dp,
+                    fontSize = 13,
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val countText = if (notesFiltersActive) {
+                stringResource(R.string.reader_notes_filtered_count, filteredNoteEntries.size, allNoteEntries.size)
+            } else {
+                stringResource(R.string.reader_notes_count, allNoteEntries.size)
+            }
+            Caption(countText)
+            listOf(
+                "all" to R.string.reader_notes_filter_all,
+                "highlight" to R.string.reader_notes_filter_highlight,
+                "underline" to R.string.reader_notes_filter_underline,
+                "strike" to R.string.reader_notes_filter_strike,
+                "wavy" to R.string.reader_notes_filter_wavy,
+                "ink" to R.string.reader_notes_filter_ink,
+            ).forEach { (key, res) ->
+                T(stringResource(res), "set:r.notes.type:$key", selected = notesType == key, horizontalPadding = 8.dp, fontSize = 12)
+            }
+            if (chapters.isNotEmpty()) {
+                val chapterAction = if (notesChapter == "current") "set:r.notes.chapter:all" else "set:r.notes.chapter:current"
+                T(
+                    stringResource(if (notesChapter == "current") R.string.reader_notes_filter_chapter_current else R.string.reader_notes_filter_chapter_all),
+                    chapterAction,
+                    selected = notesChapter == "current",
+                    horizontalPadding = 8.dp,
+                    fontSize = 12,
+                )
+            }
+            if (state.color) {
+                listOf(
+                    -2 to R.string.reader_notes_color_all,
+                    0 to R.string.reader_notes_color_yellow,
+                    1 to R.string.reader_notes_color_blue,
+                    2 to R.string.reader_notes_color_green,
+                ).forEach { (idx, res) ->
+                    T(stringResource(res), "set:r.notes.color:$idx", selected = notesColor == idx, horizontalPadding = 8.dp, fontSize = 12)
+                }
+            }
+            if (notesFiltersActive) {
+                T(stringResource(R.string.reader_notes_reset_filters), "notesFilterReset", horizontalPadding = 8.dp, fontSize = 12)
+            }
+        }
+        if (notesSelectMode && state.b("r.notes.confirmDelete") && notesSelectedIds.isNotEmpty()) {
+            MirroredRow(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.reader_notes_delete_confirm, notesSelectedIds.size),
+                    Modifier.weight(1f),
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                T(stringResource(R.string.reader_exit_confirm_cancel), "set:r.notes.confirmDelete:false", horizontalPadding = 10.dp, fontSize = 12)
+                T(stringResource(R.string.reader_notes_delete_selected, notesSelectedIds.size), "annotationDeleteBatch", selected = true, horizontalPadding = 10.dp, fontSize = 12)
+            }
+        }
+    }
     Column(Modifier.weight(1f).fillMaxWidth()) {
         if (entries.isEmpty()) {
             Column(
@@ -1033,8 +1183,18 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             "ink" -> if (live) T(stringResource(R.string.tools_ink_pdf_export), "exportInkPdf", Modifier.weight(2f, fill = false))
                 else T("PNG / PDF olarak dışa aktar", "stub:El yazısı PNG veya PDF olarak kaydedildi")
             "notes" -> if (live) {
-                T(stringResource(R.string.tools_notes_export), "exportNotes")
-                if (book.fixed) T(stringResource(R.string.reader_pen_marks), "inkMarks")
+                if (notesSelectMode) {
+                    if (selectableIds.isNotEmpty()) {
+                        T(stringResource(R.string.reader_notes_select_all), "notesSelectAll:${selectableIds.joinToString(",")}", horizontalPadding = 10.dp, fontSize = 13)
+                    }
+                    if (notesSelectedIds.isNotEmpty()) {
+                        T(stringResource(R.string.reader_notes_export_selected, notesSelectedIds.size), "exportSelectedNotes", selected = true, horizontalPadding = 10.dp, fontSize = 13)
+                        T(stringResource(R.string.reader_notes_delete_selected, notesSelectedIds.size), "set:r.notes.confirmDelete:true", horizontalPadding = 10.dp, fontSize = 13)
+                    }
+                } else {
+                    T(stringResource(R.string.tools_notes_export), "exportNotes")
+                    if (book.fixed) T(stringResource(R.string.reader_pen_marks), "inkMarks")
+                }
             } else T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
         }
         if (toc != "find") Spacer(Modifier.weight(1f))
@@ -1156,6 +1316,107 @@ internal fun Strong(label: String, modifier: Modifier = Modifier) =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun ThemePresetSection(state: UiState) {
+    val dispatch = LocalDispatch.current
+    val active = state.s("r.theme")
+    val builtIn = listOf(
+        "Varsayılan" to tr("Varsayılan"),
+        "Sıkı" to tr("Sıkı"),
+        "Ferah" to tr("Ferah"),
+        "Büyük punto" to tr("Büyük punto"),
+        "Kalın" to stringResource(R.string.reader_theme_bold),
+        "Gece" to stringResource(R.string.reader_theme_night),
+    )
+    val custom0 = state.customTheme(0)
+    val custom1 = state.customTheme(1)
+    val custom0Label = if (custom0.name == "Özel 1") stringResource(R.string.reader_theme_custom_1) else custom0.name
+    val custom1Label = if (custom1.name == "Özel 2") stringResource(R.string.reader_theme_custom_2) else custom1.name
+    val editingSlot = when (active) {
+        "custom:0" -> 0
+        "custom:1" -> 1
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Strong("Tema")
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            builtIn.forEach { (key, label) ->
+                T(label, "theme:$key", selected = active == key, horizontalPadding = 10.dp, fontSize = 13)
+            }
+            T(custom0Label, "theme:custom:0", selected = active == "custom:0", horizontalPadding = 10.dp, fontSize = 13)
+            T(custom1Label, "theme:custom:1", selected = active == "custom:1", horizontalPadding = 10.dp, fontSize = 13)
+        }
+        if (editingSlot != null) {
+            val slotTheme = state.customTheme(editingSlot)
+            val fallbackName = if (editingSlot == 0) stringResource(R.string.reader_theme_custom_1) else stringResource(R.string.reader_theme_custom_2)
+            var nameDraft by remember(editingSlot, slotTheme.name) {
+                mutableStateOf(if (slotTheme.name == "Özel 1" || slotTheme.name == "Özel 2") fallbackName else slotTheme.name)
+            }
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ReaderField(
+                    value = nameDraft,
+                    onChange = { nameDraft = it },
+                    label = stringResource(R.string.reader_theme_name_hint),
+                    modifier = Modifier.weight(1f),
+                    onDone = { dispatch("themeSave:$editingSlot:${nameDraft.trim()}") },
+                )
+                T(
+                    stringResource(R.string.reader_theme_save),
+                    "themeSave:$editingSlot:${nameDraft.trim()}",
+                    selected = true,
+                    horizontalPadding = 10.dp,
+                    fontSize = 13,
+                )
+                if (slotTheme.saved) {
+                    T(
+                        stringResource(R.string.reader_theme_reset),
+                        "themeReset:$editingSlot",
+                        horizontalPadding = 10.dp,
+                        fontSize = 13,
+                    )
+                }
+            }
+        } else {
+            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                T(
+                    stringResource(R.string.reader_theme_save_as, custom0Label),
+                    "themeSave:0:${custom0.name}",
+                    horizontalPadding = 10.dp,
+                    fontSize = 12,
+                )
+                T(
+                    stringResource(R.string.reader_theme_save_as, custom1Label),
+                    "themeSave:1:${custom1.name}",
+                    horizontalPadding = 10.dp,
+                    fontSize = 12,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundColorRow(state: UiState) {
+    val activeBg = state.readingBackground()
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Strong(stringResource(R.string.reader_bg_color), Modifier.width(128.dp))
+        Segment(
+            listOf(
+                Choice(stringResource(R.string.reader_bg_document), "set:r.bg:doc", activeBg == "doc"),
+                Choice(stringResource(R.string.reader_bg_light), "set:r.bg:light", activeBg == "light"),
+                Choice(stringResource(R.string.reader_bg_sepia), "set:r.bg:sepia", activeBg == "sepia"),
+                Choice(stringResource(R.string.reader_bg_night), "set:r.bg:night", activeBg == "night"),
+            ),
+            Modifier.weight(1f),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun LookFlow(state: UiState) {
     if (state.catalog != null) {
         // The advanced settings open as their own list, as the More menu's lists do, instead of
@@ -1163,11 +1424,8 @@ private fun LookFlow(state: UiState) {
         if (state.b("r.adv")) {
             SubListBackRow(tr("Gelişmiş ayarlar"), "set:r.adv:false")
             Scope(state)
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Strong("Tema", Modifier.width(128.dp))
-                val themes = listOf("Varsayılan", "Sıkı", "Ferah", "Büyük punto")
-                Segment(themes.map { Choice(it, "theme:$it", state.s("r.theme") == it) }, Modifier.weight(1f))
-            }
+            ThemePresetSection(state)
+            BackgroundColorRow(state)
             ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
             ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
             LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
@@ -1184,6 +1442,8 @@ private fun LookFlow(state: UiState) {
             }
             return
         }
+        ThemePresetSection(state)
+        BackgroundColorRow(state)
         ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
         FontPreviewCards(state, includeDyslexic = true)
         ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
@@ -1202,12 +1462,8 @@ private fun LookFlow(state: UiState) {
         return
     }
     val advanced = state.b("r.adv")
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Strong("Tema", Modifier.width(128.dp))
-        val themes = listOf("Varsayılan", "Sıkı", "Ferah", "Büyük punto")
-        Segment(themes.map { Choice(it, "theme:$it", state.s("r.theme") == it) }, Modifier.weight(1f))
-        T("Kopyala", "stub:Tema kopyalandı: “${state.s("r.theme")} 2”")
-    }
+    ThemePresetSection(state)
+    BackgroundColorRow(state)
     MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StateSegment(state, "r.scope", "all" to "Tüm kitaplar", "book" to "Bu kitap", modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
