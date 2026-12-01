@@ -5,6 +5,7 @@ import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.TextAlign
+import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.shared.ExperimentalReadiumApi
 
 internal val epubAppearanceDefaults = mapOf(
@@ -22,6 +23,13 @@ internal val epubAppearanceDefaults = mapOf(
     "r.a.letter" to 0.0,
     "r.a.nopub" to true,
 )
+
+internal fun epubThemeKey(state: UiState): String? = when (state.readingBackground()) {
+    "night" -> "dark"
+    "sepia" -> "sepia"
+    "light" -> "light"
+    else -> null
+}
 
 @OptIn(ExperimentalReadiumApi::class)
 /**
@@ -59,6 +67,12 @@ internal fun epubPreferences(state: UiState, landscape: Boolean = false, vertica
     letterSpacing = state.n("r.a.letter").takeIf { it > 0 }?.times(2),
     publisherStyles = !state.b("r.a.nopub", true),
     scroll = false,
+    theme = when (epubThemeKey(state)) {
+        "dark" -> Theme.DARK
+        "sepia" -> Theme.SEPIA
+        "light" -> Theme.LIGHT
+        else -> null
+    },
     verticalText = true.takeIf { vertical },
 )
 

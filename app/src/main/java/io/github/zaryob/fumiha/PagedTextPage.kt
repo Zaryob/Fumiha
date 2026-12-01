@@ -134,10 +134,23 @@ internal fun PagedTextPage(
     }
     val composeFont = remember(typeface) { FontFamily(typeface) }
 
+    val bgMode = state.readingBackground()
+    val pageBackground = when (bgMode) {
+        "night" -> Color(0xFF141414)
+        "sepia" -> Color(0xFFF6EFE2)
+        "light" -> Color.White
+        else -> Paper
+    }
+    val pageTextColor = when (bgMode) {
+        "night" -> Color(0xFFE6E4DE)
+        "sepia" -> Color(0xFF2B2418)
+        else -> Ink
+    }
+
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Paper)
+            .background(pageBackground)
             .padding(horizontal = marginDpVal, vertical = vertPadDp),
     ) {
         val contentWidthPx = with(density) { maxWidth.toPx().roundToInt() }.coerceAtLeast(64)
@@ -210,7 +223,7 @@ internal fun PagedTextPage(
         Text(
             text = annotated,
             modifier = Modifier.fillMaxSize(),
-            color = Ink,
+            color = pageTextColor,
             fontFamily = composeFont,
             fontSize = fontSize.sp,
             fontWeight = FontWeight(weightNum),

@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import androidx.core.content.edit
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -22,6 +23,8 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
             CONTRAST to preferences.getInt(key(CONTRAST), 0),
             ENH to preferences.getInt(key(ENH), 0),
             BLEACH to preferences.getInt(key(BLEACH), 0),
+            SHARPEN to preferences.getInt(key(SHARPEN), 0),
+            WATERMARK to preferences.getInt(key(WATERMARK), 0),
             CROP_MODE to (preferences.getString(key(CROP_MODE), "auto") ?: "auto"),
             ODD to preferences.getBoolean(key(ODD), false),
             CROP_RECT to preferences.getString(key(CROP_RECT), "").orEmpty(),
@@ -42,7 +45,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
         preferences.edit {
             for (field in fields) when (field) {
                 SPREAD, ODD -> putBoolean(prefix + field, state.b(field))
-                CONTRAST, ENH, BLEACH -> putInt(prefix + field, state.n(field).roundToInt())
+                CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK -> putInt(prefix + field, state.n(field).roundToInt())
                 REGIONS -> putString(prefix + field, JSONArray(state.strings(field)).toString())
                 else -> putString(prefix + field, state.s(field))
             }
@@ -72,32 +75,109 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
         const val CONTRAST = "r.pdf.contrast"
         const val ENH = "r.pdf.enh"
         const val BLEACH = "r.pdf.bleach"
+        const val SHARPEN = "r.pdf.sharpen"
+        const val WATERMARK = "r.pdf.watermark"
         const val CROP_MODE = "r.pdf.crop"
         const val ODD = "r.pdf.odd"
         const val CROP_RECT = "r.pdf.cropRect"
         const val CROP_RECT_ODD = "r.pdf.cropRectOdd"
         const val REGIONS = "r.pdf.regions"
-        val FIELDS = listOf(LAYOUT, DIRECTION, SPREAD, CONTRAST, ENH, BLEACH, CROP_MODE, ODD, CROP_RECT, CROP_RECT_ODD, REGIONS)
+        val FIELDS = listOf(LAYOUT, DIRECTION, SPREAD, CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK, CROP_MODE, ODD, CROP_RECT, CROP_RECT_ODD, REGIONS)
     }
 }
 
-internal fun buildPdfToneMatrix(contrast: Int, enhanceDark: Int, bleachLight: Int): FloatArray? {
+internal fun buildPdfToneMatrix(
+    contrast: Int,
+    enhanceDark: Int,
+    bleachLight: Int,
+    watermarkFade: Int = 0,
+    invert: Boolean = false,
+    sepia: Boolean = false,
+): FloatArray? {
     val c = contrast.coerceIn(0, 100)
     val enh = enhanceDark.coerceIn(0, 100)
     val bleach = bleachLight.coerceIn(0, 100)
-    if (c == 0 && enh == 0 && bleach == 0) return null
+    val wm = watermarkFade.coerceIn(0, 100)
+    if (c == 0 && enh == 0 && bleach == 0 && wm == 0 && !invert && !sepia) return null
     val cScale = 1f + c / 100f
     val cOff = (1f - cScale) * 127.5f
     val eScale = 1f + enh * 0.008f
     val eOff = 255f * (1f - eScale)
     val bScale = 1f + bleach * 0.006f
     val bOff = -bleach * 0.08f
-    val scale = cScale * eScale * bScale
-    val offset = ((cOff * eScale + eOff) * bScale) + bOff
+    // Watermark fade maps faint light greys above threshold to pure white while keeping dark text black.
+    val wThreshold = (255f - wm * 1.15f).coerceAtLeast(110f)
+    val wScale = if (wm > 0) 255f / wThreshold else 1f
+    val baseScale = cScale * eScale * bScale * wScale
+    val baseOffset = (((cOff * eScale + eOff) * bScale) + bOff) * wScale
+    val scale = if (invert) -baseScale else baseScale
+    val offset = if (invert) 255f - baseOffset else baseOffset
+    val rMul = if (!invert && sepia) 1.0f else 1.0f
+    val gMul = if (!invert && sepia) 0.96f else 1.0f
+    val bMul = if (!invert && sepia) 0.86f else 1.0f
     return floatArrayOf(
-        scale, 0f, 0f, 0f, offset,
-        0f, scale, 0f, 0f, offset,
-        0f, 0f, scale, 0f, offset,
+        scale * rMul, 0f, 0f, 0f, offset * rMul,
+        0f, scale * gMul, 0f, 0f, offset * gMul,
+        0f, 0f, scale * bMul, 0f, offset * bMul,
         0f, 0f, 0f, 1f, 0f,
     )
+}
+
+/** Fast 4-neighbour unsharp mask on ARGB pixels for scanned PDF clarity. */
+internal fun sharpenArgbPixels(pixels: IntArray, width: Int, height: Int, amount: Int): IntArray {
+    val clamped = amount.coerceIn(0, 100)
+    if (clamped == 0 || width < 3 || height < 3 || pixels.size < width * height) return pixels
+    val k = clamped / 100f * 1.2f
+    val out = pixels.copyOf()
+    for (y in 1 until height - 1) {
+        val row = y * width
+        for (x in 1 until width - 1) {
+            val idx = row + x
+            val c = pixels[idx]
+            val l = pixels[idx - 1]
+            val r = pixels[idx + 1]
+            val u = pixels[idx - width]
+            val d = pixels[idx + width]
+
+            val cr = (c shr 16) and 0xFF
+            val cg = (c shr 8) and 0xFF
+            val cb = c and 0xFF
+
+            val br = (((l shr 16) and 0xFF) + ((r shr 16) and 0xFF) + ((u shr 16) and 0xFF) + ((d shr 16) and 0xFF)) ushr 2
+            val bg = (((l shr 8) and 0xFF) + ((r shr 8) and 0xFF) + ((u shr 8) and 0xFF) + ((d shr 8) and 0xFF)) ushr 2
+            val bb = ((l and 0xFF) + (r and 0xFF) + (u and 0xFF) + (d and 0xFF)) ushr 2
+
+            val nr = (cr + ((cr - br) * k).roundToInt()).coerceIn(0, 255)
+            val ng = (cg + ((cg - bg) * k).roundToInt()).coerceIn(0, 255)
+            val nb = (cb + ((cb - bb) * k).roundToInt()).coerceIn(0, 255)
+            out[idx] = (c and 0xFF000000.toInt()) or (nr shl 16) or (ng shl 8) or nb
+        }
+    }
+    return out
+}
+
+internal fun sharpenPdfBitmap(source: Bitmap, amount: Int): Bitmap {
+    val clamped = amount.coerceIn(0, 100)
+    if (clamped == 0 || source.isRecycled || source.width < 3 || source.height < 3) return source
+    return try {
+        val readable = if (source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false) ?: return source
+        } else {
+            source
+        }
+        try {
+            val w = readable.width
+            val h = readable.height
+            val pixels = IntArray(w * h)
+            readable.getPixels(pixels, 0, w, 0, 0, w, h)
+            val sharpened = sharpenArgbPixels(pixels, w, h, clamped)
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                setPixels(sharpened, 0, w, 0, 0, w, h)
+            }
+        } finally {
+            if (readable !== source && !readable.isRecycled) readable.recycle()
+        }
+    } catch (_: Throwable) {
+        source
+    }
 }
