@@ -23,6 +23,7 @@ import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
@@ -57,9 +58,15 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.applyEraseInkAtPayload
+import io.github.zaryob.fumiha.prototype.data.circleHighlightTools
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
+import io.github.zaryob.fumiha.prototype.data.detectCircleHighlightLoop
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
+import io.github.zaryob.fumiha.prototype.data.findScribbleErasedIndices
+import io.github.zaryob.fumiha.prototype.data.highlightMarkerColor
+import io.github.zaryob.fumiha.prototype.data.parseInkFieldsList
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
+import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.data.QUICK_TOOL_LIMIT
@@ -391,6 +398,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var dictionaryWrite: Job? = null
     private var dictionaryLookup: Job? = null
     private var dictionarySourcesLoad: Job? = null
+    private val offlineTranslator = OfflineTranslator(application)
+    private var selectionTranslationJob: Job? = null
+    private var pageTranslationJob: Job? = null
     private var narration: Job? = null
     private var speechEngine: OfflineSpeech? = null
     private var voiceLookup: Job? = null
@@ -848,6 +858,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationGo" -> annotations.firstOrNull { it.id == payload }?.let { dismissTool(); openSearchResult(it.target) }
             "annotationEdit" -> editMark(payload)
             "annotationDelete" -> deleteMark(payload)
+            "annotationDeleteBatch" -> deleteMarkBatch()
             "inkGo" -> openInk(payload)
             "inkMarks" -> showInkMarks()
             "inkMarkTexts" -> refreshInkMarkTexts()
@@ -858,6 +869,32 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (page != null && index != null) extractInkMark(index, page = page)
             }
             "dictionary" -> lookupDefinition()
+            "translateSelection" -> translateSelection()
+            "translatePage" -> translateCurrentPage()
+            "translateDownload" -> translateCurrentPage(allowDownload = true, wifiOnly = payload != "any")
+            "translateSelDownload" -> translateSelection(allowDownload = true, wifiOnly = payload != "any")
+            "translateLang" -> {
+                val side = payload.substringBefore(':')
+                val code = normalizeTranslationLang(payload.substringAfter(':', ""), if (side == "src") "en" else "tr")
+                if (side == "src" || side == "dst") {
+                    preferences.edit { putString("r.translate.$side", code) }
+                    val autoFlag = if (side == "src") arrayOf("r.translate.srcAuto" to false, "r.translate.unsupportedLang" to "") else emptyArray()
+                    state = state.update("r.translate.$side" to code, *autoFlag)
+                    if (state.s("r.tool.mode") == "translate") translateSelection()
+                    if (state.s("r.split") == "translate") translateCurrentPage()
+                }
+            }
+            "translateSwap" -> {
+                val src = state.s("r.translate.src", "en").ifBlank { "en" }
+                val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+                preferences.edit {
+                    putString("r.translate.src", dst)
+                    putString("r.translate.dst", src)
+                }
+                state = state.update("r.translate.src" to dst, "r.translate.dst" to src, "r.translate.srcAuto" to false, "r.translate.unsupportedLang" to "")
+                if (state.s("r.tool.mode") == "translate") translateSelection()
+                if (state.s("r.split") == "translate") translateCurrentPage()
+            }
             "pdfTonePreview" -> {
                 val key = payload.substringBefore(':')
                 if (key in listOf("contrast", "enh", "bleach")) {
@@ -907,7 +944,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "split" -> {
                 if (state.s("r.split") in listOf("doc", "other")) closeComparison()
-                val mode = payload.takeIf { it == "ink" || it == "text" } ?: return
+                val mode = payload.takeIf { it == "ink" || it == "text" || it == "translate" } ?: return
                 val next = if (mode == state.s("r.split")) null else mode
                 if (next != "text") {
                     scrapbook.pending = null
@@ -915,10 +952,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     scrapbook.finishEditing()
                     scrapbook.flush()
                 }
+                if (next != "translate") pageTranslationJob?.cancel()
                 state = state.update("r.split" to next, "r.scrap.highlights" to false,
                     "r.pen.on" to (next == "ink"), "r.menu" to false, "r.pen.surface" to null)
+                if (next == "translate") translateCurrentPage()
             }
-            "ink", "inksplit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
+            "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
             "splittext" -> changeNotebook(action, payload)
             "sel" -> if (payload == "note" && readingBook != null) {
                 openLiveFromSelection("text")
@@ -1215,6 +1254,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val progress = (safePage * 100.0 / total).roundToInt().coerceIn(1, if (safePage == total) 100 else 99)
         if (state.i("r.progress") != progress) state = state.update("r.progress" to progress)
         savePosition(encodePagedLocation(charOffset, safePage), progress)
+        if (state.s("r.split") == "translate") translateCurrentPage()
         displayedCoverage = (safePage - 1) until safePage
         updateCoverage()
     }
@@ -1238,11 +1278,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     fun onEpubPosition(document: EpubDocument, locator: Locator) {
         if (this.document !== document) return
+        val prevLocatorJson = document.current?.toJSON()?.toString()
         document.current = locator
-        val page = locator.locations.position ?: state.i("r.page")
+        val locatorJson = locator.toJSON().toString()
+        val prevPage = state.i("r.page")
+        val page = locator.locations.position ?: prevPage
         val progress = document.progress(locator)
         // A page turned inside the book view puts away the menu of a selection left on the old page.
-        if (page != state.i("r.page") && state.s("r.tool.mode") in listOf("selection", "annotation")) dismissTool()
+        if (page != prevPage && state.s("r.tool.mode") in listOf("selection", "annotation")) dismissTool()
         val shown = page.coerceIn(1, document.timeline.pages)
         state = state.update(
             "r.page" to shown,
@@ -1250,7 +1293,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.canReturn" to (document.previous != null),
             "r.inkSheet" to epubLayout?.let { epubInkSheet(it, shown) },
         )
-        savePosition(locator.toJSON().toString(), progress.coerceAtLeast(1))
+        savePosition(locatorJson, progress.coerceAtLeast(1))
+        if (state.s("r.split") == "translate" && locatorJson != prevLocatorJson) translateCurrentPage()
         val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
             .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
         displayedCoverage = slot..slot
@@ -1414,25 +1458,163 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun beginNotesExport(): String? {
-        val book = readingBook ?: return null
-        if (document == null || savedState.contains(NOTES_EXPORT_BOOK)) return null
+    private fun notesExportOptions(selectedOnly: Boolean): NotesExportOptions {
+        val selected = if (selectedOnly) state.visibleSelectedNoteIds().takeIf { it.isNotEmpty() } else null
+        return NotesExportOptions(
+            includeChapter = state.b("opt.expChapter", true),
+            includeTime = state.b("opt.expTime", true),
+            includePage = state.b("opt.expPage", true),
+            selectedIds = selected,
+        )
+    }
+
+    private fun notesExportFilename(book: Book, format: String): String {
         val app = getApplication<Application>()
+        val name = book.title.ifBlank { book.filename.substringBeforeLast('.') }.take(100)
+            .replace(Regex("""[/\\\p{Cntrl}]"""), "_")
+        val pdfName = app.getString(R.string.tools_notes_export_filename, name)
+        val stem = pdfName.removeSuffix(".pdf")
+        return when (format) {
+            "md" -> "$stem.md"
+            "txt" -> "$stem.txt"
+            else -> pdfName
+        }
+    }
+
+    private fun notesExportMime(format: String): String = when (format) {
+        "md" -> "text/markdown"
+        "txt" -> "text/plain"
+        else -> "application/pdf"
+    }
+
+    /**
+     * When the user chose a fixed target folder ("notes" -> Documents/note, "beside" -> book's SAF folder),
+     * writes the exported notes straight there and returns true. Otherwise returns false so the picker opens.
+     */
+    fun tryDirectNotesExport(selectedOnly: Boolean = false): Boolean {
+        val folderMode = state.s("opt.expFolder", "ask")
+        if (folderMode !in listOf("notes", "beside")) return false
+        val book = readingBook ?: return false
+        if (document == null) return false
+        val app = getApplication<Application>()
+        val options = notesExportOptions(selectedOnly)
+        if (!hasNotesToExport(options.selectedIds)) {
+            report(app.getString(R.string.tools_notes_export_empty))
+            return true
+        }
+        val format = state.s("opt.exp", "pdf").takeIf { it in listOf("pdf", "md", "txt") } ?: "pdf"
+        val filename = notesExportFilename(book, format)
+        val mime = notesExportMime(format)
+        val targetUri = when (folderMode) {
+            "beside" -> createDocumentBesideBook(app, book, filename, mime).also { created ->
+                if (created == null) report(app.getString(R.string.tools_notes_export_beside_unavailable))
+            }
+            "notes" -> createDocumentInNotesFolder(app, filename, mime)
+            else -> null
+        } ?: return false
+        flushNotebook()
+        val chapters = state.document.chapters
+        write {
+            try {
+                val notes = repository.readerNotes(book.id)
+                writeExportedNotesToUri(app, targetUri, book, notes, format, options, chapters)
+                val displayName = exportDisplayName(app, targetUri, filename)
+                state = state.update("exportedFileUri" to targetUri.toString(), "exportedFileName" to displayName, "exportedFileMime" to mime)
+                if (selectedOnly) {
+                    state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>())
+                }
+                report(app.getString(R.string.tools_export_saved_named, displayName))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.tools_notes_export_error))
+            }
+        }
+        return true
+    }
+
+    private fun createDocumentBesideBook(app: Application, book: Book, filename: String, mime: String): Uri? = runCatching {
+        val loc = book.location() ?: return null
+        if (loc.source == OPENED_BOOKS) return null
+        if (loc.source.startsWith("file:") || loc.uri.startsWith("file:")) {
+            val bookFile = Uri.parse(loc.uri).path?.let { java.io.File(it) } ?: return null
+            val parentDir = bookFile.parentFile?.takeIf { it.isDirectory && it.canWrite() } ?: return null
+            val outFile = java.io.File(parentDir, filename)
+            if (!outFile.exists()) outFile.createNewFile()
+            return Uri.fromFile(outFile)
+        }
+        val treeUri = Uri.parse(loc.source)
+        val canWriteTree = app.contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isWritePermission }
+        if (!canWriteTree) return null
+        val parentDocId = loc.folder.ifBlank { android.provider.DocumentsContract.getTreeDocumentId(treeUri) }
+        val parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+        android.provider.DocumentsContract.createDocument(app.contentResolver, parentUri, mime, filename)
+    }.getOrNull()
+
+    private fun createDocumentInNotesFolder(app: Application, filename: String, mime: String): Uri? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return null
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "${android.os.Environment.DIRECTORY_DOCUMENTS}/note/")
+        }
+        app.contentResolver.insert(android.provider.MediaStore.Files.getContentUri("external"), values)
+    }.getOrNull()
+
+    private fun hasNotesToExport(selectedIds: Set<String>?): Boolean {
+        if (selectedIds != null) return annotations.any { it.id in selectedIds }
         val ink = state.value("r.ink") as? Map<*, *>
         val hasInk = state.ink(split = true).isNotEmpty() || ink?.values?.any { (it as? List<*>)?.isNotEmpty() == true } == true
         val hasText = state.s("r.splitText.${state.i("r.book")}").isNotBlank()
-        if (annotations.isEmpty() && !hasText && !hasInk) {
+        return annotations.isNotEmpty() || hasText || hasInk
+    }
+
+    private suspend fun writeExportedNotesToUri(
+        app: Application,
+        uri: Uri,
+        book: Book,
+        notes: io.github.zaryob.fumiha.data.ReaderNotes,
+        format: String,
+        options: NotesExportOptions,
+        chapters: List<io.github.zaryob.fumiha.engine.DocumentChapter>,
+    ) = withContext(Dispatchers.IO) {
+        val output = if (uri.scheme == "file") {
+            val file = uri.path?.let { java.io.File(it) } ?: throw IOException("Invalid file URI")
+            file.outputStream()
+        } else {
+            app.contentResolver.openOutputStream(uri, "wt")
+                ?: app.contentResolver.openOutputStream(uri)
+                ?: throw IOException("Could not open notes output")
+        }
+        output.use { stream ->
+            when (format) {
+                "md" -> stream.bufferedWriter().use { it.writeReaderNotesMarkdown(app, book, notes, options, chapters) }
+                "txt" -> stream.bufferedWriter().use { it.writeReaderNotesPlainText(app, book, notes, options, chapters) }
+                else -> writeReaderNotesPdf(app, book, notes, stream, options, chapters)
+            }
+        }
+    }
+
+    fun beginNotesExport(selectedOnly: Boolean = false): String? {
+        val book = readingBook ?: return null
+        if (document == null || savedState.contains(NOTES_EXPORT_BOOK)) return null
+        val app = getApplication<Application>()
+        val selected = if (selectedOnly) state.visibleSelectedNoteIds().toList().takeIf { it.isNotEmpty() } else null
+        if (!hasNotesToExport(selected?.toSet())) {
             report(app.getString(R.string.tools_notes_export_empty))
             return null
         }
         flushNotebook()
+        val format = state.s("opt.exp", "pdf").takeIf { it in listOf("pdf", "md", "txt") } ?: "pdf"
         savedState[NOTES_EXPORT_BOOK] = bundleOf(
             "id" to book.id, "title" to book.title, "file" to book.filename, "author" to book.author,
-            "format" to book.format.name,
+            "format" to book.format.name, "exportFormat" to format,
+            "includeChapter" to state.b("opt.expChapter", true),
+            "includeTime" to state.b("opt.expTime", true),
+            "includePage" to state.b("opt.expPage", true),
+            "selectedIds" to selected?.let { ArrayList(it) },
         )
-        val name = book.title.ifBlank { book.filename.substringBeforeLast('.') }.take(100)
-            .replace(Regex("""[/\\\p{Cntrl}]"""), "_")
-        return app.getString(R.string.tools_notes_export_filename, name)
+        return notesExportFilename(book, format)
     }
 
     fun finishNotesExport(uri: Uri?) {
@@ -1446,16 +1628,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             title = pending.getString("title").orEmpty(),
             author = pending.getString("author").orEmpty(),
         )
+        val format = pending.getString("exportFormat") ?: "pdf"
+        val mime = notesExportMime(format)
+        val selectedIds = pending.getStringArrayList("selectedIds")?.toSet()
+        val options = NotesExportOptions(
+            includeChapter = pending.getBoolean("includeChapter", true),
+            includeTime = pending.getBoolean("includeTime", true),
+            includePage = pending.getBoolean("includePage", true),
+            selectedIds = selectedIds,
+        )
+        val chapters = state.document.chapters
         val app = getApplication<Application>()
         write {
             try {
                 val notes = repository.readerNotes(book.id)
-                withContext(Dispatchers.IO) {
-                    val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open notes output")
-                    output.use { writeReaderNotesPdf(app, book, notes, it) }
+                writeExportedNotesToUri(app, uri, book, notes, format, options, chapters)
+                val fallback = notesExportFilename(book, format)
+                val displayName = exportDisplayName(app, uri, fallback)
+                state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to mime)
+                if (selectedIds != null) {
+                    state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>())
                 }
-                val displayName = exportDisplayName(app, uri, pending.getString("title").orEmpty() + ".pdf")
-                state = state.update("exportedFileUri" to uri.toString(), "exportedFileName" to displayName, "exportedFileMime" to "application/pdf")
                 report(app.getString(R.string.tools_export_saved_named, displayName))
             } catch (error: CancellationException) {
                 throw error
@@ -1616,6 +1809,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
+            "r.exitConfirm" to false,
+            "r.translate.srcAuto" to true, "r.translate.unsupportedLang" to "", "r.translate.status" to "", "r.translate.text" to "",
             "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to state.penPreset(state.i("r.pen.slot")).tool, "r.inkProjection" to null,
@@ -2599,8 +2794,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return
         val selected = draftSelection ?: return
         val colorIdx = if (style == "highlight" && state.color) state.i("r.hlc") else -1
-        val mark = ReaderAnnotation(UUID.randomUUID().toString(), selected.copy(text = selected.text.take(4_000)),
-            note.trim().take(4_000), style != "highlight", colorIdx, style, noteCardInk(state.list("r.tool.ink")))
+        val mark = ReaderAnnotation(
+            UUID.randomUUID().toString(),
+            selected.copy(text = selected.text.take(4_000)),
+            note.trim().take(4_000),
+            style != "highlight",
+            colorIdx,
+            style,
+            noteCardInk(state.list("r.tool.ink")),
+            createdAt = System.currentTimeMillis(),
+        )
         updateAnnotations(annotations + mark)
         dismissTool()
         write { repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
@@ -2622,6 +2825,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         write { repository.saveReaderAttachment(book, "annotation", id, null) }
     }
 
+    private fun deleteMarkBatch() {
+        val book = readingBook ?: return
+        val ids = state.visibleSelectedNoteIds()
+        if (ids.isEmpty()) return
+        if (state.s("r.tool.mode") in listOf("annotation", "annotationNote") && state.s("r.tool.id") in ids) dismissTool()
+        updateAnnotations(annotations.filterNot { it.id in ids })
+        state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>(), "r.notes.confirmDelete" to false)
+        write {
+            for (id in ids) repository.saveReaderAttachment(book, "annotation", id, null)
+        }
+    }
+
     private fun restyleMark(style: String) {
         val book = readingBook ?: return
         val id = state.s("r.tool.id")
@@ -2638,7 +2853,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         draftSelection = mark.target
         textFocus = mark.target
         state = state.update("r.tool.mode" to "annotation", "r.tool.id" to id,
-            "r.tool.text" to mark.target.text, "r.tool.note" to mark.note, "r.tool.ink" to mark.ink)
+            "r.tool.text" to mark.target.text, "r.tool.note" to mark.note, "r.tool.ink" to mark.ink,
+            "r.tool.undo" to emptyList<Any>())
     }
 
     private fun editMark(note: String) {
@@ -2653,11 +2869,152 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun updateAnnotations(items: List<ReaderAnnotation>) {
         annotations = items
+        val chapters = state.document.chapters
         state = state.update("r.annotations" to items.map {
             // A note written by hand only still shows that it has one.
             val note = it.note.ifBlank { if (it.ink.isNotEmpty()) "✎" else "" }
-            ReaderResult(it.id, listOf(note, it.target.text).filter(String::isNotBlank).joinToString(" · "), it.target.page)
+            ReaderResult(
+                id = it.id,
+                text = listOf(note, it.target.text).filter(String::isNotBlank).joinToString(" · "),
+                page = it.target.page,
+                style = it.style,
+                colorIndex = it.colorIndex,
+                chapter = chapterForPage(it.target.page, chapters).orEmpty(),
+                createdAt = it.createdAt,
+                note = it.note,
+                quote = it.target.text,
+            )
         })
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun currentBookMetadataLanguage(): String? =
+        (document as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
+
+    private fun resolveSourceLangForText(text: String): String {
+        val currentSrc = state.s("r.translate.src", "en").ifBlank { "en" }
+        if (state.value("r.translate.srcAuto") == false) return currentSrc
+        val (detected, unsupported) = detectTranslationSourceLanguage(text, currentBookMetadataLanguage())
+        if (unsupported != null) {
+            state = state.update("r.translate.unsupportedLang" to unsupported)
+            return currentSrc
+        }
+        if (detected != null) {
+            if (detected != currentSrc || state.s("r.translate.unsupportedLang").isNotEmpty()) {
+                state = state.update("r.translate.src" to detected, "r.translate.unsupportedLang" to "")
+            }
+            return detected
+        }
+        return currentSrc
+    }
+
+    private fun translateSelection(allowDownload: Boolean = false, wifiOnly: Boolean = true) {
+        val text = draftSelection?.text?.trim()?.take(4_000)
+            ?: state.s("r.tool.text").trim().take(4_000)
+        if (text.isBlank()) return
+        val src = resolveSourceLangForText(text)
+        val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+        selectionTranslationJob?.cancel()
+        state = state.update(
+            "r.tool.mode" to "translate",
+            "r.tool.text" to text,
+            "r.translate.selStatus" to "translating",
+            "r.translate.selResult" to "",
+            "r.translate.selError" to "",
+            "r.translate.selMissing" to "",
+        )
+        selectionTranslationJob = viewModelScope.launch {
+            val outcome = offlineTranslator.translate(text, src, dst, allowDownload = allowDownload, wifiOnly = wifiOnly) { status ->
+                if (state.s("r.tool.mode") == "translate") {
+                    state = state.update("r.translate.selStatus" to status)
+                }
+            }
+            if (state.s("r.tool.mode") != "translate") return@launch
+            when (outcome) {
+                is TranslationOutcome.Success -> state = state.update(
+                    "r.translate.selStatus" to if (outcome.translated.isBlank()) "empty" else "",
+                    "r.translate.selResult" to outcome.translated,
+                    "r.translate.selError" to "",
+                )
+                is TranslationOutcome.ModelRequired -> state = state.update(
+                    "r.translate.selStatus" to "need_model",
+                    "r.translate.selMissing" to outcome.missingCodes.joinToString(" + "),
+                    "r.translate.selResult" to "",
+                )
+                is TranslationOutcome.SameLanguage -> state = state.update(
+                    "r.translate.selStatus" to "same_lang",
+                    "r.translate.selResult" to "",
+                )
+                is TranslationOutcome.Failure -> state = state.update(
+                    "r.translate.selStatus" to "error",
+                    "r.translate.selError" to "",
+                )
+            }
+        }
+    }
+
+    private fun translateCurrentPage(allowDownload: Boolean = false, wifiOnly: Boolean = true) {
+        val active = document ?: return
+        val book = readingBook ?: return
+        val page = state.i("r.page", 1)
+        val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+        pageTranslationJob?.cancel()
+        state = state.update("r.translate.status" to "translating", "r.translate.error" to "", "r.translate.missing" to "")
+        pageTranslationJob = viewModelScope.launch {
+            val pageText = extractCurrentPageText(book, active, page).trim().take(6_000)
+            if (document !== active || state.s("r.split") != "translate") return@launch
+            if (pageText.isBlank()) {
+                state = state.update("r.translate.status" to "empty", "r.translate.text" to "")
+                return@launch
+            }
+            val src = resolveSourceLangForText(pageText)
+            val outcome = offlineTranslator.translate(pageText, src, dst, allowDownload = allowDownload, wifiOnly = wifiOnly) { status ->
+                if (document === active && state.s("r.split") == "translate") {
+                    state = state.update("r.translate.status" to status)
+                }
+            }
+            if (document !== active || state.s("r.split") != "translate") return@launch
+            when (outcome) {
+                is TranslationOutcome.Success -> state = state.update(
+                    "r.translate.status" to if (outcome.translated.isBlank()) "empty" else "",
+                    "r.translate.text" to outcome.translated,
+                    "r.translate.error" to "",
+                )
+                is TranslationOutcome.ModelRequired -> state = state.update(
+                    "r.translate.status" to "need_model",
+                    "r.translate.missing" to outcome.missingCodes.joinToString(" + "),
+                    "r.translate.text" to "",
+                )
+                is TranslationOutcome.SameLanguage -> state = state.update(
+                    "r.translate.status" to "same_lang",
+                    "r.translate.text" to "",
+                )
+                is TranslationOutcome.Failure -> state = state.update(
+                    "r.translate.status" to "error",
+                    "r.translate.error" to "",
+                )
+            }
+        }
+    }
+
+    private suspend fun extractCurrentPageText(book: Book, active: ReadingDocument, page: Int): String = when (active) {
+        is PdfDocument -> runCatching { pdfTextReader.read(book, active, page).text }.getOrDefault("")
+        is PagedTextDocument -> {
+            val range = pagedVisualPages?.getOrNull(page - 1)
+            if (range != null && range.first in active.fullText.indices) {
+                active.fullText.substring(range.first, (range.last + 1).coerceAtMost(active.fullText.length))
+            } else {
+                active.fullText.take(3_000)
+            }
+        }
+        is EpubDocument -> runCatching {
+            val nav = epubNavigator
+            val jsText = nav?.evaluateJavascript(EPUB_VISIBLE_PAGE_TEXT_SCRIPT)?.let { raw ->
+                runCatching { org.json.JSONArray("[$raw]").optString(0) }.getOrDefault(raw)
+            }.orEmpty()
+            jsText.trim()
+        }.getOrDefault("")
+        else -> ""
     }
 
     private fun lookupDefinition(fallBack: Boolean = true) {
@@ -2920,8 +3277,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         samples: List<InkSample>,
         markWidth: Float,
         dash: String = "",
+        snapLinear: Boolean = true,
+        onTransformed: (() -> Unit)? = null,
     ) {
-        if (tool == "underline" || tool == "strike") {
+        if (tryScribbleErasePage(bookId, page, tool, samples)) {
+            onTransformed?.invoke()
+            return
+        }
+        val original = DemoStroke(
+            widthDp,
+            color,
+            encodeInkSamples(samples),
+            tool,
+            markWidth,
+            dash = dash.takeIf { it != "solid" }.orEmpty(),
+        )
+        if (tryCircleHighlightPage(bookId, page, tool, samples, dash, original, onTransformed)) {
+            return
+        }
+        if (snapLinear && (tool == "underline" || tool == "strike")) {
             val segments = snapPageMark(page, tool, samples)
             if (segments.isEmpty()) return
             commitPageStrokes(
@@ -2930,8 +3304,136 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 segments.map { DemoStroke(widthDp, color, encodeInkSamples(it), tool, markWidth) },
             )
         } else {
-            commitPageStroke(bookId, page, DemoStroke(widthDp, color, encodeInkSamples(samples), tool, markWidth,
-                dash = dash.takeIf { it != "solid" }.orEmpty()))
+            commitPageStroke(bookId, page, original)
+        }
+    }
+
+    private fun tryScribbleErasePage(
+        bookId: Int,
+        page: Int,
+        tool: String,
+        samples: List<InkSample>,
+    ): Boolean {
+        if (!state.penScribbleErase() || tool !in scribbleEraseTools || samples.size < 6) return false
+        val book = readingBook ?: return false
+        if (state.i("r.book") != bookId || state.inkSheet() != page) return false
+        val path = "r.ink.$bookId:$page"
+        val before = state.list(path)
+        if (before.isEmpty()) return false
+        val erased = findScribbleErasedIndices(parseInkFieldsList(before), samples.map { it.x to it.y })
+        if (erased.isEmpty()) return false
+        val next = before.filterIndexed { index, _ -> index !in erased }
+        val history = inkHistories.getOrPut(path) { InkEditHistory() }
+        history.record(before)
+        state = state.update(
+            path to next,
+            "r.pen.surface" to "page",
+            "r.inkHistory.$path.undo" to history.canUndo,
+            "r.inkHistory.$path.redo" to history.canRedo,
+        )
+        persistInk(book, page.toString(), next)
+        return true
+    }
+
+    private fun tryCircleHighlightPage(
+        bookId: Int,
+        page: Int,
+        tool: String,
+        samples: List<InkSample>,
+        dash: String,
+        original: DemoStroke,
+        onTransformed: (() -> Unit)?,
+    ): Boolean {
+        if (!state.penCircleHighlight() || tool !in circleHighlightTools || dash.isNotEmpty() || samples.size < 6) {
+            return false
+        }
+        val loop = detectCircleHighlightLoop(samples.map { it.x to it.y }) ?: return false
+        val highlightColor = highlightMarkerColor(state.color, state.i("r.hlc"))
+        val projection = state.value("r.inkProjection") as? InkProjection
+        val density = getApplication<Application>().resources.displayMetrics.density.coerceAtLeast(1f)
+        fun markerWidthDp(pageWidth: Float): Float {
+            val px = if (projection != null && projection.width > 0f) {
+                pageWidth / READER_INK_WIDTH * projection.width
+            } else {
+                pageWidth
+            }
+            return (px / density).coerceIn(8f, 40f)
+        }
+        when (val activeDoc = document) {
+            is FixedPageDocument -> {
+                val cached = cachedPageTextLayout?.takeIf { it.first === activeDoc && it.second == page }?.third
+                if (cached != null) {
+                    val segments = snapCircleToPdfTextLines(loop, READER_INK_HEIGHT.toFloat(), cached)
+                    if (segments.isEmpty()) return false
+                    commitPageStrokes(
+                        bookId,
+                        page,
+                        segments.map { seg ->
+                            DemoStroke(markerWidthDp(seg.pageWidth), highlightColor, encodeInkSamples(seg.samples), "marker", seg.pageWidth)
+                        },
+                    )
+                    onTransformed?.invoke()
+                    return true
+                }
+                if (activeDoc is PdfDocument) {
+                    val book = readingBook ?: return false
+                    viewModelScope.launch {
+                        val layout = withContext(Dispatchers.IO) {
+                            val native = if (Build.VERSION.SDK_INT >= 35) runCatching { activeDoc.embeddedLayout(page) }.getOrNull() else null
+                            if (native != null && native.lines.isNotEmpty()) native
+                            else pdfTextReader.cachedPage(book, activeDoc, page)?.let {
+                                PdfTextLayout(it.width, it.height, it.blocks.flatMap(PdfTextBlock::lines))
+                            }
+                        }
+                        if (this@ReadingModel.document === activeDoc && layout != null) {
+                            cachedPageTextLayout = Triple(activeDoc, page, layout)
+                        }
+                        val segments = snapCircleToPdfTextLines(loop, READER_INK_HEIGHT.toFloat(), layout)
+                        if (segments.isNotEmpty()) {
+                            commitPageStrokes(
+                                bookId,
+                                page,
+                                segments.map { seg ->
+                                    DemoStroke(markerWidthDp(seg.pageWidth), highlightColor, encodeInkSamples(seg.samples), "marker", seg.pageWidth)
+                                },
+                            )
+                            onTransformed?.invoke()
+                        } else {
+                            commitPageStroke(bookId, page, original)
+                        }
+                    }
+                    return true
+                }
+                return false
+            }
+            is EpubDocument -> {
+                val navigator = epubNavigator ?: return false
+                val proj = projection?.takeIf { it.width > 0f && it.height > 0f } ?: return false
+                val viewLoop = JSONArray(loop.map { (ix, iy) ->
+                    JSONArray(listOf(
+                        proj.left + ix / READER_INK_WIDTH * proj.width,
+                        proj.top + iy / READER_INK_HEIGHT * proj.height,
+                    ))
+                })
+                viewModelScope.launch {
+                    val raw = try {
+                        navigator.evaluateJavascript(EPUB_CIRCLE_BOXES_SCRIPT.replace("/*LOOP*/", viewLoop.toString()))
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val strokes = parseEpubCircleHighlightStrokes(raw, proj, highlightColor, density)
+                    if (strokes.isNotEmpty()) {
+                        commitPageStrokes(bookId, page, strokes)
+                        onTransformed?.invoke()
+                    } else {
+                        commitPageStroke(bookId, page, original)
+                    }
+                }
+                return true
+            }
+            else -> return false
         }
     }
 
@@ -2958,11 +3460,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun changeInk(command: String, payload: String) {
         val book = readingBook ?: return
         val split = command in listOf("inksplit", "erasesplit") ||
-            ((command == "eraseInkBatch" || command == "eraseInkAt") && payload.startsWith("split:")) ||
+            ((command == "eraseInkBatch" || command == "eraseInkAt" || command == "inkFill" || command == "inkTextCommit") && payload.startsWith("split:")) ||
+            (command == "inkFill" && !payload.startsWith("page:") && state.s("r.split") == "ink") ||
+            (command == "inkTextCommit" && !payload.startsWith("page:") && state.b("r.pen.textDraft.split")) ||
             (command in listOf("undo", "redo", "clearink") &&
                 (payload == "split" || payload.isEmpty() && state.s("r.split") == "ink"))
         val id = state.i("r.book")
         val page = state.inkSheet()
+        if (command == "ink" && !split) {
+            val args = payload.split(':')
+            val widthDp = args.getOrNull(0)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 3f
+            val color = args.getOrNull(1)?.ifBlank { "#1E1D1B" } ?: "#1E1D1B"
+            val samples = parseInkSamples(args.getOrNull(2).orEmpty())
+            val tool = args.getOrNull(3)?.ifBlank { state.s("r.pen.tool", "pen") } ?: state.s("r.pen.tool", "pen")
+            val markWidth = args.getOrNull(4)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 0f
+            val dash = args.getOrNull(5).orEmpty()
+            if (samples.isNotEmpty()) {
+                commitSnappedPageStroke(id, page, tool, widthDp, color, samples, markWidth, dash, snapLinear = false)
+            }
+            return
+        }
         val slot = if (split) "notebook" else page.toString()
         val path = if (split) "r.splitInk.$id" else "r.ink.$id:$page"
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
@@ -2983,11 +3500,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state.reduce("$command:$payload").list(path)
             }
         }
-        if (next == before) return
+        if (next == before) {
+            if (command == "inkTextCommit") state = state.update("r.pen.textDraft" to null)
+            return
+        }
         if (command != "undo" && command != "redo") history.record(before)
         state = state.update(
             path to next, "r.pen.surface" to if (split) "split" else "page",
             "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
+            *(if (command == "inkTextCommit") arrayOf("r.pen.textDraft" to null) else emptyArray()),
         )
         persistInk(book, slot, next)
     }
@@ -3091,6 +3612,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             if (state.s("screen") == "stats") loadReadingStats()
             else if (before.s("screen") == "stats") statsLoad?.cancel()
         }
+        if (state.s("r.split") == "translate" && before.i("r.page") != state.i("r.page")) {
+            translateCurrentPage()
+        }
         if (before.s("r.search.status") == "busy" &&
             (!state.b("r.menu") || state.s("r.panel") != "toc" || state.s("r.toc") != "find" ||
                 state.s("r.find") != before.s("r.find"))) {
@@ -3118,7 +3642,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         if (flowBook != null) {
             if (before.s("r.scope") != state.s("r.scope")) loadTypography(flowBook.takeIf { state.s("r.scope") == "book" })
-            else if (action.startsWith("theme:")) saveTypography(flowBook, EPUB_PRESET_KEYS + "r.theme")
+            else if (action.startsWith("theme:")) saveTypography(flowBook, epubAppearanceDefaults.keys)
             else {
                 val changes = epubAppearanceDefaults.keys.filter { before.value(it) != state.value(it) }.toMutableList()
                 if (changes.any { it in EPUB_PRESET_KEYS } && state.s("r.theme").isNotEmpty()) {
@@ -3133,19 +3657,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 for (key in globalChanges) putString(key, state.value(key).toString())
             }
         }
+        if (action.startsWith("themeSave:") || action.startsWith("themeRename:") || action.startsWith("themeReset:") || action.startsWith("theme:custom:")) {
+            persistCustomThemes()
+        }
         if (before.b("opt.autoScan") != state.b("opt.autoScan")) {
             repository.savePreferences(repository.preferences().copy(autoScanFolders = state.b("opt.autoScan")))
         }
         readingBook?.takeIf {
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.sentence", "opt.exp", "opt.awake", "opt.sleep",
-            "labels", "color", "r.status", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep",
+            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
-            "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
+            "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
         if (changed.isNotEmpty()) preferences.edit().apply {
             for (key in changed) when (val value = state.value(key)) {
+                null -> remove(key)
                 is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
@@ -3239,6 +3767,40 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun typographyPrefix(book: Book) = "${book.id.digest()}:"
 
+    private fun persistCustomThemes() {
+        preferences.edit {
+            for (slot in 0 until io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT) {
+                val theme = state.customTheme(slot)
+                val obj = JSONObject().apply {
+                    put("name", theme.name)
+                    put("saved", theme.saved)
+                    val vals = JSONObject()
+                    theme.values.forEach { (k, v) -> if (v != null) vals.put(k, v) }
+                    put("values", vals)
+                }
+                putString("r.customThemes.$slot", obj.toString())
+            }
+        }
+    }
+
+    private fun restoreCustomThemes(): Array<Pair<String, Any?>> = buildList {
+        for (slot in 0 until io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT) {
+            val raw = preferences.getString("r.customThemes.$slot", null) ?: continue
+            val obj = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            val name = obj.optString("name").ifBlank { if (slot == 0) "Özel 1" else "Özel 2" }
+            val saved = obj.optBoolean("saved", false)
+            val valsObj = obj.optJSONObject("values")
+            val vals = buildMap<String, Any?> {
+                if (valsObj != null) {
+                    valsObj.keys().forEach { k -> put(k, valsObj.opt(k)) }
+                }
+            }
+            add("r.customThemes.$slot.name" to name)
+            add("r.customThemes.$slot.saved" to saved)
+            add("r.customThemes.$slot.values" to vals)
+        }
+    }.toTypedArray()
+
     private fun restoreSettings(): io.github.zaryob.fumiha.prototype.data.UiState {
         val defaults = initialCatalogState()
         val hand = preferences.getString("hand", "right")
@@ -3262,20 +3824,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             *globalTypography,
             *colorOverride,
             *readerPenPresetKeys.map { key -> key to preferences.all[key] }.toTypedArray(),
-            "r.pen.slot" to preferences.getInt("r.pen.slot", 0).coerceIn(0, 2),
+            "r.pen.slotCount" to preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.prototype.data.PEN_SLOT_DEFAULT)
+                .coerceIn(io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN, io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX),
+            "r.pen.slot" to preferences.getInt("r.pen.slot", 0)
+                .coerceIn(0, preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.prototype.data.PEN_SLOT_DEFAULT)
+                    .coerceIn(io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN, io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX) - 1),
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             // The volume keys turn pages unless the reader switched it off, as on the device's own reader.
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", true),
             "opt.invKeys" to preferences.getBoolean("opt.invKeys", false),
+            "opt.exitConfirm" to preferences.getBoolean("opt.exitConfirm", false),
             // The screen stays on while reading; untouched for this many minutes it may sleep (0: never).
             "opt.awake" to preferences.getBoolean("opt.awake", true),
             "opt.sleep" to preferences.getInt("opt.sleep", DEFAULT_SLEEP_MINUTES),
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
             "opt.exp" to (preferences.getString("opt.exp", "pdf") ?: "pdf"),
+            "opt.expFolder" to (preferences.getString("opt.expFolder", "ask") ?: "ask"),
+            "opt.expChapter" to preferences.getBoolean("opt.expChapter", true),
+            "opt.expTime" to preferences.getBoolean("opt.expTime", true),
+            "opt.expPage" to preferences.getBoolean("opt.expPage", true),
             "labels" to (preferences.getString("labels", "auto") ?: "auto"),
             "r.a.enc" to (preferences.getString("r.a.enc", "UTF-8") ?: "UTF-8"),
             "r.status" to preferences.getBoolean("r.status", true),
+            "r.night" to (preferences.getBoolean("r.night", false) || preferences.getString("r.bg", "doc") == "night"),
+            "r.bg" to if (preferences.getBoolean("r.night", false)) "night" else (preferences.getString("r.bg", "doc") ?: "doc"),
+            "r.bgBeforeNight" to (preferences.getString("r.bgBeforeNight", "doc") ?: "doc"),
+            "r.translate.src" to (preferences.getString("r.translate.src", "en") ?: "en"),
+            "r.translate.dst" to (preferences.getString("r.translate.dst", "tr") ?: "tr"),
+            *restoreCustomThemes(),
             "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),
             "r.quick" to preferences.getBoolean("r.quick", true),
@@ -3289,6 +3866,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.splitSwap" to preferences.getBoolean("r.splitSwap", false),
             "r.splitStyle" to (preferences.getString("r.splitStyle", "h")?.takeIf { it == "h" || it == "v" } ?: "h"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
+            "r.pen.scribbleErase" to preferences.getBoolean("r.pen.scribbleErase", false),
+            "r.pen.circleHighlight" to preferences.getBoolean("r.pen.circleHighlight", true),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),
             "r.pen.shape" to (preferences.getString("r.pen.shape", "line") ?: "line"),
@@ -3826,6 +4405,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     override fun onCleared() {
+        pageTranslationJob?.cancel()
+        selectionTranslationJob?.cancel()
+        offlineTranslator.close()
         closeComparison()
         finishReadingSession()
         document?.close()
@@ -4384,6 +4966,66 @@ internal const val DEFAULT_SLEEP_MINUTES = 30
 private const val EPUB_MARK_SLOP_PX = 18f
 
 /**
+ * Extracts only the text currently visible inside the paginated EPUB WebView viewport
+ * (`0..window.innerWidth` × `0..window.innerHeight`), grouped by block element so paragraph breaks
+ * are preserved and turning pages translates the new page rather than the start of the chapter.
+ */
+private const val EPUB_VISIBLE_PAGE_TEXT_SCRIPT = """(function () {
+  if (!document.body) return '';
+  var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+  if (vw <= 0 || vh <= 0) return (document.body.innerText || '').slice(0, 4000);
+  var blockTags = { P:1, DIV:1, LI:1, BLOCKQUOTE:1, H1:1, H2:1, H3:1, H4:1, H5:1, H6:1, SECTION:1, ARTICLE:1, PRE:1, TR:1 };
+  function blockOf(node) {
+    var el = node.parentElement;
+    while (el && el !== document.body && !blockTags[el.tagName]) el = el.parentElement;
+    return el || document.body;
+  }
+  var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  var range = document.createRange();
+  var tokenRe = /\S+/g;
+  var blocks = [];
+  var lastBlock = null;
+  var currentWords = [];
+  var node;
+  while ((node = walker.nextNode())) {
+    var parent = node.parentElement;
+    if (parent && (parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE')) continue;
+    var val = node.nodeValue;
+    if (!val || !/\S/.test(val)) continue;
+    range.selectNodeContents(node);
+    var nb = range.getBoundingClientRect();
+    if (!nb || nb.width <= 0 || nb.height <= 0) continue;
+    if (nb.right <= 2 || nb.left >= vw - 2 || nb.bottom <= 2 || nb.top >= vh - 2) continue;
+    var blk = blockOf(node);
+    tokenRe.lastIndex = 0;
+    var m;
+    while ((m = tokenRe.exec(val)) !== null) {
+      range.setStart(node, m.index);
+      range.setEnd(node, m.index + m[0].length);
+      var list = range.getClientRects();
+      var visible = false;
+      for (var k = 0; k < list.length; k++) {
+        var r = list[k];
+        if (r.width > 0 && r.height > 0 && r.right > 2 && r.left < vw - 2 && r.bottom > 2 && r.top < vh - 2) {
+          visible = true;
+          break;
+        }
+      }
+      if (visible) {
+        if (blk !== lastBlock && currentWords.length) {
+          blocks.push(currentWords.join(' '));
+          currentWords = [];
+        }
+        lastBlock = blk;
+        currentWords.push(m[0]);
+      }
+    }
+  }
+  if (currentWords.length) blocks.push(currentWords.join(' '));
+  return blocks.join('\n\n').slice(0, 6000);
+})()"""
+
+/**
  * Reads the words under marked lines of an EPUB page. Each line is [left, right, y] in the page
  * view's pixels; the text between the two ends is taken, widened to whole words, and the lines are
  * joined in order.
@@ -4416,3 +5058,86 @@ private const val EPUB_MARK_TEXT_SCRIPT = """(function (lines) {
   });
   return out.join(' ');
 })(/*LINES*/)"""
+
+/**
+ * Finds the visible word rectangles enclosed by a drawn loop (in EPUB view pixels) and merges
+ * neighbouring words on each visual line into [left, top, right, bottom] view-pixel boxes.
+ */
+private const val EPUB_CIRCLE_BOXES_SCRIPT = """(function (loop) {
+  if (!loop || loop.length < 3 || !document.body) return '[]';
+  var ratio = window.devicePixelRatio || 1;
+  var poly = loop.map(function (p) { return [p[0] / ratio, p[1] / ratio]; });
+  var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (var i = 0; i < poly.length; i++) {
+    if (poly[i][0] < minX) minX = poly[i][0];
+    if (poly[i][0] > maxX) maxX = poly[i][0];
+    if (poly[i][1] < minY) minY = poly[i][1];
+    if (poly[i][1] > maxY) maxY = poly[i][1];
+  }
+  function inPoly(x, y) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+  var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  var range = document.createRange();
+  var wordRe = /[\p{L}\p{N}'’-]+/gu;
+  var rects = [];
+  var node;
+  while ((node = walker.nextNode())) {
+    var val = node.nodeValue;
+    if (!val || !/\S/.test(val)) continue;
+    range.selectNodeContents(node);
+    var nb = range.getBoundingClientRect();
+    if (!nb || nb.width <= 0 || nb.height <= 0) continue;
+    if (nb.right < minX || nb.left > maxX || nb.bottom < minY || nb.top > maxY) continue;
+    if (nb.right < 0 || nb.left > vw || nb.bottom < 0 || nb.top > vh) continue;
+    wordRe.lastIndex = 0;
+    var m;
+    while ((m = wordRe.exec(val)) !== null) {
+      range.setStart(node, m.index);
+      range.setEnd(node, m.index + m[0].length);
+      var list = range.getClientRects();
+      for (var k = 0; k < list.length; k++) {
+        var r = list[k];
+        if (r.width <= 0 || r.height <= 0) continue;
+        var cy = (r.top + r.bottom) * 0.5;
+        var lx = r.left + r.width * 0.2, rx = r.right - r.width * 0.2;
+        if (lx >= minX && rx <= maxX && cy >= minY && cy <= maxY && inPoly(lx, cy) && inPoly(rx, cy)) {
+          rects.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+        }
+      }
+    }
+  }
+  if (!rects.length) return '[]';
+  rects.sort(function (a, b) { return a.t - b.t || a.l - b.l; });
+  var lines = [];
+  for (var idx = 0; idx < rects.length; idx++) {
+    var rc = rects[idx];
+    var cy = (rc.t + rc.b) * 0.5;
+    var h = rc.b - rc.t;
+    var merged = false;
+    for (var li = 0; li < lines.length; li++) {
+      var ln = lines[li];
+      var lcy = (ln.t + ln.b) * 0.5;
+      var lh = ln.b - ln.t;
+      if (Math.abs(cy - lcy) <= Math.min(h, lh) * 0.6) {
+        if (rc.l < ln.l) ln.l = rc.l;
+        if (rc.t < ln.t) ln.t = rc.t;
+        if (rc.r > ln.r) ln.r = rc.r;
+        if (rc.b > ln.b) ln.b = rc.b;
+        merged = true;
+        break;
+      }
+    }
+    if (!merged) lines.push({ l: rc.l, t: rc.t, r: rc.r, b: rc.b });
+  }
+  lines.sort(function (a, b) { return a.t - b.t; });
+  return JSON.stringify(lines.map(function (ln) {
+    return [ln.l * ratio, ln.t * ratio, ln.r * ratio, ln.b * ratio];
+  }));
+})(/*LOOP*/)"""

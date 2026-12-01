@@ -93,6 +93,7 @@ internal fun ReaderToolDialog(
         "inkMarks" -> R.string.tools_ink_marks
         "inkMark" -> inkMarkLabel(state.s("r.tool.inkKind"))
         "dictionary" -> R.string.tools_dictionary
+        "translate" -> R.string.tools_translate
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
         "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_title else R.string.tools_licenses_title
@@ -296,6 +297,86 @@ private fun ReaderToolCardContent(
                     }
                 }
             }
+            if (tool == "translate") {
+                val src = state.s("r.translate.src", "en").ifBlank { "en" }
+                val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+                val selStatus = state.s("r.translate.selStatus")
+                val selResult = state.s("r.translate.selResult")
+                val missingModels = state.s("r.translate.selMissing")
+                var pickingSide by remember { mutableStateOf<String?>(null) }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .border(if (pickingSide == "src") 1.5.dp else 1.dp, Ink, CardShape)
+                            .background(if (pickingSide == "src") Ink else Paper, CardShape)
+                            .clickable(role = Role.Button) { pickingSide = if (pickingSide == "src") null else "src" }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("${src.uppercase()} ▾", color = if (pickingSide == "src") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    T("⇄", "translateSwap", horizontalPadding = 10.dp, fontSize = 13)
+                    Box(
+                        Modifier
+                            .border(if (pickingSide == "dst") 1.5.dp else 1.dp, Ink, CardShape)
+                            .background(if (pickingSide == "dst") Ink else Paper, CardShape)
+                            .clickable(role = Role.Button) { pickingSide = if (pickingSide == "dst") null else "dst" }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("${dst.uppercase()} ▾", color = if (pickingSide == "dst") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (pickingSide != null) {
+                    val side = pickingSide!!
+                    val activeCode = if (side == "src") src else dst
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TRANSLATION_LANGUAGES.forEach { lang ->
+                            Box(
+                                Modifier
+                                    .border(if (activeCode == lang.code) 1.5.dp else 1.dp, Ink, CardShape)
+                                    .background(if (activeCode == lang.code) Ink else Paper, CardShape)
+                                    .clickable(role = Role.Button) {
+                                        pickingSide = null
+                                        dispatch("translateLang:$side:${lang.code}")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(lang.label, color = if (activeCode == lang.code) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                val statusText = when (selStatus) {
+                    "need_model" -> stringResource(R.string.tools_translate_need_model, missingModels.ifBlank { "${src.uppercase()} / ${dst.uppercase()}" })
+                    "same_lang" -> stringResource(R.string.tools_translate_same_lang, src.uppercase())
+                    "downloading" -> stringResource(R.string.tools_translate_downloading)
+                    "translating" -> stringResource(R.string.tools_translate_working)
+                    "empty" -> stringResource(R.string.tools_translate_empty)
+                    "error" -> state.s("r.translate.selError").ifBlank { stringResource(R.string.tools_translate_error) }
+                    else -> ""
+                }
+                if (statusText.isNotEmpty()) {
+                    Text(statusText, color = InkSecondary, fontSize = 13.sp)
+                }
+                if (selStatus == "need_model") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        T(stringResource(R.string.tools_translate_download_wifi), "translateSelDownload:wifi", selected = true)
+                        T(stringResource(R.string.tools_translate_download_any), "translateSelDownload:any")
+                    }
+                }
+                if (selResult.isNotBlank()) {
+                    Text(
+                        selResult,
+                        Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                        color = Ink,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                    )
+                }
+            }
             if (tool == "dictionary") {
                 val selected = state.value("r.tool.dictionary") as? Long
                 val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
@@ -348,11 +429,21 @@ private fun ReaderToolCardContent(
                     if (!state.b("r.tool.importing")) {
                         T(stringResource(R.string.tools_dictionary_file), "importDictionary")
                     }
+                } else if (tool == "translate") {
+                    if (state.s("r.translate.selResult").isNotBlank()) {
+                        T(stringResource(R.string.tools_translate_copy), "copyTranslation", selected = true)
+                    }
+                    if (state.s("r.translate.selStatus") == "error") {
+                        T(stringResource(R.string.tools_translate_retry), "translateSelection")
+                    }
                 } else if (tool == "inkMark") {
                     if (!state.b("r.tool.inkLoading") && !state.b("r.tool.inkOcr")) {
                         T(stringResource(R.string.tools_ink_ocr), "inkMarkOcr:${state.i("r.tool.inkIndex")}")
                     }
-                    if (text.isNotBlank()) T(stringResource(R.string.tools_dictionary), "dictionary")
+                    if (text.isNotBlank()) {
+                        T(stringResource(R.string.tools_dictionary), "dictionary")
+                        T(stringResource(R.string.tools_translate), "translateSelection")
+                    }
                     T(stringResource(R.string.tools_ink_marks), "inkMarks")
                 } else if (tool == "selection") {
                     T(stringResource(R.string.tools_sel_save_note), "saveMark:$note", selected = true)

@@ -107,6 +107,7 @@ import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
+import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
 import androidx.compose.ui.platform.LocalDensity
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
@@ -255,6 +256,12 @@ class ReadingActivity : FragmentActivity() {
         model.importCustomFont(uris)
     }
     private val notesPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        model.finishNotesExport(uri)
+    }
+    private val notesMarkdownPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        model.finishNotesExport(uri)
+    }
+    private val notesTextPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         model.finishNotesExport(uri)
     }
     private val inkPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -599,7 +606,7 @@ class ReadingActivity : FragmentActivity() {
                 if (bookId.isNotEmpty()) model.openDeepLink(bookId, page)
             }
             // The home screen widgets: the library, a notebook, all notebooks, or a new one.
-            data.scheme == "fumiha" && data.host == "library" -> model.dispatch("lib")
+            data.scheme == "fumiha" && data.host == "library" -> model.dispatch("libDirect")
             data.scheme == "fumiha" && data.host == "notes" -> when {
                 data.path == "/new" -> model.openNewNotebook(getString(R.string.widget_new_notebook_title))
                 else -> model.openNotebook(data.getQueryParameter("id"))
@@ -843,6 +850,15 @@ class ReadingActivity : FragmentActivity() {
                 }
                 model.dispatch("dismissTool")
             }
+            action == "copyTranslation" -> {
+                val translated = model.state.s("r.translate.selResult")
+                if (translated.isNotBlank()) {
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                        ClipData.newPlainText(getString(R.string.tools_translate), translated),
+                    )
+                    model.report(getString(R.string.tools_translate_copy))
+                }
+            }
             action == "shareSelection" -> {
                 model.selectedText()?.let { text ->
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -854,12 +870,22 @@ class ReadingActivity : FragmentActivity() {
                 }
                 model.dispatch("dismissTool")
             }
-            action == "exportNotes" -> model.beginNotesExport()?.let { filename ->
-                try {
-                    notesPicker.launch(filename)
-                } catch (_: ActivityNotFoundException) {
-                    model.finishNotesExport(null)
-                    model.report(getString(R.string.tools_notes_export_error))
+            action == "exportNotes" || action == "exportSelectedNotes" -> {
+                val selectedOnly = action == "exportSelectedNotes"
+                if (!model.tryDirectNotesExport(selectedOnly)) {
+                    model.beginNotesExport(selectedOnly)?.let { filename ->
+                        val picker = when {
+                            filename.endsWith(".md") -> notesMarkdownPicker
+                            filename.endsWith(".txt") -> notesTextPicker
+                            else -> notesPicker
+                        }
+                        try {
+                            picker.launch(filename)
+                        } catch (_: ActivityNotFoundException) {
+                            model.finishNotesExport(null)
+                            model.report(getString(R.string.tools_notes_export_error))
+                        }
+                    }
                 }
             }
             action == "exportInkPdf" -> model.beginInkPdfExport()?.let { filename ->
@@ -1015,9 +1041,18 @@ class ReadingActivity : FragmentActivity() {
                     val mode = if (current.tool == "eraser") current.mode else "stroke"
                     notebook.edit { page -> page.erased(mode, penEraserRadius(mode), samples.map { it.x to it.y }) { notebook.newId("s") } }
                 } else if (samples.isNotEmpty()) {
-                    val stroke = penStroke(notebook.newId("s"), current.widthPx / sheet.width * SCRAP_WIDTH,
-                        notebookInkColor(current.tool, current.color), current.tool, samples)
-                    notebook.edit { it.copy(strokes = it.strokes + stroke) }
+                    val sweep = samples.map { it.x to it.y }
+                    val erasedPage = if (model.state.penScribbleErase() && current.tool in scribbleEraseTools) {
+                        notebook.page.scribbleErased(sweep)
+                    } else notebook.page
+                    if (erasedPage !== notebook.page) {
+                        notebook.edit { erasedPage }
+                        notebookPenSession?.requestQuickFlush()
+                    } else {
+                        val stroke = penStroke(notebook.newId("s"), current.widthPx / sheet.width * SCRAP_WIDTH,
+                            notebookInkColor(current.tool, current.color), current.tool, samples)
+                        notebook.edit { it.copy(strokes = it.strokes + stroke) }
+                    }
                 }
             }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true,
                 // The pen bar's panel folds as soon as the pen touches the sheet; the engine takes the
@@ -1096,7 +1131,10 @@ class ReadingActivity : FragmentActivity() {
                     val mode = if (current.tool == "eraser") current.mode else "stroke"
                     if (samples.isNotEmpty()) dispatch("${liveNotePad.prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
                 } else if (samples.size > 1) {
+                    val padKey = if (liveNotePad.prefix == "note") "r.tool.ink" else "r.live.ink"
+                    val beforeCount = model.state.list(padKey).size
                     dispatch("${liveNotePad.prefix}Ink:${current.widthDp}:${notebookInkColor(current.tool, current.color)}:$pts:$aspect")
+                    if (model.state.list(padKey).size < beforeCount) livePadPenSession?.requestQuickFlush()
                 }
             }, onAvailabilityChanged = { liveNotePad.nativePen = it }, hardwarePreview = true)
         }
@@ -1139,10 +1177,16 @@ class ReadingActivity : FragmentActivity() {
             val bounds = paper.clipTo(region)
             bounds?.let {
                 val color = state.s("r.pen.color", "#1E1D1B")
-                val argb = runCatching {
-                    val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
-                    android.graphics.Color.parseColor(hex)
-                }.getOrDefault(android.graphics.Color.rgb(30, 29, 27))
+                val nightPage = state.readingBackground() == "night"
+                val upperColor = color.trim().uppercase()
+                val argb = when {
+                    nightPage && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
+                    nightPage && upperColor in setOf("#555", "#555555") -> android.graphics.Color.rgb(0xB8, 0xB5, 0xAE)
+                    else -> runCatching {
+                        val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
+                        android.graphics.Color.parseColor(hex)
+                    }.getOrDefault(if (nightPage) android.graphics.Color.rgb(0xEC, 0xEA, 0xE4) else android.graphics.Color.rgb(30, 29, 27))
+                }
                 val width = penToolWidth(kind, state.i("r.pen.w", 3).toFloat())
                 val density = LocalDensity.current.density
                 if (kind == "eraser") {
@@ -1192,7 +1236,8 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         // Toolbar state and non-pen ink edits repaint app UI; the session pauses raw input for them.
-        val uiRevision = listOf(kind, state.i("r.pen.slot"), state.penSub(), state.penPalmLock(), state.penDock(),
+        val uiRevision = listOf(kind, state.i("r.pen.slot"), state.penSub(), state.penPalmLock(),
+            state.penScribbleErase(), state.penCircleHighlight(), state.penDock(),
             state.penExpanded(), state.penShape(), penUiRevision)
         LaunchedEffect(session, target, overlays, uiRevision) {
             session.configure(target, overlays, uiRevision, penUiRevision)
@@ -1229,7 +1274,17 @@ class ReadingActivity : FragmentActivity() {
         } else samples
         val markWidth = if (target.tool in penMarkTools) target.widthPx / target.projection.width * READER_INK_WIDTH else 0f
         val dash = if (target.tool == "shapes") model.state.penDash() else ""
-        model.commitSnappedPageStroke(target.book, target.page, target.tool, target.widthDp, target.color, points, markWidth, dash)
+        model.commitSnappedPageStroke(
+            target.book,
+            target.page,
+            target.tool,
+            target.widthDp,
+            target.color,
+            points,
+            markWidth,
+            dash,
+            onTransformed = { onyxPenSession?.requestQuickFlush() },
+        )
     }
 
     @Composable
@@ -1263,19 +1318,25 @@ class ReadingActivity : FragmentActivity() {
         val contrast = tone("contrast")
         val enh = tone("enh")
         val bleach = tone("bleach")
-        val filter = remember(contrast, enh, bleach) {
-            buildPdfToneMatrix(contrast, enh, bleach)?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
+        val watermark = tone("watermark")
+        val sharpen = tone("sharpen")
+        val bgMode = state.readingBackground()
+        val night = bgMode == "night"
+        val sepia = bgMode == "sepia"
+        val filter = remember(contrast, enh, bleach, watermark, night, sepia) {
+            buildPdfToneMatrix(contrast, enh, bleach, watermark, invert = night, sepia = sepia)
+                ?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
         }
         Box(modifier.onSizeChanged { size = it }) {
             image?.let { pages ->
                 val facing = pages.facing
                 if (spread && facing != null) {
                     Row(Modifier.fillMaxSize()) {
-                        PdfSurface(state, pages.first, filter, true, Modifier.weight(1f).fillMaxSize())
-                        PdfSurface(state, facing, filter, true, Modifier.weight(1f).fillMaxSize())
+                        PdfSurface(state, pages.first, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen)
+                        PdfSurface(state, facing, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen)
                     }
                 } else if (!spread && facing == null) {
-                    PdfSurface(state, pages.first, filter, false, Modifier.fillMaxSize())
+                    PdfSurface(state, pages.first, filter, false, Modifier.fillMaxSize(), sharpen = sharpen)
                 }
             }
         }
@@ -1307,16 +1368,41 @@ class ReadingActivity : FragmentActivity() {
 
     @Composable
     private fun PdfSurface(
-        state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false,
+        state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false, sharpen: Int = 0,
     ) {
         var origin by remember { mutableStateOf(Offset.Zero) }
         val accessibleText = if (comparison) null else model.currentPdfAccessibleText(frame.page)
         val ocrScanLabel = stringResource(R.string.tools_ocr_scan_page)
+        val surfaceBg = when (if (comparison) "doc" else state.readingBackground()) {
+            "night" -> Color(0xFF121212)
+            "sepia" -> Color(0xFFF6EFE2)
+            else -> Color.White
+        }
+        val sharpened by produceState<Pair<PdfFrame, android.graphics.Bitmap>?>(null, frame, sharpen) {
+            value = null
+            if (sharpen > 0) {
+                val created = withContext(Dispatchers.Default) {
+                    try {
+                        sharpenPdfBitmap(frame.bitmap, sharpen)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        frame.bitmap
+                    }
+                }
+                value = created.takeIf { it !== frame.bitmap }?.let { frame to it }
+            }
+        }
+        DisposableEffect(sharpened?.second) {
+            val bmp = sharpened?.second
+            onDispose { if (bmp != null && bmp !== frame.bitmap && !bmp.isRecycled) bmp.recycle() }
+        }
         Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
-            val bitmap = remember(frame) { frame.bitmap.asImageBitmap() }
+            val activeBitmap = sharpened?.takeIf { it.first === frame && !it.second.isRecycled }?.second ?: frame.bitmap
+            val bitmap = remember(activeBitmap) { activeBitmap.asImageBitmap() }
             val pageLabel = stringResource(R.string.tools_notes_export_page, frame.page)
             val summary = if (accessibleText.isNullOrBlank()) pageLabel else "$pageLabel. $accessibleText"
-            Canvas(Modifier.fillMaxSize().background(Color.White)
+            Canvas(Modifier.fillMaxSize().background(surfaceBg)
                 .testTag(if (comparison) "comparison-page-${frame.page}" else "rendered-page-${frame.page}").semantics {
                 contentDescription = summary
                 role = Role.Image

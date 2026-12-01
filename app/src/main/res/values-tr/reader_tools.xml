@@ -240,4 +240,16 @@
     <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>
     <string name="tools_ocr_reading_page">Sayfanın metni okunuyor…</string>
     <string name="tools_ocr_no_text_here">Burada metin bulunamadı.</string>
+    <string name="tools_translate">Çevir</string>
+    <string name="tools_translate_downloading">Dil paketi indiriliyor…</string>
+    <string name="tools_translate_working">Çevriliyor…</string>
+    <string name="tools_translate_empty">Çevrilecek metin yok.</string>
+    <string name="tools_translate_error">Çeviri yapılamadı. Ağ bağlantısını ve dil paketini kontrol edin.</string>
+    <string name="tools_translate_need_model">Dil paketi (%1$s, her dil ~30 MB) kurulu değil. Bir kez indirildikten sonra çevrimdışı çalışır.</string>
+    <string name="tools_translate_download_wifi">Wi-Fi ile indir</string>
+    <string name="tools_translate_download_any">Mobil veriyle de indir</string>
+    <string name="tools_translate_same_lang">Kaynak ve hedef dil aynı (%1$s). Hedef dili değiştirin.</string>
+    <string name="tools_translate_copy">Çeviriyi kopyala</string>
+    <string name="tools_translate_retry">Yeniden dene</string>
+    <string name="tools_notes_export_beside_unavailable">Kitap klasörüne yazma izni yok; kaydetme yeri seçin.</string>
 </resources>

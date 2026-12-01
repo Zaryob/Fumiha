@@ -240,4 +240,16 @@
     <string name="scrap_no_recent_templates">Templates you use will appear here.</string>
     <string name="tools_ocr_reading_page">Reading the page’s text…</string>
     <string name="tools_ocr_no_text_here">No text was found here.</string>
+    <string name="tools_translate">Translate</string>
+    <string name="tools_translate_downloading">Downloading language pack…</string>
+    <string name="tools_translate_working">Translating…</string>
+    <string name="tools_translate_empty">No text to translate.</string>
+    <string name="tools_translate_error">Could not translate. Check your connection and language pack.</string>
+    <string name="tools_translate_need_model">Language pack (%1$s, ~30 MB per language) is not installed. Once downloaded, it works offline.</string>
+    <string name="tools_translate_download_wifi">Download on Wi-Fi</string>
+    <string name="tools_translate_download_any">Allow mobile data</string>
+    <string name="tools_translate_same_lang">Source and target languages are both %1$s. Pick a different target language.</string>
+    <string name="tools_translate_copy">Copy translation</string>
+    <string name="tools_translate_retry">Try again</string>
+    <string name="tools_notes_export_beside_unavailable">No write access to the book’s folder; pick where to save.</string>
 </resources>

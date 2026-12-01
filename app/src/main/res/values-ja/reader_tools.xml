@@ -241,4 +241,16 @@
     <string name="scrap_no_recent_templates">使用したテンプレートがここに表示されます。</string>
     <string name="tools_ocr_reading_page">ページの文字を読み取っています…</string>
     <string name="tools_ocr_no_text_here">ここには文字が見つかりませんでした。</string>
+    <string name="tools_translate">翻訳</string>
+    <string name="tools_translate_downloading">言語パックをダウンロード中…</string>
+    <string name="tools_translate_working">翻訳中…</string>
+    <string name="tools_translate_empty">翻訳するテキストがありません。</string>
+    <string name="tools_translate_error">翻訳できませんでした。接続と言語パックを確認してください。</string>
+    <string name="tools_translate_need_model">言語パック（%1$s、1言語あたり約30 MB）がありません。一度ダウンロードするとオフラインで動作します。</string>
+    <string name="tools_translate_download_wifi">Wi-Fiでダウンロード</string>
+    <string name="tools_translate_download_any">モバイル通信も許可</string>
+    <string name="tools_translate_same_lang">翻訳元と翻訳先が同じ（%1$s）です。翻訳先の言語を変更してください。</string>
+    <string name="tools_translate_copy">翻訳をコピー</string>
+    <string name="tools_translate_retry">再試行</string>
+    <string name="tools_notes_export_beside_unavailable">本のフォルダへの書き込み権限がありません。保存先を選択してください。</string>
 </resources>

@@ -227,6 +227,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                     .padding(horizontal = 16.dp),
             ) {
                 SelectionListRow(stringResource(R.string.tools_dictionary), "dictionary", dispatch)
+                SelectionListRow(stringResource(R.string.tools_translate), "translateSelection", dispatch)
                 if (state.b("r.searchSupported")) {
                     SelectionListRow(stringResource(R.string.tools_search_selection), "findSelection", dispatch)
                 }
