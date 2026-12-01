@@ -427,6 +427,11 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         ),
         SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
         SettingEntry(stringResource(R.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")),
+        SettingEntry(
+            stringResource(R.string.catalog_exit_confirm),
+            stringResource(R.string.catalog_exit_confirm_help),
+            toggle("opt.exitConfirm"),
+        ),
     )),
     SettingsCategory("Ekran ve yenileme", listOf(
         SettingEntry(
@@ -486,6 +491,18 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             }
         }
         add(SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")))
+        add(SettingEntry(
+            stringResource(R.string.catalog_export_folder),
+            control = options(
+                "opt.expFolder",
+                "ask" to stringResource(R.string.catalog_export_folder_ask),
+                "notes" to stringResource(R.string.catalog_export_folder_notes),
+                "beside" to stringResource(R.string.catalog_export_folder_beside),
+            ),
+        ))
+        add(SettingEntry(stringResource(R.string.catalog_export_include_chapter), control = toggle("opt.expChapter")))
+        add(SettingEntry(stringResource(R.string.catalog_export_include_time), control = toggle("opt.expTime")))
+        add(SettingEntry(stringResource(R.string.catalog_export_include_page), control = toggle("opt.expPage")))
     }),
     SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
         SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),
