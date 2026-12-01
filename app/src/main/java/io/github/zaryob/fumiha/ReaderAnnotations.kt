@@ -32,6 +32,8 @@ internal data class ReaderAnnotation(
     val style: String = if (underline) "underline" else "highlight",
     /** Handwriting on the note: strokes as the note card's pad keeps them ("w", "c", "pts", "paperAspect"). */
     val ink: List<Map<String, Any?>> = emptyList(),
+    /** Epoch millis when the mark was created; 0 for legacy marks created before timestamps were tracked. */
+    val createdAt: Long = 0L,
 ) {
     /** The note's handwriting as strokes the exports draw, in the pad's ink units. */
     fun inkStrokes(): List<DemoStroke> = ink.mapNotNull { stroke ->
@@ -53,6 +55,7 @@ internal data class ReaderAnnotation(
         put("style", style)
         if (colorIndex >= 0) put("hlc", colorIndex)
         if (ink.isNotEmpty()) put("ink", JSONArray(ink.map { stroke -> JSONObject(stroke.filterValues { it != null }) }))
+        if (createdAt > 0L) put("createdAt", createdAt)
         put("boxes", JSONArray(target.boxes.map { JSONArray(listOf(it.left, it.top, it.right, it.bottom)) }))
     }.toString()
 
@@ -72,6 +75,7 @@ internal data class ReaderAnnotation(
                 json.optString("style").takeIf { it in ANNOTATION_STYLES }
                     ?: if (json.optBoolean("underline")) "underline" else "highlight",
                 decodeNoteInk(json.optJSONArray("ink")),
+                json.optLong("createdAt", 0L),
             )
         }.getOrNull()
     }

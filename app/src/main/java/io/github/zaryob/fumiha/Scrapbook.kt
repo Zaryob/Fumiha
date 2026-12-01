@@ -839,6 +839,19 @@ internal fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Floa
     })
 }
 
+internal fun ScrapPage.scribbleErased(
+    sweep: List<Pair<Float, Float>>,
+    radius: Float = io.github.zaryob.fumiha.prototype.data.penEraserRadius("stroke"),
+): ScrapPage {
+    if (strokes.isEmpty() || sweep.size < 6) return this
+    val demo = strokes.map { stroke ->
+        DemoStroke(stroke.width, stroke.color, io.github.zaryob.fumiha.engine.encodeInkSamples(stroke.samples()), stroke.kind)
+    }
+    val removed = io.github.zaryob.fumiha.prototype.data.findScribbleErasedIndices(demo, sweep, radius)
+    if (removed.isEmpty()) return this
+    return copy(strokes = strokes.filterIndexed { index, _ -> index !in removed })
+}
+
 /** The colour a notebook stroke keeps from the pen in hand; the marker's is see-through. */
 internal fun notebookInkColor(tool: String, hex: String): String {
     val clean = hex.trim().removePrefix("#")

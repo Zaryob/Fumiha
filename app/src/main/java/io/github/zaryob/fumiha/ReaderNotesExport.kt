@@ -5,6 +5,7 @@ import android.content.Context
 import android.text.TextUtils.htmlEncode
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.engine.BookFormat
+import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.inkWidthFactor
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.data.ReaderNotes
@@ -16,8 +17,61 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderResources
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal data class NotesExportOptions(
+    val includeChapter: Boolean = true,
+    val includeTime: Boolean = true,
+    val includePage: Boolean = true,
+    val selectedIds: Set<String>? = null,
+)
+
+internal fun chapterForPage(page: Int, chapters: List<DocumentChapter>): String? =
+    if (page <= 0 || chapters.isEmpty()) null
+    else chapters.lastOrNull { it.page <= page }?.title?.trim()?.takeIf { it.isNotEmpty() }
+
+internal fun formatExportTimestamp(millis: Long): String? =
+    if (millis <= 0L) null
+    else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+
+internal fun buildNoteMetadataParts(
+    label: String,
+    chapter: String?,
+    pageLabel: String?,
+    timestamp: String?,
+    options: NotesExportOptions,
+): List<String> = listOfNotNull(
+    label.takeIf { it.isNotBlank() },
+    chapter?.takeIf { options.includeChapter && it.isNotBlank() },
+    pageLabel?.takeIf { options.includePage && it.isNotBlank() },
+    timestamp?.takeIf { options.includeTime && it.isNotBlank() },
+)
+
+internal fun readerNoteHeading(
+    context: Context,
+    format: BookFormat,
+    mark: ReaderAnnotation,
+    chapters: List<DocumentChapter>,
+    options: NotesExportOptions,
+): String {
+    val label = context.getString(if (mark.underline) R.string.tools_underline else R.string.tools_highlight)
+    val page = mark.target.page.takeIf { it > 0 }
+    val locator = mark.target.locator?.let { runCatching { JSONObject(it) }.getOrNull() }
+    val resource = locator?.optString("title")?.takeIf { it.isNotBlank() }
+        ?: locator?.optString("href")?.takeIf { it.isNotBlank() }
+    val chapter = resource ?: chapterForPage(mark.target.page, chapters)
+    val pageLabel = when {
+        page == null -> null
+        format == BookFormat.PDF -> context.getString(R.string.tools_notes_export_page, page)
+        else -> context.getString(R.string.tools_notes_export_position, page)
+    }
+    val time = formatExportTimestamp(mark.createdAt)
+    return buildNoteMetadataParts(label, chapter, pageLabel, time, options).joinToString(" · ")
+}
 
 internal fun decodeInk(raw: String): List<DemoStroke> {
     val strokes = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
@@ -29,11 +83,18 @@ internal fun decodeInk(raw: String): List<DemoStroke> {
         val kind = stroke.optString("kind").ifBlank { if (color == "#E4C680") "marker" else "" }
         val pageWidth = stroke.optDouble("pageWidth", 0.0).toFloat().takeIf { it.isFinite() && it > 0 } ?: 0f
         DemoStroke(width, color, points, kind, pageWidth, paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat(),
-            dash = stroke.optString("dash").takeIf { it in shapeLineStyles }.orEmpty())
+            dash = stroke.optString("dash").takeIf { it in shapeLineStyles }.orEmpty(),
+            text = stroke.optString("text"))
     }
 }
 
-internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: ReaderNotes) {
+internal fun Appendable.writeReaderNotes(
+    context: Context,
+    book: Book,
+    notes: ReaderNotes,
+    options: NotesExportOptions = NotesExportOptions(),
+    chapters: List<DocumentChapter> = emptyList(),
+) {
     val language = context.resources.configuration.locales[0].toLanguageTag()
     val title = book.title.ifBlank { book.filename }
     append("<!doctype html>\n<html lang=\"", htmlEncode(language), "\"><meta charset=\"utf-8\">\n")
@@ -50,13 +111,14 @@ internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: Re
     append("<h1>", htmlEncode(title), "</h1><p>")
     append(htmlEncode(listOf(book.author, book.filename).filter { it.isNotBlank() }.joinToString(" · ")), "</p>\n")
 
-    val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }.sortedBy { it.target.page }
+    val selected = options.selectedIds
+    val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }
+        .filter { selected == null || it.id in selected }
+        .sortedBy { it.target.page }
     if (marks.isNotEmpty()) {
         append("<h2>", htmlEncode(context.getString(ReaderResources.string.tools_annotations)), "</h2>\n")
         for (mark in marks) {
-            val label = context.getString(if (mark.underline) R.string.tools_underline else R.string.tools_highlight)
-            val location = readerNoteLocation(context, book.format, mark.target)
-            val heading = listOfNotNull(label, location).joinToString(" · ")
+            val heading = readerNoteHeading(context, book.format, mark, chapters, options)
             append("<section><h3>", htmlEncode(heading), "</h3><blockquote>", htmlEncode(mark.target.text), "</blockquote>\n")
             if (mark.note.isNotBlank()) append("<p class=\"note\">", htmlEncode(mark.note), "</p>\n")
             // A note written by hand comes with its handwriting.
@@ -65,25 +127,155 @@ internal fun Appendable.writeReaderNotes(context: Context, book: Book, notes: Re
         }
     }
 
-    if (notes.text.isNotBlank()) {
+    if (selected == null && notes.text.isNotBlank()) {
         append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_notebook)), "</h2>\n")
         append("<p class=\"note\">", htmlEncode(notes.text), "</p>\n")
     }
 
-    val inkPages = notes.ink.mapNotNull { (slot, raw) ->
-        slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to raw }
-    }.sortedBy { it.first }
-    if (inkPages.isNotEmpty() || "notebook" in notes.ink) {
-        append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_ink)), "</h2>\n")
-        for ((page, raw) in inkPages) {
-            val label = context.getString(R.string.tools_notes_export_page, inkSheetPage(page))
-            appendInk(label, decodeInk(raw))
-        }
-        notes.ink["notebook"]?.let {
-            appendInk(context.getString(R.string.tools_notes_export_ink_notebook), decodeInk(it))
+    if (selected == null) {
+        val inkPages = notes.ink.mapNotNull { (slot, raw) ->
+            slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to raw }
+        }.sortedBy { it.first }
+        if (inkPages.isNotEmpty() || "notebook" in notes.ink) {
+            append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_ink)), "</h2>\n")
+            for ((page, raw) in inkPages) {
+                val label = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else ""
+                appendInk(label, decodeInk(raw))
+            }
+            notes.ink["notebook"]?.let {
+                appendInk(context.getString(R.string.tools_notes_export_ink_notebook), decodeInk(it))
+            }
         }
     }
     append("</body></html>\n")
+}
+
+internal fun Appendable.writeReaderNotesMarkdown(
+    context: Context,
+    book: Book,
+    notes: ReaderNotes,
+    options: NotesExportOptions = NotesExportOptions(),
+    chapters: List<DocumentChapter> = emptyList(),
+) {
+    val title = book.title.ifBlank { book.filename }
+    append("# ", title, "\n\n")
+    val meta = listOf(book.author, book.filename).filter { it.isNotBlank() }.joinToString(" · ")
+    if (meta.isNotEmpty()) append("_", meta, "_\n\n")
+
+    val selected = options.selectedIds
+    val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }
+        .filter { selected == null || it.id in selected }
+        .sortedBy { it.target.page }
+    if (marks.isNotEmpty()) {
+        append("## ", context.getString(ReaderResources.string.tools_annotations), "\n\n")
+        for (mark in marks) {
+            val heading = readerNoteHeading(context, book.format, mark, chapters, options)
+            if (heading.isNotBlank()) append("### ", heading, "\n\n")
+            mark.target.text.trim().lines().forEach { line -> append("> ", line, "\n") }
+            append("\n")
+            if (mark.note.isNotBlank()) append(mark.note.trim(), "\n\n")
+            val cardStrokes = mark.inkStrokes()
+            if (cardStrokes.isNotEmpty()) {
+                appendInkSvg(htmlEncode(heading.ifBlank { "Ink" }), cardStrokes)
+                append("\n")
+            }
+            append("---\n\n")
+        }
+    }
+    if (selected == null && notes.text.isNotBlank()) {
+        append("## ", context.getString(R.string.tools_notes_export_notebook), "\n\n")
+        append(notes.text.trim(), "\n\n")
+    }
+    if (selected == null) {
+        val inkPages = notes.ink.mapNotNull { (slot, raw) ->
+            slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to decodeInk(raw) }?.takeIf { it.second.isNotEmpty() }
+        }.sortedBy { it.first }
+        val notebookInk = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
+        if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
+            append("## ", context.getString(R.string.tools_notes_export_ink), "\n\n")
+            for ((page, strokes) in inkPages) {
+                val label = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else ""
+                if (label.isNotBlank()) append("### ", label, "\n\n")
+                strokes.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
+                    append(tb.text.trim(), "\n\n")
+                }
+                appendInkSvg(htmlEncode(label.ifBlank { "Ink" }), strokes)
+                append("\n")
+            }
+            if (notebookInk.isNotEmpty()) {
+                val nbLabel = context.getString(R.string.tools_notes_export_ink_notebook)
+                append("### ", nbLabel, "\n\n")
+                notebookInk.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
+                    append(tb.text.trim(), "\n\n")
+                }
+                appendInkSvg(htmlEncode(nbLabel), notebookInk)
+                append("\n")
+            }
+        }
+    }
+}
+
+internal fun Appendable.writeReaderNotesPlainText(
+    context: Context,
+    book: Book,
+    notes: ReaderNotes,
+    options: NotesExportOptions = NotesExportOptions(),
+    chapters: List<DocumentChapter> = emptyList(),
+) {
+    val title = book.title.ifBlank { book.filename }
+    append(title, "\n")
+    val meta = listOf(book.author, book.filename).filter { it.isNotBlank() }.joinToString(" · ")
+    if (meta.isNotEmpty()) append(meta, "\n")
+    append("\n")
+
+    val selected = options.selectedIds
+    val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }
+        .filter { selected == null || it.id in selected }
+        .sortedBy { it.target.page }
+    if (marks.isNotEmpty()) {
+        append(context.getString(ReaderResources.string.tools_annotations), "\n\n")
+        for (mark in marks) {
+            val heading = readerNoteHeading(context, book.format, mark, chapters, options)
+            if (heading.isNotBlank()) append("[", heading, "]\n")
+            append("\"", mark.target.text.trim(), "\"\n")
+            if (mark.note.isNotBlank()) append(mark.note.trim(), "\n")
+            if (mark.inkStrokes().isNotEmpty()) {
+                append("[", context.getString(R.string.tools_notes_export_ink), "]\n")
+            }
+            append("\n")
+        }
+    }
+    if (selected == null && notes.text.isNotBlank()) {
+        append(context.getString(R.string.tools_notes_export_notebook), "\n\n")
+        append(notes.text.trim(), "\n\n")
+    }
+    if (selected == null) {
+        val inkPages = notes.ink.mapNotNull { (slot, raw) ->
+            slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to decodeInk(raw) }?.takeIf { it.second.isNotEmpty() }
+        }.sortedBy { it.first }
+        val notebookInk = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
+        if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
+            append(context.getString(R.string.tools_notes_export_ink), "\n\n")
+            for ((page, strokes) in inkPages) {
+                val pagePart = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else null
+                val countLabel = context.resources.getQuantityString(ReaderResources.plurals.tools_ink_strokes, strokes.size, strokes.size)
+                append("[", listOfNotNull(pagePart, countLabel).joinToString(" · "), "]\n")
+                strokes.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
+                    append(tb.text.trim(), "\n")
+                }
+                append("\n")
+            }
+            if (notebookInk.isNotEmpty()) {
+                val nbLabel = context.getString(R.string.tools_notes_export_ink_notebook)
+                val countLabel = context.resources.getQuantityString(ReaderResources.plurals.tools_ink_strokes, notebookInk.size, notebookInk.size)
+                append("[", nbLabel, " · ", countLabel, "]\n")
+                notebookInk.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
+                    append(tb.text.trim(), "\n")
+                }
+                append("\n")
+            }
+        }
+    }
 }
 
 internal fun readerNoteLocation(context: Context, format: BookFormat, target: TextTarget): String? {
@@ -117,7 +309,17 @@ private fun Appendable.appendInkSvg(label: String, strokes: List<DemoStroke>) {
         val width = stroke.pageWidth.takeIf { it > 0f } ?: stroke.w
         val cap = "round"
         val opacity = inkStrokeOpacity(stroke.kind, stroke.w)
-        if (points.size == 1) {
+        if (stroke.kind == "textbox" && stroke.text.isNotBlank()) {
+            val point = points.first()
+            val fontSize = (stroke.w * 1.8f).coerceAtLeast(12f)
+            stroke.text.lines().forEachIndexed { idx, line ->
+                val y = point.y + idx * fontSize * 1.25f
+                append("<text x=\"${point.x}\" y=\"$y\" fill=\"$color\" font-size=\"$fontSize\" font-family=\"sans-serif\">${htmlEncode(line)}</text>\n")
+            }
+        } else if (stroke.kind == "fill" && points.size >= 3) {
+            val coords = points.joinToString(" ") { "${it.x},${it.y}" }
+            append("<polygon points=\"$coords\" fill=\"$color\" opacity=\"$opacity\"/>\n")
+        } else if (points.size == 1) {
             val point = points.single()
             append("<circle cx=\"${point.x}\" cy=\"${point.y}\" r=\"${width * inkWidthFactor(point.pressure) / 2}\" fill=\"$color\" opacity=\"$opacity\"/>\n")
         } else if (points.any { it.pressure != null }) {

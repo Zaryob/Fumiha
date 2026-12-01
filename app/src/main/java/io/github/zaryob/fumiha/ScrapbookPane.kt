@@ -818,10 +818,17 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                                             page.erased(mode, io.github.zaryob.fumiha.prototype.data.penEraserRadius(mode), sheetPoints) { controller.newId("s") }
                                         }
                                     } else {
-                                        val widthPx = io.github.zaryob.fumiha.prototype.data.penToolWidth(tool, pen.i("r.pen.w", 3).toFloat()).dp.toPx()
-                                        val stroke = ScrapStroke(controller.newId("s"), widthPx / scale,
-                                            notebookInkColor(tool, pen.s("r.pen.color", "#1E1D1B")), sheetPoints, kind = tool)
-                                        controller.edit { it.copy(strokes = it.strokes + stroke) }
+                                        val scribbleErased = if (pen.penScribbleErase() && tool in io.github.zaryob.fumiha.prototype.data.scribbleEraseTools) {
+                                            controller.page.scribbleErased(sheetPoints)
+                                        } else controller.page
+                                        if (scribbleErased !== controller.page) {
+                                            controller.edit { scribbleErased }
+                                        } else {
+                                            val widthPx = io.github.zaryob.fumiha.prototype.data.penToolWidth(tool, pen.i("r.pen.w", 3).toFloat()).dp.toPx()
+                                            val stroke = ScrapStroke(controller.newId("s"), widthPx / scale,
+                                                notebookInkColor(tool, pen.s("r.pen.color", "#1E1D1B")), sheetPoints, kind = tool)
+                                            controller.edit { it.copy(strokes = it.strokes + stroke) }
+                                        }
                                     }
                                 }
                             }

@@ -116,7 +116,14 @@ class LibraryRepository private constructor(private val context: Context) {
             }
             require(DocumentsContract.isTreeUri(uri)) { "Select a folder in Android’s file picker." }
             val alreadyGranted = resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                resolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            } catch (_: SecurityException) {
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             try {
                 scan(documents.describe(uri))
             } finally {

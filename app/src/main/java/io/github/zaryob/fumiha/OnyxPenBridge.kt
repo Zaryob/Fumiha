@@ -224,6 +224,8 @@ internal class OnyxPenController(
     private var appliedSheet: Pair<Int, Int>? = null
     private var repaintPending = false
     private var isDrawingActive = false
+    private var inCommit = false
+    private var quickFlushRequested = false
     private var rawRenderPausedForFlush = false
     private var debugLogged = false
     private var livePreviewTarget: OnyxPenTarget? = null
@@ -343,11 +345,19 @@ internal class OnyxPenController(
         if (!sessionActive || current?.book != captured.book || current.page != captured.page) return
         val effectiveErasing = erasing || captured.tool == "eraser"
         ops.logInfo("stroke tool=${captured.tool} pts=${points.size} erasing=$effectiveErasing")
-        onStroke(captured, points, effectiveErasing)
+        quickFlushRequested = false
+        inCommit = true
+        try {
+            onStroke(captured, points, effectiveErasing)
+        } finally {
+            inCommit = false
+        }
+        val quickFlush = quickFlushRequested
+        quickFlushRequested = false
         resumeHeldSync()
-        if (effectiveErasing) {
+        if (effectiveErasing || quickFlush) {
             // The firmware's track stays until the page is handed back; a moment's wait lets the
-            // app draw the page without the erased ink first.
+            // app draw the page without the erased or converted ink first.
             if (usesHardwarePreview(captured)) scheduleIdleFlush(ERASER_FLUSH_DELAY_MS)
         } else {
             if (usesHardwarePreview(captured)) {
@@ -372,6 +382,20 @@ internal class OnyxPenController(
             if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
                 performPanelFlush(fullClear = false)
             }
+        }
+    }
+
+    /**
+     * Flushes the firmware preview promptly when a completed stroke was converted (for instance,
+     * scribble-to-erase or circle-to-highlight) instead of waiting for the full pen idle window.
+     */
+    fun requestQuickFlush() {
+        if (inCommit) {
+            quickFlushRequested = true
+            return
+        }
+        if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
+            scheduleIdleFlush(ERASER_FLUSH_DELAY_MS)
         }
     }
 
@@ -945,6 +969,8 @@ internal class OnyxPenSession(
     fun expectFold() = controller.expectFold()
 
     fun requestPanelFlush(fullClear: Boolean = false) = controller.requestPanelFlush(fullClear)
+
+    fun requestQuickFlush() = controller.requestQuickFlush()
 
     fun detach() {
         surfaceView.holder.removeCallback(surfaceCallback)

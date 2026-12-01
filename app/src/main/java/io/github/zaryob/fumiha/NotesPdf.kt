@@ -13,6 +13,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.ReaderNotes
+import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
@@ -167,35 +168,66 @@ internal fun drawStrokes(canvas: Canvas, strokes: List<DemoStroke>, left: Float,
         }
         val x = left + first.first * width / READER_INK_WIDTH
         val y = top + first.second * height / READER_INK_HEIGHT
-        if (points.size == 1) {
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(x, y, paint.strokeWidth / 2f, paint)
-        } else {
-            paint.style = Paint.Style.STROKE
-            val path = Path().apply {
-                moveTo(x, y)
-                for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+        when {
+            stroke.kind == "textbox" && stroke.text.isNotBlank() -> {
+                paint.style = Paint.Style.FILL
+                paint.pathEffect = null
+                paint.textSize = (stroke.w * 1.8f * width / READER_INK_WIDTH).coerceAtLeast(8f)
+                val lineStep = paint.textSize * 1.25f
+                stroke.text.lines().forEachIndexed { idx, line ->
+                    canvas.drawText(line, x, y + idx * lineStep, paint)
+                }
             }
-            canvas.drawPath(path, paint)
+            stroke.kind == "fill" && points.size >= 3 -> {
+                paint.style = Paint.Style.FILL
+                paint.pathEffect = null
+                val path = Path().apply {
+                    moveTo(x, y)
+                    for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+                    close()
+                }
+                canvas.drawPath(path, paint)
+            }
+            points.size == 1 -> {
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(x, y, paint.strokeWidth / 2f, paint)
+            }
+            else -> {
+                paint.style = Paint.Style.STROKE
+                val path = Path().apply {
+                    moveTo(x, y)
+                    for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+                }
+                canvas.drawPath(path, paint)
+            }
         }
     }
     canvas.restore()
 }
 
 /** A book's highlights, notes, notebook text and handwriting as one PDF. */
-internal fun writeReaderNotesPdf(context: Context, book: Book, notes: ReaderNotes, output: OutputStream) {
+internal fun writeReaderNotesPdf(
+    context: Context,
+    book: Book,
+    notes: ReaderNotes,
+    output: OutputStream,
+    options: NotesExportOptions = NotesExportOptions(),
+    chapters: List<DocumentChapter> = emptyList(),
+) {
     val flow = PdfFlow(output)
     try {
         flow.text(book.title.ifBlank { book.filename }, titlePaint, after = 4f)
         flow.text(listOf(book.author, book.filename).filter { it.isNotBlank() }.joinToString(" · "), captionPaint, after = 14f)
 
-        val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }.sortedBy { it.target.page }
+        val selected = options.selectedIds
+        val marks = notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }
+            .filter { selected == null || it.id in selected }
+            .sortedBy { it.target.page }
         if (marks.isNotEmpty()) {
             flow.text(context.getString(ReaderResources.string.tools_annotations), headingPaint, after = 8f)
             for (mark in marks) {
-                val label = context.getString(if (mark.underline) R.string.tools_underline else R.string.tools_highlight)
-                val location = readerNoteLocation(context, book.format, mark.target)
-                flow.text(listOfNotNull(label, location).joinToString(" · "), subheadingPaint, after = 3f)
+                val heading = readerNoteHeading(context, book.format, mark, chapters, options)
+                flow.text(heading, subheadingPaint, after = 3f)
                 flow.text(mark.target.text, quotePaint, indent = 14f, quoteRule = true, after = 4f)
                 if (mark.note.isNotBlank()) flow.text(mark.note, bodyPaint, after = 4f)
                 // A note written by hand comes with its handwriting.
@@ -204,21 +236,26 @@ internal fun writeReaderNotesPdf(context: Context, book: Book, notes: ReaderNote
             }
         }
 
-        if (notes.text.isNotBlank()) {
+        if (selected == null && notes.text.isNotBlank()) {
             flow.space(6f)
             flow.text(context.getString(R.string.tools_notes_export_notebook), headingPaint, after = 8f)
             flow.text(notes.text, bodyPaint, after = 10f)
         }
 
-        val inkPages = notes.ink.mapNotNull { (slot, raw) ->
-            slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to decodeInk(raw) }
-        }.filter { it.second.isNotEmpty() }.sortedBy { it.first }
-        val notebookInk = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
-        if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
-            flow.space(6f)
-            flow.text(context.getString(R.string.tools_notes_export_ink), headingPaint, after = 8f)
-            for ((page, strokes) in inkPages) flow.ink(strokes, context.getString(R.string.tools_notes_export_page, inkSheetPage(page)))
-            flow.ink(notebookInk, context.getString(R.string.tools_notes_export_ink_notebook))
+        if (selected == null) {
+            val inkPages = notes.ink.mapNotNull { (slot, raw) ->
+                slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to decodeInk(raw) }
+            }.filter { it.second.isNotEmpty() }.sortedBy { it.first }
+            val notebookInk = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
+            if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
+                flow.space(6f)
+                flow.text(context.getString(R.string.tools_notes_export_ink), headingPaint, after = 8f)
+                for ((page, strokes) in inkPages) {
+                    val pageHeader = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else null
+                    flow.ink(strokes, pageHeader)
+                }
+                flow.ink(notebookInk, context.getString(R.string.tools_notes_export_ink_notebook))
+            }
         }
         flow.finish()
     } catch (error: Throwable) {

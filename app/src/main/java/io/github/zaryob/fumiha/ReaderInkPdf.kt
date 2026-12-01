@@ -96,16 +96,39 @@ private fun drawInkPage(canvas: Canvas, title: String, page: InkPdfPage) {
         }
         val x = left + first.first * width / READER_INK_WIDTH
         val y = top + first.second * height / READER_INK_HEIGHT
-        if (points.size == 1) {
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(x, y, paint.strokeWidth / 2f, paint)
-        } else {
-            paint.style = Paint.Style.STROKE
-            val path = Path().apply {
-                moveTo(x, y)
-                for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+        val textBody = stroke.optString("text")
+        when {
+            kind == "textbox" && textBody.isNotBlank() -> {
+                paint.style = Paint.Style.FILL
+                paint.pathEffect = null
+                paint.textSize = (storedWidth * 1.8f * width / READER_INK_WIDTH).coerceAtLeast(8f)
+                val lineStep = paint.textSize * 1.25f
+                textBody.lines().forEachIndexed { idx, line ->
+                    canvas.drawText(line, x, y + idx * lineStep, paint)
+                }
             }
-            canvas.drawPath(path, paint)
+            kind == "fill" && points.size >= 3 -> {
+                paint.style = Paint.Style.FILL
+                paint.pathEffect = null
+                val path = Path().apply {
+                    moveTo(x, y)
+                    for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+                    close()
+                }
+                canvas.drawPath(path, paint)
+            }
+            points.size == 1 -> {
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(x, y, paint.strokeWidth / 2f, paint)
+            }
+            else -> {
+                paint.style = Paint.Style.STROKE
+                val path = Path().apply {
+                    moveTo(x, y)
+                    for ((px, py) in points.drop(1)) lineTo(left + px * width / READER_INK_WIDTH, top + py * height / READER_INK_HEIGHT)
+                }
+                canvas.drawPath(path, paint)
+            }
         }
     }
     canvas.restore()

@@ -1,8 +1,14 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.pointInLoop
 import io.github.zaryob.fumiha.prototype.data.snapLinearMarkPoints
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -123,4 +129,133 @@ internal fun snapMarkToPdfTextLines(
 
     val straight = snapLinearMarkPoints(samples.map { it.x to it.y }, tool)
     return if (straight.size >= 2) listOf(straight.map { (x, y) -> InkSample(x, y) }) else emptyList()
+}
+
+internal data class CircleHighlightSegment(
+    val samples: List<InkSample>,
+    val pageWidth: Float,
+)
+
+/**
+ * Turns a closed circle/oval loop in ink coordinates into one horizontal marker segment per
+ * covered text line in [layout]. Returns empty when no text words lie inside the loop so a circle
+ * drawn in a margin or over an illustration stays as ordinary ink.
+ */
+internal fun snapCircleToPdfTextLines(
+    loopInk: List<Pair<Float, Float>>,
+    projectionHeightInk: Float,
+    layout: PdfTextLayout?,
+): List<CircleHighlightSegment> {
+    if (loopInk.size < 3 || layout == null || layout.width <= 0 || layout.height <= 0 ||
+        projectionHeightInk <= 0f || layout.lines.isEmpty()
+    ) return emptyList()
+
+    val sxInkToLayout = layout.width.toFloat() / READER_INK_WIDTH.toFloat()
+    val syInkToLayout = layout.height.toFloat() / projectionHeightInk
+    val loopLayout = loopInk.map { (x, y) -> x * sxInkToLayout to y * syInkToLayout }
+    val loopMinX = loopLayout.minOf { it.first }
+    val loopMaxX = loopLayout.maxOf { it.first }
+    val loopMinY = loopLayout.minOf { it.second }
+    val loopMaxY = loopLayout.maxOf { it.second }
+
+    val candidateHeights = layout.lines.mapNotNull { line ->
+        line.takeIf { !it.isFigure }?.bounds?.height?.takeIf { it > 0f }
+    }.sorted()
+    val medianHeight = candidateHeights.getOrNull(candidateHeights.size / 2) ?: 0f
+
+    val segments = ArrayList<CircleHighlightSegment>()
+    for (line in layout.lines) {
+        if (line.isFigure) continue
+        val lineBox = line.bounds ?: continue
+        if (line.words.isEmpty() && candidateHeights.size >= 3 && medianHeight > 0f && lineBox.height > medianHeight * 2.2f) {
+            continue
+        }
+        if (lineBox.right < loopMinX || lineBox.left > loopMaxX || lineBox.bottom < loopMinY || lineBox.top > loopMaxY) {
+            continue
+        }
+        val box = if (line.words.isNotEmpty()) {
+            val hitWords = line.words.filter { word ->
+                val b = word.bounds
+                b.width > 0f && b.height > 0f &&
+                    pointInLoop(b.left + b.width * 0.2f, b.centerY, loopLayout) &&
+                    pointInLoop(b.right - b.width * 0.2f, b.centerY, loopLayout)
+            }
+            if (hitWords.isEmpty()) continue
+            hitWords.map { it.bounds }.reduce(PageBox::union)
+        } else {
+            val scan = scanlineSpanInLoop(lineBox.centerY, loopLayout) ?: continue
+            val clippedLeft = max(lineBox.left, scan.first)
+            val clippedRight = min(lineBox.right, scan.second)
+            if (clippedRight - clippedLeft < max(lineBox.height * 0.4f, 8f)) continue
+            PageBox(clippedLeft, lineBox.top, clippedRight, lineBox.bottom)
+        }
+
+        val pageWidth = (box.height / layout.width.toFloat() * READER_INK_WIDTH).coerceIn(10f, 90f)
+        val rawStartX = (box.left / sxInkToLayout).coerceIn(0f, READER_INK_WIDTH.toFloat())
+        val rawEndX = (box.right / sxInkToLayout).coerceIn(0f, READER_INK_WIDTH.toFloat())
+        val yInk = (box.centerY / syInkToLayout).coerceIn(0f, projectionHeightInk)
+        val inset = min((rawEndX - rawStartX) * 0.12f, pageWidth * 0.15f)
+        val startX = rawStartX + inset
+        val endX = rawEndX - inset
+        if (endX - startX >= 2f) {
+            segments += CircleHighlightSegment(listOf(InkSample(startX, yInk), InkSample(endX, yInk)), pageWidth)
+        }
+    }
+    return segments.sortedBy { it.samples.first().y }
+}
+
+private fun scanlineSpanInLoop(y: Float, loop: List<Pair<Float, Float>>): Pair<Float, Float>? {
+    var minX = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var j = loop.lastIndex
+    for (i in loop.indices) {
+        val (xi, yi) = loop[i]
+        val (xj, yj) = loop[j]
+        if ((yi > y) != (yj > y) && abs(yj - yi) > 1e-4f) {
+            val crossX = (xj - xi) * (y - yi) / (yj - yi) + xi
+            if (crossX < minX) minX = crossX
+            if (crossX > maxX) maxX = crossX
+        }
+        j = i
+    }
+    return if (minX.isFinite() && maxX.isFinite() && maxX > minX) minX to maxX else null
+}
+
+private val epubCircleBoxPattern =
+    Regex("""\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*]""")
+
+/**
+ * Parses the JSON line boxes `[[left, top, right, bottom], ...]` (in EPUB view pixels) returned by
+ * the EPUB circle-to-highlight script into marker [DemoStroke]s in ink coordinates.
+ */
+internal fun parseEpubCircleHighlightStrokes(
+    rawJsResult: String?,
+    projection: InkProjection,
+    color: String,
+    density: Float,
+): List<DemoStroke> {
+    if (rawJsResult.isNullOrBlank() || projection.width <= 0f || projection.height <= 0f) return emptyList()
+    val safeDensity = density.coerceAtLeast(1f)
+    val strokes = ArrayList<DemoStroke>()
+    for (match in epubCircleBoxPattern.findAll(rawJsResult)) {
+        val left = match.groupValues[1].toFloatOrNull() ?: continue
+        val top = match.groupValues[2].toFloatOrNull() ?: continue
+        val right = match.groupValues[3].toFloatOrNull() ?: continue
+        val bottom = match.groupValues[4].toFloatOrNull() ?: continue
+        if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()) continue
+        if (right <= left || bottom <= top) continue
+        val pageWidth = ((bottom - top) / projection.width * READER_INK_WIDTH).coerceIn(10f, 90f)
+        val rawStartX = ((left - projection.left) / projection.width * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat())
+        val rawEndX = ((right - projection.left) / projection.width * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat())
+        val yInk = (((top + bottom) * 0.5f - projection.top) / projection.height * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat())
+        val inset = min((rawEndX - rawStartX) * 0.12f, pageWidth * 0.15f)
+        val startX = rawStartX + inset
+        val endX = rawEndX - inset
+        if (endX - startX >= 2f) {
+            val widthDp = ((bottom - top) / safeDensity).coerceIn(8f, 40f)
+            val samples = listOf(InkSample(startX, yInk), InkSample(endX, yInk))
+            strokes += DemoStroke(widthDp, color, encodeInkSamples(samples), "marker", pageWidth)
+        }
+    }
+    return strokes
 }
