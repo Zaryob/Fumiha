@@ -637,49 +637,63 @@ fun findErasedStrokeIndices(
     if (strokes.isEmpty() || eraserPoints.isEmpty()) return emptySet()
     val hit = linkedSetOf<Int>()
     strokes.forEachIndexed { index, stroke ->
-        val pts = parseStrokePoints(stroke.pts)
-        if (pts.isEmpty()) return@forEachIndexed
-        val maxD = radius + maxOf(stroke.w, stroke.pageWidth) / 2f
-        val maxDSq = maxD * maxD
-        val intersects = when {
-            stroke.kind == "fill" && pts.size >= 3 -> {
-                eraserPoints.any { (ex, ey) -> pointInLoop(ex, ey, pts) } ||
-                    eraserPoints.any { (ex, ey) -> pts.zipWithNext().any { (a, b) -> pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq) } }
-            }
-            stroke.kind == "textbox" && pts.isNotEmpty() -> {
-                val (tx, ty) = pts[0]
-                val lines = stroke.text.lines().ifEmpty { listOf("") }
-                val lineH = (stroke.w * 2.2f).coerceAtLeast(22f)
-                val boxW = (lines.maxOf { it.length } * stroke.w * 1.15f).coerceIn(90f, 520f)
-                val boxH = (lines.size * lineH).coerceAtLeast(lineH)
-                eraserPoints.any { (ex, ey) ->
-                    ex in (tx - radius)..(tx + boxW + radius) && ey in (ty - lineH - radius)..(ty + boxH + radius)
-                }
-            }
-            pts.size == 1 -> {
-                val (sx, sy) = pts[0]
-                eraserPoints.any { (ex, ey) -> (ex - sx) * (ex - sx) + (ey - sy) * (ey - sy) <= maxDSq } ||
-                    eraserPoints.zipWithNext().any { (e0, e1) ->
-                        pointNearSegment(sx, sy, e0.first, e0.second, e1.first, e1.second, maxDSq)
-                    }
-            }
-            else -> {
-                val pointHit = eraserPoints.any { (ex, ey) ->
-                    pts.zipWithNext().any { (a, b) ->
-                        pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq)
-                    }
-                }
-                val segHit = eraserPoints.zipWithNext().any { (e0, e1) ->
-                    pts.zipWithNext().any { (a, b) ->
-                        segmentsWithinDistance(e0.first, e0.second, e1.first, e1.second, a.first, a.second, b.first, b.second, maxDSq)
-                    }
-                }
-                pointHit || segHit
-            }
-        }
-        if (intersects) hit.add(index)
+        if (strokeErasedBy(stroke, parseStrokePoints(stroke.pts), eraserPoints, radius)) hit.add(index)
     }
     return hit
+}
+
+/** Whether the eraser path touches [stroke], whose points [pts] the caller has already read. */
+internal fun strokeErasedBy(
+    stroke: DemoStroke,
+    pts: List<Pair<Float, Float>>,
+    eraserPoints: List<Pair<Float, Float>>,
+    radius: Float,
+): Boolean {
+    if (pts.isEmpty() || eraserPoints.isEmpty()) return false
+    val maxD = radius + maxOf(stroke.w, stroke.pageWidth) / 2f
+    val maxDSq = maxD * maxD
+    return when {
+        stroke.kind == "fill" && pts.size >= 3 -> {
+            eraserPoints.any { (ex, ey) -> pointInLoop(ex, ey, pts) } ||
+                eraserPoints.any { (ex, ey) -> pts.zipWithNext().any { (a, b) -> pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq) } }
+        }
+        stroke.kind == "textbox" && pts.isNotEmpty() -> {
+            val (tx, ty) = pts[0]
+            val lines = stroke.text.lines().ifEmpty { listOf("") }
+            val lineH = (stroke.w * 2.2f).coerceAtLeast(22f)
+            val boxW = (lines.maxOf { it.length } * stroke.w * 1.15f).coerceIn(90f, 520f)
+            val boxH = (lines.size * lineH).coerceAtLeast(lineH)
+            eraserPoints.any { (ex, ey) ->
+                ex in (tx - radius)..(tx + boxW + radius) && ey in (ty - lineH - radius)..(ty + boxH + radius)
+            }
+        }
+        pts.size == 1 -> {
+            val (sx, sy) = pts[0]
+            eraserPoints.any { (ex, ey) -> (ex - sx) * (ex - sx) + (ey - sy) * (ey - sy) <= maxDSq } ||
+                eraserPoints.zipWithNext().any { (e0, e1) ->
+                    pointNearSegment(sx, sy, e0.first, e0.second, e1.first, e1.second, maxDSq)
+                }
+        }
+        else -> {
+            // A lone eraser point is a segment of no length.
+            val last = (eraserPoints.lastIndex - 1).coerceAtLeast(0)
+            (0..last).any { i ->
+                val (ax, ay) = eraserPoints[i]
+                val (bx, by) = eraserPoints[minOf(i + 1, eraserPoints.lastIndex)]
+                val left = minOf(ax, bx) - maxD
+                val right = maxOf(ax, bx) + maxD
+                val top = minOf(ay, by) - maxD
+                val bottom = maxOf(ay, by) + maxD
+                (0 until pts.lastIndex).any { j ->
+                    val (cx, cy) = pts[j]
+                    val (dx, dy) = pts[j + 1]
+                    // Most pairs are nowhere near each other, and this is far cheaper to find out.
+                    maxOf(cx, dx) >= left && minOf(cx, dx) <= right && maxOf(cy, dy) >= top && minOf(cy, dy) <= bottom &&
+                        segmentsWithinDistance(ax, ay, bx, by, cx, cy, dx, dy, maxDSq)
+                }
+            }
+        }
+    }
 }
 
 /**

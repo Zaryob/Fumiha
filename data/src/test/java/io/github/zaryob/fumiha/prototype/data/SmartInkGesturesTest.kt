@@ -168,4 +168,30 @@ class SmartInkGesturesTest {
         assertEquals("#8C867C", highlightMarkerColor(colorScreen = false, highlightIndex = 0))
         assertEquals("#8C867C", highlightMarkerColor(colorScreen = false, highlightIndex = 1))
     }
+
+    /** A 3184-point stroke over a marked page once kept the tablet's main thread busy past the ten-second limit. */
+    @Test fun aLongScribbleOverLongStrokesIsDecidedQuickly() {
+        fun rows(count: Int, turns: Int, top: Float) = (0 until count).map { i ->
+            val t = i.toFloat() / (count - 1) * turns
+            val f = t - t.toInt()
+            (if (t.toInt() % 2 == 0) 100f + 700f * f else 800f - 700f * f) to top + t * 4f
+        }
+        val strokes = List(12) { index ->
+            DemoStroke(3f, "#1E1D1B", rows(1300, 3, 300f + index * 6f).joinToString(" ") { "${it.first},${it.second}" })
+        }
+        val scribble = rows(3184, 14, 305f)
+        assertTrue(isScribbleEraseGesture(scribble))
+        val started = System.nanoTime()
+        val erased = findScribbleErasedIndices(strokes, scribble)
+        val millis = (System.nanoTime() - started) / 1_000_000
+        assertTrue("took $millis ms", millis < 2_000)
+        println("long scribble: $millis ms, ${erased.size} erased")
+        assertTrue(erased.isNotEmpty())
+    }
+
+    @Test fun charcoalErasesAndTheOtherShadingTipsDoNot() {
+        assertTrue("charcoal" in scribbleEraseTools)
+        for (tip in listOf("pencil", "brush", "marker")) assertFalse(tip, tip in scribbleEraseTools)
+        for (tip in listOf("pencil", "charcoal", "brush", "marker")) assertTrue(tip, tip in circleHighlightTools)
+    }
 }

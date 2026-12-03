@@ -386,8 +386,10 @@ class ReadingActivity : FragmentActivity() {
                 previousBars[0] = barKey
                 if (!changed || !penOn || refreshDocument == null) return@LaunchedEffect
                 // Wait for the pen session to take the new bar bounds; a just-picked pen may still be starting.
-                repeat(8) {
-                    delay(PEN_BAR_FLUSH_DELAY_MS)
+                // A fold means the pen is on its way down, and once it writes the bar stays on the
+                // panel until it lifts, so that first wait is kept short.
+                repeat(8) { attempt ->
+                    delay(if (attempt == 0 && !model.state.penToolsOpen()) PEN_FOLD_FLUSH_DELAY_MS else PEN_BAR_FLUSH_DELAY_MS)
                     if (onyxPenSession?.requestPanelFlush(fullClear = false) == true) return@LaunchedEffect
                 }
             }
@@ -676,6 +678,7 @@ class ReadingActivity : FragmentActivity() {
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_EXIT -> penHoverFolded = false
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                onyxPenSession?.penHovered()
                 if (penHoverFolded) return
                 val page = penHoverPage ?: return
                 val x = event.x.roundToInt()
@@ -1795,6 +1798,7 @@ private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
 
 /** The pen session reconfigures its excluded bars on the next frame; the flush follows it. */
 private const val PEN_BAR_FLUSH_DELAY_MS = 250L
+private const val PEN_FOLD_FLUSH_DELAY_MS = 80L
 
 // The pen bar and its options panel on a notebook page or in the live note; the pen engine keeps off them.
 private val NOTE_PEN_OVERLAYS = setOf("notePenBar", "penPanel")

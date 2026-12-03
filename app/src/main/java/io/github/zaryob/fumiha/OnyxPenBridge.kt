@@ -226,6 +226,7 @@ internal class OnyxPenController(
     private var isDrawingActive = false
     private var inCommit = false
     private var quickFlushRequested = false
+    private var hoveredAt = 0L
     private var rawRenderPausedForFlush = false
     private var debugLogged = false
     private var livePreviewTarget: OnyxPenTarget? = null
@@ -251,6 +252,7 @@ internal class OnyxPenController(
 
     private fun beginStroke(startPoint: InkSample?, allowLivePreview: Boolean) {
         isDrawingActive = true
+        ops.logInfo("down tool=${target?.tool} inputOn=$inputEnabled flushPaused=$rawRenderPausedForFlush")
         onPenDown?.invoke()
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
@@ -375,11 +377,19 @@ internal class OnyxPenController(
         }
     }
 
-    private fun scheduleIdleFlush(delayMs: Long) {
+    /** The pen is near the page, so a stroke is about to begin. */
+    fun penHovered() {
+        hoveredAt = ops.uptimeMillis()
+    }
+
+    private fun scheduleIdleFlush(delayMs: Long, waits: Int = 0) {
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
         ops.postDelayed(FLUSH_TOKEN, delayMs) {
-            if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
+            // Handing the screen over under a pen about to write takes the new line away for a moment.
+            if (waits < HOVER_MAX_WAITS && hoveredAt > 0L && ops.uptimeMillis() - hoveredAt < HOVER_FRESH_MS) {
+                scheduleIdleFlush(HOVER_WAIT_MS, waits + 1)
+            } else if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
                 performPanelFlush(fullClear = false)
             }
         }
@@ -414,6 +424,7 @@ internal class OnyxPenController(
 
     private fun performPanelFlush(fullClear: Boolean) {
         val page = target ?: return
+        ops.logInfo("flush tool=${page.tool} full=$fullClear")
         val usesRaw = usesHardwarePreview(page)
         ops.setRawDrawingRenderEnabled(false)
         ops.enableUiPost()
@@ -428,6 +439,7 @@ internal class OnyxPenController(
             if (!isDrawingActive && attached && foreground && latest != null &&
                 usesHardwarePreview(latest) && ops.isRawDrawingCreated()
             ) {
+                ops.logInfo("flush over")
                 ops.setRawDrawingRenderEnabled(true)
                 applyHardwareStyle(latest)
                 rawRenderPausedForFlush = false
@@ -457,6 +469,7 @@ internal class OnyxPenController(
             appliedSheet = sheet
         }
         if (page != null && onPenDown != null && isDrawingActive) {
+            if (!syncAfterStroke) ops.logInfo("change held until the pen lifts")
             syncAfterStroke = true
             return
         }
@@ -469,6 +482,7 @@ internal class OnyxPenController(
      * first stroke to the app's slower path, and it reached the screen only when the pen lifted.
      */
     fun expectFold() {
+        ops.logInfo("fold drawing=$isDrawingActive inputOn=$inputEnabled")
         foldExpectedUntil = ops.uptimeMillis() + FOLD_WINDOW_MS
     }
 
@@ -728,6 +742,10 @@ internal class OnyxPenController(
         const val MARKER_FLUSH_IDLE_MS = 900L
         const val PEN_FLUSH_IDLE_MS = 1200L
         const val PANEL_FLUSH_REARM_MS = 420L
+        const val HOVER_FRESH_MS = 250L
+        const val HOVER_WAIT_MS = 200L
+        /** A pen held over the page for two seconds is resting there, and the page is drawn anyway. */
+        const val HOVER_MAX_WAITS = 10
         private val RESUME_TOKEN = Any()
         private val REPAINT_TOKEN = Any()
         private val FLUSH_TOKEN = Any()
@@ -971,6 +989,8 @@ internal class OnyxPenSession(
     fun requestPanelFlush(fullClear: Boolean = false) = controller.requestPanelFlush(fullClear)
 
     fun requestQuickFlush() = controller.requestQuickFlush()
+
+    fun penHovered() = controller.penHovered()
 
     fun detach() {
         surfaceView.holder.removeCallback(surfaceCallback)

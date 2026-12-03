@@ -8,11 +8,14 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
-/** Writing pen tips whose strokes can erase underlying ink when scribbled back and forth. */
-val scribbleEraseTools = setOf("pen", "fountain", "brush", "ballpoint", "pencil", "charcoal", "calligraphy", "calligraphyLeft")
+/**
+ * Pen tips whose strokes can erase underlying ink when scribbled back and forth. Pencil and brush
+ * are left out, since rubbing back and forth is how they shade; charcoal erases by choice.
+ */
+val scribbleEraseTools = setOf("pen", "fountain", "ballpoint", "charcoal", "calligraphy", "calligraphyLeft")
 
 /** Pen tips whose closed loops around book text can turn into highlights. */
-val circleHighlightTools = scribbleEraseTools + "marker"
+val circleHighlightTools = scribbleEraseTools + setOf("brush", "pencil", "marker")
 
 /** Highlight colour used when a circled passage turns into a marker stroke. */
 fun highlightMarkerColor(colorScreen: Boolean, highlightIndex: Int): String = when {
@@ -189,13 +192,26 @@ private fun classifyScribble(points: List<Pair<Float, Float>>): ScribbleKind {
 fun isScribbleEraseGesture(points: List<Pair<Float, Float>>): Boolean =
     classifyScribble(points) != ScribbleKind.NONE
 
+/** The path without the points that add nothing at this scale, so a long stroke stays quick to test. */
+private fun thinned(points: List<Pair<Float, Float>>, step: Float): List<Pair<Float, Float>> {
+    if (points.size < 3) return points
+    val out = arrayListOf(points.first())
+    for (i in 1 until points.lastIndex) {
+        val (x, y) = points[i]
+        val (px, py) = out.last()
+        if ((x - px) * (x - px) + (y - py) * (y - py) >= step * step) out += points[i]
+    }
+    out += points.last()
+    return out
+}
+
 private fun countDistinctHitPasses(
     target: DemoStroke,
+    targetPoints: List<Pair<Float, Float>>,
     scribblePoints: List<Pair<Float, Float>>,
     radius: Float,
     minPassSeparationArc: Float,
 ): Int {
-    val single = listOf(target)
     var passes = 0
     var inHit = false
     var lastPassEndArc = Float.NEGATIVE_INFINITY
@@ -204,7 +220,7 @@ private fun countDistinctHitPasses(
         val a = scribblePoints[i]
         val b = scribblePoints[i + 1]
         val segLen = hypot((b.first - a.first).toDouble(), (b.second - a.second).toDouble()).toFloat()
-        val hitsNow = findErasedStrokeIndices(single, listOf(a, b), radius).isNotEmpty()
+        val hitsNow = strokeErasedBy(target, targetPoints, listOf(a, b), radius)
         if (hitsNow) {
             if (!inHit && arc - lastPassEndArc >= minPassSeparationArc) {
                 passes++
@@ -231,7 +247,14 @@ fun findScribbleErasedIndices(
     if (strokes.isEmpty() || scribblePoints.size < 6) return emptySet()
     val kind = classifyScribble(scribblePoints)
     if (kind == ScribbleKind.NONE) return emptySet()
-    val hit = findErasedStrokeIndices(strokes, scribblePoints, radius)
+    // This runs on the main thread as the pen lifts: each stroke's points are read once, and both
+    // paths are thinned well below the eraser's radius, or a long scribble freezes the reader.
+    val path = thinned(scribblePoints, 4f)
+    val targets = strokes.map { stroke ->
+        val points = parseStrokePoints(stroke.pts)
+        if (stroke.kind == "fill" || stroke.kind == "textbox") points else thinned(points, 4f)
+    }
+    val hit = strokes.indices.filter { strokeErasedBy(strokes[it], targets[it], path, radius) }
     if (hit.isEmpty()) return emptySet()
     var totalArc = 0f
     for (i in 0 until scribblePoints.lastIndex) {
@@ -240,28 +263,28 @@ fun findScribbleErasedIndices(
         totalArc += hypot((b.first - a.first).toDouble(), (b.second - a.second).toDouble()).toFloat()
     }
     val minSeparation = max(24f, totalArc * 0.12f)
-    return hit.filterTo( LinkedHashSet() ) { idx ->
+    return hit.filterTo(LinkedHashSet()) { idx ->
         val stroke = strokes[idx]
-        countDistinctHitPasses(stroke, scribblePoints, radius, minSeparation) >= 2 ||
-            (kind == ScribbleKind.BACK_AND_FORTH && countStrokeCrossings(stroke, scribblePoints, radius) >= 2)
+        countDistinctHitPasses(stroke, targets[idx], path, radius, minSeparation) >= 2 ||
+            (kind == ScribbleKind.BACK_AND_FORTH && countStrokeCrossings(stroke, targets[idx], path, radius) >= 2)
     }
 }
 
 private fun countStrokeCrossings(
     target: DemoStroke,
+    targetPoints: List<Pair<Float, Float>>,
     scribblePoints: List<Pair<Float, Float>>,
     radius: Float,
 ): Int {
     val axes = analyzeAxes(scribblePoints)
     val minSwing = max(20f, axes.spanU * 0.30f)
-    val single = listOf(target)
     // Split scribble into monotonic sweeps along its major axis u and count how many sweeps touch target.
     var sweepsTouching = 0
     var sweepTouched = false
     var dir = 0
     var extreme = axes.u[0]
     for (i in 1 until scribblePoints.size) {
-        val segHit = findErasedStrokeIndices(single, listOf(scribblePoints[i - 1], scribblePoints[i]), radius).isNotEmpty()
+        val segHit = strokeErasedBy(target, targetPoints, listOf(scribblePoints[i - 1], scribblePoints[i]), radius)
         if (segHit && !sweepTouched) {
             sweepsTouching++
             sweepTouched = true

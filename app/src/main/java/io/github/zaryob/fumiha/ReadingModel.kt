@@ -3866,7 +3866,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.splitSwap" to preferences.getBoolean("r.splitSwap", false),
             "r.splitStyle" to (preferences.getString("r.splitStyle", "h")?.takeIf { it == "h" || it == "v" } ?: "h"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
-            "r.pen.scribbleErase" to preferences.getBoolean("r.pen.scribbleErase", false),
+            // On was the first build's default and was saved without being chosen, so it is dropped once.
+            "r.pen.scribbleErase" to run {
+                if (!preferences.getBoolean("r.pen.scribbleErase.chosen", false)) {
+                    preferences.edit { remove("r.pen.scribbleErase").putBoolean("r.pen.scribbleErase.chosen", true) }
+                }
+                preferences.getBoolean("r.pen.scribbleErase", false)
+            },
             "r.pen.circleHighlight" to preferences.getBoolean("r.pen.circleHighlight", true),
             "r.pen.w" to preferences.getInt("r.pen.w", 3),
             "r.pen.color" to (preferences.getString("r.pen.color", "#1E1D1B") ?: "#1E1D1B"),
