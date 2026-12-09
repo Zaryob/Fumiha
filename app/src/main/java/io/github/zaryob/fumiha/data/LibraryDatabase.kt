@@ -562,6 +562,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     fun saveStudyPages(notebookId: String, pages: List<Pair<Int, String>>, now: Long) {
         writableDatabase.transaction {
             for ((page, payload) in pages) {
+                // An empty payload is a page number that no longer exists after pages were deleted.
+                if (payload.isEmpty()) {
+                    execSQL("DELETE FROM study_pages WHERE notebook_id = ? AND page = ?", arrayOf<Any>(notebookId, page))
+                    continue
+                }
                 execSQL(
                     "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) " +
                         "SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM study_notebooks WHERE id = ?)",

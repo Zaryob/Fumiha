@@ -109,6 +109,74 @@ class ScrapbookTest {
         assertTrue(strokes[0].top > textItem.bottom)
     }
 
+    @Test fun deletedMovedAndCopiedPagesSurviveReopeningAndUndo() = runBlocking(Dispatchers.Main) {
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.Main.immediate + job)
+        // Behaves as the database does: an empty payload deletes the page's row.
+        val storage = sortedMapOf<Int, String>()
+        var rearranged = 0
+        fun controller() = ScrapbookController(
+            scope = scope,
+            loadPages = { storage.map { it.key to it.value } },
+            loadLegacy = { emptyList() },
+            savePages = { _, pages -> for ((page, payload) in pages) if (payload.isEmpty()) storage.remove(page) else storage[page] = payload },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+            onPagesRearranged = { rearranged++ },
+        )
+        suspend fun ScrapbookController.openLoaded() {
+            open("nb-1", reload = true)
+            withTimeout(2_000) { while (!loaded) delay(10) }
+        }
+        fun ScrapbookController.names() = pages.map { page -> page.items.joinToString { it.text } }
+
+        try {
+            val book = controller()
+            book.openLoaded()
+            book.edit { it.placed(ScrapItem("q-a", "quote", 0f, 0f, 400f, "A"), 60f, 60f) }
+            book.addPage()
+            book.edit { it.placed(ScrapItem("q-b", "quote", 0f, 0f, 400f, "B"), 60f, 60f) }
+            book.addPage()
+            book.edit { it.placed(ScrapItem("q-c", "quote", 0f, 0f, 400f, "C"), 60f, 60f) }
+            book.awaitWrites()
+            assertEquals(listOf(0, 1, 2), storage.keys.toList())
+
+            book.deletePage(1)
+            assertEquals(listOf("A", "C"), book.names())
+            assertEquals(1, book.pageIndex)
+            book.awaitWrites()
+            assertEquals("The last page's row is gone", listOf(0, 1), storage.keys.toList())
+
+            book.movePage(1, 0)
+            book.duplicatePage(0)
+            assertEquals(listOf("C", "C", "A"), book.names())
+            assertEquals(1, book.pageIndex)
+            assertTrue(book.pages[0].items.single().id != book.pages[1].items.single().id)
+            book.awaitWrites()
+
+            val reopened = controller()
+            reopened.openLoaded()
+            assertEquals(listOf("C", "C", "A"), reopened.names())
+
+            book.undo()
+            assertEquals(listOf("C", "A"), book.names())
+            book.undo()
+            assertEquals(listOf("A", "C"), book.names())
+            book.undo()
+            assertEquals(listOf("A", "B", "C"), book.names())
+            book.awaitWrites()
+            assertEquals(listOf(0, 1, 2), storage.keys.toList())
+            assertTrue(rearranged >= 6)
+
+            // The only page left is never deleted.
+            book.deletePage(0); book.deletePage(0); book.deletePage(0)
+            assertEquals(1, book.pages.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun rapidEditsNeverCancelInFlightWrites() = runBlocking(Dispatchers.Main) {
         val job = SupervisorJob()
         val scope = CoroutineScope(Dispatchers.Main.immediate + job)

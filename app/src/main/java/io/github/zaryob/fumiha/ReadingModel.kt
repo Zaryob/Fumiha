@@ -366,7 +366,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         customTemplateStore.renderPdfPageThumbnail(uri, pageIndex)
 
     /** The open notebook's free-form pages. */
-    val scrapbook = ScrapbookController(
+    val scrapbook: ScrapbookController = ScrapbookController(
         scope = viewModelScope,
         loadPages = repository::studyPages,
         loadLegacy = repository::studyEntries,
@@ -388,6 +388,17 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 ),
             )
             refreshBookScrapQuotes()
+        },
+        onPagesRearranged = {
+            // The book's list of quotes names notebook pages by number; read it again once saved.
+            viewModelScope.launch {
+                try {
+                    scrapbook.awaitWrites()
+                } catch (_: IllegalStateException) {
+                    // The write failure is already reported; the list is read as storage has it.
+                }
+                refreshBookScrapQuotes()
+            }
         },
     )
     private var notebookRefresh: Job? = null

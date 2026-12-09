@@ -36,6 +36,8 @@ private const val SCRAP_MARGIN = 60f
 private const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
 private const val SCRAP_GAP = 28f
 private const val SCRAP_UNDO_STEPS = 30
+/** Saved in place of a page's payload when its number no longer exists; storage then deletes the row. */
+internal const val SCRAP_PAGE_GONE = ""
 
 /**
  * Something placed on a page: a quote copied from a book, which keeps where it came from, or a box
@@ -233,6 +235,23 @@ internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
 /** The page to put after these: on the same paper as the last one, except that a cover is not repeated. */
 internal fun List<ScrapPage>.followingPage(): ScrapPage =
     ScrapPage(template = lastOrNull()?.template?.takeUnless(::isCoverTemplateId))
+
+/** The pages with the one at [index] taken out. */
+internal fun List<ScrapPage>.withoutPage(index: Int): List<ScrapPage> = filterIndexed { at, _ -> at != index }
+
+/** The pages with the one at [from] taken out and put back at [to]. */
+internal fun List<ScrapPage>.movingPage(from: Int, to: Int): List<ScrapPage> =
+    toMutableList().apply { add(to, removeAt(from)) }
+
+/** The pages with a copy of the one at [index] right after it; the copy's items and strokes get new ids. */
+internal fun List<ScrapPage>.withDuplicate(index: Int, newId: (String) -> String): List<ScrapPage> {
+    val source = this[index]
+    val copy = source.copy(
+        items = source.items.map { it.copy(id = newId(it.id.substringBefore('-').ifEmpty { "i" })) },
+        strokes = source.strokes.map { it.copy(id = newId("s")) },
+    )
+    return toMutableList().apply { add(index + 1, copy) }
+}
 
 /** Appends a single live/study note into free spots at the end of existing free-form pages. */
 internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry): Pair<List<ScrapPage>, Int> {
@@ -435,6 +454,8 @@ internal class ScrapbookController(
     private val savePosition: (String, Int) -> Unit,
     private val onStorageError: (Exception) -> Unit,
     private val onPlaced: ((notebookId: String, pageIndex: Int, item: ScrapItem) -> Unit)? = null,
+    /** Pages were deleted, moved or copied, so anything that points at a page by its number is stale. */
+    private val onPagesRearranged: ((notebookId: String) -> Unit)? = null,
 ) {
     var notebookId by mutableStateOf("")
         private set
@@ -471,7 +492,12 @@ internal class ScrapbookController(
     var dragPreview by mutableStateOf<ScrapItem?>(null)
         private set
 
-    private val history = ArrayDeque<Pair<Int, ScrapPage>>()
+    /** One undo step: a page as it was, or the whole run of pages before one was deleted, moved or copied. */
+    private sealed interface UndoStep
+    private data class PageStep(val index: Int, val before: ScrapPage) : UndoStep
+    private data class LayoutStep(val pages: List<ScrapPage>, val index: Int) : UndoStep
+
+    private val history = ArrayDeque<UndoStep>()
     private val dirty = mutableSetOf<Int>()
     private val queueLock = Any()
     private val queuedPages = linkedMapOf<String, MutableMap<Int, String>>()
@@ -501,7 +527,12 @@ internal class ScrapbookController(
     }
 
     private fun updateCanUndo() {
-        canUndo = history.any { (index, before) -> index in pages.indices && before != pages[index] }
+        canUndo = history.any(::changesSomething)
+    }
+
+    private fun changesSomething(step: UndoStep): Boolean = when (step) {
+        is PageStep -> step.index in pages.indices && step.before != pages[step.index]
+        is LayoutStep -> step.pages != pages.toList()
     }
 
     fun open(id: String, reload: Boolean = false) {
@@ -526,7 +557,8 @@ internal class ScrapbookController(
             try {
                 writer?.join()
                 val queued = synchronized(queueLock) { queuedPages[id]?.toMap().orEmpty() }
-                val stored = loadPages(id).toMap() + queued
+                // A queued empty payload is a page number that no longer exists.
+                val stored = (loadPages(id).toMap() + queued).filterValues { it.isNotEmpty() }
                 val restored = if (stored.isNotEmpty()) {
                     List(stored.keys.max() + 1) { index -> stored[index]?.let(::decodeScrapPage) ?: ScrapPage() }
                 } else {
@@ -633,9 +665,11 @@ internal class ScrapbookController(
         if (loaded && pageIndex in pages.indices) remember(pages[pageIndex])
     }
 
-    private fun remember(before: ScrapPage) {
-        if (history.lastOrNull()?.let { it.first == pageIndex && it.second == before } == true) return
-        history.addLast(pageIndex to before)
+    private fun remember(before: ScrapPage, index: Int = pageIndex) = remember(PageStep(index, before))
+
+    private fun remember(step: UndoStep) {
+        if (history.lastOrNull() == step) return
+        history.addLast(step)
         while (history.size > SCRAP_UNDO_STEPS) history.removeFirst()
         updateCanUndo()
     }
@@ -643,16 +677,60 @@ internal class ScrapbookController(
     fun undo() {
         editing = null
         while (history.isNotEmpty()) {
-            val (index, before) = history.removeLast()
-            if (index in pages.indices && before != pages[index]) {
-                pages[index] = before
-                updateCanUndo()
-                selectPage(index)
-                markDirty(index)
-                return
+            val step = history.removeLast()
+            if (!changesSomething(step)) continue
+            when (step) {
+                is PageStep -> {
+                    pages[step.index] = step.before
+                    updateCanUndo()
+                    selectPage(step.index)
+                    markDirty(step.index)
+                }
+                is LayoutStep -> rearrange(step.pages, step.index)
             }
+            return
         }
         updateCanUndo()
+    }
+
+    /** Takes out the page at [index]; the last page left is never taken out. */
+    fun deletePage(index: Int = pageIndex) {
+        if (!loaded || pages.size <= 1 || index !in pages.indices) return
+        finishEditing()
+        changeLayout(pages.toList().withoutPage(index), min(index, pages.size - 2))
+    }
+
+    /** Moves the page at [from] to [to], and goes with it. */
+    fun movePage(from: Int, to: Int) {
+        if (!loaded || from == to || from !in pages.indices || to !in pages.indices) return
+        finishEditing()
+        changeLayout(pages.toList().movingPage(from, to), to)
+    }
+
+    /** Puts a copy of the page at [index] right after it, and goes to the copy. */
+    fun duplicatePage(index: Int = pageIndex) {
+        if (!loaded || index !in pages.indices) return
+        finishEditing()
+        changeLayout(pages.toList().withDuplicate(index, ::newId), index + 1)
+    }
+
+    private fun changeLayout(updated: List<ScrapPage>, target: Int) {
+        remember(LayoutStep(pages.toList(), pageIndex))
+        rearrange(updated, target)
+    }
+
+    /**
+     * Replaces the run of pages and saves every page number whose content changed. A number past the
+     * new end is saved as gone, so its row is taken out of storage and the page does not come back.
+     */
+    private fun rearrange(updated: List<ScrapPage>, target: Int) {
+        val changed = (0 until max(pages.size, updated.size)).filter { pages.getOrNull(it) != updated.getOrNull(it) }
+        pages.clear()
+        pages.addAll(updated)
+        changed.forEach(::markDirty)
+        updateCanUndo()
+        selectPage(target.coerceIn(0, pages.lastIndex))
+        if (changed.isNotEmpty()) onPagesRearranged?.invoke(notebookId)
     }
 
     fun addEntry(entry: StudyNoteEntry) {
@@ -663,7 +741,7 @@ internal class ScrapbookController(
         while (pages.size < updated.size) pages += ScrapPage()
         for (index in updated.indices) {
             if (pages[index] != updated[index]) {
-                if (index == targetPage) remember(pages[index])
+                if (index == targetPage) remember(pages[index], index)
                 pages[index] = updated[index]
                 markDirty(index)
             }
@@ -777,7 +855,7 @@ internal class ScrapbookController(
         if (dirty.isEmpty() || notebookId.isEmpty()) return
         synchronized(queueLock) {
             val queue = queuedPages.getOrPut(notebookId) { linkedMapOf() }
-            for (index in dirty) pages.getOrNull(index)?.let { queue[index] = it.encode() }
+            for (index in dirty) queue[index] = pages.getOrNull(index)?.encode() ?: SCRAP_PAGE_GONE
         }
         dirty.clear()
     }
