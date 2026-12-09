@@ -221,4 +221,47 @@ class ScrapPageTest {
             assertTrue(piece.samples().all { it.pressure == 0.5f })
         }
     }
+
+    private fun numbered(vararg names: String) = names.map { ScrapPage(items = listOf(quote(it, 60f, 60f))) }
+    private fun List<ScrapPage>.names() = map { it.items.single().id }
+
+    @Test
+    fun deletingAPageClosesTheGap() {
+        assertEquals(listOf("a", "c"), numbered("a", "b", "c").withoutPage(1).names())
+    }
+
+    @Test
+    fun aMovedPageLandsWhereItWasPut() {
+        assertEquals(listOf("b", "c", "a"), numbered("a", "b", "c").movingPage(0, 2).names())
+        assertEquals(listOf("c", "a", "b"), numbered("a", "b", "c").movingPage(2, 0).names())
+    }
+
+    @Test
+    fun aCopiedPageFollowsItsOriginalWithItsOwnIds() {
+        val source = listOf(
+            ScrapPage(items = listOf(quote("q-1", 60f, 60f)), strokes = listOf(stroke("s-1", 1f to 1f, 9f to 9f)), template = "ruled"),
+            ScrapPage(),
+        )
+        var next = 0
+        val copied = source.withDuplicate(0) { prefix -> "$prefix-new${next++}" }
+
+        assertEquals(3, copied.size)
+        assertEquals(source[0], copied[0])
+        assertEquals(source[1], copied[2])
+        val copy = copied[1]
+        assertEquals("ruled", copy.template)
+        assertEquals(listOf("q-new0"), copy.items.map { it.id })
+        assertEquals(listOf("s-new1"), copy.strokes.map { it.id })
+        assertEquals(source[0].items.single().copy(id = "q-new0"), copy.items.single())
+        assertEquals(source[0].strokes.single().points, copy.strokes.single().points)
+    }
+
+    @Test
+    fun onlyAQuickSidewaysMoveTurnsThePage() {
+        assertTrue(isPageFlick(androidx.compose.ui.geometry.Offset(-200f, 20f), 180L, 100f))
+        assertFalse(isPageFlick(androidx.compose.ui.geometry.Offset(-200f, 20f), 900L, 100f))
+        assertFalse(isPageFlick(androidx.compose.ui.geometry.Offset(-200f, 150f), 180L, 100f))
+        assertFalse(isPageFlick(androidx.compose.ui.geometry.Offset(-60f, 0f), 180L, 100f))
+    }
 }
+

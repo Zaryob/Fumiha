@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -143,6 +144,8 @@ internal fun ScrapbookPane(
     var layoutMenu by remember { mutableStateOf(false) }
     var creatingNotebook by remember { mutableStateOf(false) }
     var pickingTemplate by remember(book.notebookId) { mutableStateOf(false) }
+    var pageMenu by remember(book.notebookId) { mutableStateOf(false) }
+    var pagesOverview by remember(book.notebookId) { mutableStateOf(false) }
     val pickCustomFile = LocalPickCustomTemplateFile.current
     // While the notebook list is open no touch on the page places a waiting quote, nor just after.
     LaunchedEffect(choosing) {
@@ -319,10 +322,16 @@ internal fun ScrapbookPane(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-            if (book.loaded) ScrapSheet(book, book.page.template ?: notebookTemplate, dispatch, state)
+            if (book.loaded && pagesOverview) {
+                // Takes the sheet's place, so the pen engine lets go of it while the pages are shown.
+                PagesOverview(model, book, notebookTemplate, state.color) { index ->
+                    pagesOverview = false
+                    book.goTo(index)
+                }
+            } else if (book.loaded) ScrapSheet(book, book.page.template ?: notebookTemplate, dispatch, state)
             else Text(stringResource(R.string.scrap_loading), color = InkSecondary)
             // In pen mode the reader's pen bar stands at the left: the same three pens and eraser.
-            if (book.loaded && book.mode == "pen") {
+            if (book.loaded && book.mode == "pen" && !pagesOverview) {
                 io.github.zaryob.fumiha.prototype.reader.NotePenBar(
                     state, vertical = true, canUndo = book.canUndo, undoAction = "scrapUndo",
                     hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
@@ -342,8 +351,37 @@ internal fun ScrapbookPane(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarButton("left", stringResource(R.string.scrap_previous_page), enabled = book.pageIndex > 0) { book.finishEditing(); book.goTo(book.pageIndex - 1) }
-                Text("${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}", Modifier.widthIn(min = 64.dp).testTag("scrapbook-page"),
-                    color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                // The page number opens what can be done with the page: copy, move, delete, or see them all.
+                val actionsLabel = stringResource(R.string.scrap_page_actions)
+                Box {
+                    Text("${book.pageIndex + 1} / ${book.pages.size.coerceAtLeast(1)}",
+                        Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp).testTag("scrapbook-page")
+                            .semantics { contentDescription = actionsLabel }
+                            .clickable(enabled = book.loaded, role = Role.Button) {
+                                book.finishEditing()
+                                choosing = false
+                                layoutMenu = false
+                                pageMenu = !pageMenu
+                            }
+                            .wrapContentHeight(Alignment.CenterVertically),
+                        color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    if (pageMenu) {
+                        val above = with(LocalDensity.current) { 56.dp.roundToPx() }
+                        androidx.compose.ui.window.Popup(
+                            alignment = Alignment.BottomCenter,
+                            offset = IntOffset(0, -above),
+                            onDismissRequest = { pageMenu = false },
+                            properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                        ) {
+                            PageMenu(book, overviewOpen = pagesOverview, onOverview = {
+                                pageMenu = false
+                                pagesOverview = !pagesOverview
+                            }) { pageMenu = false }
+                        }
+                    }
+                }
                 BarButton("right", stringResource(R.string.scrap_next_page), enabled = book.pageIndex < book.pages.lastIndex) { book.finishEditing(); book.goTo(book.pageIndex + 1) }
             }
             Box(Modifier.clip(ControlShape).border(1.dp, HairlineStrong, ControlShape)) {
@@ -848,8 +886,11 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                                 var moved = false
                                 var total = Offset.Zero
                                 val slop = viewConfiguration.touchSlop
+                                val startedAt = down.uptimeMillis
+                                var endedAt = startedAt
                                 val finished = trackDrag(down.id, onDelta = { delta ->
                                     total += delta
+                                    endedAt = currentEvent.changes.firstOrNull { it.id == down.id }?.uptimeMillis ?: endedAt
                                     if (!moved && total.getDistance() > slop) {
                                         moved = true
                                         if (hitId != null) {
@@ -877,6 +918,10 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                                     }
                                 } else if (movedPage != null) {
                                     controller.edit { movedPage }
+                                } else if (hitId == null && isPageFlick(total, endedAt - startedAt, 64.dp.toPx())) {
+                                    // A quick sideways flick on an empty spot turns the page; a slower drag
+                                    // draws the selection band as before.
+                                    controller.goTo(controller.pageIndex + if (total.x < 0f) 1 else -1)
                                 } else if (hitId == null && rubber != null) {
                                     val (a, b) = rubber
                                     controller.selection = controller.page.idsInside(
@@ -1087,3 +1132,88 @@ private val NOTEBOOK_HEADER_HEIGHT = 60.dp
 
 // Below this height-to-width share of the fitted size the page stops shrinking and scrolls.
 private const val SHEET_SCROLL_RATIO = 0.6f
+
+/** A quick, mostly sideways move: a page turn rather than the start of a selection band. */
+internal fun isPageFlick(total: Offset, durationMs: Long, minDistance: Float): Boolean =
+    durationMs in 0..PAGE_FLICK_MS && abs(total.x) >= minDistance && abs(total.x) > abs(total.y) * 2f
+
+private const val PAGE_FLICK_MS = 300L
+
+/** What can be done with the open page; a page with something on it asks before it is deleted. */
+@Composable
+private fun PageMenu(book: ScrapbookController, overviewOpen: Boolean, onOverview: () -> Unit, close: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    Column(
+        Modifier.widthIn(min = 220.dp, max = 320.dp).background(Paper).border(1.5.dp, Ink).padding(6.dp)
+            .testTag("scrapbook-page-menu"),
+    ) {
+        if (confirming) {
+            Text(stringResource(R.string.scrap_delete_page_confirm), Modifier.padding(10.dp), color = Ink, fontSize = 15.sp,
+                fontWeight = FontWeight.Medium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+                BarButton(null, stringResource(R.string.scrap_cancel), text = true) { confirming = false }
+                BarButton(null, stringResource(R.string.scrap_delete), text = true, emphasized = true,
+                    modifier = Modifier.testTag("scrapbook-page-delete-confirm")) {
+                    book.deletePage()
+                    close()
+                }
+            }
+            return@Column
+        }
+        val last = book.pages.lastIndex
+        BarButton("grid", stringResource(R.string.scrap_all_pages), text = true, emphasized = overviewOpen,
+            modifier = Modifier.fillMaxWidth().testTag("scrapbook-page-overview"), onClick = onOverview)
+        BarButton("copy", stringResource(R.string.scrap_duplicate_page), text = true,
+            modifier = Modifier.fillMaxWidth().testTag("scrapbook-page-duplicate")) { book.duplicatePage(); close() }
+        BarButton("left", stringResource(R.string.scrap_move_page_earlier), text = true, enabled = book.pageIndex > 0,
+            modifier = Modifier.fillMaxWidth().testTag("scrapbook-page-earlier")) { book.movePage(book.pageIndex, book.pageIndex - 1) }
+        BarButton("right", stringResource(R.string.scrap_move_page_later), text = true, enabled = book.pageIndex < last,
+            modifier = Modifier.fillMaxWidth().testTag("scrapbook-page-later")) { book.movePage(book.pageIndex, book.pageIndex + 1) }
+        BarButton("trash", stringResource(R.string.scrap_delete_page), text = true, enabled = last > 0,
+            modifier = Modifier.fillMaxWidth().testTag("scrapbook-page-delete")) {
+            if (book.page.isEmpty) {
+                book.deletePage()
+                close()
+            } else confirming = true
+        }
+    }
+}
+
+/** Every page of the open notebook in miniature; tapping one opens it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PagesOverview(
+    model: ReadingModel, book: ScrapbookController, notebookTemplate: String, colorScreen: Boolean, onPick: (Int) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().background(Paper).verticalScroll(rememberScrollState()).testTag("scrapbook-pages-overview"),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 14.dp
+            val columns = ((maxWidth + gap) / (PAGE_THUMB_MIN + gap)).toInt().coerceAtLeast(2)
+            val cardWidth = (maxWidth - gap * (columns - 1)) / columns
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                book.pages.forEachIndexed { index, page ->
+                    val current = index == book.pageIndex
+                    Column(
+                        Modifier.width(cardWidth).clip(ControlShape)
+                            .border(if (current) 2.dp else 0.dp, if (current) Ink else Color.Transparent, ControlShape)
+                            .semantics { selected = current }
+                            .clickable(role = Role.Button) { onPick(index) }.padding(4.dp)
+                            .testTag("scrapbook-page-thumb"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ThumbnailTemplates(model) {
+                            PagePreview(page, notebookTemplate, colorScreen, Modifier.fillMaxWidth())
+                        }
+                        Text(stringResource(R.string.scrap_page_number, index + 1), color = if (current) Ink else InkSecondary,
+                            fontSize = 13.sp, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val PAGE_THUMB_MIN = 120.dp
