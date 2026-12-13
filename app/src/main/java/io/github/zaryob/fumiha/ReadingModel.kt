@@ -4383,7 +4383,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun closeDocument() {
         inkHistories.clear()
         epubLayout = null
-        state = state.update("r.inkHistory" to null, "r.pen.surface" to null)
+        state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null)
         closeComparison()
         finishReadingSession()
         stopSpeech()

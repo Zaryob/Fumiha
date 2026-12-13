@@ -191,6 +191,8 @@ fun T(
     icon: String? = null,
     horizontalPadding: Dp = 14.dp,
     fontSize: Int = 15,
+    wrapLabel: Boolean = false,
+    outlined: Boolean = true,
 ) {
     TextControl(
         label = label,
@@ -201,7 +203,8 @@ fun T(
         icon = icon,
         horizontalPadding = horizontalPadding,
         fontSize = fontSize,
-        outerBorder = true,
+        outerBorder = outlined,
+        wrapLabel = wrapLabel,
     )
 }
 
@@ -216,6 +219,7 @@ private fun TextControl(
     horizontalPadding: Dp,
     fontSize: Int,
     outerBorder: Boolean,
+    wrapLabel: Boolean = false,
 ) {
     val dispatch = LocalDispatch.current
     val interactions = remember { MutableInteractionSource() }
@@ -250,7 +254,10 @@ private fun TextControl(
                 onClick = { dispatch(action) },
             )
             .semantics { if (selected) this.selected = true }
-            .padding(horizontal = horizontalPadding + if (outerBorder) 2.dp else 0.dp),
+            .padding(
+                horizontal = horizontalPadding + if (outerBorder) 2.dp else 0.dp,
+                vertical = if (wrapLabel) 6.dp else 0.dp,
+            ),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -263,7 +270,8 @@ private fun TextControl(
             color = foreground,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             fontSize = fontSize.sp,
-            maxLines = 1,
+            maxLines = if (wrapLabel) Int.MAX_VALUE else 1,
+            textAlign = if (wrapLabel) TextAlign.Center else TextAlign.Start,
             overflow = TextOverflow.Ellipsis,
             style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics),
         )

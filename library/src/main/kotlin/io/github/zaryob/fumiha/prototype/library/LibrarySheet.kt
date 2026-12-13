@@ -94,12 +94,14 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             )
         }
         "home" -> Sheet(stringResource(R.string.lib_home_more), close, modifier) {
-            val covers = state.s("lib.view", "cover") == "cover"
-            SheetListRow(tr("Sırala"), "sheet:sort")
-            SheetListRow(tr("Filtrele"), "sheet:filter")
-            SheetListRow(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view")
-            SheetListRow(tr("Seç"), "select")
-            if (live) SheetListRow(stringResource(R.string.lib_refresh_catalog), "catalog:refresh")
+            if (state.s("screen") == "library") {
+                val covers = state.s("lib.view", "cover") == "cover"
+                SheetListRow(tr("Sırala"), "sheet:sort")
+                SheetListRow(tr("Filtrele"), "sheet:filter")
+                SheetListRow(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view")
+                SheetListRow(tr("Seç"), "select")
+                if (live) SheetListRow(stringResource(R.string.lib_refresh_catalog), "catalog:refresh")
+            }
             SheetListRow(tr("İstatistik"), "go:stats")
             SheetListRow(tr("Ayarlar"), "go:settings", lastRow = true)
         }

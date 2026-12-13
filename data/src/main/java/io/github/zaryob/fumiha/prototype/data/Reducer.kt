@@ -486,11 +486,13 @@ internal class Reducer(private var state: UiState) {
                 save("notes.active", first)
                 save("notes.query", "")
                 save("notes.browse", false)
+                save("sheet", null)
                 if (text("screen") != "notes") go("notes")
             }
             // The notebooks entry lists every notebook; picking or creating one goes to its page.
             "notesIndex" -> {
                 save("notes.browse", true)
+                save("sheet", null)
                 if (text("screen") != "notes") go("notes")
             }
             "noteCreate" -> {
@@ -568,6 +570,7 @@ internal class Reducer(private var state: UiState) {
 
     private fun library() {
         save("screen", "library")
+        save("sheet", null)
         save("lib.source", "all")
         save("lib.dir", null)
         save("lib.shelf", null)
@@ -605,6 +608,7 @@ internal class Reducer(private var state: UiState) {
                 state.catalog != null && text("lib.dir").isEmpty() && value("lib.shelf") == null -> put("lib.source", "all")
                 else -> up()
             }
+            text("screen") == "notes" && text("sheet").isNotEmpty() -> save("sheet", null)
             text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
             else -> {
                 val stack = list("stack")

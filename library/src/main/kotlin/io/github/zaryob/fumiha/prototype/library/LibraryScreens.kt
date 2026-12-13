@@ -635,7 +635,8 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         categories.forEachIndexed { position, category ->
-                            T(category.label, "set:set.cat:$position", Modifier.fillMaxWidth(), selected = index == position)
+                            T(category.label, "set:set.cat:$position", Modifier.fillMaxWidth(),
+                                selected = index == position, wrapLabel = true, outlined = false)
                         }
                     }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
@@ -652,7 +653,7 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             categories.forEachIndexed { position, category ->
-                                T(category.label, "set:set.cat:$position", selected = index == position)
+                                T(category.label, "set:set.cat:$position", selected = index == position, outlined = !live)
                             }
                         }
                     }

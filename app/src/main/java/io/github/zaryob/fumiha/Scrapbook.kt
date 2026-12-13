@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,6 +108,9 @@ private fun decodeFeel(raw: String): List<PenFeel> = if (raw.isEmpty()) emptyLis
         parts.getOrNull(1)?.toIntOrNull(), parts.getOrNull(2)?.toIntOrNull(),
     )
 }
+
+/** A page's drawings count together as one item. */
+internal fun scrapPageItemCount(items: Int, hasInk: Boolean): Int = items + if (hasInk) 1 else 0
 
 internal data class ScrapPage(
     val items: List<ScrapItem> = emptyList(),
@@ -508,6 +512,9 @@ internal class ScrapbookController(
     private var pendingSelection: Triple<String, Int, String>? = null
 
     val page: ScrapPage get() = pages.getOrNull(pageIndex) ?: ScrapPage()
+    val itemCount: Int by derivedStateOf {
+        pages.sumOf { scrapPageItemCount(it.items.size, it.strokes.isNotEmpty()) }
+    }
 
     companion object {
         const val PLACEMENT_HOLD_MS = 600L

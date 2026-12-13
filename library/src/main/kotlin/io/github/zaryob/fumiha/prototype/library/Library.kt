@@ -106,17 +106,26 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 @Composable
-fun PrototypeLibrary(state: UiState, modifier: Modifier = Modifier) {
+fun PrototypeLibrary(
+    state: UiState,
+    modifier: Modifier = Modifier,
+    notebookItemCount: (String) -> Int? = { null },
+) {
     FumihaRailShell(state, modifier) { contentMod ->
         when (state.s("screen")) {
             "search" -> SearchScreen(state, contentMod)
             "stats" -> StatsScreen(state, contentMod)
-            "notes" -> {
+            "notes" -> Box(contentMod) {
                 val notebook = LocalNotebookPane.current
-                if (notebook != null && state.catalog != null) notebook(contentMod, "full") else NotesWorkspace(state, contentMod)
+                val live = state.catalog != null
+                if (notebook != null && live) notebook(Modifier.fillMaxSize(), "full")
+                else NotesWorkspace(state, Modifier.fillMaxSize())
+                if ((!live || state.b("notes.browse")) && state.s("sheet") in setOf("add", "home", "source")) {
+                    LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter))
+                }
             }
             "settings" -> SettingsScreen(state, contentMod)
-            else -> LibraryHome(state, contentMod)
+            else -> LibraryHome(state, contentMod, notebookItemCount)
         }
     }
 }
@@ -167,7 +176,6 @@ private fun HomeTopBar(state: UiState, screen: String) {
             HomeWordAction("Ara", "go:search")
         }
         HomeWordAction(stringResource(R.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
-        HomeWordAction("İstatistik", "go:stats")
         HomeMoreAction(stringResource(R.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
     }
 }
@@ -327,7 +335,7 @@ private fun libraryDimensions(width: Dp, height: Dp, heroRows: Int, covers: Bool
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryHome(state: UiState, modifier: Modifier) {
+private fun LibraryHome(state: UiState, modifier: Modifier, notebookItemCount: (String) -> Int?) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
         val viewportWidth = maxWidth
         val source = state.s("lib.source", "all")
@@ -398,7 +406,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     heavyRule = lastNotebook == null,
                 )
                 lastNotebook?.let { notebook ->
-                    HeroNotebookCard(notebook, dimensions.pad)
+                    val itemCount = notebookItemCount(notebook.id) ?: notebook.count
+                    HeroNotebookCard(notebook.copy(count = itemCount), dimensions.pad)
                 }
             }
 

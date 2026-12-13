@@ -7,6 +7,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import io.github.zaryob.fumiha.scrapPageItemCount
 import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
@@ -812,7 +813,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         val json = org.json.JSONObject(raw)
         val items = json.optJSONArray("items")?.length() ?: 0
         val hasInk = (json.optJSONArray("strokes")?.length() ?: 0) > 0
-        items + if (hasInk) 1 else 0
+        scrapPageItemCount(items, hasInk)
     }.getOrDefault(0)
 
     private fun SQLiteDatabase.readBooks(where: String = "") = rows(
