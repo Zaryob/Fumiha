@@ -148,6 +148,7 @@ private fun ReadingScreen(
     val page = state.i("r.page")
     val flow = state.flow(book)
     val menu = state.b("r.menu")
+    val contents = menu && live && state.s("r.panel") == "toc"
     val status = state.b("r.status") && (!live || state.i("r.pdf.grid") <= 1)
     val pen = state.b("r.pen.on")
     val selection = state.s("r.sel")
@@ -402,7 +403,7 @@ private fun ReadingScreen(
                 notebook?.invoke(Modifier.fillMaxSize(), "overlay")
                 return@BoxWithConstraints
             }
-            if (menu && live && state.s("r.panel") == "toc") {
+            if (contents) {
                 ContentsSheet(state, book, viewportWidth, viewportHeight, Modifier.align(Alignment.TopStart))
             } else if (menu) {
                 ReaderTopBar(

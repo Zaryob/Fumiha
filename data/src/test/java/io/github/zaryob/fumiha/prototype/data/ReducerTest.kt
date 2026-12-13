@@ -65,6 +65,19 @@ class ReducerTest {
         assertEquals("library", reduce(state, "back").s("screen"))
     }
 
+    @Test fun readerMenuReturnsFromSubpanelAndReopensAtThePanelRoot() {
+        val fonts = reader(emptyMap()).reduce("zact:look").reduce("set:r.more:fonts")
+        assertEquals("fonts", fonts.s("r.more"))
+
+        val appearance = fonts.reduce("back")
+        assertEquals("look", appearance.s("r.panel"))
+        assertNull(appearance.value("r.more"))
+
+        val reopened = fonts.reduce("zact:display").reduce("zact:look")
+        assertEquals("look", reopened.s("r.panel"))
+        assertNull(reopened.value("r.more"))
+    }
+
     @Test fun queriesKeepLiteralNumbersAndColons() {
         val state = reduce(reader(emptyMap()), "set:q.text:12:30")
         assertEquals("12:30", state.s("q.text"))

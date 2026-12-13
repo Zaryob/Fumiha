@@ -148,6 +148,7 @@
     <string name="reader_navigation">Gezin</string>
     <string name="reader_note_index">Notlar</string>
     <string name="reader_display">Ekran</string>
+    <string name="reader_image_adjustments">Görüntü ayarları</string>
     <string name="reader_full_refresh">Şimdi tam yenile</string>
     <string name="reader_display_unavailable">Cihaz ekran denetimleri kullanılamıyor.</string>
     <string name="reader_preview_empty_toc">Sayfa önizlemesini aç</string>

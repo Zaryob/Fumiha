@@ -147,6 +147,7 @@
     <string name="reader_navigation">移動</string>
     <string name="reader_note_index">メモ</string>
     <string name="reader_display">表示</string>
+    <string name="reader_image_adjustments">画像調整</string>
     <string name="reader_full_refresh">今すぐリフレッシュ</string>
     <string name="reader_display_unavailable">端末の画面設定は利用できません。</string>
     <string name="reader_preview_empty_toc">ページのプレビューを開く</string>

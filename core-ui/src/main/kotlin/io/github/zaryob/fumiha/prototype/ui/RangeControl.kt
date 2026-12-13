@@ -7,9 +7,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
@@ -35,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -85,69 +89,79 @@ fun Control(
         field = null
     }
 
-    Row(
-        modifier.fillMaxWidth().height(52.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, modifier = Modifier.width(128.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        T(
-            "−",
-            "step:$path:${displayNumber(-step)}:${displayNumber(min)}:${displayNumber(max)}",
-            Modifier.width(52.dp),
-            horizontalPadding = 0.dp,
-        )
-        BlackSlider(
-            value = live,
-            min = min,
-            max = max,
-            step = step,
-            label = description,
-            modifier = Modifier.weight(1f).widthIn(min = 40.dp),
-            ticks = ticks,
-            onValueChange = {
-                preview = it
-                onPreview?.invoke(it)
-            },
-            onValueCommit = {
-                if (it == null) preview = null else commit(it)
-                onPreview?.invoke(null)
-            },
-        )
-        BasicTextField(
-            value = field ?: displayNumber(live).replace('.', decimalSeparator),
-            onValueChange = { next -> field = next },
-            modifier = Modifier
-                .width(76.dp)
-                .height(48.dp)
-                .background(Paper)
-                .border(1.dp, Ink)
-                .onFocusChanged {
-                    if (fieldFocused && !it.isFocused) applyField()
-                    fieldFocused = it.isFocused
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stackLabel = maxWidth < 500.dp || LocalDensity.current.fontScale > 1.3f
+        Column {
+            if (stackLabel) Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!stackLabel) {
+                    Text(title, Modifier.width(128.dp), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
-                .semantics { contentDescription = if (unit.isEmpty()) description else "$description ${unit.trim()}" },
-            textStyle = LocalTextStyle.current.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-                color = Ink,
-            ),
-            cursorBrush = SolidColor(Ink),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                applyField()
-                focusManager.clearFocus()
-            }),
-            decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { inner() } },
-        )
-        T(
-            "+",
-            "step:$path:${displayNumber(step)}:${displayNumber(min)}:${displayNumber(max)}",
-            Modifier.width(52.dp),
-            horizontalPadding = 0.dp,
-        )
+                T(
+                    "−",
+                    "step:$path:${displayNumber(-step)}:${displayNumber(min)}:${displayNumber(max)}",
+                    Modifier.width(52.dp),
+                    horizontalPadding = 0.dp,
+                    outlined = false,
+                )
+                BlackSlider(
+                    value = live,
+                    min = min,
+                    max = max,
+                    step = step,
+                    label = description,
+                    modifier = Modifier.weight(1f).widthIn(min = 40.dp),
+                    ticks = ticks,
+                    onValueChange = {
+                        preview = it
+                        onPreview?.invoke(it)
+                    },
+                    onValueCommit = {
+                        if (it == null) preview = null else commit(it)
+                        onPreview?.invoke(null)
+                    },
+                )
+                BasicTextField(
+                    value = field ?: displayNumber(live).replace('.', decimalSeparator),
+                    onValueChange = { next -> field = next },
+                    modifier = Modifier
+                        .width(76.dp)
+                        .height(48.dp)
+                        .background(Paper)
+                        .border(1.dp, Ink)
+                        .onFocusChanged {
+                            if (fieldFocused && !it.isFocused) applyField()
+                            fieldFocused = it.isFocused
+                        }
+                        .semantics { contentDescription = if (unit.isEmpty()) description else "$description ${unit.trim()}" },
+                    textStyle = LocalTextStyle.current.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
+                        color = Ink,
+                    ),
+                    cursorBrush = SolidColor(Ink),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        applyField()
+                        focusManager.clearFocus()
+                    }),
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.Center) { inner() } },
+                )
+                T(
+                    "+",
+                    "step:$path:${displayNumber(step)}:${displayNumber(min)}:${displayNumber(max)}",
+                    Modifier.width(52.dp),
+                    horizontalPadding = 0.dp,
+                    outlined = false,
+                )
+            }
+        }
     }
 }
 

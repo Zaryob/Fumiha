@@ -148,6 +148,7 @@
     <string name="reader_navigation">Navigate</string>
     <string name="reader_note_index">Notes</string>
     <string name="reader_display">Display</string>
+    <string name="reader_image_adjustments">Image adjustments</string>
     <string name="reader_full_refresh">Refresh now</string>
     <string name="reader_display_unavailable">Device display controls are unavailable.</string>
     <string name="reader_preview_empty_toc">Open page preview</string>

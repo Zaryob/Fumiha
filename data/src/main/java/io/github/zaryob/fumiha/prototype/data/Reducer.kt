@@ -817,6 +817,7 @@ internal class Reducer(private var state: UiState) {
     private fun menu(open: Boolean, panel: String? = null) {
         save("r.menu", open)
         save("r.panel", panel)
+        save("r.more", null)
     }
 
     private fun find() {

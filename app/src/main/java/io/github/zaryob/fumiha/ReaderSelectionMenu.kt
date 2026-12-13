@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
@@ -156,7 +157,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
         Modifier
             .width(minOf(SELECTION_MENU_WIDTH, maxMenuWidth))
             .background(Paper)
-            .border(1.5.dp, Ink)
+            .border(1.dp, Ink)
             .consumeBackgroundTaps()
             .testTag("selection-menu"),
     ) {
@@ -178,7 +179,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 .height(48.dp)
                 .drawBehind {
                     val s = 1.dp.toPx()
-                    drawLine(Ink, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                    drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -221,8 +222,8 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 Modifier
                     .fillMaxWidth()
                     .drawBehind {
-                        val s = 1.5.dp.toPx()
-                        drawLine(Ink, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                        val s = 1.dp.toPx()
+                        drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
                     }
                     .padding(horizontal = 16.dp),
             ) {
@@ -241,7 +242,7 @@ private val SELECTION_MENU_WIDTH = 460.dp
 
 @Composable
 private fun StripDivider() {
-    Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+    Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
 }
 
 /** One mark, written in the style it puts on the page, so it reads at a glance without an icon. */
@@ -262,9 +263,10 @@ private fun MarkCell(style: String, label: String, swatch: Color, modifier: Modi
             color = Ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -345,7 +347,8 @@ private fun StripCell(
             color = Ink,
             fontSize = 14.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-            maxLines = 1,
+            lineHeight = 16.sp,
+            maxLines = 2,
             textAlign = TextAlign.Center,
         )
     }

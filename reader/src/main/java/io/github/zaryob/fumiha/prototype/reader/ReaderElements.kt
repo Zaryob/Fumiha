@@ -101,10 +101,10 @@ internal fun Modifier.topRule(thickness: Dp = 1.dp): Modifier = drawBehind {
     drawLine(Ink, Offset(0f, line / 2), Offset(size.width, line / 2), line)
 }
 
-internal fun Modifier.bottomRule(thickness: Dp = 1.dp): Modifier = drawWithContent {
+internal fun Modifier.bottomRule(thickness: Dp = 1.dp, color: Color = Ink): Modifier = drawWithContent {
     drawContent()
     val line = thickness.toPx()
-    drawLine(Ink, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
+    drawLine(color, Offset(0f, size.height - line / 2), Offset(size.width, size.height - line / 2), line)
 }
 
 @Composable
