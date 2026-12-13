@@ -172,7 +172,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 MarkCell(style, stringResource(label), swatch, Modifier.weight(1f)) { dispatch("markSelection:$style") }
             }
         }
-        if (state.color) SelectionColorRow(state, dispatch, recolor = existing)
+        if (state.color) SelectionColorRow(state, dispatch)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -271,8 +271,13 @@ private fun MarkCell(style: String, label: String, swatch: Color, modifier: Modi
     }
 }
 
+/**
+ * The highlight colours, each with its name: on a colour E Ink panel the swatches alone are pale
+ * and close to one another. A colour is one tap, as the marks above it are: it highlights the
+ * passage in that colour, or recolours the saved mark, and stays the colour for the next one.
+ */
 @Composable
-private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit, recolor: Boolean = false) {
+private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit) {
     val colorLabels = listOf(
         R.string.tools_sel_yellow,
         R.string.tools_sel_blue,
@@ -284,33 +289,40 @@ private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit, recolo
             .height(48.dp)
             .drawBehind {
                 val s = 1.dp.toPx()
-                drawLine(Ink, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
-            }
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+                drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
             val active = state.i("r.hlc") == index
             val label = stringResource(colorLabels.getOrElse(index) { R.string.tools_sel_color })
-            Box(
+            if (index > 0) StripDivider()
+            Row(
                 Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .semantics { contentDescription = label; if (active) selected = true }
+                    .fillMaxHeight()
+                    .testTag("selection-color-$index")
+                    .semantics(mergeDescendants = true) { if (active) selected = true }
                     .clickable(role = Role.Button) {
                         dispatch("set:r.hlc:$index")
-                        // On a saved mark the colour is that mark's: it becomes a highlight in it.
-                        if (recolor) dispatch("markSelection:highlight")
+                        dispatch("markSelection:highlight")
                     },
-                contentAlignment = Alignment.Center,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
                         .then(if (active) Modifier.border(2.dp, Ink).padding(3.dp) else Modifier)
-                        .size(width = if (active) 30.dp else 26.dp, height = if (active) 18.dp else 14.dp)
+                        .size(width = 26.dp, height = 14.dp)
                         .background(color)
                         .border(1.dp, Ink),
+                )
+                Text(
+                    label,
+                    color = Ink,
+                    fontSize = 14.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
                 )
             }
         }
