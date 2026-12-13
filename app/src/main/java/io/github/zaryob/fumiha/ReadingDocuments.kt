@@ -26,7 +26,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
@@ -233,10 +236,13 @@ internal data class PdfRaster(val bitmap: Bitmap, val width: Int, val height: In
 
 internal const val READER_SEARCH_LIMIT = 120
 
-internal class PdfDocument private constructor(private val source: OpenPdf) : FixedPageDocument {
+internal class PdfDocument private constructor(
+    private val source: OpenPdf,
+    chapters: List<DocumentChapter>,
+) : FixedPageDocument {
     val sourceRevision get() = source.revision
     val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
-    override val timeline = DocumentTimeline(source.renderer.pageCount, emptyList(), emptyList())
+    override val timeline = DocumentTimeline(source.renderer.pageCount, chapters, emptyList())
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
@@ -551,10 +557,40 @@ internal class PdfDocument private constructor(private val source: OpenPdf) : Fi
     companion object {
         suspend fun open(context: Context, uri: Uri): PdfDocument {
             val source = DocumentMetadata(context.contentResolver, context.cacheDir).openPdf(uri)
-            if (source.renderer.pageCount > 0) return PdfDocument(source)
+            if (source.renderer.pageCount > 0) return PdfDocument(source, bookmarks(context, uri, source.renderer.pageCount))
             source.close()
             throw IOException("PDF has no pages")
         }
+
+        /**
+         * The file's bookmarks as chapters, read from the file itself since the renderer does not
+         * give them. A file that cannot be read at any position, or has none, opens without chapters.
+         */
+        private suspend fun bookmarks(context: Context, uri: Uri, pages: Int): List<DocumentChapter> =
+            withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                        java.io.FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                            val size = channel.size()
+                            val entries = readPdfOutline(size, { position, length ->
+                                val buffer = java.nio.ByteBuffer.allocate(length.toLong().coerceIn(0, (size - position).coerceAtLeast(0)).toInt())
+                                var at = position
+                                while (buffer.hasRemaining()) {
+                                    val read = channel.read(buffer, at)
+                                    if (read <= 0) break
+                                    at += read
+                                }
+                                buffer.array().copyOf(buffer.position())
+                            })
+                            pdfChapters(entries, pages)
+                        }
+                    }.orEmpty()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
     }
 }
 
