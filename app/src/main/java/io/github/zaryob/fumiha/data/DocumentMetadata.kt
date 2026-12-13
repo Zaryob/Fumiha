@@ -275,14 +275,18 @@ internal fun parsePdfMetadataText(raw: String): Metadata {
         }
     }
 
-    if (title.isEmpty()) title = extractPdfDictValue(raw, "Title")
-    if (author.isEmpty()) author = extractPdfDictValue(raw, "Author")
+    // The document's own title and author live in its Info dictionary. Looked for across the whole
+    // file, the first /Title is often a bookmark: LaTeX writes the outline ahead of Info, and the
+    // book then took the name of its first chapter.
+    val info = pdfInfoDictionary(raw)
+    if (title.isEmpty()) title = extractPdfDictValue(info ?: raw, "Title")
+    if (author.isEmpty()) author = extractPdfDictValue(info ?: raw, "Author")
     if (series.isEmpty()) series = extractPdfDictValue(raw, "Series")
     if (seriesIndex == 0) {
         seriesIndex = extractPdfDictValue(raw, "SeriesIndex").toDoubleOrNull()?.roundToInt()?.coerceAtLeast(0) ?: 0
     }
     if (tags.isEmpty()) {
-        val kw = extractPdfDictValue(raw, "Keywords").ifEmpty { extractPdfDictValue(raw, "Subject") }
+        val kw = extractPdfDictValue(info ?: raw, "Keywords").ifEmpty { extractPdfDictValue(info ?: raw, "Subject") }
         kw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach {
             if (tags.size < 8) tags.add(it.take(48))
         }
@@ -296,12 +300,42 @@ internal fun parsePdfMetadataText(raw: String): Metadata {
     )
 }
 
+private val PDF_INFO_REFERENCE = Regex("""/Info\s+(\d+)\s+(\d+)\s+R""")
+private val PDF_INFO_INLINE = Regex("""/Info\s*<<""")
+
+/**
+ * The text of the Info dictionary the trailer names, or null when it is not in the part of the
+ * file that was read. The last trailer wins, as it does in a file saved with later changes.
+ */
+private fun pdfInfoDictionary(raw: String): String? {
+    PDF_INFO_REFERENCE.findAll(raw).lastOrNull()?.let { reference ->
+        val (number, generation) = reference.destructured
+        val start = Regex("""(?<![0-9])$number\s+$generation\s+obj""").findAll(raw).lastOrNull()?.range?.last ?: return null
+        val end = raw.indexOf("endobj", start).takeIf { it > start } ?: return null
+        return raw.substring(start, end)
+    }
+    val inline = PDF_INFO_INLINE.findAll(raw).lastOrNull() ?: return null
+    val end = raw.indexOf(">>", inline.range.last).takeIf { it > 0 } ?: return null
+    return raw.substring(inline.range.last, end)
+}
+
+/** Whether the /Title at [index] is a bookmark's: its object also names the outline it hangs from. */
+private fun isOutlineEntry(raw: String, index: Int): Boolean {
+    val start = raw.lastIndexOf(" obj", index).coerceAtLeast(0)
+    val end = raw.indexOf("endobj", index).takeIf { it >= 0 } ?: raw.length
+    return raw.indexOf("/Parent", start).let { it in 0 until end }
+}
+
 private fun extractPdfDictValue(raw: String, key: String): String {
     val needle = "/$key"
     var searchFrom = 0
     while (true) {
         val idx = raw.indexOf(needle, searchFrom)
         if (idx < 0) return ""
+        if (key == "Title" && isOutlineEntry(raw, idx)) {
+            searchFrom = idx + needle.length
+            continue
+        }
         var pos = idx + needle.length
         while (pos < raw.length && raw[pos].isWhitespace()) pos++
         if (pos >= raw.length) return ""

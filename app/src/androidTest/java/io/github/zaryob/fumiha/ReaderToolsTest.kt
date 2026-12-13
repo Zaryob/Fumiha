@@ -872,6 +872,27 @@ class ReaderToolsTest {
         assertEquals(4, parsedPdfMeta.seriesIndex)
         assertEquals(listOf("Tipografi", "Baskı"), parsedPdfMeta.tags)
 
+        // A bookmark written ahead of the Info dictionary is not the book's title.
+        val outlineFirst = """
+            4 0 obj
+            << /Title (Preface) /Parent 3 0 R /Dest [5 0 R /Fit] /Next 6 0 R >>
+            endobj
+            9 0 obj
+            << /Title (Harbour Hours) /Author (N. Vale) /Producer (pdfTeX) >>
+            endobj
+            trailer
+            << /Size 10 /Root 1 0 R /Info 9 0 R >>
+        """.trimIndent()
+        val outlineMeta = io.github.zaryob.fumiha.data.parsePdfMetadataText(outlineFirst)
+        assertEquals("Harbour Hours", outlineMeta.title)
+        assertEquals("N. Vale", outlineMeta.author)
+        // With Info out of reach (past the part of the file that is read), a bookmark still does not pass for it.
+        val outlineOnly = outlineFirst.substringBefore("9 0 obj")
+        assertEquals("", io.github.zaryob.fumiha.data.parsePdfMetadataText(outlineOnly).title)
+        // An Info dictionary without a title leaves the book to be named after its file.
+        val untitled = outlineFirst.replace("/Title (Harbour Hours) ", "")
+        assertEquals("", io.github.zaryob.fumiha.data.parsePdfMetadataText(untitled).title)
+
         // 3. DB v8 persists series, seriesIndex, tags
         LibraryDatabase(context, "faz-d3-db.db").use { db ->
             context.deleteDatabase("faz-d3-db.db")
