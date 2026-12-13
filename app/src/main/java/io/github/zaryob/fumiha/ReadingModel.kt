@@ -3521,6 +3521,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
             *(if (command == "inkTextCommit") arrayOf("r.pen.textDraft" to null) else emptyArray()),
         )
+        if (command == "inkFill") report(null)
         persistInk(book, slot, next)
     }
 

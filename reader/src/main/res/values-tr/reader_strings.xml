@@ -258,6 +258,8 @@
     <string name="reader_pen_add_slot">Kalem yuvası ekle</string>
     <string name="reader_pen_remove_slot">Bu kalem yuvasını sil</string>
     <string name="reader_pen_fill">Doldur</string>
+    <string name="reader_pen_fill_area">Kapalı alanı doldur</string>
+    <string name="reader_pen_fill_hint">Doldurmak için kapalı alanın içine dokun</string>
     <string name="reader_pen_fill_no_area">Doldurulacak kapalı şekil bulunamadı</string>
     <string name="reader_pen_textbox">Metin kutusu</string>
     <string name="reader_pen_textbox_hint">Sayfaya eklenecek metni yazın…</string>

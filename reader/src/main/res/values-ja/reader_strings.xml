@@ -256,6 +256,8 @@
     <string name="reader_pen_add_slot">ペンスロットを追加</string>
     <string name="reader_pen_remove_slot">このペンスロットを削除</string>
     <string name="reader_pen_fill">塗りつぶし</string>
+    <string name="reader_pen_fill_area">閉じた領域を塗りつぶす</string>
+    <string name="reader_pen_fill_hint">塗りつぶすには閉じた領域の内側をタップ</string>
     <string name="reader_pen_fill_no_area">塗りつぶせる閉じた図形が見つかりません</string>
     <string name="reader_pen_textbox">テキストボックス</string>
     <string name="reader_pen_textbox_hint">ページに配置するテキストを入力…</string>

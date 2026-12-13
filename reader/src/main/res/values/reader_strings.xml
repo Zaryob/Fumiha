@@ -258,6 +258,8 @@
     <string name="reader_pen_add_slot">Add pen slot</string>
     <string name="reader_pen_remove_slot">Remove this pen slot</string>
     <string name="reader_pen_fill">Fill</string>
+    <string name="reader_pen_fill_area">Fill closed area</string>
+    <string name="reader_pen_fill_hint">Tap inside a closed area to fill it</string>
     <string name="reader_pen_fill_no_area">No closed shape found here to fill</string>
     <string name="reader_pen_textbox">Text box</string>
     <string name="reader_pen_textbox_hint">Type text to place on the page…</string>

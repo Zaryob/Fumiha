@@ -306,8 +306,7 @@ internal class Reducer(private var state: UiState) {
                 if (first.isNotEmpty()) save("r.pen.tool", first)
                 if (same) {
                     save("r.pen.sub", if (text("r.pen.sub").isEmpty()) "hide" else null)
-                } else if (first == "shapes") {
-                    // Shapes are picked from their list; the bar folds once one is chosen.
+                } else if (first == "shapes" || first == "fill") {
                     save("r.pen.sub", null)
                 } else {
                     // A newly picked tool folds the bar away; its options open on a second tap.
@@ -315,6 +314,7 @@ internal class Reducer(private var state: UiState) {
                     if (!flag("r.quick")) save("r.pen.expanded", false)
                 }
             }
+            "inkFillMiss" -> save("msg", payload)
             "lassoCancel" -> {
                 selectPenPreset(int("r.pen.slot"))
                 save("r.pen.on", true)

@@ -442,7 +442,7 @@ internal fun InkLayer(
                             val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
                             dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
                         } else {
-                            dispatch("stub:$fillNoAreaMessage")
+                            dispatch("inkFillMiss:$fillNoAreaMessage")
                         }
                     } else if (tool == "textbox") {
                         val surface = if (split) "split" else "page"

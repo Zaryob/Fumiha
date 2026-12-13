@@ -109,12 +109,14 @@ import io.github.zaryob.fumiha.prototype.ui.bottomRule
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.prototype.ui.tr
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
 // E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
 private val STATUS_ROW_HEIGHT = 48.dp
 private const val SELECTION_DRAG_INTERVAL_MS = 120L
+private const val FILL_HINT_DURATION_MS = 3000L
 
 @Composable
 fun PrototypeReader(
@@ -399,6 +401,14 @@ private fun ReadingScreen(
                 }
             }
             val expanded = pen && state.penExpanded()
+            val filling = pen && state.s("r.pen.tool") == "fill"
+            var showFillHint by remember(filling) { mutableStateOf(filling) }
+            LaunchedEffect(filling) {
+                if (filling) {
+                    delay(FILL_HINT_DURATION_MS)
+                    showFillHint = false
+                }
+            }
             if (fullNotebook) {
                 notebook?.invoke(Modifier.fillMaxSize(), "overlay")
                 return@BoxWithConstraints
@@ -493,11 +503,21 @@ private fun ReadingScreen(
                         B("close", "Kapat", "scrapToastDismiss", Modifier.size(48.dp), io = true)
                     }
                 }
-                if (state.s("msg").isNotEmpty()) {
-                    Box(Modifier.align(Alignment.TopCenter).padding(top = if (toastNoteId.isNotEmpty()) 124.dp else 12.dp).heightIn(min = 48.dp)
+                val message = tr(state.s("msg")).ifEmpty {
+                    if (showFillHint) stringResource(R.string.reader_pen_fill_hint) else ""
+                }
+                if (message.isNotEmpty()) {
+                    val atBottom = filling && effectivePenDock == "top" && toastNoteId.isEmpty()
+                    val position = if (atBottom) {
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = footerHeight + 12.dp)
+                    } else {
+                        Modifier.align(Alignment.TopCenter).padding(top = if (toastNoteId.isNotEmpty()) 124.dp else 12.dp)
+                    }
+                    Box(position.padding(horizontal = 16.dp)
+                        .heightIn(min = 48.dp)
                         .background(Paper).border(1.5.dp, Ink).padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center) {
-                        Text(tr(state.s("msg")), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(message, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                 }
                 if (state.b("r.pen.textDraft.open")) {

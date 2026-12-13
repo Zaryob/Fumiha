@@ -151,6 +151,7 @@ internal fun BoxScope.FloatingTools(
     val penOn = state.b("r.pen.on")
     val tool = state.s("r.pen.tool")
     val sphereLabel = stringResource(R.string.reader_pen_sphere)
+    val fillModeLabel = if (penOn && tool == "fill") stringResource(R.string.reader_pen_fill) else null
     val upper = savedY < .5f
     // Where the button was last laid out, so a drag starts from it and ends as a saved fraction.
     val geometry = remember { IntArray(4) }
@@ -186,7 +187,10 @@ internal fun BoxScope.FloatingTools(
                     .clip(CircleShape)
                     .background(Paper)
                     .border(if (penOn || open) 2.dp else 1.5.dp, Ink, CircleShape)
-                    .semantics { contentDescription = sphereLabel }
+                    .semantics {
+                        contentDescription = sphereLabel
+                        if (fillModeLabel != null) stateDescription = fillModeLabel
+                    }
                     .action("fabTap"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -354,6 +358,8 @@ private fun PenStrip(
     hasRedo: Boolean,
 ) {
     val tool = state.s("r.pen.tool")
+    val filling = tool == "fill"
+    val shapesSelected = tool == "shapes" || filling
     val sub = state.penSub()
     val container = Modifier
         .registerOverlayBounds("penBar")
@@ -379,11 +385,17 @@ private fun PenStrip(
         { PenBarButton("redo", stringResource(R.string.reader_pen_redo), redoAction, disabled = !hasRedo) },
         { PenBarDivider(vertical) },
         {
-            PenBarButton("shapes", stringResource(R.string.reader_pen_shapes), "penTool:shapes", selected = tool == "shapes") {
-                PenShapeGlyph(state.penShape(), if (tool == "shapes") Paper else Ink, Modifier.size(26.dp))
+            PenBarButton(
+                "shapes",
+                stringResource(R.string.reader_pen_shapes),
+                "penTool:shapes",
+                selected = shapesSelected,
+                modeLabel = if (filling) stringResource(R.string.reader_pen_fill) else null,
+            ) {
+                if (filling) Icon("fill", Modifier.size(26.dp), Paper)
+                else PenShapeGlyph(state.penShape(), if (shapesSelected) Paper else Ink, Modifier.size(26.dp))
             }
         },
-        { PenBarButton("fill", stringResource(R.string.reader_pen_fill), "penTool:fill", selected = tool == "fill") },
         { PenBarButton("textbox", stringResource(R.string.reader_pen_textbox), "penTool:textbox", selected = tool == "textbox") },
         { PenBarButton("lasso", stringResource(R.string.reader_pen_lasso), "penTool:lasso", selected = tool == "lasso") },
     )
@@ -654,6 +666,7 @@ private fun PenBarButton(
     disabled: Boolean = false,
     badge: String? = null,
     size: Dp = BarItem,
+    modeLabel: String? = null,
     glyph: (@Composable () -> Unit)? = null,
 ) {
     val fg = if (disabled) DisabledInk else if (selected) Paper else Ink
@@ -664,6 +677,7 @@ private fun PenBarButton(
             .semantics {
                 contentDescription = label
                 if (selected) this.selected = true
+                if (modeLabel != null) stateDescription = modeLabel
             }
             .action(action, enabled = !disabled, role = Role.Button),
         contentAlignment = Alignment.Center,
@@ -689,6 +703,7 @@ private fun penTipLabel(tip: String): String = when (tip) {
 
 private fun penToolIcon(tool: String): String = when (tool) {
     "eraser" -> "eraser"
+    "fill" -> "fill"
     "lasso" -> "lasso"
     "underline", "strike" -> "highlighter"
     else -> penTipIcon(tool)
@@ -1266,6 +1281,12 @@ private fun PenShapesPanel(state: UiState) {
             }
         }
     }
+    PanelRule()
+    PenRow(
+        "fill",
+        stringResource(R.string.reader_pen_fill_area),
+        Modifier.action("penTool:fill", role = Role.Button),
+    )
     PanelRule()
     PanelLabel(stringResource(R.string.reader_pen_line_style))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
