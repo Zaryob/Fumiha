@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.contentDescription
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import io.github.zaryob.fumiha.prototype.data.minutesLeftInBook
 import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import io.github.zaryob.fumiha.prototype.data.DemoBook
@@ -629,6 +630,9 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         } else {
             percent(shownProgress)
         }
+        // Under the thumb while it is dragged, so the reader sees how much book lies beyond where they are heading.
+        val bookLeftText = state.minutesLeftInBook(if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage)
+            ?.let { stringResource(R.string.reader_book_time_left, readingTimeText(it)) }
 
         val chapterAt = chapters.indexOfLast { it.page <= page }
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -640,7 +644,10 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                     Text(chapterName, color = InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text(pagesLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(pagesLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+                if (bookLeftText != null) Text(bookLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+            }
         }
         // The page follows the thumb once it rests for a moment, so the reader sees where they
         // are heading without the page being redrawn for every step of the drag.

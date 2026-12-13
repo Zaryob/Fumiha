@@ -214,6 +214,10 @@
     <string name="reader_pen_marker_short">マーカー</string>
     <string name="reader_pen_charcoal_short">木炭</string>
     <string name="reader_status_chapter">この章（%1$d/%2$d）</string>
+    <string name="reader_time_minutes">%1$d分</string>
+    <string name="reader_time_hours">%1$d時間%2$d分</string>
+    <string name="reader_status_chapter_left">この章（%1$d/%2$d）・残り%3$s</string>
+    <string name="reader_book_time_left">本の残り%1$s</string>
     <string name="reader_quick_title">フローティングツールバー</string>
     <string name="reader_quick_enable">ペンボタンからツールバーを開く</string>
     <string name="reader_quick_customize">ツールバーのボタン</string>

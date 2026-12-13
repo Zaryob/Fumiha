@@ -216,6 +216,10 @@
     <string name="reader_pen_marker_short">Fosforlu</string>
     <string name="reader_pen_charcoal_short">Kömür</string>
     <string name="reader_status_chapter">Bu bölüm (%1$d/%2$d)</string>
+    <string name="reader_time_minutes">%1$d dk</string>
+    <string name="reader_time_hours">%1$d sa %2$d dk</string>
+    <string name="reader_status_chapter_left">Bu bölüm (%1$d/%2$d) · %3$s kaldı</string>
+    <string name="reader_book_time_left">kitapta %1$s kaldı</string>
     <string name="reader_quick_title">Kayan araç çubuğu</string>
     <string name="reader_quick_enable">Kalem düğmesi araç çubuğunu açsın</string>
     <string name="reader_quick_customize">Çubuktaki düğmeler</string>

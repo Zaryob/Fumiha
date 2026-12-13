@@ -14,6 +14,9 @@
     <string name="lib_pinned_count">%1$s · 固定</string>
     <string name="lib_continue_meta">%1$s · %2$d%% · 第7章 · 残り3時間20分</string>
     <string name="lib_percent">%1$d%%</string>
+    <string name="lib_time_minutes">%1$d分</string>
+    <string name="lib_time_hours">%1$d時間%2$d分</string>
+    <string name="lib_continue_left">%1$s・残り%2$s</string>
     <plurals name="lib_book_count">
         <item quantity="other">%1$d冊</item>
     </plurals>

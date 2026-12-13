@@ -320,6 +320,11 @@ class LibraryRepository private constructor(private val context: Context) {
         }
     }
 
+    internal suspend fun readingMillis(book: String): Long {
+        synchronized(this) { lastReadingSession }?.join()
+        return withContext(Dispatchers.IO) { mutex.withLock { database.readingMillis(book) } }
+    }
+
     internal suspend fun readingSessions(dayBoundaries: List<Long>): ReadingSessionTotals {
         synchronized(this) { lastReadingSession }?.join()
         return withContext(Dispatchers.IO) { mutex.withLock { database.readingSessions(dayBoundaries) } }

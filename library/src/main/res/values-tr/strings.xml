@@ -16,6 +16,9 @@
     <string name="lib_pinned_count">%1$s · sabit</string>
     <string name="lib_continue_meta">%1$s · %%%2$d · Bölüm 7 · kalan 3 sa 20 dk</string>
     <string name="lib_percent">%%%1$d</string>
+    <string name="lib_time_minutes">%1$d dk</string>
+    <string name="lib_time_hours">%1$d sa %2$d dk</string>
+    <string name="lib_continue_left">%1$s · %2$s kaldı</string>
     <plurals name="lib_book_count">
         <item quantity="one">%1$d kitap</item>
         <item quantity="other">%1$d kitap</item>

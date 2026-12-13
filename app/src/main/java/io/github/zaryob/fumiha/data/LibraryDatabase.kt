@@ -172,6 +172,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         """.trimIndent(), arrayOf<Any>(started, duration, book))
     }
 
+    /** All the time recorded in one book. */
+    fun readingMillis(book: String): Long =
+        readableDatabase.rawQuery("SELECT COALESCE(SUM(duration), 0) FROM reading_sessions WHERE book = ?", arrayOf(book)).use {
+            if (it.moveToFirst()) it.getLong(0) else 0L
+        }
+
     fun readingSessions(dayBoundaries: List<Long>): ReadingSessionTotals = readableDatabase.run {
         val byBook = rows("SELECT book, SUM(duration) FROM reading_sessions GROUP BY book ORDER BY SUM(duration) DESC, book") {
             getString(0) to getLong(1)

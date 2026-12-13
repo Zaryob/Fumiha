@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.continueMinutesLeft
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -415,6 +416,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, notebookItemCount: (
                     now = current,
                     pad = dimensions.pad,
                     heavyRule = lastNotebook == null,
+                    minutesLeft = state.continueMinutesLeft(current.id),
                 )
                 lastNotebook?.let { notebook ->
                     val itemCount = notebookItemCount(notebook.id) ?: notebook.count
@@ -571,6 +573,7 @@ private fun HeroContinueCard(
     now: DemoBook,
     pad: Dp,
     heavyRule: Boolean,
+    minutesLeft: Int? = null,
 ) {
     MirroredRow(
         Modifier
@@ -587,7 +590,14 @@ private fun HeroContinueCard(
             LibraryText(now.t, size = 20, bold = true, serif = true, maxLines = 1, color = Ink)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LibraryText(now.positionLabel.ifBlank { bookProgress(now) }, size = 14, color = InkSecondary, maxLines = 1, softWrap = false)
+            val position = now.positionLabel.ifBlank { bookProgress(now) }
+            // Once the reader's pace in this book is known, how long the rest of it takes.
+            val label = if (minutesLeft == null) position else stringResource(
+                R.string.lib_continue_left, position,
+                if (minutesLeft < 60) stringResource(R.string.lib_time_minutes, minutesLeft)
+                else stringResource(R.string.lib_time_hours, minutesLeft / 60, minutesLeft % 60),
+            )
+            LibraryText(label, size = 14, color = InkSecondary, maxLines = 1, softWrap = false)
             LibraryText("›", size = 16, color = InkSecondary)
         }
     }

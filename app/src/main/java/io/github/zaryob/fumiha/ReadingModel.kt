@@ -44,6 +44,9 @@ import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
+import io.github.zaryob.fumiha.prototype.data.bookReadingMillis
+import io.github.zaryob.fumiha.prototype.data.coveredSlots
+import io.github.zaryob.fumiha.prototype.data.minutesLeftAt
 import io.github.zaryob.fumiha.prototype.data.CatalogSource
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
@@ -1856,6 +1859,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 lastWrite?.join()
                 val location = repository.readingPosition(book)
                 val visited = repository.readingCoverage(book)
+                val readMillis = repository.readingMillis(book.id)
                 val savedMarks = repository.readerAttachments(book, "annotation")
                 val ink = repository.readerAttachments(book, "ink")
                 val notebook = repository.readerAttachments(book, "notebook")["text"].orEmpty()
@@ -1930,6 +1934,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
+                    // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
+                    "r.paceMs" to (if (opened is EpubDocument) EPUB_COVERAGE_SLOTS else opened.timeline.pages).let { slots ->
+                        bookReadingMillis(readMillis, coveredSlots(visited.stream().toArray(), slots), slots)
+                    },
                     "r.searchSupported" to (opened !is ComicDocument),
                     "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument || opened is DjvuDocument),
                 )
@@ -4182,6 +4190,37 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun updateCatalog(snapshot: LibrarySnapshot) = updateCatalog(snapshot, state.catalog?.loading == true)
 
+    private var continueLeftKey: String? = null
+
+    /**
+     * How long the book on the library's continue-reading row still takes, at the pace kept in it.
+     * Worked out again only when that book or its progress changes.
+     */
+    private fun updateContinueTimeLeft(recent: DemoBook?) {
+        val book = recent?.let { books[it.id] }
+        val key = book?.let { "${it.id}:${it.progress}" }
+        if (key == continueLeftKey) return
+        continueLeftKey = key
+        if (book == null || recent == null) {
+            state = state.update("lib.leftBook" to null, "lib.leftMin" to null)
+            return
+        }
+        viewModelScope.launch {
+            val minutes = try {
+                val slots = if (book.format in listOf(BookFormat.EPUB, BookFormat.MOBI, BookFormat.FB2)) EPUB_COVERAGE_SLOTS
+                else book.pages ?: 0
+                val covered = coveredSlots(repository.readingCoverage(book).stream().toArray(), slots)
+                bookReadingMillis(repository.readingMillis(book.id), covered, slots)
+                    ?.let { minutesLeftAt(it, book.progress ?: 0) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            if (continueLeftKey == key) state = state.update("lib.leftBook" to recent.id, "lib.leftMin" to minutes)
+        }
+    }
+
     private fun updateCatalog(snapshot: LibrarySnapshot, loading: Boolean) {
         val existing = state.catalog
         if (snapshot === lastSnapshot && existing != null) {
@@ -4259,6 +4298,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             loading = loading, hasSources = snapshot.sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
         )
         state = state.withCatalog(views, catalog)
+        updateContinueTimeLeft(catalog.recent.firstOrNull())
         syncTabs()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
     }

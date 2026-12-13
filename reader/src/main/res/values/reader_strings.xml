@@ -216,6 +216,10 @@
     <string name="reader_pen_marker_short">Highlighter</string>
     <string name="reader_pen_charcoal_short">Charcoal</string>
     <string name="reader_status_chapter">This chapter (%1$d/%2$d)</string>
+    <string name="reader_time_minutes">%1$d min</string>
+    <string name="reader_time_hours">%1$d h %2$d min</string>
+    <string name="reader_status_chapter_left">This chapter (%1$d/%2$d) · %3$s left</string>
+    <string name="reader_book_time_left">%1$s left in book</string>
     <string name="reader_quick_title">Floating toolbar</string>
     <string name="reader_quick_enable">Open the toolbar from the pen button</string>
     <string name="reader_quick_customize">Buttons on the toolbar</string>

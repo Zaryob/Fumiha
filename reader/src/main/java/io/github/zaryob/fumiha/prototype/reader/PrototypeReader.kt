@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.minutesLeftInChapter
 import io.github.zaryob.fumiha.prototype.data.readerTabs
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
@@ -787,6 +788,12 @@ private fun ReaderPageLayout(
     }
 }
 
+/** A reading time as the status row and the progress panel show it: minutes, or hours and minutes. */
+@Composable
+internal fun readingTimeText(minutes: Int): String =
+    if (minutes < 60) stringResource(R.string.reader_time_minutes, minutes.coerceAtLeast(1))
+    else stringResource(R.string.reader_time_hours, minutes / 60, minutes % 60)
+
 @Composable
 private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val page = state.i("r.page")
@@ -799,7 +806,12 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
         val index = chapters.indexOfLast { it.page <= page }.coerceAtLeast(0)
         val start = chapters[index].page
         val end = (chapters.getOrNull(index + 1)?.page ?: (count + 1)) - 1
-        stringResource(R.string.reader_status_chapter, (page - start + 1).coerceAtLeast(1), (end - start + 1).coerceAtLeast(1))
+        val at = (page - start + 1).coerceAtLeast(1)
+        val of = (end - start + 1).coerceAtLeast(1)
+        // Once the reader's pace in this book is known, how long the chapter still takes.
+        val left = state.minutesLeftInChapter()?.let { readingTimeText(it) }
+        if (left == null) stringResource(R.string.reader_status_chapter, at, of)
+        else stringResource(R.string.reader_status_chapter_left, at, of, left)
     }
     val statusBg = when (state.readingBackground()) {
         "night" -> Color(0xFF121212)
