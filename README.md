@@ -54,7 +54,7 @@ It is built for e-ink. No shadows, no animations, nothing floating over the page
 - Search, select, quote and listen to the recognised text
 
 **Yours, offline**
-- No account, no ads, no analytics — see the [privacy policy](PRIVACY.md)
+- No account, no ads, no analytics
 - Offline dictionaries (StarDict, TSV) and read-aloud with your device's voices
 - Optional Calibre Content Server catalog
 - Backup and restore of everything you read and wrote

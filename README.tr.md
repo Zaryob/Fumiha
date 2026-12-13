@@ -29,7 +29,7 @@ E-ink için yapıldı: gölge yok, animasyon yok, sayfanın üstünde yüzen bir
 - **El yazısı:** Dolma kalem, tükenmez, kurşun kalem, kömür, fırça ve fosforlu; üç kalem yuvası; satıra oturan şekil ve çizgiler; üç kipli silgi; PDF'e dışa aktarma.
 - **Defter:** Kitabını hatırlayan alıntılar, birçok kâğıt şablonu ve kapak, kendi resminden ya da PDF'inden kâğıt, yatayda kitapla yan yana.
 - **Taranmış kitaplar:** Çift sayfa taramalar dahil cihazda metin tanıma; tanınan metinde arama, alıntı ve sesli okuma.
-- **Senin, çevrimdışı:** Hesap, reklam ve analiz yok ([gizlilik politikası](PRIVACY.md)). Çevrimdışı sözlükler, sesli okuma, isteğe bağlı Calibre kataloğu, yedekleme.
+- **Senin, çevrimdışı:** Hesap, reklam ve analiz yok. Çevrimdışı sözlükler, sesli okuma, isteğe bağlı Calibre kataloğu, yedekleme.
 
 ## Ana ekran
 
