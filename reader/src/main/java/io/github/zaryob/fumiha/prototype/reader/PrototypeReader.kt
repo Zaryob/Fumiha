@@ -198,7 +198,22 @@ private fun ReadingScreen(
     }
     val currentTap by rememberUpdatedState(onTap)
 
-    ReaderPageLayout(state, !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"), modifier) {
+    ReaderPageLayout(
+        state,
+        showSelection = !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"),
+        modifier = modifier,
+        header = {
+            if (menu && !contents && !fullNotebook) {
+                ReaderTopBar(
+                    tabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
+                        .ifEmpty { listOf(book) },
+                    active = book.id,
+                    detail = chapterLabel(state, page),
+                    message = tr(state.s("msg")),
+                )
+            }
+        },
+    ) {
         val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
         val narrowTab = state.s("r.narrowPane", "notebook").ifEmpty { "notebook" }
         val surfaceBg = when (state.readingBackground()) {
@@ -416,14 +431,6 @@ private fun ReadingScreen(
             if (contents) {
                 ContentsSheet(state, book, viewportWidth, viewportHeight, Modifier.align(Alignment.TopStart))
             } else if (menu) {
-                ReaderTopBar(
-                    tabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
-                        .ifEmpty { listOf(book) },
-                    active = book.id,
-                    detail = chapterLabel(state, page),
-                    message = tr(state.s("msg")),
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
             } else {
                 val returnNoteId = state.s("r.returnNote.noteId")
@@ -644,10 +651,9 @@ private fun ReaderTopBar(
     active: Int,
     detail: String,
     message: String,
-    modifier: Modifier = Modifier,
 ) {
     MirroredRow(
-        modifier
+        Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .registerOverlayBounds("readerTopBar")
@@ -748,30 +754,36 @@ private fun ReaderPageLayout(
     state: UiState,
     showSelection: Boolean,
     modifier: Modifier,
+    header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    Layout(
-        content = {
-            content()
-            if (showSelection) SelectionBar(state, Modifier.padding(horizontal = 16.dp))
-        },
-        modifier = modifier.fillMaxSize(),
-    ) { measurables, constraints ->
-        val page = measurables[0].measure(constraints)
-        val selection = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val selectionY = if (selection == null) 0 else {
-            val anchorBottom = page[SelectionBottom]
-            val gap = 8.dp.roundToPx()
-            when {
-                anchorBottom == AlignmentLine.Unspecified -> (page.height * .3f).roundToInt()
-                anchorBottom + gap + selection.height <= page.height * .9f -> anchorBottom + gap
-                else -> (page[SelectionTop] - gap - selection.height).coerceAtLeast(0)
+    // The menu's top bar lies over the page: a bar that pushed the page down would lay the book
+    // out again and redraw the whole panel each time the menu opens or closes.
+    Box(modifier.fillMaxSize()) {
+        Layout(
+            content = {
+                content()
+                if (showSelection) SelectionBar(state, Modifier.padding(horizontal = 16.dp))
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { measurables, constraints ->
+            val page = measurables[0].measure(constraints)
+            val selection = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val selectionY = if (selection == null) 0 else {
+                val anchorBottom = page[SelectionBottom]
+                val gap = 8.dp.roundToPx()
+                when {
+                    anchorBottom == AlignmentLine.Unspecified -> (page.height * .3f).roundToInt()
+                    anchorBottom + gap + selection.height <= page.height * .9f -> anchorBottom + gap
+                    else -> (page[SelectionTop] - gap - selection.height).coerceAtLeast(0)
+                }
+            }
+            layout(page.width, page.height) {
+                page.place(0, 0)
+                selection?.place(0, selectionY)
             }
         }
-        layout(page.width, page.height) {
-            page.place(0, 0)
-            selection?.place(0, selectionY)
-        }
+        header()
     }
 }
 

@@ -178,6 +178,12 @@
     <string name="reader_goto_range_error">1 ile %1$d arasında bir sayfa girin.</string>
     <string name="reader_goto_go">Git</string>
     <string name="reader_make_default">Varsayılan yap</string>
+    <string name="reader_look_spacing">Aralık ve kenar</string>
+    <string name="reader_look_text_layout">Metin düzeni</string>
+    <string name="reader_margin">Kenar</string>
+    <string name="reader_margin_narrow">Dar</string>
+    <string name="reader_margin_balanced">Dengeli</string>
+    <string name="reader_margin_wide">Geniş</string>
     <string name="reader_open_split_desk">Yan Masada aç</string>
     <string name="reader_open_full_notebook">Tam ekran defter</string>
     <string name="reader_group_reading">Okuma araçları</string>

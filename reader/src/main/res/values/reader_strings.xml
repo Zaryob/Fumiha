@@ -178,6 +178,12 @@
     <string name="reader_goto_range_error">Enter a page between 1 and %1$d.</string>
     <string name="reader_goto_go">Go</string>
     <string name="reader_make_default">Make default</string>
+    <string name="reader_look_spacing">Spacing and margins</string>
+    <string name="reader_look_text_layout">Text layout</string>
+    <string name="reader_margin">Margin</string>
+    <string name="reader_margin_narrow">Narrow</string>
+    <string name="reader_margin_balanced">Balanced</string>
+    <string name="reader_margin_wide">Wide</string>
     <string name="reader_open_split_desk">Open beside book</string>
     <string name="reader_open_full_notebook">Full-screen notebook</string>
     <string name="reader_group_reading">Reading tools</string>

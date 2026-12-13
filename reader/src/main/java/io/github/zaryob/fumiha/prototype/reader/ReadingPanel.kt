@@ -1362,44 +1362,32 @@ private fun BackgroundColorRow(state: UiState) {
 @Composable
 private fun LookFlow(state: UiState) {
     if (state.catalog != null) {
-        // The advanced settings open as their own list, as the More menu's lists do, instead of
-        // being added under the basic ones until the panel has to scroll.
-        if (state.b("r.adv")) {
-            SubListBackRow(tr("Gelişmiş ayarlar"), "set:r.adv:false")
-            Scope(state)
-            ThemePresetSection(state)
-            BackgroundColorRow(state)
-            ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
-            ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
-            LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
-            LabeledSegment(state, "Sütun", "r.a.cols", "auto" to "Otomatik", "1" to "Tek", "2" to "Çift")
-            Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
-            Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
-            Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
-            ReaderControl(state, "r.a.para", "Paragraf aralığı", 0.0, 1.5, .1, "rem")
-            ReaderControl(state, "r.a.letter", "Karakter aralığı", 0.0, .15, .01, "rem")
-            if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT") {
-                Option("Karakter kodlaması", Modifier.fillMaxWidth()) {
-                    StateSegment(state, "r.a.enc", "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
-                }
+        when (state.s("r.more")) {
+            "themes" -> {
+                SubListBackRow(tr("Tema"))
+                ThemePresetSection(state, showHeading = false)
+                AppearanceScope(state)
             }
-            return
-        }
-        ThemePresetSection(state)
-        BackgroundColorRow(state)
-        ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
-        FontPreviewCards(state, includeDyslexic = true)
-        ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
-        MarginPresetRow(state)
-        MenuListRow(label = tr("Gelişmiş ayarlar"), action = "set:r.adv:true")
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            T(stringResource(R.string.reader_make_default), "saveDefaultAppearance")
-            if (state.s("r.scope") == "book") {
-                T(stringResource(R.string.tools_reset_book_appearance), "resetBookAppearance")
+            "fonts" -> {
+                SubListBackRow(tr("Yazı tipi"))
+                FontPreviewCards(state, includeDyslexic = true)
+            }
+            "spacing" -> {
+                SubListBackRow(stringResource(R.string.reader_look_spacing))
+                LiveSpacingControls(state)
+            }
+            "typography" -> {
+                SubListBackRow(stringResource(R.string.reader_look_text_layout))
+                LiveTextLayoutControls(state)
+            }
+            else -> {
+                val theme = themePresets(state).firstOrNull { it.first == state.s("r.theme") }?.second ?: tr("Özel")
+                MenuListRow(tr("Tema"), "set:r.more:themes", trailing = "$theme ›")
+                ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
+                BackgroundColorRow(state)
+                MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
+                MenuListRow(stringResource(R.string.reader_look_spacing), "set:r.more:spacing")
+                MenuListRow(stringResource(R.string.reader_look_text_layout), "set:r.more:typography", lastRow = true)
             }
         }
         return
@@ -1446,6 +1434,50 @@ private fun LookFlow(state: UiState) {
         MarginPresetRow(state)
         ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
     }
+}
+
+/** Every sub-page of the look panel is short enough to show whole: a list cut off at the panel's edge reads as finished. */
+@Composable
+private fun LiveSpacingControls(state: UiState) {
+    ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
+    ReaderControl(state, "r.a.para", "Paragraf aralığı", 0.0, 1.5, .1, "rem")
+    ReaderControl(state, "r.a.letter", "Karakter aralığı", 0.0, .15, .01, "rem")
+    MarginPresetRow(state)
+    ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+}
+
+@Composable
+private fun LiveTextLayoutControls(state: UiState) {
+    ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
+    LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
+    LabeledSegment(state, "Sütun", "r.a.cols", "auto" to "Otomatik", "1" to "Tek", "2" to "Çift")
+    Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
+    Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
+    Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
+    if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT") {
+        LabeledSegment(state, "Karakter kodlaması", "r.a.enc",
+            "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
+    }
+}
+
+/** Which books the look applies to, kept with the themes: a theme is what gets made the default or reset. */
+@Composable
+private fun AppearanceScope(state: UiState) {
+    Scope(state)
+    MenuListRow(stringResource(R.string.reader_make_default), "saveDefaultAppearance", trailing = "", lastRow = state.s("r.scope") != "book")
+    if (state.s("r.scope") == "book") {
+        MenuListRow(stringResource(R.string.tools_reset_book_appearance), "resetBookAppearance", trailing = "", lastRow = true)
+    }
+}
+
+private fun fontLabel(state: UiState, key: String): String = when (key) {
+    "sans" -> "Sans"
+    "mono" -> "Mono"
+    "accessible_dfa" -> "AccessibleDfA"
+    "ia_duospace" -> "iA Duospace"
+    "dyslexic" -> "OpenDyslexic"
+    "custom" -> state.s("r.f.customName").ifEmpty { "Serif" }
+    else -> "Serif"
 }
 
 @Composable
@@ -1533,30 +1565,17 @@ private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
 @Composable
 private fun MarginPresetRow(state: UiState) {
     val currentMargin = state.n("r.f.margin").roundToInt()
-    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Strong("Kenar", Modifier.width(128.dp))
-        listOf("Dar" to 24, "Dengeli" to 56, "Geniş" to 96).forEach { (label, dpVal) ->
-            val selected = kotlin.math.abs(currentMargin - dpVal) <= 10
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .background(Paper)
-                    .border(if (selected) 2.dp else 1.dp, Ink)
-                    .semantics { this.selected = selected }
-                    .action("set:r.f.margin:$dpVal")
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    tr(label),
-                    color = Ink,
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
-        }
+    LabeledChoices(stringResource(R.string.reader_margin)) { modifier ->
+        Segment(
+            listOf(
+                R.string.reader_margin_narrow to 24,
+                R.string.reader_margin_balanced to 56,
+                R.string.reader_margin_wide to 96,
+            ).map { (label, dpVal) ->
+                Choice(stringResource(label), "set:r.f.margin:$dpVal", kotlin.math.abs(currentMargin - dpVal) <= 10)
+            },
+            modifier,
+        )
     }
 }
 

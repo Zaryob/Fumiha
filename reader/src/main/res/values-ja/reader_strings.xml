@@ -177,6 +177,12 @@
     <string name="reader_goto_range_error">1～%1$dのページを入力してください。</string>
     <string name="reader_goto_go">移動</string>
     <string name="reader_make_default">デフォルトにする</string>
+    <string name="reader_look_spacing">行間と余白</string>
+    <string name="reader_look_text_layout">テキストの配置</string>
+    <string name="reader_margin">余白</string>
+    <string name="reader_margin_narrow">狭い</string>
+    <string name="reader_margin_balanced">標準</string>
+    <string name="reader_margin_wide">広い</string>
     <string name="reader_open_split_desk">本の横に開く</string>
     <string name="reader_open_full_notebook">全画面ノート</string>
     <string name="reader_group_reading">読書ツール</string>
