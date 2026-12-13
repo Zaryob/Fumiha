@@ -27,6 +27,11 @@ class PrototypeInteractionTest {
         compose.onNodeWithTag("prototype:reader").assertIsDisplayed()
         text("İçindekiler", "Contents").assertIsDisplayed()
         text("Görünüm", "Appearance").assertIsDisplayed()
+        // The menu's bar lies over the page; opening it must not move or resize what is being read.
+        button("Kütüphane", "Library").assertIsDisplayed()
+        val shell = compose.onNodeWithTag("prototype:reader").fetchSemanticsNode().boundsInRoot
+        val page = compose.onNodeWithTag("reader").fetchSemanticsNode().boundsInRoot
+        assertTrue(page.top == shell.top)
     }
 
     @Test fun keyboardPageTurnsStayAtLibraryBounds() {
@@ -99,7 +104,9 @@ class PrototypeInteractionTest {
         back()
         text("Sayfaya git", "Go to page").assertIsDisplayed()
         back()
-        button("Daralt", "Collapse").assertIsDisplayed()
+        // With the menu closed only the folded pen button is left on the page.
+        text("İlerleme", "Progress").assertDoesNotExist()
+        button("Kalem araç çubuğu", "Stylus toolbar").assertIsDisplayed()
         back()
         compose.onNodeWithTag("prototype:library").assertIsDisplayed()
     }
@@ -120,8 +127,7 @@ class PrototypeInteractionTest {
         if (compose.onAllNodes(hasTestTag("reader-pen-clear-confirm")).fetchSemanticsNodes().isNotEmpty()) {
             compose.onNodeWithTag("reader-pen-clear-confirm").performClick()
         }
-        button("Kalem çubuğunu daralt", "Collapse pen bar").performClick()
-        button("Kalem araç çubuğu", "Stylus toolbar").performClick()
+        // The bar stays open beside the quick button, which has taken over folding it.
         button("Kalem 1", "Pen 1").assertIsDisplayed().assertWidthIsEqualTo(56.dp)
     }
 
@@ -134,6 +140,20 @@ class PrototypeInteractionTest {
         text("Düzenle", "Edit").assertDoesNotExist()
         button("Not işlemleri", "Note actions").performClick()
         text("Düzenle", "Edit").assertIsDisplayed()
+    }
+
+    @Test fun notebooksMoreMenuClosesBeforeLeavingNotebooks() {
+        showTour(1)
+        text("Defterler", "Notebooks").performClick()
+        button("Diğer", "More").performClick()
+        text("Ayarlar", "Settings").assertIsDisplayed()
+
+        back()
+        compose.onNodeWithTag("prototype:notes").assertIsDisplayed()
+        text("Ayarlar", "Settings").assertDoesNotExist()
+
+        openSettings()
+        compose.onNodeWithTag("prototype:settings").assertIsDisplayed()
     }
 
     @Test fun liveNoteCardTakesKeyboardTextBesideTheStylusPad() {

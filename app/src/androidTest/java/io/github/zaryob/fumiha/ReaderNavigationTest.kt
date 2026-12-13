@@ -4,8 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.pdf.PdfDocument
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -13,6 +19,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -22,6 +29,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.data.LibraryRepository
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -50,22 +58,17 @@ class ReaderNavigationTest {
 
     @Test fun sameDocumentComparisonTurnsPagesIndependently() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasText("Diğer") or hasText("More")).performClick()
-        compose.onNode(hasText("Karşılaştır") or hasText("Compare")).performClick()
-        compose.onNode(hasText("Aynı belge") or hasText("Same document")).performClick()
-        compose.onNodeWithTag("comparison-page-1").assertIsDisplayed()
-        compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
-            .performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasTestTag("comparison-page-2")).fetchSemanticsNodes().isNotEmpty()
-        }
+        // Comparison is one of the split views now.
+        compose.onNode(hasText("Bölünmüş") or hasText("Split view")).performClick()
+        compose.onNode(hasText("Mevcut doküman") or hasText("This document")).performClick()
+        waitForPage("comparison-page-1")
+        nextComparisonPage()
+        waitForPage("comparison-page-2")
         compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
     }
 
     @Test fun finishingInkWithPalmLockRestoresReaderTaps() = withPdf {
-        compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasText("Kalem") or hasText("Pen"))
-            .assertIsDisplayed().performClick()
+        openPen()
         // The touch lock lives in the bar's "More tools" panel, which must be closed before drawing.
         val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
         val palmLock = hasText("Dokunma kilidi") or hasText("Touch lock")
@@ -81,14 +84,13 @@ class ReaderNavigationTest {
         compose.onNode(more).performClick()
         compose.onNode(palmLock).performClick()
         compose.onNode(palmLock and isSelected()).assertIsDisplayed()
-        compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
+        closePen()
         compose.onNodeWithTag("reader-zone-4").assertIsEnabled().performClick()
         compose.onNode(hasText("İlerleme") or hasText("Progress")).assertIsDisplayed()
     }
 
     @Test fun canSwitchPensAfterMarkingAndFindTheMarkInReaderNotes() = withPdf {
-        compose.onNodeWithTag("reader-zone-4").performClick()
-        compose.onNode(hasText("Kalem") or hasText("Pen")).performClick()
+        openPen()
         // The touch lock is saved across readers (another test leaves it on); finger strokes need it off.
         val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
         val palmLock = hasText("Dokunma kilidi") or hasText("Touch lock")
@@ -110,7 +112,7 @@ class ReaderNavigationTest {
         compose.onNodeWithTag("reader-ink").performTouchInput {
             swipe(Offset(width * .36f, height * .43f), Offset(width * .58f, height * .45f))
         }
-        compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
+        closePen()
         compose.onNodeWithTag("reader-zone-5").performClick()
         waitForPage("rendered-page-2")
         compose.onNodeWithTag("reader-zone-4").performClick()
@@ -121,6 +123,47 @@ class ReaderNavigationTest {
         waitForPage("rendered-page-1")
     }
 
+    @Test fun fillsClosedAreaFromShapesPanel() = withPdf {
+        openPen()
+        val more = hasContentDescription("Diğer araçlar") or hasContentDescription("More tools")
+        val palmLock = hasText("Dokunma kilidi") or hasText("Touch lock")
+        compose.onNode(more).performClick()
+        if (compose.onAllNodes(palmLock and isSelected()).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNode(palmLock).performClick()
+        }
+        compose.onNode(more).performClick()
+
+        val shapes = compose.onNode(hasContentDescription("Şekiller") or hasContentDescription("Shapes"))
+        val fill = compose.onNode(hasText("Kapalı alanı doldur") or hasText("Fill closed area"))
+        val ink = compose.onNodeWithTag("reader-ink")
+        compose.onNode(hasContentDescription("Doldur") or hasContentDescription("Fill")).assertDoesNotExist()
+        shapes.performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Dikdörtgen") or hasContentDescription("Rectangle")).performClick()
+        ink.performTouchInput {
+            swipe(Offset(width * .35f, height * .38f), Offset(width * .63f, height * .63f))
+        }
+        fun centerPixel() = ink.captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] }
+        val empty = centerPixel()
+
+        shapes.performScrollTo().performClick()
+        fill.performScrollTo().performClick()
+        fill.assertDoesNotExist()
+        val fillMode = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fill") or
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Doldur")
+        shapes.assert(isSelected() and fillMode)
+        compose.onNode(hasText("Doldurmak için kapalı alanın içine dokun") or
+            hasText("Tap inside a closed area to fill it")).assertIsDisplayed()
+        ink.performTouchInput { click(Offset(width * .27f, height * .32f)) }
+        val miss = compose.onNode(hasText("Doldurulacak kapalı şekil bulunamadı") or
+            hasText("No closed shape found here to fill"))
+        miss.assertIsDisplayed()
+        ink.performTouchInput { click(center) }
+        miss.assertDoesNotExist()
+        assertNotEquals(empty, centerPixel())
+        shapes.performScrollTo().performClick()
+        fill.performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun anotherPdfCanTurnAndReturnWithoutMovingThePrimaryDocument() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val second = pdfFixture(context, "comparison-")
@@ -128,25 +171,43 @@ class ReaderNavigationTest {
             val book = runBlocking { LibraryRepository.get(context).openFile(bookUri(context, second), "application/pdf") }
             withPdf {
                 compose.onNodeWithTag("reader-zone-4").performClick()
-                compose.onNode(hasText("Diğer") or hasText("More")).performClick()
-                compose.onNode(hasText("Karşılaştır") or hasText("Compare")).performClick()
-                compose.onNode(hasText("Başka PDF karşılaştır") or hasText("Compare another PDF")).performClick()
+                compose.onNode(hasText("Bölünmüş") or hasText("Split view")).performClick()
+                compose.onNode(hasText("Diğer doküman") or hasText("Another document")).performClick()
                 compose.onNodeWithTag("comparison-catalog").performScrollToNode(hasText(book.title))
                 compose.onNode(hasText(book.title)).performClick()
                 waitForPage("comparison-page-1")
-                compose.onNode(hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page"))
-                    .performClick()
+                nextComparisonPage()
                 waitForPage("comparison-page-2")
-                // Returning to where the reader was is a button on the Progress panel, not a pill over the page.
-                compose.onNodeWithTag("reader-zone-4").performClick()
-                compose.onNode(hasText("İlerleme") or hasText("Progress")).performClick()
-                compose.onNode(hasContentDescription("Önceki konuma dön") or hasContentDescription("Previous position")).performClick()
+                // The comparison pane returns to its own earlier page with the button in its header.
+                compose.onNode(hasText("Önceki konuma dön") or hasText("Previous position")).performClick()
                 waitForPage("comparison-page-1")
                 compose.onNodeWithTag("rendered-page-1").assertIsDisplayed()
             }
         } finally {
             second.delete()
         }
+    }
+
+    /** The pen is no longer a menu entry: the folded button on the page's edge opens its bar. */
+    private fun openPen() {
+        compose.onNode(hasContentDescription("Kalem araç çubuğu") or hasContentDescription("Stylus toolbar")).performClick()
+        compose.onNode(hasContentDescription("El yazısı") or hasContentDescription("Handwriting")).performScrollTo().performClick()
+    }
+
+    /** The pane's page count arrives after its first page is drawn; until then Next is disabled and a click is lost. */
+    private fun nextComparisonPage() {
+        val next = hasContentDescription("Karşılaştırma sonraki sayfa") or hasContentDescription("Next comparison page")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(next and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(next).performClick()
+    }
+
+    /** Done puts the pen away; the tool bar it was picked from stays until its button folds it. */
+    private fun closePen() {
+        compose.onNode(hasContentDescription("Bitti") or hasContentDescription("Done")).performClick()
+        compose.onNode(hasContentDescription("Kalem araç çubuğu") or hasContentDescription("Stylus toolbar")).performClick()
+        compose.onNodeWithTag("reader-quick-bar").assertDoesNotExist()
     }
 
     private fun withPdf(action: () -> Unit) {
