@@ -466,6 +466,9 @@ fun NotePenBar(
     foldOn: Any? = null,
     /** Told which panel is open, or null once it folds. */
     onPanelChanged: ((String?) -> Unit)? = null,
+    canRedo: Boolean = false,
+    /** Where the page can take an undone step forward again; the bar has no redo button without it. */
+    redoAction: String? = null,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     var panel by remember { mutableStateOf<String?>(null) }
@@ -508,6 +511,7 @@ fun NotePenBar(
             ) { Icon("eraser", Modifier.size(26.dp), if (tool == "eraser") Paper else Ink) }
             PenBarDivider(vertical)
             PenBarButton("undo", tr("Geri al"), undoAction, disabled = !canUndo)
+            if (redoAction != null) PenBarButton("redo", stringResource(R.string.reader_pen_redo), redoAction, disabled = !canRedo)
         }
         val container = Modifier
             .registerOverlayBounds("notePenBar")

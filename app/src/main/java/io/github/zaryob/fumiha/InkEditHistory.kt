@@ -24,7 +24,10 @@ internal class InkEditHistory<T> {
     }
 
     private fun pushUndo(before: List<T>) {
-        if (undo.size == 24) undo.removeFirst()
+        if (undo.size == INK_HISTORY_STEPS) undo.removeFirst()
         undo.addLast(before)
     }
 }
+
+/** How many steps back a page of handwriting can be taken. */
+private const val INK_HISTORY_STEPS = 100

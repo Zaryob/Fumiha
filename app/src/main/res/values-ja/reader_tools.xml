@@ -172,6 +172,7 @@
     <string name="scrap_text">テキスト</string>
     <string name="scrap_delete">削除</string>
     <string name="scrap_undo">元に戻す</string>
+    <string name="scrap_redo">やり直す</string>
     <string name="scrap_place_hint">引用を置く場所をページ上でタップするか、別のノートを選んでください。</string>
     <string name="scrap_place_here">このノートに追加</string>
     <string name="scrap_cancel">キャンセル</string>

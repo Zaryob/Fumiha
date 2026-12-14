@@ -174,6 +174,7 @@ internal fun ScrapbookPane(
     val sideBySide = maxWidth >= 560.dp
     // Half of the screen beside a book still has room for "Seç · Kalem · Metin" written out.
     val showToolLabels = maxWidth >= (if (highlights) 760.dp else 360.dp)
+    val wideTools = maxWidth >= (if (highlights) 960.dp else 600.dp)
     if (highlights && !sideBySide) {
         ScrapbookHighlights(model, state, Modifier.fillMaxSize(), allowDrag = false, onClose = { highlights = false },
             onPick = { highlights = false })
@@ -321,7 +322,8 @@ internal fun ScrapbookPane(
                 ModeButton("keyboard", stringResource(R.string.scrap_text), "text", book, showToolLabels)
                 Spacer(Modifier.weight(1f))
                 if (book.selection.isNotEmpty()) BarButton("trash", stringResource(R.string.scrap_delete)) { book.deleteSelection() }
-                BarButton("ruled", stringResource(R.string.scrap_paper_template), text = showToolLabels, emphasized = pickingTemplate,
+                // Beside a book the row is narrow: the template keeps to its icon there so undo and redo are never squeezed out.
+                BarButton("ruled", stringResource(R.string.scrap_paper_template), text = showToolLabels && wideTools, emphasized = pickingTemplate,
                     enabled = book.loaded, modifier = Modifier.testTag("scrapbook-template-button")) {
                     book.finishEditing()
                     choosing = false
@@ -329,6 +331,8 @@ internal fun ScrapbookPane(
                     pickingTemplate = true
                 }
                 BarButton("undo", stringResource(R.string.scrap_undo), enabled = book.canUndo) { book.finishEditing(); book.undo() }
+                BarButton("redo", stringResource(R.string.scrap_redo), enabled = book.canRedo,
+                    modifier = Modifier.testTag("scrapbook-redo")) { book.finishEditing(); book.redo() }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
@@ -344,7 +348,7 @@ internal fun ScrapbookPane(
             // In pen mode the reader's pen bar stands at the left: the same three pens and eraser.
             if (book.loaded && book.mode == "pen" && !pagesOverview) {
                 io.github.zaryob.fumiha.prototype.reader.NotePenBar(
-                    state, vertical = true, canUndo = book.canUndo, undoAction = "scrapUndo",
+                    state, vertical = true, canUndo = book.canUndo, undoAction = "scrapUndo", canRedo = book.canRedo, redoAction = "scrapRedo",
                     hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
                     modifier = Modifier.align(Alignment.TopStart), foldOn = book.penTouches,
                     onPanelChanged = { book.penPanel = it },

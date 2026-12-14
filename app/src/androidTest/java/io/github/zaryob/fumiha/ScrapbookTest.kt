@@ -305,6 +305,57 @@ class ScrapbookTest {
         }
     }
 
+    @Test fun redoBringsBackWhatWasUndoneUntilSomethingNewIsDone() = runBlocking(Dispatchers.Main) {
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.Main.immediate + job)
+        val controller = ScrapbookController(
+            scope = scope,
+            loadPages = { emptyList() },
+            loadLegacy = { emptyList() },
+            savePages = { _, _ -> },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+        )
+        try {
+            controller.open("nb-redo")
+            withTimeout(2_000) { while (!controller.loaded) delay(10) }
+            controller.edit { it.placed(ScrapItem("q1", "quote", 0f, 0f, 400f, "One"), 60f, 60f) }
+            controller.edit { it.placed(ScrapItem("q2", "quote", 0f, 0f, 400f, "Two"), 60f, 400f) }
+            assertFalse(controller.canRedo)
+
+            controller.undo()
+            controller.undo()
+            assertTrue(controller.page.items.isEmpty())
+            assertTrue(controller.canRedo)
+            controller.redo()
+            assertEquals(listOf("q1"), controller.page.items.map { it.id })
+            controller.redo()
+            assertEquals(listOf("q1", "q2"), controller.page.items.map { it.id })
+            assertFalse(controller.canRedo)
+            assertTrue(controller.canUndo)
+
+            // A page taken out comes back with undo and goes again with redo.
+            controller.addPage()
+            controller.deletePage()
+            assertEquals(1, controller.pages.size)
+            controller.undo()
+            assertEquals(2, controller.pages.size)
+            controller.redo()
+            assertEquals(1, controller.pages.size)
+
+            // Something new after an undo ends the way forward.
+            controller.undo()
+            controller.goTo(0)
+            controller.edit { it.placed(ScrapItem("q3", "quote", 0f, 0f, 400f, "Three"), 60f, 700f) }
+            assertFalse(controller.canRedo)
+            controller.redo()
+            assertEquals(2, controller.pages.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun undoSkipsUntouchedCheckpointAndCancelledBlankBox() = runBlocking(Dispatchers.Main) {
         val job = SupervisorJob()
         val scope = CoroutineScope(Dispatchers.Main.immediate + job)

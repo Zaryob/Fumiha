@@ -941,7 +941,7 @@ class ReadingActivity : FragmentActivity() {
             }
             else -> model.dispatch(action)
         }
-        if (action == "scrapUndo" || action == "scrapClearInk") {
+        if (action == "scrapUndo" || action == "scrapRedo" || action == "scrapClearInk") {
             notebookPenSession?.requestPanelFlush(fullClear = action == "scrapClearInk")
         }
         if (inkEdit) {

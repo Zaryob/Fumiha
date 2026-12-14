@@ -171,6 +171,7 @@
     <string name="scrap_text">Metin</string>
     <string name="scrap_delete">Sil</string>
     <string name="scrap_undo">Geri al</string>
+    <string name="scrap_redo">Yinele</string>
     <string name="scrap_place_hint">Alıntının duracağı yere dokun ya da başka bir defter seç.</string>
     <string name="scrap_place_here">Bu deftere ekle</string>
     <string name="scrap_cancel">Vazgeç</string>

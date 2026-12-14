@@ -1013,6 +1013,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.finishEditing()
                 scrapbook.undo()
             }
+            "scrapRedo" -> {
+                scrapbook.finishEditing()
+                scrapbook.redo()
+            }
             "scrapClearInk" -> scrapbook.edit { it.copy(strokes = emptyList()) }
             "scrapHighlights" -> {
                 dismissTool()

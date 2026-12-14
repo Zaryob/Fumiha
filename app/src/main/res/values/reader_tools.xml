@@ -171,6 +171,7 @@
     <string name="scrap_text">Text</string>
     <string name="scrap_delete">Delete</string>
     <string name="scrap_undo">Undo</string>
+    <string name="scrap_redo">Redo</string>
     <string name="scrap_place_hint">Tap the page where the quote should go, or choose another notebook.</string>
     <string name="scrap_place_here">Add to this notebook</string>
     <string name="scrap_cancel">Cancel</string>

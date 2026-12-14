@@ -36,7 +36,7 @@ internal const val SCRAP_HEIGHT = 1333f
 private const val SCRAP_MARGIN = 60f
 private const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
 private const val SCRAP_GAP = 28f
-private const val SCRAP_UNDO_STEPS = 30
+private const val SCRAP_UNDO_STEPS = 100
 /** Saved in place of a page's payload when its number no longer exists; storage then deletes the row. */
 internal const val SCRAP_PAGE_GONE = ""
 
@@ -492,6 +492,8 @@ internal class ScrapbookController(
     var penPanel by mutableStateOf<String?>(null)
     var canUndo by mutableStateOf(false)
         private set
+    var canRedo by mutableStateOf(false)
+        private set
     var sheetBounds: Rect? = null
     var dragPreview by mutableStateOf<ScrapItem?>(null)
         private set
@@ -502,6 +504,8 @@ internal class ScrapbookController(
     private data class LayoutStep(val pages: List<ScrapPage>, val index: Int) : UndoStep
 
     private val history = ArrayDeque<UndoStep>()
+    /** The steps taken back, newest last, until something new is done on a page. */
+    private val undone = ArrayDeque<UndoStep>()
     private val dirty = mutableSetOf<Int>()
     private val queueLock = Any()
     private val queuedPages = linkedMapOf<String, MutableMap<Int, String>>()
@@ -535,6 +539,13 @@ internal class ScrapbookController(
 
     private fun updateCanUndo() {
         canUndo = history.any(::changesSomething)
+        canRedo = undone.any(::changesSomething)
+    }
+
+    /** A new change ends the chance to bring back what was undone before it. */
+    private fun forgetUndone() {
+        undone.clear()
+        canRedo = false
     }
 
     private fun changesSomething(step: UndoStep): Boolean = when (step) {
@@ -558,6 +569,7 @@ internal class ScrapbookController(
         pages.clear()
         history.clear()
         canUndo = false
+        forgetUndone()
         selection = emptySet()
         editing = null
         loading = scope.launch {
@@ -605,6 +617,7 @@ internal class ScrapbookController(
         dragPreview = null
         history.clear()
         canUndo = false
+        forgetUndone()
         selection = emptySet()
         editing = null
         notebookId = ""
@@ -621,6 +634,7 @@ internal class ScrapbookController(
         dragPreview = null
         history.clear()
         canUndo = false
+        forgetUndone()
         selection = emptySet()
         editing = null
         notebookId = ""
@@ -645,6 +659,8 @@ internal class ScrapbookController(
     fun addPage() {
         if (!loaded) return
         finishEditing()
+        // A page added after a step was undone would be lost if that step were taken forward again.
+        forgetUndone()
         pages += pages.followingPage()
         selectPage(pages.lastIndex)
         markDirty(pageIndex)
@@ -655,6 +671,7 @@ internal class ScrapbookController(
         val before = pages[pageIndex]
         val after = transform(before)
         if (after == before) return
+        forgetUndone()
         if (remember) remember(before)
         pages[pageIndex] = after
         updateCanUndo()
@@ -681,20 +698,35 @@ internal class ScrapbookController(
         updateCanUndo()
     }
 
-    fun undo() {
+    fun undo() = stepBack(history, undone)
+
+    /** Brings back the last step undone, as long as nothing new was done since. */
+    fun redo() = stepBack(undone, history)
+
+    /**
+     * Takes the newest step of [from] that changes anything, puts the pages back as it has them,
+     * and keeps what they were on [to], so the step can be taken the other way.
+     */
+    private fun stepBack(from: ArrayDeque<UndoStep>, to: ArrayDeque<UndoStep>) {
         editing = null
-        while (history.isNotEmpty()) {
-            val step = history.removeLast()
+        while (from.isNotEmpty()) {
+            val step = from.removeLast()
             if (!changesSomething(step)) continue
             when (step) {
                 is PageStep -> {
+                    to.addLast(PageStep(step.index, pages[step.index]))
                     pages[step.index] = step.before
                     updateCanUndo()
                     selectPage(step.index)
                     markDirty(step.index)
                 }
-                is LayoutStep -> rearrange(step.pages, step.index)
+                is LayoutStep -> {
+                    to.addLast(LayoutStep(pages.toList(), pageIndex))
+                    rearrange(step.pages, step.index)
+                }
             }
+            while (to.size > SCRAP_UNDO_STEPS) to.removeFirst()
+            updateCanUndo()
             return
         }
         updateCanUndo()
@@ -722,6 +754,7 @@ internal class ScrapbookController(
     }
 
     private fun changeLayout(updated: List<ScrapPage>, target: Int) {
+        forgetUndone()
         remember(LayoutStep(pages.toList(), pageIndex))
         rearrange(updated, target)
     }
@@ -744,6 +777,7 @@ internal class ScrapbookController(
         if (!loaded) return
         finishEditing()
         val current = pages.toList()
+        forgetUndone()
         val (updated, targetPage) = appendEntryToPages(current, entry)
         while (pages.size < updated.size) pages += ScrapPage()
         for (index in updated.indices) {
@@ -802,6 +836,7 @@ internal class ScrapbookController(
         val height = estimateScrapHeight(item.text, item.w, item.isQuote)
         val spot = page.firstFreeSpot(item.w, height)
         if (spot == null) {
+            forgetUndone()
             pages += pages.followingPage()
             goTo(pages.lastIndex)
             markDirty(pageIndex)
