@@ -1018,7 +1018,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
         }
     }
-    val notesChromePx = if (live && toc == "notes") 125f else 0f
+    // The row that offers to put back what was just deleted stands where the deleted entry was.
+    val removedText = if (live && toc in listOf("notes", "bm")) removedSummary(state) else null
+    val notesChromePx = (if (live && toc == "notes") 125f else 0f) + (if (removedText != null) 50f else 0f)
     val per = if (sheet) ((height.value - 210f - notesChromePx) / 50f).toInt().coerceAtLeast(3)
     else ((height.value * .4f - 230f - notesChromePx) / 50f).toInt().coerceAtLeast(2)
     val pages = ceil(entries.size.toDouble() / per).toInt()
@@ -1103,6 +1105,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         }
     }
     Column(Modifier.weight(1f).fillMaxWidth()) {
+        if (removedText != null) RemovedRow(removedText, Modifier.fillMaxWidth().height(50.dp).bottomRule(1.dp).padding(horizontal = 10.dp))
         if (entries.isEmpty()) {
             Column(
                 Modifier.fillMaxWidth().padding(14.dp),
@@ -1935,5 +1938,28 @@ private fun RowScope.ContentsTab(icon: String, label: String, key: String, curre
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, Modifier.size(26.dp), if (active) Ink else InkSecondary)
+    }
+}
+
+/** What was deleted last from the open book's marks and bookmarks, in words; null when nothing is waiting. */
+@Composable
+internal fun removedSummary(state: UiState): String? {
+    val marks = state.i("r.removed.marks")
+    val bookmarks = state.i("r.removed.bookmarks")
+    return when {
+        marks > 0 -> pluralStringResource(R.plurals.reader_removed_marks, marks, marks)
+        bookmarks > 0 -> stringResource(R.string.reader_removed_bookmark)
+        else -> null
+    }
+}
+
+/** Says what was deleted and offers to put it back; nothing is lost until it is sent away or the book closes. */
+@Composable
+internal fun RemovedRow(text: String, modifier: Modifier = Modifier) {
+    MirroredRow(modifier.testTag("removed-row"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text, Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        T("Geri al", "removedRestore", selected = true, horizontalPadding = 10.dp, fontSize = 13)
+        B("close", "Kapat", "removedDismiss", Modifier.size(48.dp), io = true)
     }
 }

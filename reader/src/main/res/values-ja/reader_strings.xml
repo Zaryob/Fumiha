@@ -218,6 +218,10 @@
     <string name="reader_time_hours">%1$d時間%2$d分</string>
     <string name="reader_status_chapter_left">この章（%1$d/%2$d）・残り%3$s</string>
     <string name="reader_book_time_left">本の残り%1$s</string>
+    <plurals name="reader_removed_marks">
+        <item quantity="other">%1$d件のマークを削除しました</item>
+    </plurals>
+    <string name="reader_removed_bookmark">しおりを削除しました</string>
     <string name="reader_quick_title">フローティングツールバー</string>
     <string name="reader_quick_enable">ペンボタンからツールバーを開く</string>
     <string name="reader_quick_customize">ツールバーのボタン</string>

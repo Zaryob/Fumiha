@@ -425,6 +425,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var notebookTimer: Job? = null
     private var pendingNotebook: Pair<Book, String>? = null
     private val bookmarks = mutableMapOf<Int, String>()
+    /**
+     * What the reader last deleted from the open book's marks and bookmarks, kept so one tap puts
+     * it back. It is the last deletion only, and is let go when the book closes.
+     */
+    private var removedMarks: List<ReaderAnnotation> = emptyList()
+    private var removedBookmarks: Map<Int, String> = emptyMap()
     private var folderWork: Job? = null
     private var fileWork: Job? = null
     private var backupWork: Job? = null
@@ -873,6 +879,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "annotationEdit" -> editMark(payload)
             "annotationDelete" -> deleteMark(payload)
             "annotationDeleteBatch" -> deleteMarkBatch()
+            "removedRestore" -> restoreRemoved()
+            "removedDismiss" -> forgetRemoved()
             "inkGo" -> openInk(payload)
             "inkMarks" -> showInkMarks()
             "inkMarkTexts" -> refreshInkMarkTexts()
@@ -2844,8 +2852,39 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun deleteMark(id: String) {
         val book = readingBook ?: return
         if (state.s("r.tool.mode") in listOf("annotation", "annotationNote") && state.s("r.tool.id") == id) dismissTool()
+        rememberRemoved(marks = annotations.filter { it.id == id })
         updateAnnotations(annotations.filterNot { it.id == id })
         write { repository.saveReaderAttachment(book, "annotation", id, null) }
+    }
+
+    private fun rememberRemoved(marks: List<ReaderAnnotation> = emptyList(), bookmarks: Map<Int, String> = emptyMap()) {
+        if (marks.isEmpty() && bookmarks.isEmpty()) return
+        removedMarks = marks
+        removedBookmarks = bookmarks
+        state = state.update("r.removed" to mapOf("marks" to marks.size, "bookmarks" to bookmarks.size))
+    }
+
+    private fun forgetRemoved() {
+        removedMarks = emptyList()
+        removedBookmarks = emptyMap()
+        if (state.value("r.removed") != null) state = state.update("r.removed" to null)
+    }
+
+    /** Puts back the marks or the bookmark deleted last, as they were. */
+    private fun restoreRemoved() {
+        val book = readingBook ?: return forgetRemoved()
+        val marks = removedMarks.filter { removed -> annotations.none { it.id == removed.id } }
+        val pages = removedBookmarks.filterKeys { it !in bookmarks }
+        forgetRemoved()
+        if (marks.isNotEmpty()) {
+            updateAnnotations(annotations + marks)
+            write { for (mark in marks) repository.saveReaderAttachment(book, "annotation", mark.id, mark.encode()) }
+        }
+        if (pages.isNotEmpty()) {
+            bookmarks.putAll(pages)
+            write { for ((page, location) in pages) repository.saveReaderAttachment(book, "bookmark", page.toString(), location) }
+            state = state.update("r.bms" to bookmarks.keys.sorted())
+        }
     }
 
     private fun deleteMarkBatch() {
@@ -2853,6 +2892,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val ids = state.visibleSelectedNoteIds()
         if (ids.isEmpty()) return
         if (state.s("r.tool.mode") in listOf("annotation", "annotationNote") && state.s("r.tool.id") in ids) dismissTool()
+        rememberRemoved(marks = annotations.filter { it.id in ids })
         updateAnnotations(annotations.filterNot { it.id in ids })
         state = state.update("r.notes.select" to false, "r.notes.selected" to emptyList<String>(), "r.notes.confirmDelete" to false)
         write {
@@ -4126,7 +4166,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun deleteBookmark(page: Int) {
         val book = readingBook ?: return
-        if (bookmarks.remove(page) == null) return
+        val location = bookmarks.remove(page) ?: return
+        rememberRemoved(bookmarks = mapOf(page to location))
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), null) }
         state = state.update("r.bms" to bookmarks.keys.sorted())
     }
@@ -4425,9 +4466,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun closeDocument() {
+        removedMarks = emptyList()
+        removedBookmarks = emptyMap()
         inkHistories.clear()
         epubLayout = null
-        state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null)
+        state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
         closeComparison()
         finishReadingSession()
         stopSpeech()

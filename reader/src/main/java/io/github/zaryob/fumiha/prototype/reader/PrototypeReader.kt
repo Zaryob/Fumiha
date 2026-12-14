@@ -511,6 +511,26 @@ private fun ReadingScreen(
                         B("close", "Kapat", "scrapToastDismiss", Modifier.size(48.dp), io = true)
                     }
                 }
+                // A mark deleted on the page itself, with the menu closed, offers its way back here; in the
+                // notes and bookmarks lists the offer is a row of the list.
+                val removedText = removedSummary(state)
+                if (removedText != null && !state.b("r.menu") && toastNoteId.isEmpty() && !fullNotebook) {
+                    // Over the page the offer does not wait for ever: it goes after a while, as a notice does.
+                    val dismiss = LocalDispatch.current
+                    LaunchedEffect(removedText) {
+                        kotlinx.coroutines.delay(REMOVED_NOTICE_MS)
+                        dismiss("removedDismiss")
+                    }
+                    RemovedRow(
+                        removedText,
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(top = if (returnNoteId.isNotEmpty()) 68.dp else 14.dp, start = 16.dp, end = 16.dp)
+                            .widthIn(max = 560.dp)
+                            .background(Paper).border(1.5.dp, Ink)
+                            .consumeBackgroundTaps()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
                 val message = tr(state.s("msg")).ifEmpty {
                     if (showFillHint) stringResource(R.string.reader_pen_fill_hint) else ""
                 }
@@ -1076,3 +1096,5 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
         B("speak", "Ses", "stub:Android TTS ses listesi açılır", Modifier.weight(1f), io = true, sub = tr("Türkçe"))
     }
 }
+
+private const val REMOVED_NOTICE_MS = 10_000L
