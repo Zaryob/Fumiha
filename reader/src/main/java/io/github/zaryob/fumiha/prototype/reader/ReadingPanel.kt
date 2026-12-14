@@ -90,6 +90,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import io.github.zaryob.fumiha.prototype.data.minutesLeftInBook
 import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.inkSheetPage
+import io.github.zaryob.fumiha.prototype.data.InkSnippet
+import io.github.zaryob.fumiha.prototype.data.inkSnippet
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -849,6 +851,7 @@ private fun InlinePageBox(page: Int, maxPage: Int, label: String) {
 private data class Entry(
     val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
     val action: String? = null, val deleteAction: String? = null, val indent: Int = 0,
+    val snippet: InkSnippet? = null,
     val annotationId: String? = null, val noteType: String = "", val colorIndex: Int = -1, val chapter: String = "",
 )
 
@@ -981,7 +984,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     }
     val entries = when (toc) {
         "ink" -> inkForBook.map { (page, count) ->
-            if (live) Entry(page, stringResource(R.string.reader_page_short, page), pluralStringResource(R.plurals.tools_ink_strokes, count, count), "pen")
+            // The page's opening words beside its number: what was written says more than how many strokes it took.
+            if (live) Entry(inkSheetPage(page), stringResource(R.string.reader_page_short, inkSheetPage(page)), pluralStringResource(R.plurals.tools_ink_strokes, count, count), "pen",
+                action = "inkGo:$page", snippet = remember(allInk["${book.id}:$page"]) { inkSnippet(state.pageInk(page)) })
             else Entry(page, chapterLabel(state, page), pluralStringResource(R.plurals.reader_strokes, count, count, page), "pen")
         } + if (notebookStrokes > 0) listOf(Entry(
             0, tr("El yazısı notu"), pluralStringResource(R.plurals.tools_ink_strokes, notebookStrokes, notebookStrokes), "pen",
@@ -1124,7 +1129,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     B("trash", "Sil", entry.deleteAction, io = true)
                 }
             } else {
-                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected, indent = entry.indent)
+                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected, indent = entry.indent, handwriting = entry.snippet)
             }
         }
     }
@@ -1237,7 +1242,7 @@ private fun bookNotes(id: Int, hl: String, page: Int): List<Entry> {
 @Composable
 internal fun EntryRow(
     label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false, match: String = "",
-    modifier: Modifier = Modifier.fillMaxWidth(), indent: Int = 0,
+    modifier: Modifier = Modifier.fillMaxWidth(), indent: Int = 0, handwriting: InkSnippet? = null,
 ) {
     MirroredRow(
         modifier
@@ -1268,7 +1273,28 @@ internal fun EntryRow(
         Text(snippet, Modifier.weight(1f), color = Ink, fontSize = 15.sp,
             fontWeight = if (selected) FontWeight.Bold else if (indent > 0) FontWeight.Normal else FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (handwriting != null) InkSnippetView(handwriting)
         Text(detail, color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** A piece of handwriting drawn small in black, kept in proportion and set against the end of its box. */
+@Composable
+private fun InkSnippetView(snippet: InkSnippet) {
+    Canvas(Modifier.size(width = 132.dp, height = 38.dp)) {
+        val scale = minOf(size.width / snippet.width, size.height / snippet.height)
+        val width = snippet.width * scale
+        val height = snippet.height * scale
+        val left = size.width - width
+        val top = (size.height - height) / 2f
+        val pen = 1.5.dp.toPx()
+        snippet.lines.forEach { line ->
+            val points = line.map { (x, y) -> Offset(left + x * width, top + y * height) }
+            if (points.size == 1) drawCircle(Ink, pen, points[0])
+            else for (index in 1 until points.size) {
+                drawLine(Ink, points[index - 1], points[index], pen, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
     }
 }
 

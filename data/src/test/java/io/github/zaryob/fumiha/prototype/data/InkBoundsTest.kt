@@ -34,4 +34,44 @@ class InkBoundsTest {
         // Ordinary ink between two marks does not split them; a gap of a whole line does.
         assertEquals(listOf(listOf(0, 2), listOf(3), listOf(4), listOf(5)), inkMarkGroups(strokes))
     }
+
+    private fun pen(vararg points: Pair<Float, Float>, kind: String = "pen") =
+        DemoStroke(3f, "#1E1D1B", encodeInkSamples(points.map { InkSample(it.first, it.second) }), kind)
+
+    @Test
+    fun aSnippetIsTheFirstWordWrittenOnThePage() {
+        val word = listOf(pen(100f to 200f, 140f to 260f), pen(150f to 200f, 200f to 260f))
+        val farAway = pen(700f to 1000f, 760f to 1040f)
+        val snippet = inkSnippet(word + farAway + pen(210f to 200f, 250f to 260f))!!
+
+        // The stroke across the page ends the piece, and so does everything drawn after it.
+        assertEquals(2, snippet.lines.size)
+        assertEquals(100f, snippet.width)
+        assertEquals(60f, snippet.height)
+        assertEquals(0f to 0f, snippet.lines[0].first())
+        assertEquals(1f to 1f, snippet.lines[1].last())
+    }
+
+    @Test
+    fun marksOverTheTextAndOversizedStrokesAreNotHandwriting() {
+        assertEquals(null, inkSnippet(listOf(mark(200f), mark(231f, kind = "underline"))))
+        assertEquals(null, inkSnippet(emptyList()))
+        // A frame drawn first is skipped; the word inside it is the snippet.
+        val frame = pen(50f to 50f, 950f to 50f, 950f to 900f, 50f to 900f)
+        val snippet = inkSnippet(listOf(mark(100f), frame, pen(300f to 300f, 360f to 340f)))!!
+        assertEquals(1, snippet.lines.size)
+        // A single dot gets a box large enough to draw in, and sits in its middle.
+        val dot = inkSnippet(listOf(pen(400f to 400f)))!!
+        assertEquals(12f, dot.width)
+        assertEquals(0.5f to 0.5f, dot.lines.single().single())
+    }
+
+    @Test
+    fun aLongStrokeIsThinnedButKeepsItsEnds() {
+        val long = pen(*Array(500) { 100f + it * 0.5f to 300f + (it % 7) })
+        val line = inkSnippet(listOf(long))!!.lines.single()
+        assertTrue(line.size <= 50)
+        assertEquals(0f, line.first().first)
+        assertEquals(1f, line.last().first)
+    }
 }
