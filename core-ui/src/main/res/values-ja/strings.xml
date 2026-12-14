@@ -375,6 +375,16 @@
     <string name="p_yesil">"緑"</string>
     <string name="p_sari">"黄"</string>
     <string name="p_pembe">"ピンク"</string>
+    <string name="p_mor">"紫"</string>
+    <string name="p_turuncu">"オレンジ"</string>
+    <string name="p_turkuaz">"ターコイズ"</string>
+    <string name="p_kahverengi">"茶"</string>
+    <string name="p_arduvaz">"スレート"</string>
+    <string name="p_zeytin">"オリーブ"</string>
+    <string name="p_gok_mavisi">"空色"</string>
+    <string name="p_mercan">"コーラル"</string>
+    <string name="p_beyaz">"白"</string>
+    <string name="p_koyu_gri">"濃いグレー"</string>
     <string name="p_son_okunan_12_kitap_sayfali_listede_acilir">"最近読んだ12冊をページ単位のリストで表示"</string>
     <string name="p_yeni_raf_ad_girisi_alt_kartta_acilir">"新しい本棚：下のパネルで名前を入力"</string>
     <string name="p_tasi_hedef_klasor_secici_acilir">"移動：移動先のフォルダを選択"</string>

@@ -375,6 +375,16 @@
     <string name="p_yesil">"Yeşil"</string>
     <string name="p_sari">"Sarı"</string>
     <string name="p_pembe">"Pembe"</string>
+    <string name="p_mor">"Mor"</string>
+    <string name="p_turuncu">"Turuncu"</string>
+    <string name="p_turkuaz">"Turkuaz"</string>
+    <string name="p_kahverengi">"Kahverengi"</string>
+    <string name="p_arduvaz">"Arduvaz"</string>
+    <string name="p_zeytin">"Zeytin"</string>
+    <string name="p_gok_mavisi">"Gök mavisi"</string>
+    <string name="p_mercan">"Mercan"</string>
+    <string name="p_beyaz">"Beyaz"</string>
+    <string name="p_koyu_gri">"Koyu gri"</string>
     <string name="p_son_okunan_12_kitap_sayfali_listede_acilir">"Son okunan 12 kitap sayfalı listede açılır"</string>
     <string name="p_yeni_raf_ad_girisi_alt_kartta_acilir">"Yeni raf: ad girişi alt kartta açılır"</string>
     <string name="p_tasi_hedef_klasor_secici_acilir">"Taşı: hedef klasör seçici açılır"</string>

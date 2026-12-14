@@ -601,7 +601,7 @@ internal fun QuickToolStrip(
     reversed: Boolean,
     side: String,
 ) {
-    val cell = BarItem * scale
+    val cell = (BarItem * scale).coerceAtLeast(48.dp)
     // No fold button: the pen button beside the bar, or a tap on the page, puts it away.
     val entries: List<@Composable () -> Unit> = shortcutEntries(state, penSupported, cell, penSection = false)
     val container = Modifier
@@ -786,7 +786,7 @@ private fun PenPanel(
                 PanelTitle(stringResource(R.string.reader_pen_lasso))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(stringResource(R.string.reader_pen_lasso_capture), "lassoNote", selected = true, horizontalPadding = 10.dp)
-                    T("İptal", "lassoCancel", horizontalPadding = 10.dp)
+                    T(tr("Vazgeç"), "lassoCancel", horizontalPadding = 10.dp)
                 }
             }
             "dock" -> PenDockPanel(state)
@@ -826,7 +826,7 @@ private fun PenStylePanel(state: UiState) {
             val removeLabel = stringResource(R.string.reader_pen_remove_slot)
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(ControlShape)
                     .semantics { contentDescription = removeLabel }
                     .action("penPresetRemove:$slot", role = Role.Button),

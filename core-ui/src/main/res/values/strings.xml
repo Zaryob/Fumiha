@@ -375,6 +375,16 @@
     <string name="p_yesil">"Green"</string>
     <string name="p_sari">"Yellow"</string>
     <string name="p_pembe">"Pink"</string>
+    <string name="p_mor">"Purple"</string>
+    <string name="p_turuncu">"Orange"</string>
+    <string name="p_turkuaz">"Teal"</string>
+    <string name="p_kahverengi">"Brown"</string>
+    <string name="p_arduvaz">"Slate"</string>
+    <string name="p_zeytin">"Olive"</string>
+    <string name="p_gok_mavisi">"Sky blue"</string>
+    <string name="p_mercan">"Coral"</string>
+    <string name="p_beyaz">"White"</string>
+    <string name="p_koyu_gri">"Dark gray"</string>
     <string name="p_son_okunan_12_kitap_sayfali_listede_acilir">"The 12 most recently read books open in a paginated list"</string>
     <string name="p_yeni_raf_ad_girisi_alt_kartta_acilir">"New shelf: enter a name in the bottom panel"</string>
     <string name="p_tasi_hedef_klasor_secici_acilir">"Move: choose a destination folder"</string>
