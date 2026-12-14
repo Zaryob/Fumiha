@@ -3735,7 +3735,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep",
-            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "r.a.enc",
+            "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
         val changed = stored.filter { before.value(it) != state.value(it) }
@@ -3955,6 +3955,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.f.customFaces" to preferences.getString("custom.fontFaces", "").orEmpty(),
             "lib.view" to preferences.getString("lib.view", "cover"),
             "lib.sort" to preferences.getString("lib.sort", "recent"),
+            "notes.sort" to preferences.getString("notes.sort", "recent"),
             "lib.asc" to preferences.getBoolean("lib.asc", false),
         ))
     }

@@ -93,6 +93,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.notebookSorts
+import io.github.zaryob.fumiha.prototype.data.sortedAs
+import androidx.compose.ui.platform.LocalConfiguration
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
 import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
 import io.github.zaryob.fumiha.prototype.reader.drawNotebookInk
@@ -532,7 +535,16 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
             onCancel = { creating = false }, onCreated = { creating = false }, modifier = modifier)
         return
     }
-    val notebooks = state.studyNotebooks()
+    val sort = state.s("notes.sort").takeIf { it in notebookSorts } ?: notebookSorts.first()
+    val locale = LocalConfiguration.current.locales[0]
+    val listed = state.studyNotebooks()
+    val notebooks = remember(listed, sort, locale) { listed.sortedAs(sort, java.text.Collator.getInstance(locale)) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    val sortLabels = mapOf(
+        "recent" to stringResource(R.string.scrap_sort_recent),
+        "title" to stringResource(R.string.scrap_sort_title),
+        "book" to stringResource(R.string.scrap_sort_book),
+    )
     val previews = model.notebookPreviews
     val menuFor = menuId?.let { id -> notebooks.firstOrNull { it.id == id } }
     val fontScale = LocalDensity.current.fontScale
@@ -548,6 +560,10 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                 Spacer(Modifier.weight(1f))
                 Text(pluralStringResource(R.plurals.scrap_notebook_count, notebooks.size, notebooks.size),
                     color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+                if (notebooks.size > 1) {
+                    WordAction(sortLabels.getValue(sort) + " ⌄", Modifier.testTag("notebook-index-sort")
+                        .semantics { contentDescription = sortLabels.getValue(sort) }) { menuId = null; sorting = true }
+                }
                 WordAction(stringResource(R.string.scrap_new_notebook), Modifier.testTag("notebook-index-new")) { creating = true }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = INDEX_PAD)) {
@@ -632,6 +648,27 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                             Text("${page + 1} / $pages", Modifier.padding(horizontal = 8.dp), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             BarButton("right", stringResource(R.string.scrap_next_page), enabled = page < pages - 1) { shownPage = page + 1 }
                         }
+                    }
+                }
+            }
+        }
+        if (sorting) {
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { sorting = false })
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Paper).consumeBackgroundTaps()
+                    .drawBehind { drawRect(Ink, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
+                    .padding(horizontal = INDEX_PAD, vertical = 10.dp).testTag("notebook-sort-sheet"),
+            ) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.scrap_sort), Modifier.weight(1f), color = Ink, fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1)
+                    WordAction(stringResource(R.string.scrap_close)) { sorting = false }
+                }
+                notebookSorts.forEachIndexed { index, key ->
+                    SheetRow(sortLabels.getValue(key), last = index == notebookSorts.lastIndex, chosen = key == sort) {
+                        sorting = false
+                        shownPage = 0
+                        dispatch("set:notes.sort:$key")
                     }
                 }
             }
@@ -731,16 +768,21 @@ private fun NotebookActions(notebook: io.github.zaryob.fumiha.prototype.data.Stu
 }
 
 @Composable
-private fun SheetRow(label: String, last: Boolean = false, onClick: () -> Unit) {
+private fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (last) Modifier else Modifier.drawBehind {
                 val line = 1.dp.toPx()
                 drawRect(Ink, Offset(0f, size.height - line), Size(size.width, line))
             })
+            .semantics { if (chosen) selected = true }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-    ) { Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, maxLines = 1) }
+    ) {
+        Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        // The choice in force is marked by a tick as well as by weight.
+        if (chosen) Icon("done", Modifier.size(18.dp), Ink)
+    }
 }
 
 /** A stroke on a sheet shown at [scale] pixels to the unit. */

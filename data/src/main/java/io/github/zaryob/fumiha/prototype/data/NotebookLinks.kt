@@ -30,3 +30,21 @@ fun UiState.notebookOfBook(book: Int): StudyNotebookView? {
     val id = (value("notes.byBook") as? Map<*, *>)?.get(book.toString())?.toString() ?: return null
     return studyNotebooks().firstOrNull { it.id == id }
 }
+
+/** The orders the list of notebooks can be shown in; the first is the one it starts in. */
+val notebookSorts = listOf("recent", "title", "book")
+
+/**
+ * The notebooks in the order [sort] names: the one written in last first, by name, or by the book
+ * they belong with (those with no book after the rest). Names are compared with [names], so the
+ * order follows the language's own alphabet.
+ */
+fun List<StudyNotebookView>.sortedAs(sort: String, names: Comparator<in String>): List<StudyNotebookView> = when (sort) {
+    "title" -> sortedWith(compareBy(names, StudyNotebookView::title))
+    "book" -> sortedWith(
+        compareBy<StudyNotebookView> { it.bookTitle.isBlank() }
+            .thenBy(names, StudyNotebookView::bookTitle)
+            .thenBy(names, StudyNotebookView::title),
+    )
+    else -> sortedByDescending(StudyNotebookView::updatedAt)
+}

@@ -219,6 +219,10 @@
     <string name="tools_ocr_empty_page">このページには読み取れるテキストが見つかりませんでした。</string>
     <string name="scrap_all_notebooks">すべてのノート</string>
     <string name="scrap_notebooks">ノート</string>
+    <string name="scrap_sort">並べ替え</string>
+    <string name="scrap_sort_recent">最近書いた順</string>
+    <string name="scrap_sort_title">名前</string>
+    <string name="scrap_sort_book">本</string>
     <string name="scrap_notebook_actions">ノートの操作</string>
     <string name="scrap_save">保存</string>
     <plurals name="scrap_notebook_count">
