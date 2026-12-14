@@ -1465,10 +1465,11 @@ class ReadingActivity : FragmentActivity() {
                 for (mark in marks) {
                     val markColor = if (mark.style != "highlight") {
                         Color.Black
-                    } else if (state.color && mark.colorIndex in 0..2) {
+                    } else if (state.color && mark.colorIndex in 0..3) {
                         when (mark.colorIndex) {
                             1 -> Color(0xFF2E5E8E).copy(alpha = 0.22f)
                             2 -> Color(0xFF3D7051).copy(alpha = 0.22f)
+                            3 -> Color(0xFFB5527A).copy(alpha = 0.22f)
                             else -> Color(0xFFD4A017).copy(alpha = 0.26f)
                         }
                     } else Color.Black.copy(alpha = .18f)

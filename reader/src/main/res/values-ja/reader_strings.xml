@@ -252,6 +252,7 @@
     <string name="reader_notes_color_yellow">黄</string>
     <string name="reader_notes_color_blue">青</string>
     <string name="reader_notes_color_green">緑</string>
+    <string name="reader_notes_color_pink">ピンク</string>
     <string name="reader_notes_bulk_select">選択</string>
     <string name="reader_notes_bulk_done">完了</string>
     <string name="reader_notes_select_all">すべて選択</string>

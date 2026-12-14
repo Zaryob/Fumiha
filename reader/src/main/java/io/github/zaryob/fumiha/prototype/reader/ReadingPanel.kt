@@ -1065,6 +1065,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     0 to R.string.reader_notes_color_yellow,
                     1 to R.string.reader_notes_color_blue,
                     2 to R.string.reader_notes_color_green,
+                    3 to R.string.reader_notes_color_pink,
                 ).forEach { (idx, res) ->
                     T(stringResource(res), "set:r.notes.color:$idx", selected = notesColor == idx, horizontalPadding = 8.dp, fontSize = 12)
                 }

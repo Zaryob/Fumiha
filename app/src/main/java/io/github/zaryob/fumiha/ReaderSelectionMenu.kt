@@ -60,7 +60,7 @@ import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import kotlin.math.roundToInt
 
-private val HIGHLIGHT_SWATCHES = listOf(Color(0xFFD4A017), Color(0xFF2E5E8E), Color(0xFF3D7051))
+private val HIGHLIGHT_SWATCHES = listOf(Color(0xFFD4A017), Color(0xFF2E5E8E), Color(0xFF3D7051), Color(0xFFB5527A))
 private const val GRIP_DRAG_INTERVAL_MS = 120L
 
 /**
@@ -149,7 +149,7 @@ private fun SelectionGrip(which: String, corner: Offset, lineHeight: Float, surf
  */
 @Composable
 private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Composable (() -> Unit)?, dispatch: (String) -> Unit) {
-    val swatch = if (state.color) HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(0, 2)].copy(alpha = .45f) else Ink.copy(alpha = .18f)
+    val swatch = if (state.color) HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f) else Ink.copy(alpha = .18f)
     var more by remember(existing) { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
     val maxMenuWidth = (LocalConfiguration.current.screenWidthDp.dp - 24.dp).coerceAtLeast(300.dp)
@@ -282,6 +282,7 @@ private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit) {
         R.string.tools_sel_yellow,
         R.string.tools_sel_blue,
         R.string.tools_sel_green,
+        R.string.tools_sel_pink,
     )
     Row(
         Modifier
@@ -307,13 +308,13 @@ private fun SelectionColorRow(state: UiState, dispatch: (String) -> Unit) {
                         dispatch("set:r.hlc:$index")
                         dispatch("markSelection:highlight")
                     },
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
                         .then(if (active) Modifier.border(2.dp, Ink).padding(3.dp) else Modifier)
-                        .size(width = 26.dp, height = 14.dp)
+                        .size(width = 22.dp, height = 14.dp)
                         .background(color)
                         .border(1.dp, Ink),
                 )

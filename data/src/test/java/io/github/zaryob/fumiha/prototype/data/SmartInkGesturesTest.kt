@@ -165,6 +165,7 @@ class SmartInkGesturesTest {
         assertEquals("#D4A017", highlightMarkerColor(colorScreen = true, highlightIndex = 0))
         assertEquals("#2E5E8E", highlightMarkerColor(colorScreen = true, highlightIndex = 1))
         assertEquals("#3D7051", highlightMarkerColor(colorScreen = true, highlightIndex = 2))
+        assertEquals("#B5527A", highlightMarkerColor(colorScreen = true, highlightIndex = 3))
         assertEquals("#8C867C", highlightMarkerColor(colorScreen = false, highlightIndex = 0))
         assertEquals("#8C867C", highlightMarkerColor(colorScreen = false, highlightIndex = 1))
     }

@@ -158,6 +158,7 @@
     <string name="tools_sel_yellow">Sarı</string>
     <string name="tools_sel_blue">Mavi</string>
     <string name="tools_sel_green">Yeşil</string>
+    <string name="tools_sel_pink">Pembe</string>
     <string name="tools_passage_not_found">Pasaj bulunamadı — sayfa açıldı</string>
     <string name="tools_scrap_source_missing">Bu alıntının kaynağı kitaplıkta yok.</string>
     <string name="scrap_back_to_book">Kitaba dön</string>

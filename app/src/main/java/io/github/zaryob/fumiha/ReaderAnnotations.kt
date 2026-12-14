@@ -201,6 +201,7 @@ internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Deco
         const val YELLOW = 0xFFF0D98F.toInt()
         const val BLUE = 0xFFB4C6D9.toInt()
         const val GREEN = 0xFFB9CDBF.toInt()
+        const val PINK = 0xFFE0BCCB.toInt()
     }
 }
 
@@ -210,8 +211,9 @@ internal fun ReaderAnnotation.epubStyle(color: Boolean): org.readium.r2.navigato
     "wavy" -> EpubWavyStyle()
     "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(android.graphics.Color.BLACK)
     else -> EpubHighlightStyle(
-        if (color && colorIndex in 0..2) when (colorIndex) {
+        if (color && colorIndex in 0..3) when (colorIndex) {
             1 -> EpubHighlightStyle.BLUE
+            3 -> EpubHighlightStyle.PINK
             2 -> EpubHighlightStyle.GREEN
             else -> EpubHighlightStyle.YELLOW
         } else EpubHighlightStyle.GRAY,

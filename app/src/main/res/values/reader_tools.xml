@@ -158,6 +158,7 @@
     <string name="tools_sel_yellow">Yellow</string>
     <string name="tools_sel_blue">Blue</string>
     <string name="tools_sel_green">Green</string>
+    <string name="tools_sel_pink">Pink</string>
     <string name="tools_passage_not_found">Exact passage not found — opened saved page</string>
     <string name="tools_scrap_source_missing">The source of this quote is not in the library.</string>
     <string name="scrap_back_to_book">Back to book</string>

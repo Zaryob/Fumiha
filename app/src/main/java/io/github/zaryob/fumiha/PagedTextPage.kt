@@ -338,9 +338,10 @@ private fun buildPagedAnnotatedString(
             } else if (mark.underline) {
                 SpanStyle(textDecoration = TextDecoration.Underline)
             } else {
-                val bg = if (colorEnabled && mark.colorIndex in 0..2) {
+                val bg = if (colorEnabled && mark.colorIndex in 0..3) {
                     when (mark.colorIndex) {
                         1 -> Color(0xFFB8CFE6)
+                        3 -> Color(0xFFE6BFD0)
                         2 -> Color(0xFFBBD7C5)
                         else -> Color(0xFFF2DE9B)
                     }

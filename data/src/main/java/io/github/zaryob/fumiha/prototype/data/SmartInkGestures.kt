@@ -22,6 +22,7 @@ fun highlightMarkerColor(colorScreen: Boolean, highlightIndex: Int): String = wh
     !colorScreen -> "#8C867C"
     highlightIndex == 1 -> "#2E5E8E"
     highlightIndex == 2 -> "#3D7051"
+    highlightIndex == 3 -> "#B5527A"
     else -> "#D4A017"
 }
 

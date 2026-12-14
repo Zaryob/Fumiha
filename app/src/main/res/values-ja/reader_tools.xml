@@ -159,6 +159,7 @@
     <string name="tools_sel_yellow">黄</string>
     <string name="tools_sel_blue">青</string>
     <string name="tools_sel_green">緑</string>
+    <string name="tools_sel_pink">ピンク</string>
     <string name="tools_passage_not_found">該当する箇所が見つからないため、保存したページを開きました</string>
     <string name="tools_scrap_source_missing">この引用の出典はライブラリにありません。</string>
     <string name="scrap_back_to_book">本に戻る</string>
