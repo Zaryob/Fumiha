@@ -116,7 +116,7 @@ internal fun NewNotebookCreatorPane(
         ) {
             PickerButton("back", stringResource(R.string.scrap_back), onClick = onCancel)
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 12.dp),
+                Modifier.weight(1f).heightIn(min = 48.dp).border(1.dp, Ink, FlatShape).padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (title.isEmpty()) {
@@ -253,7 +253,7 @@ private fun TemplateCatalog(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
         val ids = when (tab) {
             // Covers are not paper, so they never show up among the recently used ones.
             PaperTemplateCategory.RECENT -> model.recentTemplates.filter { id ->
@@ -339,12 +339,12 @@ private fun TemplateCard(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             val face = Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT)
-                .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else HairlineStrong)
+                .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else Ink)
                 .testTag("scrapbook-template-$id")
                 .semantics { this.selected = selected; contentDescription = label }
                 .clickable(role = Role.Button, onClick = onClick)
             if (id == COVER_NONE_ID) {
-                Box(face.background(PaperLift), contentAlignment = Alignment.Center) {
+                Box(face.background(Paper), contentAlignment = Alignment.Center) {
                     Text(label, color = InkSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
             } else {
@@ -352,7 +352,7 @@ private fun TemplateCard(
             }
             if (selected) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(Ink, CardShape),
+                    Modifier.align(Alignment.BottomEnd).padding(6.dp).size(26.dp).background(Ink, FlatShape),
                     contentAlignment = Alignment.Center,
                 ) { Icon("done", Modifier.size(16.dp), Paper) }
             }
@@ -364,7 +364,7 @@ private fun TemplateCard(
                         .clickable(role = Role.Button, onClick = onDelete),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(32.dp).background(Paper, ControlShape).border(1.dp, HairlineStrong, ControlShape),
+                    Box(Modifier.size(32.dp).background(Paper, FlatShape).border(1.dp, Ink, FlatShape),
                         contentAlignment = Alignment.Center) { Icon("trash", Modifier.size(16.dp), Ink) }
                 }
             }
@@ -417,8 +417,8 @@ private fun PdfPageDialog(model: ReadingModel, pending: CustomTemplateImportResu
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT).background(PaperLift)
-                        .border(1.dp, HairlineStrong)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT).background(Paper)
+                        .border(1.dp, Ink)) {
                         thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                     }
                     Text(label, color = Ink, fontSize = 13.sp)
@@ -445,9 +445,9 @@ private fun PickerDialog(title: String, onDismiss: () -> Unit, content: @Composa
 @Composable
 private fun ScopeButton(label: String, active: Boolean, tag: String, onClick: () -> Unit) {
     Box(
-        Modifier.heightIn(min = 48.dp).clip(ControlShape)
-            .background(if (active) PaperTint else PaperLift)
-            .border(if (active) 2.dp else 1.dp, if (active) Ink else HairlineStrong, ControlShape)
+        Modifier.heightIn(min = 48.dp).clip(FlatShape)
+            .background(Paper)
+            .border(if (active) 2.dp else 1.dp, if (active) Ink else Ink, FlatShape)
             .testTag(tag).semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -466,8 +466,8 @@ private fun PickerButton(
     onClick: () -> Unit,
 ) {
     Box(
-        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(ControlShape)
-            .then(if (emphasized) Modifier.border(1.5.dp, Ink, ControlShape) else Modifier)
+        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(FlatShape)
+            .then(if (emphasized) Modifier.border(1.5.dp, Ink, FlatShape) else Modifier)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
@@ -493,3 +493,6 @@ private fun categoryLabel(category: PaperTemplateCategory): Int = when (category
     PaperTemplateCategory.COVER -> R.string.scrap_cat_cover
     PaperTemplateCategory.CUSTOM -> R.string.scrap_cat_custom
 }
+
+/** Square corners, as on the notebook's bars and the library. */
+private val FlatShape = androidx.compose.ui.graphics.RectangleShape

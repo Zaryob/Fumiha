@@ -79,6 +79,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -182,11 +183,11 @@ internal fun ScrapbookPane(
     if (highlights) {
         ScrapbookHighlights(model, state, Modifier.weight(.42f).fillMaxHeight(), allowDrag = true,
             onClose = { highlights = false }, onPick = {})
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Hairline))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
     }
     Column(
         Modifier.weight(1f).fillMaxHeight()
-            .then(if (placement == "split") Modifier.registerOverlayBounds("splitPane").border(1.dp, HairlineStrong) else Modifier),
+            .then(if (placement == "split") Modifier.registerOverlayBounds("splitPane").border(1.dp, Ink) else Modifier),
     ) {
         // Header: where you are, a way to another notebook, and out.
         Row(
@@ -199,7 +200,7 @@ internal fun ScrapbookPane(
                 "full" -> BarButton("back", stringResource(R.string.scrap_all_notebooks)) { dispatch("notesIndex") }
             }
             Row(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(ControlShape).testTag("scrapbook-title")
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(FlatShape).testTag("scrapbook-title")
                     .clickable(role = Role.Button) { layoutMenu = false; choosing = !choosing }.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -234,27 +235,35 @@ internal fun ScrapbookPane(
             val style = state.s("r.splitStyle", "h")
             val ratio = state.s("r.splitRatio", "55").ifEmpty { "55" }
             val swapped = state.b("r.splitSwap")
-            FlowRow(
-                Modifier.fillMaxWidth().background(PaperLift).padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            // Opens over the page, as the notebook list does, so the page keeps its size and place.
+            val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
+            androidx.compose.ui.window.Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, below),
+                onDismissRequest = { layoutMenu = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                BarButton(null, stringResource(R.string.scrap_side_by_side), text = true, emphasized = style == "h") {
-                    dispatch("set:r.splitStyle:h")
-                }
-                BarButton(null, stringResource(R.string.scrap_stacked), text = true, emphasized = style == "v") {
-                    dispatch("set:r.splitStyle:v")
-                }
-                listOf("55" to "45/55", "50" to "50/50", "40" to "60/40").forEach { (key, label) ->
-                    BarButton(null, label, text = true, emphasized = ratio == key) { dispatch("set:r.splitRatio:$key") }
-                }
-                BarButton("swap", stringResource(R.string.scrap_swap_sides), text = true, emphasized = swapped) {
-                    dispatch("tog:r.splitSwap")
+                FlowRow(
+                    Modifier.widthIn(max = 340.dp).background(Paper).border(1.5.dp, Ink).padding(10.dp).testTag("scrapbook-layout-menu"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BarButton(null, stringResource(R.string.scrap_side_by_side), text = true, emphasized = style == "h") {
+                        dispatch("set:r.splitStyle:h")
+                    }
+                    BarButton(null, stringResource(R.string.scrap_stacked), text = true, emphasized = style == "v") {
+                        dispatch("set:r.splitStyle:v")
+                    }
+                    listOf("55" to "45/55", "50" to "50/50", "40" to "60/40").forEach { (key, label) ->
+                        BarButton(null, label, text = true, emphasized = ratio == key) { dispatch("set:r.splitRatio:$key") }
+                    }
+                    BarButton("swap", stringResource(R.string.scrap_swap_sides), text = true, emphasized = swapped) {
+                        dispatch("tog:r.splitSwap")
+                    }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
         // The notebook list opens over the page instead of replacing it, so the page keeps its place.
         if (choosing) {
             val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
@@ -279,31 +288,12 @@ internal fun ScrapbookPane(
                 }
             }
         }
-        // Tools.
-        Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ModeButton("select", stringResource(R.string.scrap_select), "select", book, showToolLabels)
-            ModeButton("pen", stringResource(R.string.scrap_pen), "pen", book, showToolLabels)
-            ModeButton("keyboard", stringResource(R.string.scrap_text), "text", book, showToolLabels)
-            Spacer(Modifier.weight(1f))
-            if (book.selection.isNotEmpty()) BarButton("trash", stringResource(R.string.scrap_delete)) { book.deleteSelection() }
-            BarButton("ruled", stringResource(R.string.scrap_paper_template), text = showToolLabels, emphasized = pickingTemplate,
-                enabled = book.loaded, modifier = Modifier.testTag("scrapbook-template-button")) {
-                book.finishEditing()
-                choosing = false
-                layoutMenu = false
-                pickingTemplate = true
-            }
-            BarButton("undo", stringResource(R.string.scrap_undo), enabled = book.canUndo) { book.finishEditing(); book.undo() }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        // Tools. A quote waiting to be placed takes the row over: nothing else is done until it has a
+        // place, and a row added for it would shrink the page just as a spot on it is being chosen.
         val pending = book.pending
         if (pending != null) {
             Row(
-                Modifier.fillMaxWidth().background(PaperTint).padding(horizontal = 14.dp, vertical = 6.dp).testTag("scrapbook-placing"),
+                Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 14.dp).testTag("scrapbook-placing"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -320,7 +310,28 @@ internal fun ScrapbookPane(
                     modifier = Modifier.testTag("scrapbook-place-here")) { book.placeAuto() }
                 BarButton(null, stringResource(R.string.scrap_cancel), text = true) { book.pending = null }
             }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModeButton("select", stringResource(R.string.scrap_select), "select", book, showToolLabels)
+                ModeButton("pen", stringResource(R.string.scrap_pen), "pen", book, showToolLabels)
+                ModeButton("keyboard", stringResource(R.string.scrap_text), "text", book, showToolLabels)
+                Spacer(Modifier.weight(1f))
+                if (book.selection.isNotEmpty()) BarButton("trash", stringResource(R.string.scrap_delete)) { book.deleteSelection() }
+                BarButton("ruled", stringResource(R.string.scrap_paper_template), text = showToolLabels, emphasized = pickingTemplate,
+                    enabled = book.loaded, modifier = Modifier.testTag("scrapbook-template-button")) {
+                    book.finishEditing()
+                    choosing = false
+                    layoutMenu = false
+                    pickingTemplate = true
+                }
+                BarButton("undo", stringResource(R.string.scrap_undo), enabled = book.canUndo) { book.finishEditing(); book.undo() }
+            }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
         Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
             if (book.loaded && pagesOverview) {
                 // Takes the sheet's place, so the pen engine lets go of it while the pages are shown.
@@ -347,7 +358,7 @@ internal fun ScrapbookPane(
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         ) {
             Row(
-                Modifier.clip(ControlShape).border(1.dp, HairlineStrong, ControlShape),
+                Modifier.clip(FlatShape).border(1.dp, Ink, FlatShape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarButton("left", stringResource(R.string.scrap_previous_page), enabled = book.pageIndex > 0) { book.finishEditing(); book.goTo(book.pageIndex - 1) }
@@ -384,7 +395,7 @@ internal fun ScrapbookPane(
                 }
                 BarButton("right", stringResource(R.string.scrap_next_page), enabled = book.pageIndex < book.pages.lastIndex) { book.finishEditing(); book.goTo(book.pageIndex + 1) }
             }
-            Box(Modifier.clip(ControlShape).border(1.dp, HairlineStrong, ControlShape)) {
+            Box(Modifier.clip(FlatShape).border(1.dp, Ink, FlatShape)) {
                 BarButton("plus", stringResource(R.string.scrap_add_page)) { book.finishEditing(); book.addPage(); pagesOverview = false }
             }
         }
@@ -404,7 +415,7 @@ private fun ScrapbookSourcePane(model: ReadingModel, state: UiState, modifier: M
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Paper).consumeBackgroundTaps(),
         ) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             Row(
                 Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -433,7 +444,7 @@ private fun ScrapbookHighlights(
         if (allBooks) catalog = model.libraryScrapHighlights()
     }
     val items = if (allBooks) catalog else current
-    Column(modifier.background(PaperLift).consumeBackgroundTaps().pointerInput(Unit) {
+    Column(modifier.background(Paper).consumeBackgroundTaps().pointerInput(Unit) {
         detectDragGestures { change, _ -> change.consume() }
     }) {
         Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -443,7 +454,7 @@ private fun ScrapbookHighlights(
                 BarButton(null, stringResource(if (allBooks) R.string.scrap_all_books else R.string.scrap_this_book)) { allBooks = !allBooks }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
         if (items.isNullOrEmpty()) {
             Text(stringResource(if (items == null) R.string.scrap_loading else R.string.scrap_no_highlights),
                 Modifier.padding(16.dp), color = InkSecondary)
@@ -460,7 +471,7 @@ private fun ScrapbookHighlights(
                     }
                     if (allowDrag) ScrapbookDragHandle(book, item, onClick = pick)
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
             }
         }
     }
@@ -500,79 +511,220 @@ internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onC
 }
 
 /**
- * Every notebook as a small picture of its latest page. Tapping one goes straight to that page; a
- * new notebook opens on its first, empty page, ready to write on.
+ * Every notebook as a small picture of its latest page, laid out as the library lays out its
+ * books: a heading with the count and the one action, a grid that fits the screen and turns in
+ * pages rather than scrolling, and a sheet at the bottom for what can be done with a notebook.
+ * Tapping a notebook opens it at that page; its ··· or a long press brings the sheet.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
     var creating by rememberSaveable { mutableStateOf(false) }
-    // A long press on a notebook asks whether to delete it.
-    var deletingId by rememberSaveable { mutableStateOf<String?>(null) }
-    val deleting = deletingId?.let { id -> state.studyNotebooks().firstOrNull { it.id == id } }
-    if (deleting != null) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { deletingId = null }) {
-            Column(
-                Modifier.widthIn(max = 420.dp).background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("notebook-delete-dialog"),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(stringResource(R.string.scrap_delete_named, deleting.title), color = Ink, fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    BarButton(null, stringResource(R.string.scrap_cancel), text = true) { deletingId = null }
-                    BarButton(null, stringResource(R.string.scrap_delete), text = true, emphasized = true,
-                        modifier = Modifier.testTag("notebook-delete-confirm")) {
-                        dispatch("noteDelete:${deleting.id}")
-                        deletingId = null
-                    }
-                }
-            }
-        }
-    }
+    var menuId by rememberSaveable { mutableStateOf<String?>(null) }
+    var shownPage by rememberSaveable { mutableStateOf(0) }
     val pickCustomFile = LocalPickCustomTemplateFile.current
     if (creating) {
         NewNotebookCreatorPane(model, state, { onImported -> pickCustomFile?.invoke(onImported) },
             onCancel = { creating = false }, onCreated = { creating = false }, modifier = modifier)
         return
     }
+    val notebooks = state.studyNotebooks()
     val previews = model.notebookPreviews
-    Column(
-        modifier.background(Paper).consumeBackgroundTaps().imePadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 18.dp).testTag("notebook-index"),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        NewNotebookButton("notebook-index-new") { creating = true }
-        // As many columns as fit, with the cards sharing the width, so no strip of the screen is left
-        // empty and more notebooks are in view at once.
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = 20.dp
-        val columns = ((maxWidth + gap) / (NOTEBOOK_CARD_MIN + gap)).toInt().coerceAtLeast(2)
-        val cardWidth = (maxWidth - gap * (columns - 1)) / columns
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-            state.studyNotebooks().forEach { notebook ->
-                val preview = previews[notebook.id]
-                Column(
-                    Modifier.width(cardWidth).clip(ControlShape).testTag("notebook-index-item")
-                        .combinedClickable(
-                            role = Role.Button,
-                            onLongClickLabel = stringResource(R.string.scrap_delete),
-                            onLongClick = { deletingId = notebook.id },
-                        ) { dispatch("noteOpen:${notebook.id}") }.padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ThumbnailTemplates(model) {
-                        PagePreview(preview?.page ?: ScrapPage(), notebook.template, state.color, Modifier.fillMaxWidth())
+    val menuFor = menuId?.let { id -> notebooks.firstOrNull { it.id == id } }
+    val fontScale = LocalDensity.current.fontScale
+    Box(modifier.background(Paper).consumeBackgroundTaps().testTag("notebook-index")) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = INDEX_PAD, end = INDEX_PAD, top = 14.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.scrap_notebooks), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text(pluralStringResource(R.plurals.scrap_notebook_count, notebooks.size, notebooks.size),
+                    color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+                WordAction(stringResource(R.string.scrap_new_notebook), Modifier.testTag("notebook-index-new")) { creating = true }
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = INDEX_PAD)) {
+                val columns = when {
+                    maxWidth < 472.dp -> 3
+                    maxWidth < 912.dp -> 4
+                    else -> 5
+                }
+                val gap = 18.dp
+                // Under each page: 7 dp, a two-line 14 sp title, 3 dp and one 13 sp line, at 1.3 line height.
+                val caption = (10f + (2 * 14 * 1.3f + 13 * 1.3f) * fontScale + 2f).dp.coerceAtLeast(56.dp)
+                val cell = (maxWidth - gap * (columns - 1)) / columns
+                val body = maxHeight - INDEX_FOOTER - 8.dp
+                var sheet = cell * (SCRAP_HEIGHT / SCRAP_WIDTH)
+                var rows = ((body + gap) / (sheet + caption + gap)).toInt()
+                // A leftover strip nearly a row tall is better spent on one more row of slightly smaller pages.
+                val tighter = (body + gap) / (rows + 1) - gap - caption
+                if (rows < 1 || tighter >= sheet * 0.75f) {
+                    rows += 1
+                    sheet = tighter.coerceAtLeast(96.dp)
+                }
+                val sheetWidth = sheet * (SCRAP_WIDTH / SCRAP_HEIGHT)
+                val perPage = (rows * columns).coerceAtLeast(1)
+                val pages = ((notebooks.size + perPage - 1) / perPage).coerceAtLeast(1)
+                val page = shownPage.coerceIn(0, pages - 1)
+                Column(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        notebooks.drop(page * perPage).take(perPage).chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                row.forEach { notebook ->
+                                    val preview = previews[notebook.id]
+                                    val chosen = notebook.id == menuId
+                                    Column(
+                                        Modifier.weight(1f).testTag("notebook-index-item")
+                                            .semantics { if (chosen) selected = true }
+                                            .combinedClickable(
+                                                interactionSource = null,
+                                                indication = null,
+                                                role = Role.Button,
+                                                onLongClickLabel = stringResource(R.string.scrap_notebook_actions),
+                                                onLongClick = { menuId = notebook.id },
+                                            ) { dispatch("noteOpen:${notebook.id}") },
+                                    ) {
+                                        Box(Modifier.width(sheetWidth).then(if (chosen) Modifier.border(2.5.dp, Ink) else Modifier)) {
+                                            ThumbnailTemplates(model) {
+                                                PagePreview(preview?.page ?: ScrapPage(), notebook.template, state.color, Modifier.fillMaxWidth())
+                                            }
+                                        }
+                                        Row(Modifier.fillMaxWidth().height(caption), verticalAlignment = Alignment.Top) {
+                                            Column(Modifier.weight(1f).padding(top = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(notebook.title, color = Ink, fontSize = 14.sp, lineHeight = (14 * 1.3f).sp,
+                                                    fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                                                if (preview != null) {
+                                                    Text(stringResource(R.string.scrap_page_of, preview.pageNumber, preview.pageCount),
+                                                        color = InkSecondary, fontSize = 13.sp, lineHeight = (13 * 1.3f).sp, maxLines = 1)
+                                                }
+                                            }
+                                            val actionsLabel = stringResource(R.string.scrap_notebook_actions)
+                                            Box(
+                                                Modifier.size(48.dp).testTag("notebook-index-more")
+                                                    .semantics { contentDescription = actionsLabel }
+                                                    .clickable(interactionSource = null, indication = null, role = Role.Button) { menuId = notebook.id },
+                                                contentAlignment = Alignment.Center,
+                                            ) { Text("···", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                                        }
+                                    }
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
-                    Text(notebook.title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
-                    if (preview != null) {
-                        Text(stringResource(R.string.scrap_page_of, preview.pageNumber, preview.pageCount), color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+                    Row(Modifier.fillMaxWidth().height(INDEX_FOOTER), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        if (pages > 1) {
+                            BarButton("left", stringResource(R.string.scrap_previous_page), enabled = page > 0) { shownPage = page - 1 }
+                            Text("${page + 1} / $pages", Modifier.padding(horizontal = 8.dp), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            BarButton("right", stringResource(R.string.scrap_next_page), enabled = page < pages - 1) { shownPage = page + 1 }
+                        }
                     }
                 }
             }
         }
+        if (menuFor != null) {
+            // A touch anywhere else puts the sheet away.
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { menuId = null })
+            NotebookActions(menuFor, Modifier.align(Alignment.BottomCenter), dispatch) { menuId = null }
         }
     }
+}
+
+private val INDEX_PAD = 24.dp
+private val INDEX_FOOTER = 48.dp
+
+/** A word that is a button, as the library's bar and headings have them. */
+@Composable
+private fun WordAction(label: String, modifier: Modifier = Modifier, strong: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
+            .then(if (strong) Modifier.border(1.5.dp, Ink) else Modifier)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (strong) 14.dp else 6.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+}
+
+/**
+ * What can be done with one notebook, on a sheet along the bottom edge: open it, give it another
+ * name, or delete it. Renaming and the delete question take the sheet's place rather than opening
+ * a window over it.
+ */
+@Composable
+private fun NotebookActions(notebook: io.github.zaryob.fumiha.prototype.data.StudyNotebookView, modifier: Modifier, dispatch: (String) -> Unit, close: () -> Unit) {
+    var step by remember(notebook.id) { mutableStateOf("menu") }
+    var name by remember(notebook.id) { mutableStateOf(notebook.title) }
+    Column(
+        modifier.fillMaxWidth().background(Paper).consumeBackgroundTaps().imePadding()
+            .drawBehind { drawRect(Ink, Offset.Zero, Size(size.width, 1.5.dp.toPx())) }
+            .padding(horizontal = INDEX_PAD, vertical = 10.dp).testTag("notebook-actions"),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(notebook.title, Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            WordAction(stringResource(R.string.scrap_close), onClick = close)
+        }
+        when (step) {
+            "rename" -> {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                fun save() {
+                    val trimmed = name.trim()
+                    if (trimmed.isNotEmpty() && trimmed != notebook.title) dispatch("noteRename:${notebook.id}:$trimmed")
+                    close()
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).border(1.5.dp, Ink).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                        BasicTextField(
+                            name,
+                            { name = it.take(60) },
+                            Modifier.fillMaxWidth().focusRequester(focus).testTag("notebook-rename-field"),
+                            singleLine = true,
+                            textStyle = TextStyle(color = Ink, fontSize = 16.sp),
+                            cursorBrush = SolidColor(Ink),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+                        )
+                    }
+                    WordAction(stringResource(R.string.scrap_cancel)) { step = "menu" }
+                    WordAction(stringResource(R.string.scrap_save), strong = true) { save() }
+                }
+            }
+            "delete" -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.scrap_delete_named, notebook.title), Modifier.weight(1f), color = Ink, fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium)
+                WordAction(stringResource(R.string.scrap_cancel)) { step = "menu" }
+                WordAction(stringResource(R.string.scrap_delete), Modifier.testTag("notebook-delete-confirm"), strong = true) {
+                    dispatch("noteDelete:${notebook.id}")
+                    close()
+                }
+            }
+            else -> {
+                SheetRow(stringResource(R.string.scrap_open_short)) { close(); dispatch("noteOpen:${notebook.id}") }
+                SheetRow(stringResource(R.string.scrap_rename)) { step = "rename" }
+                SheetRow(stringResource(R.string.scrap_delete), last = true) { step = "delete" }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(label: String, last: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .then(if (last) Modifier else Modifier.drawBehind {
+                val line = 1.dp.toPx()
+                drawRect(Ink, Offset(0f, size.height - line), Size(size.width, line))
+            })
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, maxLines = 1) }
 }
 
 /** A stroke on a sheet shown at [scale] pixels to the unit. */
@@ -599,7 +751,7 @@ private fun DrawScope.drawScrapStroke(stroke: ScrapStroke, scale: Float, colorSc
 /** A page in miniature: ink as drawn, quotes and text as their outlines with the first words. */
 @Composable
 private fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean, modifier: Modifier) {
-    BoxWithConstraints(modifier.border(1.dp, HairlineStrong)) {
+    BoxWithConstraints(modifier.border(1.dp, Ink)) {
         val density = LocalDensity.current
         val scale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
         val height = with(density) { (SCRAP_HEIGHT * scale).toDp() }
@@ -616,7 +768,7 @@ private fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: 
                         .offset { IntOffset((item.x * scale).roundToInt(), (item.y * scale).roundToInt()) }
                         .width(with(density) { (item.w * scale).toDp() })
                         .heightIn(max = with(density) { (max(item.h, 60f) * scale).toDp() })
-                        .then(if (item.isQuote) Modifier.border(0.75.dp, HairlineStrong, shape).background(Paper, shape) else Modifier)
+                        .then(if (item.isQuote) Modifier.border(0.75.dp, Ink, shape).background(Paper, shape) else Modifier)
                         .padding(with(density) { (10f * scale).toDp() }),
                     color = Ink,
                     fontSize = with(density) { (30f * scale).toSp() },
@@ -643,8 +795,8 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
             val current = notebook.id == activeId
             when {
                 renamingId == notebook.id -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape)
-                        .border(1.5.dp, Ink, ControlShape).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape)
+                        .border(1.5.dp, Ink, FlatShape).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -664,8 +816,8 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
                     BarButton("close", stringResource(R.string.scrap_cancel)) { renamingId = null }
                 }
                 deletingId == notebook.id -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).background(PaperTint)
-                        .border(1.dp, HairlineStrong, ControlShape).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape).background(Paper)
+                        .border(1.dp, Ink, FlatShape).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -678,8 +830,8 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
                     }
                 }
                 else -> Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape)
-                        .border(if (current) 2.dp else 1.dp, if (current) Ink else HairlineStrong, ControlShape)
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape)
+                        .border(if (current) 2.dp else 1.dp, if (current) Ink else Ink, FlatShape)
                         .semantics { selected = current }
                         .clickable(role = Role.Button) { dispatch("noteSelect:${notebook.id}"); close() }
                         .padding(horizontal = 14.dp),
@@ -710,7 +862,7 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
 @Composable
 private fun NewNotebookButton(tag: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).border(1.dp, HairlineStrong, ControlShape)
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(FlatShape).border(1.dp, Ink, FlatShape)
             .testTag(tag).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -724,9 +876,12 @@ private fun NewNotebookButton(tag: String, onClick: () -> Unit) {
 private fun ModeButton(icon: String, label: String, mode: String, book: ScrapbookController, showLabel: Boolean) {
     val active = book.mode == mode
     Row(
-        Modifier.heightIn(min = 48.dp).clip(ControlShape)
-            .background(if (active) PaperTint else Color.Transparent)
-            .border(if (active) 2.dp else 1.dp, if (active) Ink else HairlineStrong, ControlShape)
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+            // The tool in hand is underlined and bold, as the chosen tab is in the library's bar.
+            .then(if (active) Modifier.drawBehind {
+                val rule = 2.5.dp.toPx()
+                drawRect(Ink, Offset(0f, size.height - rule), Size(size.width, rule))
+            } else Modifier)
             .semantics { selected = active; contentDescription = label }
             .testTag("scrapbook-mode-$mode")
             .clickable(role = Role.Button) {
@@ -734,9 +889,9 @@ private fun ModeButton(icon: String, label: String, mode: String, book: Scrapboo
                 book.mode = mode
                 if (mode != "select") book.selection = emptySet()
             }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         Icon(icon, Modifier.size(18.dp), Ink)
         if (showLabel) Text(label, color = Ink, fontSize = 15.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -755,8 +910,8 @@ private fun BarButton(
 ) {
     val tint = if (enabled) Ink else InkTertiary
     Row(
-        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(ControlShape)
-            .then(if (emphasized) Modifier.border(1.5.dp, Ink, ControlShape) else Modifier)
+        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(FlatShape)
+            .then(if (emphasized) Modifier.border(1.5.dp, Ink, FlatShape) else Modifier)
             .semantics { contentDescription = label }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
@@ -1127,8 +1282,10 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.wai
     }
 }
 
-private val NOTEBOOK_CARD_MIN = 168.dp
 // The notebook name row; the notebook list opens right under it.
+/** The notebook's bars are flat, as the library's and the reader's are: square corners and full-ink lines. */
+private val FlatShape = androidx.compose.ui.graphics.RectangleShape
+
 private val NOTEBOOK_HEADER_HEIGHT = 60.dp
 
 // Below this height-to-width share of the fitted size the page stops shrinking and scrolls.
@@ -1197,8 +1354,8 @@ private fun PagesOverview(
                 book.pages.forEachIndexed { index, page ->
                     val current = index == book.pageIndex
                     Column(
-                        Modifier.width(cardWidth).clip(ControlShape)
-                            .border(if (current) 2.dp else 0.dp, if (current) Ink else Color.Transparent, ControlShape)
+                        Modifier.width(cardWidth).clip(FlatShape)
+                            .border(if (current) 2.dp else 0.dp, if (current) Ink else Color.Transparent, FlatShape)
                             .semantics { selected = current }
                             .clickable(role = Role.Button) { onPick(index) }.padding(4.dp)
                             .testTag("scrapbook-page-thumb"),

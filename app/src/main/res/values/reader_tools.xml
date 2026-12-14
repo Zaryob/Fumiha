@@ -216,6 +216,13 @@
     <string name="tools_ocr_go_to_page">Go to page</string>
     <string name="tools_ocr_empty_page">No readable text was found on this page.</string>
     <string name="scrap_all_notebooks">All notebooks</string>
+    <string name="scrap_notebooks">Notebooks</string>
+    <string name="scrap_notebook_actions">Notebook actions</string>
+    <string name="scrap_save">Save</string>
+    <plurals name="scrap_notebook_count">
+        <item quantity="one">%d notebook</item>
+        <item quantity="other">%d notebooks</item>
+    </plurals>
     <string name="scrap_page_of">Page %1$d / %2$d</string>
     <string name="scrap_page_actions">Page actions</string>
     <string name="scrap_all_pages">All pages</string>
