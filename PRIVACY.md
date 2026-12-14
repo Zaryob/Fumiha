@@ -33,7 +33,7 @@ Fumiha connects to the internet only when you open **Calibre** and connect to a 
 
 ## Permissions
 
-Fumiha asks for internet access, for the Calibre connection. Libraries it includes also declare a permission to keep the device awake briefly while they finish their work. Fumiha does not ask for access to all files, your location, contacts, camera or microphone.
+Fumiha asks for internet access, for the Calibre connection. To go on reading aloud after the screen turns off, it runs a foreground service with a notification and keeps the device awake while a book is being spoken; both end when the reading stops. Libraries it includes also declare a permission to keep the device awake briefly while they finish their work. Fumiha does not ask for access to all files, your location, contacts, camera or microphone.
 
 ## Children
 

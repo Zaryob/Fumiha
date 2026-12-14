@@ -92,6 +92,7 @@
     <string name="tools_voice_unavailable">Android sesli okuma ayarlarından çevrimdışı bir %1$s sesi yükle.</string>
     <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
     <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
+    <string name="read_aloud_channel">Sesli okuma</string>
     <string name="tools_display_unavailable">Bu cihazda ekran ayarı değiştirilemedi.</string>
     <string name="tools_pdf_drag_select">Metni seçmek için üzerinde sürükle.</string>
     <string name="tools_saved_annotation">Kayıtlı işaret</string>

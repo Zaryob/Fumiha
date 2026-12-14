@@ -92,6 +92,7 @@
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
     <string name="tools_no_readable_text">There is no readable text at this location.</string>
     <string name="tools_speech_error">Could not continue reading aloud.</string>
+    <string name="read_aloud_channel">Read aloud</string>
     <string name="tools_display_unavailable">Could not change the display on this device.</string>
     <string name="tools_pdf_drag_select">Drag across the text to select it.</string>
     <string name="tools_saved_annotation">Saved annotation</string>

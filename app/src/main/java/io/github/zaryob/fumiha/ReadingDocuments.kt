@@ -649,7 +649,7 @@ internal class EpubDocument private constructor(
         location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
 
     @OptIn(ExperimentalReadiumApi::class)
-    fun speechIterator(): Content.Iterator? = publication.content(current)?.iterator()
+    fun speechIterator(start: Locator? = current): Content.Iterator? = publication.content(start)?.iterator()
 
     @OptIn(ExperimentalReadiumApi::class)
     suspend fun search(query: String): List<TextTarget> {
