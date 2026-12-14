@@ -249,7 +249,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             }
             Column(
                 panelBox
-                    .bottomRule(1.dp, HairlineStrong)
+                    .bottomRule(1.dp, Ink)
                     .padding(horizontal = 22.dp, vertical = if (panel == "more") 6.dp else 12.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
@@ -331,7 +331,7 @@ private fun MenuListRow(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .let { if (lastRow) it else it.bottomRule(1.dp, HairlineStrong) }
+            .let { if (lastRow) it else it.bottomRule(1.dp, Ink) }
             .action(action)
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -349,7 +349,7 @@ private fun SubListBackRow(title: String, action: String = "set:r.more:null") {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .bottomRule(1.dp, HairlineStrong)
+            .bottomRule(1.dp, Ink)
             .action(action)
             .semantics { contentDescription = backLabel },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -564,6 +564,7 @@ private fun RowScope.SplitChoice(icon: String, label: String, action: String, ac
 
 private const val FRONT_LIGHT_DRAG_INTERVAL_MS = 200L
 private const val RAIL_FOLLOW_DELAY_MS = 350L
+private const val RAIL_MAX_CHAPTER_TICKS = 40
 
 @Composable
 private fun FrontLightSlider(state: UiState, channel: String, label: String) {
@@ -619,7 +620,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         val shownProgress = if (epub) shownValue.coerceIn(0, 100) else (shownPage * 100f / count).roundToInt()
         val chTicks = buildList {
             add(if (epub) 0.0 else 1.0)
-            chapters.forEach { ch ->
+            // A book of very many short chapters would rule the rail from end to end; its marks then say nothing.
+            if (chapters.size <= RAIL_MAX_CHAPTER_TICKS) chapters.forEach { ch ->
                 add(if (epub) (ch.page - 1) * 100.0 / count else ch.page.toDouble())
             }
             add(if (epub) 100.0 else count.toDouble())
@@ -1579,7 +1581,7 @@ private fun FontPreviewCards(state: UiState, includeDyslexic: Boolean) {
                                 Modifier
                                     .weight(1f)
                                     .heightIn(min = 62.dp)
-                                    .bottomRule(if (selected) 2.dp else 1.dp, if (selected) Ink else HairlineStrong)
+                                    .bottomRule(if (selected) 2.dp else 1.dp, Ink)
                                     .semantics { this.selected = selected }
                                     .action("set:r.f.family:$key")
                                     .padding(horizontal = 8.dp, vertical = 8.dp),

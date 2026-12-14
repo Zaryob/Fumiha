@@ -106,7 +106,6 @@ fun Control(
                     "step:$path:${displayNumber(-step)}:${displayNumber(min)}:${displayNumber(max)}",
                     Modifier.width(52.dp),
                     horizontalPadding = 0.dp,
-                    outlined = false,
                 )
                 BlackSlider(
                     value = live,
@@ -158,7 +157,6 @@ fun Control(
                     "step:$path:${displayNumber(step)}:${displayNumber(min)}:${displayNumber(max)}",
                     Modifier.width(52.dp),
                     horizontalPadding = 0.dp,
-                    outlined = false,
                 )
             }
         }

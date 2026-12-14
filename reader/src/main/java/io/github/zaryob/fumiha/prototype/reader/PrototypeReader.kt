@@ -841,7 +841,8 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val statusInk = when (state.readingBackground()) {
         "night" -> Color(0xFFC2C0BA)
         "sepia" -> Color(0xFF5D5344)
-        else -> InkSecondary
+        // Full ink on paper: grey type this small is dithered on E Ink and hard to read.
+        else -> Ink
     }
     MirroredRow(
         modifier
