@@ -1694,10 +1694,11 @@ private fun LayoutModeOptions(state: UiState, mode: String) {
         "crop" -> {
             MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StateSegment(state, "r.pdf.crop", "auto" to "Otomatik", "manual" to "Elle", modifier = Modifier.weight(1f))
-                T("Tek ve çift sayfa ayrı", "tog:r.pdf.odd", selected = state.b("r.pdf.odd"))
             }
             if (state.s("r.pdf.crop") == "manual") {
                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Only a crop drawn by hand can differ between odd and even pages; the automatic one measures each page.
+                    T("Tek ve çift sayfa ayrı", "tog:r.pdf.odd", selected = state.b("r.pdf.odd"))
                     T(stringResource(R.string.tools_pdf_draw_crop), "pdfCropSelect", selected = state.b("r.pdf.cropSelect"))
                     T(stringResource(R.string.tools_pdf_clear_crop), "pdfManualCropReset",
                         disabled = state.s("r.pdf.cropRect").isEmpty() && state.s("r.pdf.cropRectOdd").isEmpty())
