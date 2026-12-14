@@ -848,7 +848,7 @@ private fun InlinePageBox(page: Int, maxPage: Int, label: String) {
 
 private data class Entry(
     val page: Int, val label: String, val detail: String, val icon: String? = null, val selected: Boolean = false,
-    val action: String? = null, val deleteAction: String? = null,
+    val action: String? = null, val deleteAction: String? = null, val indent: Int = 0,
     val annotationId: String? = null, val noteType: String = "", val colorIndex: Int = -1, val chapter: String = "",
 )
 
@@ -994,14 +994,23 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         "find" -> stringArrayResource(R.array.reader_hits).zip(listOf(28, 31, 77, 158, 259)).map { (hit, page) ->
             Entry(page, hit, stringResource(R.string.reader_page_short, page))
         }
-        else -> chapters.mapIndexed { i, chapter ->
-            val selected = i == chapters.indexOfLast { it.page <= p }
-            val detail = when {
-                selected -> stringResource(R.string.reader_you_are_here, chapter.page)
-                live && state.b("r.epub") -> "${stringResource(R.string.reader_epub_position)} ${chapter.page}"
-                else -> stringResource(R.string.reader_page_short, chapter.page)
+        else -> {
+            // The fuller list when the book has headings under its chapters; a chapter keeps its number there.
+            val sections = state.document.sections
+            val listed = sections.ifEmpty { chapters }
+            val here = listed.indexOfLast { it.page <= p }
+            listed.mapIndexed { i, heading ->
+                val selected = i == here
+                val detail = when {
+                    selected -> stringResource(R.string.reader_you_are_here, heading.page)
+                    live && state.b("r.epub") -> "${stringResource(R.string.reader_epub_position)} ${heading.page}"
+                    else -> stringResource(R.string.reader_page_short, heading.page)
+                }
+                val label = if (sections.isEmpty() || (heading.level == 0 && chapters.any { it.page == heading.page && it.title == heading.title })) {
+                    chapterLabel(state, heading.page)
+                } else heading.title
+                Entry(heading.page, label, detail, selected = selected, indent = heading.level)
             }
-            Entry(chapter.page, chapterLabel(state, chapter.page), detail, selected = selected)
         }
     }
     val notesChromePx = if (live && toc == "notes") 125f else 0f
@@ -1115,7 +1124,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                     B("trash", "Sil", entry.deleteAction, io = true)
                 }
             } else {
-                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected)
+                EntryRow(entry.label, entry.detail, action, entry.icon, entry.selected, indent = entry.indent)
             }
         }
     }
@@ -1228,7 +1237,7 @@ private fun bookNotes(id: Int, hl: String, page: Int): List<Entry> {
 @Composable
 internal fun EntryRow(
     label: String, detail: String, action: String, icon: String? = null, selected: Boolean = false, match: String = "",
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier.fillMaxWidth(), indent: Int = 0,
 ) {
     MirroredRow(
         modifier
@@ -1241,7 +1250,7 @@ internal fun EntryRow(
             )
             .bottomRule(1.dp)
             .action(action)
-            .padding(horizontal = 10.dp),
+            .padding(start = 10.dp + 20.dp * indent, end = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) Icon(icon, color = Ink)
@@ -1257,7 +1266,7 @@ internal fun EntryRow(
             }
         }
         Text(snippet, Modifier.weight(1f), color = Ink, fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else if (indent > 0) FontWeight.Normal else FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(detail, color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }

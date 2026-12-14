@@ -238,11 +238,16 @@ internal const val READER_SEARCH_LIMIT = 120
 
 internal class PdfDocument private constructor(
     private val source: OpenPdf,
-    chapters: List<DocumentChapter>,
+    outline: List<PdfOutlineEntry>,
 ) : FixedPageDocument {
     val sourceRevision get() = source.revision
     val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
-    override val timeline = DocumentTimeline(source.renderer.pageCount, chapters, emptyList())
+    override val timeline = DocumentTimeline(
+        source.renderer.pageCount,
+        pdfChapters(outline, source.renderer.pageCount),
+        emptyList(),
+        pdfSections(outline, source.renderer.pageCount),
+    )
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
@@ -557,22 +562,22 @@ internal class PdfDocument private constructor(
     companion object {
         suspend fun open(context: Context, uri: Uri): PdfDocument {
             val source = DocumentMetadata(context.contentResolver, context.cacheDir).openPdf(uri)
-            if (source.renderer.pageCount > 0) return PdfDocument(source, bookmarks(context, uri, source.renderer.pageCount))
+            if (source.renderer.pageCount > 0) return PdfDocument(source, bookmarks(context, uri))
             source.close()
             throw IOException("PDF has no pages")
         }
 
         /**
-         * The file's bookmarks as chapters, read from the file itself since the renderer does not
-         * give them. A file that cannot be read at any position, or has none, opens without chapters.
+         * The file's bookmarks, read from the file itself since the renderer does not give them.
+         * A file that cannot be read at any position, or has none, opens without chapters.
          */
-        private suspend fun bookmarks(context: Context, uri: Uri, pages: Int): List<DocumentChapter> =
+        private suspend fun bookmarks(context: Context, uri: Uri): List<PdfOutlineEntry> =
             withContext(Dispatchers.IO) {
                 try {
                     context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                         java.io.FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
                             val size = channel.size()
-                            val entries = readPdfOutline(size, { position, length ->
+                            readPdfOutline(size, { position, length ->
                                 val buffer = java.nio.ByteBuffer.allocate(length.toLong().coerceIn(0, (size - position).coerceAtLeast(0)).toInt())
                                 var at = position
                                 while (buffer.hasRemaining()) {
@@ -582,7 +587,6 @@ internal class PdfDocument private constructor(
                                 }
                                 buffer.array().copyOf(buffer.position())
                             })
-                            pdfChapters(entries, pages)
                         }
                     }.orEmpty()
                 } catch (error: CancellationException) {

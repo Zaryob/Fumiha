@@ -177,4 +177,24 @@ class PdfOutlineTest {
         assertEquals(listOf(DocumentChapter("Preface", 1), DocumentChapter("Part One", 3)), pdfChapters(flat, pages = 10))
         assertTrue(pdfChapters(listOf(PdfOutlineEntry("Link", 0, 0)), pages = 10).isEmpty())
     }
+
+    @Test fun sectionsListTheHeadingsUnderTheChapters() {
+        val tree = listOf(
+            PdfOutlineEntry("Book", 1, 0),
+            PdfOutlineEntry("One", 2, 1), PdfOutlineEntry("1.1  Start", 2, 2), PdfOutlineEntry("1.1.1 Detail", 3, 3),
+            PdfOutlineEntry("Too deep", 3, 4), PdfOutlineEntry("Off the end", 40, 2),
+            PdfOutlineEntry("Two", 5, 1),
+        )
+        // The book's own title and its chapters sit at the margin; headings step in under them, in file order.
+        assertEquals(
+            listOf(
+                DocumentChapter("Book", 1), DocumentChapter("One", 2), DocumentChapter("1.1 Start", 2, 1),
+                DocumentChapter("1.1.1 Detail", 3, 2), DocumentChapter("Two", 5),
+            ),
+            pdfSections(tree, pages = 10),
+        )
+        // Nothing below the chapters: the chapter list is already the whole table of contents.
+        assertTrue(pdfSections(listOf(PdfOutlineEntry("A", 1, 0), PdfOutlineEntry("B", 2, 0)), pages = 10).isEmpty())
+        assertTrue(pdfSections(emptyList(), pages = 10).isEmpty())
+    }
 }

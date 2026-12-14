@@ -38,16 +38,41 @@ internal fun readPdfOutline(size: Long, bytes: PdfBytes, budgetMillis: Long = 2_
  * single entry (the book's own title) is opened one level further.
  */
 internal fun pdfChapters(entries: List<PdfOutlineEntry>, pages: Int): List<DocumentChapter> {
-    val usable = entries.filter { it.page in 1..pages && it.title.isNotBlank() }
+    val usable = entries.usable(pages)
     if (usable.isEmpty()) return emptyList()
-    val deepest = usable.maxOf { it.level }
-    var level = usable.minOf { it.level }
-    while (level < deepest && usable.count { it.level <= level } < 2) level++
+    val level = usable.chapterLevel()
     return usable.filter { it.level <= level }
-        .map { DocumentChapter(it.title.trim().replace(Regex("\\s+"), " ").take(160), it.page) }
+        .map { DocumentChapter(it.heading(), it.page) }
         .distinctBy { it.page }
         .sortedBy { it.page }
 }
+
+/**
+ * The table of contents to list: the chapters with the headings nested under them, in the file's
+ * own order, down to [PDF_SECTION_DEPTH] levels below a chapter. Empty when the bookmarks hold
+ * nothing below the chapters, since the chapters alone are then the whole list.
+ */
+internal fun pdfSections(entries: List<PdfOutlineEntry>, pages: Int): List<DocumentChapter> {
+    val usable = entries.usable(pages)
+    if (usable.isEmpty()) return emptyList()
+    val level = usable.chapterLevel()
+    val listed = usable.filter { it.level <= level + PDF_SECTION_DEPTH }
+    if (listed.none { it.level > level }) return emptyList()
+    return listed.map { DocumentChapter(it.heading(), it.page, (it.level - level).coerceAtLeast(0)) }
+}
+
+private const val PDF_SECTION_DEPTH = 2
+
+private fun List<PdfOutlineEntry>.usable(pages: Int) = filter { it.page in 1..pages && it.title.isNotBlank() }
+
+private fun List<PdfOutlineEntry>.chapterLevel(): Int {
+    val deepest = maxOf { it.level }
+    var level = minOf { it.level }
+    while (level < deepest && count { it.level <= level } < 2) level++
+    return level
+}
+
+private fun PdfOutlineEntry.heading() = title.trim().replace(Regex("\\s+"), " ").take(160)
 
 private class PdfRef(val number: Int)
 private class PdfName(val value: String)
