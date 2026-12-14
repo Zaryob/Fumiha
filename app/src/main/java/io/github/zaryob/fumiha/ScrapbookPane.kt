@@ -600,9 +600,15 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
                                             Column(Modifier.weight(1f).padding(top = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Text(notebook.title, color = Ink, fontSize = 14.sp, lineHeight = (14 * 1.3f).sp,
                                                     fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-                                                if (preview != null) {
-                                                    Text(stringResource(R.string.scrap_page_of, preview.pageNumber, preview.pageCount),
-                                                        color = InkSecondary, fontSize = 13.sp, lineHeight = (13 * 1.3f).sp, maxLines = 1)
+                                                // The book it belongs with when it has one, else where it stands; then how long ago it was written in.
+                                                val meta = listOfNotNull(
+                                                    notebook.bookTitle.takeIf { it.isNotBlank() }
+                                                        ?: preview?.let { stringResource(R.string.scrap_page_of, it.pageNumber, it.pageCount) },
+                                                    notebook.updatedAt.takeIf { it > 0 }?.let { writtenAgo(it) },
+                                                ).joinToString(" · ")
+                                                if (meta.isNotEmpty()) {
+                                                    Text(meta, color = InkSecondary, fontSize = 13.sp, lineHeight = (13 * 1.3f).sp, maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                             val actionsLabel = stringResource(R.string.scrap_notebook_actions)
@@ -637,6 +643,12 @@ private fun NotebookIndex(model: ReadingModel, state: UiState, modifier: Modifie
         }
     }
 }
+
+/** "3 days ago", "yesterday": how long ago, in the device's own words, down to the day. */
+private fun writtenAgo(time: Long): String = android.text.format.DateUtils.getRelativeTimeSpanString(
+    time, System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS,
+    android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE,
+).toString()
 
 private val INDEX_PAD = 24.dp
 private val INDEX_FOOTER = 48.dp

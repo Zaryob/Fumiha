@@ -49,6 +49,10 @@ import io.github.zaryob.fumiha.prototype.ui.Segment
 import io.github.zaryob.fumiha.prototype.ui.Sheet
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.data.StudyNotebookView
+import io.github.zaryob.fumiha.prototype.data.notebookOfBook
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.util.Locale
 
@@ -127,7 +131,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
         }
         "filter" -> FilterSheet(state, itemCount, close, modifier)
         "authors" -> AuthorsSheet(state, modifier)
-        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live)
+        "book" -> if (book != null) BookInfoSheet(book, state.color, close, modifier, live, state.notebookOfBook(book.id))
         "newShelf" -> Sheet("Yeni raf", close, modifier) {
             var name by remember { mutableStateOf("") }
             val existing = remember(state.shelves) {
@@ -331,7 +335,9 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
 }
 
 @Composable
-private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modifier: Modifier, live: Boolean) {
+private fun BookInfoSheet(
+    book: DemoBook, colored: Boolean, close: String, modifier: Modifier, live: Boolean, notebook: StudyNotebookView? = null,
+) {
     Sheet("", close, modifier) {
         MirroredRow(
             Modifier.fillMaxWidth().heightIn(min = 150.dp),
@@ -371,6 +377,18 @@ private fun BookInfoSheet(book: DemoBook, colored: Boolean, close: String, modif
                     }
                     LibraryText("${stringResource(R.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
                 }
+            }
+        }
+        // The notebook kept with this book, a tap away from the book itself.
+        if (live && notebook != null) {
+            MirroredRow(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).topLine(1.dp).bottomLine(1.dp).testTag("book-notebook")
+                    .action("noteOpen:${notebook.id}", role = Role.Button),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LibraryText(stringResource(R.string.lib_book_notebook), size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
+                LibraryText(notebook.title, Modifier.weight(1f), size = 16, bold = true, serif = true, maxLines = 1)
+                LibraryText("›", size = 16, color = InkSecondary)
             }
         }
         val actions = if (live) listOf(

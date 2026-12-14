@@ -474,6 +474,9 @@ data class UiState internal constructor(
                 title = it["title"]?.toString().orEmpty(),
                 template = it["template"]?.toString()?.ifEmpty { "dot" } ?: "dot",
                 count = (it["count"] as? Number)?.toInt() ?: 0,
+                book = (it["book"] as? Number)?.toInt() ?: 0,
+                bookTitle = it["bookTitle"]?.toString().orEmpty(),
+                updatedAt = (it["updated"] as? Number)?.toLong() ?: 0L,
             )
         }?.takeIf { it.id.isNotEmpty() }
     }
@@ -533,6 +536,11 @@ data class StudyNotebookView(
     val title: String,
     val template: String,
     val count: Int,
+    /** The book this notebook belongs with, as the library numbers it; 0 when it belongs with none. */
+    val book: Int = 0,
+    val bookTitle: String = "",
+    /** When the notebook was last written in, in milliseconds; 0 when not known. */
+    val updatedAt: Long = 0,
 )
 
 data class StudyEntryView(

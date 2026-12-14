@@ -94,6 +94,7 @@
     <string name="lib_home_add">追加</string>
     <string name="lib_home_more">その他</string>
     <string name="lib_home_last_notebook">最後のノート</string>
+    <string name="lib_book_notebook">ノート</string>
     <plurals name="lib_home_notebook_items">
         <item quantity="other">%d件</item>
     </plurals>

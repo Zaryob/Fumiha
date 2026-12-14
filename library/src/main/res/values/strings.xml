@@ -101,6 +101,7 @@
     <string name="lib_home_add">Add</string>
     <string name="lib_home_more">More</string>
     <string name="lib_home_last_notebook">Last notebook</string>
+    <string name="lib_book_notebook">Notebook</string>
     <plurals name="lib_home_notebook_items">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>

@@ -71,6 +71,8 @@ import io.github.zaryob.fumiha.prototype.data.parseInkFieldsList
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.prototype.data.bookNotebooks
+import io.github.zaryob.fumiha.prototype.data.notebookBooks
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
 import io.github.zaryob.fumiha.prototype.data.QUICK_TOOL_LIMIT
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
@@ -115,6 +117,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private val pdfAppearance = PdfAppearance(preferences)
     private var pdfFolder: String? = null
     private val uiIds = mutableMapOf<String, Int>()
+    /** The notebooks as last read from storage, to name their books again when the catalogue changes. */
+    private var knownNotebooks: List<StudyNotebook> = emptyList()
     private var books = emptyMap<Int, Book>()
     private var lastSnapshot: LibrarySnapshot? = null
     private var readingBook: Book? = null
@@ -4343,6 +4347,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             loading = loading, hasSources = snapshot.sources.isNotEmpty(), appVersion = BuildConfig.VERSION_NAME,
         )
         state = state.withCatalog(views, catalog)
+        if (knownNotebooks.isNotEmpty()) {
+            val (list, byBook) = notebookListFields(knownNotebooks)
+            state = state.update("notes.list" to list, "notes.byBook" to byBook)
+        }
         updateContinueTimeLeft(catalog.recent.firstOrNull())
         syncTabs()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
@@ -4518,6 +4526,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         document?.close()
     }
 
+    /**
+     * The notebooks as the screens list them, each with the book it belongs with, and the notebook
+     * to open from each book. Books are named by the numbers the library shows them under, so this
+     * is worked out again whenever the catalogue is.
+     */
+    private fun notebookListFields(notebooks: List<StudyNotebook>): Pair<List<Map<String, Any?>>, Map<String, String>> {
+        val owners = notebooks.associate { it.id to it.bookId }
+        val lastUsed = preferences.all.mapNotNull { (key, value) ->
+            if (key.startsWith(NOTEBOOK_OF_BOOK) && value is String) key.removePrefix(NOTEBOOK_OF_BOOK) to value else null
+        }.toMap()
+        val bookOf = notebookBooks(owners, lastUsed)
+        val titles = state.books.associate { it.id to it.t }
+        val list = notebooks.map { nb ->
+            val book = bookOf[nb.id]?.let { uiIds[it] } ?: 0
+            mapOf(
+                "id" to nb.id,
+                "title" to nb.title,
+                "template" to nb.template.id,
+                "count" to nb.entryCount,
+                "book" to book,
+                "bookTitle" to titles[book].orEmpty(),
+                "updated" to nb.updatedAt,
+            )
+        }
+        val byBook = bookNotebooks(owners, lastUsed, notebooks.associate { it.id to it.updatedAt })
+            .mapNotNull { (book, notebook) -> uiIds[book]?.let { it.toString() to notebook } }.toMap()
+        return list to byBook
+    }
+
     private fun refreshStudyNotebooks(preferredId: String? = null, reload: Boolean = false) {
         notebookRefresh?.cancel()
         notebookRefresh = viewModelScope.launch {
@@ -4530,14 +4567,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 ?: notebooks.first().id
             val entries = repository.studyEntries(activeId)
             val activeNotebook = notebooks.firstOrNull { it.id == activeId }
-            val notebookMaps = notebooks.map { nb ->
-                mapOf(
-                    "id" to nb.id,
-                    "title" to nb.title,
-                    "template" to nb.template.id,
-                    "count" to nb.entryCount,
-                )
-            }
+            knownNotebooks = notebooks
+            val (notebookMaps, byBook) = notebookListFields(notebooks)
             val entryMaps = entries.map { entry ->
                 val inkList = entry.inkPayload?.let { raw ->
                     runCatching {
@@ -4571,6 +4602,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             state = state.update(
                 "notes.list" to notebookMaps,
+                "notes.byBook" to byBook,
                 "notes.active" to activeId,
                 "notes.template" to (activeNotebook?.template?.id ?: "dot"),
                 "notes.entries" to entryMaps,
@@ -4855,7 +4887,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         viewModelScope.launch {
             val notebooks = repository.studyNotebooks()
             val id = notebooks.firstOrNull { it.bookId == book.id }?.id
-                ?: preferences.getString("notes.book.${book.id}", null)?.takeIf { remembered -> notebooks.any { it.id == remembered } }
+                ?: preferences.getString(NOTEBOOK_OF_BOOK + book.id, null)?.takeIf { remembered -> notebooks.any { it.id == remembered } }
                 ?: state.s("notes.active").ifEmpty { null }
             if (id != null && id != state.s("notes.active")) reduce("noteSelect:$id")
             refreshStudyNotebooks(id)
@@ -4866,7 +4898,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun rememberBookNotebook() {
         val book = readingBook ?: return
         val id = scrapbook.notebookId.takeIf { it.isNotEmpty() } ?: return
-        preferences.edit { putString("notes.book.${book.id}", id) }
+        preferences.edit { putString(NOTEBOOK_OF_BOOK + book.id, id) }
     }
 
     private fun closeScrapbookOverlay() {
@@ -5246,3 +5278,6 @@ private const val EPUB_CIRCLE_BOXES_SCRIPT = """(function (loop) {
     return [ln.l * ratio, ln.t * ratio, ln.r * ratio, ln.b * ratio];
   }));
 })(/*LOOP*/)"""
+
+/** Before a book's id: the preference that keeps the notebook last used from that book. */
+private const val NOTEBOOK_OF_BOOK = "notes.book."

@@ -101,6 +101,7 @@
     <string name="lib_home_add">Ekle</string>
     <string name="lib_home_more">Diğer</string>
     <string name="lib_home_last_notebook">Son defter</string>
+    <string name="lib_book_notebook">Defter</string>
     <plurals name="lib_home_notebook_items">
         <item quantity="one">%d öge</item>
         <item quantity="other">%d öge</item>
