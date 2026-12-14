@@ -24,17 +24,30 @@ internal fun PdfPageText.findText(page: Int, query: String, limit: Int): List<Te
 internal fun wrapsWord(line: String, next: String): Boolean =
     line.endsWith('-') && line.dropLast(1).lastOrNull()?.isLetter() == true && next.firstOrNull()?.isLowerCase() == true
 
-internal fun PdfPageText.speechText(): String = blocks.filter { it.figure == null }.mapNotNull { block ->
-    val lines = block.lines.map { it.text.trim().replace(whitespace, " ") }.filter { it.isNotEmpty() }
+internal fun PdfPageText.speechText(): String = speechBlocks().joinToString("\n\n") { it.text }
+
+/** A paragraph as it is read aloud, with the lines of the page its characters came from. */
+internal class PdfSpeechBlock(val text: String, private val lines: List<Pair<IntRange, PageBox?>>) {
+    /** The boxes of the lines that hold the characters from [start] until [end] of [text]. */
+    fun boxes(start: Int, end: Int): List<PageBox> =
+        lines.filter { (range, _) -> !range.isEmpty() && range.first < end && range.last >= start }.mapNotNull { it.second }
+}
+
+/** The page's paragraphs in reading order, without figures and with words split at a line end joined. */
+internal fun PdfPageText.speechBlocks(): List<PdfSpeechBlock> = blocks.filter { it.figure == null }.mapNotNull { block ->
+    val lines = block.lines.map { it.text.trim().replace(whitespace, " ") to it.bounds }.filter { it.first.isNotEmpty() }
     if (lines.isEmpty()) return@mapNotNull null
-    buildString {
-        lines.forEachIndexed { index, line ->
-            val wraps = lines.getOrNull(index + 1)?.let { wrapsWord(line, it) } == true
-            append(if (wraps) line.dropLast(1) else line)
-            if (!wraps && index < lines.lastIndex) append(' ')
-        }
+    val text = StringBuilder()
+    val ranges = lines.mapIndexed { index, (line, bounds) ->
+        val wraps = lines.getOrNull(index + 1)?.let { wrapsWord(line, it.first) } == true
+        val start = text.length
+        text.append(if (wraps) line.dropLast(1) else line)
+        val range = start until text.length
+        if (!wraps && index < lines.lastIndex) text.append(' ')
+        range to bounds
     }
-}.joinToString("\n\n")
+    PdfSpeechBlock(text.toString(), ranges)
+}
 
 private fun PdfTextBlock.findInParagraph(
     page: Int,

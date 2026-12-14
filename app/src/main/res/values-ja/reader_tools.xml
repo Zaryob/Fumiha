@@ -93,6 +93,7 @@
     <string name="tools_voice_unavailable">Android のテキスト読み上げ設定で、%1$s のオフライン音声をインストールしてください。</string>
     <string name="tools_no_readable_text">この位置には読み取れるテキストがありません。</string>
     <string name="tools_speech_error">読み上げを続けられませんでした。</string>
+    <string name="read_aloud_channel">読み上げ</string>
     <string name="tools_display_unavailable">このデバイスでは表示を変更できませんでした。</string>
     <string name="tools_pdf_drag_select">テキストをなぞって選択してください。</string>
     <string name="tools_saved_annotation">保存した注釈</string>

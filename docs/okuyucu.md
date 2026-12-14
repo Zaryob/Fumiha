@@ -29,7 +29,11 @@ Metin katmanı olmayan taranmış sayfalar cihazda ML Kit ile tanınır. Sonuç 
 
 ## Sesli okuma
 
-EPUB, düz metin ve PDF'ler cihazdaki çevrimdışı seslerle okunur. PDF'te metin sırasıyla gömülü katmandan, önbellekteki OCR'dan ya da o anda yapılan tanımadan gelir. Sonraki sayfa, geçerli sayfa okunurken hazırlanır. Şekil içindeki yazılar ve satır sonu tireleri konuşmaya girmez.
+EPUB, düz metin, DjVu ve PDF'ler cihazdaki çevrimdışı seslerle okunur. PDF'te metin sırasıyla gömülü katmandan, önbellekteki OCR'dan ya da o anda yapılan tanımadan gelir. Sonraki sayfa, geçerli sayfa okunurken hazırlanır. Şekil içindeki yazılar ve satır sonu tireleri konuşmaya girmez.
+
+Okuma ekranda görünen ilk satırdan başlar. Sıradaki cümle, söylenen cümle bitmeden ses motoruna verilir; cümleler arasında boşluk duyulmaz. Söylenen cümle sayfada işaretlenir ve sayfa cümleyle birlikte çevrilir; düz metinde sayfa sonuna taşan cümle bölünmeden okunur.
+
+Ekran kapanınca ya da başka bir uygulamaya geçilince okuma sürer. Bunun için okuma boyunca bir ön plan hizmeti çalışır; bildirimden, kulaklık ve Bluetooth tuşlarından duraklatılır, sürdürülür, durdurulur. Arama gelince ya da başka bir uygulama ses çalınca okuma bekler, kulaklık çıkarılınca duraklar. Okuma durunca hizmet de kapanır.
 
 ## İşaretler
 

@@ -41,4 +41,14 @@ class PdfSpeechTextTest {
         assertEquals("", page(figure).speechText())
         assertEquals("Metin paragrafı.", page(figure, PdfTextBlock(listOf(line("Metin paragrafı.", 60f)))).speechText())
     }
+
+    @Test fun sentenceIsMarkedOnTheLinesItRunsThrough() {
+        val block = page(
+            PdfTextBlock(listOf(line("Birinci cümle bit-", 0f), line("ti. İkinci cümle", 10f), line("burada biter.", 20f))),
+        ).speechBlocks().single()
+        assertEquals("Birinci cümle bitti. İkinci cümle burada biter.", block.text)
+        val second = block.text.indexOf("İkinci")
+        assertEquals(listOf(0f, 10f), block.boxes(0, second - 1).map { it.top })
+        assertEquals(listOf(10f, 20f), block.boxes(second, block.text.length).map { it.top })
+    }
 }
