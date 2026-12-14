@@ -385,7 +385,7 @@ internal fun ScrapbookPane(
                 BarButton("right", stringResource(R.string.scrap_next_page), enabled = book.pageIndex < book.pages.lastIndex) { book.finishEditing(); book.goTo(book.pageIndex + 1) }
             }
             Box(Modifier.clip(ControlShape).border(1.dp, HairlineStrong, ControlShape)) {
-                BarButton("plus", stringResource(R.string.scrap_add_page)) { book.finishEditing(); book.addPage() }
+                BarButton("plus", stringResource(R.string.scrap_add_page)) { book.finishEditing(); book.addPage(); pagesOverview = false }
             }
         }
     }
@@ -669,12 +669,13 @@ private fun NotebookChooser(state: UiState, activeId: String, dispatch: (String)
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.scrap_delete_confirm), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.scrap_delete_named, notebook.title), Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    // Cancel first, as in every other delete question, so the same spot never both cancels and deletes.
+                    BarButton(null, stringResource(R.string.scrap_cancel), text = true) { deletingId = null }
                     BarButton(null, stringResource(R.string.scrap_delete), text = true, emphasized = true) {
                         dispatch("noteDelete:${notebook.id}")
                         deletingId = null
                     }
-                    BarButton(null, stringResource(R.string.scrap_cancel), text = true) { deletingId = null }
                 }
                 else -> Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape)
@@ -1005,7 +1006,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                         lineHeight = font(42f), maxLines = 6, overflow = TextOverflow.Ellipsis)
                     val meta = listOfNotNull(
                         item.bookTitle.takeIf { it.isNotBlank() },
-                        item.page.takeIf { it > 0 }?.let { "s. $it" },
+                        item.page.takeIf { it > 0 }?.let { stringResource(R.string.scrap_page_short, it) },
                     ).joinToString(" · ")
                     if (meta.isNotEmpty()) {
                         Text(meta, color = InkSecondary, fontSize = font(22f), maxLines = 2, overflow = TextOverflow.Ellipsis)

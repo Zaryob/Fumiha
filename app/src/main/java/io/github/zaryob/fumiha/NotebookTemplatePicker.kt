@@ -302,13 +302,13 @@ private fun TemplateCatalog(
     deleting?.let { id ->
         PickerDialog(stringResource(R.string.scrap_custom_delete_confirm, templateName(model, id)), { deleting = null }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PickerButton(null, stringResource(R.string.scrap_cancel)) { deleting = null }
                 PickerButton(null, stringResource(R.string.scrap_delete), emphasized = true,
                     modifier = Modifier.testTag("template-custom-delete-confirm")) {
                     model.deleteCustomTemplate(id)
                     onDeleted(id)
                     deleting = null
                 }
-                PickerButton(null, stringResource(R.string.scrap_cancel)) { deleting = null }
             }
         }
     }
