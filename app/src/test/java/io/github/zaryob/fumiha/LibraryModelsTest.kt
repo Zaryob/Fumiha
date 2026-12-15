@@ -6,6 +6,7 @@ import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.SortOrder
 import io.github.zaryob.fumiha.data.matching
 import io.github.zaryob.fumiha.data.resolveBookTitle
+import io.github.zaryob.fumiha.data.titleFromFilename
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
@@ -93,5 +94,44 @@ class LibraryModelsTest {
         assertEquals("Noktalı 1", paperTemplateLabel("dot"))
         assertEquals("Özel Ad", paperTemplateLabel("custom:abc-123") { "Özel Ad" })
         assertEquals("Özel Şablon", paperTemplateLabel("custom:abc-123"))
+    }
+
+    @Test fun aTitleReadFromAFileNameLeavesOutWhatIsNotTheTitle() {
+        // Fields set apart by " -- ", signed by the site: the first is the title.
+        assertEquals("Her Şey Ne Anlama Geliyor", titleFromFilename(
+            "Her Şey Ne Anlama Geliyor -- Thomas Nagel -- 1_, 2004 -- Paradigma Yayınları -- c0b11ce6101fbc3ab5490fdbc1190bb5 -- Anna’s Archive.pdf"))
+        assertEquals("Kendime Düşünceler", titleFromFilename(
+            "Kendime Düşünceler -- Marcus Aurelius -- 4 2019 -- Türkiye İş Bankası Kültür Yayınları -- 9786052954027 -- de7b1e374435eb16138427f9e4a84da4 -- Annas Archive.pdf"))
+        assertEquals("Eristik Diyalektik - Haklı Çıkma Sanatı", titleFromFilename(
+            "Eristik Diyalektik - Haklı Çıkma Sanatı -- Arthur Schopenhauer -- Sel Yayıncılık, 2012 -- 9789755705507 -- 00e87cf21c7b9569a1f7f2f7260e5f0e -- Anna’s Archive.pdf"))
+        // The site's name and "(year, publisher)" at the end go; author and title both stay, since either may come first.
+        assertEquals("Platon, - Devlet", titleFromFilename("Platon, - Devlet (2006, İş Bankası Kültür Yayınları) - libgen.li.epub"))
+        assertEquals("Sigmund Freud - Düşlerin Yorumu (2.Kitap) 2",
+            titleFromFilename("Sigmund Freud - Düşlerin Yorumu (2.Kitap) 2 (1996, Payel Yayınevi) - libgen.li.pdf"))
+        assertEquals("JRR Tolkien - Silmarillion 2010 İthaki Yayınları", titleFromFilename("JRR Tolkien - Silmarillion 2010 İthaki Yayınları - libgenli.pdf"))
+        assertEquals("Some Book", titleFromFilename("Some Book (z-lib.org).epub"))
+        // "_ " stands for the colon a file name cannot hold.
+        assertEquals("Sonsuza Tanıklık: Seçme Yazılar - Emmanuel Levinas",
+            titleFromFilename("Sonsuza Tanıklık_ Seçme Yazılar - Emmanuel Levinas (2003, Metis Yayınları) - libgen.li.pdf"))
+        // Names that are only a name are read as before.
+        assertEquals("Design Patterns Paper", titleFromFilename("Design_Patterns-Paper.pdf"))
+        assertEquals("lecture notes 2", titleFromFilename("dir/lecture_notes_2.pdf"))
+        assertEquals("Stefano Elio D Anna - Tanrılar Okulu", titleFromFilename("Stefano Elio D_Anna - Tanrılar Okulu.pdf"))
+        // Two dashes alone do not make a catalogue entry.
+        assertEquals("Notes -- Draft", titleFromFilename("Notes -- Draft.txt"))
+        assertEquals("", titleFromFilename("libgen.li.pdf"))
+    }
+
+    @Test fun aTitleWrittenIntoTheFileByADownloadSiteIsReadAsItsFileNameIs() {
+        val file = "Her Şey Ne Anlama Geliyor -- Thomas Nagel -- 1_, 2004 -- Paradigma Yayınları -- c0b11ce6101fbc3ab5490fdbc1190bb5 -- Anna’s Archive.pdf"
+        val written = "Her Şey Ne Anlama Geliyor Thomas Nagel 1 , 2004 Paradigma Yayınları c0b11ce6101fbc3ab5490fdbc1190bb5 Anna’s Archive"
+        assertEquals("Her Şey Ne Anlama Geliyor", resolveBookTitle(written, file))
+        // With a file name that does not help, the signature, checksum and ISBN still go.
+        assertEquals("Kendime Düşünceler Marcus Aurelius 4 2019 Türkiye İş Bankası Kültür Yayınları", resolveBookTitle(
+            "Kendime Düşünceler Marcus Aurelius 4 2019 Türkiye İş Bankası Kültür Yayınları 9786052954027 de7b1e374435eb16138427f9e4a84da4 Annas Archive",
+            "book.pdf"))
+        // A title of its own is left as it is, whatever the file is called.
+        assertEquals("The Archive of Anna", resolveBookTitle("The Archive of Anna", "x -- y -- z -- Anna’s Archive.pdf"))
+        assertEquals("Homo Deus: Yarının Kısa Tarihi", resolveBookTitle("Homo Deus: Yarının Kısa Tarihi", "homo-deus - libgen.li.pdf"))
     }
 }

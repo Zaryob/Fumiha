@@ -49,12 +49,49 @@ private val placeholderBookTitles = setOf("untitled", "untitled document", "docu
 
 internal fun resolveBookTitle(title: String, filename: String): String {
     val cleanTitle = cleanMetadataText(title)
-    if (cleanTitle.isNotEmpty() && cleanTitle.lowercase() !in placeholderBookTitles) return cleanTitle
-    val base = filename.trim().substringAfterLast('/').substringBeforeLast('.')
-        .replace(Regex("""[_-]+"""), " ")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
+    val base = titleFromFilename(filename)
+    if (cleanTitle.isNotEmpty() && cleanTitle.lowercase() !in placeholderBookTitles) {
+        // A title signed by a download site, or carrying a checksum, was written into the file by
+        // the site: it is the file's name over again, with the author, edition and publisher run in.
+        val signed = fileSourceTag.containsMatchIn(cleanTitle) || fileChecksum.containsMatchIn(cleanTitle)
+        if (!signed) return cleanTitle
+        // The file's name keeps those fields apart, so its first field is the title alone.
+        if (base.isNotEmpty() && cleanTitle.startsWith(base, ignoreCase = true)) return base
+        val stripped = cleanTitle.replace(fileSourceTag, "").replace(fileChecksum, " ").replace(fileIsbn, " ")
+            .replace(Regex("""\s+"""), " ").trim(' ', '-', '–', '—', ',')
+        if (stripped.isNotEmpty()) return stripped
+    }
     return base.ifEmpty { cleanTitle.ifEmpty { filename.trim() } }
+}
+
+/** "Anna's Archive", "libgen.li", "z-lib.org" and the like, as download sites sign the files they name. */
+private const val FILE_SOURCES = """anna[’']?s[ _]archive|libgen(?:[._]?[a-z]{2,3})?|z[-_]?lib(?:rary)?(?:[._][a-z]{2,3})?|1lib(?:[._][a-z]{2,3})?"""
+private val fileSourceTag = Regex("""\s*[-–—]*\s*[(\[]?\b(?:$FILE_SOURCES)\b[)\]]?\s*$""", RegexOption.IGNORE_CASE)
+private val fileSourceName = Regex("""^(?:$FILE_SOURCES)$""", RegexOption.IGNORE_CASE)
+private val fileChecksum = Regex("""\b[0-9a-fA-F]{32}\b""")
+private val fileIsbn = Regex("""\b97[89][- ]?\d{1,5}[- ]?\d{1,7}[- ]?\d{1,7}[- ]?\d\b""")
+private val fileEdition = Regex("""\s*\((?:1[5-9]|20)\d\d\s*,[^()]*\)\s*$""")
+
+/**
+ * A title to show for a book that carries none, from the name of its file. The name is read as a
+ * person would read it: the site a file came from, its checksum, its ISBN and a closing
+ * "(2006, Publisher)" are not part of the title, and where the fields are set apart by " -- " the
+ * first of them is the title. Underscores and hyphens that join words become spaces; a hyphen
+ * standing between spaces stays, since it sets a subtitle or an author apart.
+ */
+internal fun titleFromFilename(filename: String): String {
+    var name = filename.trim().substringAfterLast('/').substringBeforeLast('.')
+    val fields = name.split(" -- ").map(String::trim).filter(String::isNotEmpty)
+    val catalogued = fields.size >= 3 && fields.drop(1).any { fileSourceName.matches(it) || fileChecksum.matches(it) }
+    if (catalogued) name = fields.first()
+    name = name.replace(fileSourceTag, "").replace(fileChecksum, " ").replace(fileIsbn, " ").replace(fileEdition, "")
+    return name
+        // A colon cannot be in a file name; the sites write "Title_ Subtitle" for it.
+        .replace(Regex("""(?<=\S)_ +(?=\S)"""), ": ")
+        .replace(Regex("""(?<=\S)[_-]+(?=\S)"""), " ")
+        .replace('_', ' ')
+        .replace(Regex("""\s+"""), " ")
+        .trim(' ', '-', '–', '—', ',')
 }
 
 data class LibrarySnapshot(
