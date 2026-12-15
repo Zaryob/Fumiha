@@ -34,7 +34,14 @@ internal val EPUB_PAGE_SCRIPT = """
     try{root=selector?document.querySelector(selector):document.body;}catch(e){}
     if(!root)return null;
     var text='',nodes=[],offsets=[],space=true;
-    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),node;
+    var silent=/(?:^|\s)(?:doc-)?(?:$EPUB_SILENT_ROLES)(?=\s|$)/i;
+    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{
+      acceptNode:function(n){
+        if(n.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+        return silent.test(n.getAttribute('epub:type')||'')||silent.test(n.getAttribute('role')||'')
+          ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
+      }
+    }),node;
     while((node=walker.nextNode())){
       var data=node.data;
       for(var i=0;i<data.length;i++){
@@ -100,6 +107,9 @@ internal val EPUB_PAGE_SCRIPT = """
       var mid=(lo+hi)>>1,m=rect(mid);
       if(m&&onPage(m))lo=mid;else hi=mid;
     }
+    // Whitespace beside a page marker can collapse to a range without a rectangle.
+    // Follow the next visible word when the voice reaches this column.
+    while(hi<last&&text.charAt(hi)===' ')hi++;
     return 'next:'+(hi-best);
   };
   if(document.fonts){

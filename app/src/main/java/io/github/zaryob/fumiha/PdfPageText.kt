@@ -177,18 +177,35 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     /** Preprocess one page ahead, keeping one recognizer for the whole reading. */
     fun speechPages(book: Book, document: PdfDocument, start: Int, locale: Locale, selected: Pair<Float, Float>?) =
         flow {
+            if (start !in 1..document.timeline.pages) return@flow
             ocrBatch().use { batch ->
                 val pages = PdfSpeechPages()
+                suspend fun load(page: Int): Pair<PdfPageText, PdfSpeechMargins>? = try {
+                    val text = readForSpeech(book, document, page, batch)
+                    text to PdfSpeechMargins(text, book.title, book.author)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    android.util.Log.w("Fumiha", "Could not read PDF page $page for speech", error)
+                    null
+                }
+                // A running head can alternate between the book and the chapter. Remember two pages
+                // of labels. Only wait for the next scan if a new candidate needs confirming.
+                var previous = emptySet<Pair<String, String>>()
+                var earlier = previous
+                var current = load(start)
                 for (page in start..document.timeline.pages) {
-                    val sentences = try {
-                        readForSpeech(book, document, page, batch).speechSentences(page, locale, selected.takeIf { page == start })
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        android.util.Log.w("Fumiha", "Could not read PDF page $page for speech", error)
-                        emptyList()
-                    }
-                    emit(pages.accept(sentences))
+                    val margins = current?.second
+                    val neighbours = earlier + previous
+                    val more = page < document.timeline.pages
+                    val peek = more && margins != null && !neighbours.containsAll(margins.keys)
+                    val next = if (peek) load(page + 1) else null
+                    val running = margins?.omitted(neighbours + next?.second?.keys.orEmpty()).orEmpty()
+                    val selectedPoint = selected.takeIf { page == start }
+                    emit(pages.accept(current?.first?.speechSentences(page, locale, selectedPoint, running).orEmpty()))
+                    earlier = previous
+                    previous = margins?.keys.orEmpty()
+                    current = if (more && !peek) load(page + 1) else next
                 }
                 emit(pages.accept(emptyList()))
             }

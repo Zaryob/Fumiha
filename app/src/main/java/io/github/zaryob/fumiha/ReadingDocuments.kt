@@ -38,7 +38,6 @@ import org.readium.r2.shared.publication.epub.EpubLayout
 import org.readium.r2.shared.publication.epub.layoutOf
 import org.readium.r2.shared.publication.presentation.presentation
 import org.readium.r2.shared.publication.services.content.content
-import org.readium.r2.shared.publication.services.content.Content
 import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.util.Try
@@ -689,7 +688,8 @@ internal class EpubDocument private constructor(
         location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
 
     @OptIn(ExperimentalReadiumApi::class)
-    fun speechIterator(start: Locator? = current): Content.Iterator? = publication.content(start)?.iterator()
+    fun speechIterator(start: Locator? = current): EpubSpeechIterator? =
+        publication.content(start)?.iterator()?.let { EpubSpeechIterator(publication, it) }
 
     @OptIn(ExperimentalReadiumApi::class)
     suspend fun search(query: String): List<TextTarget> {

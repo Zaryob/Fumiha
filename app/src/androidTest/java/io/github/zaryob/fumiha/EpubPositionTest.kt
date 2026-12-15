@@ -15,8 +15,10 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import java.io.File
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +28,9 @@ class EpubPositionTest {
 
     @Test fun speechTurnsIntoTheNextChapter() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue(NeuralVoiceStore(context).installed)
+        if (!NeuralVoiceStore(context).installed) {
+            assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(Locale.US, "") } })
+        }
         val file = File.createTempFile("speak-", ".epub", context.filesDir.resolve("opened-books").apply { mkdirs() })
         try {
             writeEpub(file, splitFirst = true)
@@ -40,7 +44,7 @@ class EpubPositionTest {
                 scenario.onActivity { model.dispatch("tts") }
                 compose.waitUntil(15_000) { model.state.s("r.ttsSentence").contains("chapter one") }
                 val first = model.state.s("r.ttsSentence")
-                check(first.contains("two screens")) { first }
+                check(first.contains("two screens") && "123" !in first) { first }
                 compose.waitUntil(15_000) {
                     val position = (model.document as? EpubDocument)?.current
                     position?.href.toString().endsWith("one.xhtml") && (position?.locations?.progression ?: 0.0) > 0.0 &&
@@ -126,7 +130,7 @@ class EpubPositionTest {
         """.trimIndent())
         for (chapter in listOf("one", "two")) {
             val continuation = if (splitFirst && chapter == "one") {
-                """ <span style="display:block;break-before:column;-webkit-column-break-before:always">continues across two screens without interrupting the voice</span>"""
+                """<span role="doc-pagebreak">123</span> <span style="display:block;break-before:column;-webkit-column-break-before:always">continues across two screens without interrupting the voice</span>"""
             } else ""
             add("$chapter.xhtml", """
                 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter $chapter</title></head>

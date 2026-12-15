@@ -99,7 +99,8 @@ private fun PdfTextLine.isMarginNumber(height: Int): Boolean {
 }
 
 /** Keep the original line boxes even when a word spans two lines or blocks. */
-internal fun PdfPageText.speechBlocks(): List<PdfSpeechBlock> = buildList {
+internal fun PdfPageText.speechBlocks(running: Set<PdfTextLine> = emptySet()): List<PdfSpeechBlock> = buildList {
+    val notes = footnoteLines()
     val lines = mutableListOf<Pair<String, PageBox?>>()
     fun flush() {
         if (lines.isEmpty()) return
@@ -125,7 +126,7 @@ internal fun PdfPageText.speechBlocks(): List<PdfSpeechBlock> = buildList {
             val clean = line.text.trim().replace(softHyphens, "").replace(ocrSpacing, " ").replace(spaceBeforeStop, "")
             if (clean.isEmpty()) continue
             val box = line.bounds
-            if (line.isMarginNumber(height)) continue
+            if (line.isSpeechPageLabel(height) || line in notes || line in running) continue
             val previous = lines.lastOrNull()
             if (index == 0 && previous != null && !wrapsWord(previous.first, clean)) {
                 val prior = previous.second
@@ -145,8 +146,10 @@ internal data class PdfSpeechSentence(
     val continuations: List<Pair<Int, PdfSpeechSentence>> = emptyList(),
 )
 
-internal fun PdfPageText.speechSentences(page: Int, locale: Locale, selected: Pair<Float, Float>? = null): List<PdfSpeechSentence> {
-    val sentences = speechBlocks().flatMap { block ->
+internal fun PdfPageText.speechSentences(
+    page: Int, locale: Locale, selected: Pair<Float, Float>? = null, running: Set<PdfTextLine> = emptySet(),
+): List<PdfSpeechSentence> {
+    val sentences = speechBlocks(running).flatMap { block ->
         speechSegments(block.text, locale).map { segment ->
             PdfSpeechSentence(page, recognized, segment.text, block.boxes(segment.start, segment.end), before = false)
         }

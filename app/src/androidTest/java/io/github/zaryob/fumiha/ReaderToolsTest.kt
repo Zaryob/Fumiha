@@ -368,6 +368,37 @@ class ReaderToolsTest {
         }
     }
 
+    @Test fun narrationSkipsPdfMarginsAndFootnotesAcrossPages() = runBlocking {
+        val fixture = files.newFile("margins.pdf")
+        val output = AndroidPdfDocument()
+        try {
+            for ((index, body) in listOf("In 1984 the young reader", "opened the book.").withIndex()) {
+                val page = output.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, index + 1).create())
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 26f }
+                page.canvas.drawText("Seaside stories", 60f, 65f, paint)
+                page.canvas.drawText(body, 60f, 215f, paint)
+                paint.textSize = 18f
+                page.canvas.drawText("1 A reference at the bottom.", 60f, 595f, paint)
+                page.canvas.drawText("Another line of the note.", 60f, 621f, paint)
+                page.canvas.drawText("Page " + (index + 8), 280f, 735f, paint)
+                output.finishPage(page)
+            }
+            fixture.outputStream().use(output::writeTo)
+        } finally {
+            output.close()
+        }
+        val book = Book("margins", fixture.name, BookFormat.PDF, "Example", size = fixture.length())
+        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+            val reader = PdfPageTextReader(context, files.newFolder())
+            val spoken = reader.speechPages(book, pdf, 1, java.util.Locale.ENGLISH, null).toList().flatten()
+            assertEquals(listOf("In 1984 the young reader opened the book."), spoken.map { it.text })
+            assertEquals(2, spoken.single().continuations.single().second.page)
+            val raw = reader.read(book, pdf, 1)
+            assertTrue(raw.text, raw.text.contains("reference"))
+            assertTrue(raw.text, raw.text.contains("Seaside"))
+        }
+    }
+
     private fun scannedPdf(): Pair<File, Book> {
         val fixture = files.newFile("scanned.pdf")
         val scan = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
@@ -429,6 +460,7 @@ class ReaderToolsTest {
             val right = result.blocks.indexOfFirst { it.text.contains("Right column starts") }
             val footnote = result.blocks.indexOfFirst { it.text.contains("Footnote") }
             assertTrue("${result.text}\n${result.blocks}", figure >= 0 && figure < caption && caption < right && right < footnote)
+            assertFalse(result.speechText().contains("Footnote"))
             val image = checkNotNull(pdf.renderFigure(1, checkNotNull(result.blocks[figure].figure)))
             assertTrue(image.width > image.height)
         }
@@ -522,7 +554,13 @@ class ReaderToolsTest {
             """.trimIndent())
             add("chapter.xhtml", """
                 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Book</title></head>
-                    <body><p>A lantern stood on the quiet shore.</p></body>
+                    <body xmlns:epub="http://www.idpf.org/2007/ops">
+                      <p role="doc-pageheader">Running title</p>
+                      <p>A lantern<span epub:type="pagebreak">12</span> stood on the quiet shore<a role="doc-noteref" href="#n">1</a>.</p>
+                      <aside id="n" epub:type="footnote"><p>Unspoken detail.</p><p>Another note line.</p></aside>
+                      <p role="doc-pagefooter">12</p>
+                      <p>In 1984 the story continued.</p>
+                    </body>
                 </html>
             """.trimIndent())
         }
@@ -537,8 +575,15 @@ class ReaderToolsTest {
             val hit = book.search("lantern").single()
             assertTrue(hit.text.contains("lantern"))
             assertEquals("chapter.xhtml", book.restore(hit.locator)?.href?.toString())
-            val speech = checkNotNull(book.speechIterator()).nextOrNull() as? Content.TextualElement
-            assertTrue(speech?.text.orEmpty().contains("quiet shore"))
+            val speech = checkNotNull(book.speechIterator())
+            val heard = buildList {
+                while (true) {
+                    val element = speech.nextOrNull() ?: break
+                    (element as? Content.TextualElement)?.text?.let { add(it.trim()) }
+                }
+            }
+            assertEquals(listOf("A lantern stood on the quiet shore.", "In 1984 the story continued."), heard)
+            assertTrue(book.search("Unspoken").isNotEmpty())
         }
     }
 

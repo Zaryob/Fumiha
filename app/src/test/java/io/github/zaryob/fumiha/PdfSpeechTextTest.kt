@@ -77,6 +77,61 @@ class PdfSpeechTextTest {
         assertEquals(listOf(18f, 31f, 45f, 58f), sentences.first().boxes.map { it.top })
     }
 
+    @Test fun labelledPageNumbersStayOutOfNarrationButBodyNumbersRemain() {
+        val numbers = listOf("— 17 —", "Sayfa 17", "s. 17", "Page 17 of 241", "17 / 241", "XVII", "17 | Bölüm", "Başlık • 17")
+        for (number in numbers) {
+            val text = page(PdfTextBlock(listOf(
+                line(number, 6f), line("1984", 30f), line("yılında 17. kattan indi.", 44f), line(number, 83f),
+            )))
+            assertEquals(number, "1984 yılında 17. kattan indi.", text.speechText())
+        }
+        assertEquals("17", page(PdfTextBlock(listOf(PdfTextLine("17", null)))).speechText())
+    }
+
+    @Test fun markedFootnotesAreSkippedAcrossBlocksWithoutChangingSearchOrHighlights() {
+        fun small(text: String, top: Float) = PdfTextLine(text, PageBox(2f, top, 89f, top + 6f))
+        for (recognized in listOf(true, false)) {
+            val text = page(
+                PdfTextBlock(listOf(line("İlk satır", 22f), line("burada biter.", 35f))),
+                PdfTextBlock(listOf(small("¹ Kaynağın ilk satırı", 65f))),
+                PdfTextBlock(listOf(small("ve devamı.", 73f), small("[2] Başka bir not.", 82f))),
+                PdfTextBlock(listOf(line("Sayfa 9", 89f))),
+                recognized = recognized,
+            )
+            val sentence = text.speechSentences(9, java.util.Locale.forLanguageTag("tr")).single()
+            assertEquals("İlk satır burada biter.", sentence.text)
+            assertEquals(listOf(22f, 35f), sentence.boxes.map { it.top })
+            assertTrue(text.text.contains("Kaynağın"))
+        }
+    }
+
+    @Test fun aNumberedListNearTheBottomIsStillRead() {
+        val text = page(PdfTextBlock(listOf(
+            line("Gerekli malzemeler", 47f), line("1. Bir kâğıt", 60f), line("2. Bir kalem", 73f),
+        )))
+        assertEquals("Gerekli malzemeler 1. Bir kâğıt 2. Bir kalem", text.speechText())
+    }
+
+    @Test fun runningTitlesAndPageNotesDoNotInterruptASentence() {
+        val locale = java.util.Locale.forLanguageTag("tr")
+        fun sample(header: String, body: String, footer: String) = page(
+            PdfTextBlock(listOf(line(header, 1f))),
+            PdfTextBlock(listOf(line(body, 37f))),
+            PdfTextBlock(listOf(line("* Çevirmenin notu.", 70f))),
+            PdfTextBlock(listOf(line(footer, 88f))),
+        )
+        val first = sample("8  Aynı Bölüm", "Bir sonraki", "Yazar Adı")
+        val second = sample("Aynı Bölüm  9", "sayfada devam.", "Başka Bir Başlık")
+        val a = PdfSpeechMargins(first, "Başka Bir Başlık", "Yazar Adı")
+        val b = PdfSpeechMargins(second, "Başka Bir Başlık", "Yazar Adı")
+        val pages = PdfSpeechPages()
+        assertTrue(pages.accept(first.speechSentences(8, locale, running = a.omitted(b.keys))).isEmpty())
+        val sentence = pages.accept(second.speechSentences(9, locale, running = b.omitted(a.keys))).single()
+        assertEquals("Bir sonraki sayfada devam.", sentence.text)
+        assertEquals(9, sentence.continuations.single().second.page)
+        assertEquals("8 Aynı Bölüm", first.speechBlocks(a.omitted(emptySet())).first().text)
+    }
+
     @Test fun nextPageCompletesOnlyTheUnfinishedSentence() {
         val pages = PdfSpeechPages()
         fun read(n: Int, text: String) = pages.accept(
