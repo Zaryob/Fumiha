@@ -205,7 +205,6 @@
     <string name="reader_export">書き出し</string>
     <string name="reader_pages">ページ</string>
     <string name="reader_layout_options">レイアウト設定</string>
-    <string name="reader_speech_start">読み上げを開始</string>
     <string name="reader_pen_shape_short">図形</string>
     <string name="reader_pen_undo_short">元に戻す</string>
     <string name="reader_pen_redo_short">やり直し</string>

@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
@@ -241,7 +242,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {
-        if (panel.isNotEmpty()) {
+        run {
             val panelBox = when {
                 panel == "toc" -> Modifier.fillMaxWidth().height(tocHeight)
                 else -> Modifier.fillMaxWidth().heightIn(max = bodyMax)
@@ -320,7 +321,7 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
 }
 
 @Composable
-private fun MenuListRow(
+internal fun MenuListRow(
     label: String,
     action: String,
     modifier: Modifier = Modifier,
@@ -400,18 +401,6 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
     val fixed = book.fixed
     val sub = state.s("r.more")
     when (sub) {
-        "speech" -> {
-            SubListBackRow(stringResource(R.string.tools_read_aloud))
-            MenuListRow(
-                label = stringResource(if (state.b("r.tts")) R.string.tools_speech_stop else R.string.reader_speech_start),
-                action = "tts",
-            )
-            MenuListRow(
-                label = stringResource(R.string.tools_speech_voices),
-                action = "ttsVoices",
-                lastRow = true,
-            )
-        }
         "export" -> {
             SubListBackRow(stringResource(R.string.reader_export))
             MenuListRow(label = stringResource(R.string.tools_notes_export), action = "exportNotes")
@@ -443,13 +432,6 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
             MenuListRow(label = tr("Tüm ayarlar"), action = "go:settings", lastRow = true)
         }
         else -> {
-            if (state.b("r.ttsSupported") || state.b("r.tts")) {
-                MenuListRow(
-                    label = stringResource(R.string.tools_read_aloud),
-                    action = "set:r.more:speech",
-                    trailing = if (state.b("r.tts")) "${stringResource(R.string.reader_pen_on)} ›" else "›",
-                )
-            }
             MenuListRow(label = stringResource(R.string.reader_notes_and_highlights), action = "readerIndex:notes")
             if (book.f == "PDF") {
                 MenuListRow(label = stringResource(R.string.tools_pdf_text_view), action = "pdfText")
@@ -651,6 +633,13 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(pagesLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
                 if (bookLeftText != null) Text(bookLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
+            }
+            if (state.b("r.ttsSupported") || state.b("r.tts")) {
+                val reading = state.b("r.tts")
+                val label = stringResource(if (reading) R.string.tools_speech_finish else R.string.tools_listen)
+                val icon = if (reading) "stop" else "speak"
+                if (LocalConfiguration.current.screenWidthDp >= 600) T(label, "tts", icon = icon, horizontalPadding = 12.dp)
+                else B(icon, label, "tts", io = true)
             }
         }
         // The page follows the thumb once it rests for a moment, so the reader sees where they
@@ -1648,7 +1637,7 @@ internal fun LabeledSegment(state: UiState, label: String, path: String, vararg 
 }
 
 @Composable
-private fun LabeledChoices(label: String, content: @Composable (Modifier) -> Unit) {
+internal fun LabeledChoices(label: String, content: @Composable (Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < 500.dp || LocalDensity.current.fontScale > 1.3f) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

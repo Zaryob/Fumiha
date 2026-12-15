@@ -25,6 +25,7 @@ android {
     packaging {
         jniLibs {
             pickFirsts += "lib/*/libc++_shared.so"
+            excludes += listOf("x86", "x86_64", "armeabi-v7a").flatMap { listOf("lib/$it/libonnxruntime.so", "lib/$it/libonnxruntime4j_jni.so") }
         }
         resources {
             excludes += listOf(
@@ -84,6 +85,8 @@ dependencies {
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
+    // Runs the natural voice; only its 64-bit ARM library is packed, see packaging below.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")

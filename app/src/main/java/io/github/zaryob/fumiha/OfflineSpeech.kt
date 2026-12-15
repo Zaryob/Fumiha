@@ -8,7 +8,6 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.io.Closeable
-import java.text.BreakIterator
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -16,21 +15,42 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.withTimeout
 
-internal class OfflineSpeech(context: Context) : Closeable {
+/** What reads a book aloud: the device's own speech engine, or the natural voice. */
+internal interface SpeechEngine : Closeable {
+    suspend fun voices(): List<OfflineVoice>
+    suspend fun prepare(locale: Locale, preferred: String): Boolean
+    suspend fun selectVoice(locale: Locale, preferred: String): Boolean
+
+    /**
+     * Adds [text] behind whatever is being spoken, so it can be prepared while the sentence before
+     * it still sounds and no gap is heard between the two. [onStart] runs on the main thread when
+     * its sound begins. [onProgress] reports the position in the spoken text on the main thread.
+     * The result is true once it was spoken to the end, false when it was
+     * interrupted or refused.
+     */
+    fun enqueue(text: String, speed: Float, onProgress: ((Int) -> Unit)? = null, onStart: (() -> Unit)? = null): Deferred<Boolean>
+
+    /** Falls silent and forgets what waits; everything waiting reports false. */
+    fun interrupt()
+}
+
+internal class OfflineSpeech(context: Context) : SpeechEngine {
     private val ready = CompletableDeferred<Int>()
     private val engine = TextToSpeech(context.applicationContext) { status -> ready.complete(status) }
     private val main = Handler(Looper.getMainLooper())
     private val queued = ConcurrentHashMap<String, Queued>()
+    private var rate: Float? = null
 
-    private class Queued(val done: CompletableDeferred<Boolean>, val onStart: (() -> Unit)?) {
+    private class Queued(val lastIndex: Int, val onProgress: ((Int) -> Unit)?, val onStart: (() -> Unit)?) {
+        val done = CompletableDeferred<Boolean>()
         @Volatile var dropped = false
     }
 
-    suspend fun voices(): List<OfflineVoice> =
+    override suspend fun voices(): List<OfflineVoice> =
         installedVoices().map { OfflineVoice(it.name, it.locale) }
             .sortedWith(compareBy({ it.locale.displayName }, { it.id }))
 
-    suspend fun prepare(locale: Locale, preferred: String): Boolean {
+    override suspend fun prepare(locale: Locale, preferred: String): Boolean {
         if (!selectVoice(locale, preferred)) return false
         // Spoken as media, so the volume keys, a headset and audio focus treat it like an audiobook.
         engine.setAudioAttributes(
@@ -43,6 +63,12 @@ internal class OfflineSpeech(context: Context) : Closeable {
                 val entry = queued[id ?: return] ?: return
                 main.post { if (!entry.dropped) entry.onStart?.invoke() }
             }
+            override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+                val entry = queued[id ?: return] ?: return
+                val progress = entry.onProgress ?: return
+                main.post { if (!entry.dropped) progress((end - 1).coerceAtLeast(start)) }
+            }
+
             override fun onDone(id: String?) = finish(id, true)
             @Deprecated("Android callback retained for older offline engines")
             override fun onError(id: String?) = finish(id, false)
@@ -57,34 +83,31 @@ internal class OfflineSpeech(context: Context) : Closeable {
         return engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() }
     }
 
-    suspend fun selectVoice(locale: Locale, preferred: String): Boolean {
+    override suspend fun selectVoice(locale: Locale, preferred: String): Boolean {
         val voices = installedVoices()
         val voice = voices.firstOrNull { it.name == preferred } ?: voices.filter { it.locale.language == locale.language }
             .maxWithOrNull(compareBy({ it.locale.country == locale.country }, { it.quality }, { -it.latency })) ?: return false
+        rate = null
         return engine.setVoice(voice) == TextToSpeech.SUCCESS
     }
 
-    /**
-     * Adds [text] behind whatever is being spoken, so the engine can prepare it while the sentence
-     * before it still sounds and no gap is heard between the two. [onStart] runs on the main thread
-     * when its sound begins. The result is true once it was spoken to the end, false when it was
-     * interrupted or refused.
-     */
-    fun enqueue(text: String, speed: Float, onStart: (() -> Unit)? = null): Deferred<Boolean> {
+    override fun enqueue(text: String, speed: Float, onProgress: ((Int) -> Unit)?, onStart: (() -> Unit)?): Deferred<Boolean> {
         val id = UUID.randomUUID().toString()
-        val entry = Queued(CompletableDeferred(), onStart)
+        val entry = Queued(text.lastIndex, onProgress, onStart)
         queued[id] = entry
-        engine.setSpeechRate(speed)
+        if (speed != rate && engine.setSpeechRate(speed) == TextToSpeech.SUCCESS) rate = speed
         if (engine.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) finish(id, false)
         return entry.done
     }
 
     private fun finish(id: String?, success: Boolean) {
-        queued.remove(id ?: return)?.done?.complete(success)
+        val entry = queued.remove(id ?: return) ?: return
+        // Some device voices never report word ranges. Still reach the last page of the sentence.
+        if (success) main.post { if (!entry.dropped) entry.onProgress?.invoke(entry.lastIndex) }
+        entry.done.complete(success)
     }
 
-    /** Silences the engine and empties its queue; everything waiting reports false. */
-    fun interrupt() {
+    override fun interrupt() {
         engine.stop()
         val waiting = queued.values.toList()
         queued.clear()
@@ -102,35 +125,27 @@ internal class OfflineSpeech(context: Context) : Closeable {
 
 internal data class OfflineVoice(val id: String, val locale: Locale)
 
-/** A stretch of a text to speak in one breath: [text] is what lies at [start] until [end], trimmed. */
-internal data class SpeechSegment(val start: Int, val end: Int, val text: String)
-
-internal fun speechSentences(text: String, locale: Locale): Sequence<String> = speechSegments(text, locale).map { it.text }
-
 /**
- * The sentences of [text] with their places in it. A sentence too long for an engine is cut at a
- * space, and one with nothing to pronounce, such as a row of asterisks, is left out.
+ * Where in [text] the [passage] chosen on the page begins, told apart from the same words elsewhere
+ * by what stands [before] and [after] it; null when it is not in this text. Spaces, line breaks and
+ * soft hyphens are passed over, since the page and the book's text do not agree on them, and a
+ * passage that runs on into the next paragraph is found by the part that lies in this one.
  */
-internal fun speechSegments(text: String, locale: Locale): Sequence<SpeechSegment> = sequence {
-    val boundaries = BreakIterator.getSentenceInstance(locale)
-    boundaries.setText(text)
-    var start = boundaries.first()
-    while (true) {
-        val end = boundaries.next()
-        if (end == BreakIterator.DONE) break
-        var offset = start
-        while (offset < end) {
-            val limit = minOf(end, offset + 700)
-            val space = if (limit == end) limit else text.lastIndexOf(' ', limit)
-            val next = if (space > offset) space else limit
-            var from = offset
-            var to = next
-            while (from < to && text[from].isWhitespace()) from++
-            while (to > from && text[to - 1].isWhitespace()) to--
-            val part = text.substring(from, to)
-            if (part.any(Char::isLetterOrDigit)) yield(SpeechSegment(from, to, part))
-            offset = next
-        }
-        start = end
-    }
+internal fun passageStart(text: String, before: String, passage: String, after: String): Int? {
+    fun counts(c: Char) = !c.isWhitespace() && c != '\u00ad' && c != '\u00a0'
+    val places = text.indices.filter { counts(text[it]) }
+    val letters = String(CharArray(places.size) { text[places[it]] })
+    val left = before.filter(::counts).takeLast(PASSAGE_CONTEXT)
+    val chosen = passage.filter(::counts)
+    if (chosen.isEmpty()) return null
+    val right = (chosen + after.filter(::counts)).take(maxOf(PASSAGE_CONTEXT, minOf(chosen.length, 60)))
+    val enough = minOf(10, left.length + right.length, letters.length)
+    return letters.indices.firstOrNull { at ->
+        val behind = minOf(at, left.length)
+        val ahead = minOf(letters.length - at, right.length)
+        behind + ahead >= enough && letters.startsWith(right.take(ahead), at) &&
+            letters.startsWith(left.takeLast(behind), at - behind)
+    }?.let { places[it] }
 }
+
+private const val PASSAGE_CONTEXT = 24

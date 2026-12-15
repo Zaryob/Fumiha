@@ -1,0 +1,160 @@
+package io.github.zaryob.fumiha
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
+
+/** The device's own voice, whichever suits the book's language. */
+internal const val DEVICE_VOICE = "device"
+
+/** What a natural voice is called: the words, and its number among the women or the men. */
+internal fun naturalVoiceName(id: String): Pair<Int, Int> =
+    (if (id.startsWith("F")) R.string.tools_voice_woman else R.string.tools_voice_man) to (id.drop(1).toIntOrNull() ?: 1)
+
+/**
+ * Who reads the books aloud. Touching a voice chooses it and lets it be heard; the page stays open
+ * to try another. Nothing on it moves while a download goes on or ends, so a touch lands where it
+ * was meant to.
+ */
+@Composable
+internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
+    val voices = (state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()
+    val selected = state.s("r.tool.voice")
+    val languages = state.strings("r.voice.languages")
+    var everyLanguage by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Paper).consumeBackgroundTaps().testTag("voices-page")) {
+        ShelfScreenBar(stringResource(R.string.tools_offline_voices), close = { dispatch("dismissTool") })
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp)) {
+            if (state.b("r.voice.supported")) item { NaturalVoices(state, dispatch) }
+            item { Heading(stringResource(R.string.tools_voices_device)) }
+            if (voices == null || voices.isEmpty()) {
+                item { Box(Modifier.padding(top = 10.dp)) { Words(stringResource(if (voices == null) R.string.tools_voices_loading else R.string.tools_no_offline_voices)) } }
+                return@LazyColumn
+            }
+            // The reader's own languages first; the other fifty wait until they are asked for.
+            val near = voices.filter { it.locale.language in languages || it.id == selected }
+            val shown = if (everyLanguage) near + (voices - near.toSet()) else near
+            item { SheetRow(stringResource(R.string.tools_voice_auto), chosen = selected == DEVICE_VOICE) { dispatch("ttsVoice:$DEVICE_VOICE") } }
+            items(shown, key = { it.id }) { voice ->
+                // Numbered within their language: the engine's own names say nothing to a reader.
+                val kin = voices.filter { it.locale == voice.locale }
+                val name = voice.locale.displayName
+                SheetRow(if (kin.size > 1) "$name ${kin.indexOf(voice) + 1}" else name, chosen = voice.id == selected) { dispatch("ttsVoice:${voice.id}") }
+            }
+            if (!everyLanguage && near.size < voices.size) item {
+                SheetRow(stringResource(R.string.tools_voice_other_languages, voices.size - near.size) + "  ›", last = true) { everyLanguage = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) = Text(text, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+
+@Composable
+private fun Words(text: String, strong: Boolean = false) =
+    Text(text, color = Ink, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal)
+
+@Composable
+private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
+    val whole = state.i("r.voice.megabytes")
+    val arrived = state.i("r.voice.arrived")
+    val installed = state.b("r.voice.installed")
+    val selected = state.s("r.tool.voice")
+    Column(Modifier.fillMaxWidth().testTag("natural-voices")) {
+        Heading(stringResource(R.string.tools_voices_natural))
+        // The voices stand here before they can be used as well, as what the download brings.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            listOf("F", "M").forEach { group ->
+                Column(Modifier.weight(1f)) {
+                    neuralVoices.filter { it.startsWith(group) }.forEach { id ->
+                        val (label, number) = naturalVoiceName(id)
+                        SheetRow(stringResource(label, number), chosen = installed && selected == NEURAL_VOICE + id, tag = "voice-$id", enabled = installed) {
+                            dispatch("ttsVoice:$NEURAL_VOICE$id")
+                        }
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 176.dp).padding(top = 14.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when {
+                installed -> {
+                    Words(stringResource(if (state.b("r.voice.sampling")) R.string.tools_voice_sampling else R.string.tools_voice_sample_hint))
+                    if (state.b("r.voice.removing")) {
+                        Words(stringResource(R.string.tools_voice_remove_ask), strong = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            T(stringResource(R.string.scrap_cancel), "ttsRemoveAsk:false")
+                            T(stringResource(R.string.tools_voice_remove_yes), "ttsRemove")
+                        }
+                    } else {
+                        T(stringResource(R.string.tools_voice_remove, whole), "ttsRemoveAsk:true")
+                    }
+                }
+                state.b("r.voice.fetching") -> {
+                    Words(stringResource(R.string.tools_voice_downloading, arrived, whole), strong = true)
+                    Arrived(arrived, whole)
+                    Words(stringResource(R.string.tools_voice_download_stays))
+                    T(stringResource(R.string.tools_voice_stop), "ttsDownloadStop")
+                }
+                arrived > 0 -> {
+                    Words(stringResource(R.string.tools_voice_download_paused, arrived, whole), strong = true)
+                    Arrived(arrived, whole)
+                    if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed))
+                    T(stringResource(R.string.tools_voice_resume), "ttsDownload", selected = true)
+                }
+                else -> {
+                    Words(stringResource(R.string.tools_voice_natural_about, whole))
+                    if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed), strong = true)
+                    T(stringResource(R.string.tools_voice_download, whole), "ttsDownload", selected = true)
+                }
+            }
+        }
+    }
+}
+
+/** How much has arrived, as a framed rule filling with ink. */
+@Composable
+private fun Arrived(arrived: Int, whole: Int) {
+    val part = if (whole > 0) (arrived.toFloat() / whole).coerceIn(0f, 1f) else 0f
+    Box(
+        Modifier.fillMaxWidth().height(14.dp).border(1.5.dp, Ink)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }.testTag("voice-progress"),
+    ) {
+        if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(Ink))
+    }
+}

@@ -602,3 +602,10 @@ https://developers.google.com/ml-kit/terms
 
 --- Android Software Development Kit License
 https://developer.android.com/studio/terms
+
+ONNX Runtime — Copyright (c) Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime
+
+Supertonic 3 (natural voices, downloaded only when the reader asks for them) — Copyright (c) Supertone Inc.
+Model: OpenRAIL-M licence, with its use restrictions. Reference code: MIT License.
+https://huggingface.co/Supertone/supertonic-3

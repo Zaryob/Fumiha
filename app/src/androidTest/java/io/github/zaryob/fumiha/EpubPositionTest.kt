@@ -10,17 +10,52 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
 class EpubPositionTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun speechTurnsIntoTheNextChapter() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(NeuralVoiceStore(context).installed)
+        val file = File.createTempFile("speak-", ".epub", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        try {
+            writeEpub(file, splitFirst = true)
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/epub+zip")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                compose.waitUntil(15_000) { model.epubNavigator != null && (model.document as? EpubDocument)?.current != null }
+                scenario.onActivity { model.dispatch("tts") }
+                compose.waitUntil(15_000) { model.state.s("r.ttsSentence").contains("chapter one") }
+                val first = model.state.s("r.ttsSentence")
+                check(first.contains("two screens")) { first }
+                compose.waitUntil(15_000) {
+                    val position = (model.document as? EpubDocument)?.current
+                    position?.href.toString().endsWith("one.xhtml") && (position?.locations?.progression ?: 0.0) > 0.0 &&
+                        model.state.s("r.ttsSentence") == first
+                }
+                compose.waitUntil(15_000) {
+                    model.state.s("r.ttsSentence").contains("chapter two") &&
+                        (model.document as? EpubDocument)?.current?.href.toString().endsWith("two.xhtml")
+                }
+                scenario.onActivity { model.dispatch("tts") }
+            }
+        } finally {
+            file.delete()
+        }
+    }
 
     @Test fun opensAnEpubLocationByNumber() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -64,7 +99,7 @@ class EpubPositionTest {
         }
     }
 
-    private fun writeEpub(file: File) = ZipOutputStream(file.outputStream()).use { output ->
+    private fun writeEpub(file: File, splitFirst: Boolean = false) = ZipOutputStream(file.outputStream()).use { output ->
         fun add(path: String, text: String) {
             output.putNextEntry(ZipEntry(path))
             output.write(text.toByteArray())
@@ -90,9 +125,12 @@ class EpubPositionTest {
             </package>
         """.trimIndent())
         for (chapter in listOf("one", "two")) {
+            val continuation = if (splitFirst && chapter == "one") {
+                """ <span style="display:block;break-before:column;-webkit-column-break-before:always">continues across two screens without interrupting the voice</span>"""
+            } else ""
             add("$chapter.xhtml", """
                 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter $chapter</title></head>
-                <body><p>Text in chapter $chapter.</p></body></html>
+                <body><p>Text in chapter $chapter$continuation.</p></body></html>
             """.trimIndent())
         }
     }

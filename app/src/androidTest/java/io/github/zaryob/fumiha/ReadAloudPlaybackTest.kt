@@ -1,0 +1,174 @@
+package io.github.zaryob.fumiha
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Intent
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument as AndroidPdfDocument
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class ReadAloudPlaybackTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun androidSentenceIteratorKeepsTurkishTitlesAndAttributionsTogether() {
+        val tr = Locale.forLanguageTag("tr")
+        val text = "Prof. Dr. A. Kaya oku-\nmaya başladı. “Bitti mi?” diye sordu. Eve döndü."
+        assertEquals(
+            listOf("Profesör Doktor A. Kaya okumaya başladı.", "“Bitti mi?” diye sordu.", "Eve döndü."),
+            speechSentences(text, tr).map { spokenText(it, tr) }.toList(),
+        )
+    }
+
+    @Test fun deviceVoicePlaysTwoQueuedSentences() = runBlocking {
+        OfflineSpeech(context).use { engine ->
+            assumeTrue(engine.prepare(Locale.US, ""))
+            val first = engine.enqueue("A book on the desk.", 1f)
+            val next = engine.enqueue("The story continues.", 1f)
+            withTimeout(30_000) { assertTrue(first.await() && next.await()) }
+        }
+    }
+
+    @Test fun naturalVoicePlaysQueuedSentencesInOrder() = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        NeuralSpeech(store).use { engine ->
+            assertTrue(engine.prepare(Locale.forLanguageTag("tr"), NEURAL_VOICE + "F1"))
+            val started = mutableListOf<Int>()
+            val time = SystemClock.elapsedRealtime()
+            val sentences = listOf("Sokağın sonunda durdu.", "Yeni bir kitap aldı.", "Sonra eve doğru yürüdü.")
+            val queued = sentences.mapIndexed { i, text ->
+                engine.enqueue(text, 1f) {
+                    started.add(i)
+                    Log.i("FumihaSpeechTest", "sentence $i at ${SystemClock.elapsedRealtime() - time} ms")
+                }
+            }
+            withTimeout(90_000) { queued.forEach { assertTrue(it.await()) } }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            assertEquals(sentences.indices.toList(), started)
+        }
+    }
+
+    private fun await(message: String, ready: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + 20_000
+        while (SystemClock.elapsedRealtime() < end) {
+            if (ready()) return
+            SystemClock.sleep(80)
+        }
+        throw AssertionError(message)
+    }
+
+    @Test fun pdfTurnsDuringASentenceWithoutBreakingPlayback() {
+        assumeTrue(NeuralVoiceStore(context).installed)
+        val file = File.createTempFile("speech-turn-", ".pdf", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        try {
+            val pdf = AndroidPdfDocument()
+            try {
+                val lines = listOf("The reader opened the book", "and read the story to the end.", "One more page to read.")
+                lines.forEachIndexed { index, text ->
+                    val page = pdf.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, index + 1).create())
+                    page.canvas.drawText(text, 32f, 185f, Paint().apply { textSize = 28f })
+                    pdf.finishPage(page)
+                }
+                file.outputStream().use(pdf::writeTo)
+            } finally {
+                pdf.close()
+            }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                await("PDF did not open") { model.state.b("r.ttsSupported") }
+                scenario.onActivity { model.dispatch("tts") }
+                await("First page did not start") { model.state.s("r.ttsSentence").contains("opened") }
+                val sentence = model.state.s("r.ttsSentence")
+                assertTrue(sentence, sentence.contains("story"))
+                assertEquals(1, model.state.i("r.page"))
+                await("Did not turn to the continuation") { model.state.i("r.page") == 2 && model.textFocus?.page == 2 }
+                assertEquals(sentence, model.state.s("r.ttsSentence"))
+                assertTrue(model.state.b("r.tts"))
+                await("Did not reach the following page") { model.state.i("r.page") == 3 }
+                assertTrue(model.state.s("r.ttsSentence").contains("more"))
+                assertTrue(!model.state.b("r.canReturn"))
+                scenario.onActivity { model.dispatch("tts") }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun readerPublishesMediaControlsAndContinuesWhenHidden() {
+        if (!NeuralVoiceStore(context).installed) {
+            val locale = context.resources.configuration.locales[0]
+            assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(locale, "") } })
+        }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val screenOff = InstrumentationRegistry.getArguments().getString("screenOff") == "true"
+        val file = File.createTempFile("read-aloud-", ".txt", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        fun card() = notifications.activeNotifications.map { it.notification }.firstOrNull {
+            it.category == Notification.CATEGORY_TRANSPORT
+        }
+        try {
+            file.writeText("Sokağın sonunda durdu. Yeni bir kitap aldı. Sonra eve doğru yürüdü. ".repeat(12))
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/plain")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                await("Book was not opened") { model.state.b("r.ttsSupported") }
+                scenario.onActivity { model.dispatch("tts") }
+                await("Media notification did not appear") { card() != null }
+                val notification = checkNotNull(card())
+                assertEquals(4, notification.actions.size)
+                @Suppress("DEPRECATION")
+                val token = checkNotNull(notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION))
+                val controller = MediaController(context, token)
+                assertTrue(!controller.metadata?.description?.title.isNullOrBlank())
+                assertEquals(PlaybackState.STATE_PLAYING, controller.playbackState?.state)
+                if (screenOff) device.sleep() else device.pressHome()
+                await("First sentence was not started") { model.state.s("r.ttsSentence").isNotBlank() }
+                val first = model.state.s("r.ttsSentence")
+                await("Speech stopped behind the reader") { model.state.s("r.ttsSentence") != first && model.state.b("r.tts") }
+                controller.transportControls.pause()
+                await("Pause was not applied") { model.state.b("r.ttsPaused") && controller.playbackState?.state == PlaybackState.STATE_PAUSED }
+                controller.transportControls.play()
+                await("Play was not applied") { !model.state.b("r.ttsPaused") && controller.playbackState?.state == PlaybackState.STATE_PLAYING }
+                controller.transportControls.skipToPrevious()
+                await("Previous sentence was not replayed") { model.state.s("r.ttsSentence") == first }
+                controller.transportControls.skipToNext()
+                await("Next sentence was not played") { model.state.s("r.ttsSentence") != first && model.state.b("r.tts") }
+                if (screenOff) {
+                    assertTrue(!device.isScreenOn)
+                    device.wakeUp()
+                }
+                controller.transportControls.stop()
+                await("Media notification was not removed") { !model.state.b("r.tts") && card() == null }
+                instrumentation.waitForIdleSync()
+            }
+        } finally {
+            if (screenOff && !device.isScreenOn) device.wakeUp()
+            file.delete()
+        }
+    }
+}

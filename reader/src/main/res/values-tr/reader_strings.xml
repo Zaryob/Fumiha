@@ -207,7 +207,6 @@
     <string name="reader_export">Dışa aktar</string>
     <string name="reader_pages">Sayfalar</string>
     <string name="reader_layout_options">Yerleşim seçenekleri</string>
-    <string name="reader_speech_start">Sesli okumayı başlat</string>
     <string name="reader_pen_shape_short">Şekil</string>
     <string name="reader_pen_undo_short">Geri</string>
     <string name="reader_pen_redo_short">İleri</string>

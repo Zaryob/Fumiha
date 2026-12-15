@@ -42,6 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.Choice
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerType
@@ -457,7 +461,10 @@ private fun ReadingScreen(
                 } else if (selection in listOf("dict", "note", "foot")) {
                     SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
-                if (tts) TtsBar(state, Modifier.align(Alignment.BottomCenter).offset(y = -statusHeight))
+                if (tts && !(live && menu)) {
+                    // In the place of the status row, so it hides no line of the page being read.
+                    TtsBar(state, Modifier.align(Alignment.BottomCenter).then(if (live) Modifier else Modifier.offset(y = -statusHeight)))
+                }
                 if (live && state.b("r.goto") && !state.liveNoteOpen()) {
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
@@ -1041,44 +1048,22 @@ private fun ReaderError(state: UiState, modifier: Modifier) {
 internal fun TtsBar(state: UiState, modifier: Modifier) {
     if (state.catalog != null) {
         val paused = state.b("r.ttsPaused")
-        val minutes = state.i("r.sleep")
-        val source = state.s("r.ttsSource")
-        val sentence = state.s("r.ttsSentence")
+        val options = state.b("r.ttsOptions")
+        // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
             modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(Paper).consumeBackgroundTaps()
-                .topRule(1.5.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .topRule(1.5.dp).testTag("tts-bar"),
         ) {
-            if (source.isNotEmpty() || sentence.isNotEmpty()) {
-                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (source.isNotEmpty()) {
-                        val badge = stringResource(if (source == "ocr") R.string.reader_tts_source_ocr else R.string.reader_tts_source_embedded)
-                        Text(
-                            badge,
-                            Modifier.background(Paper).border(1.dp, Ink)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (sentence.isNotEmpty()) {
-                        Text(sentence, Modifier.weight(1f), color = InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                B("minus", stringResource(R.string.tools_speech_slower), "step:r.speed:-0.1:0.5:3", io = true)
-                Text(String.format(Locale.ROOT, "%.1f×", state.n("r.speed")),
-                    Modifier.widthIn(min = 48.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = TextAlign.Center)
-                B("plus", stringResource(R.string.tools_speech_faster), "step:r.speed:0.1:0.5:3", io = true)
-            }
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                B(if (paused) "play" else "pause",
-                    stringResource(if (paused) R.string.tools_speech_resume else R.string.tools_speech_pause),
-                    "ttsPause", Modifier.weight(1f), io = true)
-                B("stop", stringResource(R.string.tools_speech_stop), "tts", Modifier.weight(1f), io = true)
-                B("speak", stringResource(R.string.tools_speech_voices), "ttsVoices", Modifier.weight(1f), io = true)
-                B("sleep", stringResource(R.string.tools_speech_sleep), "ttsSleep", Modifier.weight(1f), io = true,
-                    sub = if (minutes == 0) null else stringResource(R.string.tools_sleep_minutes, minutes))
+            if (options) SpeechOptions(state)
+            MirroredRow(Modifier.fillMaxWidth().height(if (LocalDensity.current.fontScale > 1.3f) 84.dp else 60.dp)) {
+                val cell = Modifier.weight(1f)
+                SpeechButton("stop", stringResource(R.string.tools_speech_finish), "tts", cell)
+                SpeechButton("prevch", stringResource(R.string.tools_speech_previous), "ttsSkip:-1", cell)
+                SpeechButton(if (paused) "play" else "pause",
+                    stringResource(if (paused) R.string.tools_speech_resume else R.string.tools_speech_pause), "ttsPause", cell, main = true)
+                SpeechButton("nextch", stringResource(R.string.tools_speech_next), "ttsSkip:1", cell)
+                SpeechButton(null, stringResource(R.string.tools_speech_options), "tog:r.ttsOptions", cell,
+                    sign = speedText(state.n("r.speed", 1.0)), active = options)
             }
         }
         return
@@ -1095,6 +1080,59 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
         B("stop", "Durdur", "tts", Modifier.weight(1f), io = true)
         B("sleep", "Uyku", "stub:Uyku zamanlayıcısı: 15 dk", Modifier.weight(1f), io = true, sub = tr("15 dk"))
         B("speak", "Ses", "stub:Android TTS ses listesi açılır", Modifier.weight(1f), io = true, sub = tr("Türkçe"))
+    }
+}
+
+private fun speedText(speed: Double) = String.format(Locale.ROOT, "%.1f×", speed)
+
+/** One of the buttons under a book being read: a sign over its name, like the reader's menu. */
+@Composable
+private fun SpeechButton(
+    icon: String?, label: String, action: String, modifier: Modifier,
+    main: Boolean = false, sign: String = "", active: Boolean = false,
+) {
+    Column(
+        modifier.fillMaxHeight()
+            .semantics { selected = active; contentDescription = if (sign.isEmpty()) label else "$label, $sign" }
+            .action(action)
+            .then(if (active) Modifier.drawBehind {
+                drawRect(Ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
+            } else Modifier)
+            .padding(horizontal = 2.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, Modifier.size(if (main) 28.dp else 24.dp), Ink)
+            else Text(sign, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Text(label, color = Ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
+            fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** How the book is read: how fast, for how long and in whose voice. */
+@Composable
+private fun SpeechOptions(state: UiState) {
+    val speed = state.n("r.speed", 1.0)
+    val minutes = state.i("r.sleep")
+    Column(
+        Modifier.fillMaxWidth().bottomRule(1.dp, Ink).padding(horizontal = 22.dp, vertical = 12.dp).testTag("tts-options"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LabeledChoices(stringResource(R.string.tools_speech_speed)) { modifier ->
+            MirroredRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                B("minus", stringResource(R.string.tools_speech_slower), "ttsSpeed:${speed - .1}", io = true, disabled = speed <= .5)
+                Segment(listOf(0.8, 1.0, 1.2, 1.5, 2.0).map { Choice(speedText(it), "ttsSpeed:$it", speedText(it) == speedText(speed)) }, Modifier.weight(1f))
+                B("plus", stringResource(R.string.tools_speech_faster), "ttsSpeed:${speed + .1}", io = true, disabled = speed >= 3.0)
+            }
+        }
+        LabeledChoices(stringResource(R.string.tools_speech_sleep)) { modifier ->
+            Segment(listOf(0, 15, 30, 60).map {
+                Choice(if (it == 0) tr("Kapalı") else stringResource(R.string.tools_sleep_minutes, it), "ttsSleep:$it", it == minutes)
+            }, modifier)
+        }
+        MenuListRow(label = stringResource(R.string.tools_speech_voices), action = "ttsVoices", trailing = "${state.s("r.voice.name")} ›".trim(), lastRow = true)
     }
 }
 

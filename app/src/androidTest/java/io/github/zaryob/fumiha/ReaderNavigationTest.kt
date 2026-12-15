@@ -36,6 +36,14 @@ import org.junit.Test
 class ReaderNavigationTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun listenIsOnTheReadingStripOnlyOnce() = withPdf {
+        val listen = hasText("Dinle") or hasContentDescription("Dinle") or hasText("Listen") or hasContentDescription("Listen")
+        compose.onNodeWithTag("reader-zone-4").performClick()
+        compose.onNode(listen).assertIsDisplayed()
+        compose.onNode(hasText("Diğer") or hasText("More")).performClick()
+        compose.onNode(listen or hasText("Sesli oku") or hasText("Read aloud")).assertDoesNotExist()
+    }
+
     @Test fun opensPagePreviewFromAnEmptyPdfContentsList() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
         // The menu opens as a strip; Contents opens the index as a sheet down the left side.

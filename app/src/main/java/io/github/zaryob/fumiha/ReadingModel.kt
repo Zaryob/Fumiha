@@ -95,18 +95,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
@@ -424,11 +425,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var selectionTranslationJob: Job? = null
     private var pageTranslationJob: Job? = null
     private var narration: Job? = null
-    private var speechEngine: OfflineSpeech? = null
+    private var speechEngine: SpeechEngine? = null
+    private val neuralVoice = NeuralVoiceStore(application)
+
+    /** Speaks a few words in the voice just chosen, while the voices are on the screen. */
+    private var sampler: SpeechEngine? = null
+    private var sample: Job? = null
+
+    /** Whether the natural voice reads: when one was chosen, or none was and it is on the device. */
+    private fun speaksNaturally() = neuralVoice.installed && speechVoice().let { it.isEmpty() || it.startsWith(NEURAL_VOICE) }
     private var voiceLookup: Job? = null
     private val speechPaused = MutableStateFlow(false)
     /** Counts the times the voice was cut off on purpose, to tell that from an engine giving up. */
     private var speechInterrupts = 0
+
+    /** How many sentences the reader asked to move, not yet acted on. */
+    private var speechSkip = 0
+    private var speedSettle: Job? = null
     private var sleepTimer: Job? = null
     private var narrationRun = 0
     private var notebookTimer: Job? = null
@@ -463,6 +476,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     init {
         viewModelScope.launch { repository.library.collect(::updateCatalog) }
+        VoiceDownload.resume(neuralVoice, preferences)
+        followVoiceDownload()
         viewModelScope.launch {
             val warmed = withContext(Dispatchers.IO) {
                 customTemplateStore.list().also { list ->
@@ -512,6 +527,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     fun setReaderForeground(foreground: Boolean) {
         readerForeground = foreground
+        if (foreground) pendingSpeechFollow?.invoke() else speechFollow?.cancel()
         updateCoverage()
         updateReadingSession()
     }
@@ -947,20 +963,29 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "dictionaryRemoveConfirm" -> removeDictionary()
             "dismissTool" -> dismissTool()
             "tts" -> if (narration?.isActive == true) stopSpeech() else startSpeech()
+            "ttsHere" -> draftSelection?.let { here ->
+                stopSpeech()
+                dismissTool()
+                startSpeech(here)
+            }
             "ttsPause" -> toggleSpeechPause()
+            "ttsSkip" -> payload.toIntOrNull()?.let(::skipSpeech)
+            "ttsSpeed" -> payload.toDoubleOrNull()?.let(::setSpeechSpeed)
             "ttsVoices" -> showVoices()
             "showLicenses" -> showLicenses(payload)
-            "ttsVoice" -> {
-                preferences.edit { putString("speech.voice", payload) }
-                state = state.update("r.tool.voice" to payload)
-                // The sentence being spoken starts over in the new voice; a paused one does on resuming.
-                if (narration?.isActive == true && !speechPaused.value) {
-                    speechInterrupts++
-                    speechEngine?.interrupt()
-                }
-                dismissTool()
+            "ttsVoice" -> chooseVoice(payload)
+            "ttsDownload" -> VoiceDownload.start(neuralVoice, preferences)
+            "ttsDownloadStop" -> VoiceDownload.stop(preferences)
+            "ttsRemoveAsk" -> state = state.update("r.voice.removing" to payload.toBoolean())
+            "ttsRemove" -> {
+                stopSampling()
+                if (narration?.isActive == true && speaksNaturally()) stopSpeech()
+                neuralVoice.remove()
+                preferences.edit { remove(SPEECH_VOICE) }
+                VoiceDownload.now.value = VoiceFetch()
+                state = state.update("r.voice.removing" to false).update(*voiceFields())
             }
-            "ttsSleep" -> updateSleepTimer()
+            "ttsSleep" -> setSleepTimer(payload.toIntOrNull() ?: 0)
             "compare" -> when (payload) {
                 "same" -> showSameDocument()
                 "choose" -> {
@@ -1965,6 +1990,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         bookReadingMillis(readMillis, coveredSlots(visited.stream().toArray(), slots), slots)
                     },
                     "r.searchSupported" to (opened !is ComicDocument),
+                    "r.ttsHere" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument),
                     "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument || opened is DjvuDocument),
                 )
                 textFocus = focusTarget
@@ -1999,7 +2025,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun navigate(action: String) {
+    private fun navigate(action: String, following: Boolean = false) {
         // Leaving the page puts away the menu of a selection or a mark on it: what it points at is
         // no longer on screen. A note card being written stays.
         if (state.s("r.tool.mode") in listOf("inkMark", "inkMarks", "selection", "annotation")) dismissTool()
@@ -2049,13 +2075,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
-            val canReturn = state.b("r.canReturn") || command != "turn"
+            val canReturn = state.b("r.canReturn") || command != "turn" && !following
             val returnView = pdfBeforeJump.takeIf { command == "backpos" && it?.page == next.i("r.page") }
-            if (command != "turn") pdfBeforeJump = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page }
+            if (command != "turn" && !following) pdfBeforeJump = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page }
             val lastColumnIndex = (pdfRegionCount(shownPdf?.frame) - 1).coerceAtLeast(0)
             state = next.update(
                 "r.canReturn" to canReturn,
-                "r.prev" to if (command == "turn") state.i("r.prev") else page,
+                "r.prev" to if (following || command == "turn") state.i("r.prev") else page,
                 "r.pdf.panX" to 0, "r.pdf.panY" to if (steppedLayout && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
                 "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
             )
@@ -2072,14 +2098,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             } else action
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
-            val canReturn = state.b("r.canReturn") || command != "turn"
+            val canReturn = state.b("r.canReturn") || command != "turn" && !following
             val prevOffset = pagedVisualPages?.getOrNull(page - 1)?.first ?: 0
             val savedBack = pagedBeforeJump.takeIf { command == "backpos" && it?.first == next.i("r.page") }
-            if (command != "turn") pagedBeforeJump = page to prevOffset
+            if (command != "turn" && !following) pagedBeforeJump = page to prevOffset
             if (savedBack != null) pendingPagedCharOffset = savedBack.second
             state = next.update(
                 "r.canReturn" to canReturn,
-                "r.prev" to if (command == "turn") state.i("r.prev") else page,
+                "r.prev" to if (following || command == "turn") state.i("r.prev") else page,
             )
             displayedCoverage = null
         }
@@ -2785,6 +2811,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun dismissTool() {
         if (state.s("r.tool.mode") == "inkMark") pdfSelectionJob?.cancel()
+        if (state.s("r.tool.mode") == "voices") stopSampling()
         dictionaryLookup?.cancel()
         voiceLookup?.cancel()
         if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "annotation", "annotationNote", "inkMark")) textFocus = null
@@ -2795,12 +2822,124 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.tool.mode" to null, "r.tool.ink" to null)
     }
 
+    private fun chooseVoice(voice: String) {
+        val natural = speaksNaturally()
+        preferences.edit { putString(SPEECH_VOICE, voice) }
+        state = state.update(*voiceFields())
+        if (narration?.isActive != true) {
+            sampleVoice()
+            return
+        }
+        if (speaksNaturally() != natural) {
+            // From the device's voice to the natural one or back the reading starts over on this page.
+            stopSpeech()
+            startSpeech()
+        } else if (!speechPaused.value) {
+            // The sentence being spoken starts over in the new voice; a paused one does on resuming.
+            restartSentence()
+        }
+    }
+
+    /** What the screens show of the voice that reads and of the natural one's download. */
+    private fun voiceFields(): Array<Pair<String, Any?>> {
+        val app = getApplication<Application>()
+        val fetch = VoiceDownload.now.value
+        fun megabytes(bytes: Long) = (bytes / 1_000_000).toInt()
+        val installed = neuralVoice.installed
+        val chosen = speechVoice()
+        val name = when {
+            fetch.bytes != null -> app.getString(R.string.tools_voice_downloading_short, (fetch.bytes * 100 / neuralVoice.downloadBytes).toInt())
+            speaksNaturally() -> naturalVoiceName(chosen.removePrefix(NEURAL_VOICE).ifEmpty { neuralVoices.first() }).let { (label, number) -> app.getString(label, number) }
+            else -> app.getString(R.string.tools_voice_of_device)
+        }
+        return arrayOf(
+            "r.tool.voice" to when {
+                chosen.isEmpty() || chosen.startsWith(NEURAL_VOICE) && !installed -> if (installed) NEURAL_VOICE + neuralVoices.first() else DEVICE_VOICE
+                else -> chosen
+            },
+            "r.voice.name" to name,
+            "r.voice.supported" to NeuralVoiceStore.supported,
+            "r.voice.installed" to installed,
+            "r.voice.megabytes" to megabytes(neuralVoice.downloadBytes),
+            "r.voice.arrived" to megabytes(fetch.bytes ?: neuralVoice.arrivedBytes),
+            "r.voice.fetching" to (fetch.bytes != null),
+            "r.voice.failed" to fetch.failed,
+        )
+    }
+
+    private fun followVoiceDownload() = viewModelScope.launch {
+        var fetching = false
+        VoiceDownload.now.collect { fetch ->
+            state = state.update(*voiceFields())
+            if (fetch.finished && fetching) {
+                report(getApplication<Application>().getString(R.string.tools_voice_ready))
+                // A book being read in the device's voice goes on in the one that has just arrived.
+                if (narration?.isActive == true && speechEngine !is NeuralSpeech && !speechPaused.value) {
+                    stopSpeech()
+                    startSpeech()
+                }
+            }
+            fetching = fetch.bytes != null
+        }
+    }
+
+    private fun sampleVoice() {
+        val app = getApplication<Application>()
+        val before = sample
+        sample = viewModelScope.launch {
+            before?.cancelAndJoin()
+            val natural = speaksNaturally()
+            val locale = app.resources.configuration.locales[0]
+            try {
+                // Opening the natural voice takes a while, so it stays open while voices are tried.
+                val kept = sampler?.takeIf { (it is NeuralSpeech) == natural }
+                kept?.interrupt()
+                if (kept == null) {
+                    sampler?.close()
+                    sampler = null
+                    state = state.update("r.voice.sampling" to true)
+                }
+                val engine = kept ?: (if (natural) NeuralSpeech(neuralVoice) else OfflineSpeech(app)).also { sampler = it }
+                val ready = if (kept == null) engine.prepare(locale, speechVoice()) else engine.selectVoice(locale, speechVoice())
+                if (!ready) {
+                    report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
+                    return@launch
+                }
+                state = state.update("r.voice.sampling" to true)
+                engine.enqueue(app.getString(R.string.tools_voice_sample), state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)) {
+                    state = state.update("r.voice.sampling" to false)
+                }.await()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Could not speak a sample", error)
+                sampler?.close()
+                sampler = null
+                report(app.getString(R.string.tools_speech_error))
+            } finally {
+                state = state.update("r.voice.sampling" to false)
+            }
+        }
+    }
+
+    private fun stopSampling() {
+        sample?.cancel()
+        sample = null
+        sampler?.close()
+        sampler = null
+    }
+
     private fun showVoices() {
         voiceLookup?.cancel()
-        state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.tool.voice" to speechVoice())
+        val languages = listOfNotNull(
+            (document as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()?.let { Locale.forLanguageTag(it).language },
+            getApplication<Application>().resources.configuration.locales[0].language,
+        )
+        state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.voice.languages" to languages,
+            "r.voice.removing" to false).update(*voiceFields())
         voiceLookup = viewModelScope.launch {
             val voices = try {
-                speechEngine?.voices() ?: OfflineSpeech(getApplication<Application>()).use { it.voices() }
+                (speechEngine as? OfflineSpeech)?.voices() ?: OfflineSpeech(getApplication<Application>()).use { it.voices() }
             } catch (_: TimeoutCancellationException) {
                 emptyList()
             } catch (error: CancellationException) {
@@ -2822,17 +2961,40 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.tool.mode" to "licenses", "r.tool.licenseKind" to kind, "r.tool.text" to text)
     }
 
-    private fun speechVoice() = preferences.getString("speech.voice", "").orEmpty()
+    private fun speechVoice() = preferences.getString(SPEECH_VOICE, "").orEmpty()
 
     private fun toggleSpeechPause() = setSpeechPaused(!speechPaused.value)
+
+    /** Moves the reading [by] sentences, back when negative. A paused reading goes on from there. */
+    private fun skipSpeech(by: Int) {
+        if (narration?.isActive != true) return
+        speechSkip += by
+        restartSentence()
+        setSpeechPaused(false)
+    }
+
+    /** The sentence being spoken starts over at the new speed, once the reader has settled on one. */
+    private fun setSpeechSpeed(speed: Double) {
+        val rounded = ((speed * 10).roundToInt() / 10.0).coerceIn(0.5, 3.0)
+        if (rounded == state.n("r.speed", 1.0)) return
+        state = state.update("r.speed" to rounded)
+        preferences.edit { putFloat("r.speed", rounded.toFloat()) }
+        speedSettle?.cancel()
+        speedSettle = viewModelScope.launch {
+            delay(SPEED_SETTLE_MS)
+            if (narration?.isActive == true && !speechPaused.value) restartSentence()
+        }
+    }
+
+    private fun restartSentence() {
+        speechInterrupts++
+        speechEngine?.interrupt()
+    }
 
     private fun setSpeechPaused(paused: Boolean) {
         if (narration?.isActive != true || speechPaused.value == paused) return
         speechPaused.value = paused
-        if (paused) {
-            speechInterrupts++
-            speechEngine?.interrupt()
-        }
+        if (paused) restartSentence()
         ReadAloud.paused(paused)
         state = state.update("r.ttsPaused" to paused)
     }
@@ -3143,41 +3305,48 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    /** A sentence to speak, and what the reader does when its sound begins. */
-    private class Spoken(val text: String, val onStart: () -> Unit)
+    /** One sentence to read. One that stands [before] the place the reading starts is only gone back to. */
+    private class Spoken(val text: String, val before: Boolean, val onStart: () -> SpeechProgress?)
 
     @OptIn(ExperimentalReadiumApi::class)
-    private fun startSpeech() {
+    /** Reads aloud from the page in view, or from the sentence [from] was chosen in. */
+    private fun startSpeech(from: TextTarget? = null) {
         val active = document ?: return
+        stopSampling()
         val app = getApplication<Application>()
         val locale = (active as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
             ?.let(Locale::forLanguageTag) ?: app.resources.configuration.locales[0]
         val run = ++narrationRun
-        val firstPage = state.i("r.page")
-        state = state.update("r.tts" to true, "r.menu" to false, "r.speed" to state.n("r.speed", 1.0), "r.sleep" to 0)
+        val firstPage = from?.page?.takeIf { active !is EpubDocument } ?: state.i("r.page")
+        speechSkip = 0
+        state = state.update("r.tts" to true, "r.menu" to false, "r.panel" to null, "r.ttsOptions" to false, "r.speed" to state.n("r.speed", 1.0), "r.sleep" to 0)
         narration = viewModelScope.launch {
             var spoke = false
             try {
-                OfflineSpeech(app).use { speech ->
+                // Start while the reader is visible, even if loading the voice takes several seconds.
+                val title = readingBook?.title.orEmpty().ifBlank { app.getString(R.string.read_aloud_channel) }
+                ReadAloud.start(
+                    app, ReadAloudNow(title, readingBook?.author.orEmpty(), paused = false),
+                    skip = { if (run == narrationRun) skipSpeech(it) },
+                ) { paused ->
+                    if (run != narrationRun) return@start
+                    if (paused == null) stopSpeech() else setSpeechPaused(paused)
+                }
+                val natural = speaksNaturally()
+                (if (natural) NeuralSpeech(neuralVoice) else OfflineSpeech(app)).use { speech ->
                     speechEngine = speech
                     var voice = speechVoice()
                     if (!speech.prepare(locale, voice)) {
                         report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
                         return@launch
                     }
-                    // From here the reading outlives the screen: a notification and a headset can pause or stop it.
-                    val title = readingBook?.title.orEmpty().ifBlank { app.getString(R.string.read_aloud_channel) }
-                    ReadAloud.start(app, ReadAloudNow(title, readingBook?.author.orEmpty(), paused = false)) { paused ->
-                        if (run != narrationRun) return@start
-                        if (paused == null) stopSpeech() else setSpeechPaused(paused)
-                    }
                     if (active !is PdfDocument) state = state.update("r.ttsSource" to "embedded")
                     // The book as a row of sentences. Each one follows the page and marks itself when it
                     // is heard, not when it is handed to the engine, which holds the next one ready.
                     val sentences = channelFlow<Spoken> {
-                        suspend fun say(text: String, onStart: (SpeechSegment) -> Unit) {
+                        suspend fun say(text: String, begin: Int = 0, onStart: (SpeechSegment) -> SpeechProgress?) {
                             for (segment in speechSegments(text, locale)) {
-                                send(Spoken(segment.text) {
+                                send(Spoken(spokenText(segment.text, locale), before = segment.start < begin) {
                                     state = state.update("r.ttsSentence" to segment.text.take(120))
                                     onStart(segment)
                                 })
@@ -3185,25 +3354,24 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         }
                         when (active) {
                             is PdfDocument -> readingBook?.let { book ->
-                                val pages = active.timeline.pages
-                                var next: Deferred<PdfPageText?>? = null
-                                try {
-                                    for (page in firstPage..pages) {
-                                        val pageData = next?.await() ?: runCatching { pdfTextReader.read(book, active, page) }.getOrNull()
-                                        next = if (page < pages) async { runCatching { pdfTextReader.read(book, active, page + 1) }.getOrNull() } else null
-                                        val from = if (pageData?.recognized == true) "ocr" else "embedded"
-                                        for (block in pageData?.speechBlocks().orEmpty()) {
-                                            say(block.text) { segment ->
-                                                if (state.s("r.ttsSource") != from) state = state.update("r.ttsSource" to from)
-                                                if (page != state.i("r.page")) navigate("jump:$page")
-                                                // Only the lines the sentence runs through, not its whole paragraph.
-                                                val boxes = block.boxes(segment.start, segment.end).map { it.rect() }
-                                                textFocus = if (boxes.isEmpty()) null else TextTarget(page, segment.text, boxes = boxes)
+                                val selected = from?.boxes?.firstOrNull()?.let { word ->
+                                    word.left + minOf(word.width(), word.height()) / 2 to word.centerY()
+                                }
+                                pdfTextReader.speechPages(book, active, firstPage, locale, selected).collect { page ->
+                                    for (sentence in page) {
+                                        send(Spoken(spokenText(sentence.text, locale), sentence.before) {
+                                            state = state.update("r.ttsSentence" to sentence.text.take(120))
+                                            fun show(part: PdfSpeechSentence) {
+                                                state = state.update("r.ttsSource" to if (part.recognized) "ocr" else "embedded")
+                                                if (part.page != state.i("r.page")) navigate("jump:" + part.page, following = true)
+                                                textFocus = if (part.boxes.isEmpty()) null else TextTarget(
+                                                    part.page, part.text, boxes = part.boxes.map { it.rect() },
+                                                )
                                             }
-                                        }
+                                            show(sentence)
+                                            speechPageTurns(sentence.text, locale, sentence.continuations, ::show)
+                                        })
                                     }
-                                } finally {
-                                    next?.cancel()
                                 }
                             }
                             is ComicDocument -> Unit
@@ -3211,27 +3379,47 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                                 for (page in firstPage..active.timeline.pages) {
                                     // Hidden text keeps the scan's line breaks; words split across lines are joined.
                                     val text = withContext(Dispatchers.IO) { active.pageText(page) }
-                                        .replace(Regex("-\\s*\\n\\s*"), "").replace(Regex("\\s+"), " ").trim()
                                     say(text) {
-                                        if (page != state.i("r.page")) navigate("jump:$page")
+                                        if (page != state.i("r.page")) navigate("jump:$page", following = true)
+                                        null
                                     }
                                 }
                             }
                             is PagedTextDocument -> {
-                                // Read paragraph by paragraph, not page by page: a sentence that runs over
-                                // a page's end is spoken whole, and the page turns when the next one starts.
+                                // Keep the whole sentence in one utterance, including across visual pages.
                                 val full = active.fullText
                                 fun pages() = pagedVisualPages?.takeIf { it.isNotEmpty() } ?: active.canonicalPages
                                 val origin = pages().getOrNull(firstPage - 1)?.first ?: 0
+                                val chosen = from?.let { passageStart(full.substring(origin.coerceAtMost(full.length)), "", it.text, "") }?.plus(origin)
                                 for (range in active.blockOffsets) {
-                                    val start = maxOf(range.first, origin).coerceAtMost(full.length)
+                                    if (range.last < origin) continue
+                                    val start = range.first
                                     val end = (range.last + 1).coerceAtMost(full.length)
                                     if (start >= end) continue
-                                    say(full.substring(start, end)) { segment ->
-                                        val offset = start + segment.start
-                                        val page = pages().indexOfFirst { offset <= it.last }.takeIf { it >= 0 }?.plus(1)
-                                        if (page != null && page != state.i("r.page")) navigate("jump:$page")
-                                        textFocus = TextTarget(page ?: state.i("r.page"), segment.text)
+                                    val passage = full.substring(start, end)
+                                    val position = chosen ?: origin
+                                    val begin = when {
+                                        position <= start -> 0
+                                        position >= end -> Int.MAX_VALUE
+                                        else -> sentenceStart(passage, position - start, locale)
+                                    }
+                                    say(passage, begin) { segment ->
+                                        val ranges = pages()
+                                        val first = start + segment.start
+                                        val index = ranges.indexOfFirst { maxOf(origin, first) <= it.last }
+                                        if (index < 0) return@say null
+                                        fun show(page: Int) {
+                                            if (page != state.i("r.page")) navigate("jump:$page", following = true)
+                                            textFocus = TextTarget(page, segment.text)
+                                        }
+                                        show(index + 1)
+                                        val breaks = buildList {
+                                            for (i in index + 1 until ranges.size) {
+                                                if (ranges[i].first >= start + segment.end) break
+                                                add((ranges[i].first - first) to i + 1)
+                                            }
+                                        }
+                                        speechPageTurns(segment.text, locale, breaks, ::show)
                                     }
                                 }
                             }
@@ -3239,74 +3427,129 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                                 // What the page shows first, so the voice starts where the eye is and not
                                 // at the head of the chapter.
                                 val visible = try {
-                                    epubNavigator?.firstVisibleElementLocator()
+                                    withTimeoutOrNull(1_000) { epubNavigator?.firstVisibleElementLocator() }
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (_: Exception) {
                                     null
                                 }
-                                val iterator = active.speechIterator(visible ?: active.current) ?: return@channelFlow
-                                while (true) {
-                                    val element = withContext(Dispatchers.IO) { iterator.nextOrNull() } ?: break
-                                    val text = (element as? Content.TextualElement)?.text ?: continue
-                                    val locator = element.locator
-                                    say(text) { segment ->
-                                        // The sentence inside its paragraph: the page that holds it comes
-                                        // up, in this chapter or the next, and it alone is underlined.
+                                val origin = visible ?: active.current
+                                var iterator = active.speechIterator(origin) ?: return@channelFlow
+                                // The passage the reader chose, until the paragraph it stands in comes by. One
+                                // that cannot be found again leaves the reading to start with the page.
+                                var wanted = from?.locator?.let { raw -> runCatching { Locator.fromJSON(JSONObject(raw)) }.getOrNull() }?.text
+                                suspend fun read(text: String, locator: Locator, begin: Int) =
+                                    say(text, begin) { segment ->
+                                        // Keep the locator tied to the original words, including any hidden hyphens.
                                         val before = (locator.text.before.orEmpty() + text.substring(0, segment.start)).takeLast(80)
                                         val spoken = locator.copy(
                                             text = Locator.Text(before = before, highlight = segment.text, after = text.substring(segment.end).take(80)),
                                         )
-                                        epubNavigator?.go(spoken, false)
-                                        textFocus = TextTarget(spoken.locations.position ?: state.i("r.page"), segment.text, spoken.toJSON().toString())
+                                        followSpeech(spoken, segment, locale)
                                     }
+                                val passed = ArrayList<Pair<String, Locator>>()
+                                var first = true
+                                while (true) {
+                                    val element = withContext(Dispatchers.IO) { iterator.nextOrNull() }
+                                    if (element == null && wanted == null) break
+                                    val text = (element as? Content.TextualElement)?.text
+                                    val chosen = wanted?.let { passage ->
+                                        text?.let { passageStart(it, passage.before.orEmpty(), passage.highlight.orEmpty(), passage.after.orEmpty()) }
+                                    }
+                                    if (wanted != null && chosen == null) {
+                                        if (element != null && text != null) passed += text to element.locator
+                                        if (element == null || passed.size >= PASSAGE_SEARCH_LIMIT) {
+                                            wanted = null
+                                            passed.clear()
+                                            iterator = active.speechIterator(origin) ?: return@channelFlow
+                                        }
+                                        continue
+                                    }
+                                    if (element == null || text == null) continue
+                                    val locator = element.locator
+                                    // A paragraph that began on the page before is taken up at its first sentence on this one.
+                                    val visibleOffset = chosen ?: if (!first) 0 else withTimeoutOrNull(1_000) {
+                                        val script = epubFirstSeenScript(locator.locations.otherLocations["cssSelector"] as? String)
+                                        runCatching { epubNavigator?.evaluateJavascript(script) }.getOrNull()?.toIntOrNull()
+                                    } ?: 0
+                                    val seen = if (visibleOffset > 0) sentenceStart(text, visibleOffset, locale) else 0
+                                    first = false
+                                    wanted = null
+                                    // What stands above the chosen sentence on the page can be gone back to.
+                                    for ((passedText, passedAt) in passed) read(passedText, passedAt, Int.MAX_VALUE)
+                                    passed.clear()
+                                    read(text, locator, seen)
                                 }
                             }
                         }
-                    }.buffer(Channel.RENDEZVOUS)
+                    }.buffer(4)
 
-                    // What the engine holds: the sentence that sounds and the one after it.
-                    val handed = ArrayDeque<Triple<Spoken, Deferred<Boolean>, Int>>()
-                    fun hand(item: Spoken) {
-                        val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
-                        val done = speech.enqueue(item.text, speed) { if (run == narrationRun) item.onStart() }
-                        handed.addLast(Triple(item, done, speechInterrupts))
+                    // Every sentence met so far, so the reading can go back as well as on.
+                    val source = sentences.produceIn(this)
+                    val met = ArrayList<Spoken>()
+                    suspend fun sentence(index: Int): Spoken? {
+                        while (met.size <= index) met += source.receiveCatching().getOrNull() ?: return null
+                        return met[index]
                     }
-                    suspend fun settle(ahead: Int) {
-                        while (handed.size > ahead) {
-                            val (_, done, interrupts) = handed.first()
-                            if (withTimeout(240_000) { done.await() }) {
-                                handed.removeFirst()
-                                spoke = true
-                                continue
-                            }
-                            check(interrupts != speechInterrupts) { "Speech engine rejected the text" }
-                            speechPaused.first { !it }
-                            val desiredVoice = speechVoice()
-                            if (desiredVoice != voice) {
-                                check(speech.selectVoice(locale, desiredVoice)) { "Offline voice is unavailable" }
-                                voice = desiredVoice
-                            }
-                            // A pause empties the engine: the cut sentence and the one behind it go in again.
-                            val again = handed.map { it.first }
-                            handed.clear()
-                            speech.interrupt()
-                            for (item in again) hand(item)
-                        }
-                    }
-                    sentences.collect { item ->
+                    var at = 0
+                    while (sentence(at)?.before == true) at++
+                    // The natural voice needs more lead time if a short sentence precedes a long one.
+                    val held = if (natural) 4 else 2
+                    val handed = ArrayDeque<Pair<Deferred<Boolean>, Int>>()
+                    var current: Spoken? = null
+                    while (true) {
                         speechPaused.first { !it }
-                        hand(item)
-                        settle(1)
+                        if (handed.isEmpty() && speechSkip != 0) {
+                            at = (at + speechSkip).coerceAtLeast(0)
+                            speechSkip = 0
+                        }
+                        while (handed.size < held) {
+                            val item = sentence(at + handed.size) ?: break
+                            // Paused or moved while the next page was being read: what is held is dealt with first.
+                            if (speechPaused.value || handed.any { it.second != speechInterrupts } || handed.isEmpty() && speechSkip != 0) break
+                            val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
+                            val generation = speechInterrupts
+                            var progress: SpeechProgress? = null
+                            fun valid() = run == narrationRun && generation == speechInterrupts
+                            handed.addLast(speech.enqueue(item.text, speed, onProgress = { offset ->
+                                if (valid() && current === item) progress?.at(offset)
+                            }) {
+                                if (valid()) {
+                                    current = item
+                                    progress = item.onStart()
+                                }
+                            } to generation)
+                        }
+                        if (handed.isEmpty()) {
+                            if (speechPaused.value || speechSkip != 0) continue
+                            break
+                        }
+                        val (done, interrupts) = handed.first()
+                        if (withTimeout(240_000) { done.await() }) {
+                            handed.removeFirst()
+                            at++
+                            spoke = true
+                            continue
+                        }
+                        check(interrupts != speechInterrupts) { "Speech engine rejected the text" }
+                        speechPaused.first { !it }
+                        val desiredVoice = speechVoice()
+                        if (desiredVoice != voice) {
+                            check(speech.selectVoice(locale, desiredVoice)) { "Offline voice is unavailable" }
+                            voice = desiredVoice
+                        }
+                        // restartSentence already flushed the engine. Resume with the interrupted sentence.
+                        handed.clear()
                     }
-                    settle(0)
+                    source.cancel()
                     if (!spoke) report(app.getString(R.string.tools_no_readable_text))
                 }
             } catch (_: TimeoutCancellationException) {
                 report(app.getString(R.string.tools_speech_error))
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Could not continue reading aloud", error)
                 report(app.getString(R.string.tools_speech_error))
             } finally {
                 if (run == narrationRun) {
@@ -3314,16 +3557,79 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     speechEngine = null
                     speechPaused.value = false
                     sleepTimer?.cancel()
+                    quietSpeech()
                     textFocus = null
-                    state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null)
+                    state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null, "r.ttsOptions" to false)
                 }
             }
         }
     }
 
-    private fun updateSleepTimer() {
+    private var speechFollow: Job? = null
+    private var pendingSpeechFollow: (() -> Unit)? = null
+
+    /** Ask the laid-out EPUB for the first character on the next screen. Only revisit the
+     * WebView on reaching that character, on a new sentence or on returning to the reader. */
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun followSpeech(target: Locator, segment: SpeechSegment, locale: Locale): SpeechProgress {
+        var heard = 0
+        var next = Int.MAX_VALUE
+        var offset = 0
+        var nextOffset = 0
+        val printed = segment.text.replace("\u00ad", "").replace(Regex("\\s+"), " ").trim()
+        val selector = target.locations.otherLocations["cssSelector"] as? String
+        fun show() {
+            speechFollow?.cancel()
+            if (heard >= next) offset = nextOffset
+            next = Int.MAX_VALUE
+            if (!readerForeground) return
+            speechFollow = viewModelScope.launch {
+                var sent = false
+                for (attempt in 0 until 12) {
+                    val navigator = epubNavigator
+                    if (navigator == null) {
+                        delay(180)
+                        continue
+                    }
+                    val here = navigator.currentLocator.value.href == target.href
+                    val script = epubSpeakScript(selector, printed, segment.start, offset)
+                    val answer = if (here) runCatching { navigator.evaluateJavascript(script) }.getOrNull()?.trim('"') else null
+                    when {
+                        answer == "shown" -> return@launch
+                        answer?.startsWith("next:") == true -> {
+                            nextOffset = answer.substringAfter(':').toIntOrNull()
+                                ?.takeIf { it > offset && it < printed.length } ?: return@launch
+                            next = speechOffset(printed, nextOffset, locale)
+                            if (heard < next) return@launch
+                            offset = nextOffset
+                            next = Int.MAX_VALUE
+                        }
+                        answer == "forward" -> navigator.goForward(false)
+                        answer == "backward" -> navigator.goBackward(false)
+                        !sent && (!here || attempt >= 3) -> sent = navigator.go(target, false)
+                    }
+                    delay(180)
+                }
+            }
+        }
+        pendingSpeechFollow = ::show
+        show()
+        return SpeechProgress { position ->
+            heard = position
+            if (heard >= next) show()
+        }
+    }
+
+    private fun quietSpeech() {
+        speechFollow?.cancel()
+        speechFollow = null
+        pendingSpeechFollow = null
+        val navigator = epubNavigator ?: return
+        viewModelScope.launch { runCatching { navigator.evaluateJavascript(EPUB_SPEECH_QUIET) } }
+    }
+
+    private fun setSleepTimer(minutes: Int) {
         if (narration?.isActive != true) return
-        val minutes = when (state.i("r.sleep")) { 0 -> 15; 15 -> 30; else -> 0 }
         sleepTimer?.cancel()
         state = state.update("r.sleep" to minutes)
         if (minutes > 0) sleepTimer = viewModelScope.launch {
@@ -3342,8 +3648,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         sleepTimer?.cancel()
         sleepTimer = null
         if (state.b("r.tts") || state.b("r.ttsPaused")) {
+            quietSpeech()
             textFocus = null
-            state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null)
+            state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null, "r.ttsOptions" to false)
         }
     }
 
@@ -4569,6 +4876,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     override fun onCleared() {
         stopSpeech()
+        stopSampling()
         pageTranslationJob?.cancel()
         selectionTranslationJob?.cancel()
         offlineTranslator.close()
@@ -5135,6 +5443,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }
+
+/** How long the reading speed must stand still before the sentence is spoken again at it. */
+private const val SPEED_SETTLE_MS = 500L
+
+/** How many paragraphs from the top of the page a chosen passage is looked for in. */
+private const val PASSAGE_SEARCH_LIMIT = 80
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
 private const val INK_PDF_EXPORT_BOOK = "inkPdfExportBook"

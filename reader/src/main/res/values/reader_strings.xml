@@ -207,7 +207,6 @@
     <string name="reader_export">Export</string>
     <string name="reader_pages">Pages</string>
     <string name="reader_layout_options">Layout options</string>
-    <string name="reader_speech_start">Start read aloud</string>
     <string name="reader_pen_shape_short">Shape</string>
     <string name="reader_pen_undo_short">Undo</string>
     <string name="reader_pen_redo_short">Redo</string>

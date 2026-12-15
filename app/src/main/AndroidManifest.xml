@@ -113,6 +113,9 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_notes_grid" />
         </receiver>
 
+        <!-- ONNX Runtime brings a reporter of its own use to its maker. A book reader has nothing to report. -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
+
         <service android:name=".ReadAloudService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

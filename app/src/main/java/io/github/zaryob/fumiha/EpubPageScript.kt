@@ -1,0 +1,124 @@
+package io.github.zaryob.fumiha
+
+import org.json.JSONObject
+
+/**
+ * What the reader adds to an EPUB page: it keeps marks on their words, and underlines the sentence
+ * being read aloud.
+ *
+ * Readium works out where a mark lies once and again only when the page's body changes size. In
+ * pages the body keeps its size while the words move, as when a font arrives late or the type is
+ * changed, and the marks were left where the words had been until the page was turned. Here they are
+ * laid out again after each of those.
+ *
+ * The sentence is underlined by the page itself over exactly its own characters. Drawn as a mark
+ * it was a box over each line it touched, found by a search that could stop a line too far, and it
+ * had to send the book to its place for every sentence, which redrew the whole screen.
+ */
+internal val EPUB_PAGE_SCRIPT = """
+(function(){
+  if(window.__fumiha){window.__fumiha.settle();return;}
+  var F=window.__fumiha={};
+  var waiting=false;
+  F.settle=function(){
+    if(waiting)return; waiting=true;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      waiting=false;
+      if(!window.readium||!readium.getDecorations)return;
+      ['marks','focus'].forEach(function(g){readium.getDecorations(g).requestLayout();});
+    });});
+  };
+  F.quiet=function(){if(window.CSS&&CSS.highlights)CSS.highlights.delete('fumiha-speech');};
+  function letters(selector){
+    var root=null;
+    try{root=selector?document.querySelector(selector):document.body;}catch(e){}
+    if(!root)return null;
+    var text='',nodes=[],offsets=[],space=true;
+    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),node;
+    while((node=walker.nextNode())){
+      var data=node.data;
+      for(var i=0;i<data.length;i++){
+        var c=data.charAt(i);
+        if(c==='­')continue;
+        if(/\s/.test(c)){if(space)continue;space=true;c=' ';}else space=false;
+        text+=c;nodes.push(node);offsets.push(i);
+      }
+    }
+    return {text:text,nodes:nodes,offsets:offsets};
+  }
+  function onPage(r){return r.left>=-1&&r.left<window.innerWidth-1&&r.bottom>0&&r.top<window.innerHeight-1;}
+  F.firstSeen=function(selector){
+    var all=letters(selector);
+    if(!all)return 0;
+    var range=document.createRange();
+    for(var i=0;i<all.text.length;i++){
+      if(all.text.charAt(i)===' '||(i>0&&all.text.charAt(i-1)!==' '))continue;
+      range.setStart(all.nodes[i],all.offsets[i]);range.setEnd(all.nodes[i],all.offsets[i]+1);
+      var r=range.getClientRects()[0];
+      if(r&&onPage(r))return i;
+    }
+    return 0;
+  };
+  F.speak=function(selector,sentence,hint,offset){
+    var all=letters(selector);
+    if(!all)return 'missing';
+    var text=all.text,nodes=all.nodes,offsets=all.offsets;
+    var wanted=sentence.replace(/­/g,'').replace(/\s+/g,' ').trim();
+    if(!wanted)return 'missing';
+    var best=-1,at=text.indexOf(wanted);
+    while(at>=0){if(best<0||Math.abs(at-hint)<Math.abs(best-hint))best=at;at=text.indexOf(wanted,at+1);}
+    if(best<0)return 'missing';
+    var last=best+wanted.length-1;
+    var range=document.createRange();
+    range.setStart(nodes[best],offsets[best]);
+    range.setEnd(nodes[last],offsets[last]+1);
+    if(window.CSS&&CSS.highlights&&window.Highlight){
+      if(!document.getElementById('fumiha-speech-style')){
+        var style=document.createElement('style');style.id='fumiha-speech-style';
+        style.textContent='::highlight(fumiha-speech){text-decoration:underline 3px;text-underline-offset:0.22em;}';
+        document.head.appendChild(style);
+      }
+      CSS.highlights.set('fumiha-speech',new Highlight(range));
+    }
+    function rect(i){
+      var point=document.createRange();
+      point.setStart(nodes[i],offsets[i]);point.setEnd(nodes[i],offsets[i]+1);
+      return point.getClientRects()[0];
+    }
+    var here=Math.min(last,best+offset),r=rect(here);
+    if(!r)return 'missing';
+    if(!onPage(r)){
+      var rtl=getComputedStyle(document.documentElement).direction==='rtl';
+      var ahead=r.top>=window.innerHeight-1||(rtl?r.left< -1:r.left>=window.innerWidth-1);
+      return ahead?'forward':'backward';
+    }
+    var end=rect(last);
+    if(!end||onPage(end))return 'shown';
+    // A sentence can span several columns. Find the first character beyond the current screen.
+    var lo=here,hi=last;
+    while(hi-lo>1){
+      var mid=(lo+hi)>>1,m=rect(mid);
+      if(m&&onPage(m))lo=mid;else hi=mid;
+    }
+    return 'next:'+(hi-best);
+  };
+  if(document.fonts){
+    document.fonts.ready.then(F.settle);
+    document.fonts.addEventListener('loadingdone',F.settle);
+  }
+  Array.prototype.forEach.call(document.images,function(i){if(!i.complete)i.addEventListener('load',F.settle);});
+  new MutationObserver(F.settle).observe(document.documentElement,{attributes:true,attributeFilter:['style','class','dir']});
+  window.addEventListener('resize',F.settle);
+  F.settle();
+})();
+""".trimIndent()
+
+internal const val EPUB_SPEECH_QUIET = "window.__fumiha&&window.__fumiha.quiet();"
+
+/** Highlight the full sentence while following the character currently being spoken. */
+internal fun epubSpeakScript(selector: String?, sentence: String, hint: Int, offset: Int): String =
+    EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.speak(${selector?.let(JSONObject::quote) ?: "null"},${JSONObject.quote(sentence)},$hint,$offset);"
+
+/** How far into the element at [selector] the page in view begins, in letters. */
+internal fun epubFirstSeenScript(selector: String?): String =
+    EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.firstSeen(${selector?.let(JSONObject::quote) ?: "null"});"

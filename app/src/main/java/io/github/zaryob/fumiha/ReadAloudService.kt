@@ -21,6 +21,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -46,8 +47,13 @@ internal object ReadAloud {
     var control: ((Boolean?) -> Unit)? = null
         private set
 
-    fun start(context: Context, now: ReadAloudNow, control: (Boolean?) -> Unit) {
+    /** Moves the reading by so many sentences. Main thread only. */
+    var skip: ((Int) -> Unit)? = null
+        private set
+
+    fun start(context: Context, now: ReadAloudNow, skip: (Int) -> Unit, control: (Boolean?) -> Unit) {
         this.control = control
+        this.skip = skip
         this.now.value = now
         try {
             context.startForegroundService(Intent(context, ReadAloudService::class.java))
@@ -63,6 +69,7 @@ internal object ReadAloud {
 
     fun stop() {
         control = null
+        skip = null
         now.value = null
     }
 }
@@ -83,6 +90,13 @@ internal class ReadAloudService : Service() {
 
     private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
     private val notifications by lazy { getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
+    private val openReader by lazy {
+        PendingIntent.getActivity(
+            this, 0, Intent(this, ReadingActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
     private val wakeLock by lazy {
         (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Fumiha:readAloud")
             .apply { setReferenceCounted(false) }
@@ -135,10 +149,17 @@ internal class ReadAloudService : Service() {
                 .apply { setShowBadge(false) },
         )
         session = MediaSession(this, "FumihaReadAloud").apply {
+            setSessionActivity(openReader)
+            setPlaybackToLocal(mediaAttributes)
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { ReadAloud.control?.invoke(false) }
                 override fun onPause() { ReadAloud.control?.invoke(true) }
                 override fun onStop() { ReadAloud.control?.invoke(null) }
+                override fun onSkipToNext() { ReadAloud.skip?.invoke(1) }
+                override fun onSkipToPrevious() { ReadAloud.skip?.invoke(-1) }
+                override fun onCustomAction(action: String, extras: Bundle?) {
+                    if (action == ACTION_STOP) onStop()
+                }
             })
         }
         ContextCompat.registerReceiver(
@@ -153,6 +174,7 @@ internal class ReadAloudService : Service() {
         // even one that has nothing left to read by the time it starts.
         val now = ReadAloud.now.value
         try {
+            if (now != null) updateSession(now)
             val notification = notification(now ?: ReadAloudNow(getString(R.string.read_aloud_channel), "", true))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -168,19 +190,14 @@ internal class ReadAloudService : Service() {
         when (intent?.action) {
             ACTION_TOGGLE -> now?.let { ReadAloud.control?.invoke(!it.paused) }
             ACTION_STOP -> ReadAloud.control?.invoke(null)
+            ACTION_PREVIOUS -> ReadAloud.skip?.invoke(-1)
+            ACTION_NEXT -> ReadAloud.skip?.invoke(1)
         }
-        show(ReadAloud.now.value)
+        show(ReadAloud.now.value, published = now)
         return START_NOT_STICKY
     }
 
-    private fun show(now: ReadAloudNow?) {
-        if (!foreground) return
-        if (now == null) {
-            release()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return
-        }
+    private fun updateSession(now: ReadAloudNow) {
         session?.apply {
             setMetadata(
                 MediaMetadata.Builder()
@@ -191,7 +208,9 @@ internal class ReadAloudService : Service() {
             setPlaybackState(
                 PlaybackState.Builder()
                     .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                        PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP)
+                        PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+                        PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                    .addCustomAction(ACTION_STOP, getString(ReaderR.string.tools_speech_finish), R.drawable.ic_read_aloud_stop)
                     .setState(
                         if (now.paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING,
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (now.paused) 0f else 1f,
@@ -200,7 +219,21 @@ internal class ReadAloudService : Service() {
             )
             isActive = true
         }
-        notifications.notify(NOTIFICATION, notification(now))
+    }
+
+    private fun show(now: ReadAloudNow?, published: ReadAloudNow? = null) {
+        if (!foreground) return
+        if (now == null) {
+            foreground = false
+            release()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        if (published != now) {
+            updateSession(now)
+            notifications.notify(NOTIFICATION, notification(now))
+        }
         if (now.paused) {
             playing = false
             if (wakeLock.isHeld) wakeLock.release()
@@ -263,6 +296,14 @@ internal class ReadAloudService : Service() {
     }
 
     private fun notification(now: ReadAloudNow): Notification {
+        val previous = Notification.Action.Builder(
+            Icon.createWithResource(this, android.R.drawable.ic_media_previous),
+            getString(ReaderR.string.tools_speech_previous), command(ACTION_PREVIOUS, 4),
+        ).build()
+        val next = Notification.Action.Builder(
+            Icon.createWithResource(this, android.R.drawable.ic_media_next),
+            getString(ReaderR.string.tools_speech_next), command(ACTION_NEXT, 5),
+        ).build()
         val toggle = Notification.Action.Builder(
             Icon.createWithResource(this, if (now.paused) R.drawable.ic_read_aloud_play else R.drawable.ic_read_aloud_pause),
             getString(if (now.paused) ReaderR.string.tools_speech_resume else ReaderR.string.tools_speech_pause),
@@ -270,18 +311,19 @@ internal class ReadAloudService : Service() {
         ).build()
         val stop = Notification.Action.Builder(
             Icon.createWithResource(this, R.drawable.ic_read_aloud_stop),
-            getString(ReaderR.string.tools_speech_stop),
+            getString(ReaderR.string.tools_speech_finish),
             command(ACTION_STOP, 2),
         ).build()
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_read_aloud)
             .setContentTitle(now.title)
             .setContentText(now.author.ifEmpty { getString(R.string.read_aloud_channel) })
-            .setContentIntent(
-                packageManager.getLaunchIntentForPackage(packageName)?.let {
-                    PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                },
-            )
+            .setContentIntent(openReader)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                }
+            }
             // Swiped away while paused, the reading is over.
             .setDeleteIntent(command(ACTION_STOP, 3))
             .setOngoing(!now.paused)
@@ -289,9 +331,11 @@ internal class ReadAloudService : Service() {
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(previous)
             .addAction(toggle)
+            .addAction(next)
             .addAction(stop)
-            .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1))
+            .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
 
@@ -329,5 +373,7 @@ internal class ReadAloudService : Service() {
         const val NOTIFICATION = 41
         const val ACTION_TOGGLE = "io.github.zaryob.fumiha.readAloud.TOGGLE"
         const val ACTION_STOP = "io.github.zaryob.fumiha.readAloud.STOP"
+        const val ACTION_PREVIOUS = "io.github.zaryob.fumiha.readAloud.PREVIOUS"
+        const val ACTION_NEXT = "io.github.zaryob.fumiha.readAloud.NEXT"
     }
 }

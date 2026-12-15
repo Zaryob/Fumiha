@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -105,7 +106,11 @@ internal fun ReaderToolDialog(
     }
     if (mode == "selection" || mode == "annotation") {
         SelectionLayer(state, selection, existing = mode == "annotation", dragHandle = dragHandle, dispatch = dispatch)
-    } else if (tool == "voices" || tool == "licenses" || tool == "relink") {
+    } else if (tool == "voices") {
+        // In the app's own window: over a dialog's the system draws its bar, which takes the touches meant for Back.
+        androidx.activity.compose.BackHandler { dispatch("dismissTool") }
+        VoicesPage(state, dispatch)
+    } else if (tool == "licenses" || tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
                 state = state,
@@ -203,7 +208,7 @@ private fun ReaderToolCardContent(
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
-            if (tool != "voices" && tool != "licenses" && tool != "relink" && text.isNotBlank()) {
+            if (tool != "licenses" && tool != "relink" && text.isNotBlank()) {
                 T(
                     stringResource(R.string.tools_add_quote),
                     if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
@@ -259,7 +264,7 @@ private fun ReaderToolCardContent(
                         lineHeight = 18.sp,
                     )
                 }
-            } else if (tool != "voices") {
+            } else {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -274,27 +279,6 @@ private fun ReaderToolCardContent(
                         fontSize = 15.sp,
                         lineHeight = 22.sp,
                     )
-                }
-            } else {
-                val voices = (state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()
-                val selected = state.s("r.tool.voice")
-                if (voices == null) {
-                    Text(stringResource(R.string.tools_voices_loading), color = InkSecondary)
-                } else if (voices.isEmpty()) {
-                    Text(stringResource(R.string.tools_no_offline_voices), color = InkSecondary)
-                } else {
-                    val counts = remember(voices) { voices.groupingBy { it.locale }.eachCount() }
-                    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            T(stringResource(R.string.tools_voice_auto), "ttsVoice:", Modifier.fillMaxWidth(),
-                                selected = selected.isEmpty())
-                        }
-                        items(voices, key = { it.id }) { voice ->
-                            val label = if (counts.getValue(voice.locale) > 1) "${voice.locale.displayName} · ${voice.id}"
-                            else voice.locale.displayName
-                            T(label, "ttsVoice:${voice.id}", Modifier.fillMaxWidth(), selected = voice.id == selected)
-                        }
-                    }
                 }
             }
             if (tool == "translate") {

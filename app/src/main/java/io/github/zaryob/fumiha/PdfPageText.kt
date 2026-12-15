@@ -17,6 +17,7 @@ import io.github.zaryob.fumiha.data.digest
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -24,6 +25,9 @@ import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -129,12 +133,12 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     /** Drops the pages' text kept in memory; what was recognised stays in the files on disk. */
     fun trimMemory() = pages.evictAll()
 
-    suspend fun read(book: Book, document: PdfDocument, page: Int): PdfPageText = withContext(Dispatchers.IO) {
+    suspend fun read(book: Book, document: PdfDocument, page: Int, batch: PdfOcrBatch? = null): PdfPageText = withContext(Dispatchers.IO) {
         mutex.withLock {
             activate(document)
             pages.get(page)?.let { return@withLock it }
             val embedded = if (Build.VERSION.SDK_INT >= 35) document.embeddedLayout(page) else null
-            val result = if (Build.VERSION.SDK_INT >= 35 && embedded != null && embedded.lines.isNotEmpty()) {
+            val result = if (Build.VERSION.SDK_INT >= 35 && embedded != null && embedded.hasReadableText()) {
                 val raster = document.renderForText(page, edge = 384)
                 val layout = try {
                     if (raster == null) embedded
@@ -146,7 +150,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
             }
             else {
                 val file = bookCache(book, document).resolve("$page.json")
-                readCache(file) ?: recognize(document, page).also { text ->
+                readCache(file) ?: recognize(document, page, batch).also { text ->
                     writeCache(file, text)
                 }
             }
@@ -155,8 +159,43 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
+    private suspend fun readForSpeech(book: Book, document: PdfDocument, page: Int, batch: PdfOcrBatch? = null): PdfPageText {
+        val text = read(book, document, page, batch)
+        // A scanned body can have just a selectable heading or footer. Leave ordinary illustrated
+        // pages alone, and keep the native text if the scan adds nothing.
+        if (text.recognized || text.blocks.none { it.figure != null } || text.text.length > 160) return text
+        return try {
+            text.withMissingLines(readInkOcr(book, document, page, batch))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.w("Fumiha", "Could not supplement PDF page $page", error)
+            text
+        }
+    }
+
+    /** Preprocess one page ahead, keeping one recognizer for the whole reading. */
+    fun speechPages(book: Book, document: PdfDocument, start: Int, locale: Locale, selected: Pair<Float, Float>?) =
+        flow {
+            ocrBatch().use { batch ->
+                val pages = PdfSpeechPages()
+                for (page in start..document.timeline.pages) {
+                    val sentences = try {
+                        readForSpeech(book, document, page, batch).speechSentences(page, locale, selected.takeIf { page == start })
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        android.util.Log.w("Fumiha", "Could not read PDF page $page for speech", error)
+                        emptyList()
+                    }
+                    emit(pages.accept(sentences))
+                }
+                emit(pages.accept(emptyList()))
+            }
+        }.flowOn(Dispatchers.IO).buffer(1)
+
     suspend fun speechText(book: Book, document: PdfDocument, page: Int): String = try {
-        read(book, document, page).speechText()
+        readForSpeech(book, document, page).speechText()
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
@@ -169,11 +208,11 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         local?.takeIf { it.recognized } ?: readCache(bookCache(book, document).resolve("$page.json"), touch = false)
     }
 
-    suspend fun readInkOcr(book: Book, document: FixedPageDocument, page: Int): PdfPageText = withContext(Dispatchers.IO) {
+    suspend fun readInkOcr(book: Book, document: FixedPageDocument, page: Int, batch: PdfOcrBatch? = null): PdfPageText = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (document is PdfDocument) {
                 val file = bookCache(book, document).resolve("$page.json")
-                readCache(file)?.takeIf(PdfPageText::hasWordBounds) ?: recognize(document, page).also { result ->
+                readCache(file)?.takeIf(PdfPageText::hasWordBounds) ?: recognize(document, page, batch).also { result ->
                     writeCache(file, result)
                     if (activeDocument === document && pages.get(page)?.recognized == true) pages.put(page, result)
                 }

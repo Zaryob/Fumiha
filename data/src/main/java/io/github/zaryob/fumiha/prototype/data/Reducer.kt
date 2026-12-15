@@ -594,6 +594,7 @@ internal class Reducer(private var state: UiState) {
                 text("r.more").isNotEmpty() -> save("r.more", null)
                 text("r.panel").isNotEmpty() -> save("r.panel", null)
                 flag("r.menu") -> save("r.menu", false)
+                flag("r.ttsOptions") -> save("r.ttsOptions", false)
                 flag("r.tts") -> save("r.tts", false)
                 flag("opt.exitConfirm") -> save("r.exitConfirm", true)
                 state.catalog != null && list("stack").lastOrNull() == "search" -> {

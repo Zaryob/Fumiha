@@ -28,3 +28,6 @@
 # Stack traces in crash reports keep their line numbers.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# ONNX Runtime's native library looks its Java classes up by name.
+-keep class ai.onnxruntime.** { *; }

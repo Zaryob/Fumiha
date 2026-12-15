@@ -1481,7 +1481,8 @@ class ReadingActivity : FragmentActivity() {
                     } else Color.Black.copy(alpha = .18f)
                     drawMark(mark.target, mark.style, markColor)
                 }
-                focus?.let { drawMark(it, "highlight", Color.Black.copy(alpha = .26f)) }
+                // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
+                focus?.let { if (state.b("r.tts")) drawMark(it, "underline", Color.Black) else drawMark(it, "highlight", Color.Black.copy(alpha = .26f)) }
             }
             val tool = state.s("r.tool.mode")
             val shown = focus?.boxes.orEmpty().mapNotNull { box ->

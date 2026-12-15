@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
+import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
@@ -216,6 +217,26 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 accessibilityLabel = stringResource(R.string.scrap_more),
                 active = more,
             ) { more = !more }
+        }
+        if (!existing && state.b("r.ttsHere")) {
+            val listen = stringResource(R.string.tools_listen_here)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .drawBehind {
+                        val s = 1.dp.toPx()
+                        drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                    }
+                    .testTag("selection-listen")
+                    .semantics { contentDescription = listen }
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("ttsHere") },
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon("speak", Modifier.size(20.dp), Ink)
+                Text(listen, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
         }
         if (more) {
             Column(

@@ -37,6 +37,7 @@ import java.util.zip.ZipEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -352,6 +353,12 @@ class ReaderToolsTest {
             val first = reader.speechText(book, pdf, 1)
             assertTrue(first, first.contains("report", ignoreCase = true))
             assertEquals(listOf(1..1), reader.ocrCoverage(book, pdf))
+            val spoken = PdfPageTextReader(context, files.newFolder())
+                .speechPages(book, pdf, 1, java.util.Locale.ENGLISH, null).toList().flatten()
+            assertTrue(spoken.first().recognized)
+            assertEquals(spoken.toString(), listOf(1, 2), spoken.filter { it.text.contains("report", ignoreCase = true) }.map { it.page })
+            assertEquals(1, spoken.count { it.page == 2 && it.text.contains("schedule", ignoreCase = true) })
+            assertTrue(spoken.first().boxes.isNotEmpty())
             pdf.close()
             // A closed document cannot be rendered or recognized, so a fresh reader can only answer from disk.
             assertEquals(first, PdfPageTextReader(context, cache).speechText(book, pdf, 1))

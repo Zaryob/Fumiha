@@ -782,18 +782,19 @@ private fun SheetHeading(title: String, close: () -> Unit) {
 }
 
 @Composable
-private fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, onClick: () -> Unit) {
+internal fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .then(if (last) Modifier else Modifier.drawBehind {
                 val line = 1.dp.toPx()
                 drawRect(Ink, Offset(0f, size.height - line), Size(size.width, line))
             })
+            .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
             .semantics { if (chosen) selected = true }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        Text(label, Modifier.weight(1f), color = if (enabled) Ink else InkTertiary, fontSize = 15.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         // The choice in force is marked by a tick as well as by weight; the rest show that they lead somewhere.
         Text(if (chosen) "✓" else "›", color = if (chosen) Ink else InkSecondary, fontSize = 14.sp,
             fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal)
@@ -976,7 +977,7 @@ private fun ModeButton(icon: String, label: String, mode: String, book: Scrapboo
 }
 
 @Composable
-private fun BarButton(
+internal fun BarButton(
     icon: String?,
     label: String,
     text: Boolean = false,
