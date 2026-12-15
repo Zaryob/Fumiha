@@ -3858,7 +3858,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (document !is FixedPageDocument) return
         val book = readingBook ?: return
         pdfAppearance.reset(book.id)
-        state = pdfAppearance.restore(state, folder = pdfFolder).update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+        state = pdfAppearance.restore(state, folder = pdfFolder)
+            .update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.confirmReset" to null)
         savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
     }
 
@@ -3875,7 +3876,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return
         val layout = state.s("r.pdf.layout")
         pdfAppearance.resetFolder(folder)
-        state = pdfAppearance.restore(state, book.id).update("r.pdf.folderProfile" to false)
+        state = pdfAppearance.restore(state, book.id).update("r.pdf.folderProfile" to false, "r.pdf.confirmReset" to null)
         if (state.s("r.pdf.layout") == layout) return
         state = state.update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
         savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))

@@ -225,6 +225,9 @@
         <item quantity="other">%1$d marks deleted</item>
     </plurals>
     <string name="reader_removed_bookmark">Bookmark deleted</string>
+    <string name="reader_pdf_reset_confirm">Reset this PDF\'s appearance? Crop boxes and regions drawn by hand are removed too.</string>
+    <string name="reader_pdf_reset_folder_confirm">Reset the appearance shared by this folder?</string>
+    <string name="reader_pdf_reset_do">Reset</string>
     <string name="reader_quick_title">Floating toolbar</string>
     <string name="reader_quick_enable">Open the toolbar from the pen button</string>
     <string name="reader_quick_customize">Buttons on the toolbar</string>

@@ -1731,10 +1731,27 @@ private fun LayoutPanel(state: UiState) {
             "system" to stringResource(R.string.tools_device_default), "portrait" to stringResource(R.string.tools_pdf_portrait),
             "landscape" to stringResource(R.string.tools_pdf_landscape))
         Option(stringResource(R.string.tools_pdf_facing), Modifier.fillMaxWidth()) { Toggle("r.pdf.spread", state.b("r.pdf.spread")) }
-        T(stringResource(R.string.tools_pdf_reset_appearance), "resetPdfAppearance")
-        if (state.b("r.pdf.folderAvailable")) {
-            T(stringResource(R.string.tools_pdf_save_folder), "savePdfFolderAppearance")
-            if (state.b("r.pdf.folderProfile")) T(stringResource(R.string.tools_pdf_reset_folder), "resetPdfFolderAppearance")
+        // Resetting also throws away crop boxes and regions drawn by hand, so it asks first; the
+        // question takes the buttons' place and is forgotten when the panel is left.
+        val resetting = state.s("r.pdf.confirmReset")
+        val dispatch = LocalDispatch.current
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { dispatch("set:r.pdf.confirmReset:null") } }
+        if (resetting == "book" || resetting == "folder") {
+            MirroredRow(Modifier.fillMaxWidth().testTag("pdf-reset-confirm"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(if (resetting == "book") R.string.reader_pdf_reset_confirm else R.string.reader_pdf_reset_folder_confirm),
+                    Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                )
+                T(stringResource(R.string.reader_exit_confirm_cancel), "set:r.pdf.confirmReset:null")
+                T(stringResource(R.string.reader_pdf_reset_do),
+                    if (resetting == "book") "resetPdfAppearance" else "resetPdfFolderAppearance", selected = true)
+            }
+        } else {
+            T(stringResource(R.string.tools_pdf_reset_appearance), "set:r.pdf.confirmReset:book")
+            if (state.b("r.pdf.folderAvailable")) {
+                T(stringResource(R.string.tools_pdf_save_folder), "savePdfFolderAppearance")
+                if (state.b("r.pdf.folderProfile")) T(stringResource(R.string.tools_pdf_reset_folder), "set:r.pdf.confirmReset:folder")
+            }
         }
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong("Önizleme ızgarası", Modifier.weight(1f))
