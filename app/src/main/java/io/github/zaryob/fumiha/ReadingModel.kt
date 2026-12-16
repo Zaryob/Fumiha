@@ -5362,10 +5362,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             for (loc in book.locations) sourceBookCounts.getOrPut(loc.source) { mutableSetOf() }.add(book.id)
             val resolvedTitle = resolveBookTitle(book.title, book.filename)
             val pagesCount = book.pages ?: 0
+            val progress = book.progress
             val posLabel = when {
-                pagesCount > 0 && book.progress != null && book.format.isFixedLayout ->
+                pagesCount > 0 && progress != null && book.format.isFixedLayout ->
                     app.getString(R.string.catalog_page_of, checkNotNull(book.pageReadTo()), pagesCount)
-                book.progress != null && book.progress > 0 -> percentText(book.progress, app.resources.configuration.locales[0])
+                progress != null && progress > 0 -> percentText(progress, app.resources.configuration.locales[0])
                 else -> ""
             }
             DemoBook(

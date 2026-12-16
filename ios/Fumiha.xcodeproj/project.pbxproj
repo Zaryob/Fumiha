@@ -1,0 +1,529 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		007C0637B9BAA8BA42EF7D05 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F188B2E5D29080936B1EAC2F /* LibraryView.swift */; };
+		29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
+		297CB644B3722394DBB607A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
+		3138FAD41A834B35AC435424 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5FB77F27E9AE36515868FC75 /* Localizable.strings */; };
+		42410AE37C7F79F2CF71F97B /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9286E77B9993CB648521BC36 /* ReaderView.swift */; };
+		424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C871F0C7871D25C8F81753D9 /* BookStore.swift */; };
+		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
+		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
+		F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		180A3CC2E84EDFF620AB4267 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F74FDB41C4C4DE73C05D38B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8A2A30FF576852AA2A795DAE;
+			remoteInfo = Fumiha;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaTests.swift; sourceTree = "<group>"; };
+		249815DC50CF80FBD7E502BC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		4943E1A1807A9F65EBF24CC6 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		5CAD617420567A52568D6E63 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9286E77B9993CB648521BC36 /* ReaderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
+		BC1CE4E2AB08C534E60AC5C3 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		C871F0C7871D25C8F81753D9 /* BookStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookStore.swift; sourceTree = "<group>"; };
+		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F188B2E5D29080936B1EAC2F /* LibraryView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		F975B44F8ECC919B72E2A93D /* tr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		FAD1C1CF3287966919AE215B /* FumihaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaApp.swift; sourceTree = "<group>"; };
+		FDA320824D7CDF2559A0A4D6 /* build-shared.sh */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.script.sh; path = "build-shared.sh"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		660831A3B6ED964C7CB62CC8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FB193D1DA7E7202F6DDDD9A7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				297CB644B3722394DBB607A7 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2692CE8E2FEBF29FA41BD090 /* Fumiha */ = {
+			isa = PBXGroup;
+			children = (
+				FAD1C1CF3287966919AE215B /* FumihaApp.swift */,
+				C871F0C7871D25C8F81753D9 /* BookStore.swift */,
+				F188B2E5D29080936B1EAC2F /* LibraryView.swift */,
+				9286E77B9993CB648521BC36 /* ReaderView.swift */,
+				5CAD617420567A52568D6E63 /* Assets.xcassets */,
+				5FB77F27E9AE36515868FC75 /* Localizable.strings */,
+			);
+			name = Fumiha;
+			path = Fumiha;
+			sourceTree = "<group>";
+		};
+		5E550DD8612550D01ED5C8F5 /* FumihaTests */ = {
+			isa = PBXGroup;
+			children = (
+				08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */,
+			);
+			name = FumihaTests;
+			path = FumihaTests;
+			sourceTree = "<group>";
+		};
+		808EC0FEACEA4527A789862B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D4C14198C271D63EB70AEBAC /* Fumiha.app */,
+				EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D7CC530CFBE4FBE1CFFBEA73 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				249815DC50CF80FBD7E502BC /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		E0A6424BDAFAECBDB3100101 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				D7CC530CFBE4FBE1CFFBEA73 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		FFB67FB6723677D2A66436FC = {
+			isa = PBXGroup;
+			children = (
+				808EC0FEACEA4527A789862B /* Products */,
+				E0A6424BDAFAECBDB3100101 /* Frameworks */,
+				FDA320824D7CDF2559A0A4D6 /* build-shared.sh */,
+				2692CE8E2FEBF29FA41BD090 /* Fumiha */,
+				5E550DD8612550D01ED5C8F5 /* FumihaTests */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4F38C7127C629797D9B09865 /* FumihaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C4166909943828180C4EB0EF /* Build configuration list for PBXNativeTarget "FumihaTests" */;
+			buildPhases = (
+				F57C5CA5B79D0362BAB91A91 /* Sources */,
+				660831A3B6ED964C7CB62CC8 /* Frameworks */,
+				9650367616A75D609B69CEF3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AB394B503499F892C3A12CD6 /* PBXTargetDependency */,
+			);
+			name = FumihaTests;
+			productName = FumihaTests;
+			productReference = EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		8A2A30FF576852AA2A795DAE /* Fumiha */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9EB30DA082084F1F1BFAA5B7 /* Build configuration list for PBXNativeTarget "Fumiha" */;
+			buildPhases = (
+				258203C14F8D88A9F6F84E54 /* Build FumihaKit */,
+				DC234DBD3530F1BFB6E6EB06 /* Sources */,
+				FB193D1DA7E7202F6DDDD9A7 /* Frameworks */,
+				FBC2C803575CB47F92A22183 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Fumiha;
+			productName = Fumiha;
+			productReference = D4C14198C271D63EB70AEBAC /* Fumiha.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F74FDB41C4C4DE73C05D38B9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 35BA637F7A88C4F633D6D192 /* Build configuration list for PBXProject "Fumiha" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				tr,
+				ja,
+				Base,
+			);
+			mainGroup = FFB67FB6723677D2A66436FC;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 808EC0FEACEA4527A789862B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				8A2A30FF576852AA2A795DAE /* Fumiha */,
+				4F38C7127C629797D9B09865 /* FumihaTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9650367616A75D609B69CEF3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FBC2C803575CB47F92A22183 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */,
+				3138FAD41A834B35AC435424 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		258203C14F8D88A9F6F84E54 /* Build FumihaKit */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build FumihaKit";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/build-shared.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DC234DBD3530F1BFB6E6EB06 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */,
+				424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */,
+				007C0637B9BAA8BA42EF7D05 /* LibraryView.swift in Sources */,
+				42410AE37C7F79F2CF71F97B /* ReaderView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F57C5CA5B79D0362BAB91A91 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB394B503499F892C3A12CD6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Fumiha;
+			target = 8A2A30FF576852AA2A795DAE /* Fumiha */;
+			targetProxy = 180A3CC2E84EDFF620AB4267 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		5FB77F27E9AE36515868FC75 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				BC1CE4E2AB08C534E60AC5C3 /* en */,
+				F975B44F8ECC919B72E2A93D /* tr */,
+				4943E1A1807A9F65EBF24CC6 /* ja */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		2DD62F952FC09F77B1335C5A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../data/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		2F556A39F1FA6386D3951BC9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5B1292B28B9A3B1A26377BF7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumihatests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fumiha.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fumiha";
+			};
+			name = Debug;
+		};
+		62438638C4B7FA1002D7419A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/../data/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)",
+				);
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AFB8F68EF7EA79DD9E123995 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DCCB67F7EBDAD8D8DEA1FFF4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumihatests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fumiha.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fumiha";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		35BA637F7A88C4F633D6D192 /* Build configuration list for PBXProject "Fumiha" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				62438638C4B7FA1002D7419A /* Debug */,
+				2DD62F952FC09F77B1335C5A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9EB30DA082084F1F1BFAA5B7 /* Build configuration list for PBXNativeTarget "Fumiha" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AFB8F68EF7EA79DD9E123995 /* Release */,
+				2F556A39F1FA6386D3951BC9 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C4166909943828180C4EB0EF /* Build configuration list for PBXNativeTarget "FumihaTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCCB67F7EBDAD8D8DEA1FFF4 /* Release */,
+				5B1292B28B9A3B1A26377BF7 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F74FDB41C4C4DE73C05D38B9 /* Project object */;
+}

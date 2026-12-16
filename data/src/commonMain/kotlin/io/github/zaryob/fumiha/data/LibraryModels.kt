@@ -49,7 +49,7 @@ data class Book(
 
 private val placeholderBookTitles = setOf("untitled", "untitled document", "document", "unknown", "adlanmamış", "adsız")
 
-internal fun resolveBookTitle(title: String, filename: String): String {
+fun resolveBookTitle(title: String, filename: String): String {
     val cleanTitle = cleanMetadataText(title)
     val base = titleFromFilename(filename)
     if (cleanTitle.isNotEmpty() && cleanTitle.lowercase() !in placeholderBookTitles) {
@@ -81,7 +81,7 @@ private val fileEdition = Regex("""\s*\((?:1[5-9]|20)\d\d\s*,[^()]*\)\s*$""")
  * first of them is the title. Underscores and hyphens that join words become spaces; a hyphen
  * standing between spaces stays, since it sets a subtitle or an author apart.
  */
-internal fun titleFromFilename(filename: String): String {
+fun titleFromFilename(filename: String): String {
     var name = filename.trim().substringAfterLast('/').substringBeforeLast('.')
     val fields = name.split(" -- ").map(String::trim).filter(String::isNotEmpty)
     val catalogued = fields.size >= 3 && fields.drop(1).any { fileSourceName.matches(it) || fileChecksum.matches(it) }
@@ -103,8 +103,8 @@ data class LibrarySnapshot(
     val books: List<Book> = emptyList(),
 )
 
-internal data class ReaderNotes(val annotations: Map<String, String>, val ink: Map<String, String>, val text: String)
-internal data class ReadingSessionTotals(val daysMillis: List<Long>, val booksMillis: Map<String, Long>)
+data class ReaderNotes(val annotations: Map<String, String>, val ink: Map<String, String>, val text: String)
+data class ReadingSessionTotals(val daysMillis: List<Long>, val booksMillis: Map<String, Long>)
 
 data class LibraryPreferences(
     val mode: LibraryMode = LibraryMode.SCAN,
@@ -117,17 +117,19 @@ data class LibraryPreferences(
     val autoScanFolders: Boolean = false,
 )
 
+private val ignoreCaseOrder = Comparator<String> { a, b -> a.compareTo(b, ignoreCase = true) }
+
 fun List<Book>.matching(query: String, format: BookFormat?, order: SortOrder): List<Book> {
     val tokens = query.trim().split(Regex("\\s+")).filter(String::isNotEmpty)
-    val byTitle = compareBy<Book, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
+    val byTitle = compareBy<Book, String>(ignoreCaseOrder) { it.title }
         .thenBy { it.id }
     val comparator = when (order) {
         SortOrder.TITLE -> byTitle
-        SortOrder.TITLE_DESC -> compareByDescending<Book, String>(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id }
+        SortOrder.TITLE_DESC -> compareByDescending<Book, String>(ignoreCaseOrder) { it.title }.thenBy { it.id }
         SortOrder.AUTHOR -> compareBy<Book> { it.author.isBlank() }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.author }.then(byTitle)
+            .thenBy(ignoreCaseOrder) { it.author }.then(byTitle)
         SortOrder.AUTHOR_DESC -> compareBy<Book> { it.author.isBlank() }
-            .thenByDescending(String.CASE_INSENSITIVE_ORDER) { it.author }.then(byTitle)
+            .thenByDescending(ignoreCaseOrder) { it.author }.then(byTitle)
         SortOrder.ADDED -> compareByDescending<Book> { it.added }.then(byTitle)
         SortOrder.ADDED_ASC -> compareBy<Book> { it.added }.then(byTitle)
         SortOrder.OPENED -> compareByDescending<Book> { it.opened }.then(byTitle)
@@ -184,12 +186,19 @@ private val pdfDocHigh = charArrayOf(
  * bytes are valid UTF-8 (many tools write Turkish titles that way without saying so), and
  * PDFDocEncoding otherwise.
  */
-internal fun decodePdfText(bytes: ByteArray): String {
+fun decodePdfText(bytes: ByteArray): String {
     if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
-        return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE).trim()
+        return buildString((bytes.size - 2) / 2) {
+            var index = 2
+            while (index + 1 < bytes.size) {
+                val code = ((bytes[index].toInt() and 0xff) shl 8) or (bytes[index + 1].toInt() and 0xff)
+                append(code.toChar())
+                index += 2
+            }
+        }.trim()
     }
     if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
-        return String(bytes, 3, bytes.size - 3, Charsets.UTF_8).trim()
+        return bytes.decodeToString(startIndex = 3, endIndex = bytes.size, throwOnInvalidSequence = false).trim()
     }
     strictUtf8(bytes)?.let { return it.trim() }
     return buildString(bytes.size) {
@@ -201,10 +210,7 @@ internal fun decodePdfText(bytes: ByteArray): String {
 }
 
 private fun strictUtf8(bytes: ByteArray): String? = runCatching {
-    Charsets.UTF_8.newDecoder()
-        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-        .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+    bytes.decodeToString(throwOnInvalidSequence = true)
 }.getOrNull()
 
 /**
@@ -212,7 +218,7 @@ private fun strictUtf8(bytes: ByteArray): String? = runCatching {
  * is still unreadable afterwards, such as the scrambled strings of an encrypted PDF, so the file
  * name is shown instead.
  */
-internal fun cleanMetadataText(text: String): String {
+fun cleanMetadataText(text: String): String {
     var value = text.trim()
     if (value.isEmpty()) return ""
     if (value.all { it.code <= 0xff } && value.any { it.code >= 0x80 }) {
@@ -226,18 +232,42 @@ internal fun cleanMetadataText(text: String): String {
 /** The letters a Turkish Windows title shows when read as Latin-1: ı ş ğ İ Ş Ğ as ý þ ð Ý Þ Ð. */
 private const val TURKISH_WINDOWS_TELLS = "ýþðÝÞÐ"
 
+private val windows1254C1 = charArrayOf(
+    '\u20AC', '\u0081', '\u201A', '\u0192', '\u201E', '\u2026', '\u2020', '\u2021',
+    '\u02C6', '\u2030', '\u0160', '\u2039', '\u0152', '\u008D', '\u008E', '\u008F',
+    '\u0090', '\u2018', '\u2019', '\u201C', '\u201D', '\u2022', '\u2013', '\u2014',
+    '\u02DC', '\u2122', '\u0161', '\u203A', '\u0153', '\u009D', '\u009E', '\u0178',
+)
+
 /**
  * Reads again, as Windows-1254, a title written on Turkish Windows ("Aþkýn Metafiziði" back to
  * "Aşkın Metafiziği"). Those six letters are otherwise met almost only in Icelandic.
  */
 private fun turkishWindowsText(value: String, bytes: ByteArray): String? {
     if (value.none { it in TURKISH_WINDOWS_TELLS }) return null
-    val charset = runCatching { java.nio.charset.Charset.forName("windows-1254") }.getOrNull() ?: return null
-    return String(bytes, charset)
+    return buildString(bytes.size) {
+        for (byte in bytes) {
+            val code = byte.toInt() and 0xff
+            append(
+                when (code) {
+                    in 0x80..0x9F -> windows1254C1[code - 0x80]
+                    0xD0 -> '\u011E'
+                    0xDD -> '\u0130'
+                    0xDE -> '\u015E'
+                    0xF0 -> '\u011F'
+                    0xFD -> '\u0131'
+                    0xFE -> '\u015F'
+                    else -> code.toChar()
+                },
+            )
+        }
+    }
 }
 
-private val titlePunctuation = setOf('.', ',', ':', ';', '\'', '"', '!', '?', '(', ')', '[', ']', '-', '–', '—', '&', '/', '’', '‘',
-    '“', '”', '«', '»', '+', '#', '*', '_', '…', '·')
+private val titlePunctuation = setOf(
+    '.', ',', ':', ';', '\'', '"', '!', '?', '(', ')', '[', ']', '-', '–', '—', '&', '/', '’', '‘',
+    '“', '”', '«', '»', '+', '#', '*', '_', '…', '·',
+)
 
 private fun readableText(value: String): Boolean {
     if (value.isBlank()) return false
@@ -249,4 +279,4 @@ private fun readableText(value: String): Boolean {
 }
 
 /** A title saved before decoding was fixed, which a rescan should read again. */
-internal fun titleNeedsRepair(title: String): Boolean = title.isNotBlank() && cleanMetadataText(title) != title.trim()
+fun titleNeedsRepair(title: String): Boolean = title.isNotBlank() && cleanMetadataText(title) != title.trim()
