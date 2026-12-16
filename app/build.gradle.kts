@@ -41,8 +41,19 @@ android {
         }
     }
 
+    // The key that published builds are signed with stays out of the repository: these four lines
+    // belong in ~/.gradle/gradle.properties. Without them the release APK is built unsigned.
+    val storePath = providers.gradleProperty("fumiha.storeFile").orNull
+    if (storePath != null) signingConfigs.create("release") {
+        storeFile = file(storePath)
+        storePassword = providers.gradleProperty("fumiha.storePassword").orNull
+        keyAlias = providers.gradleProperty("fumiha.keyAlias").orNull
+        keyPassword = providers.gradleProperty("fumiha.keyPassword").orNull
+    }
+
     buildTypes {
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
             // Shrinking takes the unused parts of Readium, Compose and ML Kit out of the app, which
             // otherwise carries 60 MB of code into memory on every start.
             isMinifyEnabled = true
