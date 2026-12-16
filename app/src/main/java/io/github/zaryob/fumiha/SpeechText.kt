@@ -16,8 +16,9 @@ private val apostrophe = Regex("""(?<=\p{L}) *(['’]) *(?=\p{Ll})""")
 private val titles = Regex("""(?<!\p{L})(Prof|Doç|Dr|Sn)\.(?=\s+\p{Lu})""")
 
 internal fun spokenText(text: String, locale: Locale): String {
-    val clean = text.replace(wrappedLine, "").replace(invisible, "")
+    val printed = text.replace(wrappedLine, "").replace(invisible, "")
         .replace(spaces, " ").trim().replace(beforePunctuation, "").replace(apostrophe, "$1")
+    val clean = SpokenNames.current.apply(printed, locale)
     if (locale.language != "tr") return clean
     return titles.replace(clean) {
         when (it.groupValues[1]) {

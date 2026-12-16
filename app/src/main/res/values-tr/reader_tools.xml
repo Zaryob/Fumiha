@@ -114,6 +114,14 @@
     <string name="tools_voice_unavailable">Android sesli okuma ayarlarından çevrimdışı bir %1$s sesi yükle.</string>
     <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
     <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
+    <string name="tools_name_fix">Okunuşu düzelt</string>
+    <string name="tools_name_reading">Nasıl okunsun</string>
+    <string name="tools_name_hint">Duyulduğu gibi yaz, örneğin Michael için Maykıl. Her kitapta böyle okunur; sayfadaki yazı değişmez.</string>
+    <string name="tools_name_save">Kaydet</string>
+    <string name="tools_name_try">Dinle</string>
+    <string name="tools_name_forget">Unut</string>
+    <string name="tools_names">Okunuşlar</string>
+    <string name="tools_names_hint">Bir adı düzeltmek için kitapta seç, ··· menüsünden “Okunuşu düzelt”e dokun.</string>
     <string name="tools_listen_here">Buradan dinle</string>
     <string name="read_aloud_channel">Sesli okuma</string>
     <string name="tools_display_unavailable">Bu cihazda ekran ayarı değiştirilemedi.</string>

@@ -253,6 +253,9 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 if (state.b("r.searchSupported")) {
                     SelectionListRow(stringResource(R.string.tools_search_selection), "findSelection", dispatch)
                 }
+                if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
+                    SelectionListRow(stringResource(R.string.tools_name_fix), "ttsName", dispatch)
+                }
                 SelectionListRow(stringResource(R.string.tools_share_selection), "shareSelection", dispatch, lastRow = true)
             }
         }

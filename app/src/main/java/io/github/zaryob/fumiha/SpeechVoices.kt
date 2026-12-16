@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,19 +17,28 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -58,6 +69,7 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
         ShelfScreenBar(stringResource(R.string.tools_offline_voices), close = { dispatch("dismissTool") })
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp)) {
             if (state.b("r.voice.supported")) item { NaturalVoices(state, dispatch) }
+            item { OwnNames(state, dispatch) }
             item { Heading(stringResource(R.string.tools_voices_device)) }
             if (voices == null || voices.isEmpty()) {
                 item { Box(Modifier.padding(top = 10.dp)) { Words(stringResource(if (voices == null) R.string.tools_voices_loading else R.string.tools_no_offline_voices)) } }
@@ -156,5 +168,48 @@ private fun Arrived(arrived: Int, whole: Int) {
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }.testTag("voice-progress"),
     ) {
         if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(Ink))
+    }
+}
+
+/** The names the reader has corrected, to be heard or changed again. */
+@Composable
+private fun OwnNames(state: UiState, dispatch: (String) -> Unit) {
+    val names = (state.value("r.voice.names") as? List<*>)?.filterIsInstance<Pair<*, *>>().orEmpty()
+    Column(Modifier.fillMaxWidth().padding(bottom = 26.dp).testTag("spoken-names"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Heading(stringResource(R.string.tools_names))
+        Words(stringResource(R.string.tools_names_hint))
+        names.forEach { (name, reading) -> SheetRow("$name → $reading") { dispatch("ttsName:$name") } }
+    }
+}
+
+/** One name and how the voice should say it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
+    val name = state.s("r.tool.name")
+    var reading by remember(name) { mutableStateOf(state.s("r.tool.reading")) }
+    val label = stringResource(R.string.tools_name_reading)
+    Column(
+        Modifier.fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("spoken-name"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Heading(stringResource(R.string.tools_name_fix))
+        Text(name, color = Ink, fontSize = 22.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+        Words(stringResource(R.string.tools_name_hint))
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+            BasicTextField(
+                reading, { reading = it.take(120) },
+                Modifier.fillMaxWidth().testTag("spoken-name-field").semantics { contentDescription = label }, singleLine = true,
+                textStyle = TextStyle(color = Ink, fontSize = 18.sp), cursorBrush = SolidColor(Ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (reading.isNotBlank()) dispatch("ttsNameSave:$reading") }),
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            T(stringResource(R.string.tools_name_save), "ttsNameSave:$reading", selected = true, disabled = reading.isBlank())
+            T(stringResource(if (state.b("r.voice.sampling")) R.string.tools_voice_sampling else R.string.tools_name_try), "ttsNameTry:$reading", disabled = reading.isBlank())
+            if (state.b("r.tool.nameOwn")) T(stringResource(R.string.tools_name_forget), "ttsNameSave:")
+            T(stringResource(R.string.tools_close), "dismissTool", outlined = false)
+        }
     }
 }

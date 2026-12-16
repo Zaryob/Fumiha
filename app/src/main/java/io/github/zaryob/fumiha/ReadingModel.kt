@@ -494,6 +494,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     init {
         viewModelScope.launch { repository.library.collect(::updateCatalog) }
+        loadSpokenNames()
         VoiceDownload.resume(neuralVoice, preferences)
         followVoiceDownload()
         viewModelScope.launch {
@@ -1005,6 +1006,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 VoiceDownload.now.value = VoiceFetch()
                 state = state.update("r.voice.removing" to false).update(*voiceFields())
             }
+            "ttsName" -> showSpokenName(payload.ifEmpty { state.s("r.tool.text") })
+            "ttsNameTry" -> sampleVoice(payload, speechLocale())
+            "ttsNameSave" -> saveSpokenName(state.s("r.tool.name"), payload.trim().take(120))
             "ttsSleep" -> setSleepTimer(payload.toIntOrNull() ?: 0)
             "compare" -> when (payload) {
                 "same" -> showSameDocument()
@@ -2903,7 +2907,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun dismissTool() {
         if (state.s("r.tool.mode") == "inkMark") pdfSelectionJob?.cancel()
-        if (state.s("r.tool.mode") == "voices") stopSampling()
+        if (state.s("r.tool.mode") in listOf("voices", "name")) stopSampling()
         dictionaryLookup?.cancel()
         voiceLookup?.cancel()
         if (state.s("r.tool.mode") in listOf("selection", "selectionNote", "dictionary", "annotation", "annotationNote", "inkMark")) textFocus = null
@@ -2975,16 +2979,54 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun sampleVoice() {
+    private fun speechLocale(): Locale = (document as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
+        ?.let(Locale::forLanguageTag) ?: getApplication<Application>().resources.configuration.locales[0]
+
+    /** Opens the card on which a name is given its sound. */
+    private fun showSpokenName(selected: String) {
+        val name = SpokenNames.named(selected)
+        if (name.isEmpty()) return
+        nameFromVoices = state.s("r.tool.mode") == "voices"
+        val names = SpokenNames.current
+        dismissTool()
+        state = state.update(
+            "r.tool.mode" to "name", "r.tool.name" to name,
+            "r.tool.reading" to (names.reading(name, speechLocale()) ?: name),
+            "r.tool.nameOwn" to names.own.keys.any { it.equals(name, ignoreCase = true) },
+        )
+    }
+
+    private var nameFromVoices = false
+
+    /** Keeps how [name] is said; an empty [reading] gives it back to the voice. */
+    private fun saveSpokenName(name: String, reading: String) {
+        if (name.isEmpty()) return
+        val own = SpokenNames.current.own.filterKeys { !it.equals(name, ignoreCase = true) } + (if (reading.isEmpty()) emptyMap() else mapOf(name to reading))
+        SpokenNames.current = SpokenNames(own)
+        preferences.edit { putString(SPOKEN_NAMES, JSONObject(own).toString()) }
+        dismissTool()
+        if (nameFromVoices) showVoices()
+        if (narration?.isActive == true && !speechPaused.value) restartSentence()
+    }
+
+    private fun loadSpokenNames() {
+        val own = runCatching { JSONObject(preferences.getString(SPOKEN_NAMES, null) ?: "{}") }.getOrElse { JSONObject() }
+        SpokenNames.current = SpokenNames(own.keys().asSequence().associateWith(own::getString))
+    }
+
+    private fun sampleVoice(text: String? = null, spokenIn: Locale? = null) {
         val app = getApplication<Application>()
+        // The book waits while the sample sounds, and lends it its voice: the natural one is too large to open twice.
+        val reading = speechEngine?.takeIf { narration?.isActive == true }
+        setSpeechPaused(true)
         val before = sample
         sample = viewModelScope.launch {
             before?.cancelAndJoin()
             val natural = speaksNaturally()
-            val locale = app.resources.configuration.locales[0]
+            val locale = spokenIn ?: app.resources.configuration.locales[0]
             try {
                 // Opening the natural voice takes a while, so it stays open while voices are tried.
-                val kept = sampler?.takeIf { (it is NeuralSpeech) == natural }
+                val kept = reading ?: sampler?.takeIf { (it is NeuralSpeech) == natural }
                 kept?.interrupt()
                 if (kept == null) {
                     sampler?.close()
@@ -2992,13 +3034,17 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     state = state.update("r.voice.sampling" to true)
                 }
                 val engine = kept ?: (if (natural) NeuralSpeech(neuralVoice) else OfflineSpeech(app)).also { sampler = it }
-                val ready = if (kept == null) engine.prepare(locale, speechVoice()) else engine.selectVoice(locale, speechVoice())
+                val ready = when {
+                    reading != null -> true
+                    kept == null -> engine.prepare(locale, speechVoice())
+                    else -> engine.selectVoice(locale, speechVoice())
+                }
                 if (!ready) {
                     report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
                     return@launch
                 }
                 state = state.update("r.voice.sampling" to true)
-                engine.enqueue(app.getString(R.string.tools_voice_sample), state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)) {
+                engine.enqueue(text ?: app.getString(R.string.tools_voice_sample), state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)) {
                     state = state.update("r.voice.sampling" to false)
                 }.await()
             } catch (error: CancellationException) {
@@ -3028,7 +3074,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             getApplication<Application>().resources.configuration.locales[0].language,
         )
         state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.voice.languages" to languages,
-            "r.voice.removing" to false).update(*voiceFields())
+            "r.voice.removing" to false, "r.voice.names" to SpokenNames.current.own.toList()).update(*voiceFields())
         voiceLookup = viewModelScope.launch {
             val voices = try {
                 (speechEngine as? OfflineSpeech)?.voices() ?: OfflineSpeech(getApplication<Application>()).use { it.voices() }
@@ -3398,7 +3444,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     /** One sentence to read. One that stands [before] the place the reading starts is only gone back to. */
-    private class Spoken(val text: String, val before: Boolean, val onStart: () -> SpeechProgress?)
+    private class Spoken(private val printed: String, private val locale: Locale, val before: Boolean, val onStart: () -> SpeechProgress?) {
+        /** Worked out when it is spoken, so that a name corrected while the book is read is heard at once. */
+        val text: String get() = spokenText(printed, locale)
+    }
 
     @OptIn(ExperimentalReadiumApi::class)
     /** Reads aloud from the page in view, or from the sentence [from] was chosen in. */
@@ -3438,7 +3487,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     val sentences = channelFlow<Spoken> {
                         suspend fun say(text: String, begin: Int = 0, onStart: (SpeechSegment) -> SpeechProgress?) {
                             for (segment in speechSegments(text, locale)) {
-                                send(Spoken(spokenText(segment.text, locale), before = segment.start < begin) {
+                                send(Spoken(segment.text, locale, before = segment.start < begin) {
                                     state = state.update("r.ttsSentence" to segment.text.take(120))
                                     onStart(segment)
                                 })
@@ -3451,7 +3500,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                                 }
                                 pdfTextReader.speechPages(book, active, firstPage, locale, selected).collect { page ->
                                     for (sentence in page) {
-                                        send(Spoken(spokenText(sentence.text, locale), sentence.before) {
+                                        send(Spoken(sentence.text, locale, sentence.before) {
                                             state = state.update("r.ttsSentence" to sentence.text.take(120))
                                             fun show(part: PdfSpeechSentence) {
                                                 state = state.update("r.ttsSource" to if (part.recognized) "ocr" else "embedded")
@@ -3530,14 +3579,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                                 // The passage the reader chose, until the paragraph it stands in comes by. One
                                 // that cannot be found again leaves the reading to start with the page.
                                 var wanted = from?.locator?.let { raw -> runCatching { Locator.fromJSON(JSONObject(raw)) }.getOrNull() }?.text
-                                suspend fun read(text: String, locator: Locator, begin: Int) =
+                                // [shown] is a letter known to be on the page in view: a sentence that began on the
+                                // page before is followed from there, and the page is not turned back for its start.
+                                suspend fun read(text: String, locator: Locator, begin: Int, shown: Int = 0) =
                                     say(text, begin) { segment ->
                                         // Keep the locator tied to the original words, including any hidden hyphens.
                                         val before = (locator.text.before.orEmpty() + text.substring(0, segment.start)).takeLast(80)
                                         val spoken = locator.copy(
                                             text = Locator.Text(before = before, highlight = segment.text, after = text.substring(segment.end).take(80)),
                                         )
-                                        followSpeech(spoken, segment, locale)
+                                        followSpeech(spoken, segment, locale, shown - segment.start)
                                     }
                                 val passed = ArrayList<Pair<String, Locator>>()
                                 var first = true
@@ -3564,13 +3615,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                                         val script = epubFirstSeenScript(locator.locations.otherLocations["cssSelector"] as? String)
                                         runCatching { epubNavigator?.evaluateJavascript(script) }.getOrNull()?.toIntOrNull()
                                     } ?: 0
-                                    val seen = if (visibleOffset > 0) sentenceStart(text, visibleOffset, locale) else 0
+                                    // Read from the top of the page, a sentence cut by it is left out; one that was chosen is read whole.
+                                    val seen = if (chosen != null) sentenceStart(text, chosen, locale) else visibleOffset
                                     first = false
                                     wanted = null
                                     // What stands above the chosen sentence on the page can be gone back to.
                                     for ((passedText, passedAt) in passed) read(passedText, passedAt, Int.MAX_VALUE)
                                     passed.clear()
-                                    read(text, locator, seen)
+                                    read(text, locator, seen, chosen ?: 0)
                                 }
                             }
                         }
@@ -3663,12 +3715,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** Ask the laid-out EPUB for the first character on the next screen. Only revisit the
      * WebView on reaching that character, on a new sentence or on returning to the reader. */
     @OptIn(ExperimentalReadiumApi::class)
-    private fun followSpeech(target: Locator, segment: SpeechSegment, locale: Locale): SpeechProgress {
+    private fun followSpeech(target: Locator, segment: SpeechSegment, locale: Locale, shown: Int = 0): SpeechProgress {
         var heard = 0
         var next = Int.MAX_VALUE
-        var offset = 0
         var nextOffset = 0
-        val printed = segment.text.replace("\u00ad", "").replace(Regex("\\s+"), " ").trim()
+        fun plain(text: String) = text.replace("\u00ad", "").replace(Regex("\\s+"), " ").trim()
+        val printed = plain(segment.text)
+        var offset = if (shown in 1 until segment.text.length) plain(segment.text.take(shown)).length else 0
         val selector = target.locations.otherLocations["cssSelector"] as? String
         fun show() {
             speechFollow?.cancel()
@@ -5548,6 +5601,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }
+
+private const val SPOKEN_NAMES = "speech.names"
 
 /** How long the reading speed must stand still before the sentence is spoken again at it. */
 private const val SPEED_SETTLE_MS = 500L

@@ -114,6 +114,14 @@
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
     <string name="tools_no_readable_text">There is no readable text at this location.</string>
     <string name="tools_speech_error">Could not continue reading aloud.</string>
+    <string name="tools_name_fix">Fix how it is said</string>
+    <string name="tools_name_reading">How it is said</string>
+    <string name="tools_name_hint">Write it the way it sounds, with the letters of the language you are reading in. It is said like this in every book; the page does not change.</string>
+    <string name="tools_name_save">Save</string>
+    <string name="tools_name_try">Listen</string>
+    <string name="tools_name_forget">Forget</string>
+    <string name="tools_names">How names are said</string>
+    <string name="tools_names_hint">To correct a name, select it in the book, then touch ··· and “Fix how it is said”.</string>
     <string name="tools_listen_here">Listen from here</string>
     <string name="read_aloud_channel">Read aloud</string>
     <string name="tools_display_unavailable">Could not change the display on this device.</string>

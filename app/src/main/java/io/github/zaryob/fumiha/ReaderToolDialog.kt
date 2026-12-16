@@ -97,6 +97,7 @@ internal fun ReaderToolDialog(
         "translate" -> R.string.tools_translate
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
+        "name" -> R.string.tools_name_fix
         "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_title else R.string.tools_licenses_title
         "relink" -> R.string.tools_relink_title
         else -> return
@@ -110,6 +111,8 @@ internal fun ReaderToolDialog(
         // In the app's own window: over a dialog's the system draws its bar, which takes the touches meant for Back.
         androidx.activity.compose.BackHandler { dispatch("dismissTool") }
         VoicesPage(state, dispatch)
+    } else if (tool == "name") {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) { SpokenNameCard(state, dispatch) }
     } else if (tool == "licenses" || tool == "relink") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
