@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.toCalendarDate
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.reader.NotebookHost
@@ -106,7 +107,7 @@ internal fun isPageFlick(total: Offset, durationMs: Long, minDistance: Float): B
 internal fun writtenAgo(time: Long): String = formatRelativeDayTime(time)
 
 internal fun plannerPages(kind: DatedPlanner, today: LocalDate, locale: Locale): List<String> =
-    sharedPlannerPages(kind, today, WeekFields.of(locale).firstDayOfWeek.value)
+    sharedPlannerPages(kind, today.toCalendarDate(), WeekFields.of(locale).firstDayOfWeek.value)
 
 @Composable
 internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onClick: () -> Unit, onDrop: () -> Unit = {}) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -69,6 +70,7 @@ val LocalOverlayBounds = staticCompositionLocalOf<(String, Rect?) -> Unit> { { _
  * "full" as its own screen, "split" beside the book, or "overlay" over the reader.
  */
 val LocalNotebookPane = staticCompositionLocalOf<(@Composable (Modifier, String) -> Unit)?> { null }
+val LocalCustomTemplateImageBitmap = staticCompositionLocalOf<(String) -> ImageBitmap?> { { null } }
 
 private val PrototypeColorScheme = lightColorScheme(
     primary = Ink, onPrimary = Paper,

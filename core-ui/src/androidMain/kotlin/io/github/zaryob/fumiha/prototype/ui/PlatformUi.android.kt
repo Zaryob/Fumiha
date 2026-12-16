@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -107,7 +108,10 @@ actual fun formatDatedTemplateDate(date: CalendarDate): String {
 
 @Composable
 actual fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier: Modifier, tileUnitPx: Float?) {
-    val bmp = if (isCustomTemplateId(template)) LocalCustomTemplateBitmap.current(template) else null
+    val bmp = if (isCustomTemplateId(template)) {
+        LocalCustomTemplateImageBitmap.current(template)?.asAndroidBitmap()
+            ?: LocalCustomTemplateBitmap.current(template)
+    } else null
     val words = rememberTemplateWords()
     Canvas(modifier) {
         drawIntoCanvas {

@@ -1,0 +1,644 @@
+package io.github.zaryob.fumiha.prototype.reader
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.normalizeInkPressure
+import io.github.zaryob.fumiha.engine.parseInkSamples
+import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
+import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
+import io.github.zaryob.fumiha.prototype.data.findEnclosingClosedPolygon
+import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
+import io.github.zaryob.fumiha.prototype.data.findTextBoxIndexAt
+import io.github.zaryob.fumiha.prototype.data.inkMultipliesOntoPage
+import io.github.zaryob.fumiha.prototype.data.inkPaperExit
+import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
+import io.github.zaryob.fumiha.prototype.data.isOnInkPaper
+import io.github.zaryob.fumiha.prototype.data.penEraserRadius
+import io.github.zaryob.fumiha.prototype.data.penMarkTools
+import io.github.zaryob.fumiha.prototype.data.penToolWidth
+import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
+import io.github.zaryob.fumiha.prototype.data.snapLinearMarkPoints
+import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
+import io.github.zaryob.fumiha.prototype.reader.resources.Res
+import io.github.zaryob.fumiha.prototype.reader.resources.reader_pen_fill_no_area
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+private class IosPenGesture {
+    var fingerStart = Offset.Zero
+    var fingerMoved = false
+    var fingerDrawPending = false
+    var pointerStartPoint = Offset.Zero
+    var lastPaperPoint: Offset? = null
+    var leftPaper = false
+    var erasing = false
+    var eraseArea = false
+    var eraseMode = "stroke"
+    var lasso = false
+    var shapeMode: String? = null
+    var shapeStart = Offset.Zero
+    var penTool = false
+    var activeColor = "#1E1D1B"
+    var activeWidth = 3f
+    val points = mutableStateListOf<InkSample>()
+    val erased = mutableStateListOf<Int>()
+    val predicted = mutableStateListOf<InkSample>()
+    var tracking = false
+}
+
+@Composable
+internal actual fun InkLayer(
+    state: UiState,
+    modifier: Modifier,
+    split: Boolean,
+    onFingerTap: ((Offset, Int) -> Unit)?,
+) {
+    val dispatch = LocalDispatch.current
+    val book = state.i("r.book")
+    val page = state.inkSheet()
+    val tool = state.s("r.pen.tool", "pen")
+    val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
+    val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
+    val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
+    val penOnly = !split && LocalPenOnlyDrawing.current
+    val markSnapper = if (!split) LocalMarkSnapper.current else null
+    val saved = state.ink(split)
+    val strokes = remember(saved) {
+        saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
+    }
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { IosPenGesture() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    val fillNoAreaMessage = stringResource(Res.string.reader_pen_fill_no_area)
+
+    fun saveStroke(points: List<InkSample>, width: Float, color: String) {
+        val command = if (split) "inksplit" else "ink"
+        val markWidth = if (tool in penMarkTools && projection != null) {
+            with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
+        } else 0f
+        val dash = if (tool == "shapes") state.penDash() else ""
+        dispatch("$command:$width:$color:${encodeInkSamples(points)}:$tool:$markWidth:$dash")
+    }
+
+    fun input(phase: InkPhase, sample: PencilPoint) {
+        fun paperPoint(offset: Offset): Offset {
+            val inkW = READER_INK_WIDTH.toFloat()
+            val inkH = READER_INK_HEIGHT.toFloat()
+            val width = projection?.width ?: canvasSize.width.coerceAtLeast(1).toFloat()
+            val height = projection?.height ?: canvasSize.height.coerceAtLeast(1).toFloat()
+            val point = Offset(
+                (offset.x - (projection?.left ?: 0f)) / width * inkW,
+                (offset.y - (projection?.top ?: 0f)) / height * inkH,
+            )
+            return if (projection == null) Offset(point.x.coerceIn(0f, inkW), point.y.coerceIn(0f, inkH)) else point
+        }
+
+        fun visit(raw: Offset, sample: PencilPoint?) {
+            val shape = gesture.shapeMode
+            val point = when {
+                projection == null -> raw
+                gesture.leftPaper -> return
+                isOnInkPaper(raw.x, raw.y) -> raw
+                shape != null -> Offset(
+                    raw.x.coerceIn(0f, READER_INK_WIDTH.toFloat()),
+                    raw.y.coerceIn(0f, READER_INK_HEIGHT.toFloat()),
+                )
+                gesture.erasing -> return
+                else -> {
+                    gesture.leftPaper = true
+                    val previous = gesture.lastPaperPoint ?: return
+                    val (x, y) = inkPaperExit(previous.x, previous.y, raw.x, raw.y)
+                    Offset(x, y)
+                }
+            }
+            val prevPaper = gesture.lastPaperPoint ?: point
+            gesture.lastPaperPoint = point
+            if (shape != null) {
+                val shapePts = buildShapeStrokePoints(
+                    shape,
+                    gesture.shapeStart.x to gesture.shapeStart.y,
+                    point.x to point.y,
+                )
+                gesture.points.clear()
+                shapePts.forEach { (sx, sy) -> gesture.points.add(InkSample(sx, sy)) }
+            } else if (tool == "underline" || tool == "strike") {
+                val snapped = snapLinearMarkPoints(
+                    listOf(gesture.shapeStart.x to gesture.shapeStart.y, point.x to point.y),
+                    tool,
+                )
+                gesture.points.clear()
+                snapped.forEach { (sx, sy) -> gesture.points.add(InkSample(sx, sy)) }
+            } else if (gesture.erasing) {
+                if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 4f } != true) {
+                    gesture.points.add(InkSample(point.x, point.y))
+                }
+                if (!gesture.eraseArea) {
+                    val hits = findErasedStrokeIndices(
+                        saved,
+                        listOf(prevPaper.x to prevPaper.y, point.x to point.y),
+                        penEraserRadius("stroke"),
+                    )
+                    hits.forEach { idx ->
+                        if (idx !in gesture.erased) gesture.erased.add(idx)
+                    }
+                }
+            } else if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 2f } != true) {
+                gesture.points.add(InkSample(point.x, point.y, sample?.pressure, sample?.tiltX, sample?.tiltY))
+            }
+        }
+
+        if (phase != InkPhase.PREDICT) gesture.predicted.clear()
+        if (phase == InkPhase.BEGIN) {
+            val isStylus = sample.pencil
+            gesture.tracking = isStylus || !state.penPalmLock()
+            if (!gesture.tracking) return
+            gesture.fingerStart = sample.position
+            gesture.fingerMoved = false
+            gesture.points.clear()
+            gesture.erased.clear()
+            gesture.erasing = tool == "eraser"
+            gesture.lasso = tool == "lasso" && !gesture.erasing
+            gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
+            gesture.eraseMode = state.eraseModeFor(tool)
+            gesture.eraseArea = gesture.eraseMode != "stroke"
+            gesture.activeColor = state.s("r.pen.color", "#1E1D1B")
+            gesture.activeWidth = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
+            val startPt = paperPoint(sample.position)
+            gesture.pointerStartPoint = startPt
+            gesture.lastPaperPoint = null
+            gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
+
+            val deferToTapCheck = !isStylus && onFingerTap != null && touch && tool != "fill" && tool != "textbox"
+            gesture.penTool = !deferToTapCheck && !(penOnly && !isStylus)
+            gesture.fingerDrawPending = deferToTapCheck
+            if (gesture.penTool) {
+                gesture.shapeStart = startPt
+                visit(startPt, sample)
+            }
+            return
+        }
+        if (!gesture.tracking) return
+        val lastOffset = sample.position
+        when (phase) {
+            InkPhase.CANCEL -> {
+                gesture.tracking = false
+                gesture.points.clear()
+                gesture.erased.clear()
+            }
+            InkPhase.PREDICT -> {
+                // Predictions draw the leading edge only. Never persist or erase with a guessed point.
+                if (gesture.penTool && !gesture.leftPaper && !gesture.erasing && gesture.shapeMode == null && tool !in penMarkTools) {
+                    val point = paperPoint(lastOffset)
+                    gesture.predicted.add(InkSample(point.x, point.y, sample.pressure))
+                }
+            }
+            InkPhase.MOVE -> {
+                if ((lastOffset - gesture.fingerStart).getDistance() > 12f) {
+                    gesture.fingerMoved = true
+                    if (!gesture.penTool && gesture.fingerDrawPending && !penOnly) {
+                        gesture.penTool = true
+                        gesture.fingerDrawPending = false
+                        gesture.shapeStart = gesture.pointerStartPoint
+                        visit(gesture.pointerStartPoint, null)
+                    }
+                }
+                if (gesture.penTool) visit(paperPoint(lastOffset), sample)
+            }
+            InkPhase.BEGIN -> Unit
+            InkPhase.END -> {
+                gesture.tracking = false
+                if (gesture.penTool) {
+                    visit(paperPoint(lastOffset), sample)
+                    if (gesture.erasing) {
+                        val surface = if (split) "split" else "page"
+                        if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
+                            val r = penEraserRadius(gesture.eraseMode).roundToInt()
+                            dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
+                        } else if (state.catalog != null) {
+                            if (gesture.erased.isNotEmpty()) dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
+                        } else {
+                            val key = if (split) "erasesplit" else "eraseink"
+                            gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
+                        }
+                    } else if (tool == "fill") {
+                        val surface = if (split) "split" else "page"
+                        val tap = paperPoint(lastOffset)
+                        val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
+                        if (poly != null) {
+                            val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
+                            dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
+                        } else {
+                            dispatch("inkFillMiss:$fillNoAreaMessage")
+                        }
+                    } else if (tool == "textbox") {
+                        val surface = if (split) "split" else "page"
+                        val tap = paperPoint(lastOffset)
+                        val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
+                        dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
+                    } else if (gesture.lasso && gesture.points.distinct().size > 3) {
+                        val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
+                        if (box != null) {
+                            dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
+                        } else {
+                            dispatch("lassoNote")
+                        }
+                    } else if (gesture.points.isNotEmpty()) {
+                        val segments = if (!split && (tool == "underline" || tool == "strike") && markSnapper != null) {
+                            markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
+                        } else {
+                            listOf(gesture.points.toList())
+                        }
+                        for (segment in segments) {
+                            if (segment.isNotEmpty()) {
+                                saveStroke(segment, gesture.activeWidth, gesture.activeColor)
+                            }
+                        }
+                    }
+                } else if (touch && !gesture.fingerMoved && onFingerTap != null) {
+                    val zone = touchZoneIndex(
+                        lastOffset.x / canvasSize.width.coerceAtLeast(1),
+                        lastOffset.y / canvasSize.height.coerceAtLeast(1),
+                    )
+                    onFingerTap(lastOffset, zone)
+                }
+
+                gesture.points.clear()
+                gesture.erased.clear()
+                gesture.lasso = false
+                gesture.fingerDrawPending = false
+                gesture.shapeMode = null
+            }
+        }
+    }
+
+
+    val colorScreen = state.color
+    val nightMode = !split && state.readingBackground() == "night"
+
+    fun DrawScope.clipToPaper(block: DrawScope.() -> Unit) {
+        val left = projection?.left ?: 0f
+        val top = projection?.top ?: 0f
+        clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
+            block()
+        }
+    }
+
+    fun DrawScope.drawEntry(entry: StrokeData, isLassoPreview: Boolean) {
+        if (entry.points.isEmpty()) return
+        val rawColor = resolveDisplayInkColor(entry.color, colorScreen, nightMode)
+        val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
+        val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
+        val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
+        val multiplyOnPage = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && !split
+        val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
+        val displayWidth = if (entry.pageWidth > 0f && projection != null) {
+            entry.pageWidth / READER_INK_WIDTH * projection.width
+        } else entry.width.dp.toPx()
+        val displayed = entry.points.map { sample -> displayPoint(sample, projection) to sample.pressure }
+        val shapeDash = shapeDashIntervals(entry.dash, displayWidth)?.let { PathEffect.dashPathEffect(it) }
+
+        if (entry.kind == "textbox" && entry.text.isNotBlank()) {
+            val anchor = displayed.first().first
+            val scale = (projection?.width ?: size.width) / READER_INK_WIDTH.toFloat()
+            val pxSize = (entry.width * 1.9f * scale).coerceAtLeast(12f)
+            val measured = textMeasurer.measure(
+                text = entry.text,
+                style = TextStyle(color = rawColor, fontSize = pxSize.toSp()),
+            )
+            drawText(measured, topLeft = anchor)
+            return
+        }
+
+        if (!isLassoPreview && CommonSoftwareInk.draws(entry.kind) && displayed.size > 1) {
+            val packed = FloatArray(displayed.size * CommonSoftwareInk.SAMPLE_STRIDE)
+            displayed.forEachIndexed { index, (point, pressure) ->
+                val at = index * CommonSoftwareInk.SAMPLE_STRIDE
+                val sample = entry.points[index]
+                packed[at] = point.x
+                packed[at + 1] = point.y
+                packed[at + 2] = pressure ?: -1f
+                packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+                packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
+            }
+            val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
+            if (CommonSoftwareInk.draw(this, entry.kind, packed, displayWidth, engineColor, multiply = multiplyOnPage || multiplyStroke)) return
+        }
+
+        drawVectorStrokeEntry(
+            entry = entry,
+            displayed = displayed,
+            displayWidth = displayWidth,
+            color = color,
+            multiplyStroke = multiplyOnPage || multiplyStroke,
+            effect = effect,
+            shapeDash = shapeDash,
+            isLassoPreview = isLassoPreview,
+        )
+    }
+
+    Box(
+        modifier
+            .onSizeChanged { canvasSize = it }
+            .testTag(if (split) "reader-split-ink" else "reader-ink"),
+    ) {
+        if (enabled) key(gesture) {
+            PencilInput(Modifier.matchParentSize(), ::input)
+        }
+        Canvas(Modifier.matchParentSize()) {
+            val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
+            clipToPaper {
+                shown.forEach { drawEntry(it, isLassoPreview = false) }
+                if (gesture.points.isNotEmpty() && !gesture.erasing) {
+                    val previewStroke = StrokeData(
+                        width = gesture.activeWidth,
+                        color = gesture.activeColor,
+                        points = gesture.points + gesture.predicted,
+                        kind = tool,
+                        dash = if (tool == "shapes") state.penDash() else "",
+                    )
+                    drawEntry(previewStroke, isLassoPreview = gesture.lasso)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal actual fun LiveNoteInkSurface(
+    tool: String,
+    color: Color,
+    widthDp: Float,
+    onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
+) {
+    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, onStart = {}, onCommit = onCommit)
+}
+
+@Composable
+internal actual fun NotebookInkSurface(
+    tool: String,
+    color: Color,
+    widthDp: Float,
+    onStart: () -> Unit,
+    onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
+) {
+    IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, onStart = onStart, onCommit = onStroke)
+}
+
+@Composable
+private fun IosSimpleInkSurface(
+    tool: String,
+    color: Color,
+    widthDp: Float,
+    onStart: () -> Unit,
+    onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
+) {
+    val livePoints = remember { mutableStateListOf<InkSample>() }
+    var liveErasing by remember { mutableStateOf(false) }
+    var surfaceSize by remember { mutableStateOf(IntSize.Zero) }
+    val currentTool by rememberUpdatedState(tool)
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnCommit by rememberUpdatedState(onCommit)
+    val penOnly by rememberUpdatedState(LocalPenOnlyDrawing.current)
+
+    LaunchedEffect(tool) {
+        livePoints.clear()
+        liveErasing = false
+    }
+
+    fun norm(pos: Offset, stylus: Boolean, rawPressure: Float): InkSample {
+        val w = surfaceSize.width.coerceAtLeast(1).toFloat()
+        val h = surfaceSize.height.coerceAtLeast(1).toFloat()
+        val pressure = if (stylus && rawPressure > 0f) normalizeInkPressure(rawPressure, 1f) else null
+        return InkSample(
+            (pos.x / w * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat()),
+            (pos.y / h * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat()),
+            pressure, null, null,
+        )
+    }
+
+    // Pure Compose pointer input avoids UIKitView's BlendMode.Clear cutout, keeping the
+    // Compose paper template and committed strokes underneath visible while drawing.
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { surfaceSize = it }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val stylus = down.type == PointerType.Stylus || down.type == PointerType.Eraser
+                    if (!stylus && penOnly) return@awaitEachGesture
+                    down.consume()
+                    val activeId = down.id
+                    val erasing = currentTool == "eraser" || down.type == PointerType.Eraser
+                    liveErasing = erasing
+                    currentOnStart()
+                    livePoints.clear()
+                    livePoints.add(norm(down.position, stylus, down.pressure))
+                    var cancelled = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == activeId }
+                            if (change == null) {
+                                cancelled = true
+                                break
+                            }
+                            if (!change.pressed) {
+                                if (change.isConsumed) {
+                                    cancelled = true
+                                } else {
+                                    change.historical.forEach { sample ->
+                                        livePoints.add(norm(sample.position, stylus, change.pressure))
+                                    }
+                                    livePoints.add(norm(change.position, stylus, change.pressure))
+                                    change.consume()
+                                }
+                                break
+                            }
+                            if (change.positionChanged()) {
+                                change.historical.forEach { sample ->
+                                    livePoints.add(norm(sample.position, stylus, change.pressure))
+                                }
+                                livePoints.add(norm(change.position, stylus, change.pressure))
+                            }
+                            change.consume()
+                        }
+                        if (!cancelled && livePoints.isNotEmpty()) {
+                            currentOnCommit(livePoints.toList(), erasing)
+                        }
+                    } finally {
+                        livePoints.clear()
+                        liveErasing = false
+                    }
+                }
+            },
+    ) {
+        if (livePoints.isEmpty()) return@Canvas
+        val erasing = liveErasing || tool == "eraser"
+        if (erasing) {
+            if (livePoints.size > 1) {
+                val pts = livePoints.map {
+                    Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height)
+                }
+                val path = Path().apply {
+                    moveTo(pts[0].x, pts[0].y)
+                    for (idx in 1 until pts.size) {
+                        val prev = pts[idx - 1]
+                        val cur = pts[idx]
+                        quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+                    }
+                    lineTo(pts.last().x, pts.last().y)
+                }
+                drawPath(
+                    path,
+                    Color(0x801E1D1B),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+            return@Canvas
+        }
+        val baseOpacity = inkStrokeOpacity(tool, widthDp)
+        val drawColor = color.copy(alpha = baseOpacity)
+        val multiplyStroke = !isWhiteInkColor(color) && inkMultipliesOntoPage(tool)
+        val strokeWidthPx = widthDp.dp.toPx().coerceAtLeast(1f)
+        if (livePoints.size == 1) {
+            val pt = livePoints[0]
+            drawCircle(
+                drawColor,
+                strokeWidthPx / 2f,
+                Offset(pt.x / READER_INK_WIDTH * size.width, pt.y / READER_INK_HEIGHT * size.height),
+                blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
+            )
+            return@Canvas
+        }
+        if (CommonSoftwareInk.draws(tool)) {
+            val packed = FloatArray(livePoints.size * CommonSoftwareInk.SAMPLE_STRIDE)
+            livePoints.forEachIndexed { index, sample ->
+                val at = index * CommonSoftwareInk.SAMPLE_STRIDE
+                packed[at] = sample.x / READER_INK_WIDTH * size.width
+                packed[at + 1] = sample.y / READER_INK_HEIGHT * size.height
+                packed[at + 2] = sample.pressure ?: -1f
+                packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+                packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
+            }
+            val engineColor = if (tool == "pencil" || tool == "charcoal") color else drawColor
+            if (CommonSoftwareInk.draw(this, tool, packed, strokeWidthPx, engineColor, multiply = multiplyStroke)) return@Canvas
+        }
+        val pts = livePoints.map {
+            Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height)
+        }
+        val path = Path().apply {
+            moveTo(pts[0].x, pts[0].y)
+            for (idx in 1 until pts.size) {
+                val prev = pts[idx - 1]
+                val cur = pts[idx]
+                quadraticTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+            }
+            lineTo(pts.last().x, pts.last().y)
+        }
+        drawPath(
+            path,
+            drawColor,
+            style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
+        )
+    }
+}
+
+@Composable
+internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
+    kind: String,
+    color: String,
+    width: Float,
+    samples: List<InkSample>,
+    colorScreen: Boolean,
+    sheetWidth: Float,
+    sheetHeight: Float,
+) -> Unit = remember {
+    { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight ->
+        if (samples.isNotEmpty()) {
+            val safeW = sheetWidth.coerceAtLeast(1f)
+            val safeH = sheetHeight.coerceAtLeast(1f)
+            val rawColor = resolveDisplayInkColor(color, colorScreen, nightMode = false)
+            val displayWidth = (width / safeW * size.width).coerceAtLeast(1f)
+            val widthDp = displayWidth / density
+            val baseOpacity = inkStrokeOpacity(kind, widthDp)
+            val drawColor = rawColor.copy(alpha = baseOpacity)
+            val multiplyStroke = !isWhiteInkHex(color) && inkMultipliesOntoPage(kind)
+            val displayed = samples.map { sample ->
+                Offset(sample.x / safeW * size.width, sample.y / safeH * size.height) to sample.pressure
+            }
+            var drawnBySoftware = false
+            if (CommonSoftwareInk.draws(kind) && displayed.size > 1) {
+                val packed = FloatArray(displayed.size * CommonSoftwareInk.SAMPLE_STRIDE)
+                displayed.forEachIndexed { index, (point, pressure) ->
+                    val at = index * CommonSoftwareInk.SAMPLE_STRIDE
+                    val sample = samples[index]
+                    packed[at] = point.x
+                    packed[at + 1] = point.y
+                    packed[at + 2] = pressure ?: -1f
+                    packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+                    packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
+                }
+                val engineColor = if (kind == "pencil" || kind == "charcoal") rawColor else drawColor
+                drawnBySoftware = CommonSoftwareInk.draw(this, kind, packed, displayWidth, engineColor, multiply = multiplyStroke)
+            }
+            if (!drawnBySoftware) {
+                val entry = StrokeData(widthDp, color, samples, kind)
+                drawVectorStrokeEntry(
+                    entry = entry,
+                    displayed = displayed,
+                    displayWidth = displayWidth,
+                    color = drawColor,
+                    multiplyStroke = multiplyStroke,
+                    effect = null,
+                    shapeDash = null,
+                    isLassoPreview = false,
+                )
+            }
+        }
+    }
+}
