@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -429,9 +430,19 @@ private fun NotebookCoverPane(notebook: StudyNotebookView, modifier: Modifier, d
 /** The patterns, each shown on the cloth chosen, and the cloths; the choice in force is framed and ticked. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CoverChoices(pattern: String, color: String, onPattern: (String) -> Unit, onColor: (String) -> Unit, modifier: Modifier, swatch: Dp = 72.dp, align: Alignment.Horizontal = Alignment.Start) {
-    Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun CoverChoices(
+    pattern: String, color: String, onPattern: (String) -> Unit, onColor: (String) -> Unit, modifier: Modifier,
+    swatch: Dp = 72.dp, align: Alignment.Horizontal = Alignment.Start, rows: Boolean = false,
+) {
+    // [rows] keeps the patterns and the colours each on one line that scrolls sideways.
+    @Composable
+    fun Line(gap: Dp, content: @Composable () -> Unit) = if (rows) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(gap)) { content() }
+    } else {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(if (gap > 8.dp) 10.dp else 8.dp)) { content() }
+    }
+    Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(if (rows) 10.dp else 18.dp)) {
+        Line(14.dp) {
             notebookCoverPatterns.forEach { (id, name) ->
                 val chosen = id == pattern
                 val label = tr(name)
@@ -447,7 +458,7 @@ internal fun CoverChoices(pattern: String, color: String, onPattern: (String) ->
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line(8.dp) {
             notebookCoverColors.forEach { (hex, name) ->
                 val chosen = hex == color
                 val label = tr(name)

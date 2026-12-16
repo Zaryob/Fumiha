@@ -125,12 +125,22 @@ internal fun NewNotebookCreatorPane(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The cover is dressed while its name is typed: the notebook is seen before it is made.
             val wide = maxWidth >= 560.dp
-            val cover = if (wide) 190.dp else 96.dp
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 28.dp else 16.dp)) {
-                NotebookCoverArt(title, pattern, color, Modifier.width(cover).height(cover * NOTEBOOK_COVER_RATIO))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    NotebookNameField(title, { title = it }, Modifier.fillMaxWidth(), Modifier.testTag("notebook-create-title"))
-                    CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = if (wide) 58.dp else 40.dp)
+            if (wide) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    NotebookCoverArt(title, pattern, color, Modifier.width(190.dp).height(190.dp * NOTEBOOK_COVER_RATIO))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        NotebookNameField(title, { title = it }, Modifier.fillMaxWidth(), Modifier.testTag("notebook-create-title"))
+                        CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = 58.dp)
+                    }
+                }
+            } else {
+                // On a phone the cloth is chosen from rows that scroll sideways, so the papers below keep room.
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        NotebookCoverArt(title, pattern, color, Modifier.width(56.dp).height(56.dp * NOTEBOOK_COVER_RATIO))
+                        NotebookNameField(title, { title = it }, Modifier.weight(1f), Modifier.testTag("notebook-create-title"))
+                    }
+                    CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = 30.dp, rows = true)
                 }
             }
         }
