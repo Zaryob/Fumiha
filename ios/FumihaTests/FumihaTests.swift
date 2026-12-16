@@ -960,6 +960,79 @@ final class FumihaTests: XCTestCase {
         XCTAssertThrowsError(try FumihaIosRootKt.openDjvuFromBytes(bytes: bogus))
     }
 
+    func testCalibreClientParsesOpdsAtomFeedOffline() throws {
+        let atomXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>Ev Kütüphanesi</title>
+          <link rel="search" type="application/atom+xml" href="/opds/search/{searchTerms}"/>
+          <link rel="next" type="application/atom+xml" href="/opds/books?offset=20"/>
+          <entry>
+            <title>Yazarlara Göre</title>
+            <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/opds/authors"/>
+          </entry>
+          <entry>
+            <title>Deneme Romanı</title>
+            <author><name>Örnek Yazar</name></author>
+            <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/get/epub/42"/>
+            <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/get/pdf/42"/>
+          </entry>
+        </feed>
+        """
+        let root = try CalibreClient.validateRootAddress("http://192.168.1.10:8080")
+        let feed = try CalibreClient.parseAtomFeed(data: Data(atomXml.utf8), feedURL: root, rootURL: root)
+        XCTAssertEqual(feed.title, "Ev Kütüphanesi")
+        XCTAssertEqual(feed.nextUrl, "http://192.168.1.10:8080/opds/books?offset=20")
+        XCTAssertEqual(feed.searchTemplate, "http://192.168.1.10:8080/opds/search/{searchTerms}")
+        XCTAssertEqual(
+            CalibreClient.searchURL(for: feed, query: "roman deneme", rootURL: root)?.absoluteString,
+            "http://192.168.1.10:8080/opds/search/roman%20deneme"
+        )
+        XCTAssertEqual(feed.entries.count, 2)
+        XCTAssertEqual(feed.entries[0].catalogUrl, "http://192.168.1.10:8080/opds/authors")
+        XCTAssertEqual(feed.entries[1].author, "Örnek Yazar")
+        XCTAssertEqual(feed.entries[1].downloads.map(\.format), [.epub, .pdf])
+    }
+
+    func testCalibreAuthenticationStaysOnServerAndRequiresTLSForBasic() throws {
+        let https = try CalibreClient.validateRootAddress("https://books.example.org")
+        let http = try CalibreClient.validateRootAddress("http://books.example.org:8080")
+        func challenge(_ server: URL, _ method: String) -> URLProtectionSpace {
+            URLProtectionSpace(host: server.host!, port: server.port ?? 443, protocol: server.scheme,
+                               realm: "books", authenticationMethod: method)
+        }
+        XCTAssertTrue(CalibreClient.acceptsChallenge(challenge(https, NSURLAuthenticationMethodHTTPBasic), server: https))
+        XCTAssertFalse(CalibreClient.acceptsChallenge(challenge(http, NSURLAuthenticationMethodHTTPBasic), server: http))
+        XCTAssertTrue(CalibreClient.acceptsChallenge(challenge(http, NSURLAuthenticationMethodHTTPDigest), server: http))
+        let other = try CalibreClient.validateRootAddress("https://other.example.org")
+        XCTAssertFalse(CalibreClient.acceptsChallenge(challenge(other, NSURLAuthenticationMethodHTTPBasic), server: https))
+        XCTAssertFalse(CalibreClient.sameOrigin(try XCTUnwrap(URL(string: "https://user@books.example.org/")), https))
+        XCTAssertTrue(CalibreClient.sameOrigin(try XCTUnwrap(URL(string: "https://books.example.org:443/")), https))
+    }
+
+    func testCalibreKeepsLinksAndSearchOnConfiguredServer() throws {
+        let root = try CalibreClient.validateRootAddress("https://books.example.org/opds/")
+        XCTAssertEqual(root.path, "/opds")
+        XCTAssertThrowsError(try CalibreClient.validateRootAddress("http://reader@books.example.org"))
+        let xml = """
+        <feed><title>Local</title>
+          <link rel="next" href="https://other.example.org/page"/>
+          <link rel="previous" href="http://books.example.org/opds/previous"/>
+          <link rel="search" href="/opds/search/{searchTerms}"/>
+          <entry><title>A | B</title>
+            <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/books/1.pdf"/>
+            <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="https://other.example.org/2.pdf"/>
+          </entry>
+        </feed>
+        """
+        let feed = try CalibreClient.parseAtomFeed(data: Data(xml.utf8), feedURL: root, rootURL: root)
+        XCTAssertNil(feed.nextUrl)
+        XCTAssertNil(feed.previousUrl)
+        XCTAssertEqual(feed.entries.first?.downloads.count, 1)
+        XCTAssertEqual(CalibreClient.searchURL(for: feed, query: "A/B & C", rootURL: root)?.absoluteString,
+                       "https://books.example.org/opds/search/A%2FB%20%26%20C")
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
