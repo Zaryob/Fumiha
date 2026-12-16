@@ -149,7 +149,8 @@ internal class EpubStrikeStyle() : org.readium.r2.navigator.Decoration.Style {
         }
         const val ELEMENT = "<div class=\"fumiha-strike\"></div>"
         const val STYLESHEET =
-            ".fumiha-strike{box-sizing:border-box;background:linear-gradient(transparent 52%,#000 52%,#000 60%,transparent 60%);}"
+            ".fumiha-strike{box-sizing:border-box;background:linear-gradient(transparent 52%,#000 52%,#000 60%,transparent 60%);}" +
+                "$EPUB_NIGHT .fumiha-strike{filter:invert(1);}"
     }
 }
 
@@ -167,7 +168,8 @@ internal class EpubWavyStyle() : org.readium.r2.navigator.Decoration.Style {
         const val ELEMENT = "<div class=\"fumiha-wavy\"></div>"
         const val STYLESHEET = ".fumiha-wavy{box-sizing:border-box;background:url(\"data:image/svg+xml;utf8," +
             "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='4'>" +
-            "<path d='M0 3 Q2 0 4 3 T8 3' fill='none' stroke='black' stroke-width='1'/></svg>\") repeat-x left bottom;}"
+            "<path d='M0 3 Q2 0 4 3 T8 3' fill='none' stroke='black' stroke-width='1'/></svg>\") repeat-x left bottom;}" +
+            "$EPUB_NIGHT .fumiha-wavy{filter:invert(1);}"
     }
 }
 
@@ -191,10 +193,13 @@ internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Deco
 
         fun element(decoration: org.readium.r2.navigator.Decoration): String {
             val tint = (decoration.style as? EpubHighlightStyle)?.tint ?: GRAY
-            return "<div class=\"fumiha-highlight\" style=\"background-color:#%06X\"></div>".format(tint and 0xFFFFFF)
+            // A gradient of one colour: in night colours Readium makes every background colour see-through.
+            return "<div class=\"fumiha-highlight\" style=\"background-image:linear-gradient(#%1$06X,#%1$06X)\"></div>".format(tint and 0xFFFFFF)
         }
 
-        const val STYLESHEET = ".fumiha-highlight{box-sizing:border-box;mix-blend-mode:multiply;}"
+        // Multiplied onto a black page every colour is black. There it lights the ground and leaves the letters.
+        const val STYLESHEET = ".fumiha-highlight{box-sizing:border-box;mix-blend-mode:multiply;}" +
+            "$EPUB_NIGHT .fumiha-highlight{mix-blend-mode:lighten;filter:brightness(.45) saturate(1.6);}"
 
         /** The swatches as they look laid over white paper; multiplied, the text under them stays black. */
         const val GRAY = 0xFFCFCFCF.toInt()
@@ -205,11 +210,14 @@ internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Deco
     }
 }
 
+/** An EPUB page in night colours, as Readium marks it on the page itself. */
+private const val EPUB_NIGHT = ":root[style*='readium-night-on']"
+
 /** How a saved mark is shown in an EPUB. */
-internal fun ReaderAnnotation.epubStyle(color: Boolean): org.readium.r2.navigator.Decoration.Style = when (style) {
+internal fun ReaderAnnotation.epubStyle(color: Boolean, night: Boolean = false): org.readium.r2.navigator.Decoration.Style = when (style) {
     "strike" -> EpubStrikeStyle()
     "wavy" -> EpubWavyStyle()
-    "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(android.graphics.Color.BLACK)
+    "underline" -> org.readium.r2.navigator.Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
     else -> EpubHighlightStyle(
         if (color && colorIndex in 0..3) when (colorIndex) {
             1 -> EpubHighlightStyle.BLUE

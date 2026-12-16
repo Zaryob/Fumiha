@@ -1430,6 +1430,9 @@ class ReadingActivity : FragmentActivity() {
             if (comparison || !spread && frame.page != state.i("r.page")) return@Box
             val marks = model.annotations.filter { it.target.page == frame.page }
             val focus = model.textFocus?.takeIf { it.page == frame.page }
+            // A night page is black: lines are drawn light on it, and washes laid on thicker to show at all.
+            val night = !comparison && state.readingBackground() == "night"
+            val line = if (night) Color.White else Color.Black
             if (marks.isNotEmpty() || focus != null) Canvas(Modifier.fillMaxSize()) {
                 fun drawMark(target: TextTarget, style: String, tint: Color) {
                     val stroke = 2.dp.toPx()
@@ -1441,7 +1444,11 @@ class ReadingActivity : FragmentActivity() {
                         val width = rect.width() * frame.scale
                         val height = rect.height() * frame.scale
                         when (style) {
-                            "underline" -> drawLine(tint, Offset(left, top + height), Offset(left + width, top + height), stroke)
+                            // Just under the letters' tails, and no thicker than small print can bear.
+                            "underline" -> minOf(stroke, (height * .1f).coerceAtLeast(1f)).let { thin ->
+                                val y = top + height + thin / 2
+                                drawLine(tint, Offset(left, y), Offset(left + width, y), thin)
+                            }
                             "strike" -> drawLine(tint, Offset(left, top + height * .56f), Offset(left + width, top + height * .56f), stroke)
                             "wavy" -> {
                                 val wave = 3.dp.toPx()
@@ -1465,19 +1472,19 @@ class ReadingActivity : FragmentActivity() {
                 }
                 for (mark in marks) {
                     val markColor = if (mark.style != "highlight") {
-                        Color.Black
+                        line
                     } else if (state.color && mark.colorIndex in 0..3) {
                         when (mark.colorIndex) {
-                            1 -> Color(0xFF2E5E8E).copy(alpha = 0.22f)
-                            2 -> Color(0xFF3D7051).copy(alpha = 0.22f)
-                            3 -> Color(0xFFB5527A).copy(alpha = 0.22f)
-                            else -> Color(0xFFD4A017).copy(alpha = 0.26f)
+                            1 -> Color(0xFF2E5E8E).copy(alpha = if (night) .6f else .22f)
+                            2 -> Color(0xFF3D7051).copy(alpha = if (night) .6f else .22f)
+                            3 -> Color(0xFFB5527A).copy(alpha = if (night) .5f else .22f)
+                            else -> Color(0xFFD4A017).copy(alpha = if (night) .45f else .26f)
                         }
-                    } else Color.Black.copy(alpha = .18f)
+                    } else line.copy(alpha = if (night) .28f else .18f)
                     drawMark(mark.target, mark.style, markColor)
                 }
                 // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
-                focus?.let { if (state.b("r.tts")) drawMark(it, "underline", Color.Black) else drawMark(it, "highlight", Color.Black.copy(alpha = .26f)) }
+                focus?.let { if (state.b("r.tts")) drawMark(it, "underline", line) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }
             }
             val tool = state.s("r.tool.mode")
             val shown = focus?.boxes.orEmpty().mapNotNull { box ->
@@ -1711,15 +1718,16 @@ class ReadingActivity : FragmentActivity() {
         val marks = model.annotations
         // While the page shows its own selection the reader's focus mark would draw it a second time.
         val focus = model.textFocus?.takeUnless { epubPageSelection }
-        LaunchedEffect(navigator, marks, focus) {
+        val night = state.readingBackground() == "night"
+        LaunchedEffect(navigator, marks, focus, night) {
             val decorations = marks.mapNotNull { mark ->
                 val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
-                val style = mark.epubStyle(state.color)
+                val style = mark.epubStyle(state.color, night)
                 Decoration(mark.id, locator, style)
             }
             navigator?.applyDecorations(decorations, "marks")
             val selected = document.restore(focus?.locator)?.let {
-                Decoration("focus", it, Decoration.Style.Underline(android.graphics.Color.BLACK, isActive = true))
+                Decoration("focus", it, Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK, isActive = true))
             }
             navigator?.applyDecorations(listOfNotNull(selected), "focus")
             settleEpubMarks()

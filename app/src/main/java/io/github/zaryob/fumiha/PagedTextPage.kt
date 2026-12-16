@@ -208,7 +208,9 @@ internal fun PagedTextPage(
             onPageDisplayed(document, currentPage, safeStart)
         }
 
-        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, state.color) {
+        val night = state.readingBackground() == "night"
+        val speaking = state.b("r.tts")
+        val annotated = remember(document, safeStart, safeEndExclusive, marks, focus, state.color, night, speaking) {
             buildPagedAnnotatedString(
                 document = document,
                 slice = slice,
@@ -217,6 +219,8 @@ internal fun PagedTextPage(
                 marks = marks,
                 focus = focus,
                 colorEnabled = state.color,
+                night = night,
+                speaking = speaking,
             )
         }
 
@@ -315,6 +319,8 @@ private fun buildPagedAnnotatedString(
     marks: List<ReaderAnnotation>,
     focus: TextTarget?,
     colorEnabled: Boolean,
+    night: Boolean,
+    speaking: Boolean,
 ): AnnotatedString = buildAnnotatedString {
     append(slice)
     document.blocks.forEachIndexed { index, block ->
@@ -348,19 +354,37 @@ private fun buildPagedAnnotatedString(
                 } else {
                     Color(0xFFD6D2C9)
                 }
-                SpanStyle(background = bg)
+                // The light letters of a night page are lost on a light ground; there they turn dark.
+                SpanStyle(background = bg, color = if (night) NIGHT_MARK_INK else Color.Unspecified)
             }
             addStyle(style, hit, hit + quote.length)
             from = hit + quote.length
         }
     }
     val needle = focus?.text?.trim().orEmpty()
-    if (needle.isNotEmpty() && needle.length <= 200) {
-        val hit = slice.indexOf(needle, ignoreCase = true)
-        if (hit >= 0) {
-            addStyle(SpanStyle(background = Color(0xFFCBC6BC), textDecoration = TextDecoration.Underline), hit, hit + needle.length)
-        }
+    if (needle.isNotEmpty() && (speaking || needle.length <= 200)) {
+        // A sentence read aloud may run over the page's end; what is on this page of it is marked.
+        val whole = slice.indexOf(needle, ignoreCase = true)
+        val reach = if (whole >= 0) whole until whole + needle.length else if (speaking) pagePart(slice, needle) else null
+        // Read aloud, a sentence is underlined as in every other book; a place just found is washed as well.
+        val style = if (speaking) SpanStyle(textDecoration = TextDecoration.Underline)
+        else SpanStyle(background = Color(0xFFCBC6BC), color = if (night) NIGHT_MARK_INK else Color.Unspecified, textDecoration = TextDecoration.Underline)
+        if (reach != null) addStyle(style, reach.first, reach.last + 1)
     }
 }
 
+/** The part of [sentence] on a page: the page ends with its beginning, or begins with its end. */
+internal fun pagePart(page: String, sentence: String): IntRange? {
+    val end = page.trimEnd().length
+    for (length in minOf(sentence.length, end) downTo 12) {
+        if (page.regionMatches(end - length, sentence, 0, length)) return end - length until end
+    }
+    val start = page.length - page.trimStart().length
+    for (length in minOf(sentence.length, page.length - start) downTo 12) {
+        if (page.regionMatches(start, sentence, sentence.length - length, length)) return start until start + length
+    }
+    return null
+}
+
+private val NIGHT_MARK_INK = Color(0xFF1E1D1B)
 private val SENTENCE_BREAKS = setOf('.', ',', ';', ':', '!', '?', '(', ')', '"', '\'', '“', '”')
