@@ -33,6 +33,8 @@ import io.github.zaryob.fumiha.data.LibrarySnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +50,14 @@ class LibraryFlowTest {
     private val repository get() = LibraryRepository.get(context)
     private val pdfTitle = "A Field Guide to Rain"
     private val epubTitle = "An Evening Atlas"
+
+    /**
+     * These walk through the library with the books scripts/make-fixtures.py makes, on a device the
+     * screenshot script prepares; elsewhere the books are not there to be found.
+     */
+    @Before fun preparedByTheScreenshotScript() {
+        assumeTrue("Run through scripts/capture-screens.sh", InstrumentationRegistry.getArguments().getString("capture") == "true")
+    }
 
     @Test fun libraryWorkflow() {
         waitFor("Your library is empty")
