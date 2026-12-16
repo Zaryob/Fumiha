@@ -38,6 +38,7 @@ import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.datedTemplate
+import io.github.zaryob.fumiha.engine.toLocalDate
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
@@ -827,7 +828,8 @@ class ScrapbookTest {
                 createdId = model.scrapbook.notebookId
                 val weeks = model.scrapbook.pages.map { checkNotNull(datedTemplate(it.template)) }
                 assertTrue(weeks.all { it.kind == DatedPlanner.WEEK })
-                assertTrue(java.time.LocalDate.now() in weeks.first().start..weeks.first().start.plusDays(6))
+                val weekStart = weeks.first().start.toLocalDate()
+                assertTrue(java.time.LocalDate.now() in weekStart..weekStart.plusDays(6))
                 model.scrapbook.addPage()
                 assertEquals(weeks.last().next().id, model.scrapbook.pages.last().template)
             }

@@ -1,20 +1,35 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+
 plugins {
-    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
 }
 
-android {
-    namespace = "io.github.zaryob.fumiha.prototype.data"
-    compileSdk = 37
-    defaultConfig { minSdk = 26 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+kotlin {
+    jvmToolchain(17)
+
+    android {
+        namespace = "io.github.zaryob.fumiha.prototype.data"
+        compileSdk = 37
+        minSdk = 26
+        // The sample library the prototype screen opens with is a raw resource.
+        androidResources { enable = true }
+        withHostTest {}
     }
-}
+    iosArm64()
+    iosSimulatorArm64 {
+        // The tests run optimized, as the app does: unoptimized, the long scribble takes 2.7 s
+        // where the app takes 0.5 s, and its test allows 2.
+        binaries.test(listOf(NativeBuildType.RELEASE))
+        testRuns["test"].setExecutionSourceFrom(binaries.getTest(NativeBuildType.RELEASE))
+    }
 
-kotlin { jvmToolchain(17) }
-
-dependencies {
-    api(project(":engine"))
-    testImplementation("junit:junit:4.13.2")
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":engine"))
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+    }
 }

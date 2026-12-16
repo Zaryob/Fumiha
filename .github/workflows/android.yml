@@ -29,10 +29,27 @@ jobs:
           java-version: 17
           cache: gradle
       - name: Build the debug app, run unit tests and lint
-        run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :app:lintDebug
+        # engine and data are multiplatform modules; their Android tests have a task of their own.
+        run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :data:testAndroidHostTest :app:lintDebug
       # Shrinking breaks in ways the debug app does not show. Without the key the APK stays unsigned.
       - name: Build the release app
         run: ./gradlew --console=plain :app:assembleRelease
+
+  ios:
+    name: Shared code on iOS
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build engine and data for iPhone and run their tests in the simulator
+        run: ./gradlew --console=plain :engine:compileKotlinIosArm64 :data:compileKotlinIosArm64 :data:iosSimulatorArm64Test
 
   device:
     name: Tests on Android API ${{ matrix.api }}

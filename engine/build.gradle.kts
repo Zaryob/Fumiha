@@ -1,15 +1,16 @@
 plugins {
-    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
 }
 
-android {
-    namespace = "io.github.zaryob.fumiha.engine"
-    compileSdk = 37
-    defaultConfig { minSdk = 26 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+kotlin {
+    jvmToolchain(17)
+
+    android {
+        namespace = "io.github.zaryob.fumiha.engine"
+        compileSdk = 37
+        minSdk = 26
     }
+    iosArm64()
+    iosSimulatorArm64()
 }
-
-kotlin { jvmToolchain(17) }

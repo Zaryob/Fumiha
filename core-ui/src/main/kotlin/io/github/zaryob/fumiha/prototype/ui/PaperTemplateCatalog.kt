@@ -7,9 +7,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.datedTemplate
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import io.github.zaryob.fumiha.engine.toLocalDate
 
 enum class PaperTemplateCategory(val id: String) {
     RECENT("recent"),
@@ -81,7 +82,7 @@ fun paperTemplateName(id: String, customLabel: (String) -> String? = { null }): 
     datedTemplate(id)?.let { dated ->
         val kind = stringResource(if (dated.kind == DatedPlanner.DAY) R.string.paper_tpl_day else R.string.paper_tpl_week)
         val locale = LocalConfiguration.current.locales[0]
-        return "$kind · ${DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(dated.start)}"
+        return "$kind · ${DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(dated.start.toLocalDate())}"
     }
     return builtInTemplateLabelsById[id]?.let { stringResource(it) } ?: id
 }

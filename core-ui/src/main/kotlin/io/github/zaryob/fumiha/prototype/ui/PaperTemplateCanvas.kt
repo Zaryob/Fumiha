@@ -10,12 +10,13 @@ import android.graphics.Typeface
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.datedTemplate
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
-import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
+import io.github.zaryob.fumiha.engine.toLocalDate
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.max
@@ -375,8 +376,8 @@ private class TemplateViewport(
             "cover-academic" -> drawCoverAcademic()
             else -> datedTemplate(id)?.let { dated ->
                 when (dated.kind) {
-                    DatedPlanner.DAY -> drawDay(dated.start)
-                    DatedPlanner.WEEK -> drawWeek(dated.start)
+                    DatedPlanner.DAY -> drawDay(dated.start.toLocalDate())
+                    DatedPlanner.WEEK -> drawWeek(dated.start.toLocalDate())
                 }
             } ?: drawDots(step = 48f, startX = 68f, endX = 932f, startY = 66.5f, endY = 1266.5f, radius = dotRadius)
         }
