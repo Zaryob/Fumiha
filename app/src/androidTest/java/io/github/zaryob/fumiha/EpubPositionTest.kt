@@ -74,21 +74,14 @@ class EpubPositionTest {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             ActivityScenario.launch<ReadingActivity>(intent).use {
                 val device = UiDevice.getInstance(instrumentation)
-                val button = hasText("Konuma git") or hasText("Go to position")
-                // The menu opens as a strip; the position field lives on its Progress panel.
-                val navigate = hasText("İlerleme") or hasText("Progress")
+                // The menu opens with the book's progress, and the position field in it.
+                val button = hasContentDescription("Konum") or hasContentDescription("Position")
                 repeat(3) {
                     if (compose.onAllNodes(button).fetchSemanticsNodes().isEmpty()) {
-                        if (compose.onAllNodes(navigate).fetchSemanticsNodes().isNotEmpty()) {
-                            compose.onNode(navigate).performClick()
-                            compose.waitForIdle()
-                        } else {
-                            device.click(device.displayWidth / 2, device.displayHeight / 2)
-                            device.waitForIdle()
-                        }
+                        device.click(device.displayWidth / 2, device.displayHeight / 2)
+                        device.waitForIdle()
                     }
                 }
-                // The panel shows the "Go to position" button and the label of the position field.
                 compose.onAllNodes(button).onFirst().assertIsDisplayed()
                 val input = compose.onNode(hasContentDescription("Konum") or hasContentDescription("Position"))
                 input.performTextReplacement("2")

@@ -649,7 +649,6 @@ internal class EpubDocument private constructor(
     private val fixedResources = publication.readingOrder.filter { publication.metadata.presentation.layoutOf(it) == EpubLayout.FIXED }
         .mapTo(hashSetOf()) { it.url() }
     var current: Locator? = null
-    var previous: Locator? = null
 
     fun progressFraction(locator: Locator): Double {
         val locations = locator.locations

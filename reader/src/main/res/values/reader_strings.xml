@@ -225,6 +225,8 @@
         <item quantity="other">%1$d marks deleted</item>
     </plurals>
     <string name="reader_removed_bookmark">Bookmark deleted</string>
+    <string name="reader_trail_back">Back</string>
+    <string name="reader_trail_forward">Forward</string>
     <string name="reader_time_about">about %1$s</string>
     <string name="reader_pdf_reset_confirm">Reset this PDF\'s appearance? Crop boxes and regions drawn by hand are removed too.</string>
     <string name="reader_pdf_reset_folder_confirm">Reset the appearance shared by this folder?</string>

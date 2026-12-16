@@ -1623,7 +1623,10 @@ class ReadingActivity : FragmentActivity() {
                             override fun onExternalLinkActivated(url: AbsoluteUrl) = Unit
 
                             override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
-                                if (context !is HyperlinkNavigator.FootnoteContext) return true
+                                if (context !is HyperlinkNavigator.FootnoteContext) {
+                                    model.onEpubLink()
+                                    return true
+                                }
                                 model.showFootnote(context.noteContent)
                                 return false
                             }

@@ -222,6 +222,8 @@
         <item quantity="other">%1$d件のマークを削除しました</item>
     </plurals>
     <string name="reader_removed_bookmark">しおりを削除しました</string>
+    <string name="reader_trail_back">戻る</string>
+    <string name="reader_trail_forward">進む</string>
     <string name="reader_time_about">約%1$s</string>
     <string name="reader_pdf_reset_confirm">このPDFの表示設定をリセットしますか？手で描いた切り抜きと領域も削除されます。</string>
     <string name="reader_pdf_reset_folder_confirm">このフォルダ共通の表示設定をリセットしますか？</string>

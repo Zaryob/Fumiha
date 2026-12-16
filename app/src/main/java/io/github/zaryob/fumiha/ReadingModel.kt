@@ -74,6 +74,7 @@ import io.github.zaryob.fumiha.prototype.data.parseInkFieldsList
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.prototype.data.JumpTrail
 import io.github.zaryob.fumiha.prototype.data.bookNotebooks
 import io.github.zaryob.fumiha.prototype.data.notebookBooks
 import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
@@ -146,7 +147,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var lastPositionWriteAt = 0L
     private var coverage = ReadingCoverage()
     private var displayedCoverage: IntRange? = null
-    private var pdfBeforeJump: PdfReadingPosition? = null
     private var pdfPreviewFirstPage = 1
     private val pdfTextReader = PdfPageTextReader(application, application.cacheDir.resolve("pdf-text"))
     private var pdfTextJob: Job? = null
@@ -161,7 +161,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pdfSelectionJob: Job? = null
     private var pendingPagedCharOffset: Int? = null
     private var pagedVisualPages: List<IntRange>? = null
-    private var pagedBeforeJump: Pair<Int, Int>? = null
+    /** Where the reader was before each jump in the open book: contents, search, links, marks and the progress rail. */
+    private val trail = JumpTrail<Place>()
+    private var lastSeekAt = 0L
+
+    /** A place in the open book, exact enough to show the page again as it was left. */
+    private data class Place(val page: Int, val locator: Locator? = null, val pdf: PdfReadingPosition? = null, val offset: Int? = null)
     private var searchJob: Job? = null
     private var searchHits = emptyList<TextTarget>()
     private var catalogNotesJob: Job? = null
@@ -782,7 +787,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "menu", "goto", "toc" -> reduce("zact:$zone")
                 }
             }
-            "turn", "jump", "ch", "backpos", "bookmarkGo", "epubSeek" -> navigate(action)
+            "turn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "epubSeek" -> navigate(action)
             "bookMap" -> showBookMap()
             "closeBookMap" -> bookMap = null
             "bookMapEntry" -> payload.toIntOrNull()?.let { bookMap?.entries?.getOrNull(it) }?.let(::jumpFromMap)
@@ -1402,7 +1407,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update(
             "r.page" to shown,
             "r.progress" to progress,
-            "r.canReturn" to (document.previous != null),
+            "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
             "r.inkSheet" to epubLayout?.let { epubInkSheet(it, shown) },
         )
         savePosition(locatorJson, progress.coerceAtLeast(1))
@@ -1990,7 +1995,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             report(getApplication<Application>().getString(R.string.tools_passage_not_found))
                         }
                         opened.current = target ?: saved
-                        if (target != null && target != saved) opened.previous = saved
+                        if (target != null && saved != null && target != saved) trail.leave(Place(saved.locations.position ?: 1, saved))
                         saved?.locations?.position ?: 1
                     }
                     is PagedTextDocument -> decodedPaged?.second ?: location?.toIntOrNull() ?: 1
@@ -2036,7 +2041,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = view.withDocument(opened.timeline).update(
                     "r.page" to page.coerceIn(1, opened.timeline.pages),
                     "r.prev" to previous.coerceIn(1, opened.timeline.pages),
-                    "r.canReturn" to (page != previous || (opened as? EpubDocument)?.previous != null),
+                    "r.canReturn" to run {
+                        if (page != previous && opened !is EpubDocument) trail.leave(Place(previous, pdf = pdfPosition, offset = decodedPaged?.first))
+                        trail.canGoBack
+                    },
+                    "r.canForward" to false,
                     "r.progress" to ((opened as? EpubDocument)?.let { epub -> epub.current?.let(epub::progress) } ?: book.progress ?: 0),
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
@@ -2081,6 +2090,45 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    private fun here(): Place? = when (val active = document) {
+        null -> null
+        is EpubDocument -> active.current?.let { Place(state.i("r.page"), it) }
+        is FixedPageDocument -> state.i("r.page").let { page ->
+            Place(page, pdf = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page })
+        }
+        is PagedTextDocument -> state.i("r.page").let { page -> Place(page, offset = pagedVisualPages?.getOrNull(page - 1)?.first) }
+    }
+
+    /** Keeps the place being left by a jump. Steps of one drag along the progress rail count as one. */
+    private fun leavePlace(from: Place? = here(), seeking: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        val sameDrag = seeking && now - lastSeekAt < SEEK_SETTLE_MS
+        lastSeekAt = if (seeking) now else 0L
+        if (from != null && !sameDrag) trail.leave(from)
+        state = state.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
+            "r.prev" to (trail.peekBack()?.page ?: state.i("r.prev")))
+    }
+
+    /** A link inside the book is about to be followed. */
+    fun onEpubLink() = leavePlace()
+
+    /** Steps back through the places left by jumping, or forward again. */
+    private fun retrace(forward: Boolean) {
+        val now = here() ?: return
+        val place = (if (forward) trail.forward(now) else trail.back(now)) ?: return
+        if (place.locator != null) epubNavigator?.go(place.locator, false)
+        else {
+            state = state.update("r.page" to place.page.coerceIn(1, state.document.pages),
+                "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.column" to 0)
+            if (place.pdf != null) state = place.pdf.restore(state)
+            if (place.offset != null) pendingPagedCharOffset = place.offset
+            displayedCoverage = null
+        }
+        state = state.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
+            "r.prev" to (trail.peekBack()?.page ?: now.page))
+    }
+
+    /** [following] is the voice turning the page, which is reading on and not a jump. */
     private fun navigate(action: String, following: Boolean = false) {
         // Leaving the page puts away the menu of a selection or a mark on it: what it points at is
         // no longer on screen. A note card being written stays.
@@ -2088,15 +2136,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pendingPdfReveal = null
         pdfSelectionJob?.cancel()
         val command = action.substringBefore(':')
+        if (command == "backpos" || command == "forwardpos") return retrace(forward = command == "forwardpos")
         val delta = action.substringAfterLast(':').toIntOrNull() ?: 0
+        val seeking = command == "epubSeek" || command == "set"
+        val jumping = command != "turn" && !following
         val epub = document as? EpubDocument
         if (epub != null) {
             val navigator = epubNavigator ?: return
             when (command) {
                 "turn" -> if (delta > 0) navigator.goForward(false) else navigator.goBackward(false)
-                "backpos" -> epub.previous?.let { target ->
-                    if (navigator.go(target, false)) epub.previous = epub.current
-                }
                 else -> {
                     val target = when (command) {
                         "bookmarkGo" -> epub.restore(bookmarks[delta])
@@ -2107,7 +2155,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             epub.locator(page, chapter = command == "ch" || command == "jump")
                         }
                     }
-                    if (target != null) jumpEpub(epub, target)
+                    if (target != null) jumpEpub(epub, target, seeking)
                 }
             }
         } else if (document is FixedPageDocument) {
@@ -2131,17 +2179,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
-            val canReturn = state.b("r.canReturn") || command != "turn" && !following
-            val returnView = pdfBeforeJump.takeIf { command == "backpos" && it?.page == next.i("r.page") }
-            if (command != "turn" && !following) pdfBeforeJump = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page }
+            if (jumping) leavePlace(seeking = seeking)
             val lastColumnIndex = (pdfRegionCount(shownPdf?.frame) - 1).coerceAtLeast(0)
             state = next.update(
-                "r.canReturn" to canReturn,
-                "r.prev" to if (following || command == "turn") state.i("r.prev") else page,
+                "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"),
                 "r.pdf.panX" to 0, "r.pdf.panY" to if (steppedLayout && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
                 "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
             )
-            if (returnView != null) state = returnView.restore(state)
             displayedCoverage = null
         } else if (document is PagedTextDocument) {
             val page = state.i("r.page")
@@ -2154,15 +2198,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             } else action
             val next = state.reduce(navigation)
             if (next.i("r.page") == page) return
-            val canReturn = state.b("r.canReturn") || command != "turn" && !following
-            val prevOffset = pagedVisualPages?.getOrNull(page - 1)?.first ?: 0
-            val savedBack = pagedBeforeJump.takeIf { command == "backpos" && it?.first == next.i("r.page") }
-            if (command != "turn" && !following) pagedBeforeJump = page to prevOffset
-            if (savedBack != null) pendingPagedCharOffset = savedBack.second
-            state = next.update(
-                "r.canReturn" to canReturn,
-                "r.prev" to if (following || command == "turn") state.i("r.prev") else page,
-            )
+            if (jumping) leavePlace(seeking = seeking)
+            state = next.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"))
             displayedCoverage = null
         }
     }
@@ -2171,11 +2208,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfPreviewFirstPage = page
     }
 
-    private fun jumpEpub(epub: EpubDocument, target: Locator): Boolean {
-        val previous = epub.current
+    private fun jumpEpub(epub: EpubDocument, target: Locator, seeking: Boolean = false): Boolean {
+        val from = epub.current?.let { Place(state.i("r.page"), it) }
         if (epubNavigator?.go(target, false) != true) return false
-        epub.previous = previous
-        state = state.update("r.canReturn" to (previous != null))
+        leavePlace(from, seeking)
         return true
     }
 
@@ -4911,7 +4947,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         flushReaderEdits()
         coverage = ReadingCoverage()
         displayedCoverage = null
-        pdfBeforeJump = null
+        trail.clear()
         pendingPdfReveal = null
         pdfSelectionJob?.cancel()
         bookMap = null
@@ -4938,7 +4974,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         shownPdf = null
         pendingPagedCharOffset = null
         pagedVisualPages = null
-        pagedBeforeJump = null
         state = state.withDocument(null).update("r.pdf.folderAvailable" to false, "r.pdf.folderProfile" to false)
         if (old != null) viewModelScope.launch(Dispatchers.IO) { old.close() }
     }
@@ -5719,3 +5754,6 @@ private const val BOOK_LENGTH = "book.length."
 
 /** Before a book's id: the preference that keeps the notebook last used from that book. */
 private const val NOTEBOOK_OF_BOOK = "notes.book."
+
+/** Moves of the progress rail closer together than this are one drag, and one step back. */
+private const val SEEK_SETTLE_MS = 4_000L

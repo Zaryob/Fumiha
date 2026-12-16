@@ -608,32 +608,20 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             }
             add(if (epub) 100.0 else count.toDouble())
         }.distinct()
-        val pagesLeftText = if (chapters.isNotEmpty() && !epub) {
-            val chIdx = chapters.indexOfLast { it.page <= shownPage }.coerceAtLeast(0)
-            val nextStart = chapters.getOrNull(chIdx + 1)?.page ?: (count + 1)
-            val left = (nextStart - shownPage - 1).coerceAtLeast(0)
-            percent(shownProgress) + " · " + pluralStringResource(R.plurals.reader_chapter_pages_left, left, left)
-        } else {
-            percent(shownProgress)
-        }
         // Under the thumb while it is dragged, so the reader sees how much book lies beyond where they are heading.
-        val bookLeftText = state.minutesLeftInBook(if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage)
-            ?.let { stringResource(R.string.reader_book_time_left, readingTimeText(it)) }
-
+        val heading = if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage
+        val bookLeft = state.minutesLeftInBook(heading)?.let { stringResource(R.string.reader_book_time_left, readingTimeText(it, state.b("r.paceGuess"))) }
         val chapterAt = chapters.indexOfLast { it.page <= page }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            B("undo", stringResource(R.string.reader_previous_position), "backpos", io = true, disabled = !state.b("r.canReturn"))
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("$shownPage / $count", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                val chapterName = chapterLabel(state, shownPage)
-                if (chapterName.isNotEmpty()) {
-                    Text(chapterName, color = InkSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(chapterLabel(state, heading).ifEmpty { book.t }, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(percent(shownProgress), bookLeft).joinToString("  ·  "), color = Ink, fontSize = 14.sp, maxLines = 1)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(pagesLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
-                if (bookLeftText != null) Text(bookLeftText, color = InkSecondary, fontSize = 13.sp, maxLines = 1)
-            }
+            // The way back from a jump, and forward again, stands here only once there is one.
+            if (state.b("r.canReturn")) T(stringResource(R.string.reader_trail_back), "backpos", horizontalPadding = 12.dp)
+            if (state.b("r.canForward")) T(stringResource(R.string.reader_trail_forward), "forwardpos", horizontalPadding = 12.dp)
+            if (book.fixed) T(stringResource(R.string.reader_pages), "pdfPreview:4", horizontalPadding = 12.dp)
             if (state.b("r.ttsSupported") || state.b("r.tts")) {
                 val reading = state.b("r.tts")
                 val label = stringResource(if (reading) R.string.tools_speech_finish else R.string.tools_listen)
@@ -641,6 +629,8 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                 if (LocalConfiguration.current.screenWidthDp >= 600) T(label, "tts", icon = icon, horizontalPadding = 12.dp)
                 else B(icon, label, "tts", io = true)
             }
+            InlinePageBox(page = shownPage, maxPage = count, label = if (epub) stringResource(R.string.reader_epub_position) else tr("Sayfa"))
+            Text("/ $count", color = Ink, fontSize = 15.sp, maxLines = 1)
         }
         // The page follows the thumb once it rests for a moment, so the reader sees where they
         // are heading without the page being redrawn for every step of the drag.
@@ -667,19 +657,6 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                 )
             }
             B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = chapters.isEmpty() || chapterAt >= chapters.lastIndex)
-            if (book.fixed) B("grid", stringResource(R.string.reader_pages), "pdfPreview:4", io = true)
-        }
-        val gotoLabel = if (epub) stringResource(R.string.reader_go_to_epub_position) else tr("Sayfaya git")
-        val fieldLabel = if (epub) stringResource(R.string.reader_epub_position) else tr("Sayfa")
-        MirroredRow(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .action("gotoOpen"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(gotoLabel, Modifier.weight(1f).padding(end = 12.dp), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Normal)
-            InlinePageBox(page = page, maxPage = count, label = fieldLabel)
         }
         return
     }
@@ -818,8 +795,8 @@ private fun InlinePageBox(page: Int, maxPage: Int, label: String) {
             text = next.copy(text = filtered)
         },
         modifier = Modifier
-            .widthIn(min = 56.dp)
-            .heightIn(min = 38.dp)
+            .width(76.dp)
+            .heightIn(min = 48.dp)
             .background(Paper)
             .border(1.5.dp, Ink)
             .semantics { contentDescription = label },
