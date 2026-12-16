@@ -156,6 +156,41 @@ class ReadAloudPlaybackTest {
         }
     }
 
+    /** Run with the phone in English: the book's own words say that it is Turkish. */
+    @Test fun aTurkishPdfIsReadInTurkishWhateverThePhoneSpeaks() {
+        assumeTrue(NeuralVoiceStore(context).installed)
+        val file = File.createTempFile("speech-tr-", ".pdf", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        try {
+            val pdf = AndroidPdfDocument()
+            try {
+                val page = pdf.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+                listOf(
+                    "Yaşlı adam cebinden küçük bir defter çıkardı.", "İçinde yıllar boyunca gördüğü rüzgârların", "adları yazılıydı, ama çocuk bunu anlamadı",
+                    "ve denize baktı. Sonra lambayı yaktı, kendine", "yeni bir sayfa açtı ve uzun uzun bekledi.", "Kimse bu kadar sessiz bir gece görmemişti.",
+                ).forEachIndexed { i, text -> page.canvas.drawText(text, 32f, 120f + i * 34, Paint().apply { textSize = 24f }) }
+                pdf.finishPage(page)
+                file.outputStream().use(pdf::writeTo)
+            } finally {
+                pdf.close()
+            }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                await("PDF did not open") { model.state.b("r.ttsSupported") }
+                scenario.onActivity { model.dispatch("tts") }
+                await("Nothing was read") { model.state.s("r.ttsSentence").isNotBlank() }
+                Log.i("FumihaSpeechTest", "phone ${context.resources.configuration.locales[0]}, read in ${model.state.s("r.ttsLanguage")}")
+                assertEquals("tr", model.state.s("r.ttsLanguage"))
+                scenario.onActivity { model.dispatch("tts") }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun readerPublishesMediaControlsAndContinuesWhenHidden() {
         if (!NeuralVoiceStore(context).installed) {
             val locale = context.resources.configuration.locales[0]

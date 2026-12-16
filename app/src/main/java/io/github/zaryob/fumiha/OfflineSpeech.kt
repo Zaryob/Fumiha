@@ -47,7 +47,11 @@ internal class OfflineSpeech(context: Context) : SpeechEngine {
     }
 
     override suspend fun voices(): List<OfflineVoice> =
-        installedVoices().map { OfflineVoice(it.name, it.locale) }
+        installedVoices().distinctBy { it.name to it.locale }.let { voices ->
+            // Some engines give every language's voice the same name; there the language tells them apart.
+            val names = voices.groupingBy { it.name }.eachCount()
+            voices.map { OfflineVoice(if (names.getValue(it.name) > 1) it.fullName() else it.name, it.locale) }
+        }
             .sortedWith(compareBy({ it.locale.displayName }, { it.id }))
 
     override suspend fun prepare(locale: Locale, preferred: String): Boolean {
@@ -78,6 +82,8 @@ internal class OfflineSpeech(context: Context) : SpeechEngine {
         return true
     }
 
+    private fun Voice.fullName() = "$name@${locale.toLanguageTag()}"
+
     private suspend fun installedVoices(): List<Voice> {
         if (withTimeout(8_000) { ready.await() } != TextToSpeech.SUCCESS) return emptyList()
         return engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() }
@@ -85,8 +91,12 @@ internal class OfflineSpeech(context: Context) : SpeechEngine {
 
     override suspend fun selectVoice(locale: Locale, preferred: String): Boolean {
         val voices = installedVoices()
-        val voice = voices.firstOrNull { it.name == preferred } ?: voices.filter { it.locale.language == locale.language }
-            .maxWithOrNull(compareBy({ it.locale.country == locale.country }, { it.quality }, { -it.latency })) ?: return false
+        val chosen = voices.filter { it.name == preferred || it.fullName() == preferred }
+        val native = voices.filter { it.locale.sameLanguage(locale) }
+        // A voice chosen for one language does not read another's books: an English one made noise of Turkish.
+        val voice = chosen.firstOrNull { it.locale.sameLanguage(locale) }
+            ?: native.maxWithOrNull(compareBy({ it.locale.country == locale.country }, { it.quality }, { -it.latency }))
+            ?: chosen.firstOrNull() ?: return false
         rate = null
         return engine.setVoice(voice) == TextToSpeech.SUCCESS
     }
@@ -149,3 +159,7 @@ internal fun passageStart(text: String, before: String, passage: String, after: 
 }
 
 private const val PASSAGE_CONTEXT = 24
+
+/** Engines write a language in two letters or in three: tr and tur are one. */
+private fun Locale.sameLanguage(other: Locale) = language == other.language ||
+    runCatching { getISO3Language() == other.getISO3Language() }.getOrDefault(false)

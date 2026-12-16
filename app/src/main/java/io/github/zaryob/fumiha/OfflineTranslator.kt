@@ -38,7 +38,7 @@ internal fun normalizeTranslationLang(raw: String, fallback: String): String {
 
 private val wordSplitRegex = Regex("""[^\p{L}]+""")
 
-private val stopwordSets: Map<String, Set<String>> = mapOf(
+internal val stopwordSets: Map<String, Set<String>> = mapOf(
     "tr" to setOf("bir", "ve", "bu", "için", "ile", "olan", "olarak", "değil", "gibi", "daha", "çok", "ama", "veya", "kadar", "sonra", "ancak", "üzerine", "böyle"),
     "en" to setOf("the", "and", "that", "with", "from", "this", "have", "are", "was", "were", "their", "which", "would", "about", "there", "into", "when"),
     "de" to setOf("der", "die", "das", "und", "nicht", "ist", "mit", "sich", "auf", "für", "von", "dem", "den", "ein", "eine", "auch", "als", "werden"),

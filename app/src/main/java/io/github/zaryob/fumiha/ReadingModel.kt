@@ -2989,12 +2989,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         stopSpeech()
         stopSampling()
         val app = getApplication<Application>()
-        val locale = speechLocale()
         val firstPage = state.i("r.page")
         // A book without contents is taken twenty pages at a time.
         val lastPage = state.document.chapters.firstOrNull { it.page > firstPage }?.let { it.page - 1 } ?: (firstPage + 19)
         state = state.update("r.prep.running" to true, "r.prep.percent" to 0)
         gathering = viewModelScope.launch {
+            val locale = learnSpeechLocale(active, firstPage)
             val texts = ArrayList<String>()
             var letters = 0
             var home: String? = null
@@ -3074,8 +3074,51 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun speechLocale(): Locale = (document as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
-        ?.let(Locale::forLanguageTag) ?: getApplication<Application>().resources.configuration.locales[0]
+    /** The open book's language as its text showed it, once it was asked. */
+    private var textLocale: Pair<ReadingDocument, Locale>? = null
+
+    private fun speechLocale(): Locale = textLocale?.takeIf { it.first === document }?.second
+        ?: currentBookMetadataLanguage()?.let(Locale::forLanguageTag) ?: getApplication<Application>().resources.configuration.locales[0]
+
+    /** Reads a little of the book from [firstPage] on to learn its language, and remembers it. */
+    private suspend fun learnSpeechLocale(active: ReadingDocument, firstPage: Int): Locale {
+        textLocale?.takeIf { it.first === active }?.let { return it.second }
+        val sample = StringBuilder()
+        try {
+            when (active) {
+                is PdfDocument -> readingBook?.let { book ->
+                    for (page in firstPage..minOf(firstPage + 3, active.timeline.pages)) {
+                        if (sample.length >= LANGUAGE_SAMPLE) break
+                        sample.append(pdfTextReader.read(book, active, page).text).append(' ')
+                    }
+                }
+                is DjvuDocument -> for (page in firstPage..minOf(firstPage + 3, active.timeline.pages)) {
+                    if (sample.length >= LANGUAGE_SAMPLE) break
+                    sample.append(withContext(Dispatchers.IO) { active.pageText(page) }).append(' ')
+                }
+                is PagedTextDocument -> {
+                    val start = (active.canonicalPages.getOrNull(firstPage - 1)?.first ?: 0).coerceIn(0, active.fullText.length)
+                    sample.append(active.fullText, start, minOf(start + LANGUAGE_SAMPLE, active.fullText.length))
+                }
+                is EpubDocument -> active.speechIterator(active.current)?.let { iterator ->
+                    var elements = 0
+                    while (sample.length < LANGUAGE_SAMPLE && elements++ < 40) {
+                        val element = withContext(Dispatchers.IO) { iterator.nextOrNull() } ?: break
+                        (element as? Content.TextualElement)?.text?.let { sample.append(it).append(' ') }
+                    }
+                }
+                else -> Unit
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.w("Fumiha", "Could not tell the book's language", error)
+        }
+        val found = spokenLanguage(sample.toString(), currentBookMetadataLanguage(), getApplication<Application>().resources.configuration.locales[0])
+        // Too little to judge by, as on a title page, is asked again at the next reading.
+        if (sample.length >= LANGUAGE_SAMPLE / 4) textLocale = active to found
+        return found
+    }
 
     /** Opens the card on which a name is given its sound. */
     private fun showSpokenName(selected: String) {
@@ -3166,7 +3209,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun showVoices() {
         voiceLookup?.cancel()
         val languages = listOfNotNull(
-            (document as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()?.let { Locale.forLanguageTag(it).language },
+            speechLocale().language,
             getApplication<Application>().resources.configuration.locales[0].language,
         )
         state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.voice.languages" to languages,
@@ -3703,8 +3746,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         stopSampling()
         stopPreparing()
         val app = getApplication<Application>()
-        val locale = (active as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
-            ?.let(Locale::forLanguageTag) ?: app.resources.configuration.locales[0]
         val run = ++narrationRun
         val firstPage = from?.page?.takeIf { active !is EpubDocument } ?: state.i("r.page")
         speechSkip = 0
@@ -3723,6 +3764,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 val natural = speaksNaturally()
                 state = state.update("r.ttsWaiting" to natural)
+                val locale = learnSpeechLocale(active, firstPage)
+                state = state.update("r.ttsLanguage" to locale.language)
                 val onWaiting = { waits: Boolean ->
                     if (run == narrationRun) {
                         state = state.update("r.ttsWaiting" to waits)
@@ -5718,6 +5761,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
 /** The most letters made ahead at once: about two hours of speech. */
 private const val PREPARED_LETTERS = 110_000
+/** How many letters of a book its language is judged by. */
+private const val LANGUAGE_SAMPLE = 1_600
 private const val NOTICE_MS = 9_000L
 private const val SPOKEN_NAMES = "speech.names"
 
