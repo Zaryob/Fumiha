@@ -31,13 +31,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -450,7 +456,11 @@ class ReadingActivity : FragmentActivity() {
                 ) {
                     // A phone's camera stands in the screen's top edge; nothing is drawn under it.
                     val aroundCamera = if (state.s("screen") == "reader" && state.readingBackground() == "night") Color.Black else Paper
-                    Box(Modifier.fillMaxSize().background(aroundCamera).displayCutoutPadding().background(Paper)) {
+                    // On BOOX the page stays where it is, as the pen engine is told of it in the screen's own measures.
+                    val clearOfBars = systemBarsStay() && booxDisplay == null
+                    // One padding for both: two that follow each other's insets kept each other busy without end.
+                    val edges = if (clearOfBars) WindowInsets.displayCutout.union(WindowInsets.systemBars) else WindowInsets.displayCutout
+                    Box(Modifier.fillMaxSize().background(aroundCamera).padding(edges.asPaddingValues()).background(Paper)) {
                         val penSheet = model.scrapbook.penSheet
                         if (booxDisplay != null && penSheet != null && !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()) {
                             NotebookPenHost(booxDisplay!!, penSheet, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
@@ -797,6 +807,37 @@ class ReadingActivity : FragmentActivity() {
             is WebView -> view.settings.blockNetworkLoads = true
             is ViewGroup -> for (index in 0 until view.childCount) keepEpubViewsOffline(view.getChildAt(index))
         }
+    }
+
+    /**
+     * Hides the system's bars again whenever they are shown for good, and tells whether they stay all
+     * the same. Asked for once, some phones forget it, as after the screen was locked, and their
+     * navigation keys then lie over the app's own bar. Bars swiped in for a moment are not told of.
+     */
+    @Composable
+    private fun systemBarsStay(): Boolean {
+        val density = LocalDensity.current
+        val bars = WindowInsets.systemBars
+        val shown = bars.getTop(density) > 0 || bars.getBottom(density) > 0
+        // The keyboard brings the navigation keys along, to be closed with.
+        val typing = WindowInsets.ime.getBottom(density) > 0
+        val focused = LocalWindowInfo.current.isWindowFocused
+        var stay by remember { mutableStateOf(false) }
+        LaunchedEffect(shown, typing, focused) {
+            if (!shown || typing) stay = false
+            else if (focused) {
+                repeat(3) {
+                    hideSystemBars()
+                    delay(400)
+                }
+                stay = true
+                while (true) {
+                    delay(3_000)
+                    hideSystemBars()
+                }
+            }
+        }
+        return stay
     }
 
     private fun hideSystemBars() {

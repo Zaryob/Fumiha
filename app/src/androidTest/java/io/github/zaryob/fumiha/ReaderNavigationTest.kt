@@ -29,6 +29,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.data.LibraryRepository
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +43,27 @@ class ReaderNavigationTest {
         compose.onNode(listen).assertIsDisplayed()
         compose.onNode(hasText("Diğer") or hasText("More")).performClick()
         compose.onNode(listen or hasText("Sesli oku") or hasText("Read aloud")).assertDoesNotExist()
+    }
+
+    /** Some phones forget that the bars are to be hidden, and the keys then lay over the reader's menu. */
+    @Test fun systemBarsThatCameBackForGoodAreHiddenAgain() = withPdf { scenario ->
+        fun shown(): Boolean {
+            var shown = true
+            scenario.onActivity { activity ->
+                shown = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)!!
+                    .isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            }
+            return shown
+        }
+        compose.waitUntil(5_000) { !shown() }
+        scenario.onActivity { activity ->
+            androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        Thread.sleep(300)
+        compose.waitUntil(5_000) { !shown() }
+        Thread.sleep(1_000)
+        assertFalse(shown())
     }
 
     @Test fun opensPagePreviewFromAnEmptyPdfContentsList() = withPdf {
@@ -218,7 +240,7 @@ class ReaderNavigationTest {
         compose.onNodeWithTag("reader-quick-bar").assertDoesNotExist()
     }
 
-    private fun withPdf(action: () -> Unit) {
+    private fun withPdf(action: (ActivityScenario<ReadingActivity>) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = pdfFixture(context, "navigation-")
         try {
@@ -227,7 +249,7 @@ class ReaderNavigationTest {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             ActivityScenario.launch<ReadingActivity>(intent).use {
                 waitForPage("rendered-page-1", timeout = 10_000)
-                action()
+                action(it)
             }
         } finally {
             file.delete()
