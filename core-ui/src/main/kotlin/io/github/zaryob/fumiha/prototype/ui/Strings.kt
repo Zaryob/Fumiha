@@ -381,6 +381,8 @@ private val prototypeLabels = mapOf(
     "Yeşil" to R.string.p_yesil,
     "Sarı" to R.string.p_sari,
     "Pembe" to R.string.p_pembe,
+    "Dalga" to R.string.p_dalga,
+    "Yaprak" to R.string.p_yaprak,
     "Mor" to R.string.p_mor,
     "Turuncu" to R.string.p_turuncu,
     "Turkuaz" to R.string.p_turkuaz,
