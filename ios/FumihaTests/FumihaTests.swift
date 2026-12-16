@@ -960,6 +960,70 @@ final class FumihaTests: XCTestCase {
         XCTAssertThrowsError(try FumihaIosRootKt.openDjvuFromBytes(bytes: bogus))
     }
 
+    @MainActor
+    func testDictionaryStoreTsvAndStarDictLookupAndRemoval() throws {
+        let dictStore = DictionaryStore(root: tempRoot)
+
+        // TSV import + lookup
+        let tsvURL = tempRoot.appending(path: "sample.tsv")
+        try "uyku\tDış uyaranlara karşı bilincin kapandığı dinlenme durumu.\nkitap\tCiltli veya ciltsiz basılı yapraklar bütünü.".write(
+            to: tsvURL,
+            atomically: true,
+            encoding: .utf8
+        )
+        let tsvSource = try dictStore.importFiles([tsvURL])
+        let hit = dictStore.lookup(term: "Uyku!", preferredSourceId: tsvSource.id)
+        XCTAssertTrue(hit.definition.contains("dinlenme durumu"))
+        XCTAssertEqual(hit.sources.count, 1)
+
+        // StarDict ZIP import + binary idx lookup
+        let dictPayload = Data("Bir kimsenin kendini geliştirmesi.".utf8)
+        var idx = Data("erudition".utf8)
+        idx.append(0)
+        var offBE = UInt32(0).bigEndian
+        var lenBE = UInt32(dictPayload.count).bigEndian
+        idx.append(Data(bytes: &offBE, count: 4))
+        idx.append(Data(bytes: &lenBE, count: 4))
+        let ifo = Data("StarDict's dict ifo file\nversion=2.4.2\nbookname=Mini StarDict\nwordcount=1\nidxfilesize=\(idx.count)\n".utf8)
+        let zipData = ZipArchive.createStoredArchive(entries: [
+            ("mini.ifo", ifo),
+            ("mini.idx", idx),
+            ("mini.dict", dictPayload),
+        ])
+        let zipURL = tempRoot.appending(path: "mini-stardict.zip")
+        try zipData.write(to: zipURL)
+        let starSource = try dictStore.importFiles([zipURL])
+        XCTAssertEqual(starSource.name, "Mini StarDict")
+
+        let starHit = dictStore.lookup(term: "erudition", preferredSourceId: starSource.id)
+        XCTAssertEqual(starHit.definition, "Bir kimsenin kendini geliştirmesi.")
+        XCTAssertEqual(dictStore.sources().count, 2)
+
+        let reopened = DictionaryStore(root: tempRoot)
+        XCTAssertEqual(reopened.lookup(term: "erudition", preferredSourceId: starSource.id).definition, starHit.definition)
+        try reopened.remove(id: tsvSource.id)
+        XCTAssertEqual(dictStore.sources().map(\.id), [starSource.id])
+
+        let manifest = tempRoot.appending(path: "dictionaries/manifest.json")
+        let unreadable = Data("truncated".utf8)
+        try unreadable.write(to: manifest)
+        XCTAssertThrowsError(try reopened.importFiles([tsvURL]))
+        XCTAssertEqual(try Data(contentsOf: manifest), unreadable)
+    }
+
+    func testDictionaryRejectsOutOfRangeIndex() throws {
+        let data = ZipArchive.createStoredArchive(entries: [
+            ("book.ifo", Data("bookname=Broken\nidxoffsetbits=64\n".utf8)),
+            ("book.idx", Data([65, 0] + Array(repeating: 255, count: 8) + [0, 0, 0, 1])),
+            ("book.dict", Data("X".utf8)),
+        ])
+        let url = tempRoot.appending(path: "out-of-range.zip")
+        try data.write(to: url)
+        let dictionaries = DictionaryStore(root: tempRoot)
+        XCTAssertThrowsError(try dictionaries.importFiles([url]))
+        XCTAssertTrue(dictionaries.sources().isEmpty)
+    }
+
     func testCalibreClientParsesOpdsAtomFeedOffline() throws {
         let atomXml = """
         <?xml version="1.0" encoding="UTF-8"?>

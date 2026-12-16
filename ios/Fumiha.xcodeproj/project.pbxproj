@@ -14,6 +14,7 @@
 		E1F2031425364758697A8B9C /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = F102132435465768798A9BAC /* ZipArchive.swift */; };
 		E2F30415263748596A7B8C9D /* BookDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2031425364758697A8B9CAD /* BookDocument.swift */; };
 		E3F405162738495A6B7C8D9E /* FlowWebReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30415263748596A7B8C9DAE /* FlowWebReaderView.swift */; };
+		E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */; };
 		E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */; };
 		29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		297CB644B3722394DBB607A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
@@ -52,6 +53,7 @@
 		F102132435465768798A9BAC /* ZipArchive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZipArchive.swift; sourceTree = "<group>"; };
 		F2031425364758697A8B9CAD /* BookDocument.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookDocument.swift; sourceTree = "<group>"; };
 		F30415263748596A7B8C9DAE /* FlowWebReaderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlowWebReaderView.swift; sourceTree = "<group>"; };
+		F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictionaryStore.swift; sourceTree = "<group>"; };
 		F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalibreClient.swift; sourceTree = "<group>"; };
 		F975B44F8ECC919B72E2A93D /* tr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FAD1C1CF3287966919AE215B /* FumihaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaApp.swift; sourceTree = "<group>"; };
@@ -91,6 +93,7 @@
 				F102132435465768798A9BAC /* ZipArchive.swift */,
 				F2031425364758697A8B9CAD /* BookDocument.swift */,
 				F30415263748596A7B8C9DAE /* FlowWebReaderView.swift */,
+				F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */,
 				F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */,
 				5CAD617420567A52568D6E63 /* Assets.xcassets */,
 				5FB77F27E9AE36515868FC75 /* Localizable.strings */,
@@ -271,6 +274,7 @@
 				E1F2031425364758697A8B9C /* ZipArchive.swift in Sources */,
 				E2F30415263748596A7B8C9D /* BookDocument.swift in Sources */,
 				E3F405162738495A6B7C8D9E /* FlowWebReaderView.swift in Sources */,
+				E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */,
 				E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
