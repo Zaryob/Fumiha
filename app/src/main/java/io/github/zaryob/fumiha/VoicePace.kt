@@ -28,15 +28,16 @@ internal data class VoiceCost(val fixed: Float, val step: Float) {
     val ratio: Float get() = 1f / load(steps).coerceAtLeast(.01f)
 
     /** A chapter made ahead is not waited for, so it gets every step unless that would take the night. */
-    val unhurriedSteps: Int get() = if (load(FULL_STEPS) <= 1.5f) FULL_STEPS else PREPARE_STEPS
+    val unhurriedSteps: Int get() = if (load(FULL_STEPS) <= 3f) FULL_STEPS else PREPARE_STEPS
 
     /** Moves towards a new measurement; one slow breath, or the heat of a long reading, tells by degrees. */
     fun after(measured: VoiceCost) = VoiceCost(fixed + (measured.fixed - fixed) * WEIGHT, step + (measured.step - step) * WEIGHT)
 
     companion object {
         const val FULL_STEPS = 8
-        const val FEWEST_STEPS = 4
-        const val PREPARE_STEPS = 5
+        /** With fewer the voice turns metallic and flat. */
+        const val FEWEST_STEPS = 5
+        const val PREPARE_STEPS = 6
 
         /** Before anything is measured: soon heard on any device, and a quick one is given more at the next breath. */
         const val FIRST_STEPS = 5

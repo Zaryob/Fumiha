@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
  */
 internal class PreparedSpeech(private val root: File) {
     fun key(voice: String, speed: Float, prompt: String, last: Boolean): String {
-        val source = "1|$voice|${(speed * 100).toInt()}|$last|$prompt"
+        val source = "2|$voice|${(speed * 100).toInt()}|$last|$prompt"
         return MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
     }
 

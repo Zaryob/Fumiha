@@ -19,8 +19,8 @@ class VoicePaceTest {
     }
 
     @Test fun aDeviceThatCannotKeepUpGathersMoreTheSlowerItIs() {
-        val near = VoiceCost(fixed = .2f, step = .18f)
-        val far = VoiceCost(fixed = .4f, step = .3f)
+        val near = VoiceCost(fixed = .12f, step = .16f)
+        val far = VoiceCost(fixed = .6f, step = .4f)
         assertEquals(VoiceCost.FEWEST_STEPS, near.steps)
         assertEquals(8, near.lead)
         assertTrue(far.lead > near.lead)
