@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
 import kotlin.math.round
 
@@ -299,4 +300,6 @@ private fun quantize(value: Double, min: Double, max: Double, step: Double): Dou
     return result.toDouble().coerceIn(min, max)
 }
 
-private fun displayNumber(value: Double) = value.toBigDecimal().stripTrailingZeros().toPlainString()
+/** Three decimals are finer than any step here; a value kept as a float came back as 1.2000000476837158. */
+private fun displayNumber(value: Double) =
+    value.toBigDecimal().setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()

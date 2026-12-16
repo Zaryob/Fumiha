@@ -4610,7 +4610,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.pen.dash" to (preferences.getString("r.pen.dash", "solid") ?: "solid"),
             "r.rf.mode" to (preferences.getString("r.rf.mode", "regal") ?: "regal"),
             "r.rf.every" to preferences.getInt("r.rf.every", 0),
-            "r.speed" to preferences.getFloat("r.speed", 1.0f).toDouble().coerceIn(0.5, 3.0),
+            "r.speed" to ((preferences.getFloat("r.speed", 1.0f) * 10).roundToInt() / 10.0).coerceIn(0.5, 3.0),
             "r.tool.voice" to speechVoice(),
             "r.f.customPath" to preferences.getString("custom.fontPath", "").orEmpty(),
             "r.f.customName" to preferences.getString("custom.fontName", "").orEmpty(),
