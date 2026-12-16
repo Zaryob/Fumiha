@@ -216,6 +216,10 @@ def main():
     for lic, url in LINKED.items():
         if any(r[0] == lic for r in rows):
             out += [f"--- {lic}", url, ""]
+    # Not a library of the build: the app fetches it when the reader asks for it.
+    out += ["--- Supertonic 3 (natural voices, downloaded only when the reader asks for them)",
+            "Copyright (c) Supertone Inc. Model: OpenRAIL-M licence, with its use restrictions. Reference code: MIT License.",
+            "https://huggingface.co/Supertone/supertonic-3", ""]
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "third_party.txt").write_text("\n".join(out).rstrip() + "\n")
     (OUT / "fumiha.txt").write_text((ROOT / "LICENSE").read_text())

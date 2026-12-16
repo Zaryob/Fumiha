@@ -85,6 +85,16 @@ androidx.exifinterface:exifinterface:1.3.6
 androidx.fragment:fragment-ktx:1.8.7  (The Android Open Source Project)
 androidx.fragment:fragment:1.8.7  (The Android Open Source Project)
 androidx.graphics:graphics-path:1.0.1  (The Android Open Source Project)
+androidx.ink:ink-brush-android:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-brush:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-geometry-android:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-geometry:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-nativeloader-android:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-nativeloader:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-rendering-android:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-rendering:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-strokes-android:1.0.0  (The Android Open Source Project)
+androidx.ink:ink-strokes:1.0.0  (The Android Open Source Project)
 androidx.interpolator:interpolator:1.0.0
 androidx.legacy:legacy-support-core-ui:1.0.0
 androidx.legacy:legacy-support-core-utils:1.0.0
@@ -216,6 +226,7 @@ org.readium.kotlin-toolkit:readium-streamer:3.1.2  (Readium Foundation)
 ========================================================================
 MIT
 ========================================================================
+com.microsoft.onnxruntime:onnxruntime-android:1.32.0  (Microsoft)
 org.jsoup:jsoup:1.18.1  (Jonathan Hedley)
 org.slf4j:slf4j-api:1.7.36  (QOS.ch)
 
@@ -603,9 +614,6 @@ https://developers.google.com/ml-kit/terms
 --- Android Software Development Kit License
 https://developer.android.com/studio/terms
 
-ONNX Runtime — Copyright (c) Microsoft Corporation. MIT License.
-https://github.com/microsoft/onnxruntime
-
-Supertonic 3 (natural voices, downloaded only when the reader asks for them) — Copyright (c) Supertone Inc.
-Model: OpenRAIL-M licence, with its use restrictions. Reference code: MIT License.
+--- Supertonic 3 (natural voices, downloaded only when the reader asks for them)
+Copyright (c) Supertone Inc. Model: OpenRAIL-M licence, with its use restrictions. Reference code: MIT License.
 https://huggingface.co/Supertone/supertonic-3
