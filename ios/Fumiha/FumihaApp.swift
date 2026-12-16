@@ -7,6 +7,7 @@ struct FumihaApp: App {
     var body: some Scene {
         WindowGroup {
             FumihaComposeView(bridge: bridge)
+                .background { DeviceTranslationHost(translator: bridge.translator) }
                 .ignoresSafeArea()
                 .preferredColorScheme(.light)
         }

@@ -88,6 +88,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var anyTextSource: (any BookTextReading)?
     private var textTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    let translator = IosTranslator()
     private var stopScan = false
     private let speaker = BookSpeaker()
     private var speechMarks: [PDFAnnotation] = []

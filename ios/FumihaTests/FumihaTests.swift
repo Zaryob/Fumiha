@@ -1097,6 +1097,39 @@ final class FumihaTests: XCTestCase {
                        "https://books.example.org/opds/search/A%2FB%20%26%20C")
     }
 
+    @MainActor
+    func testTranslationIgnoresStaleResultsAndCancelsPendingRequest() async throws {
+        let translator = IosTranslator()
+        func request(_ text: String) -> IosTranslator.Request {
+            .init(text: text, source: Locale.Language(identifier: "en"),
+                  target: Locale.Language(identifier: "tr"), prepareModel: false)
+        }
+        func start(_ next: IosTranslator.Request) async throws -> Task<IosTranslationResult, Never> {
+            let task = Task { await translator.submit(next) }
+            for _ in 0..<100 where translator.request?.id != next.id {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            XCTAssertEqual(translator.request?.id, next.id)
+            return task
+        }
+        let old = request("first")
+        let new = request("second")
+        let first = try await start(old)
+        let second = try await start(new)
+        translator.finish(old.id, result: .ready("stale"))
+        XCTAssertEqual(translator.request?.id, new.id)
+        translator.finish(new.id, result: .ready("ikinci"))
+        let discarded = await first.value
+        let translated = await second.value
+        XCTAssertEqual(discarded, .empty)
+        XCTAssertEqual(translated, .ready("ikinci"))
+        let third = try await start(request("third"))
+        third.cancel()
+        let cancelled = await third.value
+        XCTAssertEqual(cancelled, .empty)
+        XCTAssertNil(translator.request)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
