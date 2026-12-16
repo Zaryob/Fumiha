@@ -180,7 +180,8 @@ internal fun ScrapbookPane(
     val sideBySide = maxWidth >= 560.dp
     // One bar where title and tools fit side by side, which leaves the sheet more room; two where
     // the notebook shares the screen with a book.
-    val oneBar = maxWidth >= (if (highlights) 1160.dp else 680.dp)
+    // On a phone's side the second bar took a third of the sheet, so there the title gives way sooner.
+    val oneBar = maxWidth >= (if (highlights) 1160.dp else if (maxHeight < 480.dp) 560.dp else 680.dp)
     if (highlights && !sideBySide) {
         ScrapbookHighlights(model, state, Modifier.fillMaxSize(), allowDrag = false, onClose = { highlights = false },
             onPick = { highlights = false })

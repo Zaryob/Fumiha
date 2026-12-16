@@ -174,7 +174,7 @@ private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier
                                         Box(
                                             Modifier.weight(1f).testTag("notebook-index-new").semantics { contentDescription = label }
                                                 .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("set:notes.view:new") },
-                                            contentAlignment = Alignment.TopCenter,
+                                            contentAlignment = Alignment.TopStart,
                                         ) { NotebookCoverBlank(label, Modifier.width(coverWidth).height(cover)) }
                                         return@forEach
                                     }
@@ -191,15 +191,15 @@ private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier
                                                 onLongClick = { dispatch("set:notes.menu:${notebook.id}") },
                                             ) { dispatch("noteOpen:${notebook.id}") },
                                     ) {
-                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
                                             Box(Modifier.width(coverWidth).height(cover).then(if (chosen) Modifier.border(4.dp, Ink) else Modifier)) {
                                                 NotebookFace(model, state, notebook, preview, Modifier.fillMaxSize())
                                             }
                                         }
-                                        Row(Modifier.fillMaxWidth().height(caption), verticalAlignment = Alignment.Top) {
-                                            Column(Modifier.weight(1f).padding(top = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(notebook.title, color = Ink, fontSize = 14.sp, lineHeight = (14 * 1.3f).sp,
-                                                    fontWeight = FontWeight.Bold, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Box(Modifier.fillMaxWidth().height(caption)) {
+                                            Column(Modifier.fillMaxWidth().padding(top = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(notebook.title, Modifier.padding(end = 30.dp), color = Ink, fontSize = 14.sp, lineHeight = (14 * 1.3f).sp,
+                                                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                 // The book it belongs with when it has one, else how many pages; then when it was written in.
                                                 val meta = listOfNotNull(
                                                     notebook.bookTitle.takeIf { it.isNotBlank() }
@@ -211,7 +211,7 @@ private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier
                                             }
                                             val actionsLabel = stringResource(R.string.scrap_notebook_actions)
                                             Box(
-                                                Modifier.size(48.dp).testTag("notebook-index-more")
+                                                Modifier.align(Alignment.TopEnd).size(48.dp).testTag("notebook-index-more")
                                                     .semantics { contentDescription = actionsLabel }
                                                     .clickable(interactionSource = null, indication = null, role = Role.Button) {
                                                         dispatch("set:notes.menu:${notebook.id}")
