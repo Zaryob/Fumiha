@@ -209,6 +209,9 @@ internal class OfflineTranslator(private val context: Context) {
         return missing
     }
 
+    /** The models being fetched, by their two languages, and whether only over Wi-Fi. */
+    private val fetching = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Boolean>()
+
     suspend fun translate(
         text: String,
         sourceCode: String,
@@ -226,14 +229,16 @@ internal class OfflineTranslator(private val context: Context) {
             val translator = clientFor(src, dst) ?: return@withContext TranslationOutcome.Failure("unsupported")
             val missing = missingModelCodes(src, dst)
             if (missing.isNotEmpty()) {
-                if (!allowDownload) {
-                    return@withContext TranslationOutcome.ModelRequired(missing)
-                }
+                // Asked for once, a model is fetched to the end: a card closed meanwhile and opened
+                // again shows the download going on instead of asking for it a second time.
+                if (allowDownload) fetching[src to dst] = wifiOnly
+                val onWifiOnly = fetching[src to dst] ?: return@withContext TranslationOutcome.ModelRequired(missing)
                 onStatus("downloading")
                 val conditions = DownloadConditions.Builder().apply {
-                    if (wifiOnly) requireWifi()
+                    if (onWifiOnly) requireWifi()
                 }.build()
                 translator.downloadModelIfNeeded(conditions).awaitResult()
+                fetching.remove(src to dst)
             }
             onStatus("translating")
             // ML Kit collapses newlines inside a single call, so translate paragraph by paragraph.
@@ -242,7 +247,10 @@ internal class OfflineTranslator(private val context: Context) {
                 translator.translate(paragraph).awaitResult().trim()
             }.joinToString("\n\n")
             TranslationOutcome.Success(translated)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
         } catch (error: Throwable) {
+            fetching.remove(src to dst)
             TranslationOutcome.Failure(error.message ?: error.javaClass.simpleName)
         }
     }
