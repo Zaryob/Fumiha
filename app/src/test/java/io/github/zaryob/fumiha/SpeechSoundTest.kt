@@ -103,4 +103,16 @@ class SpeechSoundTest {
         assertEquals(emptyList<Int>(), sentenceCuts(tone(2_000.0, 9_000.0), rate, listOf(10, 10)))
         assertEquals(emptyList<Int>(), sentenceCuts(ShortArray(rate), rate, listOf(10, 10)))
     }
+
+    @Test fun whatWasPreparedIsNotCountedAgain() {
+        val tr = java.util.Locale.forLanguageTag("tr")
+        val kept = PreparedSpeech(files.newFolder())
+        val texts = listOf("Kapıyı açtı.", "Kimse yoktu.", "Geri döndü.")
+        assertEquals(texts.sumOf { it.length }, kept.lettersLeft(texts, NEURAL_VOICE + "M3", tr))
+        kept.write(kept.key("M3", neuralPrompt(texts[0], tr), true), ShortArray(10), rate)
+        // A draft made while it was listened to is made again in full quality.
+        kept.write(kept.key("M3", neuralPrompt(texts[1], tr), true), ShortArray(10), rate, draft = true)
+        assertEquals(texts[1].length + texts[2].length, kept.lettersLeft(texts, NEURAL_VOICE + "M3", tr))
+        assertEquals(texts.sumOf { it.length }, kept.lettersLeft(texts, NEURAL_VOICE + "F1", tr))
+    }
 }

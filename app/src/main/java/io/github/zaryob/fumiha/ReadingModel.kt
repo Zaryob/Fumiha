@@ -3007,6 +3007,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val locale = learnSpeechLocale(active, firstPage)
             val texts = ArrayList<String>()
             var letters = 0
+            var left = 0
             var home: String? = null
             try {
                 spokenSentences(active, locale, null, firstPage).takeWhile { sentence ->
@@ -3018,6 +3019,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     texts += sentence.text
                     letters += sentence.text.length
                 }
+                // What an earlier start made is not made again.
+                left = withContext(Dispatchers.IO) { preparedSpeech(app).lettersLeft(texts, speechVoice(), locale) }
             } catch (error: CancellationException) {
                 state = state.update("r.prep.running" to false)
                 throw error
@@ -3030,7 +3033,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 return@launch
             }
             // Letters to seconds of speech, as the voice speaks them on the whole.
-            val minutes = voicePace.cost?.let { (letters / 15f * it.load(VoiceCost.FULL_STEPS) / 60).roundToInt() } ?: 0
+            val minutes = voicePace.cost?.let { (left / 15f * it.load(VoiceCost.FULL_STEPS) / 60).roundToInt() } ?: 0
             notice(if (minutes > 1) app.getString(R.string.prepare_started_time, minutes) else app.getString(R.string.prepare_started))
             VoicePrepare.start(app, preferences, speechVoice(), locale,
                 readingBook?.title.orEmpty(), texts)

@@ -42,6 +42,17 @@ internal const val NEURAL_VOICE = "supertonic:"
 /** The natural voices, by the names their publisher gave them: five women's and five men's. */
 internal val neuralVoices = listOf("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")
 
+private fun neuralVoice(preferred: String) = preferred.removePrefix(NEURAL_VOICE).takeIf { it in neuralVoices } ?: neuralVoices.first()
+
+/** How many letters of [texts] are still to be made in full quality; the rest was prepared before. */
+internal fun PreparedSpeech.lettersLeft(texts: List<String>, preferred: String, locale: Locale): Int = texts.sumOf { text ->
+    val parts = breaths(text)
+    parts.withIndex().sumOf { (index, part) ->
+        val last = index == parts.lastIndex
+        if (has(key(neuralVoice(preferred), neuralPrompt(part, locale, continuing = !last), last))) 0 else part.length
+    }
+}
+
 internal val neuralLanguages = setOf(
     "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hi", "hr", "hu",
     "id", "it", "lt", "lv", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "tr", "uk", "vi",
@@ -242,7 +253,7 @@ internal class NeuralSpeech(
     }.await()
 
     private fun loadStyle(preferred: String) {
-        val name = preferred.removePrefix(NEURAL_VOICE).takeIf { it in neuralVoices } ?: neuralVoices.first()
+        val name = neuralVoice(preferred)
         val json = JSONObject(store.file("voice_styles/$name.json").readText())
         fun tensor(key: String): OnnxTensor {
             val part = json.getJSONObject(key)
