@@ -1,9 +1,6 @@
 package io.github.zaryob.fumiha.djvu
 
-import java.io.Closeable
-import java.io.File
-import java.io.IOException
-import java.io.RandomAccessFile
+import kotlin.math.roundToInt
 
 /** Page geometry as displayed: [width]/[height] already include [rotation] (degrees clockwise). */
 data class DjvuPageInfo(val width: Int, val height: Int, val dpi: Int, val rotation: Int)
@@ -16,16 +13,29 @@ data class DjvuWord(val text: String, val start: Int, val left: Int, val top: In
 /** [page] is 1-based, or -1 when the link does not resolve to a page of this document. */
 data class DjvuBookmark(val title: String, val page: Int, val depth: Int)
 
-class DjvuFormatException(message: String) : IOException(message)
+class DjvuFormatException(message: String) : Exception(message)
+
+interface DjvuSource {
+    val length: Long
+    fun readAt(offset: Long, length: Int): ByteArray
+    fun close() {}
+}
+
+class ByteArrayDjvuSource(private val bytes: ByteArray) : DjvuSource {
+    override val length: Long get() = bytes.size.toLong()
+    override fun readAt(offset: Long, length: Int): ByteArray {
+        val start = offset.toInt()
+        return bytes.copyOfRange(start, start + length)
+    }
+}
 
 /**
  * A DjVu document (single page `FORM:DJVU`, photo `FORM:BM44`/`PM44`, or bundled `FORM:DJVM`),
- * decoded in pure Kotlin. Chunks are read from the file on demand; the decoded layers of the two
+ * decoded in pure Kotlin. Chunks are read from [source] on demand; the decoded layers of the two
  * most recently used pages are cached.
  */
-class DjvuFile(file: File) : Closeable {
-    private val raf = RandomAccessFile(file, "r")
-    private val fileLength = raf.length()
+class DjvuFile(private val source: DjvuSource) : AutoCloseable {
+    private val fileLength = source.length
 
     private class Chunk(val id: String, val dataOffset: Long, val size: Int, val formType: String?)
 
@@ -55,14 +65,10 @@ class DjvuFile(file: File) : Closeable {
     private var topChunks: List<Chunk> = emptyList()
 
     /** Problems met while decoding layers; layers that fail are left out of the render. */
-    internal val warnings = ArrayList<String>()
+    val warnings = ArrayList<String>()
 
-    private val layerCache = object : LinkedHashMap<Int, PageLayers>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, PageLayers>?) = size > LAYER_CACHE
-    }
-    private val dictCache = object : LinkedHashMap<Long, Jb2Dict>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Jb2Dict>?) = size > DICT_CACHE
-    }
+    private val layerCache = LruCacheMap<Int, PageLayers>(LAYER_CACHE)
+    private val dictCache = LruCacheMap<Long, Jb2Dict>(DICT_CACHE)
     private val infoCache = HashMap<Int, DjvuPageInfo>()
 
     init {
@@ -88,14 +94,13 @@ class DjvuFile(file: File) : Closeable {
                 else -> throw DjvuFormatException("Unsupported DjVu form $type")
             }
         } catch (e: Throwable) {
-            raf.close()
+            source.close()
             throw e
         }
     }
 
     val pageCount: Int get() = pages.size
 
-    @Synchronized
     fun pageInfo(index: Int): DjvuPageInfo {
         infoCache[index]?.let { return it }
         val raw = rawInfo(index)
@@ -131,13 +136,12 @@ class DjvuFile(file: File) : Closeable {
         return DjvuPageInfo(u16(d, 4), u16(d, 6), 100, 0)
     }
 
-    @Synchronized
     fun render(index: Int, scale: Float, left: Int, top: Int, outWidth: Int, outHeight: Int): IntArray {
         val layers = layers(index)
         val raw = rawInfo(index)
         if (raw.rotation == 0) return DjvuRenderer.render(layers, scale, left, top, outWidth, outHeight)
-        val sw = maxOf(1, Math.round(raw.width * scale))
-        val sh = maxOf(1, Math.round(raw.height * scale))
+        val sw = maxOf(1, (raw.width * scale).roundToInt())
+        val sh = maxOf(1, (raw.height * scale).roundToInt())
         val out = IntArray(outWidth * outHeight)
         when (raw.rotation) {
             90 -> { // D(X, Y) = U(Y, SH-1-X)
@@ -165,7 +169,23 @@ class DjvuFile(file: File) : Closeable {
         return out
     }
 
-    @Synchronized
+    fun renderRgba(index: Int, width: Int, height: Int): ByteArray {
+        val info = pageInfo(index)
+        if (info.width <= 0 || width <= 0 || height <= 0) return ByteArray(0)
+        val scale = width.toFloat() / info.width.toFloat()
+        val pixels = render(index, scale, 0, 0, width, height)
+        val rgba = ByteArray(pixels.size * 4)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val o = i * 4
+            rgba[o] = ((c ushr 16) and 0xff).toByte()
+            rgba[o + 1] = ((c ushr 8) and 0xff).toByte()
+            rgba[o + 2] = (c and 0xff).toByte()
+            rgba[o + 3] = 0xff.toByte()
+        }
+        return rgba
+    }
+
     fun pageText(index: Int): DjvuText? {
         val raw = rawInfo(index)
         val chunks = gather(page(index))
@@ -185,7 +205,6 @@ class DjvuFile(file: File) : Closeable {
         })
     }
 
-    @Synchronized
     fun outline(): List<DjvuBookmark> {
         val navm = topChunks.firstOrNull { it.id == "NAVM" }
             ?: if (topChunks.isEmpty() && pages.isNotEmpty()) pages[0].chunks.firstOrNull { it.id == "NAVM" } else null
@@ -206,7 +225,6 @@ class DjvuFile(file: File) : Closeable {
         return if (i >= 0) i + 1 else -1
     }
 
-    @Synchronized
     fun metadata(): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         val sources = ArrayList<Chunk>()
@@ -228,17 +246,15 @@ class DjvuFile(file: File) : Closeable {
         return out
     }
 
-    @Synchronized
     override fun close() {
         layerCache.clear()
         dictCache.clear()
-        raf.close()
+        source.close()
     }
 
     // ---- layer decoding ------------------------------------------------------------------
 
-    @Synchronized
-    internal fun layers(index: Int): PageLayers {
+    fun layers(index: Int): PageLayers {
         layerCache[index]?.let { return it }
         val l = decodeLayers(index)
         layerCache[index] = l
@@ -279,7 +295,8 @@ class DjvuFile(file: File) : Closeable {
                 }
                 val cols = colors
                 hasPalette = cols != null && cols.isNotEmpty()
-                val distinct = cols?.let { c -> if (colorData == null) c.take(1).toSet() else colorData!!.map { c.getOrElse(it) { 0 } }.toSet() }
+                val cdata = colorData
+                val distinct = cols?.let { c -> if (cdata == null) c.take(1).toSet() else cdata.map { c.getOrElse(it) { 0 } }.toSet() }
                 val multi = cols != null && distinct != null && distinct.size > 1
                 if (cols != null && !multi) fgColor = distinct?.firstOrNull() ?: cols.firstOrNull() ?: 0
                 val paintPlane = if (multi) PalettePainter(w, h) else null
@@ -425,7 +442,7 @@ class DjvuFile(file: File) : Closeable {
         return p
     }
 
-    private fun safeChunks(c: Component): List<Chunk> = try { c.chunks } catch (e: IOException) { emptyList() }
+    private fun safeChunks(c: Component): List<Chunk> = try { c.chunks } catch (e: Exception) { emptyList() }
 
     /** The chunks of a component followed by those of every component it INCLudes (recursively). */
     private fun gather(c: Component): List<Pair<Component, Chunk>> {
@@ -437,7 +454,7 @@ class DjvuFile(file: File) : Closeable {
             for (ch in chunks) out.add(comp to ch)
             for (ch in chunks) {
                 if (ch.id != "INCL") continue
-                val id = String(readChunk(ch), Charsets.UTF_8).trim { it <= ' ' }
+                val id = readChunk(ch).decodeToString().trim { it <= ' ' }
                 val inc = components.firstOrNull { it.id == id } ?: components.firstOrNull { it.name == id } ?: continue
                 walk(inc, depth + 1)
             }
@@ -467,7 +484,7 @@ class DjvuFile(file: File) : Closeable {
         fun cstr(): String {
             val s = p
             while (p < z.size && z[p].toInt() != 0) p++
-            val str = String(z, s, p - s, Charsets.UTF_8)
+            val str = z.decodeToString(s, p)
             if (p < z.size) p++
             return str
         }
@@ -518,12 +535,7 @@ class DjvuFile(file: File) : Closeable {
 
     private fun readBytes(off: Long, len: Int): ByteArray {
         if (off < 0 || len < 0 || off + len > fileLength) throw DjvuFormatException("Chunk outside the file")
-        val b = ByteArray(len)
-        synchronized(raf) {
-            raf.seek(off)
-            raf.readFully(b)
-        }
-        return b
+        return source.readAt(off, len)
     }
 
     private companion object {
@@ -534,7 +546,7 @@ class DjvuFile(file: File) : Closeable {
         const val DICT_CACHE = 4
 
         fun ascii(b: ByteArray, off: Int): String =
-            if (b.size < off + 4) "" else String(CharArray(4) { (b[off + it].toInt() and 0xff).toChar() })
+            if (b.size < off + 4) "" else CharArray(4) { (b[off + it].toInt() and 0xff).toChar() }.concatToString()
 
         fun u16(b: ByteArray, off: Int): Int = ((b[off].toInt() and 0xff) shl 8) or (b[off + 1].toInt() and 0xff)
 
@@ -542,4 +554,25 @@ class DjvuFile(file: File) : Closeable {
             ((b[off].toInt() and 0xff) shl 24) or ((b[off + 1].toInt() and 0xff) shl 16) or
                 ((b[off + 2].toInt() and 0xff) shl 8) or (b[off + 3].toInt() and 0xff)
     }
+}
+
+private class LruCacheMap<K, V>(private val maxSize: Int) {
+    private val entries = mutableListOf<Pair<K, V>>()
+
+    operator fun get(key: K): V? {
+        val idx = entries.indexOfFirst { it.first == key }
+        if (idx < 0) return null
+        val item = entries.removeAt(idx)
+        entries.add(item)
+        return item.second
+    }
+
+    operator fun set(key: K, value: V) {
+        val idx = entries.indexOfFirst { it.first == key }
+        if (idx >= 0) entries.removeAt(idx)
+        entries.add(key to value)
+        if (entries.size > maxSize) entries.removeAt(0)
+    }
+
+    fun clear() = entries.clear()
 }

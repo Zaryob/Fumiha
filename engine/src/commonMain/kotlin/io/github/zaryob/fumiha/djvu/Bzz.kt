@@ -4,7 +4,7 @@ package io.github.zaryob.fumiha.djvu
  * BZZ: DjVu's general purpose compressor (ZP-coded move-to-front over a Burrows-Wheeler block).
  * Port of djvulibre's BSByteStream decoder. Used for DIRM names, TXTz, ANTz, NAVM, FGbz data.
  */
-internal object Bzz {
+object Bzz {
     private const val MAX_BLOCK = 4096 * 1024
 
     fun decode(data: ByteArray, off: Int = 0, len: Int = data.size - off): ByteArray {
@@ -25,7 +25,7 @@ internal object Bzz {
             val block = decodeBlock(zp, ctx, size)
             val n = size - 1
             if (outLen + n > out.size) out = out.copyOf(maxOf(out.size * 2, outLen + n))
-            System.arraycopy(block, 0, out, outLen, n)
+            block.copyInto(out, destinationOffset = outLen, startIndex = 0, endIndex = n)
             outLen += n
             first = false
         }

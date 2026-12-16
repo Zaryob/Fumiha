@@ -306,7 +306,7 @@ internal class Jb2Decoder(
         var up0 = ByteArray(pw)
         val ctx = bitdist
         for (r in h - 1 downTo 0) {
-            java.util.Arrays.fill(up0, 0.toByte())
+            up0.fill(0)
             // padded index = column + 2
             var context = (up2[1].toInt() shl 9) or (up2[2].toInt() shl 8) or (up2[3].toInt() shl 7) or
                 (up1[0].toInt() shl 6) or (up1[1].toInt() shl 5) or (up1[2].toInt() shl 4) or
@@ -318,7 +318,7 @@ internal class Jb2Decoder(
                 context = ((context shl 1) and 0x37a) or (up1[dx + 5].toInt() shl 2) or
                     (up2[dx + 4].toInt() shl 7) or n
             }
-            System.arraycopy(up0, 2, bits, r * w, w)
+            up0.copyInto(bits, destinationOffset = r * w, startIndex = 2, endIndex = 2 + w)
             val t = up2; up2 = up1; up1 = up0; up0 = t
         }
         return Jb2Shape(w, h, bits)
@@ -346,7 +346,7 @@ internal class Jb2Decoder(
         refRow(ref, cy - 1, xd2c, xdn1)
         val ctx = cbitdist
         while (dy >= 0) {
-            java.util.Arrays.fill(up0, 0.toByte())
+            up0.fill(0)
             // padded index = column + 2; column 0 -> 2
             var context = (up1[1].toInt() shl 10) or (up1[2].toInt() shl 9) or (up1[3].toInt() shl 8) or
                 (up0[1].toInt() shl 7) or (xup1[2].toInt() shl 6) or (xup0[1].toInt() shl 5) or
@@ -360,7 +360,7 @@ internal class Jb2Decoder(
                     (xup1[dx + 3].toInt() shl 6) or (xup0[dx + 4].toInt() shl 3) or
                     xdn1[dx + 4].toInt() or (n shl 7)
             }
-            System.arraycopy(up0, 2, bits, dy * dw, dw)
+            up0.copyInto(bits, destinationOffset = dy * dw, startIndex = 2, endIndex = 2 + dw)
             // next row
             val t1 = up1; up1 = up0; up0 = t1
             dy--
@@ -373,7 +373,7 @@ internal class Jb2Decoder(
 
     /** Fills a padded row (index i = target column i - 2) from reference row [row]. */
     private fun refRow(ref: Jb2Shape, row: Int, xd2c: Int, out: ByteArray) {
-        java.util.Arrays.fill(out, 0.toByte())
+        out.fill(0)
         if (row < 0 || row >= ref.h) return
         val ro = row * ref.w
         for (i in out.indices) {
@@ -385,11 +385,11 @@ internal class Jb2Decoder(
     // ---- numeric coder -------------------------------------------------------------------
 
     private fun resetNumCoder() {
-        java.util.Arrays.fill(roots, 0)
+        roots.fill(0)
         curNcell = 1
-        java.util.Arrays.fill(bitcells, 0.toByte())
-        java.util.Arrays.fill(leftcell, 0)
-        java.util.Arrays.fill(rightcell, 0)
+        bitcells.fill(0)
+        leftcell.fill(0)
+        rightcell.fill(0)
     }
 
     private fun allocCell(): Int {

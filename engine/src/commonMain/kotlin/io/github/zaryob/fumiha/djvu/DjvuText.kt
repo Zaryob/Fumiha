@@ -42,7 +42,13 @@ internal object DjvuTextParser {
             // DjVu ends columns, regions and paragraphs with VT, GS and US: show them as line breaks
             // (one char for one char, so offsets stay valid).
             if (cp == 0x0b || cp == 0x1d || cp == 0x1f) cp = '\n'.code
-            if (cp >= 0x10000) sb.appendCodePoint(cp) else sb.append(cp.toChar())
+            if (cp >= 0x10000) {
+                val u = cp - 0x10000
+                sb.append((0xD800 + (u ushr 10)).toChar())
+                sb.append((0xDC00 + (u and 0x3FF)).toChar())
+            } else {
+                sb.append(cp.toChar())
+            }
             for (k in 0..need) map[i + k] = start
             i += need + 1
         }
@@ -77,9 +83,8 @@ internal object DjvuTextParser {
             try {
                 val page = decodeZone(r, textSize, null, null, 0)
                 collectWords(page, utf, pageHeight, words)
-            } catch (e: DjvuFormatException) {
+            } catch (_: DjvuFormatException) {
                 // Keep the plain text even if the zone tree is damaged.
-            } catch (e: StackOverflowError) {
             }
         }
         return DjvuText(utf.text, words)

@@ -7,7 +7,7 @@ package io.github.zaryob.fumiha.djvu
  * A context is one byte of state (0..250) kept in a caller-owned [ByteArray], so the hot path does
  * no allocation and no boxing.
  */
-internal class ZpDecoder(private val data: ByteArray, private var pos: Int, private val end: Int) {
+class ZpDecoder(private val data: ByteArray, private var pos: Int, private val end: Int) {
     private var a = 0
     private var code = 0
     private var fence = 0
@@ -105,7 +105,7 @@ internal class ZpDecoder(private val data: ByteArray, private var pos: Int, priv
         }
     }
 
-    internal companion object {
+    companion object {
         val P = IntArray(256)
         val M = IntArray(256)
         val UP = IntArray(256)

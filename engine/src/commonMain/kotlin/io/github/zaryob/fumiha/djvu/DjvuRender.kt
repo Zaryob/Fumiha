@@ -1,7 +1,11 @@
 package io.github.zaryob.fumiha.djvu
 
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
 /** A colour layer at its native resolution: top-down 0xRRGGBB pixels, `red` page pixels per pixel. */
-internal class Plane(val w: Int, val h: Int, val rgb: IntArray, val red: Int, val offY: Double) {
+class Plane(val w: Int, val h: Int, val rgb: IntArray, val red: Int, val offY: Double) {
     companion object {
         /** djvulibre's rule: the subsample factor whose rounded-up page size matches the layer. */
         fun forPage(w: Int, h: Int, rgb: IntArray, pageW: Int, pageH: Int): Plane {
@@ -10,7 +14,7 @@ internal class Plane(val w: Int, val h: Int, val rgb: IntArray, val red: Int, va
                 if ((pageW + red - 1) / red == w && (pageH + red - 1) / red == h) break
                 red++
             }
-            if (red > 12) red = maxOf(1, Math.round(pageW.toDouble() / w).toInt())
+            if (red > 12) red = maxOf(1, (pageW.toDouble() / w).roundToInt())
             // Rows are anchored at the bottom of the page (DjVu's origin), so flip the offset.
             return Plane(w, h, rgb, red, h - pageH.toDouble() / red)
         }
@@ -18,7 +22,7 @@ internal class Plane(val w: Int, val h: Int, val rgb: IntArray, val red: Int, va
 }
 
 /** Bitonal mask, one bit per page pixel, rows top-down, packed into longs. */
-internal class Mask(val w: Int, val h: Int) {
+class Mask(val w: Int, val h: Int) {
     val rowWords = (w + 63) ushr 6
     val words = LongArray(rowWords * h)
     val rowNonEmpty = BooleanArray(h)
@@ -39,15 +43,15 @@ internal class Mask(val w: Int, val h: Int) {
         val w1 = (x1 - 1) ushr 6
         val m0 = -1L shl (x0 and 63)
         val m1 = -1L ushr (63 - ((x1 - 1) and 63))
-        if (w0 == w1) return java.lang.Long.bitCount(words[base + w0] and m0 and m1)
-        var n = java.lang.Long.bitCount(words[base + w0] and m0)
-        for (i in w0 + 1 until w1) n += java.lang.Long.bitCount(words[base + i])
-        n += java.lang.Long.bitCount(words[base + w1] and m1)
+        if (w0 == w1) return (words[base + w0] and m0 and m1).countOneBits()
+        var n = (words[base + w0] and m0).countOneBits()
+        for (i in w0 + 1 until w1) n += words[base + i].countOneBits()
+        n += (words[base + w1] and m1).countOneBits()
         return n
     }
 }
 
-internal class PageLayers(
+class PageLayers(
     val width: Int,
     val height: Int,
     val mask: Mask?,
@@ -102,7 +106,7 @@ internal object DjvuRenderer {
             val pb = ax.b[i] / red + off
             if (bilinear) {
                 val c = (pa + pb) * 0.5 - 0.5
-                var k = Math.floor(c).toInt()
+                var k = floor(c).toInt()
                 var fr = ((c - k) * 256).toInt()
                 if (k < 0) { k = 0; fr = 0 }
                 if (k >= len - 1) { k = len - 1; fr = 0 }
@@ -110,8 +114,8 @@ internal object DjvuRenderer {
                 t.i1[i] = minOf(k + 1, len - 1)
                 t.f[i] = fr
             } else {
-                var k0 = Math.floor(pa).toInt()
-                var k1 = Math.ceil(pb).toInt()
+                var k0 = floor(pa).toInt()
+                var k1 = ceil(pb).toInt()
                 if (k0 < 0) k0 = 0
                 if (k1 > len) k1 = len
                 if (k0 >= len) k0 = len - 1
@@ -188,7 +192,7 @@ internal object DjvuRenderer {
 
     fun render(layers: PageLayers, scale: Float, left: Int, top: Int, ow: Int, oh: Int): IntArray {
         val out = IntArray(ow * oh)
-        java.util.Arrays.fill(out, -0x1) // opaque white
+        out.fill(-0x1) // opaque white
         if (ow <= 0 || oh <= 0 || scale <= 0f) return out
         val inv = 1.0 / scale
         val cols = axis(ow, left, inv, layers.width)
@@ -210,8 +214,8 @@ internal object DjvuRenderer {
             val a = cols.a[ox]
             val b = cols.b[ox]
             finX[ox] = (b - a) / inv
-            val s = Math.floor(a).toInt()
-            var e = Math.ceil(b).toInt()
+            val s = floor(a).toInt()
+            var e = ceil(b).toInt()
             if (e <= s) e = s + 1
             xs[ox] = s
             xe[ox] = minOf(e, layers.width)
@@ -234,9 +238,9 @@ internal object DjvuRenderer {
             if (bgS != null) bgS.sampleRow(oy, cols.inside, bgRow)
             var anyInk = false
             if (mask != null) {
-                java.util.Arrays.fill(cov, 0.0)
-                val y0 = Math.floor(ya).toInt()
-                var y1 = Math.ceil(yb).toInt()
+                cov.fill(0.0)
+                val y0 = floor(ya).toInt()
+                var y1 = ceil(yb).toInt()
                 if (y1 <= y0) y1 = y0 + 1
                 if (y1 > mask.h) y1 = mask.h
                 for (y in y0 until y1) {
