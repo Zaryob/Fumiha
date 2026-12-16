@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import FumihaKit
 import PDFKit
@@ -27,11 +28,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
     private var textTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var stopScan = false
+    private let speaker = BookSpeaker()
+    private var speechMarks: [PDFAnnotation] = []
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     private var pickerMode: PickerMode?
 
     override init() {
         super.init()
+        speaker.changed = { [weak self] in self?.syncSpeech() }
+        speaker.failed = { [weak self] in self?.showMessage($0) }
+        speaker.focus = { [weak self] page, words, range in self?.showSentence(page, words: words, range: range) }
         refreshCatalog()
     }
 
@@ -277,6 +283,35 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             }
             return true
 
+        case "tts":
+            controller.reduceAction(action: "tts")
+            toggleSpeech()
+            return true
+        case "ttsPause":
+            speaker.togglePause()
+            return true
+        case "ttsSkip":
+            speaker.skip(payload == "-1" ? -1 : 1)
+            return true
+        case "ttsSpeed":
+            if let speed = Double(payload) { speaker.setSpeed(speed) }
+            return true
+        case "ttsSleep":
+            speaker.setSleep(Int(payload) ?? 0)
+            return true
+        case "ttsVoices":
+            let preferred = Set(Locale.preferredLanguages.map { String($0.prefix(2)) })
+            let options = AVSpeechSynthesisVoice.speechVoices().map { voice in
+                let locale = Locale.current.localizedString(forIdentifier: voice.language) ?? voice.language
+                return DeviceVoice(id: voice.identifier, label: "\(locale) · \(voice.name)",
+                                   preferred: preferred.contains(String(voice.language.prefix(2))))
+            }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+            controller.showVoices(options: options)
+            return true
+        case "ttsVoice":
+            speaker.setVoice(payload)
+            return true
+
         case "pdfOcr":
             guard let source = textSource else { return true }
             controller.showOcr()
@@ -315,6 +350,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
 
         case "turn", "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
             controller.reduceAction(action: action)
+            if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
             persistAndSyncReaderState()
             return true
 
@@ -322,6 +358,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             persistCurrentBookPosition(from: state)
             controller.reduceAction(action: action)
             let nextState = controller.currentState()
+            if speaker.active && !nextState.b(path: "r.tts", default: false) { speaker.stop() }
             if nextState.s(path: "screen", default: "library") == "library" {
                 cancelReaderTasks()
                 activeBookUiId = 0
@@ -509,11 +546,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         let next = FumihaIosRootKt.updatePageInState(state: currentState, page: pageOneBased, bookmarks: nil)
         controller.replaceState(next: next)
         persistCurrentBookPosition(from: next)
+        speaker.move(to: Int(pageOneBased))
     }
 
     private func persistAndSyncReaderState() {
         let state = controller.currentState()
         persistCurrentBookPosition(from: state)
+        speaker.move(to: Int(state.i(path: "r.page", default: 1)))
         if let pdfView = activePdfView {
             updateReaderPageViewOnMain(
                 view: pdfView,
@@ -565,9 +604,62 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         return chapters
     }
 
+    // MARK: - Read aloud
+
+    private func toggleSpeech() {
+        if speaker.active { speaker.stop(); return }
+        guard let source = textSource, let book = bookById[activeBookUiId] else { syncSpeech(); return }
+        let state = controller.currentState()
+        speaker.start(source: source, page: Int(state.i(path: "r.page", default: 1)),
+                      pages: Int(state.document.pages), title: book.title)
+    }
+
+    private func syncSpeech() {
+        let name = speaker.voiceID == "device" ? "" : AVSpeechSynthesisVoice(identifier: speaker.voiceID)?.name ?? ""
+        controller.speechState(active: speaker.active, paused: speaker.paused, waiting: speaker.waiting,
+                               speed: speaker.speed, sleep: Int32(speaker.sleepMinutes), voice: speaker.voiceID, name: name)
+    }
+
+    private func showSentence(_ number: Int, words: PageWords, range: NSRange?) {
+        for mark in speechMarks { mark.page?.removeAnnotation(mark) }
+        speechMarks.removeAll()
+        activePdfView?.highlightedSelections = nil
+        guard let range else { return }
+        let state = controller.currentState()
+        if number != state.i(path: "r.page", default: 1) {
+            controller.replaceState(next: FumihaIosRootKt.updatePageInState(state: state, page: Int32(number), bookmarks: nil))
+            persistAndSyncReaderState()
+        }
+        guard let view = activePdfView, let page = view.document?.page(at: number - 1) else { return }
+        if !words.recognized {
+            let original = (page.string ?? "") as NSString
+            let offset = original.range(of: words.text).location
+            guard offset != NSNotFound, let selection = page.selection(for:
+                NSRange(location: offset + range.location, length: range.length)) else { return }
+            selection.color = UIColor.systemYellow.withAlphaComponent(0.38)
+            view.highlightedSelections = [selection]
+            return
+        }
+        let bounds = view.convert(page.bounds(for: .cropBox), from: page)
+        var offset = 0
+        for line in words.lines {
+            let length = (line.text as NSString).length
+            defer { offset += length + 1 }
+            guard NSIntersectionRange(range, NSRange(location: offset, length: length)).length > 0 else { continue }
+            let rect = CGRect(x: bounds.minX + line.box.minX * bounds.width,
+                              y: bounds.minY + (1 - line.box.maxY) * bounds.height,
+                              width: line.box.width * bounds.width, height: line.box.height * bounds.height)
+            let mark = PDFAnnotation(bounds: view.convert(rect, to: page), forType: .highlight, withProperties: nil)
+            mark.color = UIColor.systemYellow.withAlphaComponent(0.38)
+            page.addAnnotation(mark)
+            speechMarks.append(mark)
+        }
+    }
+
     // MARK: - Page text, OCR and book search
 
     private func cancelReaderTasks() {
+        speaker.stop()
         textTask?.cancel()
         searchTask?.cancel()
         textSource = nil

@@ -29,6 +29,8 @@ import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
+import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
+import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
@@ -64,6 +66,10 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 
     fun dispatch(action: String) {
+        if (voices != null && (action == "dismissTool" || action == "back")) {
+            voices = null
+            return
+        }
         if (action.startsWith("pdfTextSize:")) {
             textSize = (textSize + action.substringAfter(':').toInt()).coerceIn(14, 32)
             return
@@ -76,6 +82,20 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
 
     fun bumpCovers() {
         coverRevision++
+    }
+
+    internal var voices by mutableStateOf<List<DeviceVoice>?>(null)
+
+    fun showVoices(options: List<DeviceVoice>) { voices = options }
+
+    fun speechState(active: Boolean, paused: Boolean, waiting: Boolean, speed: Double,
+                    sleep: Int, voice: String, name: String) {
+        if (!active) voices = null
+        state = state.update(
+            "r.tts" to active, "r.ttsPaused" to paused, "r.ttsWaiting" to waiting,
+            "r.speed" to speed, "r.sleep" to sleep, "r.tool.voice" to voice, "r.voice.name" to name,
+            "r.ttsOptions" to (active && state.b("r.ttsOptions")),
+        )
     }
 
     internal var ocr by mutableStateOf<PdfOcrSnapshot?>(null)
@@ -165,6 +185,7 @@ private fun FumihaIosAppRoot(
                     )
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize())
                 }
+                controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
                 controller.pageText?.let {
                     PdfTextDialog(it.page, state.document.pages, controller.textSize, it.text,
@@ -227,6 +248,7 @@ fun openBookInState(
             "r.panel" to null,
             "r.epub" to false,
             "r.searchSupported" to true,
+            "r.ttsSupported" to true,
             "r.find" to "",
             "r.search.scope" to "content",
             "r.search.results" to emptyList<ReaderResult>(),

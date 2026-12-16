@@ -1,6 +1,9 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.prototype.reader.SheetRow
+import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
+import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.reader.SharedOwnNamesSection
-import io.github.zaryob.fumiha.prototype.reader.SheetRow
 import io.github.zaryob.fumiha.prototype.reader.ShelfScreenBar
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
@@ -65,13 +67,18 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
     val voices = (state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()
     val selected = state.s("r.tool.voice")
     val languages = state.strings("r.voice.languages")
-    var everyLanguage by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Paper).consumeBackgroundTaps().testTag("voices-page")) {
-        ShelfScreenBar(stringResource(R.string.tools_offline_voices), close = { dispatch("dismissTool") })
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp)) {
+    val choices = voices.orEmpty().map { voice ->
+        val kin = voices.orEmpty().filter { it.locale == voice.locale }
+        val name = voice.locale.displayName
+        val label = if (kin.size > 1) "$name ${kin.indexOf(voice) + 1}" else name
+        DeviceVoice(voice.id, label, voice.locale.language in languages)
+    }
+    DeviceVoicesPage(choices, selected, dispatch,
+        beforeVoices = {
             if (state.b("r.voice.supported")) item { NaturalVoices(state, dispatch) }
             item { SharedOwnNamesSection(state, dispatch) }
-            item { Heading(stringResource(R.string.tools_voices_device)) }
+        },
+        deviceSettings = {
             item { DeviceEngines(state, dispatch) }
             if (voices != null) items(languages.distinct().filter { language -> voices.none { it.locale.sameLanguage(Locale.forLanguageTag(language)) } }) { language ->
                 val name = Locale.forLanguageTag(language).getDisplayLanguage(LocalConfiguration.current.locales[0])
@@ -82,24 +89,9 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
             }
             if (voices == null || voices.isEmpty()) {
                 item { Box(Modifier.padding(top = 10.dp)) { Words(stringResource(if (voices == null) R.string.tools_voices_loading else R.string.tools_no_offline_voices)) } }
-                return@LazyColumn
             }
-            // The reader's own languages first; the other fifty wait until they are asked for.
-            val near = voices.filter { it.locale.language in languages || it.id == selected }
-            val shown = if (everyLanguage) near + (voices - near.toSet()) else near
-            item { SheetRow(stringResource(R.string.tools_voice_auto), chosen = selected == DEVICE_VOICE) { dispatch("ttsVoice:$DEVICE_VOICE") } }
-            // Without keys: a name an engine gave to two voices would otherwise close the app.
-            items(shown) { voice ->
-                // Numbered within their language: the engine's own names say nothing to a reader.
-                val kin = voices.filter { it.locale == voice.locale }
-                val name = voice.locale.displayName
-                SheetRow(if (kin.size > 1) "$name ${kin.indexOf(voice) + 1}" else name, chosen = voice.id == selected) { dispatch("ttsVoice:${voice.id}") }
-            }
-            if (!everyLanguage && near.size < voices.size) item {
-                SheetRow(stringResource(R.string.tools_voice_other_languages, voices.size - near.size) + "  ›", last = true) { everyLanguage = true }
-            }
-        }
-    }
+        },
+    )
 }
 
 @Composable

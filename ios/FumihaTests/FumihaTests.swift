@@ -17,6 +17,7 @@ final class FumihaTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        store = nil
         if let tempRoot {
             try? FileManager.default.removeItem(at: tempRoot)
         }
@@ -460,6 +461,40 @@ final class FumihaTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(words.lines.last?.box.midX), 0.5)
         let coverage = try await reopened.coverage()
         XCTAssertEqual(coverage, [1])
+    }
+
+    func testSpeechSegmentsUsePDFKitOffsets() {
+        let text = "Fumiha 📖. Yeni bir sayfa açıldı!\n次のページです。"
+        let ranges = BookSpeaker.sentences(in: text)
+        XCTAssertEqual(ranges.count, 3)
+        XCTAssertEqual(ranges.map { (text as NSString).substring(with: $0) },
+                       ["Fumiha 📖.", "Yeni bir sayfa açıldı!", "次のページです。"])
+        XCTAssertTrue(BookSpeaker.sentences(in: "   \n").isEmpty)
+    }
+
+    @MainActor
+    func testPausedSpeechMovesBetweenPagesAndCancels() async throws {
+        let url = try makeSamplePDF(named: "speech.pdf", pageCount: 2, title: nil, author: nil)
+        let speaker = BookSpeaker()
+        let first = expectation(description: "First sentence")
+        let second = expectation(description: "Next page")
+        speaker.focus = { page, words, range in
+            guard range != nil else { return }
+            XCTAssertEqual(words.text, "Page \(page)")
+            if page == 1 { first.fulfill() } else { second.fulfill() }
+        }
+        speaker.start(source: PDFTextSource(url: url), page: 1, pages: 2, title: "Book")
+        speaker.togglePause()
+        await fulfillment(of: [first], timeout: 10)
+        XCTAssertTrue(speaker.paused)
+        speaker.skip(1)
+        await fulfillment(of: [second], timeout: 10)
+        speaker.setSleep(15)
+        XCTAssertEqual(speaker.sleepMinutes, 15)
+        speaker.stop()
+        XCTAssertFalse(speaker.active)
+        XCTAssertFalse(speaker.paused)
+        XCTAssertEqual(speaker.sleepMinutes, 0)
     }
 
     private func makeSamplePDF(

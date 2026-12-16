@@ -51,3 +51,4 @@
 "No bookmarks yet" = "しおりはまだありません";
 "Page %lld" = "%lld ページ";
 "Done" = "完了";
+"No readable text was found." = "読み取れるテキストがありません。";
