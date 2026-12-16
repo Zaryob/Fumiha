@@ -343,3 +343,21 @@ final class BookStore: @unchecked Sendable {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
+
+extension BookStore {
+    func saveInk(_ strokes: [DemoStroke], book: Book, slot: String) throws {
+        let fields = UiStateKt.encodeInkFieldsList(strokes: strokes)
+        let payload = fields.isEmpty ? nil : try String(decoding: JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+        try database().saveReaderAttachment(bookId: book.id, kind: "ink", slot: slot, payload: payload)
+    }
+
+    @MainActor
+    func loadInk(book: Book, into controller: FumihaIosController) throws {
+        let pages = try database().readerAttachments(bookId: book.id, kind: "ink")
+        for (slot, payload) in pages {
+            // Older backups may contain a damaged entry. Keep loading the other pages.
+            guard let strokes = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [[String: Any]] else { continue }
+            controller.restoreInk(slot: slot, strokes: strokes)
+        }
+    }
+}

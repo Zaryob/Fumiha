@@ -28,6 +28,7 @@ import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
+import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
@@ -82,6 +83,45 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
 
     fun bumpCovers() {
         coverRevision++
+    }
+
+    fun projectPage(book: Int, page: Int, left: Float, top: Float, width: Float, height: Float) {
+        if (book != state.i("r.book") || page != state.i("r.page") || width <= 0f || height <= 0f) return
+        val projection = InkProjection(left, top, width, height)
+        if (state.i("r.inkPage") != page || state.value("r.inkProjection") != projection) {
+            state = state.update("r.inkPage" to page, "r.inkProjection" to projection)
+        }
+    }
+
+    fun restoreInk(slot: String, strokes: List<Map<String, Any>>) {
+        val book = state.i("r.book")
+        val path = when {
+            slot == "notebook" -> "r.splitInk.$book"
+            slot.toIntOrNull() in 1..state.document.pages -> "r.ink.$book:$slot"
+            else -> return
+        }
+        state = state.update(path to strokes)
+    }
+
+    /** Both erasing several lines and undoing that erase write a single attachment. */
+    fun editInk(action: String): String? {
+        val previous = state
+        state = state.reduce(action)
+        val book = state.i("r.book")
+        val page = state.inkSheet()
+        val pagePath = "r.ink.$book:$page"
+        val splitPath = "r.splitInk.$book"
+        val split = when {
+            previous.value(pagePath) != state.value(pagePath) -> false
+            previous.value(splitPath) != state.value(splitPath) -> true
+            else -> return null
+        }
+        val path = if (split) splitPath else pagePath
+        state = state.update(
+            "r.inkHistory.$path.undo" to state.canUndoInk(split),
+            "r.inkHistory.$path.redo" to state.canRedoInk(split),
+        )
+        return if (split) "notebook" else page.toString()
     }
 
     internal var voices by mutableStateOf<List<DeviceVoice>?>(null)
@@ -202,7 +242,7 @@ private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 
 fun initialIosState(): UiState = initialCatalogState()
     .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0"))
-    .update("screen" to "library", "lib.view" to "grid")
+    .update("screen" to "library", "lib.view" to "cover")
 
 fun applyCatalogSnapshot(
     state: UiState,
@@ -242,6 +282,9 @@ fun openBookInState(
             "r.prev" to safePage,
             "r.bms" to bookmarks,
             "r.progress" to progress,
+            "r.ink" to null, "r.splitInk" to null, "r.inkHistory" to null,
+            "r.undoInk" to null, "r.redoInk" to null, "r.undoSplitInk" to null, "r.redoSplitInk" to null,
+            "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkProjection" to null,
             "r.loading" to false,
             "r.err" to false,
             "r.menu" to false,

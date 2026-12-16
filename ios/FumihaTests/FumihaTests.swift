@@ -497,6 +497,78 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(speaker.sleepMinutes, 0)
     }
 
+    @MainActor
+    func testReaderKeepsPencilInkAndBookmarksOnTheirPages() async throws {
+        let url = try makeSamplePDF(named: "ink.pdf", pageCount: 2, title: nil, author: nil)
+        let book = try await store.importPDF(from: url)
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.dispatch(action: "open:\(id)")
+        XCTAssertTrue(controller.currentState().b(path: "r.ttsSupported", default: false))
+        controller.dispatch(action: "bm")
+        controller.dispatch(action: "reader:tap:100:30:5")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+        let points = "23,97,752,21,-5 75,234,932,45,6"
+        controller.dispatch(action: "ink:5:#1E1D1B:\(points):pencil:4.0:")
+        XCTAssertTrue(controller.currentState().canUndoInk(split: false))
+        controller.dispatch(action: "eraseInkBatch:page:0")
+        XCTAssertTrue(controller.currentState().ink(split: false).isEmpty)
+        controller.dispatch(action: "undo:page")
+        controller.dispatch(action: "turn:-1")
+        XCTAssertTrue(controller.currentState().ink(split: false).isEmpty)
+        controller.dispatch(action: "open:\(id)")
+        XCTAssertEqual(controller.currentState().ints(path: "r.bms").map(\.intValue), [1])
+        controller.dispatch(action: "turn:1")
+        let stroke = try XCTUnwrap(controller.currentState().ink(split: false).first)
+        XCTAssertEqual(stroke.pts, points)
+        XCTAssertEqual(stroke.kind, "pencil")
+        XCTAssertEqual(stroke.w, 5)
+        XCTAssertEqual(stroke.pageWidth, 4)
+        XCTAssertTrue(try store.exportBackupJSON().contains(points))
+        controller.dispatch(action: "clearink:page")
+        XCTAssertTrue(try store.database().readerAttachments(bookId: book.id, kind: "ink").isEmpty)
+    }
+
+    @MainActor
+    func testSharedReaderProjectsInkOnTheDisplayedPage() async throws {
+        let url = try makeSamplePDF(named: "layout.pdf", pageCount: 2, title: "Fumiha", author: nil)
+        _ = try await store.importPDF(from: url)
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = bridge.makeViewController()
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.dispatch(action: "open:\(id)")
+        for number in 1...2 {
+            if number > 1 { controller.dispatch(action: "turn:1") }
+            for _ in 0..<100 where controller.currentState().i(path: "r.inkPage", default: 0) != number {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(controller.currentState().i(path: "r.inkPage", default: 0), Int32(number))
+            let box = try XCTUnwrap(controller.currentState().value(path: "r.inkProjection") as? InkProjection)
+            XCTAssertGreaterThan(box.width, 0)
+            XCTAssertEqual(box.width / box.height, 300.0 / 420, accuracy: 0.01)
+            if number == 1 {
+                controller.dispatch(action: "penTool:pen")
+                controller.dispatch(action: "ink:4:#1E1D1B:100,180 705,180:pen:4.0:")
+                try await Task.sleep(for: .milliseconds(350))
+            }
+        }
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

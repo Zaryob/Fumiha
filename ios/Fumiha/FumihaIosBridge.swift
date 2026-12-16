@@ -6,15 +6,43 @@ import UIKit
 import UniformTypeIdentifiers
 
 @MainActor
-final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDocumentPickerDelegate {
+final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegate {
     private enum PickerMode {
         case importPDF
         case restoreBackup
         case exportBackup(URL)
     }
 
-    private let store = BookStore()
-    private(set) lazy var controller: FumihaIosController = FumihaIosController(platform: self)
+    private let store: BookStore
+    private(set) lazy var controller = FumihaIosController(platform: Platform(self))
+
+    // Keep the weak link on the ARC side so the catalog closes even if Kotlin GC runs later.
+    private final class Platform: NSObject, FumihaIosPlatform {
+        weak var bridge: FumihaIosBridge?
+
+        init(_ bridge: FumihaIosBridge) { self.bridge = bridge }
+
+        func handleAction(action: String, state: UiState) -> Bool {
+            MainActor.assumeIsolated { [weak bridge] in
+                guard let bridge else { return false }
+                return bridge.handleActionOnMain(action: action, state: bridge.controller.currentState())
+            }
+        }
+
+        func loadCoverBytes(bookId: Int32) -> KotlinByteArray? {
+            bridge?.loadCoverBytes(bookId: bookId)
+        }
+
+        func createReaderPageView(bookId: Int32, page: Int32) -> UIView {
+            MainActor.assumeIsolated { [weak bridge] in bridge?.createReaderPageViewOnMain() ?? UIView() }
+        }
+
+        func updateReaderPageView(view: UIView, bookId: Int32, page: Int32, background: String) {
+            MainActor.assumeIsolated { [weak bridge] in
+                bridge?.updateReaderPageViewOnMain(view: view, bookId: bookId, page: page, background: background)
+            }
+        }
+    }
 
     private var idByBookKey: [String: Int32] = [:]
     private var bookById: [Int32: Book] = [:]
@@ -33,7 +61,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     private var pickerMode: PickerMode?
 
-    override init() {
+    init(store: BookStore = BookStore()) {
+        self.store = store
         super.init()
         speaker.changed = { [weak self] in self?.syncSpeech() }
         speaker.failed = { [weak self] in self?.showMessage($0) }
@@ -153,7 +182,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
 
     // MARK: - FumihaIosPlatform
 
-    nonisolated func loadCoverBytes(bookId: Int32) -> KotlinByteArray? {
+    nonisolated private func loadCoverBytes(bookId: Int32) -> KotlinByteArray? {
         let urlPair: (cover: URL, pdf: URL)? = DispatchQueue.main.sync {
             guard let book = bookById[bookId] else { return nil }
             return (store.cover(book), store.pdf(book))
@@ -175,15 +204,27 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         return data.kotlinBytes()
     }
 
-    nonisolated func createReaderPageView(bookId: Int32, page: Int32) -> UIView {
-        MainActor.assumeIsolated {
-            createReaderPageViewOnMain(bookId: bookId, page: page)
+    private func createReaderPageViewOnMain() -> UIView {
+        let pdfView = ReaderPDFView()
+        pdfView.onLayout = { [weak self, weak pdfView] in
+            guard let self, let pdfView, pdfView === self.activePdfView, !pdfView.bounds.isEmpty else { return }
+            if pdfView.document !== self.activePdfDocument {
+                let state = self.controller.currentState()
+                self.updateReaderPageViewOnMain(view: pdfView, bookId: self.activeBookUiId,
+                    page: state.i(path: "r.page", default: 1), background: state.readingBackground())
+            }
+            guard let page = pdfView.currentPage, let document = pdfView.document,
+                  document === self.activePdfDocument else { return }
+            let number = document.index(for: page)
+            guard number < document.pageCount else { return }
+            let bounds = pdfView.convert(page.bounds(for: pdfView.displayBox), from: page)
+            let scale = pdfView.traitCollection.displayScale
+            guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
+                  bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
+            self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
+                left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
+                width: Float(bounds.width * scale), height: Float(bounds.height * scale))
         }
-    }
-
-    private func createReaderPageViewOnMain(bookId: Int32, page: Int32) -> UIView {
-        let pdfView = PDFView()
-        pdfView.autoScales = true
         pdfView.displayMode = .singlePage
         pdfView.displayDirection = .horizontal
         pdfView.usePageViewController(true)
@@ -202,18 +243,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.handlePdfPageChanged()
+                self?.activePdfView?.setNeedsLayout()
             }
         }
 
         activePdfView = pdfView
-        updateReaderPageViewOnMain(view: pdfView, bookId: bookId, page: page, background: "doc")
         return pdfView
-    }
-
-    nonisolated func updateReaderPageView(view: UIView, bookId: Int32, page: Int32, background: String) {
-        MainActor.assumeIsolated {
-            updateReaderPageViewOnMain(view: view, bookId: bookId, page: page, background: background)
-        }
     }
 
     private func updateReaderPageViewOnMain(view: UIView, bookId: Int32, page: Int32, background: String) {
@@ -226,14 +261,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         default: UIColor(red: 0.97, green: 0.96, blue: 0.93, alpha: 1)
         }
 
-        if bookId != activeBookUiId || pdfView.document == nil {
-            if let book = bookById[bookId], let doc = PDFDocument(url: store.pdf(book)) {
-                activeBookUiId = bookId
-                activePdfDocument = doc
-                isSyncingPage = true
-                pdfView.document = doc
-                isSyncingPage = false
-            }
+        // Compose creates the view at zero size. Let PDFKit fit the page only after layout.
+        guard !pdfView.bounds.isEmpty, bookId == activeBookUiId, let document = activePdfDocument else { return }
+        if pdfView.document !== document {
+            isSyncingPage = true
+            pdfView.autoScales = true
+            pdfView.document = document
+            isSyncingPage = false
         }
 
         guard let doc = pdfView.document, doc.pageCount > 0 else { return }
@@ -243,14 +277,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             if currentIdx != clamped {
                 isSyncingPage = true
                 pdfView.go(to: targetPage)
+                pdfView.setNeedsLayout()
                 isSyncingPage = false
             }
-        }
-    }
-
-    nonisolated func handleAction(action: String, state: UiState) -> Bool {
-        MainActor.assumeIsolated {
-            handleActionOnMain(action: action, state: controller.currentState())
         }
     }
 
@@ -280,6 +309,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         case "reader" where payload.hasPrefix("tap:"):
             if let zone = payload.split(separator: ":").last {
                 controller.dispatch(action: "zone:\(zone)")
+            }
+            return true
+
+        case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
+             "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
+            if let book = bookById[activeBookUiId], let slot = controller.editInk(action: action) {
+                do {
+                    let strokes = controller.currentState().ink(split: slot == "notebook")
+                    try store.saveInk(strokes, book: book, slot: slot)
+                } catch {
+                    showMessage(error.localizedDescription)
+                }
             }
             return true
 
@@ -407,6 +448,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             chapters: chapters
         )
         controller.replaceState(next: next)
+        do {
+            try store.loadInk(book: book, into: controller)
+        } catch {
+            showMessage(error.localizedDescription)
+        }
     }
 
     private func handleCatalogAction(payload: String, state: UiState) -> Bool {
@@ -806,6 +852,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             current = presented
         }
         return current
+    }
+}
+
+/// PDFKit can finish laying out a new page after the Compose update has returned.
+private final class ReaderPDFView: PDFView {
+    var onLayout: () -> Void = {}
+    private var pending = false
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.pending = false
+            self?.onLayout()
+        }
     }
 }
 
