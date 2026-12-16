@@ -86,7 +86,22 @@ internal object VoicePrepare {
     }
 }
 
-internal fun preparedSpeech(context: Context) = PreparedSpeech(java.io.File(context.cacheDir, "speech"))
+/**
+ * Where speech is kept once it is made. Not among the app's cache, which the system, or a phone's own
+ * cleaner, may empty at any time: a chapter a slow phone took an hour to prepare is not to be made
+ * again because space was swept. What earlier versions kept there is moved over once.
+ */
+internal fun preparedSpeech(context: Context): PreparedSpeech {
+    val kept = java.io.File(context.noBackupFilesDir, "speech")
+    synchronized(PreparedSpeech) {
+        val earlier = java.io.File(context.cacheDir, "speech")
+        if (earlier.isDirectory) {
+            if (!kept.exists() && !earlier.renameTo(kept)) earlier.copyRecursively(kept, overwrite = false)
+            earlier.deleteRecursively()
+        }
+    }
+    return PreparedSpeech(kept)
+}
 
 /** Keeps the device at it behind a dark screen, and shows how far it is, with a way to stop. */
 internal class VoicePrepareService : Service() {

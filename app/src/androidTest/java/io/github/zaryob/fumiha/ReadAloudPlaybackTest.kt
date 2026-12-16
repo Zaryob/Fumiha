@@ -114,6 +114,24 @@ class ReadAloudPlaybackTest {
         kept.clear()
     }
 
+    /** Speech an earlier version kept among the cache, which the system may empty, is moved to stay. */
+    @Test fun preparedSpeechLeavesTheCacheForGood() {
+        val kept = File(context.noBackupFilesDir, "speech")
+        val earlier = File(context.cacheDir, "speech")
+        val before = kept.takeIf { it.exists() }?.let { File(context.noBackupFilesDir, "speech-before-test").also { b -> b.deleteRecursively(); it.renameTo(b) } }
+        try {
+            File(earlier, "ab/abcdef.pcm").apply { parentFile!!.mkdirs(); writeText("kept") }
+            val prepared = preparedSpeech(context)
+            assertTrue(!earlier.exists())
+            assertEquals("kept", File(kept, "ab/abcdef.pcm").readText())
+            assertTrue(prepared.bytes > 0)
+        } finally {
+            kept.deleteRecursively()
+            earlier.deleteRecursively()
+            before?.renameTo(kept)
+        }
+    }
+
     /** What was heard at one speed was made again for another, and going back a sentence waited for it. */
     @Test fun anotherSpeedNeedsNothingMadeAgain(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)
