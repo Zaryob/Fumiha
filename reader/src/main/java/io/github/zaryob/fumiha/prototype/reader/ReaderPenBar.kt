@@ -469,6 +469,8 @@ fun NotePenBar(
     canRedo: Boolean = false,
     /** Where the page can take an undone step forward again; the bar has no redo button without it. */
     redoAction: String? = null,
+    /** The bar stands at the bottom of its page, so its panel opens upwards. */
+    rise: Boolean = false,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     var panel by remember { mutableStateOf<String?>(null) }
@@ -536,7 +538,7 @@ fun NotePenBar(
         }
     }
     if (vertical) {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(BarEdge), verticalAlignment = Alignment.Top) { strip(); options() }
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(BarEdge), verticalAlignment = if (rise) Alignment.Bottom else Alignment.Top) { strip(); options() }
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(BarEdge)) { strip(); options() }
     }
@@ -658,7 +660,6 @@ private fun Modifier.barSelection(selected: Boolean): Modifier = this
 /** In a settings panel a choice keeps its own colours, so it is framed heavily instead. */
 private fun Modifier.penSelection(selected: Boolean, shape: RoundedCornerShape = ControlShape): Modifier = this
     .clip(shape)
-    .background(if (selected) PaperDeep else Color.Transparent)
     .border(if (selected) 2.5.dp else 0.dp, if (selected) Ink else Color.Transparent, shape)
 
 @Composable
@@ -768,10 +769,12 @@ private fun PenPanel(
     hasInk: Boolean,
     clearAction: String,
 ) {
+    // On its side the screen is too short for the pen's settings one under another: they stand side by side.
+    val twoColumns = (kind == "style" || kind == "shapes") && maxHeight < PEN_STYLE_HEIGHT
     Column(
         Modifier
             .registerOverlayBounds("penPanel")
-            .width(width)
+            .width(if (twoColumns) width * 1.9f else width)
             .heightIn(max = maxHeight)
             .clip(PanelShape)
             .background(Paper)
@@ -783,9 +786,9 @@ private fun PenPanel(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when (kind) {
-            "style" -> PenStylePanel(state)
+            "style" -> PenStylePanel(state, twoColumns)
             "eraser" -> PenEraserPanel(state, hasInk, clearAction)
-            "shapes" -> PenShapesPanel(state)
+            "shapes" -> PenShapesPanel(state, twoColumns)
             "lasso" -> {
                 PanelTitle(stringResource(R.string.reader_pen_lasso))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -811,11 +814,11 @@ private fun PanelLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PanelRule() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
 }
 
 @Composable
-private fun PenStylePanel(state: UiState) {
+private fun PenStylePanel(state: UiState, twoColumns: Boolean) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val slot = state.i("r.pen.slot")
     val tool = state.s("r.pen.tool")
@@ -824,24 +827,39 @@ private fun PenStylePanel(state: UiState) {
     var draft by remember(slot) { mutableStateOf<Int?>(null) }
     val shown = draft ?: committed
 
+    // What the pen writes like stands first and changes under the hand; what it is made of follows.
+    PenSampleStroke(tool, shown, state.displayInk(state.s("r.pen.color", "#1E1D1B")))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.reader_pen_settings), Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("${penTipLabel(tool)}, $shown", Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (state.penSlotCount() > PEN_SLOT_MIN) {
-            val removeLabel = stringResource(R.string.reader_pen_remove_slot)
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(ControlShape)
-                    .semantics { contentDescription = removeLabel }
-                    .action("penPresetRemove:$slot", role = Role.Button),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon("trash", Modifier.size(20.dp), Ink)
-            }
+            T(tr("Sil"), "penPresetRemove:$slot", horizontalPadding = 10.dp, outlined = false)
         }
     }
     PanelRule()
-    PanelLabel(stringResource(R.string.reader_pen_tip))
+    val tips: @Composable () -> Unit = { PenTips(tool) }
+    val width: @Composable () -> Unit = {
+        PenWidthSlider(
+            committed = committed,
+            shown = shown,
+            onPreview = { draft = it },
+            onCommit = { dispatch("set:r.pen.w:$it") },
+        )
+    }
+    if (twoColumns) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { tips(); width() }
+        Column(Modifier.weight(1f)) { PenColorRow(state) }
+    } else {
+        tips()
+        width()
+        PanelRule()
+        PenColorRow(state)
+    }
+}
+
+/** The pen's tips, and under the fountain pen its nibs. */
+@Composable
+private fun PenTips(tool: String) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal").chunked(3).forEach { rowTips ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -864,8 +882,8 @@ private fun PenStylePanel(state: UiState) {
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
                         Icon(penTipIcon(tip), Modifier.size(22.dp), Ink)
-                        Text(label, color = Ink, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1, softWrap = false)
+                        Text(label, color = Ink, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -894,33 +912,12 @@ private fun PenStylePanel(state: UiState) {
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
                     Icon(penTipIcon(nib), Modifier.size(22.dp), Ink)
-                    Text(label, color = Ink, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text(label, color = Ink, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PanelLabel(tr("Kalınlık"), Modifier.weight(1f))
-        Text("$shown", color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    }
-    Column {
-        PenWidthSlider(
-            committed = committed,
-            shown = shown,
-            onPreview = { draft = it },
-            onCommit = { dispatch("set:r.pen.w:$it") },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.reader_pen_thin), color = InkSecondary, fontSize = 13.sp)
-            Text(stringResource(R.string.reader_pen_thick), color = InkSecondary, fontSize = 13.sp)
-        }
-    }
-    PanelRule()
-    PanelLabel(stringResource(R.string.reader_pen_color))
-    PenColorRow(state)
-    PanelRule()
-    PenSampleStroke(tool, shown, state.displayInk(state.s("r.pen.color", "#1E1D1B")))
 }
 
 /**
@@ -1026,11 +1023,6 @@ private fun PenColorRow(state: UiState) {
         "#1E1D1B" to "Siyah", "#555555" to "Koyu gri", "#8C867C" to "Gri", "#F2EFE9" to "Beyaz",
     )
     val active = state.s("r.pen.color", "#1E1D1B")
-    val normalizedHex = when {
-        active == "#000" -> "#1E1D1B"
-        active == "#777" -> "#8C867C"
-        else -> active.uppercase()
-    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         colors.chunked(4).forEach { rowColors ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1042,7 +1034,7 @@ private fun PenColorRow(state: UiState) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(48.dp)
                             .clip(ControlShape)
                             .semantics {
                                 contentDescription = label
@@ -1052,23 +1044,18 @@ private fun PenColorRow(state: UiState) {
                         contentAlignment = Alignment.Center,
                     ) {
                         // The ring and check mark the choice without relying on hue.
-                        if (selected) Box(Modifier.size(38.dp).border(2.dp, Ink, CircleShape))
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(fill).border(1.dp, InkTertiary, CircleShape))
+                        if (selected) Box(Modifier.size(42.dp).border(2.5.dp, Ink, CircleShape))
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(fill).border(1.dp, Ink, CircleShape))
                         if (selected) Icon("done", Modifier.size(16.dp), if (fill.luminance() > 0.45f) Ink else Paper)
                     }
                 }
                 repeat(4 - rowColors.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        val activeName = colors.firstOrNull { (hex, _) ->
+        // Said in words too: on a colour panel neighbouring cloths of ink look alike.
+        colors.firstOrNull { (hex, _) ->
             active.equals(hex, ignoreCase = true) || (hex == "#1E1D1B" && active == "#000") || (hex == "#8C867C" && active == "#777")
-        }?.second?.let { tr(it) }
-        Text(
-            listOfNotNull(activeName, normalizedHex).joinToString(" · "),
-            color = InkSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
+        }?.let { (_, name) -> Text(tr(name), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
     }
 }
 
@@ -1076,11 +1063,13 @@ private fun PenColorRow(state: UiState) {
 private fun PenSampleStroke(tool: String, width: Int, color: Color) {
     val label = stringResource(R.string.reader_pen_sample)
     val marker = inkMultipliesOntoPage(tool)
-    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = if (marker) Alignment.Center else Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().height(60.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        // A marker is judged by the words under it; a pen by its own line.
+        if (marker) Text(label, color = Ink, fontFamily = FontFamily.Serif, fontSize = 20.sp)
         Canvas(Modifier.matchParentSize()) {
             val stroke = penToolWidth(tool, width.toFloat()).dp.toPx().coerceAtMost(size.height * 0.6f)
-            val y = if (marker) size.height / 2f else size.height - stroke / 2f - 4.dp.toPx()
-            val bend = if (marker) 2.dp.toPx() else 5.dp.toPx()
+            val y = size.height / 2f
+            val bend = if (marker) 1.dp.toPx() else 18.dp.toPx()
             val edge = 12.dp.toPx() + stroke / 2f
             val line = Path().apply {
                 moveTo(edge, y)
@@ -1093,9 +1082,11 @@ private fun PenSampleStroke(tool: String, width: Int, color: Color) {
                 blendMode = if (marker) BlendMode.Multiply else BlendMode.SrcOver,
             )
         }
-        Text(label, color = Ink, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 18.sp)
     }
 }
+
+/** The height the pen's settings need one under another; below it they stand in two columns. */
+private val PEN_STYLE_HEIGHT = 640.dp
 
 @Composable
 private fun PenRow(
@@ -1253,7 +1244,7 @@ private fun lineStyleLabel(style: String): String = stringResource(when (style) 
 
 /** The shapes, their line styles, colour and thickness, as on the device's own shape picker. */
 @Composable
-private fun PenShapesPanel(state: UiState) {
+private fun PenShapesPanel(state: UiState, twoColumns: Boolean) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val activeShape = state.penShape()
     val activeDash = state.penDash()
@@ -1262,74 +1253,85 @@ private fun PenShapesPanel(state: UiState) {
     var draft by remember { mutableStateOf<Int?>(null) }
     val shown = draft ?: committed
     PanelTitle(stringResource(R.string.reader_pen_shapes))
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        penShapes.chunked(5).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { key ->
-                    val active = activeShape == key
-                    val label = penShapeLabel(key)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .penSelection(active)
-                            .semantics { contentDescription = label }
-                            .choice(active)
-                            .action("penShape:$key", role = Role.Button),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        PenShapeGlyph(key, lineColor, Modifier.size(30.dp))
+    val shapes: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            penShapes.chunked(5).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { key ->
+                        val active = activeShape == key
+                        val label = penShapeLabel(key)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = 56.dp)
+                                .penSelection(active)
+                                .semantics { contentDescription = label }
+                                .choice(active)
+                                .action("penShape:$key", role = Role.Button),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PenShapeGlyph(key, lineColor, Modifier.size(30.dp))
+                        }
                     }
+                    repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        PanelRule()
+        PenRow(
+            "fill",
+            stringResource(R.string.reader_pen_fill_area),
+            Modifier.action("penTool:fill", role = Role.Button),
+        )
     }
-    PanelRule()
-    PenRow(
-        "fill",
-        stringResource(R.string.reader_pen_fill_area),
-        Modifier.action("penTool:fill", role = Role.Button),
-    )
-    PanelRule()
-    PanelLabel(stringResource(R.string.reader_pen_line_style))
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        shapeLineStyles.chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { style ->
-                    val active = activeDash == style
-                    val label = lineStyleLabel(style)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .penSelection(active)
-                            .semantics { contentDescription = label }
-                            .choice(active)
-                            .action("penDash:$style", role = Role.Button),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LineStyleGlyph(style, lineColor, Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 8.dp))
+    val line: @Composable () -> Unit = {
+        PanelLabel(stringResource(R.string.reader_pen_line_style))
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            shapeLineStyles.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { style ->
+                        val active = activeDash == style
+                        val label = lineStyleLabel(style)
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .penSelection(active)
+                                .semantics { contentDescription = label }
+                                .choice(active)
+                                .action("penDash:$style", role = Role.Button),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LineStyleGlyph(style, lineColor, Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 8.dp))
+                        }
                     }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        PanelRule()
+        PanelLabel(stringResource(R.string.reader_pen_color))
+        PenColorRow(state)
+        PanelRule()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PanelLabel(stringResource(R.string.reader_pen_line_width), Modifier.weight(1f))
+            Text("$shown", color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        PenWidthSlider(
+            committed = committed,
+            shown = shown,
+            onPreview = { draft = it },
+            onCommit = { dispatch("set:r.pen.w:$it") },
+        )
     }
-    PanelRule()
-    PanelLabel(stringResource(R.string.reader_pen_color))
-    PenColorRow(state)
-    PanelRule()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        PanelLabel(stringResource(R.string.reader_pen_line_width), Modifier.weight(1f))
-        Text("$shown", color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    if (twoColumns) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { shapes() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { line() }
+    } else {
+        shapes()
+        PanelRule()
+        line()
     }
-    PenWidthSlider(
-        committed = committed,
-        shown = shown,
-        onPreview = { draft = it },
-        onCommit = { dispatch("set:r.pen.w:$it") },
-    )
 }
 
 @Composable
