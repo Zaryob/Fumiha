@@ -26,8 +26,31 @@ struct PageWords: Codable, Sendable {
     }
 }
 
+protocol BookTextReading: AnyObject, Sendable {
+    func read(_ number: Int, recognizeIfNeeded: Bool) async throws -> PageWords
+}
+
+extension BookTextReading {
+    func read(_ number: Int) async throws -> PageWords {
+        try await read(number, recognizeIfNeeded: true)
+    }
+}
+
+final class StaticBookTextSource: BookTextReading, @unchecked Sendable {
+    private let pageProvider: @MainActor (Int) -> String
+
+    init(pageProvider: @escaping @MainActor (Int) -> String) {
+        self.pageProvider = pageProvider
+    }
+
+    func read(_ number: Int, recognizeIfNeeded: Bool) async throws -> PageWords {
+        let text = await pageProvider(number)
+        return PageWords(embedded: text)
+    }
+}
+
 /// Use a separate PDFKit document on a serial executor. The visible PDFView stays on the main actor.
-actor PDFTextSource {
+actor PDFTextSource: BookTextReading {
     enum Outcome { case cached, recognized, empty }
 
     let url: URL

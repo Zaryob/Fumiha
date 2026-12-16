@@ -55,7 +55,7 @@ final class FumihaTests: XCTestCase {
         try FileManager.default.copyItem(at: source, to: nested.appending(path: "book.PDF"))
         try FileManager.default.copyItem(at: source, to: folder.appending(path: "same.pdf"))
         try Data("broken".utf8).write(to: folder.appending(path: "broken.pdf"))
-        try Data("ignore".utf8).write(to: nested.appending(path: "note.txt"))
+        try Data("ignore".utf8).write(to: nested.appending(path: "note.bin"))
         let count = try await store.importFolder(folder)
         XCTAssertEqual(count, 1)
         try FileManager.default.removeItem(at: folder)
@@ -826,6 +826,138 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(reloaded.template_, "cornell")
         XCTAssertEqual(reloaded.cover, "slate")
         XCTAssertEqual(bridge2.controller.currentState().studyEntries().count, 2)
+    }
+
+    func testZipArchiveAndEpubImportParsesMetadataTocAndChapters() async throws {
+        let containerXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+          <rootfiles>
+            <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+          </rootfiles>
+        </container>
+        """
+        let opfXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>Kayıp Kütüphane</dc:title>
+            <dc:creator>Deneme Yazar</dc:creator>
+            <dc:language>tr</dc:language>
+          </metadata>
+          <manifest>
+            <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+            <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+            <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+          </manifest>
+          <spine toc="ncx">
+            <itemref idref="ch1"/>
+            <itemref idref="ch2"/>
+          </spine>
+        </package>
+        """
+        let ncxXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+          <navMap>
+            <navPoint id="p1" playOrder="1"><navLabel><text>Bölüm 1</text></navLabel><content src="ch1.xhtml"/></navPoint>
+            <navPoint id="p2" playOrder="2"><navLabel><text>Bölüm 2</text></navLabel><content src="ch2.xhtml"/></navPoint>
+          </navMap>
+        </ncx>
+        """
+        let ch1Html = "<html><body><h1>Birinci Bölüm</h1><p>İstanbul sabahında ilk satır.</p></body></html>"
+        let ch2Html = "<html><body><h1>İkinci Bölüm</h1><p>Devam eden paragraf burada.</p></body></html>"
+
+        let archiveData = ZipArchive.createStoredArchive(entries: [
+            ("mimetype", Data("application/epub+zip".utf8)),
+            ("META-INF/container.xml", Data(containerXml.utf8)),
+            ("OEBPS/content.opf", Data(opfXml.utf8)),
+            ("OEBPS/toc.ncx", Data(ncxXml.utf8)),
+            ("OEBPS/ch1.xhtml", Data(ch1Html.utf8)),
+            ("OEBPS/ch2.xhtml", Data(ch2Html.utf8)),
+        ])
+        let epubURL = tempRoot.appending(path: "sample.epub")
+        try archiveData.write(to: epubURL)
+
+        let imported = try await store.importBook(from: epubURL)
+        XCTAssertEqual(imported.format, "EPUB")
+        XCTAssertEqual(imported.title, "Kayıp Kütüphane")
+        XCTAssertEqual(imported.author, "Deneme Yazar")
+        XCTAssertEqual(imported.pages, 2)
+
+        let opened = try BookDocumentLoader.open(url: store.bookFile(imported), format: .epub)
+        XCTAssertFalse(opened.isFixedLayout)
+        XCTAssertEqual(opened.pageCount, 2)
+        XCTAssertEqual(opened.chapters().map(\.title), ["Bölüm 1", "Bölüm 2"])
+        XCTAssertTrue(opened.pageText(at: 0).contains("İstanbul sabahında"))
+    }
+
+    func testImportTxtFb2AndCbzBooksAndRenderFixedPages() async throws {
+        // TXT
+        let txtURL = tempRoot.appending(path: "notes.txt")
+        try "Birinci paragraf Türkçe şğüöçı.\n\nİkinci paragraf burada.".write(to: txtURL, atomically: true, encoding: .utf8)
+        let txtBook = try await store.importBook(from: txtURL)
+        XCTAssertEqual(txtBook.format, "TXT")
+        let openedTxt = try BookDocumentLoader.open(url: store.bookFile(txtBook), format: .txt)
+        XCTAssertFalse(openedTxt.isFixedLayout)
+        XCTAssertTrue(openedTxt.pageText(at: 0).contains("Türkçe"))
+
+        // FB2
+        let fb2Xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+          <description><title-info>
+            <author><first-name>Ahmet</first-name><last-name>Yılmaz</last-name></author>
+            <book-title>FB2 Denemesi</book-title>
+          </title-info></description>
+          <body>
+            <section><title><p>Giriş</p></title><p>İlk bölüm metni.</p></section>
+          </body>
+        </FictionBook>
+        """
+        let fb2URL = tempRoot.appending(path: "story.fb2")
+        try fb2Xml.write(to: fb2URL, atomically: true, encoding: .utf8)
+        let fb2Book = try await store.importBook(from: fb2URL)
+        XCTAssertEqual(fb2Book.format, "FB2")
+        XCTAssertEqual(fb2Book.title, "FB2 Denemesi")
+        XCTAssertEqual(fb2Book.author, "Ahmet Yılmaz")
+
+        // CBZ
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 60)).image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 60))
+        }
+        let pngData = try XCTUnwrap(img.pngData())
+        let cbzData = ZipArchive.createStoredArchive(entries: [
+            ("001.png", pngData),
+            ("002.png", pngData),
+        ])
+        let cbzURL = tempRoot.appending(path: "comic.cbz")
+        try cbzData.write(to: cbzURL)
+        let cbzBook = try await store.importBook(from: cbzURL)
+        XCTAssertEqual(cbzBook.format, "CBZ")
+        XCTAssertEqual(cbzBook.pages, 2)
+        let openedCbz = try BookDocumentLoader.open(url: store.bookFile(cbzBook), format: .cbz)
+        XCTAssertTrue(openedCbz.isFixedLayout)
+        if case let .cbz(parsedCbz) = openedCbz {
+            XCTAssertNotNil(parsedCbz.image(at: 0))
+            let rendered = PdfPageRenderer.render(
+                rasterImage: try XCTUnwrap(parsedCbz.image(at: 0)),
+                pageOneBased: 1,
+                regionIndex: 0,
+                options: .standard,
+                viewportSize: CGSize(width: 200, height: 300),
+                scale: 1.0
+            )
+            XCTAssertNotNil(rendered)
+        } else {
+            XCTFail("Expected CBZ opened book")
+        }
+    }
+
+    func testSharedKotlinDjvuDecoderValidatesHeaderOnIos() {
+        let bogus = Data("NOT_A_DJVU_FILE".utf8).toKotlinByteArray()
+        XCTAssertThrowsError(try FumihaIosRootKt.openDjvuFromBytes(bytes: bogus))
     }
 
     private func makeSamplePDF(

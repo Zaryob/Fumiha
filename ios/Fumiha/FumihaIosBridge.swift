@@ -72,7 +72,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private weak var activeHostView: ReaderPageHostView?
     private weak var activePdfView: PDFView?
     private var activeBookUiId: Int32 = 0
-    private var activePdfDocument: PDFDocument?
+    private var activeOpenedDocument: OpenedBookDocument?
+    private var activePdfDocument: PDFDocument? {
+        if case let .pdf(doc) = activeOpenedDocument { return doc }
+        return nil
+    }
     private var currentRegionIndex: Int = 0
     private var isSyncingPage = false
 
@@ -80,7 +84,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var comparisonBookUiId: Int32 = 0
     private var comparisonPdfDocument: PDFDocument?
 
-    private var textSource: PDFTextSource?
+    private var pdfTextSource: PDFTextSource?
+    private var anyTextSource: (any BookTextReading)?
     private var textTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var stopScan = false
@@ -175,6 +180,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let progress = Int32(book.progress ?? CatalogDatabase.progressForPage(book.page, total: book.pages))
             let mb = Double(book.size) / (1024.0 * 1024.0)
             let openedMs = Int64((book.lastOpened.timeIntervalSince1970 * 1000.0).rounded())
+            let fmt = book.format.uppercased()
+            let isFixed = fmt == "PDF" || fmt == "CBZ" || fmt == "DJVU"
             return DemoBook(
                 id: uiId,
                 t: book.title,
@@ -189,7 +196,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 last: lastRank[book.id] ?? 0,
                 added: addedRank[book.id] ?? 0,
                 pages: Int32(book.pages),
-                fixed: true,
+                fixed: isFixed,
                 filename: book.filename,
                 favorite: book.favorite,
                 folderIds: Set<String>(),
@@ -326,21 +333,32 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     // MARK: - FumihaIosPlatform
 
     nonisolated private func loadCoverBytes(bookId: Int32) -> KotlinByteArray? {
-        let urlPair: (cover: URL, pdf: URL)? = DispatchQueue.main.sync {
+        let info: (cover: URL, file: URL, format: String)? = DispatchQueue.main.sync {
             guard let book = bookById[bookId] else { return nil }
-            return (store.cover(book), store.pdf(book))
+            return (store.cover(book), store.bookFile(book), book.format)
         }
-        guard let urlPair else { return nil }
+        guard let info else { return nil }
 
         let imageData: Data?
-        if let saved = try? Data(contentsOf: urlPair.cover), !saved.isEmpty {
+        if let saved = try? Data(contentsOf: info.cover), !saved.isEmpty {
             imageData = saved
-        } else if let doc = PDFDocument(url: urlPair.pdf),
-                  let firstPage = doc.page(at: 0) {
-            let thumb = firstPage.thumbnail(of: CGSize(width: 240, height: 340), for: .mediaBox)
-            imageData = thumb.jpegData(compressionQuality: 0.85)
         } else {
-            imageData = nil
+            switch info.format.uppercased() {
+            case "PDF":
+                if let doc = PDFDocument(url: info.file), let firstPage = doc.page(at: 0) {
+                    let thumb = firstPage.thumbnail(of: CGSize(width: 240, height: 340), for: .mediaBox)
+                    imageData = thumb.jpegData(compressionQuality: 0.85)
+                } else {
+                    imageData = nil
+                }
+            case "CBZ":
+                imageData = try? CbzBook(url: info.file).coverData()
+            case "DJVU":
+                imageData = (try? DjvuBook(url: info.file).renderImage(at: 0, maxDimension: 360))?
+                    .jpegData(compressionQuality: 0.85)
+            default:
+                imageData = nil
+            }
         }
 
         guard let data = imageData, !data.isEmpty else { return nil }
@@ -348,15 +366,37 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     nonisolated func loadPageThumbnailBytes(bookId: Int32, page: Int32) -> KotlinByteArray? {
-        let pdfURL: URL? = DispatchQueue.main.sync {
+        let info: (file: URL, format: String)? = DispatchQueue.main.sync {
             guard let book = bookById[bookId] else { return nil }
-            return store.pdf(book)
+            return (store.bookFile(book), book.format)
         }
-        guard let pdfURL,
-              let doc = PDFDocument(url: pdfURL),
-              let pdfPage = doc.page(at: Int(page) - 1) else { return nil }
-        let thumb = pdfPage.thumbnail(of: CGSize(width: 240, height: 320), for: .cropBox)
-        guard let data = thumb.jpegData(compressionQuality: 0.78), !data.isEmpty else { return nil }
+        guard let info else { return nil }
+        let idx = max(0, Int(page) - 1)
+        let data: Data?
+        switch info.format.uppercased() {
+        case "PDF":
+            if let doc = PDFDocument(url: info.file), let pdfPage = doc.page(at: idx) {
+                let thumb = pdfPage.thumbnail(of: CGSize(width: 240, height: 320), for: .cropBox)
+                data = thumb.jpegData(compressionQuality: 0.78)
+            } else {
+                data = nil
+            }
+        case "CBZ":
+            if let cbz = try? CbzBook(url: info.file), let img = cbz.image(at: idx) {
+                data = img.jpegData(compressionQuality: 0.78)
+            } else {
+                data = nil
+            }
+        case "DJVU":
+            if let djvu = try? DjvuBook(url: info.file), let img = djvu.renderImage(at: idx, maxDimension: 320) {
+                data = img.jpegData(compressionQuality: 0.78)
+            } else {
+                data = nil
+            }
+        default:
+            data = nil
+        }
+        guard let data, !data.isEmpty else { return nil }
         return data.kotlinBytes()
     }
 
@@ -429,13 +469,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let bookId = state.i(path: "r.book", default: 0)
         let page = state.i(path: "r.page", default: 1)
         let options = PdfRenderOptions(state: state)
-        let doc = (bookId == activeBookUiId) ? activePdfDocument : nil
+        let doc = (bookId == activeBookUiId) ? activeOpenedDocument : nil
+        let verticalRTL: Bool = {
+            if case let .flow(flow) = doc { return flow.isVerticalRTL }
+            return false
+        }()
+        let flowStyle = FlowTypographyStyle(state: state, verticalRTL: verticalRTL)
         host.update(
-            document: doc,
+            openedDocument: doc,
             bookId: bookId,
             page: page,
             regionIndex: currentRegionIndex,
             options: options,
+            flowStyle: flowStyle,
             isSyncingPage: &isSyncingPage
         )
     }
@@ -684,7 +730,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "pdfOcr":
-            guard let source = textSource else { return true }
+            guard let source = pdfTextSource else {
+                showMessage("OCR sadece PDF sayfalarında çalışır.")
+                return true
+            }
             controller.showOcr()
             let number = Int(state.i(path: "r.page", default: 1))
             textTask?.cancel()
@@ -764,7 +813,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 closeComparison(state: nextState)
                 cancelReaderTasks()
                 activeBookUiId = 0
-                activePdfDocument = nil
+                activeOpenedDocument = nil
                 refreshCatalog()
             } else {
                 let nextBook = nextState.i(path: "r.book", default: 0)
@@ -783,24 +832,44 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func openBook(uiId: Int32) {
         guard var book = bookById[uiId] else { return }
-        guard let doc = PDFDocument(url: store.pdf(book)) else {
-            showMessage(BookError.unreadable.localizedDescription)
+        let fileURL = store.bookFile(book)
+        let resolvedFormat = BookFormat.companion.detect(name: fileURL.lastPathComponent, mime: "")
+            ?? BookFormat.companion.detect(name: book.filename, mime: "")
+            ?? .pdf
+        let opened: OpenedBookDocument
+        do {
+            opened = try BookDocumentLoader.open(url: fileURL, format: resolvedFormat, fallbackTitle: book.title)
+        } catch {
+            showMessage(error.localizedDescription)
             return
         }
+
         finishReadingSession()
         cancelReaderTasks()
-        textSource = PDFTextSource(url: store.pdf(book))
+        activeBookUiId = uiId
+        activeOpenedDocument = opened
+        if case .pdf = opened {
+            let pdfSrc = PDFTextSource(url: fileURL)
+            pdfTextSource = pdfSrc
+            anyTextSource = pdfSrc
+        } else {
+            pdfTextSource = nil
+            anyTextSource = StaticBookTextSource { [weak self] pageNum in
+                guard let self, self.activeBookUiId == uiId else { return "" }
+                return self.activeOpenedDocument?.pageText(at: max(0, pageNum - 1)) ?? ""
+            }
+        }
+
         book.lastOpened = Date()
         bookById[uiId] = book
         try? store.save(book)
         startReadingSession(for: book.id)
 
         currentRegionIndex = 0
-        activeBookUiId = uiId
-        activePdfDocument = doc
-        let chapters = extractChapters(from: doc.outlineRoot, in: doc, level: 0)
-        let totalPages = Int32(max(1, doc.pageCount))
-        let page = Int32(max(1, min(doc.pageCount, book.page)))
+        let totalCount = max(1, opened.pageCount)
+        let chapters = opened.chapters()
+        let totalPages = Int32(totalCount)
+        let page = Int32(max(1, min(totalCount, book.page)))
         let bookmarks = book.bookmarks.sorted().map { KotlinInt(value: Int32($0)) }
 
         let next = FumihaIosRootKt.openBookInState(
@@ -809,7 +878,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             page: page,
             totalPages: totalPages,
             bookmarks: bookmarks,
-            chapters: chapters
+            chapters: chapters,
+            isReflowable: !opened.isFixedLayout
         )
         controller.replaceState(next: next)
         do {
@@ -832,8 +902,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "openFile":
             controller.reduceAction(action: "sheet:")
+            let epubType = UTType(filenameExtension: "epub") ?? .data
             presentPicker(
-                UIDocumentPickerViewController(forOpeningContentTypes: [.pdf], asCopy: true),
+                UIDocumentPickerViewController(
+                    forOpeningContentTypes: [.pdf, epubType, .plainText, .zip, .xml, .data, .item],
+                    asCopy: true
+                ),
                 allowsMultiple: true,
                 mode: .importPDF
             )
@@ -939,7 +1013,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "share", "external":
             if let uiId = Int32(arg), let book = bookById[uiId] {
-                let url = store.pdf(book)
+                let url = store.bookFile(book)
                 if FileManager.default.fileExists(atPath: url.path) {
                     presentShareSheet(for: url)
                 }
@@ -1420,9 +1494,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func stepRegionOrTurn(delta: Int32, state: UiState) -> Bool {
         let options = PdfRenderOptions(state: state)
         guard ["columns", "comic", "custom"].contains(options.layout),
-              let doc = activePdfDocument else { return false }
+              let opened = activeOpenedDocument, opened.isFixedLayout else { return false }
+        let pageCount = max(1, opened.pageCount)
         let page = Int(state.i(path: "r.page", default: 1))
-        guard let pdfPage = doc.page(at: max(0, min(doc.pageCount - 1, page - 1))) else { return false }
+        let pdfPage = activePdfDocument?.page(at: max(0, min(pageCount - 1, page - 1)))
         let regions = PdfPageRenderer.regionRects(for: pdfPage, pageNumber: page, options: options)
         let candidate = currentRegionIndex + Int(delta)
         if (0..<regions.count).contains(candidate) {
@@ -1430,9 +1505,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         }
         let targetPage = Int(page) + Int(delta)
-        guard (1...doc.pageCount).contains(targetPage), let nextPdfPage = doc.page(at: targetPage - 1) else {
-            return false
-        }
+        guard (1...pageCount).contains(targetPage) else { return false }
+        let nextPdfPage = activePdfDocument?.page(at: targetPage - 1)
         let nextRegions = PdfPageRenderer.regionRects(for: nextPdfPage, pageNumber: targetPage, options: options)
         currentRegionIndex = delta > 0 ? 0 : max(0, nextRegions.count - 1)
         controller.reduceAction(action: "jump:\(targetPage)")
@@ -1671,7 +1745,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func toggleSpeech() {
         if speaker.active { speaker.stop(); return }
-        guard let source = textSource, let book = bookById[activeBookUiId] else { syncSpeech(); return }
+        guard let source = anyTextSource, let book = bookById[activeBookUiId] else { syncSpeech(); return }
         let state = controller.currentState()
         speaker.start(source: source, page: Int(state.i(path: "r.page", default: 1)),
                       pages: Int(state.document.pages), title: book.title)
@@ -1725,12 +1799,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         speaker.stop()
         textTask?.cancel()
         searchTask?.cancel()
-        textSource = nil
+        pdfTextSource = nil
+        anyTextSource = nil
         controller.closeOcr()
     }
 
     private func readPageText() {
-        guard let source = textSource else { return }
+        guard let source = anyTextSource else { return }
         let page = controller.currentState().i(path: "r.page", default: 1)
         textTask?.cancel()
         controller.showText(page: page, text: nil, recognized: false, failed: false)
@@ -1749,7 +1824,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func scanPages(_ payload: String) {
         let fields = payload.split(separator: ":")
-        guard let source = textSource, fields.count == 5,
+        guard let source = pdfTextSource, fields.count == 5,
               let start = Int(fields[0]), let end = Int(fields[1]), start >= 1, start <= end,
               end <= controller.currentState().document.pages, let division = Int(fields[3]) else { return }
         textTask?.cancel()
@@ -1779,7 +1854,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func search(_ state: UiState) {
-        guard let source = textSource else { return }
+        guard let source = anyTextSource else { return }
         searchTask?.cancel()
         let query = state.s(path: "r.find", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
         let marks = state.s(path: "r.search.scope", default: "") == "marks"
@@ -1835,10 +1910,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     imported = (try? await store.importFolder(folder)) ?? 0
                 } else {
                     for url in urls {
-                        if (try? await store.importPDF(from: url)) != nil { imported += 1 }
+                        if (try? await store.importBook(from: url)) != nil { imported += 1 }
                     }
                 }
-                if imported == 0 { showMessage(BookError.invalidPDF.localizedDescription) }
+                if imported == 0 { showMessage(BookError.unreadable.localizedDescription) }
                 refreshCatalog()
             }
 

@@ -267,7 +267,7 @@ private fun FumihaIosAppRoot(
                             }
                         },
                     )
-                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF")
+                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · TXT · FB2 · MOBI · DJVU")
                 }
                 controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
@@ -312,6 +312,7 @@ fun openBookInState(
     totalPages: Int,
     bookmarks: List<Int>,
     chapters: List<DocumentChapter>,
+    isReflowable: Boolean = false,
 ): UiState {
     val safePages = totalPages.coerceAtLeast(1)
     val safePage = page.coerceIn(1, safePages)
@@ -333,7 +334,7 @@ fun openBookInState(
             "r.err" to false,
             "r.menu" to false,
             "r.panel" to null,
-            "r.epub" to false,
+            "r.epub" to isReflowable,
             "r.searchSupported" to true,
             "r.ttsSupported" to true,
             "r.find" to "",
@@ -519,3 +520,7 @@ private fun PdfThumbnailGrid(
         }
     }
 }
+
+@Throws(io.github.zaryob.fumiha.djvu.DjvuFormatException::class)
+fun openDjvuFromBytes(bytes: ByteArray): io.github.zaryob.fumiha.djvu.DjvuFile =
+    io.github.zaryob.fumiha.djvu.DjvuFile(io.github.zaryob.fumiha.djvu.ByteArrayDjvuSource(bytes))

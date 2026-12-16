@@ -44,7 +44,7 @@ struct Book: Identifiable, Equatable, Sendable {
         tags: [String] = []
     ) {
         self.id = id
-        self.filename = filename.isEmpty ? "\(title).pdf" : filename
+        self.filename = filename.isEmpty ? "\(title).\(format.lowercased())" : filename
         self.format = format
         self.title = title
         self.author = author
@@ -120,7 +120,31 @@ final class BookStore: @unchecked Sendable {
         self.root = root
     }
 
-    func pdf(_ book: Book) -> URL { root.appending(path: book.id).appending(path: "book.pdf") }
+    func pdf(_ book: Book) -> URL { bookFile(book) }
+
+    func bookFile(_ book: Book) -> URL {
+        let dir = root.appending(path: book.id)
+        let ext = Self.storageExtension(for: book)
+        let candidate = dir.appending(path: "book.\(ext)")
+        if FileManager.default.fileExists(atPath: candidate.path) {
+            return candidate
+        }
+        return dir.appending(path: "book.pdf")
+    }
+
+    private static func storageExtension(for book: Book) -> String {
+        let lowerFile = book.filename.lowercased()
+        if lowerFile.hasSuffix(".fb2.zip") { return "fb2.zip" }
+        switch book.format.uppercased() {
+        case "EPUB": return "epub"
+        case "TXT": return "txt"
+        case "FB2": return lowerFile.hasSuffix(".fbz") ? "fbz" : "fb2"
+        case "MOBI": return "mobi"
+        case "CBZ": return "cbz"
+        case "DJVU": return "djvu"
+        default: return "pdf"
+        }
+    }
     func cover(_ book: Book) -> URL { root.appending(path: book.id).appending(path: "cover.jpg") }
     func databaseURL() -> URL { root.appending(path: "fumiha.db") }
 
@@ -192,10 +216,11 @@ final class BookStore: @unchecked Sendable {
         var ids = Set<String>()
         while let url = files.nextObject() as? URL {
             try Task.checkCancellation()
-            guard url.pathExtension.lowercased() == "pdf",
+            let format = Self.detectFormat(for: url, mime: "")
+            guard Self.isSupportedOnIos(format),
                   let info = try? url.resourceValues(forKeys: keys),
                   info.isRegularFile == true, info.isSymbolicLink != true else { continue }
-            if let book = try? autoreleasepool(invoking: { try copyPDF(from: url, into: db) }) {
+            if let book = try? autoreleasepool(invoking: { try copyBook(from: url, into: db, requiredFormat: nil) }) {
                 ids.insert(book.id)
             }
         }
@@ -205,21 +230,69 @@ final class BookStore: @unchecked Sendable {
     func importPDF(from source: URL) async throws -> Book {
         let db = try database()
         try migrateLegacyBookJsonIfNeeded(using: db)
-        return try copyPDF(from: source, into: db)
+        return try copyBook(from: source, into: db, requiredFormat: .pdf)
     }
 
-    private func copyPDF(from source: URL, into db: CatalogDatabase) throws -> Book {
+    func importBook(from source: URL) async throws -> Book {
+        let db = try database()
+        try migrateLegacyBookJsonIfNeeded(using: db)
+        return try copyBook(from: source, into: db, requiredFormat: nil)
+    }
+
+    private static func detectFormat(for url: URL, mime: String) -> BookFormat? {
+        let name = url.lastPathComponent
+        if let detected = BookFormat.companion.detect(name: name, mime: mime) {
+            return detected
+        }
+        let lower = name.lowercased()
+        if lower.hasSuffix(".fb2.zip") || lower.hasSuffix(".fbz") { return .fb2 }
+        if lower.hasSuffix(".djv") || lower.hasSuffix(".djvu") { return .djvu }
+        if lower.hasSuffix(".prc") || lower.hasSuffix(".azw") { return .mobi }
+        return nil
+    }
+
+    private static func isSupportedOnIos(_ format: BookFormat?) -> Bool {
+        guard let format else { return false }
+        switch format {
+        case .pdf, .epub, .txt, .fb2, .mobi, .cbz, .djvu: return true
+        default: return false
+        }
+    }
+
+    private func copyBook(from source: URL, into db: CatalogDatabase, requiredFormat: BookFormat?) throws -> Book {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
-        let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
-        guard BookFormat.companion.detect(name: source.lastPathComponent, mime: type?.preferredMIMEType ?? "") == .pdf
-        else { throw BookError.invalidPDF }
+        let type = try? source.resourceValues(forKeys: [.contentTypeKey]).contentType
+        let detected = Self.detectFormat(for: source, mime: type?.preferredMIMEType ?? "")
+        if let requiredFormat, detected != requiredFormat {
+            throw BookError.invalidPDF
+        }
+        guard let format = detected, Self.isSupportedOnIos(format) else {
+            throw BookError.unreadable
+        }
 
         let files = FileManager.default
         let staging = root.appending(path: ".\(UUID())", directoryHint: .isDirectory)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: staging) }
-        let copy = staging.appending(path: "book.pdf")
+
+        let filename = source.lastPathComponent
+        let lowerFile = filename.lowercased()
+        let storedExt: String = {
+            if lowerFile.hasSuffix(".fb2.zip") { return "fb2.zip" }
+            if format == .fb2 && lowerFile.hasSuffix(".fbz") { return "fbz" }
+            switch format {
+            case .epub: return "epub"
+            case .txt: return "txt"
+            case .fb2: return "fb2"
+            case .mobi: return "mobi"
+            case .cbz: return "cbz"
+            case .djvu: return "djvu"
+            default: return "pdf"
+            }
+        }()
+        let bookFilename = "book.\(storedExt)"
+        let copy = staging.appending(path: bookFilename)
         var coordinationError: NSError?
         var copyError: Error?
         NSFileCoordinator().coordinate(readingItemAt: source, error: &coordinationError) { url in
@@ -228,46 +301,58 @@ final class BookStore: @unchecked Sendable {
         }
         if let error = coordinationError ?? copyError { throw error }
 
-        // A renamed PDF should reopen with its place, shelf, and bookmarks intact.
+        // A renamed book should reopen with its place, shelf, and bookmarks intact.
         let id = try fingerprint(copy)
         let destination = root.appending(path: id, directoryHint: .isDirectory)
-        if let existing = try db.book(id: id), files.fileExists(atPath: destination.appending(path: "book.pdf").path) {
+        if let existing = try db.book(id: id), files.fileExists(atPath: bookFile(existing).path) {
             return existing
         }
 
-        guard let document = PDFDocument(url: copy) else { throw BookError.invalidPDF }
-        guard !document.isLocked else { throw BookError.locked }
-        guard document.pageCount > 0, let first = document.page(at: 0) else { throw BookError.invalidPDF }
+        let title: String
+        let author: String?
+        let pageCount: Int
+        let coverData: Data?
 
-        func attribute(_ key: PDFDocumentAttribute) -> String? {
-            let value = document.documentAttributes?[key] as? String
-            guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-            return text
+        if format == .pdf {
+            guard let document = PDFDocument(url: copy) else { throw BookError.invalidPDF }
+            guard !document.isLocked else { throw BookError.locked }
+            guard document.pageCount > 0, let first = document.page(at: 0) else { throw BookError.invalidPDF }
+            func attribute(_ key: PDFDocumentAttribute) -> String? {
+                let value = document.documentAttributes?[key] as? String
+                guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+                return text
+            }
+            title = LibraryModelsKt.resolveBookTitle(title: attribute(.titleAttribute) ?? "", filename: filename)
+            author = attribute(.authorAttribute)
+                .map { LibraryModelsKt.cleanMetadataText(text: $0) }
+                .flatMap { $0.isEmpty ? nil : $0 }
+            pageCount = document.pageCount
+            let cover = first.thumbnail(of: CGSize(width: 300, height: 420), for: .cropBox)
+            coverData = cover.jpegData(compressionQuality: 0.85)
+        } else {
+            let inspection = try BookDocumentLoader.inspect(url: copy, format: format)
+            title = LibraryModelsKt.resolveBookTitle(title: inspection.title, filename: filename)
+            let cleanedAuthor = LibraryModelsKt.cleanMetadataText(text: inspection.author)
+            author = cleanedAuthor.isEmpty ? nil : cleanedAuthor
+            pageCount = max(1, inspection.pageCount)
+            coverData = inspection.coverData
         }
-
-        let filename = source.lastPathComponent
-        let title = LibraryModelsKt.resolveBookTitle(
-            title: attribute(.titleAttribute) ?? "",
-            filename: filename
-        )
-        let author = attribute(.authorAttribute)
-            .map { LibraryModelsKt.cleanMetadataText(text: $0) }
-            .flatMap { $0.isEmpty ? nil : $0 }
 
         let attrs = try files.attributesOfItem(atPath: copy.path)
         let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
         let modifiedMs = Int64((((attrs[.modificationDate] as? Date) ?? Date()).timeIntervalSince1970 * 1000.0).rounded())
         let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
 
-        let cover = first.thumbnail(of: CGSize(width: 300, height: 420), for: .cropBox)
-        try cover.jpegData(compressionQuality: 0.85)?.write(to: staging.appending(path: "cover.jpg"))
+        if let coverData {
+            try coverData.write(to: staging.appending(path: "cover.jpg"))
+        }
 
         if !files.fileExists(atPath: destination.path) {
             try files.moveItem(at: staging, to: destination)
         } else {
-            let destPDF = destination.appending(path: "book.pdf")
-            if !files.fileExists(atPath: destPDF.path) {
-                try files.moveItem(at: copy, to: destPDF)
+            let destFile = destination.appending(path: bookFilename)
+            if !files.fileExists(atPath: destFile.path) {
+                try files.moveItem(at: copy, to: destFile)
             }
             let destCover = destination.appending(path: "cover.jpg")
             let stagedCover = staging.appending(path: "cover.jpg")
@@ -276,19 +361,19 @@ final class BookStore: @unchecked Sendable {
             }
         }
 
-        let pdfURL = destination.appending(path: "book.pdf")
+        let storedURL = destination.appending(path: bookFilename)
         try db.upsertBook(
             id: id,
             filename: filename,
-            format: .pdf,
+            format: format,
             title: title,
             author: author ?? "",
-            pages: document.pageCount,
+            pages: pageCount,
             size: fileSize,
             modified: modifiedMs,
             added: nowMs,
             opened: nowMs,
-            locationURI: pdfURL.absoluteString
+            locationURI: storedURL.absoluteString
         )
 
         guard let stored = try db.book(id: id) else {

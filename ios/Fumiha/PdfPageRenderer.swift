@@ -213,7 +213,7 @@ enum PdfPageRenderer {
         cropLock.unlock()
     }
 
-    static func regionRects(for page: PDFPage, pageNumber: Int, options: PdfRenderOptions) -> [CGRect] {
+    static func regionRects(for page: PDFPage?, pageNumber: Int, options: PdfRenderOptions) -> [CGRect] {
         let full = CGRect(x: 0, y: 0, width: 1, height: 1)
         switch options.layout {
         case "crop":
@@ -223,7 +223,10 @@ enum PdfPageRenderer {
                     : options.cropRect
                 return [parseNormalizedRect(raw) ?? full]
             }
-            return [autoCropRect(for: page, cacheKey: pageNumber)]
+            if let page {
+                return [autoCropRect(for: page, cacheKey: pageNumber)]
+            }
+            return [full]
 
         case "columns":
             let left = CGRect(x: 0, y: 0, width: 0.52, height: 1)
@@ -282,6 +285,56 @@ enum PdfPageRenderer {
 
         guard let baseImage = targetImage else { return nil }
         return applyFilters(to: baseImage, options: options)
+    }
+
+    static func render(
+        rasterImage: UIImage,
+        pageOneBased: Int,
+        regionIndex: Int,
+        options: PdfRenderOptions,
+        viewportSize: CGSize,
+        scale: CGFloat = 2.0
+    ) -> UIImage? {
+        guard viewportSize.width > 4, viewportSize.height > 4 else { return nil }
+        guard let cg = rasterImage.cgImage else { return applyFilters(to: rasterImage, options: options) }
+        let zoomFactor: CGFloat = switch options.zoom {
+        case "manual": max(0.5, min(4.0, CGFloat(options.manualZoom) / 100.0))
+        default: 1.0
+        }
+        let regions = regionRects(for: nil, pageNumber: pageOneBased, options: options)
+        let safeIdx = max(0, min(regions.count - 1, regionIndex))
+        let region = regions[safeIdx]
+        let srcW = CGFloat(cg.width)
+        let srcH = CGFloat(cg.height)
+        let cropRect = CGRect(
+            x: (region.minX * srcW).rounded(),
+            y: (region.minY * srcH).rounded(),
+            width: max(1, (region.width * srcW).rounded()),
+            height: max(1, (region.height * srcH).rounded())
+        )
+        guard let croppedCg = cg.cropping(to: cropRect) else { return applyFilters(to: rasterImage, options: options) }
+        let regW = CGFloat(croppedCg.width)
+        let regH = CGFloat(croppedCg.height)
+        let baseW: CGFloat
+        let baseH: CGFloat
+        if options.zoom == "width" {
+            baseW = viewportSize.width * zoomFactor
+            baseH = baseW * (regH / max(1, regW))
+        } else {
+            let fitScale = min(viewportSize.width / max(1, regW), viewportSize.height / max(1, regH))
+            baseW = regW * fitScale * zoomFactor
+            baseH = regH * fitScale * zoomFactor
+        }
+        let outSize = CGSize(width: max(1, baseW.rounded()), height: max(1, baseH.rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = min(scale, 2.5)
+        format.opaque = true
+        let scaled = UIGraphicsImageRenderer(size: outSize, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: outSize))
+            UIImage(cgImage: croppedCg).draw(in: CGRect(origin: .zero, size: outSize))
+        }
+        return applyFilters(to: scaled, options: options)
     }
 
     private static func renderSingle(
@@ -438,15 +491,27 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     let pdfView = ReaderPDFView()
     private let scrollView = UIScrollView()
     private let imageView = UIImageView()
+    let flowWebView = FlowWebReaderView()
 
-    var onTap: ((CGPoint, CGSize) -> Void)?
+    var onTap: ((CGPoint, CGSize) -> Void)? {
+        didSet {
+            flowWebView.onTap = onTap
+        }
+    }
+    var onFlowSelection: ((String, CGRect) -> Void)? {
+        didSet {
+            flowWebView.onSelectionChange = onFlowSelection
+        }
+    }
     var onProjectPage: ((Int, CGRect) -> Void)?
 
     private var currentBookId: Int32 = 0
     private var currentPage: Int32 = 1
     private var currentRegion: Int = 0
     private var currentOptions: PdfRenderOptions = .standard
-    private weak var currentDocument: PDFDocument?
+    private var currentFlowStyle: FlowTypographyStyle = .default
+    private var currentOpenedDocument: OpenedBookDocument?
+    private weak var currentPdfDocument: PDFDocument?
     private var lastRenderSignature: String = ""
 
     override init(frame: CGRect) {
@@ -479,6 +544,10 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         imageView.contentMode = .scaleAspectFit
         scrollView.addSubview(imageView)
 
+        flowWebView.isHidden = true
+        flowWebView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(flowWebView)
+
         NSLayoutConstraint.activate([
             pdfView.leadingAnchor.constraint(equalTo: leadingAnchor),
             pdfView.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -489,6 +558,11 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            flowWebView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            flowWebView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            flowWebView.topAnchor.constraint(equalTo: topAnchor),
+            flowWebView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -498,24 +572,61 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if !scrollView.isHidden, let document = currentDocument {
-            renderCustomIfNeeded(document: document)
+        if !scrollView.isHidden, let opened = currentOpenedDocument {
+            renderCustomIfNeeded(document: opened)
         }
     }
 
     func update(
-        document: PDFDocument?,
+        openedDocument: OpenedBookDocument?,
         bookId: Int32,
         page: Int32,
         regionIndex: Int,
         options: PdfRenderOptions,
+        flowStyle: FlowTypographyStyle,
         isSyncingPage: inout Bool
     ) {
-        currentDocument = document
+        currentOpenedDocument = openedDocument
         currentBookId = bookId
         currentPage = page
         currentRegion = regionIndex
         currentOptions = options
+        currentFlowStyle = flowStyle
+
+        if case let .flow(flowBook) = openedDocument {
+            currentPdfDocument = nil
+            pdfView.isHidden = true
+            scrollView.isHidden = true
+            flowWebView.isHidden = false
+            flowWebView.onTap = onTap
+            flowWebView.onSelectionChange = onFlowSelection
+            let style = FlowTypographyStyle(
+                fontSize: flowStyle.fontSize,
+                fontFamily: flowStyle.fontFamily,
+                fontWeight: flowStyle.fontWeight,
+                lineHeight: flowStyle.lineHeight,
+                margin: flowStyle.margin,
+                align: flowStyle.align,
+                hyphenate: flowStyle.hyphenate,
+                indent: flowStyle.indent,
+                paragraphSpacing: flowStyle.paragraphSpacing,
+                letterSpacing: flowStyle.letterSpacing,
+                ignorePublisher: flowStyle.ignorePublisher,
+                background: flowStyle.background,
+                night: flowStyle.night,
+                verticalRTL: flowBook.isVerticalRTL
+            )
+            flowWebView.load(
+                book: flowBook,
+                chapterIndex: max(0, Int(page) - 1),
+                cacheKey: "book-\(bookId)",
+                style: style
+            )
+            backgroundColor = flowWebView.backgroundColor
+            return
+        }
+
+        flowWebView.isHidden = true
 
         let bgColor: UIColor = switch options.background {
         case "night": UIColor(red: 0.09, green: 0.09, blue: 0.09, alpha: 1)
@@ -526,37 +637,45 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         pdfView.backgroundColor = bgColor
         scrollView.backgroundColor = bgColor
 
-        let useCustom = options.needsCustomRender
-        pdfView.isHidden = useCustom
-        scrollView.isHidden = !useCustom
+        guard !bounds.isEmpty, let openedDocument else { return }
 
-        guard !bounds.isEmpty, let document else { return }
-
-        if useCustom {
-            renderCustomIfNeeded(document: document)
-            return
-        }
-
-        if pdfView.document !== document {
-            isSyncingPage = true
-            pdfView.autoScales = true
-            pdfView.document = document
-            isSyncingPage = false
-        }
-
-        let clamped = max(0, min(document.pageCount - 1, Int(page) - 1))
-        if let targetPage = document.page(at: clamped) {
-            let currentIdx = pdfView.currentPage.map { document.index(for: $0) } ?? -1
-            if currentIdx != clamped {
+        switch openedDocument {
+        case let .pdf(pdfDoc):
+            currentPdfDocument = pdfDoc
+            let useCustom = options.needsCustomRender
+            pdfView.isHidden = useCustom
+            scrollView.isHidden = !useCustom
+            if useCustom {
+                renderCustomIfNeeded(document: openedDocument)
+                return
+            }
+            if pdfView.document !== pdfDoc {
                 isSyncingPage = true
-                pdfView.go(to: targetPage)
-                pdfView.setNeedsLayout()
+                pdfView.autoScales = true
+                pdfView.document = pdfDoc
                 isSyncingPage = false
             }
+            let clamped = max(0, min(pdfDoc.pageCount - 1, Int(page) - 1))
+            if let targetPage = pdfDoc.page(at: clamped) {
+                let currentIdx = pdfView.currentPage.map { pdfDoc.index(for: $0) } ?? -1
+                if currentIdx != clamped {
+                    isSyncingPage = true
+                    pdfView.go(to: targetPage)
+                    pdfView.setNeedsLayout()
+                    isSyncingPage = false
+                }
+            }
+        case .cbz, .djvu:
+            currentPdfDocument = nil
+            pdfView.isHidden = true
+            scrollView.isHidden = false
+            renderCustomIfNeeded(document: openedDocument)
+        case .flow:
+            break
         }
     }
 
-    private func renderCustomIfNeeded(document: PDFDocument) {
+    private func renderCustomIfNeeded(document: OpenedBookDocument) {
         let size = bounds.size
         guard size.width > 4, size.height > 4 else { return }
         let sig = "\(currentBookId):\(currentPage):\(currentRegion):\(Int(size.width))x\(Int(size.height)):\(currentOptions)"
@@ -566,14 +685,46 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         }
         lastRenderSignature = sig
 
-        guard let rendered = PdfPageRenderer.render(
-            document: document,
-            pageOneBased: Int(currentPage),
-            regionIndex: currentRegion,
-            options: currentOptions,
-            viewportSize: size,
-            scale: traitCollection.displayScale
-        ) else { return }
+        let rendered: UIImage?
+        switch document {
+        case let .pdf(pdfDoc):
+            rendered = PdfPageRenderer.render(
+                document: pdfDoc,
+                pageOneBased: Int(currentPage),
+                regionIndex: currentRegion,
+                options: currentOptions,
+                viewportSize: size,
+                scale: traitCollection.displayScale
+            )
+        case let .cbz(cbz):
+            let idx = max(0, min(cbz.pageCount - 1, Int(currentPage) - 1))
+            rendered = cbz.image(at: idx).flatMap {
+                PdfPageRenderer.render(
+                    rasterImage: $0,
+                    pageOneBased: Int(currentPage),
+                    regionIndex: currentRegion,
+                    options: currentOptions,
+                    viewportSize: size,
+                    scale: traitCollection.displayScale
+                )
+            }
+        case let .djvu(djvu):
+            let idx = max(0, min(djvu.pageCount - 1, Int(currentPage) - 1))
+            let maxSide = max(size.width, size.height) * traitCollection.displayScale
+            rendered = djvu.renderImage(at: idx, maxDimension: max(1400, maxSide)).flatMap {
+                PdfPageRenderer.render(
+                    rasterImage: $0,
+                    pageOneBased: Int(currentPage),
+                    regionIndex: currentRegion,
+                    options: currentOptions,
+                    viewportSize: size,
+                    scale: traitCollection.displayScale
+                )
+            }
+        case .flow:
+            rendered = nil
+        }
+        guard let rendered else { return }
 
         scrollView.setZoomScale(1.0, animated: false)
         imageView.image = rendered

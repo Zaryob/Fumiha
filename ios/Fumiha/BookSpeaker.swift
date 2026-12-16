@@ -9,7 +9,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var utterance: AVSpeechUtterance?
     private var pending: Task<Void, Never>?
     private var timer: Task<Void, Never>?
-    private var source: PDFTextSource?
+    private var source: (any BookTextReading)?
     private var page = 0
     private var pages = 0
     private var title = ""
@@ -38,7 +38,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             name: AVAudioSession.interruptionNotification, object: nil)
     }
 
-    func start(source: PDFTextSource, page: Int, pages: Int, title: String) {
+    func start(source: any BookTextReading, page: Int, pages: Int, title: String) {
         stop()
         self.source = source
         self.pages = pages
