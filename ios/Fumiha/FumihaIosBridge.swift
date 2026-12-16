@@ -10,6 +10,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private enum PickerMode {
         case importPDF
         case importFolder
+        case importDictionary
         case restoreBackup
         case exportBackup(URL)
     }
@@ -89,10 +90,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var textTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     let translator = IosTranslator()
+    private var translateTask: Task<Void, Never>?
+    private var calibreTask: Task<Void, Never>?
+    private var calibreRootURL: URL?
+    private var calibreHistory: [CalibreUiFeed] = []
+    private var dictionaryPendingRemoval: DictionarySource?
     private var stopScan = false
     private let speaker = BookSpeaker()
+    private let dictionaryStore: DictionaryStore
     private var speechMarks: [PDFAnnotation] = []
+    private var annotations: [CatalogAnnotationRecord] = []
+    private var pageMarks: [PDFAnnotation] = []
+    private weak var markedPage: PDFPage?
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     private var pickerMode: PickerMode?
 
@@ -100,12 +111,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var sessionStartedAt: Date?
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
+    private static let calibreAddressKey = "fumiha.calibre.address.v1"
 
     init(store: BookStore = BookStore(), defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
+        self.dictionaryStore = DictionaryStore(root: store.root)
         super.init()
         restorePreferences()
+        controller.applyDictionarySources(sources: dictionaryStore.sources())
+        if let savedCalibre = defaults.string(forKey: Self.calibreAddressKey), !savedCalibre.isEmpty {
+            controller.updateCalibreState(next: CalibreDialogState(
+                visible: false, address: savedCalibre, username: "", password: "",
+                feed: nil, busy: false, canGoBack: false, status: CalibreStatus.none, detailMessage: ""
+            ))
+        }
         speaker.changed = { [weak self] in self?.syncSpeech() }
         speaker.failed = { [weak self] in self?.showMessage($0) }
         speaker.focus = { [weak self] page, words, range in self?.showSentence(page, words: words, range: range) }
@@ -127,6 +147,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     deinit {
         if let pageObserver {
             NotificationCenter.default.removeObserver(pageObserver)
+        }
+        if let selectionObserver {
+            NotificationCenter.default.removeObserver(selectionObserver)
         }
         if let backgroundObserver {
             NotificationCenter.default.removeObserver(backgroundObserver)
@@ -419,6 +442,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let scale = pdfView.traitCollection.displayScale
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
+            self.updatePageMarks()
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
@@ -432,6 +456,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(pageNumber),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
+        }
+
+        host.onFlowSelection = { [weak self] text, _ in
+            guard let self, !text.isEmpty else { return }
+            let state = self.controller.currentState()
+            let mode = state.s(path: "r.tool.mode", default: "")
+            if mode.isEmpty || mode == "selection" {
+                self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.tool.mode": "selection", "r.tool.id": "",
+                    "r.tool.ink": [Any](), "r.tool.undo": [Any](),
+                    "r.tool.text": text,
+                ]))
+            }
         }
 
         host.onTap = { [weak self] point, size in
@@ -454,6 +491,29 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             Task { @MainActor in
                 self?.handlePdfPageChanged()
                 self?.activePdfView?.setNeedsLayout()
+            }
+        }
+        if let oldSelObserver = selectionObserver {
+            NotificationCenter.default.removeObserver(oldSelObserver)
+        }
+        selectionObserver = NotificationCenter.default.addObserver(
+            forName: .PDFViewSelectionChanged,
+            object: pdfView,
+            queue: .main
+        ) { [weak self, weak pdfView] _ in
+            Task { @MainActor in
+                guard let self, let pdfView else { return }
+                let text = pdfView.currentSelection?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !text.isEmpty else { return }
+                let state = self.controller.currentState()
+                let mode = state.s(path: "r.tool.mode", default: "")
+                if mode.isEmpty || mode == "selection" {
+                    self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                        "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false,
+                        "r.tool.ink": [Any](), "r.tool.undo": [Any](),
+                        "r.tool.text": text,
+                    ]))
+                }
             }
         }
 
@@ -543,6 +603,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "reader":
             return handleReaderCommand(payload: payload, state: state)
+
+        case "pdfSelect":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.select": true, "r.menu": false, "r.panel": NSNull(),
+            ]))
+            return true
 
         case "pdfCropSelect":
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
@@ -688,6 +754,32 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
              "noteAddEntry", "noteAddSketch", "noteEntryEdit", "noteEntryDelete", "noteEntryMove",
              "noteCiteJump", "noteReturn", "liveSave", "liveToSplit", "exportStudyNote":
             return handleNotebookAction(command: command, payload: payload, state: state)
+
+        case "openCalibre", "calibreConnect", "calibreSearch", "calibreLoad", "calibreDownload", "calibreBack", "calibreClose":
+            return handleCalibreAction(command: command, payload: payload)
+
+        case "importDictionary", "dictionaryRemoveRequest", "dictionaryRemoveCancel", "dictionaryRemoveConfirm",
+             "dictionary", "dictionarySource", "systemDictionary":
+            return handleDictionaryAction(command: command, payload: payload, state: state)
+
+        case "split":
+            guard payload == "translate" || state.s(path: "r.split", default: "") == "translate" else { return false }
+            controller.reduceAction(action: action)
+            if controller.currentState().s(path: "r.split", default: "") == "translate" {
+                translateCurrentPage(allowDownload: false)
+            } else {
+                translateTask?.cancel()
+            }
+            return true
+
+        case "translatePage", "translateSelection", "translateSwap", "translateLang",
+             "translateDownload", "translateSelDownload", "copyTranslation":
+            return handleTranslationAction(command: command, payload: payload, state: state)
+
+        case "markSelection", "noteTool", "saveMark", "annotationInspect", "annotationEdit",
+             "annotationGo", "annotationDelete", "annotationDeleteBatch",
+             "copySelection", "findSelection", "shareSelection", "scrapAdd", "dismissTool":
+            return handleAnnotationAction(command: command, payload: payload, state: state)
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
              "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
@@ -883,6 +975,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             isReflowable: !opened.isFixedLayout
         )
         controller.replaceState(next: next)
+        syncBookAnnotations(for: book)
+        controller.applyDictionarySources(sources: dictionaryStore.sources())
         do {
             try store.loadInk(book: book, into: controller)
         } catch {
@@ -1426,6 +1520,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
+        case "select":
+            let coords = arg.split(separator: ":").compactMap { Double($0) }
+            guard [2, 4].contains(coords.count), coords.allSatisfy(\.isFinite),
+                  let view = activePdfView, !view.isHidden, let page = view.currentPage else { return true }
+            let scale = max(view.traitCollection.displayScale, 1)
+            func point(_ i: Int) -> CGPoint {
+                view.convert(CGPoint(x: coords[i] / scale, y: coords[i + 1] / scale), to: page)
+            }
+            let selected = coords.count == 4
+                ? page.selection(from: point(0), to: point(2))
+                : page.selectionForWord(at: point(0))
+            if let selected { view.setCurrentSelection(selected, animate: false) }
+            return true
+
         case "cropRect", "customRegion":
             applyPdfDrawRect(arg, regionMode: sub == "customRegion", state: state)
             return true
@@ -1677,6 +1785,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.speed": state.n(path: "r.speed", default: 1.0),
             "r.sleep": Int(state.i(path: "r.sleep", default: 0)),
             "r.tool.voice": state.s(path: "r.tool.voice", default: "device"),
+            "r.translate.src": state.s(path: "r.translate.src", default: "en"),
+            "r.translate.dst": state.s(path: "r.translate.dst", default: "tr"),
         ]
         defaults.set(payload, forKey: Self.prefsStorageKey)
     }
@@ -1719,6 +1829,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard uiId > 0, var book = bookById[uiId] else { return }
         let page = max(1, Int(state.i(path: "r.page", default: Int32(book.page))))
         let bookmarks = Set(state.ints(path: "r.bms").map { Int($0.int32Value) })
+        if book.page != page && state.s(path: "r.split", default: "") == "translate" {
+            translateCurrentPage(allowDownload: false)
+        }
         book.page = page
         book.progress = CatalogDatabase.progressForPage(page, total: book.pages)
         book.bookmarks = bookmarks
@@ -1798,8 +1911,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func cancelReaderTasks() {
         speaker.stop()
+        pageMarks.removeAll()
+        markedPage = nil
+        annotations.removeAll()
         textTask?.cancel()
         searchTask?.cancel()
+        translateTask?.cancel()
         pdfTextSource = nil
         anyTextSource = nil
         controller.closeOcr()
@@ -1899,7 +2016,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pickerMode = nil
     }
 
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(_ picker: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let mode = pickerMode else { return }
         pickerMode = nil
 
@@ -1916,6 +2033,30 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 if imported == 0 { showMessage(BookError.unreadable.localizedDescription) }
                 refreshCatalog()
+            }
+
+        case .importDictionary:
+            Task { @MainActor in
+                do {
+                    let imported = try await Task.detached(priority: .userInitiated) { [dictionaryStore] in
+                        let source = try dictionaryStore.importFiles(urls)
+                        return (id: source.id, name: source.name)
+                    }.value
+                    let all = dictionaryStore.sources()
+                    controller.applyDictionarySources(sources: all)
+                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                        state: controller.currentState(),
+                        updates: [
+                            "dictionaryImportStatus": "Sözlük eklendi: \(imported.name)",
+                            "r.tool.dictionary": imported.id,
+                        ]
+                    ))
+                } catch {
+                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                        state: controller.currentState(),
+                        updates: ["dictionaryImportStatus": error.localizedDescription]
+                    ))
+                }
             }
 
         case .restoreBackup:
@@ -1945,6 +2086,668 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             current = presented
         }
         return current
+    }
+
+    // MARK: - Annotations & Selection Tools
+
+    // Shared PDF rectangles use page points from the top left. PDFKit uses the bottom left.
+    private func selectedLineBoxes(page number: Int) -> [[Double]] {
+        guard let page = activePdfDocument?.page(at: number - 1),
+              let selection = activePdfView?.currentSelection else { return [] }
+        let crop = page.bounds(for: .cropBox)
+        return selection.selectionsByLine().compactMap { line in
+            guard line.pages.contains(page) else { return nil }
+            let box = line.bounds(for: page).intersection(crop)
+            guard !box.isEmpty else { return nil }
+            return [box.minX - crop.minX, crop.maxY - box.maxY, box.maxX - crop.minX, crop.maxY - box.minY]
+        }
+    }
+
+    private func updatePageMarks() {
+        guard let document = activePdfDocument, let view = activePdfView, view.document === document,
+              let page = view.currentPage, markedPage !== page else { return }
+        let number = document.index(for: page)
+        guard number < document.pageCount else { return }
+        for mark in pageMarks { mark.page?.removeAnnotation(mark) }
+        pageMarks = []
+        markedPage = page
+        let crop = page.bounds(for: .cropBox)
+        let colors: [UIColor] = [.systemYellow, .systemBlue, .systemGreen, .systemPink]
+        for row in annotations where row.page == number + 1 {
+            let kind: PDFAnnotationSubtype = switch row.style {
+            case "strike": .strikeOut
+            case "underline", "wavy": .underline
+            default: .highlight
+            }
+            let color = colors.indices.contains(Int(row.colorIndex)) ? colors[Int(row.colorIndex)] : .systemYellow
+            for box in row.boxes where box.count == 4 && box.allSatisfy(\.isFinite) {
+                let bounds = CGRect(x: crop.minX + box[0], y: crop.maxY - box[3],
+                                    width: box[2] - box[0], height: box[3] - box[1]).intersection(crop)
+                guard !bounds.isEmpty else { continue }
+                let mark = PDFAnnotation(bounds: bounds, forType: kind, withProperties: nil)
+                mark.color = kind == .highlight ? color.withAlphaComponent(0.4) : .label
+                mark.contents = row.note
+                page.addAnnotation(mark)
+                pageMarks.append(mark)
+            }
+        }
+    }
+
+    private func syncBookAnnotations(for book: Book) {
+        annotations = (try? store.database().annotations(bookId: book.id)) ?? []
+        let mapped = annotations.map { row in
+            let note = row.note.isEmpty && !row.ink.isEmpty ? "✎" : row.note
+            return ReaderResult(
+                id: row.id,
+                text: [note, row.quote].filter { !$0.isEmpty }.joined(separator: " · "),
+                page: row.page,
+                style: row.style,
+                colorIndex: row.colorIndex,
+                chapter: row.chapter,
+                createdAt: row.createdAt,
+                note: row.note,
+                quote: row.quote
+            )
+        }
+        controller.applyAnnotations(annotations: mapped)
+        markedPage = nil
+        updatePageMarks()
+    }
+
+    private func saveMark(_ record: CatalogAnnotationRecord, book: Book) {
+        do {
+            try store.database().saveAnnotation(record, bookId: book.id)
+            syncBookAnnotations(for: book)
+            _ = handleAnnotationAction(command: "dismissTool", payload: "", state: controller.currentState())
+        } catch { showMessage(error.localizedDescription) }
+    }
+
+    private func handleAnnotationAction(command: String, payload: String, state: UiState) -> Bool {
+        let book = bookById[activeBookUiId]
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+
+        switch command {
+        case "dismissTool":
+            let wasTranslating = state.s(path: "r.tool.mode", default: "") == "translate"
+            if wasTranslating { translateTask?.cancel() }
+            activePdfView?.clearSelection()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.tool.mode": "",
+                "r.tool.text": "",
+                "r.tool.id": "",
+                "r.tool.note": "",
+                "r.tool.definition": "",
+                "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.pdf.select": false,
+            ]))
+            if wasTranslating && state.s(path: "r.split", default: "") == "translate" {
+                translateCurrentPage(allowDownload: false)
+            }
+            return true
+
+        case "noteTool":
+            let mode = state.s(path: "r.tool.mode", default: "")
+            let nextMode = mode == "annotation" ? "annotationNote" : "selectionNote"
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.tool.mode": nextMode,
+            ]))
+            return true
+
+        case "markSelection", "saveMark":
+            guard let book else { return true }
+            let quote = state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !quote.isEmpty else { return true }
+            let existingId = state.s(path: "r.tool.id", default: "")
+            let style = command == "saveMark" ? "highlight" : (payload.isEmpty ? "highlight" : payload)
+            let colorIndex = style == "highlight" && state.color ? state.i(path: "r.hlc", default: 0) : -1
+            let page = state.i(path: "r.page", default: 1)
+            let chapter = state.document.chapters.last(where: { $0.page <= page })?.title ?? ""
+            var record: CatalogAnnotationRecord
+            if !existingId.isEmpty {
+                guard let existing = annotations.first(where: { $0.id == existingId }) else { return true }
+                record = existing
+            } else {
+                record = CatalogAnnotationRecord(id: "ann-\(UUID().uuidString.lowercased())", fields: [
+                    "page": page, "text": quote, "chapter": chapter, "createdAt": nowMs,
+                    "boxes": selectedLineBoxes(page: Int(page)),
+                    "note": command == "saveMark" ? payload.trimmingCharacters(in: .whitespacesAndNewlines) : "",
+                    "ink": UiStateKt.encodeInkFieldsList(strokes: state.noteCardInk()),
+                ])
+            }
+            record.fields["style"] = style
+            record.fields["hlc"] = colorIndex
+            saveMark(record, book: book)
+            return true
+
+        case "annotationInspect":
+            guard let row = annotations.first(where: { $0.id == payload }) else { return true }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.tool.mode": "annotation",
+                "r.tool.id": row.id,
+                "r.tool.text": row.quote,
+                "r.tool.note": row.note,
+                "r.tool.ink": row.ink,
+                "r.tool.undo": [Any](),
+                "r.hlc": max(0, row.colorIndex),
+                "r.menu": false,
+            ]))
+            return true
+
+        case "annotationEdit":
+            let targetId = state.s(path: "r.tool.id", default: "")
+            guard let book, var row = annotations.first(where: { $0.id == targetId }) else { return true }
+            row.fields["note"] = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            row.fields["ink"] = UiStateKt.encodeInkFieldsList(strokes: state.noteCardInk())
+            saveMark(row, book: book)
+            return true
+
+        case "annotationGo":
+            guard let row = annotations.first(where: { $0.id == payload }) else { return true }
+            currentRegionIndex = 0
+            controller.reduceAction(action: "jump:\(row.page)")
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.tool.mode": "",
+                "r.tool.id": "",
+                "r.tool.text": "",
+                "r.tool.note": "",
+                "r.panel": NSNull(),
+                "r.menu": false,
+            ]))
+            persistAndSyncReaderState()
+            return true
+
+        case "annotationDelete", "annotationDeleteBatch":
+            guard let book else { return true }
+            let ids = command == "annotationDeleteBatch" ? Array(state.visibleSelectedNoteIds()) : [payload]
+            guard !ids.isEmpty else { return true }
+            do {
+                try store.database().deleteAnnotations(ids: ids, bookId: book.id)
+                syncBookAnnotations(for: book)
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.tool.mode": "", "r.tool.id": "", "r.tool.text": "", "r.tool.note": "",
+                    "r.tool.ink": [Any](), "r.tool.undo": [Any](),
+                    "r.notes.selected": [String](), "r.notes.select": false, "r.notes.confirmDelete": false,
+                ]))
+            } catch { showMessage(error.localizedDescription) }
+            return true
+
+        case "copySelection":
+            let text = state.s(path: "r.tool.text", default: "")
+            if !text.isEmpty { UIPasteboard.general.string = text }
+            return handleAnnotationAction(command: "dismissTool", payload: "", state: state)
+
+        case "findSelection":
+            let text = state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.tool.mode": "",
+                "r.find": text,
+                "r.panel": "toc",
+                "r.toc": "find",
+                "r.menu": true,
+            ]))
+            if !text.isEmpty {
+                search(controller.currentState())
+            }
+            return true
+
+        case "shareSelection":
+            let text = state.s(path: "r.tool.text", default: "")
+            guard !text.isEmpty, let presenter = topViewController() else { return true }
+            let activity = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            if let popover = activity.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(activity, animated: true)
+            return true
+
+        case "scrapAdd":
+            let quote = state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !quote.isEmpty, let db = try? store.database() else { return true }
+            let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+            let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+            let count = (try? db.studyEntries(notebookId: activeId).count) ?? 0
+            let page = Int(state.i(path: "r.page", default: 1))
+            try? db.saveStudyEntry(CatalogStudyEntry(
+                id: "entry-\(UUID().uuidString.lowercased())",
+                notebookId: activeId,
+                kind: "quote",
+                body: "",
+                quote: quote,
+                bookId: book?.id,
+                bookTitle: book?.title ?? "",
+                page: page,
+                location: nil,
+                inkPayload: nil,
+                createdAt: nowMs,
+                sortOrder: count
+            ))
+            refreshStudyNotebooks(preferredActiveId: activeId)
+            if payload == "split" {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.split": "text",
+                    "r.tool.mode": "",
+                    "r.tool.text": "",
+                ]))
+            } else {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.tool.mode": "",
+                    "r.tool.text": "",
+                ]))
+                controller.reduceAction(action: "noteOpen:\(activeId)")
+            }
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Translation
+
+    private func handleTranslationAction(command: String, payload: String, state: UiState) -> Bool {
+        let currentSrc = state.s(path: "r.translate.src", default: "en")
+        let currentDst = state.s(path: "r.translate.dst", default: "tr")
+
+        switch command {
+        case "translatePage":
+            translateCurrentPage(allowDownload: false)
+            return true
+
+        case "translateSelection":
+            translateSelectionText(state: state, allowDownload: false)
+            return true
+
+        case "translateDownload":
+            translateCurrentPage(allowDownload: true, wifiOnly: payload != "any")
+            return true
+
+        case "translateSelDownload":
+            translateSelectionText(state: state, allowDownload: true, wifiOnly: payload != "any")
+            return true
+
+        case "translateSwap":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.translate.src": currentDst,
+                "r.translate.dst": currentSrc,
+            ]))
+            persistPreferences()
+            if state.s(path: "r.tool.mode", default: "") == "translate" {
+                translateSelectionText(state: controller.currentState(), allowDownload: false)
+            } else if state.s(path: "r.split", default: "") == "translate" {
+                translateCurrentPage(allowDownload: false)
+            }
+            return true
+
+        case "translateLang":
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return true }
+            let side = String(parts[0])
+            let code = TranslationLanguagesKt.normalizeTranslationLang(raw: String(parts[1]), fallback: side == "src" ? "en" : "tr")
+            let key = side == "src" ? "r.translate.src" : "r.translate.dst"
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [key: code]))
+            persistPreferences()
+            if state.s(path: "r.tool.mode", default: "") == "translate" {
+                translateSelectionText(state: controller.currentState(), allowDownload: false)
+            } else if state.s(path: "r.split", default: "") == "translate" {
+                translateCurrentPage(allowDownload: false)
+            }
+            return true
+
+        case "copyTranslation":
+            let text = state.s(path: "r.translate.selResult", default: "")
+            if !text.isEmpty { UIPasteboard.general.string = text }
+            return handleAnnotationAction(command: "dismissTool", payload: "", state: state)
+
+        default:
+            return false
+        }
+    }
+
+    private func translateCurrentPage(allowDownload: Bool, wifiOnly: Bool = true) {
+        let state = controller.currentState()
+        let page = Int(state.i(path: "r.page", default: 1))
+        let src = state.s(path: "r.translate.src", default: "en")
+        let dst = state.s(path: "r.translate.dst", default: "tr")
+        translateTask?.cancel()
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.translate.status": allowDownload ? "downloading" : "translating",
+            "r.translate.text": "",
+            "r.translate.error": "",
+            "r.translate.missing": "",
+            "r.translate.unsupportedLang": "",
+        ]))
+
+        let source = anyTextSource
+        translateTask = Task { @MainActor in
+            let text: String
+            if let source, let words = try? await source.read(page, recognizeIfNeeded: false) {
+                text = words.text
+            } else {
+                text = activeOpenedDocument?.pageText(at: max(0, page - 1)) ?? ""
+            }
+            guard !Task.isCancelled else { return }
+            let result = await translator.translate(
+                text: text, sourceCode: src, targetCode: dst, allowDownload: allowDownload, wifiOnly: wifiOnly
+            )
+            guard !Task.isCancelled else { return }
+            let cur = controller.currentState()
+            switch result {
+            case let .ready(translated):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "ready",
+                    "r.translate.text": translated,
+                ]))
+            case .sameLang:
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "same_lang",
+                ]))
+            case .empty:
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "empty",
+                ]))
+            case let .needModel(pair):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "need_model",
+                    "r.translate.missing": pair,
+                ]))
+            case let .unsupportedLang(lang):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "error",
+                    "r.translate.unsupportedLang": lang,
+                ]))
+            case let .error(msg):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.status": "error",
+                    "r.translate.error": msg,
+                ]))
+            }
+        }
+    }
+
+    private func translateSelectionText(state: UiState, allowDownload: Bool, wifiOnly: Bool = true) {
+        let text = state.s(path: "r.tool.text", default: "")
+        let src = state.s(path: "r.translate.src", default: "en")
+        let dst = state.s(path: "r.translate.dst", default: "tr")
+        translateTask?.cancel()
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.tool.mode": "translate",
+            "r.translate.selStatus": allowDownload ? "downloading" : "translating",
+            "r.translate.selResult": "",
+            "r.translate.selError": "",
+            "r.translate.selMissing": "",
+        ]))
+        translateTask = Task { @MainActor in
+            let result = await translator.translate(
+                text: text, sourceCode: src, targetCode: dst, allowDownload: allowDownload, wifiOnly: wifiOnly
+            )
+            guard !Task.isCancelled else { return }
+            let cur = controller.currentState()
+            switch result {
+            case let .ready(translated):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "ready",
+                    "r.translate.selResult": translated,
+                ]))
+            case .sameLang:
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "same_lang",
+                ]))
+            case .empty:
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "empty",
+                ]))
+            case let .needModel(pair):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "need_model",
+                    "r.translate.selMissing": pair,
+                ]))
+            case let .unsupportedLang(lang):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "error",
+                    "r.translate.selError": "Unsupported language: \(lang.uppercased())",
+                ]))
+            case let .error(msg):
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                    "r.translate.selStatus": "error",
+                    "r.translate.selError": msg,
+                ]))
+            }
+        }
+    }
+
+    // MARK: - Dictionary
+
+    private func handleDictionaryAction(command: String, payload: String, state: UiState) -> Bool {
+        switch command {
+        case "importDictionary":
+            presentPicker(
+                UIDocumentPickerViewController(
+                    forOpeningContentTypes: [.zip, .tabSeparatedText, .plainText, .data, .item],
+                    asCopy: true
+                ),
+                allowsMultiple: true,
+                mode: .importDictionary
+            )
+            return true
+
+        case "dictionaryRemoveRequest":
+            guard let id = Int64(payload),
+                  let source = dictionaryStore.sources().first(where: { $0.id == id })
+            else { return true }
+            dictionaryPendingRemoval = source
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "dictionaryPendingRemoval": source,
+            ]))
+            return true
+
+        case "dictionaryRemoveCancel":
+            dictionaryPendingRemoval = nil
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "dictionaryPendingRemoval": NSNull(),
+            ]))
+            return true
+
+        case "dictionaryRemoveConfirm":
+            if let pending = dictionaryPendingRemoval {
+                do {
+                    try dictionaryStore.remove(id: pending.id)
+                } catch {
+                    showMessage(error.localizedDescription)
+                    return true
+                }
+                dictionaryPendingRemoval = nil
+                controller.applyDictionarySources(sources: dictionaryStore.sources())
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "dictionaryPendingRemoval": NSNull(),
+                "dictionaryRemoving": false,
+                "dictionaryImportStatus": "Sözlük silindi.",
+            ]))
+            return true
+
+        case "dictionary", "dictionarySource":
+            let term = state.s(path: "r.tool.text", default: "")
+            let preferredId: Int64? = command == "dictionarySource" ? Int64(payload) : nil
+            let lookup = dictionaryStore.lookup(term: term, preferredSourceId: preferredId)
+            controller.applyDictionarySources(sources: lookup.sources)
+            var updates: [String: Any] = [
+                "r.tool.mode": "dictionary",
+                "r.tool.definition": lookup.definition,
+                "r.tool.sysDictAvailable": lookup.hasSystemDefinition,
+            ]
+            if let sid = lookup.selectedSourceId {
+                updates["r.tool.dictionary"] = sid
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: updates))
+            return true
+
+        case "systemDictionary":
+            let term = (payload.isEmpty ? state.s(path: "r.tool.text", default: "") : payload)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !term.isEmpty, UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: term) else {
+                showMessage("Bu terim için iOS sözlük tanımı bulunamadı.")
+                return true
+            }
+            let ref = UIReferenceLibraryViewController(term: term)
+            topViewController()?.present(ref, animated: true)
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Calibre OPDS
+
+    private func updateCalibre(
+        visible: Bool? = nil,
+        address: String? = nil,
+        username: String? = nil,
+        password: String? = nil,
+        feed: CalibreUiFeed? = nil,
+        clearFeed: Bool = false,
+        busy: Bool? = nil,
+        canGoBack: Bool? = nil,
+        status: CalibreStatus? = nil,
+        detailMessage: String? = nil
+    ) {
+        let cur = controller.calibreState
+        controller.updateCalibreState(next: CalibreDialogState(
+            visible: visible ?? cur.visible,
+            address: address ?? cur.address,
+            username: username ?? cur.username,
+            password: password ?? cur.password,
+            feed: clearFeed ? nil : (feed ?? cur.feed),
+            busy: busy ?? cur.busy,
+            canGoBack: canGoBack ?? cur.canGoBack,
+            status: status ?? cur.status,
+            detailMessage: detailMessage ?? cur.detailMessage
+        ))
+    }
+
+    private func handleCalibreAction(command: String, payload: String) -> Bool {
+        switch command {
+        case "openCalibre":
+            controller.reduceAction(action: "sheet:")
+            updateCalibre(visible: true, status: CalibreStatus.none, detailMessage: "")
+            return true
+
+        case "calibreClose":
+            calibreTask?.cancel()
+            calibreTask = nil
+            calibreHistory.removeAll()
+            calibreRootURL = nil
+            updateCalibre(visible: false, password: "", clearFeed: true, busy: false, canGoBack: false, status: CalibreStatus.none, detailMessage: "")
+            return true
+
+        case "calibreConnect":
+            let cur = controller.calibreState
+            guard let rootURL = try? CalibreClient.validateRootAddress(cur.address) else {
+                updateCalibre(status: .invalidAddress, detailMessage: "")
+                return true
+            }
+            calibreHistory.removeAll()
+            calibreRootURL = rootURL
+            loadCalibreFeed(url: rootURL, rememberAddress: true)
+            return true
+
+        case "calibreLoad":
+            guard let url = URL(string: payload) else { return true }
+            loadCalibreFeed(url: url, rememberAddress: false)
+            return true
+
+        case "calibreSearch":
+            let cur = controller.calibreState
+            guard let feed = cur.feed, let rootURL = calibreRootURL,
+                  let searchURL = CalibreClient.searchURL(for: feed, query: payload, rootURL: rootURL)
+            else { return true }
+            loadCalibreFeed(url: searchURL, rememberAddress: false)
+            return true
+
+        case "calibreBack":
+            if let prev = calibreHistory.popLast() {
+                updateCalibre(feed: prev, canGoBack: !calibreHistory.isEmpty, status: CalibreStatus.none, detailMessage: "")
+            } else {
+                calibreRootURL = nil
+                updateCalibre(clearFeed: true, canGoBack: false, status: CalibreStatus.none, detailMessage: "")
+            }
+            return true
+
+        case "calibreDownload":
+            let parts = payload.split(separator: ":")
+            let cur = controller.calibreState
+            guard !cur.busy, let root = calibreRootURL, let entries = cur.feed?.entries,
+                  parts.count == 2, let row = Int(parts[0]), entries.indices.contains(row),
+                  let index = Int(parts[1]), entries[row].downloads.indices.contains(index)
+            else { return true }
+            let entry = entries[row]
+            let download = entry.downloads[index]
+            guard let url = URL(string: download.url), CalibreClient.sameOrigin(url, root) else { return true }
+            updateCalibre(busy: true, status: CalibreStatus.none, detailMessage: "")
+            calibreTask?.cancel()
+            calibreTask = Task { @MainActor in
+                defer { if !Task.isCancelled { updateCalibre(busy: false) } }
+                do {
+                    let tempFile = try await CalibreClient.downloadBook(
+                        from: url,
+                        mime: download.format.mime,
+                        fileExtension: download.format.name,
+                        suggestedName: entry.title,
+                        username: cur.username,
+                        password: cur.password
+                    )
+                    defer { try? FileManager.default.removeItem(at: tempFile.deletingLastPathComponent()) }
+                    try Task.checkCancellation()
+                    _ = try await store.importBook(from: tempFile)
+                    try Task.checkCancellation()
+                    updateCalibre(status: .added, detailMessage: "")
+                    refreshCatalog()
+                } catch CalibreClient.ClientError.authenticationRequired {
+                    updateCalibre(status: .authError, detailMessage: "")
+                } catch {
+                    if !Task.isCancelled && !(error is CancellationError) {
+                        updateCalibre(status: .connectionError, detailMessage: "")
+                    }
+                }
+            }
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    private func loadCalibreFeed(url: URL, rememberAddress: Bool) {
+        let cur = controller.calibreState
+        guard !cur.busy, let rootURL = calibreRootURL, CalibreClient.sameOrigin(url, rootURL) else { return }
+        updateCalibre(busy: true, status: CalibreStatus.none, detailMessage: "")
+        calibreTask?.cancel()
+        calibreTask = Task { @MainActor in
+            defer { if !Task.isCancelled { updateCalibre(busy: false) } }
+            do {
+                let feed = try await CalibreClient.fetchFeed(
+                    url: url,
+                    rootURL: rootURL,
+                    username: cur.username,
+                    password: cur.password
+                )
+                try Task.checkCancellation()
+                if let existing = controller.calibreState.feed {
+                    calibreHistory.append(existing)
+                }
+                if rememberAddress {
+                    defaults.set(cur.address.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Self.calibreAddressKey)
+                }
+                updateCalibre(feed: feed, canGoBack: !calibreHistory.isEmpty, status: CalibreStatus.none, detailMessage: "")
+            } catch CalibreClient.ClientError.authenticationRequired {
+                updateCalibre(status: .authError, detailMessage: "")
+            } catch {
+                if !Task.isCancelled && !(error is CancellationError) {
+                    updateCalibre(status: .connectionError, detailMessage: "")
+                }
+            }
+        }
     }
 }
 

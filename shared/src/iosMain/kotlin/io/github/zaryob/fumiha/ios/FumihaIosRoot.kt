@@ -44,6 +44,7 @@ import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
+import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -51,9 +52,11 @@ import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.inkFields
+import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
+import io.github.zaryob.fumiha.prototype.library.SharedCalibreCatalogDialog
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
@@ -61,6 +64,7 @@ import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.reader.SharedReaderToolDialog
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.Paper
@@ -201,6 +205,21 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         pageText = PageText(page, text, recognized, failed)
     }
 
+    var calibreState by mutableStateOf(CalibreDialogState())
+        internal set
+
+    fun updateCalibreState(next: CalibreDialogState) {
+        calibreState = next
+    }
+
+    fun applyAnnotations(annotations: List<ReaderResult>) {
+        state = state.update("r.annotations" to annotations)
+    }
+
+    fun applyDictionarySources(sources: List<DictionarySource>) {
+        state = state.update("dictionarySources" to sources, "r.tool.sources" to sources)
+    }
+
     fun searchResults(query: String, status: String, pages: List<Int>, excerpts: List<String>) {
         val results = pages.zip(excerpts) { page, text -> ReaderResult(page.toString(), text, page) }
         state = state.update("r.search.query" to query, "r.search.results" to results,
@@ -275,6 +294,27 @@ private fun FumihaIosAppRoot(
                     PdfTextDialog(it.page, state.document.pages, controller.textSize, it.text,
                         it.recognized, it.failed, controller::dispatch)
                 }
+                if (state.s("r.tool.mode").isNotEmpty()) {
+                    SharedReaderToolDialog(state = state, dispatch = controller::dispatch)
+                }
+                if (controller.calibreState.visible) {
+                    val calibre = controller.calibreState
+                    SharedCalibreCatalogDialog(
+                        state = calibre,
+                        onAddressChange = { controller.calibreState = calibre.copy(address = it) },
+                        onUsernameChange = { controller.calibreState = calibre.copy(username = it) },
+                        onPasswordChange = { controller.calibreState = calibre.copy(password = it) },
+                        onConnect = { controller.dispatch("calibreConnect") },
+                        onSearch = { query -> controller.dispatch("calibreSearch:$query") },
+                        onLoad = { url -> controller.dispatch("calibreLoad:$url") },
+                        onDownload = { entry, item ->
+                            val row = calibre.feed?.entries?.indexOf(entry) ?: -1
+                            controller.dispatch("calibreDownload:$row:${entry.downloads.indexOf(item)}")
+                        },
+                        onBack = { controller.dispatch("calibreBack") },
+                        onClose = { controller.dispatch("calibreClose") },
+                    )
+                }
             }
         }
     }
@@ -334,6 +374,8 @@ fun openBookInState(
             "r.err" to false,
             "r.menu" to false,
             "r.panel" to null,
+            "r.tool.mode" to "", "r.tool.id" to "", "r.tool.text" to "", "r.tool.note" to "",
+            "r.tool.ink" to null, "r.tool.undo" to null, "r.pdf.select" to false,
             "r.epub" to isReflowable,
             "r.searchSupported" to true,
             "r.ttsSupported" to true,

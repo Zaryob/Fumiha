@@ -961,6 +961,139 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testAnnotationPersistenceAndBatchDeleteInCatalog() async throws {
+        let suiteName = "fumiha.test.ann.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let url = try makeSamplePDF(named: "annot.pdf", pageCount: 3, title: "Notlu Kitap", author: nil)
+        _ = try await store.importPDF(from: url)
+
+        let bridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let bookId = try XCTUnwrap(bridge.controller.currentState().books.first).id
+        bridge.controller.dispatch(action: "open:\(bookId)")
+        bridge.controller.dispatch(action: "jump:2")
+
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(),
+            updates: ["r.tool.mode": "selection", "r.tool.text": "Önemli alıntı cümlesi"]
+        ))
+        bridge.controller.dispatch(action: "noteTool")
+        bridge.controller.dispatch(action: "noteInk:3:#1E1D1B:11,22 33,44:1.4")
+        bridge.controller.dispatch(action: "saveMark:Kenar notu")
+
+        let annotations = bridge.controller.currentState().list(path: "r.annotations").compactMap { $0 as? ReaderResult }
+        XCTAssertEqual(annotations.count, 1)
+        let saved = try XCTUnwrap(annotations.first)
+        XCTAssertEqual(saved.page, 2)
+        XCTAssertEqual(saved.quote, "Önemli alıntı cümlesi")
+        XCTAssertEqual(saved.note, "Kenar notu")
+
+        bridge.controller.dispatch(action: "annotationInspect:\(saved.id)")
+        bridge.controller.dispatch(action: "noteTool")
+        XCTAssertEqual(bridge.controller.currentState().noteCardInk().first?.pts, "11,22 33,44")
+        bridge.controller.dispatch(action: "annotationEdit:Güncellenmiş kenar notu")
+        let edited = bridge.controller.currentState().list(path: "r.annotations").compactMap { $0 as? ReaderResult }
+        XCTAssertEqual(edited.first?.note, "Güncellenmiş kenar notu")
+
+        let db = try store.database()
+        let bookKey = try XCTUnwrap(db.books().first?.id)
+        let fields = try db.readerAttachments(bookId: bookKey, kind: "annotation")
+        let savedData = Data(try XCTUnwrap(fields[saved.id]).utf8)
+        let android = try XCTUnwrap(JSONSerialization.jsonObject(with: savedData) as? [String: Any])
+        XCTAssertEqual(android["text"] as? String, saved.quote)
+        XCTAssertEqual((android["ink"] as? [[String: Any]])?.first?["pts"] as? String, "11,22 33,44")
+        try db.saveReaderAttachment(bookId: bookKey, kind: "annotation", slot: "android-id",
+            payload: #"{"page":3,"text":"Diğer not","style":"underline","boxes":[[1,2,10,15]]}"#)
+
+        let bridge2 = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge2) {} }
+        for _ in 0..<100 where bridge2.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        bridge2.controller.dispatch(action: "open:\(bookId)")
+        let reloaded = bridge2.controller.currentState().list(path: "r.annotations").compactMap { $0 as? ReaderResult }
+        XCTAssertEqual(reloaded.count, 2)
+        XCTAssertEqual(reloaded.first?.note, "Güncellenmiş kenar notu")
+        XCTAssertEqual(reloaded.last?.quote, "Diğer not")
+        bridge2.controller.dispatch(action: "annotationInspect:\(saved.id)")
+        XCTAssertEqual(bridge2.controller.currentState().noteCardInk().first?.pts, "11,22 33,44")
+        bridge2.controller.dispatch(action: "dismissTool")
+
+        bridge2.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge2.controller.currentState(),
+            updates: ["r.notes.selected": [saved.id, "android-id"], "r.notes.type": "highlight"]
+        ))
+        bridge2.controller.dispatch(action: "annotationDeleteBatch")
+        let afterDelete = bridge2.controller.currentState().list(path: "r.annotations").compactMap { $0 as? ReaderResult }
+        XCTAssertEqual(afterDelete.map(\.id), ["android-id"])
+        XCTAssertEqual(try db.annotations(bookId: bookKey).first?.boxes, [[1, 2, 10, 15]])
+    }
+
+    @MainActor
+    func testPDFSelectionRestoresMarkedLineAfterPageTurn() async throws {
+        let file = try makeSamplePDF(named: "selected.pdf", pageCount: 2, title: nil, author: nil)
+        _ = try await store.importPDF(from: file)
+        let suite = "Fumiha-selection-\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = bridge.makeViewController()
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let book = try XCTUnwrap(controller.currentState().books.first)
+        controller.dispatch(action: "open:\(book.id)")
+
+        func awaitPage(_ page: Int32) async throws {
+            for _ in 0..<140 where controller.currentState().i(path: "r.inkPage", default: 0) != page {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(controller.currentState().i(path: "r.inkPage", default: 0), page)
+        }
+        func pdfView(in view: UIView) -> PDFView? {
+            if let pdf = view as? PDFView { return pdf }
+            for child in view.subviews {
+                if let pdf = pdfView(in: child) { return pdf }
+            }
+            return nil
+        }
+        try await awaitPage(1)
+        let pdf = try XCTUnwrap(pdfView(in: window))
+        let first = try XCTUnwrap(pdf.currentPage)
+        let word = try XCTUnwrap(first.selection(for: NSRange(location: 0, length: 4)))
+        let box = word.bounds(for: first)
+        let center = pdf.convert(CGPoint(x: box.midX, y: box.midY), from: first)
+        let scale = pdf.traitCollection.displayScale
+        controller.dispatch(action: "pdfSelect")
+        controller.dispatch(action: "reader:select:\(center.x * scale):\(center.y * scale)")
+        for _ in 0..<100 where controller.currentState().s(path: "r.tool.mode", default: "") != "selection" {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: ""), "Page")
+        controller.dispatch(action: "markSelection:underline")
+        XCTAssertEqual(first.annotations.count, 1)
+        controller.dispatch(action: "turn:1")
+        try await awaitPage(2)
+        XCTAssertTrue(try XCTUnwrap(pdf.currentPage).annotations.isEmpty)
+        controller.dispatch(action: "turn:-1")
+        try await awaitPage(1)
+        XCTAssertEqual(first.annotations.count, 1)
+        XCTAssertEqual(try XCTUnwrap(first.annotations.first).bounds.midY, box.midY, accuracy: 1)
+    }
+
+    @MainActor
     func testDictionaryStoreTsvAndStarDictLookupAndRemoval() throws {
         let dictStore = DictionaryStore(root: tempRoot)
 
@@ -1128,6 +1261,29 @@ final class FumihaTests: XCTestCase {
         let cancelled = await third.value
         XCTAssertEqual(cancelled, .empty)
         XCTAssertNil(translator.request)
+    }
+
+    @MainActor
+    func testTranslationStateHandlesSameLanguageEmptyAndSwap() async throws {
+        let suiteName = "fumiha.test.tr.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let translator = IosTranslator()
+        let emptyRes = await translator.translate(text: "   ", sourceCode: "en", targetCode: "tr", allowDownload: false)
+        XCTAssertEqual(emptyRes, .empty)
+        let sameRes = await translator.translate(text: "Hello", sourceCode: "tr", targetCode: "tr", allowDownload: false)
+        XCTAssertEqual(sameRes, .sameLang)
+
+        let bridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge) {} }
+        bridge.controller.dispatch(action: "translateLang:src:ja")
+        bridge.controller.dispatch(action: "translateLang:dst:en")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.translate.src", default: ""), "ja")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.translate.dst", default: ""), "en")
+        bridge.controller.dispatch(action: "translateSwap")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.translate.src", default: ""), "en")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.translate.dst", default: ""), "ja")
     }
 
     private func makeSamplePDF(

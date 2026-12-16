@@ -20,6 +20,24 @@ enum CatalogDatabaseError: Error, LocalizedError {
     }
 }
 
+/// v2 reader attachments use the slot as the ID. Keep Android's locator, boxes and note ink on edits.
+struct CatalogAnnotationRecord {
+    let id: String
+    var fields: [String: Any]
+
+    var page: Int32 { (fields["page"] as? NSNumber)?.int32Value ?? 0 }
+    var quote: String { fields["text"] as? String ?? fields["quote"] as? String ?? "" }
+    var note: String { fields["note"] as? String ?? "" }
+    var chapter: String { fields["chapter"] as? String ?? "" }
+    var createdAt: Int64 { (fields["createdAt"] as? NSNumber)?.int64Value ?? 0 }
+    var colorIndex: Int32 { ((fields["hlc"] ?? fields["colorIndex"]) as? NSNumber)?.int32Value ?? -1 }
+    var style: String {
+        fields["style"] as? String ?? (fields["underline"] as? Bool == true ? "underline" : "highlight")
+    }
+    var boxes: [[Double]] { fields["boxes"] as? [[Double]] ?? [] }
+    var ink: [[String: Any]] { fields["ink"] as? [[String: Any]] ?? [] }
+}
+
 struct CatalogShelf: Identifiable, Equatable, Sendable {
     let id: Int64
     let name: String
@@ -396,6 +414,40 @@ final class CatalogDatabase: @unchecked Sendable {
                     "DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?",
                     bindings: [.text(bookId), .text(kind), .text(slot)]
                 )
+            }
+        }
+    }
+
+    func annotations(bookId: String) throws -> [CatalogAnnotationRecord] {
+        let rows = try readerAttachments(bookId: bookId, kind: "annotation")
+        return rows.compactMap { key, payload -> CatalogAnnotationRecord? in
+            guard let fields = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { return nil }
+            let record = CatalogAnnotationRecord(id: key, fields: fields)
+            return record.page > 0 && !record.quote.isEmpty ? record : nil
+        }.sorted { lhs, rhs in
+            if lhs.page != rhs.page { return lhs.page < rhs.page }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    func saveAnnotation(_ record: CatalogAnnotationRecord, bookId: String) throws {
+        var fields = record.fields
+        fields["text"] = record.quote
+        fields["hlc"] = record.colorIndex
+        fields["underline"] = record.style != "highlight"
+        let json = try String(decoding: JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+        try saveReaderAttachment(bookId: bookId, kind: "annotation", slot: record.id, payload: json)
+    }
+
+    func deleteAnnotations(ids: [String], bookId: String) throws {
+        try queue.sync {
+            try transaction {
+                for id in ids where !id.isEmpty {
+                    try execute(
+                        "DELETE FROM reader_attachments WHERE book = ? AND kind = 'annotation' AND slot = ?",
+                        bindings: [.text(bookId), .text(id)]
+                    )
+                }
             }
         }
     }
