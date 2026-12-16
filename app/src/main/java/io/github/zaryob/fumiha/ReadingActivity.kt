@@ -528,9 +528,7 @@ class ReadingActivity : FragmentActivity() {
                                 val revision by model.coverChanges.collectAsStateWithLifecycle()
                                 val covers = remember(revision) { CatalogCovers(revision, model::cover) }
                                 CompositionLocalProvider(LocalCatalogCovers provides covers) {
-                                    PrototypeLibrary(state, notebookItemCount = { id ->
-                                        model.scrapbook.takeIf { it.loaded && it.notebookId == id }?.itemCount
-                                    })
+                                    PrototypeLibrary(state)
                                 }
                             }
                         }

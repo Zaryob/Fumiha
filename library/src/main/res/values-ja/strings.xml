@@ -17,6 +17,8 @@
     <string name="lib_time_minutes">%1$d分</string>
     <string name="lib_time_hours">%1$d時間%2$d分</string>
     <string name="lib_continue_left">%1$s・残り%2$s</string>
+    <string name="lib_continue_left_about">%1$s · 残り約%2$s</string>
+    <string name="lib_time_whole_hours">%1$d時間</string>
     <plurals name="lib_book_count">
         <item quantity="other">%1$d冊</item>
     </plurals>

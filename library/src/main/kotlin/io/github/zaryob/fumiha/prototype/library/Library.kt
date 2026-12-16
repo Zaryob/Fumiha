@@ -99,6 +99,10 @@ import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.tr
 import java.text.Collator
 import io.github.zaryob.fumiha.prototype.data.StudyNotebookView
+import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
+import io.github.zaryob.fumiha.prototype.data.notebookCover
+import io.github.zaryob.fumiha.prototype.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
@@ -110,7 +114,6 @@ import kotlin.math.floor
 fun PrototypeLibrary(
     state: UiState,
     modifier: Modifier = Modifier,
-    notebookItemCount: (String) -> Int? = { null },
 ) {
     FumihaRailShell(state, modifier) { contentMod ->
         when (state.s("screen")) {
@@ -126,7 +129,7 @@ fun PrototypeLibrary(
                 }
             }
             "settings" -> SettingsScreen(state, contentMod)
-            else -> LibraryHome(state, contentMod, notebookItemCount)
+            else -> LibraryHome(state, contentMod)
         }
     }
 }
@@ -318,8 +321,12 @@ private fun libraryDimensions(
     val compact = height < 820.dp
     val pad = if (compact) 18.dp else 24.dp
     val gap = if (compact) 14.dp else 18.dp
-    // Two calm 74 dp rows: continue reading, then last notebook beneath it.
-    val hero = (if (heroRows > 0) 76.dp else 0.dp) + (if (heroRows > 1) 76.dp else 0.dp)
+    // The book being read and the last notebook, beside each other or one under the other.
+    val hero = when {
+        heroRows == 0 -> 0.dp
+        width >= 560.dp -> 146.dp
+        else -> 93.dp * heroRows
+    }
     val topBar = 60.dp
     // Once the rows above the grid have been laid out their real height is used, less the grid's
     // own 8 dp top padding; until then, an estimate.
@@ -343,7 +350,7 @@ private fun libraryDimensions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryHome(state: UiState, modifier: Modifier, notebookItemCount: (String) -> Int?) {
+private fun LibraryHome(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
         val viewportWidth = maxWidth
         val source = state.s("lib.source", "all")
@@ -415,15 +422,27 @@ private fun LibraryHome(state: UiState, modifier: Modifier, notebookItemCount: (
             heroBook?.takeIf { showHero }?.let { current ->
                 val notebooks = state.studyNotebooks()
                 val lastNotebook = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
-                HeroContinueCard(
-                    now = current,
-                    pad = dimensions.pad,
-                    heavyRule = lastNotebook == null,
-                    minutesLeft = state.continueMinutesLeft(current.id),
-                )
-                lastNotebook?.let { notebook ->
-                    val itemCount = notebookItemCount(notebook.id) ?: notebook.count
-                    HeroNotebookCard(notebook.copy(count = itemCount), dimensions.pad)
+                // Side by side where there is room, the book and the notebook as they lie on a desk;
+                // on a narrow screen one under the other.
+                val minutes = state.continueMinutesLeft(current.id)
+                val guess = state.b("lib.leftGuess")
+                if (viewportWidth >= 560.dp) Row(
+                    Modifier.fillMaxWidth().bottomLine(1.5.dp)
+                        .padding(horizontal = dimensions.pad),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HeroContinueCard(current, state.color, minutes, guess, Modifier.weight(if (lastNotebook == null) 1f else 1.25f))
+                    if (lastNotebook != null) {
+                        Box(Modifier.width(1.dp).height(HERO_COVER).background(Ink))
+                        HeroNotebookCard(lastNotebook, Modifier.weight(1f))
+                    }
+                } else Column(Modifier.fillMaxWidth().bottomLine(1.5.dp).padding(horizontal = dimensions.pad)) {
+                    HeroContinueCard(current, state.color, minutes, guess, Modifier.fillMaxWidth(), compact = true)
+                    if (lastNotebook != null) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+                        HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true)
+                    }
                 }
             }
 
@@ -571,64 +590,55 @@ private fun LibraryHome(state: UiState, modifier: Modifier, notebookItemCount: (
     }
 }
 
+private val HERO_COVER = 116.dp
+private val HERO_COVER_COMPACT = 64.dp
+
+/** The book being read: its cover, how far it is, and how long the rest takes. */
 @Composable
-private fun HeroContinueCard(
-    now: DemoBook,
-    pad: Dp,
-    heavyRule: Boolean,
-    minutesLeft: Int? = null,
-) {
+private fun HeroContinueCard(now: DemoBook, color: Boolean, minutesLeft: Int?, guess: Boolean, modifier: Modifier, compact: Boolean = false) {
+    val cover = if (compact) HERO_COVER_COMPACT else HERO_COVER
     MirroredRow(
-        Modifier
-            .fillMaxWidth()
-            .background(Paper)
-            .padding(horizontal = pad)
-            .heightIn(min = 74.dp)
-            .bottomLine(if (heavyRule) 1.5.dp else 1.dp)
-            .action("open:${now.id}"),
+        modifier.padding(vertical = 14.dp).testTag("home-continue").action("open:${now.id}"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LibraryText(tr("Okumaya devam et").uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), size = 11, bold = true, color = Ink, maxLines = 1)
-            LibraryText(now.t, size = 20, bold = true, serif = true, maxLines = 1, color = Ink)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        BookCover(now, color, Modifier.height(cover).width(cover * 0.72f), tiny = compact, padding = 6.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            LibraryText(tr("Okumaya devam et"), size = 13, color = Ink, maxLines = 1)
+            LibraryText(now.t, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = Ink)
+            Box(Modifier.fillMaxWidth().height(6.dp).border(1.dp, Ink)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(now.p.coerceIn(0, 100) / 100f).background(Ink))
+            }
             val position = now.positionLabel.ifBlank { bookProgress(now) }
-            // Once the reader's pace in this book is known, how long the rest of it takes.
-            val label = if (minutesLeft == null) position else stringResource(
-                R.string.lib_continue_left, position,
-                if (minutesLeft < 60) stringResource(R.string.lib_time_minutes, minutesLeft)
-                else stringResource(R.string.lib_time_hours, minutesLeft / 60, minutesLeft % 60),
+            LibraryText(
+                if (minutesLeft == null) position else stringResource(
+                    if (guess) R.string.lib_continue_left_about else R.string.lib_continue_left, position,
+                    // A guess is told in round hours; the reader's own pace to the minute.
+                    if (minutesLeft < 60) stringResource(R.string.lib_time_minutes, minutesLeft)
+                    else if (guess) stringResource(R.string.lib_time_whole_hours, (minutesLeft + 30) / 60)
+                    else stringResource(R.string.lib_time_hours, minutesLeft / 60, minutesLeft % 60),
+                ),
+                size = 14, color = Ink, maxLines = 1,
             )
-            LibraryText(label, size = 14, color = InkSecondary, maxLines = 1, softWrap = false)
-            LibraryText("›", size = 16, color = InkSecondary)
         }
     }
 }
 
-/** The notebook last worked in, one tap away, right beneath continue-reading. */
+/** The notebook last written in, in its own cover, beside the book being read. */
 @Composable
-private fun HeroNotebookCard(notebook: StudyNotebookView, pad: Dp) {
+private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, compact: Boolean = false) {
+    val height = if (compact) HERO_COVER_COMPACT else HERO_COVER
     MirroredRow(
-        Modifier
-            .fillMaxWidth()
-            .background(Paper)
-            .padding(horizontal = pad)
-            .heightIn(min = 74.dp)
-            .bottomLine(1.5.dp)
-            .testTag("home-last-notebook")
-            .action("noteOpen:${notebook.id}"),
+        modifier.padding(vertical = 14.dp).testTag("home-last-notebook").action("noteOpen:${notebook.id}"),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LibraryText(stringResource(R.string.lib_home_last_notebook).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), size = 11, bold = true,
-                color = Ink, maxLines = 1)
-            LibraryText(notebook.title, size = 20, bold = true, serif = true, maxLines = 1, color = Ink)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LibraryText(pluralStringResource(R.plurals.lib_home_notebook_items, notebook.count, notebook.count), size = 14,
-                color = InkSecondary, maxLines = 1, softWrap = false)
-            LibraryText("›", size = 16, color = InkSecondary)
+        val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
+        NotebookCoverArt(if (compact) "" else notebook.title, cover.pattern, cover.color, Modifier.height(height).width(height / NOTEBOOK_COVER_RATIO))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            LibraryText(stringResource(R.string.lib_home_last_notebook), size = 13, color = Ink, maxLines = 1)
+            LibraryText(notebook.title, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = Ink)
+            if (notebook.bookTitle.isNotBlank()) LibraryText(notebook.bookTitle, size = 14, color = Ink, maxLines = 1)
         }
     }
 }
