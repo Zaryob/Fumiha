@@ -114,40 +114,6 @@ class ReadAloudPlaybackTest {
         kept.clear()
     }
 
-    /** On a slow device short sentences are made in one go; each is still kept by itself, and is the same words. */
-    @Test fun shortSentencesMadeTogetherAreToldApart(): Unit = runBlocking {
-        val store = NeuralVoiceStore(context)
-        assumeTrue(store.installed)
-        val tr = Locale.forLanguageTag("tr")
-        val kept = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
-        val texts = listOf(
-            "\"Kapıyı kim açtı?\"", "\"Ben açtım,\" dedi Elif.", "\"Neden?\"", "Kimse cevap vermedi.", "\"Dışarıda biri var,\" diye fısıldadı çocuk.",
-            "\"Hayır.\"", "\"Gördüm ama...\"", "Elif pencereye gitti, perdeyi araladı, sokağa baktı.", "Bomboştu.", "\"Gel, otur şuraya.\"",
-            "\"Peki.\"", "Yağmur başlamıştı.", "\"Annem ne zaman gelecek?\" diye sordu.", "\"Yarın.\"", "\"Söz mü?\"", "\"Söz!\"",
-        )
-        for (voice in listOf("M3", "F1")) {
-            fun sound(text: String) = kept.read(kept.key(voice, neuralPrompt(text, tr), true))
-            suspend fun made(together: Boolean): Pair<List<Int>, Long> {
-                kept.clear()
-                NeuralSpeech(store, VoicePace(context.getSharedPreferences("pace-test", 0)), kept, behind = { together }).use { engine ->
-                    assertTrue(engine.prepare(tr, NEURAL_VOICE + voice))
-                    engine.prepareAll(listOf("Bir.")) {}
-                    val began = SystemClock.elapsedRealtime()
-                    texts.forEach { engine.makeAhead(it) }
-                    await("Not all was made", 120_000) { texts.all { sound(it) != null } }
-                    return texts.map { speechWithin(sound(it)!!, 44_100).count() / 441 } to SystemClock.elapsedRealtime() - began
-                }
-            }
-            val (alone, one) = made(false)
-            val (parted, two) = made(true)
-            Log.i("FumihaSpeechTest", "$voice alone $one ms, together $two ms")
-            // No two readings are alike, and a breath may count as speech in one of them.
-            val strange = texts.indices.filter { parted[it] !in alone[it] * 5 / 10 - 10..alone[it] * 17 / 10 + 10 }
-            assertTrue(strange.joinToString { "$voice, ${texts[it]}: ${alone[it]} and ${parted[it]}" }, strange.size <= 1)
-        }
-        kept.clear()
-    }
-
     /** What was heard at one speed was made again for another, and going back a sentence waited for it. */
     @Test fun anotherSpeedNeedsNothingMadeAgain(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)

@@ -85,15 +85,13 @@ internal fun neuralPrompt(text: String, locale: Locale, continuing: Boolean = fa
  * so another speed is heard at once and nothing that was kept is lost to it.
  *
  * [onWaiting] tells the main thread when the voice falls silent to make more and when it goes on;
- * [soft] whether sharp hissing is to be taken back a little; [behind] whether the device makes
- * speech so slowly that short sentences are made together.
+ * [soft] whether sharp hissing is to be taken back a little.
  */
 internal class NeuralSpeech(
     private val store: NeuralVoiceStore,
     private val pace: VoicePace,
     private val prepared: PreparedSpeech,
     private val soft: () -> Boolean = { false },
-    private val behind: () -> Boolean = { pace.behind },
     private val onWaiting: (Boolean) -> Unit = {},
 ) : SpeechEngine {
     /** A sentence to be spoken. */
@@ -164,11 +162,6 @@ internal class NeuralSpeech(
     @Volatile private var needed: String? = null
     @Volatile private var makingLater = emptySet<String>()
 
-    /** How many sentences are made in one go: fewer once they were not told apart, with a voice that hardly rests between them. */
-    @Volatile private var most = MOST_TOGETHER
-
-    /** Sentences that could not be told apart once they were spoken together, and are made alone. */
-    private val apart: MutableSet<String> = Collections.synchronizedSet(HashSet())
     @Volatile private var track: AudioTrack? = null
     private var speed = 1f
 
@@ -338,14 +331,13 @@ internal class NeuralSpeech(
             }
             opening?.await()
             val last = at == parts.lastIndex
-            val group = if (parts.size > 1) listOf(parts[at])
-                else together(text, queue.asSequence().drop(1).takeWhile { it.second() }.map { it.first }, TOGETHER_AHEAD) { has(it, last = true) }
-            val keys = group.mapTo(HashSet()) { key(it, last) }
+            val key = key(parts[at], last)
             val made = lane.withLock {
-                makingLater = keys
+                makingLater = setOf(key)
                 try {
                     // Given up for a breath somebody waits for, and begun again after it.
-                    waves(group, last, VoiceCost.LIVE_STEPS) { needed.let { it != null && it !in keys } }
+                    wave(parts[at], last, VoiceCost.LIVE_STEPS, measured = true) { needed.let { it != null && it != key } }
+                        ?.let { mapOf(key to it) }
                 } catch (error: OrtException) {
                     // Ended from outside with the sentence before it, or the engine itself gave up.
                     if (++failures == 3) android.util.Log.w("Fumiha", "Could not make speech ahead", error)
@@ -364,43 +356,6 @@ internal class NeuralSpeech(
             recent[key] = sound
             prepared.keep(key, sound, rate, draft = true)
         }
-    }
-
-    /**
-     * [first] and as many of the sentences [after] it as are made in one go with it. Every run of the
-     * networks costs the same second or so however little is said, so that on a device that cannot
-     * keep up a talk in short sentences is what it falls behind with most.
-     */
-    private fun together(first: String, after: Sequence<String>, letters: Int, kept: (String) -> Boolean): List<String> {
-        fun fits(text: String) = text.trimEnd().lastOrNull().let { it != null && it in SENTENCE_ENDS } && key(text, last = true) !in apart
-        if (!behind() || !fits(first)) return listOf(first)
-        var left = letters - first.length
-        return listOf(first) + after.take(most - 1).takeWhile { text ->
-            left -= text.length
-            left >= 0 && fits(text) && !kept(text) && breaths(text).size == 1
-        }
-    }
-
-    /**
-     * The breaths [texts], by the keys they are kept by, spoken in one go and parted again where the
-     * voice falls silent between them. Where such a place is not certain, those before it are all
-     * that is made, and when there are none, the first one alone.
-     */
-    private fun waves(texts: List<String>, last: Boolean, steps: Int, dropped: () -> Boolean): Map<String, ShortArray>? {
-        if (texts.size > 1) {
-            val whole = wave(texts.joinToString(" ") { it.trim() }, last = true, steps, measured = true, dropped) ?: return null
-            val cuts = sentenceCuts(whole, rate, texts.map { text -> text.count(Char::isLetterOrDigit) + 2 })
-            android.util.Log.i(LOG, "made ${texts.size} sentences together, told ${if (cuts.size == texts.size - 1) "all" else "${cuts.size}"} apart")
-            most = if (cuts.size == texts.size - 1) minOf(most + 1, MOST_TOGETHER) else maxOf(2, most / 2)
-            if (cuts.isNotEmpty()) {
-                val edges = if (cuts.size == texts.size - 1) listOf(0) + cuts + whole.size else listOf(0) + cuts
-                return edges.zipWithNext().withIndex().associate { (index, edge) ->
-                    key(texts[index], last = true) to softenEdges(whole.copyOfRange(edge.first, edge.second), rate)
-                }
-            }
-            apart += key(texts[0], last = true)
-        }
-        return mapOf(key(texts[0], last) to (wave(texts[0], last, steps, measured = true, dropped) ?: return null))
     }
 
     /** Drops every sentence handed over, and ends the network's run if it was made for one of them. */
@@ -428,12 +383,7 @@ internal class NeuralSpeech(
                     if (entry.dropped) break
                     val last = index == parts.lastIndex
                     var cost: Making? = null
-                    val sound = kept(part, last) ?: run {
-                        // The very first sentence is waited for in silence and made alone, to be heard sooner.
-                        val group = if (parts.size > 1 || askedAt > 0) listOf(part)
-                            else together(part, followers(entry), TOGETHER_LIVE) { has(it, last = true) }
-                        made(group, last, { cost = it }) { entry.dropped }
-                    } ?: break
+                    val sound = kept(part, last) ?: made(part, last, { cost = it }) { entry.dropped } ?: break
                     offset = entry.text.indexOf(part, offset)
                     if (!entry.dropped) {
                         lying.incrementAndGet()
@@ -455,10 +405,6 @@ internal class NeuralSpeech(
             }
         }
     }
-
-    /** The sentences handed over after [entry]. */
-    private fun followers(entry: Entry) = synchronized(entries) { entries.toList() }.asSequence()
-        .dropWhile { it !== entry }.drop(1).takeWhile { !it.dropped }.map { it.text }
 
     /**
      * The breaths [text] is spoken in. One asked for in silence, when [urgent], begins with a short
@@ -482,13 +428,10 @@ internal class NeuralSpeech(
     /** A breath from memory or from what was kept. */
     private fun kept(part: String, last: Boolean) = key(part, last).let { key -> recent[key] ?: prepared.read(key)?.also { recent[key] = it } }
 
-    /**
-     * The first breath of [group], made now with the others and kept. What is made for later gives
-     * way to it, unless this very one is among it.
-     */
-    private suspend fun made(group: List<String>, last: Boolean, told: (Making) -> Unit, dropped: () -> Boolean): ShortArray? {
+    /** A breath made now, and kept. What is made for later gives way to it, unless it is this very one. */
+    private suspend fun made(part: String, last: Boolean, told: (Making) -> Unit, dropped: () -> Boolean): ShortArray? {
         opening?.await()
-        val key = key(group[0], last)
+        val key = key(part, last)
         val asked = SystemClock.elapsedRealtime()
         needed = key
         try {
@@ -496,7 +439,7 @@ internal class NeuralSpeech(
             return lane.withLock {
                 val began = SystemClock.elapsedRealtime()
                 val ready = recent[key]
-                (ready ?: waves(group, last, VoiceCost.LIVE_STEPS, dropped)?.also(::keep)?.get(key)).also {
+                (ready ?: wave(part, last, VoiceCost.LIVE_STEPS, measured = true, dropped)?.also { keep(mapOf(key to it)) }).also {
                     told(Making(VoiceCost.LIVE_STEPS, SystemClock.elapsedRealtime() - if (ready != null) asked else began))
                 }
             }
@@ -520,9 +463,7 @@ internal class NeuralSpeech(
                     val last = at == parts.lastIndex
                     val key = key(part, last)
                     if (!prepared.has(key)) {
-                        val group = if (parts.size > 1) listOf(part)
-                            else together(part, texts.asSequence().drop(index + 1), TOGETHER_AHEAD) { prepared.has(key(it, last = true)) }
-                        lane.withLock { waves(group, last, VoiceCost.FULL_STEPS) { !caller.isActive } }?.forEach { (key, sound) -> prepared.write(key, sound, rate) }
+                        lane.withLock { wave(part, last, VoiceCost.FULL_STEPS, measured = true) { !caller.isActive } }?.let { prepared.write(key, it, rate) }
                     }
                 }.await()
             }
@@ -770,12 +711,6 @@ internal class NeuralSpeech(
         const val NATURAL_PACE = 1.05f
 
         const val WARMING = "1, 2, 3."
-
-        /** Letters made in one go, while the sentences are waited for and while they are not. */
-        const val TOGETHER_LIVE = 120
-        const val TOGETHER_AHEAD = 200
-        const val MOST_TOGETHER = 8
-        const val SENTENCE_ENDS = ".!?…\"'”’»)。！？」』"
     }
 }
 
@@ -803,69 +738,3 @@ internal fun speechWithin(sound: ShortArray, rate: Int): IntRange {
     if (first < 0) return sound.indices
     return first * step until (levels.indexOfLast { it > silence } + 1) * step
 }
-
-/**
- * Where sentences of so many [letters], spoken in one go, are parted: in the middle of the silences
- * between them. A voice also rests within a sentence, so those silences are taken that leave every
- * sentence the time its letters need, the silences themselves left out. Fewer places are told when
- * one is not found, as what follows it is not certain either.
- */
-internal fun sentenceCuts(sound: ShortArray, rate: Int, letters: List<Int>): List<Int> {
-    val step = rate / 100
-    val levels = FloatArray(sound.size / step) { at ->
-        var sum = 0.0
-        for (i in at * step until (at + 1) * step) sum += sound[i].toDouble() * sound[i]
-        kotlin.math.sqrt(sum / step).toFloat()
-    }
-    val silence = (levels.maxOrNull() ?: 0f) * .04f
-    val first = levels.indexOfFirst { it > silence }
-    val end = levels.indexOfLast { it > silence } + 1
-    if (first < 0) return emptyList()
-    class Gap(val from: Int, val to: Int, val said: Int) {
-        val length get() = minOf(to - from, 40)
-    }
-    val gaps = ArrayList<Gap>()
-    var said = 0
-    var at = first
-    while (at < end) {
-        var to = at
-        while (to < end && levels[to] <= silence) to++
-        if (to - at >= CUT_SILENCE) gaps += Gap(at, to, said) else said += maxOf(to - at, 1)
-        at = maxOf(to, at + 1)
-    }
-    val pace = said / letters.sum().coerceAtLeast(1).toFloat()
-    val needed = minOf(letters.size - 1, gaps.size)
-    // How badly the first sentences fit when the last of them ends at a silence, and where the one before it ends.
-    fun off(sentence: Int, from: Int, to: Int) = kotlin.math.abs(to - from - letters[sentence] * pace)
-    var fits = FloatArray(gaps.size) { off(0, 0, gaps[it].said) - gaps[it].length }
-    val backs = ArrayList<IntArray>()
-    for (sentence in 1 until needed) {
-        val back = IntArray(gaps.size) { -1 }
-        fits = FloatArray(gaps.size) { end ->
-            var best = Float.MAX_VALUE
-            for (start in sentence - 1 until end) {
-                val fit = fits[start] + off(sentence, gaps[start].said, gaps[end].said) - gaps[end].length
-                if (fit < best) {
-                    best = fit
-                    back[end] = start
-                }
-            }
-            best
-        }
-        backs += back
-    }
-    val whole = needed == letters.size - 1
-    var place = (needed - 1 until gaps.size).filter { it >= 0 }.minByOrNull { fits[it] + if (whole) off(needed, gaps[it].said, said) else 0f } ?: return emptyList()
-    val taken = ArrayDeque(listOf(place))
-    for (back in backs.asReversed()) {
-        place = back[place]
-        taken.addFirst(place)
-    }
-    val ends = taken.map { gaps[it].said } + if (whole) listOf(said) else emptyList()
-    val certain = ends.indices.firstOrNull { off(it, if (it == 0) 0 else ends[it - 1], ends[it]) > maxOf(CUT_REACH, letters[it] * pace * .4f) } ?: needed
-    return taken.take(minOf(certain, needed)).map { (gaps[it].from + gaps[it].to) / 2 * step }
-}
-
-/** In hundredths of a second: the shortest silence between two sentences, and how much longer or shorter than its letters a sentence may be. */
-private const val CUT_SILENCE = 15
-private const val CUT_REACH = 45f
