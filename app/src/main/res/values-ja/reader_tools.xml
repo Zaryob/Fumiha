@@ -1,43 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tools_ocr_title">OCR と検索対象</string>
-    <string name="tools_ocr_close">閉じる</string>
-    <string name="tools_ocr_range_help">1〜%1$dの範囲を選んでください。認識はオフラインで行われます。処理済みのページは再利用されます。</string>
-    <string name="tools_ocr_first">最初のページ</string>
-    <string name="tools_ocr_last">最後のページ</string>
-    <string name="tools_ocr_start">OCR を実行</string>
-    <string name="tools_ocr_stop">OCR を停止</string>
-    <string name="tools_ocr_processing">ページを処理中（%1$d / %2$d）</string>
-    <string name="tools_ocr_stopping">現在のページの後で停止します（%1$d / %2$d）</string>
-    <string name="tools_ocr_stopped">停止しました（%1$d / %2$d）</string>
-    <string name="tools_ocr_finished">処理しました（%1$d / %2$d）</string>
-    <string name="tools_ocr_counts">新しいテキスト %1$d · 再利用 %2$d · テキストなし %3$d</string>
-    <string name="tools_ocr_failures">処理できなかったページ：%1$d</string>
-    <string name="tools_ocr_coverage_native">検索には PDF のテキストレイヤーと保存済みの OCR テキストを使用します。</string>
-    <string name="tools_ocr_coverage_loading">検索対象を更新しています…</string>
-    <string name="tools_ocr_coverage_failed">OCR の対象範囲を確認できませんでした。</string>
-    <string name="tools_ocr_coverage_none">保存済みの OCR テキストがあるページはありません。</string>
-    <string name="tools_ocr_coverage_pages">保存済みの OCR テキストがあるページ：%1$s</string>
-    <string name="tools_ocr_select">PDF 上で選択</string>
     <string name="tools_ocr_select_help">認識されたテキストをなぞってください。スキャンしたページを準備するには、先に「ページをテキストで読む」を開いてください。</string>
     <string name="tools_pdf_text_previous">前のページ</string>
     <string name="tools_pdf_text_next">次のページ</string>
+    <string name="tools_pdf_figure">元のページの図</string>
     <string name="tools_pdf_browser">ページ一覧</string>
     <string name="tools_pdf_browser_columns">%1$d列</string>
     <string name="tools_pdf_browser_jump">プレビューへ移動</string>
     <string name="tools_pdf_browser_target">プレビュー先</string>
     <string name="tools_pdf_browser_current">読書位置</string>
     <string name="tools_pdf_browser_page_number">ページ番号</string>
-    <string name="tools_pdf_text_title">ページのテキスト</string>
-    <string name="tools_pdf_original">PDF に戻る</string>
-    <string name="tools_pdf_text_smaller">文字を小さく</string>
-    <string name="tools_pdf_text_larger">文字を大きく</string>
-    <string name="tools_pdf_text_ocr">認識されたテキスト</string>
-    <string name="tools_pdf_text_embedded">PDF テキストレイヤー</string>
-    <string name="tools_pdf_text_working">ページのテキストを抽出しています…</string>
-    <string name="tools_pdf_text_empty">読み取れるテキストが見つかりませんでした。</string>
-    <string name="tools_pdf_text_error">このページからテキストを抽出できませんでした。</string>
-    <string name="tools_pdf_text_retry">再試行</string>
     <string name="tools_book_map_title">ブックマップ</string>
     <string name="tools_map_percent">%1$d%%</string>
     <string name="tools_map_page">%1$d / %2$dページ</string>
@@ -187,11 +159,6 @@
     <string name="tools_dictionary_removing">辞書を削除しています…</string>
     <string name="tools_dictionary_removed">辞書を削除しました。</string>
     <string name="tools_dictionary_remove_error">辞書を削除できませんでした。</string>
-    <string name="tools_ocr_auto">自動</string>
-    <string name="tools_ocr_single">単ページ</string>
-    <string name="tools_ocr_spread">見開き</string>
-    <string name="tools_ocr_division">ページ分割 %1$d%%</string>
-    <string name="tools_ocr_rescan">選択したページを再スキャン</string>
     <string name="tools_search_bookmark">しおり · %1$dページ</string>
     <string name="tools_sel_strike">取り消し線</string>
     <string name="tools_sel_wavy">波線</string>
@@ -218,10 +185,6 @@
     <string name="tools_watch_remove">削除</string>
     <string name="tools_ocr_scan_page">このページをスキャン</string>
     <string name="tools_appearance_default_saved">すべての本のデフォルトとして保存しました。</string>
-    <string name="tools_ocr_view_text">テキストを表示</string>
-    <string name="tools_ocr_search_book">本を検索</string>
-    <string name="tools_ocr_go_to_page">ページへ移動</string>
-    <string name="tools_ocr_empty_page">このページには読み取れるテキストが見つかりませんでした。</string>
     <string name="scrap_all_notebooks">すべてのノート</string>
     <string name="scrap_page_of">%1$d / %2$dページ</string>
     <string name="scrap_add_page_short">+ ページ</string>
@@ -250,4 +213,7 @@
     <string name="tools_reflow_ocr_running">ページの文字を認識しています…</string>
     <string name="tools_reflow_back_original">元の表示に戻る</string>
     <string name="tools_reflow_empty_after_ocr">このページに読み取れるテキストが見つかりませんでした。</string>
+    <string name="tools_pdf_text_working">ページのテキストを抽出しています…</string>
+    <string name="tools_pdf_text_error">このページからテキストを抽出できませんでした。</string>
+    <string name="tools_pdf_text_retry">再試行</string>
 </resources>

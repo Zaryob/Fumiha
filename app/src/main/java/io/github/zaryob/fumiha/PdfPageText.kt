@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color

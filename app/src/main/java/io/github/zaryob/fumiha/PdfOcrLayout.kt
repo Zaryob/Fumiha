@@ -1,11 +1,11 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
+
 import android.graphics.Bitmap
 import android.graphics.Color
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-internal enum class PdfOcrMode { AUTO, SINGLE, SPREAD }
 
 internal data class PdfOcrOptions(
     val mode: PdfOcrMode = PdfOcrMode.AUTO,

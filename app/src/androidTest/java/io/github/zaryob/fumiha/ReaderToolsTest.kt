@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,6 +22,8 @@ import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.data.LibraryDatabase
 import io.github.zaryob.fumiha.data.LibraryBackup
+import io.github.zaryob.fumiha.data.readFrom
+import io.github.zaryob.fumiha.data.writeTo
 import io.github.zaryob.fumiha.data.BookLocation
 import io.github.zaryob.fumiha.data.Folder
 import io.github.zaryob.fumiha.data.FoundBook

@@ -1,6 +1,10 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
+import androidx.compose.ui.graphics.asImageBitmap
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Point
@@ -2538,7 +2542,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfOcrJob = viewModelScope.launch {
             val page = pdfOcr?.currentPage ?: return@launch
             val preview = withContext(Dispatchers.IO) { active.thumbnail(page) }
-            pdfOcr = pdfOcr?.copy(preview = preview)
+            pdfOcr = pdfOcr?.copy(preview = preview?.asImageBitmap())
             refreshPdfOcrCoverage(book, active)
         }
     }

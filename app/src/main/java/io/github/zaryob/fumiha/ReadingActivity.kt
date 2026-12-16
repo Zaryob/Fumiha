@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
