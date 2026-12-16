@@ -463,7 +463,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
     )),
     SettingsCategory("Sesli okuma", listOf(
         SettingEntry("Hız", control = number("r.speed", 0.5, 3.0, 0.1)),
-        SettingEntry("Ses", state.s("r.tool.voice").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
+        SettingEntry("Ses", state.s("r.voice.name").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
     )),
     SettingsCategory("Sözlük ve notlar", buildList {
         add(SettingEntry(stringResource(R.string.catalog_dictionary), stringResource(R.string.catalog_dictionary_help),
