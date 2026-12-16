@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import android.content.Context
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
@@ -187,6 +188,33 @@ class ReadAloudPlaybackTest {
                 scenario.onActivity { model.dispatch("tts") }
             }
         } finally {
+            file.delete()
+        }
+    }
+
+    /** With a voice of the device chosen and none there for the book, reading ended before it began. */
+    @Test fun theNaturalVoiceReadsWhatTheDeviceHasNoVoiceFor() {
+        assumeTrue(NeuralVoiceStore(context).installed)
+        assumeTrue(runBlocking { OfflineSpeech(context).use { !it.speaks(Locale.forLanguageTag("tr")) } })
+        val preferences = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val before = preferences.getString(SPEECH_VOICE, null)
+        val file = File.createTempFile("read-aloud-", ".txt", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        try {
+            preferences.edit().putString(SPEECH_VOICE, DEVICE_VOICE).commit()
+            file.writeText("Sokağın sonunda durdu ve bir süre bekledi. Yeni bir kitap aldı. Sonra eve doğru yürüdü. ".repeat(12))
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/plain")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                await("Book was not opened") { model.state.b("r.ttsSupported") }
+                scenario.onActivity { model.dispatch("tts") }
+                await("Nothing was read") { model.state.s("r.ttsSentence").isNotBlank() }
+                scenario.onActivity { model.dispatch("tts") }
+            }
+        } finally {
+            preferences.edit().putString(SPEECH_VOICE, before).commit()
             file.delete()
         }
     }

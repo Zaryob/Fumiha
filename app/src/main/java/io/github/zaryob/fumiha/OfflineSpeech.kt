@@ -89,6 +89,9 @@ internal class OfflineSpeech(context: Context) : SpeechEngine {
         return engine.voices.orEmpty().filter { !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() }
     }
 
+    /** Whether a voice on the device speaks the language of [locale]. */
+    suspend fun speaks(locale: Locale): Boolean = installedVoices().any { it.locale.sameLanguage(locale) }
+
     override suspend fun selectVoice(locale: Locale, preferred: String): Boolean {
         val voices = installedVoices()
         val chosen = voices.filter { it.name == preferred || it.fullName() == preferred }

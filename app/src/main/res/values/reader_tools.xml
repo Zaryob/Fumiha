@@ -63,7 +63,7 @@
     <string name="tools_offline_voices">Voices</string>
     <string name="tools_voices_loading">Loading voices…</string>
     <string name="tools_no_offline_voices">Install a voice in Android’s text-to-speech settings for offline reading.</string>
-    <string name="tools_voice_auto">Automatic (book language)</string>
+    <string name="tools_voice_auto">Device voice (book language)</string>
     <string name="tools_voices_natural">Natural voices</string>
     <string name="tools_voices_device">Voices on this device</string>
     <string name="tools_voice_woman">Woman %1$d</string>
@@ -112,6 +112,7 @@
     <string name="tools_dictionary_missing">No definition found.</string>
     <string name="tools_footnote">Footnote</string>
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
+    <string name="tools_voice_stands_in">This device has no offline %1$s voice, so the natural voice reads.</string>
     <string name="tools_no_readable_text">There is no readable text at this location.</string>
     <string name="tools_speech_error">Could not continue reading aloud.</string>
     <string name="tools_name_fix">Fix how it is said</string>

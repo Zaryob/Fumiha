@@ -1008,7 +1008,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 stopPreparing()
                 neuralVoice.remove()
                 preparedSpeech(getApplication()).clear()
-                preferences.edit { remove(SPEECH_VOICE) }
+                preferences.edit { remove(SPEECH_VOICE).remove(NATURAL_VOICE) }
                 VoiceDownload.now.value = VoiceFetch()
                 state = state.update("r.voice.removing" to false).update(*voiceFields())
             }
@@ -2931,7 +2931,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun chooseVoice(voice: String) {
         val natural = speaksNaturally()
-        preferences.edit { putString(SPEECH_VOICE, voice) }
+        val last = speechVoice()
+        preferences.edit {
+            putString(SPEECH_VOICE, voice)
+            listOf(voice, last).firstOrNull { it.startsWith(NEURAL_VOICE) }?.let { putString(NATURAL_VOICE, it) }
+        }
         state = state.update(*voiceFields())
         if (narration?.isActive != true) {
             sampleVoice()
@@ -3048,9 +3052,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         notice(R.string.prepare_advice)
     }
 
+    private fun notice(text: Int) = notice(getApplication<Application>().getString(text))
+
     /** A message nobody asked for, which leaves the page by itself. */
-    private fun notice(text: Int) {
-        val message = getApplication<Application>().getString(text)
+    private fun notice(message: String) {
         report(message)
         viewModelScope.launch {
             delay(NOTICE_MS)
@@ -3162,7 +3167,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         sample = viewModelScope.launch {
             before?.cancelAndJoin()
             val natural = speaksNaturally()
-            val locale = spokenIn ?: app.resources.configuration.locales[0]
+            // A voice of the device is tried in its own language: asked for another it would give way to that one's.
+            val locale = spokenIn ?: (state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()
+                ?.firstOrNull { it.id == speechVoice() }?.locale ?: app.resources.configuration.locales[0]
             try {
                 // Opening the natural voice takes a while, so it stays open while voices are tried.
                 val kept = reading ?: sampler?.takeIf { (it is NeuralSpeech) == natural }
@@ -3179,7 +3186,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     else -> engine.selectVoice(locale, speechVoice())
                 }
                 if (!ready) {
-                    report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
+                    report(app.getString(if (neuralVoice.installed) R.string.tools_voice_stands_in else R.string.tools_voice_unavailable, locale.displayLanguage))
                     return@launch
                 }
                 state = state.update("r.voice.sampling" to true)
@@ -3241,6 +3248,42 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun speechVoice() = preferences.getString(SPEECH_VOICE, "").orEmpty()
+
+    /** The voice asked of [engine]: the chosen one, or when the natural one stands in, the one last chosen of those. */
+    private fun voiceFor(engine: SpeechEngine) = speechVoice().let { chosen ->
+        if (engine !is NeuralSpeech || chosen.startsWith(NEURAL_VOICE)) chosen else preferences.getString(NATURAL_VOICE, "").orEmpty()
+    }
+
+    /** The language the reader was last told the device has no voice for. */
+    private var toldNoVoice: String? = null
+
+    /**
+     * What reads a book in [locale]. With one of the device's voices chosen the natural one still
+     * reads where the device has none for the language; the reader is told so once.
+     */
+    private suspend fun openSpeech(locale: Locale, onWaiting: (Boolean) -> Unit): SpeechEngine {
+        val app = getApplication<Application>()
+        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), onWaiting)
+        if (speaksNaturally()) return natural()
+        val device = OfflineSpeech(app)
+        if (!neuralVoice.installed) return device
+        var kept = false
+        try {
+            kept = try {
+                device.speaks(locale)
+            } catch (_: TimeoutCancellationException) {
+                false
+            }
+        } finally {
+            if (!kept) device.close()
+        }
+        if (kept) return device
+        if (toldNoVoice != locale.language) {
+            toldNoVoice = locale.language
+            notice(app.getString(R.string.tools_voice_stands_in, locale.displayLanguage))
+        }
+        return natural()
+    }
 
     private fun toggleSpeechPause() = setSpeechPaused(!speechPaused.value)
 
@@ -3762,8 +3805,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     if (run != narrationRun) return@start
                     if (paused == null) stopSpeech() else setSpeechPaused(paused)
                 }
-                val natural = speaksNaturally()
-                state = state.update("r.ttsWaiting" to natural)
+                state = state.update("r.ttsWaiting" to speaksNaturally())
                 val locale = learnSpeechLocale(active, firstPage)
                 state = state.update("r.ttsLanguage" to locale.language)
                 val onWaiting = { waits: Boolean ->
@@ -3772,9 +3814,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         if (!waits) tellSlowVoice()
                     }
                 }
-                (if (natural) NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), onWaiting) else OfflineSpeech(app)).use { speech ->
+                openSpeech(locale, onWaiting).use { speech ->
                     speechEngine = speech
-                    var voice = speechVoice()
+                    val natural = speech is NeuralSpeech
+                    state = state.update("r.ttsWaiting" to natural)
+                    var voice = voiceFor(speech)
                     if (!speech.prepare(locale, voice)) {
                         report(app.getString(R.string.tools_voice_unavailable, locale.displayLanguage))
                         return@launch
@@ -3834,7 +3878,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         }
                         check(interrupts != speechInterrupts) { "Speech engine rejected the text" }
                         speechPaused.first { !it }
-                        val desiredVoice = speechVoice()
+                        val desiredVoice = voiceFor(speech)
                         if (desiredVoice != voice) {
                             check(speech.selectVoice(locale, desiredVoice)) { "Offline voice is unavailable" }
                             voice = desiredVoice

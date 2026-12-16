@@ -192,3 +192,6 @@ internal object VoiceDownload {
 }
 
 internal const val SPEECH_VOICE = "speech.voice"
+
+/** The natural voice last chosen, kept while one of the device's is chosen instead. */
+internal const val NATURAL_VOICE = "speech.voice.natural"

@@ -64,7 +64,7 @@
     <string name="tools_offline_voices">音声</string>
     <string name="tools_voices_loading">音声を読み込んでいます…</string>
     <string name="tools_no_offline_voices">オフラインで読み上げるには、Android のテキスト読み上げ設定で音声をインストールしてください。</string>
-    <string name="tools_voice_auto">自動（本の言語）</string>
+    <string name="tools_voice_auto">端末の声（本の言語）</string>
     <string name="tools_voices_natural">自然な声</string>
     <string name="tools_voices_device">この端末の声</string>
     <string name="tools_voice_woman">女性 %1$d</string>
@@ -113,6 +113,7 @@
     <string name="tools_dictionary_missing">定義が見つかりませんでした。</string>
     <string name="tools_footnote">脚注</string>
     <string name="tools_voice_unavailable">Android のテキスト読み上げ設定で、%1$s のオフライン音声をインストールしてください。</string>
+    <string name="tools_voice_stands_in">この端末には%1$sのオフライン音声がないため、自然な声で読み上げます。</string>
     <string name="tools_no_readable_text">この位置には読み取れるテキストがありません。</string>
     <string name="tools_speech_error">読み上げを続けられませんでした。</string>
     <string name="tools_name_fix">読み方を直す</string>
