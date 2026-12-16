@@ -4703,7 +4703,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.pen.dock" to preferences.getString("r.pen.dock", null),
             "r.splitRatio" to (preferences.getString("r.splitRatio", "50") ?: "50"),
             "r.splitSwap" to preferences.getBoolean("r.splitSwap", false),
-            "r.splitStyle" to (preferences.getString("r.splitStyle", "h")?.takeIf { it == "h" || it == "v" } ?: "h"),
+            // On a phone two panes beside each other are each too narrow to read; one above the other is not.
+            "r.splitStyle" to (preferences.getString("r.splitStyle", null)?.takeIf { it == "h" || it == "v" }
+                ?: if (getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600) "v" else "h"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             // On was the first build's default and was saved without being chosen, so it is dropped once.
             "r.pen.scribbleErase" to run {
