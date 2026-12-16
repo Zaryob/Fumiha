@@ -375,6 +375,10 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     private suspend fun recognize(
         document: FixedPageDocument, page: Int, batch: PdfOcrBatch? = null,
         options: PdfOcrOptions = PdfOcrOptions(),
+    ): PdfPageText = recognizeAsIs(document, page, batch, options).withTurkishLetters()
+
+    private suspend fun recognizeAsIs(
+        document: FixedPageDocument, page: Int, batch: PdfOcrBatch?, options: PdfOcrOptions,
     ): PdfPageText {
         val raster = document.renderForText(page) ?: throw IOException("PDF page is unavailable")
         val bitmap = raster.bitmap
@@ -441,7 +445,8 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
 
     private fun readCache(file: File, touch: Boolean = true): PdfPageText? = runCatching {
         if (!file.isFile) return null
-        PdfPageText.decode(AtomicFile(file).readFully().toString(Charsets.UTF_8))
+        // What was recognised before the letters were looked over is looked over as it is read.
+        PdfPageText.decode(AtomicFile(file).readFully().toString(Charsets.UTF_8)).withTurkishLetters()
             .also { if (touch) file.setLastModified(System.currentTimeMillis()) }
     }.getOrNull()
 

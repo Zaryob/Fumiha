@@ -286,3 +286,47 @@ internal fun PdfPageText.selectText(page: Int, from: Point, to: Point): TextTarg
 }
 
 private val whitespace = Regex("\\s+")
+
+/** Letters only Turkish writes among the Latin alphabets; a recognised page with a few of them is Turkish. */
+private const val TURKISH_ONLY = "şğıİŞĞ"
+private val ocrToken = Regex("""[^\s.,;:!?"'’()\[\]]+""")
+
+/**
+ * The page as a Turkish reader wrote it, where the recognition, which knows the alphabet but not the
+ * language, misread one of its letters: a dotless ı taken for the digit 1, a Hungarian ű or ő for ü
+ * or ö, a capital Ş or Ç read small at the head of a word in capitals. Nothing is added or taken away,
+ * so every word keeps the place it was found in.
+ */
+internal fun PdfPageText.withTurkishLetters(): PdfPageText {
+    if (!recognized) return this
+    val lines = blocks.flatMap { it.lines }
+    if (lines.sumOf { line -> line.text.count { it in TURKISH_ONLY } } < 3) return this
+    return copy(blocks = blocks.map { block ->
+        PdfTextBlock(block.lines.map { line ->
+            line.copy(text = turkishOcrFixes(line.text), words = line.words.map { it.copy(text = turkishOcrFixes(it.text)) })
+        })
+    })
+}
+
+internal fun turkishOcrFixes(text: String): String {
+    val letters = text.map { when (it) { 'ű' -> 'ü'; 'ő' -> 'ö'; 'Ű' -> 'Ü'; 'Ő' -> 'Ö'; else -> it } }.joinToString("")
+    return ocrToken.replace(letters) { turkishWord(it.value) }
+}
+
+private fun turkishWord(word: String): String {
+    var fixed = word
+    val letters = fixed.indices.filter { fixed[it].isLetter() }
+    // A word of letters with a 1 beside a small one: no number is written so.
+    if (letters.size >= 2 && '1' in fixed && fixed.none { it.isDigit() && it != '1' }) {
+        fixed = String(CharArray(fixed.length) { i ->
+            val beside = fixed.getOrNull(i - 1)?.isLowerCase() == true || fixed.getOrNull(i + 1)?.isLowerCase() == true
+            if (fixed[i] == '1' && beside) 'ı' else fixed[i]
+        })
+    }
+    if (letters.size >= 3 && fixed[letters[0]].isLowerCase() && letters.drop(1).all { fixed[it].isUpperCase() }) {
+        val first = letters[0]
+        val capital = if (fixed[first] == 'i') 'İ' else fixed[first].uppercaseChar()
+        fixed = fixed.substring(0, first) + capital + fixed.substring(first + 1)
+    }
+    return fixed
+}
