@@ -28,6 +28,11 @@ import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
+import io.github.zaryob.fumiha.prototype.data.ReaderResult
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
+import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
+import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
@@ -59,6 +64,11 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 
     fun dispatch(action: String) {
+        if (action.startsWith("pdfTextSize:")) {
+            textSize = (textSize + action.substringAfter(':').toInt()).coerceIn(14, 32)
+            return
+        }
+        if (action == "closePdfText") pageText = null
         if (!platform.handleAction(action, state)) {
             state = state.reduce(action)
         }
@@ -68,10 +78,50 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         coverRevision++
     }
 
+    internal var ocr by mutableStateOf<PdfOcrSnapshot?>(null)
+    internal var pageText by mutableStateOf<PageText?>(null)
+    internal var textSize by mutableStateOf(18)
+
+    fun showOcr() {
+        ocr = PdfOcrSnapshot(state.i("r.page"), state.document.pages)
+    }
+
+    fun closeOcr() { ocr = null }
+
+    fun stopOcr() { ocr = ocr?.copy(run = ocr?.run?.copy(stopping = true)) }
+
+    fun ocrCoverage(pages: List<Int>?, preview: ByteArray?) {
+        val ranges = mutableListOf<IntRange>()
+        pages?.sorted()?.forEach { page ->
+            if (ranges.lastOrNull()?.last == page - 1) {
+                ranges[ranges.lastIndex] = ranges.last().first..page
+            } else ranges.add(page..page)
+        }
+        ocr = ocr?.copy(searchable = ranges, coverageFailed = pages == null,
+            preview = preview?.let(::decodeCoverBitmap) ?: ocr?.preview)
+    }
+
+    fun ocrProgress(total: Int, recognized: Int, cached: Int, empty: Int, failures: Int, running: Boolean) {
+        val completed = recognized + cached + empty + failures
+        ocr = ocr?.copy(run = PdfOcrRun(total, completed, cached, recognized, empty, failures, running))
+    }
+
+    fun showText(page: Int, text: String?, recognized: Boolean, failed: Boolean) {
+        pageText = PageText(page, text, recognized, failed)
+    }
+
+    fun searchResults(query: String, status: String, pages: List<Int>, excerpts: List<String>) {
+        val results = pages.zip(excerpts) { page, text -> ReaderResult(page.toString(), text, page) }
+        state = state.update("r.search.query" to query, "r.search.results" to results,
+            "r.search.status" to status, "r.tocPage" to 0)
+    }
+
     fun makeViewController(): UIViewController = ComposeUIViewController {
         FumihaIosAppRoot(controller = this, platform = platform)
     }
 }
+
+internal data class PageText(val page: Int, val text: String?, val recognized: Boolean, val failed: Boolean)
 
 @Composable
 private fun FumihaIosAppRoot(
@@ -114,6 +164,11 @@ private fun FumihaIosAppRoot(
                         },
                     )
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize())
+                }
+                controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
+                controller.pageText?.let {
+                    PdfTextDialog(it.page, state.document.pages, controller.textSize, it.text,
+                        it.recognized, it.failed, controller::dispatch)
                 }
             }
         }
@@ -164,7 +219,7 @@ fun openBookInState(
             "r.book" to bookId,
             "r.page" to safePage,
             "r.prev" to safePage,
-            "r.bookmarks" to bookmarks,
+            "r.bms" to bookmarks,
             "r.progress" to progress,
             "r.loading" to false,
             "r.err" to false,
@@ -172,6 +227,10 @@ fun openBookInState(
             "r.panel" to null,
             "r.epub" to false,
             "r.searchSupported" to true,
+            "r.find" to "",
+            "r.search.scope" to "content",
+            "r.search.results" to emptyList<ReaderResult>(),
+            "r.search.status" to "",
         )
 }
 
@@ -187,7 +246,7 @@ fun updatePageInState(
         "r.page" to safePage,
         "r.progress" to progress,
     )
-    return if (bookmarks != null) base.update("r.bookmarks" to bookmarks) else base
+    return if (bookmarks != null) base.update("r.bms" to bookmarks) else base
 }
 
 fun setMessageInState(state: UiState, message: String): UiState = state.update("msg" to message)

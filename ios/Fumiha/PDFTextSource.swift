@@ -1,0 +1,162 @@
+import Foundation
+import PDFKit
+import Vision
+
+struct PageWords: Codable, Sendable {
+    struct Line: Codable, Sendable {
+        let text: String
+        /// Normalized to the displayed crop box, with Vision's lower-left origin.
+        let box: CGRect
+    }
+
+    let text: String
+    let lines: [Line]
+    let recognized: Bool
+
+    init(embedded text: String) {
+        self.text = text
+        lines = []
+        recognized = false
+    }
+
+    init(lines: [Line]) {
+        self.lines = lines
+        text = lines.map(\.text).joined(separator: "\n")
+        recognized = true
+    }
+}
+
+/// Use a separate PDFKit document on a serial executor. The visible PDFView stays on the main actor.
+actor PDFTextSource {
+    enum Outcome { case cached, recognized, empty }
+
+    let url: URL
+    private var document: PDFDocument?
+    private var cache: URL { url.deletingLastPathComponent().appending(path: "ocr-v1") }
+
+    init(url: URL) { self.url = url }
+
+    private func page(_ number: Int) throws -> PDFPage {
+        if document == nil { document = PDFDocument(url: url) }
+        guard number > 0, let page = document?.page(at: number - 1) else { throw BookError.unreadable }
+        return page
+    }
+
+    private func cached(_ number: Int) -> PageWords? {
+        guard let data = try? Data(contentsOf: cache.appending(path: "\(number).json")) else { return nil }
+        return try? JSONDecoder().decode(PageWords.self, from: data)
+    }
+
+    func coverage() throws -> [Int] {
+        guard FileManager.default.fileExists(atPath: cache.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }
+            .compactMap { Int($0.deletingPathExtension().lastPathComponent) }
+            .filter { cached($0)?.text.isEmpty == false }
+            .sorted()
+    }
+
+    func preview(_ number: Int) throws -> Data? {
+        try page(number).thumbnail(of: CGSize(width: 420, height: 560), for: .cropBox).jpegData(compressionQuality: 0.75)
+    }
+
+    func read(_ number: Int, recognizeIfNeeded: Bool = true) throws -> PageWords {
+        try Task.checkCancellation()
+        if let words = cached(number) { return words }
+        let page = try page(number)
+        let text = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !text.isEmpty || !recognizeIfNeeded { return PageWords(embedded: text) }
+        return try recognize(page, number, mode: "AUTO", division: 50)
+    }
+
+    func scan(_ number: Int, mode: String, division: Int, force: Bool) throws -> Outcome {
+        try Task.checkCancellation()
+        let page = try page(number)
+        if !force && mode == "AUTO" {
+            if cached(number) != nil || page.string?.contains(where: { !$0.isWhitespace }) == true { return .cached }
+        }
+        return try recognize(page, number, mode: mode, division: division).text.isEmpty ? .empty : .recognized
+    }
+
+    private func recognize(_ page: PDFPage, _ number: Int, mode: String, division: Int) throws -> PageWords {
+        let image = try Self.render(page)
+        let split: CGFloat? = switch mode {
+        case "SPREAD": CGFloat(min(80, max(20, division))) / 100
+        case "SINGLE": nil
+        default: Self.gutter(image)
+        }
+        let regions = split.map { [CGRect(x: 0, y: 0, width: $0, height: 1),
+                                   CGRect(x: $0, y: 0, width: 1 - $0, height: 1)] } ?? [CGRect(x: 0, y: 0, width: 1, height: 1)]
+        var lines: [PageWords.Line] = []
+        for region in regions {
+            try Task.checkCancellation()
+            guard let crop = image.cropping(to: region.applying(CGAffineTransform(
+                scaleX: CGFloat(image.width), y: CGFloat(image.height)
+            ))) else { throw BookError.unreadable }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.automaticallyDetectsLanguage = true
+            let supported = try request.supportedRecognitionLanguages()
+            let preferred = Locale.preferredLanguages + ["tr-TR", "en-US", "ja-JP"]
+            var languages: [String] = []
+            for language in preferred {
+                let code = language.prefix(2)
+                if let match = supported.first(where: { $0.hasPrefix(code) }), !languages.contains(match) {
+                    languages.append(match)
+                }
+            }
+            if !languages.isEmpty { request.recognitionLanguages = languages }
+            try VNImageRequestHandler(cgImage: crop).perform([request])
+            for observation in request.results ?? [] {
+                guard let value = observation.topCandidates(1).first?.string, !value.isEmpty else { continue }
+                var box = observation.boundingBox
+                box.origin.x = region.minX + box.minX * region.width
+                box.size.width *= region.width
+                lines.append(PageWords.Line(text: value, box: box))
+            }
+        }
+        try Task.checkCancellation()
+        let words = PageWords(lines: lines)
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try JSONEncoder().encode(words).write(to: cache.appending(path: "\(number).json"), options: .atomic)
+        return words
+    }
+
+    private static func render(_ page: PDFPage) throws -> CGImage {
+        let box = page.bounds(for: .cropBox)
+        let rotated = page.rotation % 180 != 0
+        let width = rotated ? box.height : box.width
+        let height = rotated ? box.width : box.height
+        guard width > 0, height > 0, width.isFinite, height.isFinite else { throw BookError.unreadable }
+        let scale = 2400 / max(width, height)
+        guard let context = CGContext(data: nil, width: Int(width * scale), height: Int(height * scale),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { throw BookError.unreadable }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        context.scaleBy(x: scale, y: scale)
+        page.draw(with: .cropBox, to: context)
+        guard let image = context.makeImage() else { throw BookError.unreadable }
+        return image
+    }
+
+    /// A wide page is a spread only when both sides carry print and there is a clear gutter.
+    static func gutter(_ image: CGImage) -> CGFloat? {
+        guard image.width * 100 >= image.height * 115,
+              let context = CGContext(data: nil, width: 180, height: 120, bitsPerComponent: 8, bytesPerRow: 180,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 180, height: 120))
+        var ink = [Int](repeating: 0, count: 180)
+        for y in 12..<108 {
+            for x in 0..<180 where pixels[y * 180 + x] < 170 { ink[x] += 1 }
+        }
+        let flank = Double(min(ink[25...60].reduce(0, +), ink[119...154].reduce(0, +))) / 36
+        guard flank >= 2 else { return nil }
+        func gap(_ x: Int) -> Double { Double(ink[x-1] + ink[x] + ink[x+1]) / 3 }
+        func cost(_ x: Int) -> Double { gap(x) + Double(abs(x - 90)) * 0.035 }
+        guard let x = (66...114).min(by: { cost($0) < cost($1) }), gap(x) < flank * 0.35 else { return nil }
+        return CGFloat(x) / 180
+    }
+}

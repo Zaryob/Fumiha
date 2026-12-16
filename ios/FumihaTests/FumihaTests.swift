@@ -419,6 +419,49 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(sorted.map(\.id), ["2", "1"])
     }
 
+    func testPDFTextReusesEmbeddedTextAndManualOCR() async throws {
+        let url = try makeSamplePDF(named: "source.pdf", pageCount: 2, title: nil, author: nil)
+        let source = PDFTextSource(url: url)
+        let words = try await source.read(2)
+        XCTAssertEqual(words.text, "Page 2")
+        XCTAssertFalse(words.recognized)
+        let result = try await source.scan(2, mode: "AUTO", division: 50, force: false)
+        XCTAssertEqual(result, .cached)
+        let coverage = try await source.coverage()
+        XCTAssertEqual(coverage, [])
+    }
+
+    func testScanAndReopenImageOnlyPDF() async throws {
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 480)
+        let image = UIGraphicsImageRenderer(bounds: bounds).image { context in
+            UIColor.white.setFill()
+            context.fill(bounds)
+            for (n, word) in ["Library", "Reading"].enumerated() {
+                (word as NSString).draw(at: CGPoint(x: 40 + n * 400, y: 100),
+                                        withAttributes: [.font: UIFont.systemFont(ofSize: 64)])
+            }
+        }
+        let url = tempRoot.appending(path: "scan.pdf")
+        try UIGraphicsPDFRenderer(bounds: bounds).writePDF(to: url) { context in
+            context.beginPage()
+            image.draw(in: bounds)
+        }
+        let source = PDFTextSource(url: url)
+        let before = try await source.read(1, recognizeIfNeeded: false)
+        XCTAssertTrue(before.text.isEmpty)
+        let result = try await source.scan(1, mode: "SPREAD", division: 50, force: true)
+        XCTAssertEqual(result, .recognized)
+        let reopened = PDFTextSource(url: url)
+        let words = try await reopened.read(1, recognizeIfNeeded: false)
+        XCTAssertTrue(words.recognized)
+        XCTAssertTrue(words.text.lowercased().contains("library"))
+        XCTAssertTrue(words.text.lowercased().contains("reading"))
+        XCTAssertLessThan(try XCTUnwrap(words.lines.first?.box.midX), 0.5)
+        XCTAssertGreaterThan(try XCTUnwrap(words.lines.last?.box.midX), 0.5)
+        let coverage = try await reopened.coverage()
+        XCTAssertEqual(coverage, [1])
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

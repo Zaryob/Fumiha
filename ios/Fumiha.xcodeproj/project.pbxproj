@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */; };
+		EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B323F5911C2E189A442B06BC /* PDFTextSource.swift */; };
 		29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		297CB644B3722394DBB607A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		3138FAD41A834B35AC435424 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5FB77F27E9AE36515868FC75 /* Localizable.strings */; };
@@ -39,6 +40,7 @@
 		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaIosBridge.swift; sourceTree = "<group>"; };
+		B323F5911C2E189A442B06BC /* PDFTextSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PDFTextSource.swift; sourceTree = "<group>"; };
 		F975B44F8ECC919B72E2A93D /* tr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FAD1C1CF3287966919AE215B /* FumihaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaApp.swift; sourceTree = "<group>"; };
 		FDA320824D7CDF2559A0A4D6 /* build-shared.sh */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.script.sh; path = "build-shared.sh"; sourceTree = "<group>"; };
@@ -71,6 +73,7 @@
 				C871F0C7871D25C8F81753D9 /* BookStore.swift */,
 				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */,
+				B323F5911C2E189A442B06BC /* PDFTextSource.swift */,
 				5CAD617420567A52568D6E63 /* Assets.xcassets */,
 				5FB77F27E9AE36515868FC75 /* Localizable.strings */,
 			);
@@ -244,6 +247,7 @@
 				424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */,
+				EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

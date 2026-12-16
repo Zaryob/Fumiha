@@ -23,6 +23,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
     private var activeBookUiId: Int32 = 0
     private var activePdfDocument: PDFDocument?
     private var isSyncingPage = false
+    private var textSource: PDFTextSource?
+    private var textTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    private var stopScan = false
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     private var pickerMode: PickerMode?
 
@@ -162,14 +166,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         }
 
         guard let data = imageData, !data.isEmpty else { return nil }
-        let kotlinBytes = KotlinByteArray(size: Int32(data.count))
-        data.withUnsafeBytes { rawBuffer in
-            let bytes = rawBuffer.bindMemory(to: UInt8.self)
-            for i in 0..<bytes.count {
-                kotlinBytes.set(index: Int32(i), value: Int8(bitPattern: bytes[i]))
-            }
-        }
-        return kotlinBytes
+        return data.kotlinBytes()
     }
 
     nonisolated func createReaderPageView(bookId: Int32, page: Int32) -> UIView {
@@ -274,16 +271,59 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         case "catalog":
             return handleCatalogAction(payload: payload, state: state)
 
-        case "turn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "bm", "zone":
+        case "reader" where payload.hasPrefix("tap:"):
+            if let zone = payload.split(separator: ":").last {
+                controller.dispatch(action: "zone:\(zone)")
+            }
+            return true
+
+        case "pdfOcr":
+            guard let source = textSource else { return true }
+            controller.showOcr()
+            let number = Int(state.i(path: "r.page", default: 1))
+            textTask?.cancel()
+            textTask = Task {
+                let preview = try? await source.preview(number)
+                await refreshCoverage(source, preview: preview)
+            }
+            return true
+        case "pdfOcrStart":
+            scanPages(payload)
+            return true
+        case "pdfOcrStop":
+            stopScan = true
+            controller.stopOcr()
+            return true
+        case "closePdfOcr", "closePdfText":
+            textTask?.cancel()
+            controller.closeOcr()
+            return true
+        case "pdfText", "pdfTextTurn":
+            if command == "pdfTextTurn" { controller.dispatch(action: "turn:\(payload)") }
+            readPageText()
+            return true
+        case "searchBook":
+            search(state)
+            return true
+        case "searchHit", "bookmarkGo":
+            if let page = Int32(payload), page > 0, page <= state.document.pages {
+                controller.reduceAction(action: "jump:\(page)")
+                controller.reduceAction(action: "set:r.menu:false")
+                persistAndSyncReaderState()
+            }
+            return true
+
+        case "turn", "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
             controller.reduceAction(action: action)
             persistAndSyncReaderState()
             return true
 
-        case "go", "back", "tabclose":
+        case "go", "back", "tabclose", "lib", "libDirect", "exitDocumentConfirm":
             persistCurrentBookPosition(from: state)
             controller.reduceAction(action: action)
             let nextState = controller.currentState()
             if nextState.s(path: "screen", default: "library") == "library" {
+                cancelReaderTasks()
                 activeBookUiId = 0
                 activePdfDocument = nil
                 refreshCatalog()
@@ -308,6 +348,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             showMessage("PDF açılamadı.")
             return
         }
+        cancelReaderTasks()
+        textSource = PDFTextSource(url: store.pdf(book))
         book.lastOpened = Date()
         bookById[uiId] = book
         try? store.save(book)
@@ -486,7 +528,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
         let uiId = state.i(path: "r.book", default: 0)
         guard uiId > 0, var book = bookById[uiId] else { return }
         let page = max(1, Int(state.i(path: "r.page", default: Int32(book.page))))
-        let bookmarks = Set(state.ints(path: "r.bookmarks").map { Int($0.int32Value) })
+        let bookmarks = Set(state.ints(path: "r.bms").map { Int($0.int32Value) })
         book.page = page
         book.progress = CatalogDatabase.progressForPage(page, total: book.pages)
         book.bookmarks = bookmarks
@@ -521,6 +563,93 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             chapters.append(contentsOf: extractChapters(from: child, in: doc, level: level + 1))
         }
         return chapters
+    }
+
+    // MARK: - Page text, OCR and book search
+
+    private func cancelReaderTasks() {
+        textTask?.cancel()
+        searchTask?.cancel()
+        textSource = nil
+        controller.closeOcr()
+    }
+
+    private func readPageText() {
+        guard let source = textSource else { return }
+        let page = controller.currentState().i(path: "r.page", default: 1)
+        textTask?.cancel()
+        controller.showText(page: page, text: nil, recognized: false, failed: false)
+        textTask = Task {
+            let words = try? await source.read(Int(page))
+            guard !Task.isCancelled else { return }
+            controller.showText(page: page, text: words?.text, recognized: words?.recognized ?? false, failed: words == nil)
+        }
+    }
+
+    private func refreshCoverage(_ source: PDFTextSource, preview: Data? = nil) async {
+        let pages = try? await source.coverage()
+        guard !Task.isCancelled else { return }
+        controller.ocrCoverage(pages: pages?.map { KotlinInt(value: Int32($0)) }, preview: preview?.kotlinBytes())
+    }
+
+    private func scanPages(_ payload: String) {
+        let fields = payload.split(separator: ":")
+        guard let source = textSource, fields.count == 5,
+              let start = Int(fields[0]), let end = Int(fields[1]), start >= 1, start <= end,
+              end <= controller.currentState().document.pages, let division = Int(fields[3]) else { return }
+        textTask?.cancel()
+        stopScan = false
+        textTask = Task {
+            var recognized: Int32 = 0, cached: Int32 = 0, empty: Int32 = 0, failures: Int32 = 0
+            @MainActor func report(running: Bool) {
+                controller.ocrProgress(total: Int32(end - start + 1), recognized: recognized, cached: cached,
+                                       empty: empty, failures: failures, running: running)
+            }
+            report(running: true)
+            for number in start...end {
+                if stopScan { break }
+                let result = try? await source.scan(number, mode: String(fields[2]), division: division, force: fields[4] == "true")
+                guard !Task.isCancelled else { return }
+                switch result {
+                case .recognized: recognized += 1
+                case .cached: cached += 1
+                case .empty: empty += 1
+                case nil: failures += 1
+                }
+                report(running: true)
+            }
+            await refreshCoverage(source)
+            if !Task.isCancelled { report(running: false) }
+        }
+    }
+
+    private func search(_ state: UiState) {
+        guard let source = textSource else { return }
+        searchTask?.cancel()
+        let query = state.s(path: "r.find", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let marks = state.s(path: "r.search.scope", default: "") == "marks"
+        let numbers = marks ? state.ints(path: "r.bms").map(\.intValue) : Array(1...Int(state.document.pages))
+        controller.searchResults(query: query, status: "busy", pages: [], excerpts: [])
+        searchTask = Task {
+            var pages: [KotlinInt] = [], excerpts: [String] = []
+            do {
+                for number in numbers {
+                    let words = try await source.read(number, recognizeIfNeeded: false)
+                    try Task.checkCancellation()
+                    let text = words.text.replacingOccurrences(of: "\n", with: " ")
+                    let range = text.localizedStandardRange(of: query)
+                    guard let match = range?.lowerBound ?? (marks && query.isEmpty ? text.startIndex : nil) else { continue }
+                    let start = text.index(match, offsetBy: -48, limitedBy: text.startIndex) ?? text.startIndex
+                    excerpts.append(String(text[start...].prefix(150)))
+                    pages.append(KotlinInt(value: Int32(number)))
+                }
+                if !Task.isCancelled {
+                    controller.searchResults(query: query, status: pages.isEmpty ? "empty" : "ready", pages: pages, excerpts: excerpts)
+                }
+            } catch {
+                if !Task.isCancelled { controller.searchResults(query: query, status: "error", pages: [], excerpts: []) }
+            }
+        }
     }
 
     // MARK: - Document Picker
@@ -585,5 +714,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, FumihaIosPlatform, UIDo
             current = presented
         }
         return current
+    }
+}
+
+private extension Data {
+    func kotlinBytes() -> KotlinByteArray {
+        let kotlinBytes = KotlinByteArray(size: Int32(count))
+        withUnsafeBytes { rawBuffer in
+            let bytes = rawBuffer.bindMemory(to: UInt8.self)
+            for i in 0..<bytes.count {
+                kotlinBytes.set(index: Int32(i), value: Int8(bitPattern: bytes[i]))
+            }
+        }
+        return kotlinBytes
     }
 }
