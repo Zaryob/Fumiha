@@ -8,6 +8,20 @@ import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class PenSlotsFillAndTextBoxTest {
+    @Test
+    fun oneEraserGestureIsOneUndoAndDoesNotChangeTheOtherSurface() {
+        val original = initialCatalogState().reduce("open:7")
+            .reduce("ink:3:#000:12,12 18,18:pen")
+            .reduce("ink:4:#000:34,34 42,42:pencil")
+            .reduce("inksplit:2:#000:10,10 20,20:pen")
+        val erased = original.reduce("eraseInkBatch:page:1,0,1")
+        assertTrue(erased.ink().isEmpty())
+        assertEquals(original.ink(true), erased.ink(true))
+        val restored = erased.reduce("undo:page")
+        assertEquals(original.ink(), restored.ink())
+        assertTrue(restored.reduce("redo:page").ink().isEmpty())
+    }
+
 
     @Test
     fun penSlotsCapAtFiveAndDeletedSlotDoesNotResurrectOldSettings() {
