@@ -72,6 +72,21 @@ class SpeechSegmentsTest {
         assertEquals(listOf("Kısa."), breaths("Kısa."))
     }
 
+    @Test fun aSentenceThatWouldNotBeReadyInTimeBeginsShortAndGrows() {
+        val text = "DAVID HENRY THOREAU, Temmuz 1817'de Massachusetts eyaletine bağlı küçük bir kasaba olan Concord'da bir " +
+            "kurşunkalem imalatçısının üçüncü çocuğu olarak dünyaya gelir ve hayatını orada geçirir."
+        // Nothing asked of it, a sentence is one breath.
+        assertEquals(listOf(text), breaths(text))
+        // Behind a heading of a second and a half, only some thirty letters can be ready in time.
+        val parts = breaths(text, first = 30, growth = 2.5f)
+        assertEquals(text, parts.joinToString(" "))
+        assertEquals(true, parts.size > 2 && parts.first().length <= 30)
+        // Every breath can be made while the one before it sounds, with a word's slack.
+        parts.zipWithNext().forEach { (before, after) -> assertEquals("$before | $after", true, after.length <= maxOf(30, (before.length * 2.5f).toInt()) + 25) }
+        // A device that barely keeps up gains nothing from smaller breaths after the first.
+        assertEquals(2, breaths(text, first = 30, growth = .9f).size)
+    }
+
     @Test fun aChosenWordIsFoundWhereItStandsAndNotWhereItStoodFirst() {
         val text = "Bir ev gördü. Sonra başka bir ev gördü ve durdu."
         val at = passageStart(text, "gördü. Sonra başka bir ", "ev", " gördü ve durdu.")

@@ -119,9 +119,15 @@ private fun speechCut(text: String, start: Int, end: Int, limit: Int, preferred:
 
 /**
  * Give the voice a whole sentence whenever possible. Only long ones need a shorter opening clause,
- * and an [urgent] one, which somebody waits in silence for, a shorter one still.
+ * and an [urgent] one, which somebody waits in silence for, a shorter one still; or one that must
+ * be ready before what sounds now has been heard begins with no more than [first] letters. What
+ * follows such a breath grows from breath to breath by [growth], at most, the times faster the
+ * voice is made than it speaks: each is then ready before the one before it ends, and none is waited for.
  */
-internal fun breaths(text: String, limit: Int = 260, urgent: Boolean = false): List<String> = buildList {
+internal fun breaths(
+    text: String, limit: Int = 260, urgent: Boolean = false, growth: Float = 0f,
+    first: Int = if (urgent) URGENT_LETTERS else 0,
+): List<String> = buildList {
     require(limit >= 2)
     val end = text.trimEnd().length
     var start = 0
@@ -129,7 +135,9 @@ internal fun breaths(text: String, limit: Int = 260, urgent: Boolean = false): L
         while (start < end && text[start].isWhitespace()) start++
         if (start >= end) break
         val opening = isEmpty() && end - start >= 210
-        val cut = if (urgent && isEmpty() && end - start > URGENT_LETTERS + 25) speechCut(text, start, end, URGENT_LETTERS)
+        val grown = if (first > 0 && growth > 1f && isNotEmpty()) minOf(limit, maxOf(GROWN_LETTERS, (last().length * growth).toInt())) else limit
+        val cut = if (first > 0 && isEmpty() && end - start > first + 25) speechCut(text, start, end, first)
+            else if (grown < limit && end - start > grown + 25) speechCut(text, start, end, grown)
             else if (!opening && end - start <= limit) end
             else speechCut(text, start, end, limit, if (opening) 90 else limit)
         add(text.substring(start, cut).trimEnd())
@@ -137,7 +145,10 @@ internal fun breaths(text: String, limit: Int = 260, urgent: Boolean = false): L
     }
 }
 
-private const val URGENT_LETTERS = 100
+internal const val URGENT_LETTERS = 100
+
+/** The least a breath grows to after an urgent one: shorter ones would cost more than they save. */
+internal const val GROWN_LETTERS = 30
 
 /** The engine counts characters in the pronunciation, while page boundaries refer to printed text. */
 internal fun speechOffset(text: String, offset: Int, locale: Locale): Int {
