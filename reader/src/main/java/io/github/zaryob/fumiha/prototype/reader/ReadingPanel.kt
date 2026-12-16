@@ -600,12 +600,18 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
         val heading = if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage
         val bookLeft = state.minutesLeftInBook(heading)?.let { stringResource(R.string.reader_book_time_left, readingTimeText(it, state.b("r.paceGuess"))) }
         val chapterAt = chapters.indexOfLast { it.page <= page }
-        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val place: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(chapterLabel(state, heading).ifEmpty { book.t }, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(percent(shownProgress), bookLeft).joinToString("  ·  "), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2)
             }
+        }
+        // Beside the buttons a phone left the place in the book a few letters wide; there it has its own line.
+        val ownLine = LocalConfiguration.current.screenWidthDp < 480
+        if (ownLine) place(Modifier.fillMaxWidth())
+        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (ownLine) Spacer(Modifier.weight(1f)) else place(Modifier.weight(1f))
             // The way back from a jump, and forward again, stands here only once there is one.
             if (state.b("r.canReturn")) T(stringResource(R.string.reader_trail_back), "backpos", horizontalPadding = 12.dp)
             if (state.b("r.canForward")) T(stringResource(R.string.reader_trail_forward), "forwardpos", horizontalPadding = 12.dp)

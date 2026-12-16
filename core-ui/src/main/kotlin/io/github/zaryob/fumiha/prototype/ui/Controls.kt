@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.ui
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -292,28 +294,32 @@ fun Segment(options: List<Choice>, modifier: Modifier = Modifier, equalWidths: B
 
 @Composable
 private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidths: Boolean) {
+    // On a phone a choice that does not fit its part takes a second line; cut to dots it said nothing.
+    val phone = equalWidths && LocalConfiguration.current.screenWidthDp < 480
     Row(
         modifier
             .background(Paper)
-            .border(1.dp, Ink),
+            .border(1.dp, Ink)
+            .then(if (phone) Modifier.height(IntrinsicSize.Min) else Modifier),
     ) {
         options.forEachIndexed { index, choice ->
             TextControl(
                 label = choice.label,
                 action = choice.action,
-                modifier = if (equalWidths) Modifier.weight(1f) else Modifier,
+                modifier = if (phone) Modifier.weight(1f).fillMaxHeight() else if (equalWidths) Modifier.weight(1f) else Modifier,
                 selected = choice.selected,
                 disabled = choice.disabled,
                 icon = null,
-                horizontalPadding = if (equalWidths) 8.dp else 16.dp,
+                horizontalPadding = if (phone) 3.dp else if (equalWidths) 8.dp else 16.dp,
                 fontSize = 15,
                 outerBorder = false,
+                wrapLabel = phone,
             )
             if (index < options.lastIndex) {
                 Box(
                     Modifier
                         .width(1.dp)
-                        .height(48.dp)
+                        .then(if (phone) Modifier.fillMaxHeight() else Modifier.height(48.dp))
                         .background(if (choice.disabled) DisabledInk else Ink),
                 )
             }

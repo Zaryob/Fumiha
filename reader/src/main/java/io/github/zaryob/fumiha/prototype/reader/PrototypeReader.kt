@@ -1144,6 +1144,7 @@ private fun SpeechButton(
 @Composable
 private fun SpeechOptions(state: UiState) {
     val speed = state.n("r.speed", 1.0)
+    val phone = LocalConfiguration.current.screenWidthDp < 480
     val minutes = state.i("r.sleep")
     Column(
         Modifier.fillMaxWidth().bottomRule(1.dp, Ink).padding(horizontal = 22.dp, vertical = 12.dp).testTag("tts-options"),
@@ -1152,7 +1153,7 @@ private fun SpeechOptions(state: UiState) {
         LabeledChoices(stringResource(R.string.tools_speech_speed)) { modifier ->
             MirroredRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 B("minus", stringResource(R.string.tools_speech_slower), "ttsSpeed:${speed - .1}", io = true, disabled = speed <= .5)
-                Segment(listOf(0.8, 1.0, 1.2, 1.5, 2.0).map { Choice(speedText(it), "ttsSpeed:$it", speedText(it) == speedText(speed)) }, Modifier.weight(1f))
+                Segment(listOf(0.8, 1.0, 1.2, 1.5, 2.0).map { Choice(if (phone) speedText(it).dropLast(1) else speedText(it), "ttsSpeed:$it", speedText(it) == speedText(speed)) }, Modifier.weight(1f))
                 B("plus", stringResource(R.string.tools_speech_faster), "ttsSpeed:${speed + .1}", io = true, disabled = speed >= 3.0)
             }
         }
