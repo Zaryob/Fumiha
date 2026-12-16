@@ -12,6 +12,11 @@
     <string name="tools_speech_next">Sonraki cümle</string>
     <string name="tools_speech_options">Hız ve ses</string>
     <string name="tools_speech_speed">Hız</string>
+    <string name="tools_prepare_chapter">Bölümü dinlemeye hazırla</string>
+    <string name="tools_prepare_stop">Bölümü hazırlamayı durdur</string>
+    <string name="tools_speech_making">Hazırlık</string>
+    <string name="tools_speech_back">Geri</string>
+    <string name="tools_speech_ahead">İleri</string>
     <string name="tools_speech_pause">Duraklat</string>
     <string name="tools_speech_resume">Sürdür</string>
     <string name="tools_speech_voices">Sesler</string>

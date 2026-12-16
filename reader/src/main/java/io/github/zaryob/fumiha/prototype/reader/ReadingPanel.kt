@@ -426,6 +426,13 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
             MenuListRow(label = tr("Tüm ayarlar"), action = "go:settings", lastRow = true)
         }
         else -> {
+            if (state.b("r.ttsSupported") && state.b("r.prep.offered")) {
+                val making = state.b("r.prep.running")
+                MenuListRow(
+                    label = stringResource(if (making) R.string.tools_prepare_stop else R.string.tools_prepare_chapter), action = "ttsPrepare",
+                    trailing = if (making) percent(state.i("r.prep.percent")) else "›",
+                )
+            }
             MenuListRow(label = stringResource(R.string.reader_notes_and_highlights), action = "readerIndex:notes")
             if (book.f == "PDF") {
                 MenuListRow(label = stringResource(R.string.tools_pdf_text_view), action = "pdfText")

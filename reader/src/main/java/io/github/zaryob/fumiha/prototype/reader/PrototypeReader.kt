@@ -1074,10 +1074,10 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
             MirroredRow(Modifier.fillMaxWidth().height(if (LocalDensity.current.fontScale > 1.3f) 84.dp else 60.dp)) {
                 val cell = Modifier.weight(1f)
                 SpeechButton("stop", stringResource(R.string.tools_speech_finish), "tts", cell)
-                SpeechButton("prevch", stringResource(R.string.tools_speech_previous), "ttsSkip:-1", cell)
+                SpeechButton("prevch", stringResource(R.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(R.string.tools_speech_back))
                 SpeechButton(if (paused) "play" else "pause",
-                    stringResource(if (paused) R.string.tools_speech_resume else R.string.tools_speech_pause), "ttsPause", cell, main = true)
-                SpeechButton("nextch", stringResource(R.string.tools_speech_next), "ttsSkip:1", cell)
+                    stringResource(if (paused) R.string.tools_speech_resume else if (state.b("r.ttsWaiting")) R.string.tools_speech_making else R.string.tools_speech_pause), "ttsPause", cell, main = true)
+                SpeechButton("nextch", stringResource(R.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(R.string.tools_speech_ahead))
                 SpeechButton(null, stringResource(R.string.tools_speech_options), "tog:r.ttsOptions", cell,
                     sign = speedText(state.n("r.speed", 1.0)), active = options)
             }
@@ -1106,7 +1106,10 @@ private fun speedText(speed: Double) = String.format(Locale.ROOT, "%.1f×", spee
 private fun SpeechButton(
     icon: String?, label: String, action: String, modifier: Modifier,
     main: Boolean = false, sign: String = "", active: Boolean = false,
+    /** What stands under the sign on a phone, where the whole name is cut short. */
+    short: String = label,
 ) {
+    val shown = if (LocalConfiguration.current.screenWidthDp < 480) short else label
     Column(
         modifier.fillMaxHeight()
             .semantics { selected = active; contentDescription = if (sign.isEmpty()) label else "$label, $sign" }
@@ -1122,7 +1125,7 @@ private fun SpeechButton(
             if (icon != null) Icon(icon, Modifier.size(if (main) 28.dp else 24.dp), Ink)
             else Text(sign, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Text(label, color = Ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
+        Text(shown, color = Ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
             fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium, overflow = TextOverflow.Ellipsis)
     }
 }

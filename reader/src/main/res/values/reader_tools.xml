@@ -12,6 +12,11 @@
     <string name="tools_speech_next">Next sentence</string>
     <string name="tools_speech_options">Speed and voice</string>
     <string name="tools_speech_speed">Speed</string>
+    <string name="tools_prepare_chapter">Prepare this chapter for listening</string>
+    <string name="tools_prepare_stop">Stop preparing the chapter</string>
+    <string name="tools_speech_making">Preparing</string>
+    <string name="tools_speech_back">Back</string>
+    <string name="tools_speech_ahead">Ahead</string>
     <string name="tools_speech_pause">Pause</string>
     <string name="tools_speech_resume">Resume</string>
     <string name="tools_speech_voices">Voices</string>

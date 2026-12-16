@@ -121,12 +121,20 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
             }
         }
         Column(
-            Modifier.fillMaxWidth().heightIn(min = 176.dp).padding(top = 14.dp, bottom = 22.dp),
+            Modifier.fillMaxWidth().heightIn(min = 216.dp).padding(top = 14.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             when {
                 installed -> {
                     Words(stringResource(if (state.b("r.voice.sampling")) R.string.tools_voice_sampling else R.string.tools_voice_sample_hint))
+                    val ratio = state.n("r.voice.ratio")
+                    Words(when {
+                        ratio <= 0 -> stringResource(R.string.voice_speed_unknown)
+                        ratio < 1 -> stringResource(R.string.voice_speed_slow, "%.1f".format(ratio))
+                        else -> stringResource(R.string.voice_speed, "%.1f".format(ratio))
+                    })
+                    val made = state.i("r.prep.megabytes")
+                    if (made > 0) T(stringResource(R.string.prepare_clear, made), "ttsPreparedClear")
                     if (state.b("r.voice.removing")) {
                         Words(stringResource(R.string.tools_voice_remove_ask), strong = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

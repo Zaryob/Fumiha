@@ -45,10 +45,11 @@ class ReadAloudPlaybackTest {
         }
     }
 
-    @Test fun naturalVoicePlaysQueuedSentencesInOrder() = runBlocking {
+    @Test fun naturalVoicePlaysQueuedSentencesInOrder(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)
         assumeTrue(store.installed)
-        NeuralSpeech(store).use { engine ->
+        val pace = VoicePace(context.getSharedPreferences("pace-test", 0))
+        NeuralSpeech(store, pace, PreparedSpeech(File(context.cacheDir, "speech-test"))).use { engine ->
             assertTrue(engine.prepare(Locale.forLanguageTag("tr"), NEURAL_VOICE + "F1"))
             val started = mutableListOf<Int>()
             val time = SystemClock.elapsedRealtime()
@@ -62,7 +63,47 @@ class ReadAloudPlaybackTest {
             withTimeout(90_000) { queued.forEach { assertTrue(it.await()) } }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             assertEquals(sentences.indices.toList(), started)
+            assertTrue("The device's speed was not measured", pace.cost != null)
+            Log.i("FumihaSpeechTest", "cost ${pace.cost} steps ${pace.steps} ratio ${pace.cost?.ratio}")
         }
+    }
+
+    @Test fun packedSpeechComesBackAsLongAndWhereItWas() {
+        val rate = 44_100
+        val sound = ShortArray(rate * 2) { i -> if (i in 30_000..50_000) (12_000 * kotlin.math.sin(i * .06)).toInt().toShort() else 0 }
+        val packed = SpeechCodec.encode(sound, rate)
+        val back = SpeechCodec.decode(packed)
+        assertEquals(sound.size, back.size)
+        assertTrue("${packed.size} bytes", packed.size < 24_000)
+        val begins = back.indexOfFirst { kotlin.math.abs(it.toInt()) > 4_000 }
+        Log.i("FumihaSpeechTest", "tone begins at $begins of 30000, ${packed.size} bytes")
+        assertTrue("The tone moved to $begins", kotlin.math.abs(begins - 30_000) < 400)
+    }
+
+    @Test fun aPreparedSentenceIsPlayedWithoutTheNetworks(): Unit = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        val prepared = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
+        val pace = VoicePace(context.getSharedPreferences("pace-test", 0))
+        val text = "Sabah, limanın üstüne ince bir sis inmişti ve kimse konuşmuyordu."
+        val tr = Locale.forLanguageTag("tr")
+        NeuralSpeech(store, pace, prepared).use { engine ->
+            assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
+            engine.prepareAll(listOf(text), 1f) {}
+        }
+        assertTrue(prepared.bytes > 0)
+        NeuralSpeech(store, pace, prepared).use { engine ->
+            assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
+            val asked = SystemClock.elapsedRealtime()
+            var heard = 0L
+            val done = engine.enqueue(text, 1f) { heard = SystemClock.elapsedRealtime() - asked }
+            withTimeout(30_000) { assertTrue(done.await()) }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            Log.i("FumihaSpeechTest", "prepared sentence heard after $heard ms")
+            assertTrue("$heard ms", heard in 1..700)
+            assertTrue("The networks were opened", !engine.networksOpen)
+        }
+        prepared.clear()
     }
 
     private fun await(message: String, ready: () -> Boolean) {
