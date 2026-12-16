@@ -911,8 +911,6 @@ private fun BookGrid(
                             Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            // The author follows the title at once; the caption's own height keeps the rows level.
-                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
                             // The tag on the cover already says new or finished; the line under it need not repeat it.
                             val tagged = !selecting && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
                             val reached = book.positionLabel.ifBlank { bookProgress(book) }
@@ -923,7 +921,15 @@ private fun BookGrid(
                                 dimensions.narrow && book.a.isNotBlank() -> reached
                                 else -> "${book.f} · $reached"
                             }
-                            if (book.a.isNotBlank()) {
+                            // There the page read to would leave the author a letter or two: each gets a line of
+                            // its own, and the title gives up its second, so the rows stay level.
+                            val stacked = dimensions.narrow && book.a.isNotBlank() && progressMeta.isNotEmpty()
+                            // The author follows the title at once; the caption's own height keeps the rows level.
+                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = if (stacked) 1 else 2, color = Ink)
+                            if (stacked) {
+                                LibraryText(book.a, Modifier.fillMaxWidth(), size = 13, color = InkSecondary, maxLines = 1)
+                                LibraryText(progressMeta, Modifier.fillMaxWidth(), size = 13, color = InkSecondary, maxLines = 1)
+                            } else if (book.a.isNotBlank()) {
                                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     LibraryText(book.a, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
                                     if (progressMeta.isNotEmpty()) LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
