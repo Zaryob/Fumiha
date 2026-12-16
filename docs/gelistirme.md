@@ -2,7 +2,7 @@
 
 ## Gereksinimler
 
-JDK 17, Android SDK Platform 36, Build Tools 35.0.0, Platform Tools. SDK yolu `ANDROID_HOME` ya da takip edilmeyen `local.properties` ile verilir.
+JDK 17, Android SDK Platform 37, Build Tools 36.0.0, Platform Tools. SDK yolu `ANDROID_HOME` ya da takip edilmeyen `local.properties` ile verilir.
 
 ## Derleme ve testler
 
@@ -22,7 +22,9 @@ Bağımlılık değişince Hakkında'daki açık kaynak bildirimleri yeniden ür
 scripts/generate-licenses.py
 ```
 
-CI her gönderimde derlemeyi, birim testlerini ve okuyucu entegrasyon testlerini çalıştırır (`.github/workflows/android.yml`).
+CI her gönderimde debug ve release yapılarını derler, birim testlerini ve lint'i çalıştırır; okuyucu ve PDF testlerini Android 10 (API 29) ile Android 16 (API 36) emülatörlerinde dener (`.github/workflows/android.yml`). API 35'ten önce PDF metnini Pdfium, sonrasında Android'in kendisi verir; iki sürüm bu yüzden ayrı denenir. Sürüm imzalamak ve yayınlamak CI'da yapılmaz, anahtar depoda ve GitHub'da durmaz.
+
+Onyx SDK eski destek kütüphanesine bağlı olduğu için `android.enableJetifier` gerekir. Android Gradle eklentisi 10 bu ayarı kaldırıyor; ona geçmeden önce Onyx bağımlılığının çözülmesi gerekir.
 
 ## Emülatör profili
 

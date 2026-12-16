@@ -1,41 +1,78 @@
 name: Android
 
-on: [push, pull_request]
+on:
+  push:
+    # A release's tag names a commit that was checked when it reached its branch.
+    branches: ["**"]
+  pull_request:
 
 permissions:
   contents: read
 
+# A newer push to the same branch makes the older run worthless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  build:
+    name: Build, unit tests and lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build APKs, run unit tests and lint
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :data:testDebugUnitTest :app:lintDebug
-      # After the build the runner had about 5 GB left, and the emulator stopped at once because it
-      # could not create its data partition. Toolchains this build never uses make room for it.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build the debug app, run unit tests and lint
+        run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :app:lintDebug
+      # Shrinking breaks in ways the debug app does not show. Without the key the APK stays unsigned.
+      - name: Build the release app
+        run: ./gradlew --console=plain :app:assembleRelease
+
+  device:
+    name: Tests on Android API ${{ matrix.api }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Before 35 a PDF's words come from Pdfium, since then from Android itself.
+        api: [29, 36]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      # The emulator stops at once when it cannot create its data partition. Toolchains this build
+      # never uses make room for it.
       - name: Free disk space for the emulator
         run: |
-          df -h /
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost \
             /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/local/share/powershell
           df -h /
+      - name: Build the app and its tests
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Enable emulator hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run Android reader and integration tests
+      - name: Run reader and PDF tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           # The tests need far less than the image's default data partition.
           disk-size: 4096M
           disable-animations: true
-          script: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.ReaderToolsTest,io.github.zaryob.fumiha.ReaderIntegrationTest
+          script: ./gradlew --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.zaryob.fumiha.PdfiumTextTest,io.github.zaryob.fumiha.ReaderToolsTest,io.github.zaryob.fumiha.ReaderIntegrationTest
