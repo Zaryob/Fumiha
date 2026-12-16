@@ -163,6 +163,10 @@ data class StudyNotebook(
     val bookId: String? = null,
     val updatedAt: Long,
     val entryCount: Int = 0,
+    /** Its cover, see NotebookCover; empty until one is chosen. */
+    val cover: String = "",
+    /** When it was deleted, while it can still be brought back; 0 for a notebook in use. */
+    val deletedAt: Long = 0,
 )
 
 data class StudyNoteEntry(

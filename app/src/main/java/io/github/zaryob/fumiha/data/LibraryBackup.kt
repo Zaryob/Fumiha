@@ -37,6 +37,7 @@ internal data class BackupStudyNotebook(
     val bookId: String?,
     val bookKey: BackupBookKey?,
     val updatedAt: Long,
+    val cover: String = "",
 )
 
 internal data class BackupStudyEntry(
@@ -98,6 +99,7 @@ internal data class LibraryBackup(
                 .name("title").value(nb.title)
                 .name("template").value(nb.template)
                 .name("updatedAt").value(nb.updatedAt)
+            if (nb.cover.isNotEmpty()) json.name("cover").value(nb.cover)
             nb.bookId?.let { json.name("bookId").value(it) }
             nb.bookKey?.let { key -> json.name("bookKey"); json.writeBookKey(key) }
             json.endObject()
@@ -209,10 +211,12 @@ internal data class LibraryBackup(
             var bookId: String? = null
             var bookKey: BackupBookKey? = null
             var updatedAt = 0L
+            var cover = ""
             readObject { field ->
                 when (field) {
                     "id" -> id = nextString()
                     "title" -> title = nextString()
+                    "cover" -> cover = nextString()
                     "template" -> template = nextString()
                     "bookId" -> bookId = nextString()
                     "bookKey" -> bookKey = readBookKey()
@@ -221,7 +225,7 @@ internal data class LibraryBackup(
                 }
             }
             require(id.isNotBlank())
-            return BackupStudyNotebook(id, title, template, bookId, bookKey, updatedAt)
+            return BackupStudyNotebook(id, title, template, bookId, bookKey, updatedAt, cover)
         }
 
         private fun JsonReader.readStudyEntry(): BackupStudyEntry {

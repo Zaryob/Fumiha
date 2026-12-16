@@ -12,7 +12,7 @@ import java.util.BitSet
 import java.util.Locale
 import org.json.JSONObject
 
-internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 9) {
+internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : SQLiteOpenHelper(context, name, null, 10) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
     }
@@ -63,7 +63,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion in 1..8 && newVersion == 9)
+        check(oldVersion in 1..9 && newVersion == 10)
         if (oldVersion < 2) createReadingPositions(db)
         if (oldVersion < 3) createReaderAttachments(db)
         if (oldVersion < 4) createReadingSessions(db)
@@ -79,6 +79,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             if (!db.hasColumn("books", "tags")) db.execSQL("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
         }
         if (oldVersion < 9) createStudyPages(db)
+        if (oldVersion < 10) {
+            if (!db.hasColumn("study_notebooks", "cover")) db.execSQL("ALTER TABLE study_notebooks ADD COLUMN cover TEXT NOT NULL DEFAULT ''")
+            if (!db.hasColumn("study_notebooks", "deleted_at")) db.execSQL("ALTER TABLE study_notebooks ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     /** A notebook's free-form pages: each row is one page's cards, text boxes and ink as JSON. */
@@ -111,7 +115,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 title TEXT NOT NULL,
                 template TEXT NOT NULL DEFAULT 'dot',
                 book_id TEXT,
-                updated_at INTEGER NOT NULL
+                updated_at INTEGER NOT NULL,
+                cover TEXT NOT NULL DEFAULT '',
+                deleted_at INTEGER NOT NULL DEFAULT 0
             )
         """.trimIndent())
         db.execSQL("""
@@ -307,7 +313,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             if (shelf == null && position == null && book.progress == null && notes.isEmpty()) return@mapNotNull null
             BackupBook(book.id.digest(), BackupBookKey(book), shelf, book.progress, position, book.opened, notes)
         }
-        val studyNotebooks = rows("SELECT id, title, template, book_id, updated_at FROM study_notebooks") {
+        val studyNotebooks = rows("SELECT id, title, template, book_id, updated_at, cover FROM study_notebooks WHERE deleted_at = 0") {
             val rawBookId = if (isNull(3)) null else getString(3)
             val resolvedBook = rawBookId?.let(booksById::get)
             BackupStudyNotebook(
@@ -317,12 +323,13 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 bookId = rawBookId?.digest(),
                 bookKey = resolvedBook?.let(::BackupBookKey),
                 updatedAt = getLong(4),
+                cover = getString(5),
             )
         }
         val studyEntries = rows(
             """
             SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
-            FROM study_entries
+            FROM study_entries WHERE notebook_id IN (SELECT id FROM study_notebooks WHERE deleted_at = 0)
             """.trimIndent(),
         ) {
             val rawBookId = if (isNull(5)) null else getString(5)
@@ -343,7 +350,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 sortOrder = getInt(11),
             )
         }
-        val studyPages = rows("SELECT notebook_id, page, payload FROM study_pages ORDER BY notebook_id, page") {
+        val studyPages = rows(
+            "SELECT notebook_id, page, payload FROM study_pages " +
+                "WHERE notebook_id IN (SELECT id FROM study_notebooks WHERE deleted_at = 0) ORDER BY notebook_id, page",
+        ) {
             BackupStudyPage(getString(0), getInt(1), getString(2))
         }
         LibraryBackup(shelves.values.toList(), books, studyNotebooks, studyEntries, studyPages)
@@ -395,9 +405,11 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             }
             for (nb in backup.studyNotebooks) {
                 execSQL(
-                    "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at) VALUES (?, ?, ?, ?, ?)",
-                    arrayOf<Any?>(nb.id, nb.title, nb.template, resolveStudyBookId(nb.bookId, nb.bookKey), nb.updatedAt),
+                    "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at, cover) VALUES (?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(nb.id, nb.title, nb.template, resolveStudyBookId(nb.bookId, nb.bookKey), nb.updatedAt, nb.cover),
                 )
+                // One that was deleted here since the backup was made comes back with it.
+                execSQL("UPDATE study_notebooks SET deleted_at = 0 WHERE id = ?", arrayOf<Any>(nb.id))
             }
             for (entry in backup.studyEntries) {
                 execSQL(
@@ -552,7 +564,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     fun ensureDefaultStudyNotebook(defaultTitle: String, now: Long): StudyNotebook = writableDatabase.transaction {
         val existing = readStudyNotebooks()
         existing.firstOrNull()?.let { return@transaction it }
-        createStudyNotebookInDb("nb-default", defaultTitle, NotePaperTemplate.DOT, null, now)
+        // The first default one may be waiting among the deleted; a new one must not take its place.
+        val taken = rows("SELECT id FROM study_notebooks WHERE id = 'nb-default'") { getString(0) }.isNotEmpty()
+        createStudyNotebookInDb(if (taken) "nb-$now" else "nb-default", defaultTitle, NotePaperTemplate.DOT, null, now)
     }
 
     fun studyNotebooks(): List<StudyNotebook> = readableDatabase.readStudyNotebooks()
@@ -563,7 +577,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     ) { getInt(0) to getString(1) }
 
     fun allStudyPages(): List<Triple<String, Int, String>> = readableDatabase.rows(
-        "SELECT notebook_id, page, payload FROM study_pages ORDER BY notebook_id ASC, page ASC",
+        "SELECT notebook_id, page, payload FROM study_pages " +
+            "WHERE notebook_id IN (SELECT id FROM study_notebooks WHERE deleted_at = 0) ORDER BY notebook_id ASC, page ASC",
     ) { Triple(getString(0), getInt(1), getString(2)) }
 
     fun saveStudyPages(notebookId: String, pages: List<Pair<Int, String>>, now: Long) {
@@ -615,8 +630,25 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         template: NotePaperTemplate,
         bookId: String?,
         now: Long,
+        cover: String = "",
     ): StudyNotebook = writableDatabase.transaction {
-        createStudyNotebookInDb(id, title, template, bookId, now)
+        createStudyNotebookInDb(id, title, template, bookId, now, cover)
+    }
+
+    fun setStudyNotebookCover(notebookId: String, cover: String) = writableDatabase.transaction {
+        update("study_notebooks", ContentValues().apply { put("cover", cover) }, "id = ?", arrayOf(notebookId))
+    }
+
+    /** Puts a notebook among the deleted ones with everything in it, or with [now] null takes it back out. */
+    fun binStudyNotebook(notebookId: String, now: Long?) = writableDatabase.transaction {
+        update("study_notebooks", ContentValues().apply { put("deleted_at", now ?: 0L) }, "id = ?", arrayOf(notebookId))
+    }
+
+    fun binnedStudyNotebooks(): List<StudyNotebook> = readableDatabase.readStudyNotebooks(binned = true)
+
+    /** Removes for good what was deleted before [before]. */
+    fun emptyNotebookBin(before: Long) = writableDatabase.transaction {
+        delete("study_notebooks", "deleted_at > 0 AND deleted_at < ?", arrayOf(before.toString()))
     }
 
     fun renameStudyNotebook(notebookId: String, title: String, now: Long) = writableDatabase.transaction {
@@ -770,6 +802,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         template: NotePaperTemplate,
         bookId: String?,
         now: Long,
+        cover: String = "",
     ): StudyNotebook {
         insertWithOnConflict(
             "study_notebooks",
@@ -780,13 +813,14 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 put("template", template.id)
                 put("book_id", bookId)
                 put("updated_at", now)
+                put("cover", cover)
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
-        return StudyNotebook(id, title, template, bookId, now, 0)
+        return StudyNotebook(id, title, template, bookId, now, 0, cover)
     }
 
-    private fun SQLiteDatabase.readStudyNotebooks(): List<StudyNotebook> {
+    private fun SQLiteDatabase.readStudyNotebooks(binned: Boolean = false): List<StudyNotebook> {
         val pageCounts = mutableMapOf<String, Int>()
         rawQuery("SELECT notebook_id, payload FROM study_pages", null).use { cursor ->
             while (cursor.moveToNext()) {
@@ -796,11 +830,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         }
         return rows(
             """
-            SELECT n.id, n.title, n.template, n.book_id, n.updated_at, COUNT(e.id)
+            SELECT n.id, n.title, n.template, n.book_id, n.updated_at, COUNT(e.id), n.cover, n.deleted_at
             FROM study_notebooks n
             LEFT JOIN study_entries e ON e.notebook_id = n.id
+            WHERE ${if (binned) "n.deleted_at > 0" else "n.deleted_at = 0"}
             GROUP BY n.id
-            ORDER BY n.updated_at DESC, n.title ASC
+            ORDER BY n.deleted_at DESC, n.updated_at DESC, n.title ASC
             """.trimIndent(),
         ) {
             val id = getString(0)
@@ -811,6 +846,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 bookId = if (isNull(3)) null else getString(3),
                 updatedAt = getLong(4),
                 entryCount = pageCounts[id] ?: getInt(5),
+                cover = getString(6),
+                deletedAt = getLong(7),
             )
         }
     }

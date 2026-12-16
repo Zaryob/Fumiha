@@ -361,8 +361,24 @@ class LibraryRepository private constructor(private val context: Context) {
         title: String,
         template: NotePaperTemplate,
         bookId: String? = null,
+        cover: String = "",
     ): StudyNotebook = withContext(Dispatchers.IO) {
-        mutex.withLock { database.createStudyNotebook(id, title.trim(), template, bookId, System.currentTimeMillis()) }
+        mutex.withLock { database.createStudyNotebook(id, title.trim(), template, bookId, System.currentTimeMillis(), cover) }
+    }
+
+    internal suspend fun setStudyNotebookCover(notebookId: String, cover: String) =
+        withContext(Dispatchers.IO) { mutex.withLock { database.setStudyNotebookCover(notebookId, cover) } }
+
+    /** Deleted notebooks stay for [NOTEBOOK_BIN_DAYS] days and can be brought back until then. */
+    internal suspend fun binStudyNotebook(notebookId: String, binned: Boolean) = withContext(Dispatchers.IO) {
+        mutex.withLock { database.binStudyNotebook(notebookId, if (binned) System.currentTimeMillis() else null) }
+    }
+
+    internal suspend fun binnedStudyNotebooks(): List<StudyNotebook> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            database.emptyNotebookBin(System.currentTimeMillis() - NOTEBOOK_BIN_DAYS * 86_400_000L)
+            database.binnedStudyNotebooks()
+        }
     }
 
     internal suspend fun updateStudyNotebookTemplate(notebookId: String, template: NotePaperTemplate) =
@@ -441,3 +457,6 @@ class LibraryRepository private constructor(private val context: Context) {
         }
     }
 }
+
+/** How long a deleted notebook can be brought back. */
+internal const val NOTEBOOK_BIN_DAYS = 30

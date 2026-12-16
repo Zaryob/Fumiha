@@ -467,7 +467,12 @@ data class UiState internal constructor(
     fun liveNoteOpen(): Boolean = b("r.live.open")
     fun noteTemplate(): String = s("notes.template", "dot")
 
-    fun studyNotebooks(): List<StudyNotebookView> = list("notes.list").mapNotNull { item ->
+    fun studyNotebooks(): List<StudyNotebookView> = notebooksAt("notes.list")
+
+    /** Notebooks deleted lately, which can still be brought back, the last deleted first. */
+    fun deletedNotebooks(): List<StudyNotebookView> = notebooksAt("notes.bin")
+
+    private fun notebooksAt(path: String): List<StudyNotebookView> = list(path).mapNotNull { item ->
         (item as? Map<*, *>)?.let {
             StudyNotebookView(
                 id = it["id"]?.toString().orEmpty(),
@@ -477,6 +482,8 @@ data class UiState internal constructor(
                 book = (it["book"] as? Number)?.toInt() ?: 0,
                 bookTitle = it["bookTitle"]?.toString().orEmpty(),
                 updatedAt = (it["updated"] as? Number)?.toLong() ?: 0L,
+                cover = it["cover"]?.toString().orEmpty(),
+                deletedAt = (it["deleted"] as? Number)?.toLong() ?: 0L,
             )
         }?.takeIf { it.id.isNotEmpty() }
     }
@@ -541,6 +548,10 @@ data class StudyNotebookView(
     val bookTitle: String = "",
     /** When the notebook was last written in, in milliseconds; 0 when not known. */
     val updatedAt: Long = 0,
+    /** Its cover as chosen, empty when it wears its default one; see [notebookCover]. */
+    val cover: String = "",
+    /** When it was deleted, for one waiting among the deleted notebooks; otherwise 0. */
+    val deletedAt: Long = 0,
 )
 
 data class StudyEntryView(
