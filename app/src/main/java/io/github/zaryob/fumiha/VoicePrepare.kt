@@ -44,7 +44,7 @@ internal object VoicePrepare {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
-    fun start(context: Context, preferences: SharedPreferences, voice: String, speed: Float, locale: Locale, title: String, texts: List<String>) {
+    fun start(context: Context, preferences: SharedPreferences, voice: String, locale: Locale, title: String, texts: List<String>) {
         if (texts.isEmpty()) return
         val app = context.applicationContext
         val before = job
@@ -64,7 +64,7 @@ internal object VoicePrepare {
                     // Weighed by length: a long paragraph is not one step of a hundred short ones.
                     val whole = texts.sumOf { it.length }.coerceAtLeast(1)
                     var done = 0
-                    engine.prepareAll(texts, speed) { count ->
+                    engine.prepareAll(texts) { count ->
                         done += texts[count - 1].length
                         now.update { it?.copy(percent = (done * 100L / whole).toInt()) }
                     }

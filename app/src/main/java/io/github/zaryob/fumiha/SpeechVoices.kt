@@ -148,6 +148,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                         ratio < 1 -> stringResource(R.string.voice_speed_slow, "%.1f".format(ratio))
                         else -> stringResource(R.string.voice_speed, "%.1f".format(ratio))
                     })
+                    SheetRow(stringResource(R.string.tools_voice_soft), chosen = state.b("r.voice.soft"), tag = "voice-soft") { dispatch("ttsSoft") }
                     val made = state.i("r.prep.megabytes")
                     if (made > 0) T(stringResource(R.string.prepare_clear, made), "ttsPreparedClear")
                     if (state.b("r.voice.removing")) {
@@ -157,7 +158,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                             T(stringResource(R.string.tools_voice_remove_yes), "ttsRemove")
                         }
                     } else {
-                        T(stringResource(R.string.tools_voice_remove, whole), "ttsRemoveAsk:true")
+                        T(stringResource(R.string.tools_voice_remove, state.i("r.voice.kept").coerceAtLeast(whole)), "ttsRemoveAsk:true")
                     }
                 }
                 state.b("r.voice.fetching") -> {

@@ -32,6 +32,9 @@ internal interface SpeechEngine : Closeable {
      */
     fun enqueue(text: String, speed: Float, onProgress: ((Int) -> Unit)? = null, onStart: (() -> Unit)? = null): Deferred<Boolean>
 
+    /** Reads on at [speed] without starting over, and says whether it can. */
+    fun changeSpeed(speed: Float): Boolean = false
+
     /** Falls silent and forgets what waits; everything waiting reports false. */
     fun interrupt()
 }

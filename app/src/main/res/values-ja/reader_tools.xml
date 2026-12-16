@@ -117,6 +117,7 @@
     <string name="tools_voice_languages_more">%1$s ほか%2$d言語 ›</string>
     <string name="tools_voice_missing_natural">%1$s：端末に音声がないため、自然な声で読み上げます。</string>
     <string name="tools_voice_missing">%1$s：端末に音声がありません。</string>
+    <string name="tools_voice_soft">鋭い「s」の音をやわらげる</string>
     <string name="tools_voice_engine">音声エンジン。エンジンとして入れたアプリもここに表示されます。</string>
     <string name="tools_voice_engine_one">音声エンジン：%1$s。端末に入れた別のエンジンもここに表示されます。</string>
     <string name="tools_voice_settings">Android の音声設定</string>

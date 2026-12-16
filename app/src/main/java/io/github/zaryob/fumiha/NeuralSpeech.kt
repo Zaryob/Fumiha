@@ -7,14 +7,17 @@ import ai.onnxruntime.OrtSession
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.text.Normalizer
 import java.util.Collections
 import java.util.Locale
 import java.util.Random
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.atomic.AtomicInteger
@@ -29,6 +32,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -60,24 +65,27 @@ internal fun neuralPrompt(text: String, locale: Locale, continuing: Boolean = fa
 }
 
 /**
- * Reads aloud with a voice made on the device by a small neural network, which carries a
- * sentence's melody to its end the way a person does. While one sentence sounds the next is made,
- * so none waits for the one before it. The network is Supertonic's: it guesses how long the
- * sentence takes, then shapes noise into speech of that length in as many steps as [pace] finds
- * the device has time for. What was [prepared] is played as it lies, and as long as nothing else is
- * asked for the networks, some 600 MB in memory, are not even opened.
+ * Reads aloud with a voice made on the device by a small neural network. While one sentence sounds
+ * the next ones are made, so none waits for the one before it. The network is Supertonic's: it
+ * guesses how long the sentence takes, then shapes noise into speech of that length, step by step.
  *
- * [onWaiting] tells the main thread when the voice falls silent to make more and when it goes on.
+ * What it makes is heard as it is, for as long as the network itself says it lasts, and kept the
+ * same way in [prepared]. It is always made at one pace. How fast it is read is the player's doing,
+ * so another speed is heard at once and nothing that was kept is lost to it.
+ *
+ * [onWaiting] tells the main thread when the voice falls silent to make more and when it goes on;
+ * [soft] whether sharp hissing is to be taken back a little.
  */
 internal class NeuralSpeech(
     private val store: NeuralVoiceStore,
     private val pace: VoicePace,
     private val prepared: PreparedSpeech,
+    private val soft: () -> Boolean = { false },
     private val onWaiting: (Boolean) -> Unit = {},
 ) : SpeechEngine {
     /** A sentence to be spoken, or when [silent] one only to be made and kept. */
     private class Entry(
-        val text: String, val speed: Float, val onProgress: ((Int) -> Unit)?, val onStart: (() -> Unit)?, val silent: Boolean = false,
+        val text: String, val onProgress: ((Int) -> Unit)?, val onStart: (() -> Unit)?, val silent: Boolean = false,
     ) {
         val done = CompletableDeferred<Boolean>()
         @Volatile var dropped = false
@@ -90,24 +98,29 @@ internal class NeuralSpeech(
         }
     }
 
-    // Voice changes and synthesis share one lane. A style can only be released between inferences.
     private val worker = SupervisorJob()
     private val scope = CoroutineScope(worker + Dispatchers.Default.limitedParallelism(1))
+
+    /** Held while the networks work or are opened, and while the voice they speak in is changed. */
+    private val lane = Mutex()
+    private var opening: Deferred<Unit>? = null
     private val networks = mutableListOf<OrtSession>()
     private val main = Handler(Looper.getMainLooper())
     private val waiting = Channel<Entry>(Channel.UNLIMITED)
     private val spoken = Channel<Sound>(16)
 
-    /** Sentences handed over whose sound is not all made yet. */
+    /** Sentences handed over whose sound is not all made yet, and sounds made but not yet taken up by the player. */
     private val unmade = AtomicInteger()
+    private val lying = AtomicInteger()
 
-    /** The last breaths made, at hand without unpacking them; all that was made is in [prepared]. */
+    /** The last breaths made or heard, at hand without reading them; all that was made is in [prepared]. */
     private val recent = object : LinkedHashMap<String, ShortArray>(32, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ShortArray>) = values.sumOf { it.size } > RECENT_SAMPLES
     }
 
-    /** A breath of [entry]'s speech, ready to be heard; [made] now, or found as it was kept. */
-    private class Sound(val entry: Entry, val samples: ShortArray, val start: Int, val length: Int, val last: Boolean, val made: Boolean)
+    /** A breath of [entry]'s speech, ready to be heard; [making] is what it cost, null when it was kept. */
+    private class Sound(val entry: Entry, val samples: ShortArray, val start: Int, val length: Int, val last: Boolean, val making: Making?)
+    private class Making(val steps: Int, val millis: Long)
 
     private val entries: MutableSet<Entry> = Collections.synchronizedSet(LinkedHashSet())
     private val random = Random()
@@ -124,13 +137,21 @@ internal class NeuralSpeech(
     private var channels = 0
     private var style: Style? = null
     private var voiceName = ""
-    private var warm = false
+    private var accelerated = false
+    private var threads = 0
 
     /** Ends the network's run under way, which on a slow device takes seconds, once nobody waits for it. */
     private var running: OrtSession.RunOptions? = null
     private val runs = Any()
     @Volatile private var making: Entry? = null
+    @Volatile private var warming = false
     @Volatile private var track: AudioTrack? = null
+    private var speed = 1f
+
+    /** Whether nothing is to be heard now, so that whoever asks for a sentence waits for its first sound. */
+    @Volatile private var quiet = true
+    /** When a sentence was asked for in silence; 0 once it is heard. */
+    @Volatile private var askedAt = 0L
 
     override suspend fun voices(): List<OfflineVoice> = emptyList()
 
@@ -148,31 +169,60 @@ internal class NeuralSpeech(
             // Spoken as media, so the volume keys, a headset and audio focus treat it like an audiobook.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate))
+            // Read faster, the player takes more out of it at a time.
+            .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT) * 4, rate * 2))
             .build()
+        // The networks open at once and speak a word to themselves, until somebody asks for a real one.
+        // What was kept does not wait for them.
+        opening = scope.async(Dispatchers.IO) {
+            lane.withLock {
+                openNetworks()
+                warming = true
+                wave(WARMING, last = true, steps = VoiceCost.LIVE_STEPS, measured = false) { unmade.get() > 0 }
+                warming = false
+            }
+        }
         scope.launch { make() }
         scope.launch(Dispatchers.IO) { play(checkNotNull(track)) }
         true
     }.await()
 
-    internal val networksOpen: Boolean get() = networks.isNotEmpty()
-
-    /** Opens the networks at the first breath that has to be made. */
     private fun openNetworks() {
-        if (networks.isNotEmpty()) return
-        OrtSession.SessionOptions().use { options ->
-            options.setIntraOpNumThreads(THREADS)
-            fun open(name: String) = environment.createSession(store.file("onnx/$name.onnx").path, options).also { networks += it }
-            durationNet = open("duration_predictor")
-            textNet = open("text_encoder")
-            shapingNet = open("vector_estimator")
-            soundNet = open("vocoder")
+        val began = SystemClock.elapsedRealtime()
+        threads = pace.threads
+        accelerated = pace.accelerated
+        val lean = store.optimized()
+        fun open(fast: Boolean) = OrtSession.SessionOptions().use { options ->
+            options.setIntraOpNumThreads(threads)
+            // Threads without work sleep. Spinning, they kept twice the cores busy for no more speed.
+            options.addConfigEntry("session.intra_op.allow_spinning", "0")
+            if (fast) options.addXnnpack(mapOf("intra_op_num_threads" to "$threads"))
+            if (lean != null) options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+            fun one(name: String) = environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.file("onnx/$name.onnx").path, options).also { networks += it }
+            durationNet = one("duration_predictor")
+            textNet = one("text_encoder")
+            shapingNet = one("vector_estimator")
+            soundNet = one("vocoder")
         }
+        try {
+            open(accelerated)
+        } catch (error: OrtException) {
+            if (!accelerated) throw error
+            android.util.Log.w(LOG, "XNNPACK is not to be had", error)
+            networks.forEach { it.close() }
+            networks.clear()
+            accelerated = false
+            pace.refuseAcceleration()
+            open(false)
+        }
+        android.util.Log.i(LOG, "opened in ${SystemClock.elapsedRealtime() - began} ms, ${if (accelerated) "xnnpack" else "cpu"}, $threads threads, ${if (lean != null) "optimized" else "original"} model")
     }
 
     override suspend fun selectVoice(locale: Locale, preferred: String): Boolean = scope.async {
-        this@NeuralSpeech.locale = locale
-        loadStyle(preferred)
+        lane.withLock {
+            this@NeuralSpeech.locale = locale
+            loadStyle(preferred)
+        }
         true
     }.await()
 
@@ -200,18 +250,35 @@ internal class NeuralSpeech(
     }
 
     override fun enqueue(text: String, speed: Float, onProgress: ((Int) -> Unit)?, onStart: (() -> Unit)?): Deferred<Boolean> {
+        changeSpeed(speed)
         // Whoever wants to hear something does not wait for what was made for later.
         letGo { it.silent }
-        val entry = Entry(text, speed, onProgress, onStart)
+        if (quiet && entries.isEmpty()) askedAt = SystemClock.elapsedRealtime()
+        val entry = Entry(text, onProgress, onStart)
         entries += entry
         unmade.incrementAndGet()
+        if (warming) synchronized(runs) { if (warming) running?.setTerminate(true) }
         waiting.trySend(entry)
         return entry.done
     }
 
+    /** The player draws the speech out or together and leaves its pitch alone; what is sounding follows at once. */
+    override fun changeSpeed(speed: Float): Boolean {
+        val out = track ?: return false
+        if (speed == this.speed) return true
+        return try {
+            out.playbackParams = PlaybackParams().allowDefaults().setPitch(1f).setSpeed(speed)
+            this.speed = speed
+            true
+        } catch (error: RuntimeException) {
+            android.util.Log.w(LOG, "Cannot be read at $speed", error)
+            false
+        }
+    }
+
     /** Makes [text] and keeps it while nothing is heard, until the next [enqueue] or [interrupt]. */
-    fun makeAhead(text: String, speed: Float) {
-        val entry = Entry(text, speed, null, null, silent = true)
+    fun makeAhead(text: String) {
+        val entry = Entry(text, null, null, silent = true)
         entries += entry
         waiting.trySend(entry)
     }
@@ -229,37 +296,25 @@ internal class NeuralSpeech(
         entry.done.complete(whole)
     }
 
+    /** Makes the sentences one after another, in the order they are read. */
     private suspend fun make() {
-        val ahead = ArrayDeque<Entry>()
-        // Letters of what was last sent to be heard: how long there is to make the next breath in.
-        var before = 0
-        while (true) {
-            val entry = ahead.removeFirstOrNull() ?: waiting.receiveCatching().getOrNull() ?: return
+        for (entry in waiting) {
             try {
-                if (entry.dropped) {
-                    before = 0
-                    continue
-                }
+                if (entry.dropped) continue
                 making = entry
-                val parts = breaths(entry.text)
+                val parts = partsOf(entry.text, urgent = !entry.silent && quiet && lying.get() == 0)
                 var offset = 0
                 for ((index, part) in parts.withIndex()) {
                     if (entry.dropped) break
                     val last = index == parts.lastIndex
-                    val kept = kept(part, entry.speed, last)
-                    if (kept == null && parts.size == 1) {
-                        while (true) ahead += waiting.tryReceive().getOrNull() ?: break
-                        // A device that gathers sound before it speaks loses nothing by making more of it at
-                        // once, and gets more to be heard for the same work.
-                        val least = if (entry.silent || pace.lead > 0) GATHERED_LETTERS else 0
-                        val limit = (before * .8f / (pace.cost?.let { it.load(it.steps) } ?: 1f)).toInt().coerceIn(least, JOINED_LETTERS)
-                        joinNext(entry, ahead, limit)
-                    }
-                    val sound = kept ?: recent[key(part, entry.speed, last)] ?: made(part, entry.speed, last) { entry.dropped } ?: break
+                    var cost: Making? = null
+                    val sound = kept(part, last) ?: made(part, last, { cost = it }) { entry.dropped } ?: break
                     offset = entry.text.indexOf(part, offset)
-                    if (!entry.dropped && !entry.silent) spoken.send(Sound(entry, sound, offset, part.length, last, made = kept == null))
+                    if (!entry.dropped && !entry.silent) {
+                        lying.incrementAndGet()
+                        spoken.send(Sound(entry, sound, offset, part.length, last, cost))
+                    }
                     offset += part.length
-                    before = part.length
                 }
                 if (entry.silent) entries -= entry
             } catch (error: CancellationException) {
@@ -275,108 +330,70 @@ internal class NeuralSpeech(
     }
 
     /**
-     * Makes [entry] in one breath with the sentences behind it, as long as they come to no more than
-     * [limit] letters: spoken together their melody runs on, where each alone begins anew. They are
-     * kept apart all the same, so the reading can go back to any of them.
+     * The breaths [text] is spoken in. One asked for in silence, when [urgent], begins with a short
+     * one so that it is soon heard; but as it was kept once it is taken again, however it was cut.
      */
-    private fun joinNext(entry: Entry, ahead: List<Entry>, limit: Int) {
-        val texts = mutableListOf(entry.text)
-        for (next in ahead) {
-            if (next.dropped || next.silent != entry.silent || next.speed != entry.speed || texts.sumOf { it.length } + next.text.length > limit) break
-            if (breaths(next.text).size != 1 || kept(next.text.trimEnd(), next.speed, true) != null) break
-            texts += next.text
-        }
-        if (texts.size < 2) return
-        val parts = texts.map { breaths(it).single() }
-        val steps = pace.steps
-        together(parts, entry.speed, steps) { entry.dropped }?.forEachIndexed { at, sound ->
-            val key = key(parts[at], entry.speed, true)
-            recent[key] = sound
-            prepared.keep(key, sound, rate, draft = steps < fullSteps())
-        }
+    private fun partsOf(text: String, urgent: Boolean): List<String> {
+        val whole = breaths(text)
+        val quick = breaths(text, urgent = true)
+        if (quick == whole) return whole
+        fun at(parts: List<String>) = parts.withIndex().all { (index, part) -> has(part, index == parts.lastIndex) }
+        return if (at(whole)) whole else if (urgent || at(quick)) quick else whole
     }
 
-    /** Speaks [parts] in one breath and gives back each of them; null when they cannot be told apart. */
-    private fun together(parts: List<String>, speed: Float, steps: Int, dropped: () -> Boolean): List<ShortArray>? {
-        // A heading has no stop of its own, and would run into the sentence after it.
-        val whole = wave(parts.joinToString(" ") { if (it.last().isLetterOrDigit()) "$it." else it }, speed, true, steps, dropped) ?: return null
-        return splitSpeech(whole, parts.map { it.length }, rate)?.map { it.withPause(true, speed) }
-    }
+    private fun key(part: String, last: Boolean) = prepared.key(voiceName, neuralPrompt(part, locale, continuing = !last), last)
 
-    private fun fullSteps() = pace.cost?.unhurriedSteps ?: VoiceCost.FULL_STEPS
-
-    private fun ShortArray.withPause(last: Boolean, speed: Float) = copyOf(size + pause(last, speed))
-
-    /** What is silent between two sentences, or between two parts of a long one. */
-    private fun pause(last: Boolean, speed: Float) = (rate * (if (last) PAUSE_SECONDS else PART_SECONDS) / speed).toInt()
-
-    private fun key(part: String, speed: Float, last: Boolean) = prepared.key(voiceName, speed, neuralPrompt(part, locale, continuing = !last), last)
+    private fun has(part: String, last: Boolean) = key(part, last).let { it in recent || prepared.has(it) || prepared.has(it, draft = true) }
 
     /** A breath from memory or from what was kept. */
-    private fun kept(part: String, speed: Float, last: Boolean) = key(part, speed, last).let { recent[it] ?: prepared.read(it) }
+    private fun kept(part: String, last: Boolean) = key(part, last).let { key -> recent[key] ?: prepared.read(key)?.also { recent[key] = it } }
 
     /** A breath made now, and kept. */
-    private fun made(part: String, speed: Float, last: Boolean, dropped: () -> Boolean): ShortArray? {
-        val key = key(part, speed, last)
-        val steps = pace.steps
-        return voice(part, speed, last, steps, dropped)?.also {
+    private suspend fun made(part: String, last: Boolean, told: (Making) -> Unit, dropped: () -> Boolean): ShortArray? {
+        opening?.await()
+        return lane.withLock {
+            val began = SystemClock.elapsedRealtime()
+            wave(part, last, VoiceCost.LIVE_STEPS, measured = true, dropped).also { told(Making(VoiceCost.LIVE_STEPS, SystemClock.elapsedRealtime() - began)) }
+        }?.also {
+            val key = key(part, last)
             recent[key] = it
-            prepared.keep(key, it, rate, draft = steps < fullSteps())
+            prepared.keep(key, it, rate, draft = true)
         }
     }
 
-    /** Makes [texts] ahead of their reading. [onMade] hears how many are done; the caller's job ends it between steps. */
-    suspend fun prepareAll(texts: List<String>, speed: Float, onMade: (Int) -> Unit) {
+    /**
+     * Makes [texts] ahead of their reading, in as many steps as make the voice better. [onMade] hears
+     * how many are done; the caller's job ends it between steps.
+     */
+    suspend fun prepareAll(texts: List<String>, onMade: (Int) -> Unit) {
         val caller = currentCoroutineContext()
-        val steps = fullSteps()
-        var index = 0
-        while (index < texts.size) {
-            val parts = breaths(texts[index])
-            fun wanted(at: Int) = breaths(texts[at]).singleOrNull()?.takeUnless { prepared.has(key(it, speed, true)) }
-            val joined = scope.async {
-                val row = ArrayList<String>()
-                while (index + row.size < texts.size) {
-                    val next = wanted(index + row.size) ?: break
-                    if (row.isNotEmpty() && row.sumOf { it.length } + next.length > JOINED_LETTERS) break
-                    row += next
-                }
-                // Written before it counts as done: a preparing that is stopped goes on from what is on the disk.
-                val sounds = if (row.size > 1) together(row, speed, steps) { !caller.isActive } else null
-                sounds?.forEachIndexed { at, sound -> prepared.write(key(row[at], speed, true), sound, rate) }
-                sounds?.size ?: 0
-            }.await()
-            if (joined > 0) {
-                repeat(joined) { onMade(++index) }
-                continue
-            }
+        opening?.await()
+        for ((index, text) in texts.withIndex()) {
+            val parts = breaths(text)
             for ((at, part) in parts.withIndex()) {
                 caller.ensureActive()
                 scope.async {
                     val last = at == parts.lastIndex
-                    val key = key(part, speed, last)
+                    val key = key(part, last)
                     if (!prepared.has(key)) {
-                        voice(part, speed, last, steps) { !caller.isActive }?.let { prepared.write(key, it, rate) }
+                        lane.withLock { wave(part, last, VoiceCost.FULL_STEPS, measured = true) { !caller.isActive } }?.let { prepared.write(key, it, rate) }
                     }
                 }.await()
             }
-            onMade(++index)
+            onMade(index + 1)
         }
     }
 
-    /** One breath of speech, and the silence after it. */
-    private fun voice(text: String, speed: Float, last: Boolean, steps: Int, dropped: () -> Boolean) =
-        wave(text, speed, last, steps, dropped)?.let { whole ->
-            val heard = speechWithin(whole, rate)
-            whole.copyOfRange(heard.first, heard.last + 1).withPause(last, speed)
-        }
-
-    /** One breath as the networks make it, with some silence at both ends. */
-    private fun wave(text: String, speed: Float, last: Boolean, steps: Int, dropped: () -> Boolean): ShortArray? {
+    /**
+     * One breath as the networks make it, exactly as long as they say it lasts. Its first and last
+     * few thousandths of a second rise from silence and fall back to it, so that no edge is heard.
+     * What it cost is told to [pace] when it is [measured].
+     */
+    private fun wave(text: String, last: Boolean, steps: Int, measured: Boolean, dropped: () -> Boolean): ShortArray? {
         val voice = checkNotNull(style)
         val ids = neuralPrompt(text, locale, continuing = !last).codePoints().toArray()
             .map { letters.getOrElse(it) { -1L } }.filter { it >= 0 }.toLongArray()
         if (ids.isEmpty()) return ShortArray(0)
-        openNetworks()
         val began = System.nanoTime()
         val opened = mutableListOf<AutoCloseable>()
         fun <T : AutoCloseable> T.kept() = also { opened += it }
@@ -389,7 +406,7 @@ internal class NeuralSpeech(
             val textIds = OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), longArrayOf(1, ids.size.toLong())).kept()
             val textMask = floats(FloatArray(ids.size) { 1f }, 1, 1, ids.size.toLong()).kept()
             val length = durationNet.run(mapOf("text_ids" to textIds, "style_dp" to voice.duration, "text_mask" to textMask), run).kept()
-            val seconds = (length[0] as OnnxTensor).floatBuffer.get(0) / (speed * NATURAL_PACE)
+            val seconds = (length[0] as OnnxTensor).floatBuffer.get(0) / NATURAL_PACE
             val samples = (seconds * rate).toInt()
             val frames = ((samples + chunk - 1) / chunk).coerceAtLeast(1)
             val meaning = textNet.run(mapOf("text_ids" to textIds, "style_ttl" to voice.ttl, "text_mask" to textMask), run).kept()[0] as OnnxTensor
@@ -421,13 +438,12 @@ internal class NeuralSpeech(
                     val count = minOf(samples, wave.remaining())
                     val pcm = ShortArray(count)
                     for (i in 0 until count) pcm[i] = (wave.get().coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
-                    // The first breath also warms the networks up, and a word is too short to judge by.
-                    val heard = speechWithin(pcm, rate).count() / rate.toFloat()
-                    if (warm && heard >= .8f) {
-                        val step = (shaped - shaping) / 1e9f / steps / heard
-                        pace.record(VoiceCost((System.nanoTime() - began) / 1e9f / heard - steps * step, step))
+                    // A word is too short to judge by.
+                    if (measured && seconds >= 1f) {
+                        val step = (shaped - shaping) / 1e9f / steps / seconds
+                        pace.record(VoiceCost((System.nanoTime() - began) / 1e9f / seconds - steps * step, step), accelerated)
                     }
-                    warm = true
+                    softenEdges(pcm, rate)
                     pcm
                 }
             } finally {
@@ -445,20 +461,21 @@ internal class NeuralSpeech(
         }
     }
 
-    private data class Cue(val entry: Entry, val frame: Int, val offset: Int?)
+    private data class Cue(val entry: Entry, val frame: Int, val offset: Int?, val first: (() -> Unit)? = null)
 
     /** Keep writing the next sentence while the speaker drains the previous one. Only the
-     * callbacks wait for the playback head. Int differences also work when its counter wraps. */
+     * callbacks wait for the playback head, which counts the speech and not the time it is given. */
     private suspend fun play(out: AudioTrack) {
         val cues = Channel<Cue>(Channel.UNLIMITED)
         scope.launch(Dispatchers.IO) {
-            for ((entry, frame, offset) in cues) {
+            for ((entry, frame, offset, first) in cues) {
                 while (!entry.dropped) {
                     val remaining = frame - out.playbackHeadPosition
                     if (remaining <= 0) break
                     delay((remaining * 1000L / rate).coerceIn(8L, 50L))
                 }
                 if (entry.dropped) continue
+                first?.invoke()
                 if (offset == null) finish(entry, true)
                 else main.post {
                     if (!entry.dropped) {
@@ -468,6 +485,8 @@ internal class NeuralSpeech(
             }
         }
         var written = 0
+        var count = 0
+        var underruns = 0
         // Nothing sounds yet, which whoever started the reading knows.
         var told = true
         fun tell(waits: Boolean) {
@@ -475,32 +494,32 @@ internal class NeuralSpeech(
             told = waits
             main.post { onWaiting(waits) }
         }
-        val ready = ArrayDeque<Sound>()
+        fun dry() = out.playState != AudioTrack.PLAYSTATE_PLAYING || written - out.playbackHeadPosition < rate / 20
         while (true) {
-            val silent = out.playState != AudioTrack.PLAYSTATE_PLAYING || written - out.playbackHeadPosition < rate / 10
-            if (ready.isEmpty()) {
-                if (silent && unmade.get() > 0) tell(true)
-                // While sentences are being made the silence is watched for; with none, there is nothing to watch.
-                ready += spoken.tryReceive().getOrNull() ?: if (unmade.get() > 0) {
-                    delay(40)
-                    continue
-                } else spoken.receiveCatching().getOrNull() ?: return
-                // Out of sound on a device that makes it no faster than it is spoken: better one wait
-                // for a stretch of sentences than a short one before each of them. A sentence that was
-                // kept sounds at once, and the next ones are made meanwhile.
-                val dry = out.playState != AudioTrack.PLAYSTATE_PLAYING || written - out.playbackHeadPosition < rate / 10
-                val lead = pace.lead * rate
-                while (dry && ready.first().made && ready.sumOf { it.samples.size } < lead) {
-                    val more = spoken.tryReceive().getOrNull()
-                    if (more != null) ready += more else if (unmade.get() == 0) break else delay(60)
-                    ready.removeAll { it.entry.dropped }
-                    if (ready.isEmpty()) break
+            var piece = spoken.tryReceive().getOrNull()
+            while (piece == null) {
+                if (unmade.get() > 0) {
+                    // While sentences are being made the silence is watched for.
+                    if (!quiet && dry()) {
+                        quiet = true
+                        if (out.playState == AudioTrack.PLAYSTATE_PLAYING) underruns++
+                    }
+                    if (quiet) tell(true)
+                    delay(20)
+                    piece = spoken.tryReceive().getOrNull()
+                } else {
+                    // With none there is nothing to watch; what is asked for next may still follow without a gap.
+                    piece = kotlinx.coroutines.withTimeoutOrNull(200) { spoken.receive() }
+                    if (piece == null && dry()) {
+                        quiet = true
+                        piece = spoken.receiveCatching().getOrNull() ?: return
+                    }
                 }
-                if (ready.isEmpty()) continue
             }
-            val piece = ready.removeFirst()
+            lying.decrementAndGet()
             val entry = piece.entry
             if (entry.dropped) continue
+            quiet = false
             tell(false)
             synchronized(out) {
                 if (!entry.dropped && out.playState != AudioTrack.PLAYSTATE_PLAYING) {
@@ -509,35 +528,52 @@ internal class NeuralSpeech(
                     out.play()
                 }
             }
-            // The model supplies a duration per breath, without individual word timings.
-            // Place progress cues on the actual audio clock, excluding trailing silence.
-            cues.send(Cue(entry, written, piece.start))
+            count++
+            val samples = if (soft()) softened(piece.samples, rate) else piece.samples
+            val asked = askedAt
+            askedAt = 0L
+            val line = piece.line(count, underruns)
+            // Place progress cues on the actual audio clock, between the first and the last word.
+            cues.send(Cue(entry, written, piece.start) {
+                android.util.Log.i(LOG, line + if (asked > 0) ", first sound after ${SystemClock.elapsedRealtime() - asked} ms" else "")
+            })
             if (entry.onProgress != null) {
-                val pause = pause(piece.last, entry.speed)
-                val frames = (piece.samples.size - pause).coerceAtLeast(0)
+                val heard = speechWithin(samples, rate)
                 // A script without spaces still needs progress within a long sentence.
                 var previous = 0
                 for (i in 1 until piece.length) {
                     val offset = piece.start + i
                     if (entry.text[offset - 1].isWhitespace() || i - previous >= 12 || i == piece.length - 1) {
                         previous = i
-                        cues.send(Cue(entry, written + (frames.toLong() * i / piece.length).toInt(), offset))
+                        cues.send(Cue(entry, written + heard.first + (heard.count().toLong() * i / piece.length).toInt(), offset))
                     }
                 }
             }
-            var at = 0
-            while (at < piece.samples.size && !entry.dropped) {
-                val count = out.write(piece.samples, at, minOf(BLOCK, piece.samples.size - at))
-                if (count <= 0) {
-                    entry.dropped = true
-                    finish(entry, false)
-                    break
-                }
-                at += count
-            }
-            written += at
+            written += write(out, entry, samples)
+            if (piece.last) written += write(out, entry, ShortArray((rate * PAUSE_SECONDS).toInt()))
             if (piece.last && !entry.dropped) cues.send(Cue(entry, written, null))
         }
+    }
+
+    private fun write(out: AudioTrack, entry: Entry, samples: ShortArray): Int {
+        var at = 0
+        while (at < samples.size && !entry.dropped) {
+            val count = out.write(samples, at, minOf(BLOCK, samples.size - at))
+            if (count <= 0) {
+                entry.dropped = true
+                finish(entry, false)
+                break
+            }
+            at += count
+        }
+        return at
+    }
+
+    /** What is told of a breath when it begins to sound; never its words. */
+    private fun Sound.line(number: Int, underruns: Int): String {
+        val seconds = samples.size / rate.toFloat()
+        val cost = making?.let { "steps ${it.steps}, made in ${it.millis} ms, rtf ${"%.2f".format(Locale.ROOT, it.millis / 1000f / seconds.coerceAtLeast(.01f))}" } ?: "kept"
+        return "part $number: letters $length, sound ${"%.2f".format(Locale.ROOT, seconds)} s, $cost, speed ${(speed * 100).roundToInt() / 100f}, underruns $underruns"
     }
 
     override fun interrupt() {
@@ -550,6 +586,7 @@ internal class NeuralSpeech(
                 }
             }
         }
+        quiet = true
         for (entry in cut) entry.done.complete(false)
     }
 
@@ -562,81 +599,51 @@ internal class NeuralSpeech(
             track?.release()
             track = null
             style?.close()
+            val used = networks.isNotEmpty()
             networks.forEach { it.close() }
+            // Nobody waits now: the next opening is spared the work of simplifying the networks.
+            if (used) store.optimize(environment)
         }
     }
 
     private companion object {
-        /** A minute or so of sound. */
-        const val RECENT_SAMPLES = 4_000_000
+        const val LOG = "FumihaSpeech"
 
-        const val THREADS = 4
+        /** A minute and a half of sound. */
+        const val RECENT_SAMPLES = 4_000_000
         const val BLOCK = 2_048
-        /** With the room left around each sentence this comes to what the voice leaves between two it speaks together. */
-        const val PAUSE_SECONDS = 0.25f
-        const val PART_SECONDS = 0.12f
+
+        /** Added after a sentence. The voice itself leaves nearly a second silent between two. */
+        const val PAUSE_SECONDS = 0.1f
 
         /** The pace its makers let the voice speak at; the reader's speed counts from there. */
         const val NATURAL_PACE = 1.05f
 
-        /** The most that is spoken in one breath, some fifteen seconds. */
-        const val JOINED_LETTERS = 240
-        const val GATHERED_LETTERS = 160
+        const val WARMING = "1, 2, 3."
     }
 }
 
-/** Loudness of every hundredth of a second, and below which of it nothing is said. */
-private fun loudness(sound: ShortArray, rate: Int): Pair<FloatArray, Float> {
+/** Lets [sound] rise from silence and fall back to it within eight thousandths of a second. */
+internal fun softenEdges(sound: ShortArray, rate: Int): ShortArray {
+    val edge = minOf(rate * 8 / 1000, sound.size / 2)
+    for (i in 0 until edge) {
+        val part = i / edge.toFloat()
+        sound[i] = (sound[i] * part).toInt().toShort()
+        sound[sound.size - 1 - i] = (sound[sound.size - 1 - i] * part).toInt().toShort()
+    }
+    return sound
+}
+
+/** The part of [sound] in which something is said, to tell when; the sound itself is never cut by it. */
+internal fun speechWithin(sound: ShortArray, rate: Int): IntRange {
     val step = rate / 100
     val levels = FloatArray(sound.size / step) { at ->
         var sum = 0.0
         for (i in at * step until (at + 1) * step) sum += sound[i].toDouble() * sound[i]
         kotlin.math.sqrt(sum / step).toFloat()
     }
-    return levels to (levels.maxOrNull() ?: 0f) * .015f
-}
-
-/** The part of [sound] in which something is said, with a little room for a soft beginning or end. */
-internal fun speechWithin(sound: ShortArray, rate: Int): IntRange {
-    val (levels, silence) = loudness(sound, rate)
+    val silence = (levels.maxOrNull() ?: 0f) * .015f
     val first = levels.indexOfFirst { it > silence }
     if (first < 0) return sound.indices
-    val room = rate * 6 / 100
-    val step = rate / 100
-    return (first * step - room).coerceAtLeast(0) until ((levels.indexOfLast { it > silence } + 1) * step + room).coerceAtMost(sound.size)
-}
-
-/**
- * Cuts speech of several sentences between them, each [letters] long: in the longest silence near
- * the place where that share of the letters has been said. Null when one of them has no silence to
- * be cut in, for a sentence must not lose its end to the next.
- */
-internal fun splitSpeech(sound: ShortArray, letters: List<Int>, rate: Int): List<ShortArray>? {
-    val (levels, silence) = loudness(sound, rate)
-    val first = levels.indexOfFirst { it > silence }
-    val end = levels.indexOfLast { it > silence } + 1
-    if (first < 0) return null
-    val step = rate / 100
-    val cuts = ArrayList<Int>()
-    var said = 0
-    for (length in letters.dropLast(1)) {
-        said += length
-        val due = first + (end - first) * said / letters.sum()
-        val reach = ((end - first) * .12f).toInt().coerceIn(40, 120)
-        val from = maxOf(due - reach, (cuts.lastOrNull() ?: first) + 20)
-        var best = 0..-1
-        var begin = -1
-        for (i in from..minOf(due + reach, end)) {
-            if (i < end && levels[i] <= silence) {
-                if (begin < 0) begin = i
-            } else if (begin >= 0) {
-                if (i - begin > best.count()) best = begin until i
-                begin = -1
-            }
-        }
-        if (best.count() < 18) return null
-        cuts += (best.first + best.last) / 2
-    }
-    val edges = listOf(0) + cuts.map { it * step } + sound.size
-    return edges.zipWithNext { a, b -> sound.copyOfRange(a, b).let { piece -> speechWithin(piece, rate).let { piece.copyOfRange(it.first, it.last + 1) } } }
+    return first * step until (levels.indexOfLast { it > silence } + 1) * step
 }

@@ -117,8 +117,11 @@ private fun speechCut(text: String, start: Int, end: Int, limit: Int, preferred:
     }
 }
 
-/** Give the voice a whole sentence whenever possible. Only long ones need a shorter opening clause. */
-internal fun breaths(text: String, limit: Int = 260): List<String> = buildList {
+/**
+ * Give the voice a whole sentence whenever possible. Only long ones need a shorter opening clause,
+ * and an [urgent] one, which somebody waits in silence for, a shorter one still.
+ */
+internal fun breaths(text: String, limit: Int = 260, urgent: Boolean = false): List<String> = buildList {
     require(limit >= 2)
     val end = text.trimEnd().length
     var start = 0
@@ -126,12 +129,15 @@ internal fun breaths(text: String, limit: Int = 260): List<String> = buildList {
         while (start < end && text[start].isWhitespace()) start++
         if (start >= end) break
         val opening = isEmpty() && end - start >= 210
-        val cut = if (!opening && end - start <= limit) end
+        val cut = if (urgent && isEmpty() && end - start > URGENT_LETTERS + 25) speechCut(text, start, end, URGENT_LETTERS)
+            else if (!opening && end - start <= limit) end
             else speechCut(text, start, end, limit, if (opening) 90 else limit)
         add(text.substring(start, cut).trimEnd())
         start = cut
     }
 }
+
+private const val URGENT_LETTERS = 100
 
 /** The engine counts characters in the pronunciation, while page boundaries refer to printed text. */
 internal fun speechOffset(text: String, offset: Int, locale: Locale): Int {

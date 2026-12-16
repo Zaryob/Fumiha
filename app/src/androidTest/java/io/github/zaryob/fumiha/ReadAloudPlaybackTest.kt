@@ -65,23 +65,11 @@ class ReadAloudPlaybackTest {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             assertEquals(sentences.indices.toList(), started)
             assertTrue("The device's speed was not measured", pace.cost != null)
-            Log.i("FumihaSpeechTest", "cost ${pace.cost} steps ${pace.steps} ratio ${pace.cost?.ratio}")
+            Log.i("FumihaSpeechTest", "cost ${pace.cost} ratio ${pace.cost?.ratio}")
         }
     }
 
-    @Test fun packedSpeechComesBackAsLongAndWhereItWas() {
-        val rate = 44_100
-        val sound = ShortArray(rate * 2) { i -> if (i in 30_000..50_000) (12_000 * kotlin.math.sin(i * .06)).toInt().toShort() else 0 }
-        val packed = SpeechCodec.encode(sound, rate)
-        val back = SpeechCodec.decode(packed)
-        assertEquals(sound.size, back.size)
-        assertTrue("${packed.size} bytes", packed.size < 24_000)
-        val begins = back.indexOfFirst { kotlin.math.abs(it.toInt()) > 4_000 }
-        Log.i("FumihaSpeechTest", "tone begins at $begins of 30000, ${packed.size} bytes")
-        assertTrue("The tone moved to $begins", kotlin.math.abs(begins - 30_000) < 400)
-    }
-
-    @Test fun aPreparedSentenceIsPlayedWithoutTheNetworks(): Unit = runBlocking {
+    @Test fun aPreparedSentenceIsHeardBeforeTheNetworksAreOpen(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)
         assumeTrue(store.installed)
         val prepared = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
@@ -90,9 +78,9 @@ class ReadAloudPlaybackTest {
         val tr = Locale.forLanguageTag("tr")
         NeuralSpeech(store, pace, prepared).use { engine ->
             assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
-            engine.prepareAll(listOf(text), 1f) {}
+            engine.prepareAll(listOf(text)) {}
         }
-        assertTrue(prepared.bytes > 0)
+        assertTrue(prepared.has(prepared.key("F1", neuralPrompt(text, tr), true)))
         NeuralSpeech(store, pace, prepared).use { engine ->
             assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
             val asked = SystemClock.elapsedRealtime()
@@ -101,10 +89,63 @@ class ReadAloudPlaybackTest {
             withTimeout(30_000) { assertTrue(done.await()) }
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             Log.i("FumihaSpeechTest", "prepared sentence heard after $heard ms")
-            assertTrue("$heard ms", heard in 1..700)
-            assertTrue("The networks were opened", !engine.networksOpen)
+            assertTrue("$heard ms", heard in 1..400)
         }
         prepared.clear()
+    }
+
+    /** The sentences heard are those asked for, in that order, a long first one is begun with a short breath. */
+    @Test fun sentencesAreHeardInTheOrderTheyAreRead(): Unit = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        val kept = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
+        NeuralSpeech(store, VoicePace(context.getSharedPreferences("pace-test", 0)), kept).use { engine ->
+            assertTrue(engine.prepare(Locale.forLanguageTag("tr"), NEURAL_VOICE + "M4"))
+            val long = "Yaşlı adam cebinden küçük bir defter çıkardı, sayfaları sararmış, kenarları kıvrılmıştı ve içinde yıllar boyunca gördüğü rüzgârların adları yazılıydı."
+            assertTrue(breaths(long).size == 1 && breaths(long, urgent = true).first().length in 25..100)
+            val texts = listOf(long, "Hayır.", "Sonra eve doğru yürüdü.", "Kapı açıktı.")
+            val events = java.util.Collections.synchronizedList(mutableListOf<Pair<Int, Int>>())
+            val queued = texts.mapIndexed { i, text -> engine.enqueue(text, 1.5f, { events += i to it }) { events += i to 0 } }
+            withTimeout(90_000) { queued.forEach { assertTrue(it.await()) } }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            assertEquals(events.sortedWith(compareBy({ it.first }, { it.second })), events.toList())
+            assertEquals(texts.indices.toList(), events.map { it.first }.distinct())
+        }
+        kept.clear()
+    }
+
+    /** What was heard at one speed was made again for another, and going back a sentence waited for it. */
+    @Test fun anotherSpeedNeedsNothingMadeAgain(): Unit = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        val folder = File(context.cacheDir, "speech-test")
+        val kept = PreparedSpeech(folder).apply { clear() }
+        val text = "Balıkçılar ağlarını topluyor, martılar iskelenin ucunda sessizce bekliyordu."
+        NeuralSpeech(store, VoicePace(context.getSharedPreferences("pace-test", 0)), kept).use { engine ->
+            assertTrue(engine.prepare(Locale.forLanguageTag("tr"), NEURAL_VOICE + "F1"))
+            suspend fun hear(speed: Float, during: () -> Unit = {}): Pair<Long, Long> {
+                var began = 0L
+                val asked = SystemClock.elapsedRealtime()
+                val done = engine.enqueue(text, speed) { began = SystemClock.elapsedRealtime(); during() }
+                withTimeout(60_000) { assertTrue(done.await()) }
+                val ended = SystemClock.elapsedRealtime()
+                return began - asked to ended - began
+            }
+            val (_, usual) = hear(1f)
+            await("It was not kept") { folder.walk().count(File::isFile) == 1 }
+            val file = folder.walk().single(File::isFile).name
+            val (wait, fast) = hear(2f)
+            val (_, slow) = hear(.8f)
+            // Changed while it sounds, without an interruption.
+            val (_, turned) = hear(1f) { assertTrue(engine.changeSpeed(2f)) }
+            Log.i("FumihaSpeechTest", "1.0 took $usual ms, 2.0 $fast ms after $wait ms, 0.8 $slow ms, turned to 2.0 $turned ms")
+            assertTrue("$wait ms", wait < 400)
+            assertTrue("$fast of $usual", fast in (usual * .4).toLong()..(usual * .65).toLong())
+            assertTrue("$slow of $usual", slow in (usual * 1.1).toLong()..(usual * 1.45).toLong())
+            assertTrue("$turned of $usual", turned < usual * .75)
+            assertEquals(listOf(file), folder.walk().filter(File::isFile).map { it.name }.toList())
+        }
+        kept.clear()
     }
 
     /** While the reading is paused the next sentences are made in silence, and give way to what is asked for. */
@@ -115,12 +156,12 @@ class ReadAloudPlaybackTest {
         val pace = VoicePace(context.getSharedPreferences("pace-test", 0))
         val tr = Locale.forLanguageTag("tr")
         val texts = listOf("Sokağın sonunda durdu.", "Yeni bir kitap aldı.", "Sonra eve doğru yürüdü.", "Kapıyı açınca içerisi karanlıktı.")
-        fun made(text: String) = kept.read(kept.key("F1", 1f, neuralPrompt(text, tr), true)) != null
+        fun made(text: String) = kept.read(kept.key("F1", neuralPrompt(text, tr), true)) != null
         NeuralSpeech(store, pace, kept).use { engine ->
             assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
-            texts.forEach { engine.makeAhead(it, 1f) }
+            texts.forEach { engine.makeAhead(it) }
             await("They were not made") { texts.all(::made) }
-            repeat(12) { engine.makeAhead("Bu cümle henüz istenmedi ve sırada bekliyor, sayısı da $it.", 1f) }
+            repeat(12) { engine.makeAhead("Bu cümle henüz istenmedi ve sırada bekliyor, sayısı da $it.") }
             val asked = SystemClock.elapsedRealtime()
             var heard = 0L
             val done = engine.enqueue(texts[2], 1f) { heard = SystemClock.elapsedRealtime() - asked }
@@ -188,7 +229,7 @@ class ReadAloudPlaybackTest {
                 withTimeout(60_000) { assertTrue(done.await()) }
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync()
                 Log.i("FumihaSpeechTest", "round $round heard after $heard ms, ${kept.bytes} bytes kept")
-                if (round == 0) await("Nothing was kept") { kept.bytes > 0 } else assertTrue("It was made again", !engine.networksOpen)
+                if (round == 0) await("Nothing was kept") { kept.bytes > 0 } else assertTrue("It was made again: $heard ms", heard in 1..400)
             }
         }
         kept.clear()

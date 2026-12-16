@@ -1000,6 +1000,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "showLicenses" -> showLicenses(payload)
             "ttsVoice" -> chooseVoice(payload)
             "ttsEngine" -> chooseEngine(payload)
+            "ttsSoft" -> {
+                preferences.edit { putBoolean(SOFT_VOICE, !softVoice()) }
+                state = state.update("r.voice.soft" to softVoice())
+            }
             "ttsDownload" -> VoiceDownload.start(neuralVoice, preferences)
             "ttsDownloadStop" -> VoiceDownload.stop(preferences)
             "ttsRemoveAsk" -> state = state.update("r.voice.removing" to payload.toBoolean())
@@ -2974,6 +2978,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.voice.arrived" to megabytes(fetch.bytes ?: neuralVoice.arrivedBytes),
             "r.voice.fetching" to (fetch.bytes != null),
             "r.voice.failed" to fetch.failed,
+            "r.voice.kept" to megabytes(neuralVoice.keptBytes),
+            "r.voice.soft" to softVoice(),
             "r.voice.ratio" to (voicePace.cost?.ratio?.toDouble() ?: 0.0),
             "r.prep.offered" to speaksNaturally(),
         )
@@ -3023,7 +3029,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 return@launch
             }
             notice(R.string.prepare_started)
-            VoicePrepare.start(app, preferences, speechVoice(), state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f), locale,
+            VoicePrepare.start(app, preferences, speechVoice(), locale,
                 readingBook?.title.orEmpty(), texts)
         }
     }
@@ -3178,7 +3184,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     sampler = null
                     state = state.update("r.voice.sampling" to true)
                 }
-                val engine = kept ?: (if (natural) NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app)) else deviceSpeech()).also { sampler = it }
+                val engine = kept ?: (if (natural) NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), ::softVoice) else deviceSpeech()).also { sampler = it }
                 val ready = when {
                     reading != null -> true
                     kept == null -> engine.prepare(locale, speechVoice())
@@ -3254,6 +3260,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** The device's own speech, from the engine the reader picked here or else the one Android uses. */
     private fun deviceSpeech() = OfflineSpeech(getApplication(), speechEngineId())
 
+    private fun softVoice() = preferences.getBoolean(SOFT_VOICE, false)
+
     private fun speechEngineId() = preferences.getString(SPEECH_ENGINE, null)
 
     /** Shows another engine's voices. The natural voice goes on if it was the one reading. */
@@ -3288,7 +3296,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      */
     private suspend fun openSpeech(locale: Locale, onWaiting: (Boolean) -> Unit): SpeechEngine {
         val app = getApplication<Application>()
-        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), onWaiting)
+        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), ::softVoice, onWaiting)
         if (speaksNaturally()) return natural()
         val device = deviceSpeech()
         if (!neuralVoice.installed) return device
@@ -3322,7 +3330,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         setSpeechPaused(false)
     }
 
-    /** The sentence being spoken starts over at the new speed, once the reader has settled on one. */
+    /** What sounds goes on at the new speed, or the sentence starts over once the reader has settled on one. */
     private fun setSpeechSpeed(speed: Double) {
         val rounded = ((speed * 10).roundToInt() / 10.0).coerceIn(0.5, 3.0)
         if (rounded == state.n("r.speed", 1.0)) return
@@ -3330,6 +3338,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         preferences.edit { putFloat("r.speed", rounded.toFloat()) }
         speedSettle?.cancel()
         speedSettle = viewModelScope.launch {
+            // The natural voice reads on at the new speed; one of the device's starts its sentence over.
+            if (speechEngine?.changeSpeed(rounded.toFloat()) == true) return@launch
             delay(SPEED_SETTLE_MS)
             if (narration?.isActive == true && !speechPaused.value) restartSentence()
         }
@@ -3864,22 +3874,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     }
                     var at = 0
                     while (sentence(at)?.before == true) at++
-                    // The natural voice needs more lead time if a short sentence precedes a long one.
-                    // On a device that barely keeps up, the stretch it speaks from is gathered from more of them.
-                    fun held() = if (!natural) 2 else if (voicePace.lead > 0) 16 else 4
+                    // With the natural voice three sentences are made behind the one that sounds.
+                    val held = if (natural) 4 else 2
                     val handed = ArrayDeque<Pair<Deferred<Boolean>, Int>>()
                     var current: Spoken? = null
                     // On a device that barely keeps up a pause is used to make what comes next.
                     suspend fun resumed() = coroutineScope {
-                        if (speechPaused.value && speech is NeuralSpeech && voicePace.lead > 0) launch {
-                            val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
+                        if (speechPaused.value && speech is NeuralSpeech && voicePace.behind) launch {
                             var letters = 0
                             var index = at
                             // Left by itself rather than cancelled, which could lose the sentence just received.
                             while (speechPaused.value && letters < PAUSE_LETTERS) {
                                 val item = sentence(index++) ?: break
                                 letters += item.text.length
-                                speech.makeAhead(item.text, speed)
+                                speech.makeAhead(item.text)
                             }
                         }
                         speechPaused.first { !it }
@@ -3890,7 +3898,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             at = (at + speechSkip).coerceAtLeast(0)
                             speechSkip = 0
                         }
-                        while (handed.size < held()) {
+                        while (handed.size < held) {
                             val item = sentence(at + handed.size) ?: break
                             // Paused or moved while the next page was being read: what is held is dealt with first.
                             if (speechPaused.value || handed.any { it.second != speechInterrupts } || handed.isEmpty() && speechSkip != 0) break

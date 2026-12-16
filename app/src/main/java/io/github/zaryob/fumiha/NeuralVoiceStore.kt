@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -127,7 +129,47 @@ internal class NeuralVoiceStore(context: Context) {
         root.deleteRecursively()
     }
 
+    private val simplified get() = File(root, "optimized-$ENGINE")
+
+    /** What the voice takes up, with the networks as they were simplified for this device. */
+    val keptBytes: Long get() = arrivedBytes + simplified.walkBottomUp().filter(File::isFile).sumOf(File::length)
+
+    /** The folder of the simplified networks, which open in half the time; null while there are none. */
+    fun optimized(): File? = simplified.takeIf { folder -> networks.all { File(folder, "$it.onnx").length() > 0 } }
+
+    /**
+     * Simplifies the networks and keeps the result, once for each version of the engine. It takes as
+     * much room again as the networks themselves, so it is left alone where room is short.
+     */
+    @Synchronized
+    fun optimize(environment: OrtEnvironment) {
+        if (!installed || optimized() != null || root.usableSpace < NEEDED) return
+        try {
+            root.listFiles { file -> file.name.startsWith("optimized-") && file != simplified }?.forEach(File::deleteRecursively)
+            simplified.mkdirs()
+            for (name in networks) {
+                val partial = File(simplified, "$name.part")
+                OrtSession.SessionOptions().use { options ->
+                    options.setIntraOpNumThreads(1)
+                    options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
+                    options.setOptimizedModelFilePath(partial.path)
+                    environment.createSession(file("onnx/$name.onnx").path, options).close()
+                }
+                if (!partial.renameTo(File(simplified, "$name.onnx"))) throw IOException("Could not keep $name")
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("Fumiha", "The voice's networks could not be simplified", error)
+            simplified.deleteRecursively()
+        }
+    }
+
     companion object {
+        private val networks = listOf("duration_predictor", "text_encoder", "vector_estimator", "vocoder")
+
+        /** The version of ONNX Runtime; what one simplified is not for another. */
+        private const val ENGINE = "1.32.0"
+        private const val NEEDED = 1_500_000_000L
+
         /** The engine is packed for 64-bit ARM alone, which every tablet that can run it in time has. */
         val supported: Boolean get() = "arm64-v8a" in Build.SUPPORTED_ABIS
         private const val SOURCE = "https://huggingface.co/Supertone/supertonic-3/resolve/3cadd1ee6394adea1bd021217a0e650ede09a323"
@@ -192,6 +234,9 @@ internal object VoiceDownload {
 }
 
 internal const val SPEECH_VOICE = "speech.voice"
+
+/** Whether sharp hissing in the natural voice is taken back. */
+internal const val SOFT_VOICE = "speech.soft"
 
 /** The device's speech engine picked here, by its package. */
 internal const val SPEECH_ENGINE = "speech.engine"

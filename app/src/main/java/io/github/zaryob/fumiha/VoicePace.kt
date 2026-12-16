@@ -2,69 +2,101 @@ package io.github.zaryob.fumiha
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import java.io.File
 
 /**
- * How fast this device makes the natural voice, measured while it does. The voice is shaped in
- * steps, and nearly all the work is in them: a quick device takes [FULL_STEPS], a slow one as few
- * as [FEWEST_STEPS], so that the sound is ready before it is due. Both costs are kept as seconds of
- * work for a second of sound.
+ * What the natural voice costs this device, as seconds of work for a second of sound: a part that is
+ * always the same, and one for each of the steps the sound is shaped in, where nearly all the work is.
  */
 internal data class VoiceCost(val fixed: Float, val step: Float) {
     /** Work for a second of sound made in [steps]: under 1 the voice keeps up with itself. */
     fun load(steps: Int) = fixed + steps * step
 
-    /** The most steps that leave the device room to spare. */
-    val steps: Int get() = if (step <= 0f) FULL_STEPS else ((COMFORT - fixed) / step).toInt().coerceIn(FEWEST_STEPS, FULL_STEPS)
-
-    /** Seconds of sound to have in hand before speaking, so that a slow device pauses once and not at every sentence. */
-    val lead: Int get() = when {
-        load(steps) <= .8f -> 0
-        load(steps) <= 1f -> 8
-        // Far behind, no wait anyone would sit through is long enough; there a chapter is prepared instead.
-        else -> 20
-    }
-
-    /** How many times faster than speech the voice is made. */
-    val ratio: Float get() = 1f / load(steps).coerceAtLeast(.01f)
-
-    /** A chapter made ahead is not waited for, so it gets every step unless that would take the night. */
-    val unhurriedSteps: Int get() = if (load(FULL_STEPS) <= 3f) FULL_STEPS else PREPARE_STEPS
+    /** How many times faster than speech the voice is made while it is listened to. */
+    val ratio: Float get() = 1f / load(LIVE_STEPS).coerceAtLeast(.01f)
 
     /** Moves towards a new measurement; one slow breath, or the heat of a long reading, tells by degrees. */
     fun after(measured: VoiceCost) = VoiceCost(fixed + (measured.fixed - fixed) * WEIGHT, step + (measured.step - step) * WEIGHT)
 
     companion object {
-        const val FULL_STEPS = 8
-        /** With fewer the voice turns metallic and flat. */
-        const val FEWEST_STEPS = 5
-        const val PREPARE_STEPS = 6
+        /** Steps while somebody listens, always the same: a voice that changes from sentence to sentence is heard to. */
+        const val LIVE_STEPS = 5
 
-        /** Before anything is measured: soon heard on any device, and a quick one is given more at the next breath. */
-        const val FIRST_STEPS = 5
-        private const val COMFORT = .65f
+        /** Steps for a chapter made ahead, which nobody waits for. */
+        const val FULL_STEPS = 8
         private const val WEIGHT = .35f
     }
 }
 
-/** The device's [VoiceCost], kept from one reading to the next. */
+/**
+ * The device's [VoiceCost], kept from one reading to the next, and how the networks run best on it.
+ *
+ * XNNPACK makes them faster on some processors and slower on others. It is tried in one reading and
+ * done without in another, and whichever took less is kept to.
+ */
 internal class VoicePace(private val preferences: SharedPreferences) {
     @Volatile var cost: VoiceCost? = preferences.getFloat(STEP, 0f).takeIf { it > 0f }?.let { VoiceCost(preferences.getFloat(FIXED, 0f), it) }
         private set
 
-    val steps: Int get() = cost?.steps ?: VoiceCost.FIRST_STEPS
-    val lead: Int get() = cost?.lead ?: 0
+    /** Whether the voice is made so slowly that a pause is better used to make what comes next. */
+    val behind: Boolean get() = (cost?.ratio ?: 9f) < 1.25f
 
-    fun record(measured: VoiceCost) {
+    val threads: Int by lazy { strongCores(coreSpeeds()) }
+
+    val accelerated: Boolean get() {
+        val with = tried(WITH) ?: return true
+        val without = tried(WITHOUT) ?: return false
+        return with < without
+    }
+
+    private fun tried(way: String) = preferences.getFloat(way, 0f).takeIf { it > 0f && preferences.getInt(way + COUNT, 0) >= ENOUGH }
+
+    fun record(measured: VoiceCost, accelerated: Boolean) {
         val now = cost?.after(measured) ?: measured
         cost = now
+        val way = if (accelerated) WITH else WITHOUT
+        val count = preferences.getInt(way + COUNT, 0)
+        val before = preferences.getFloat(way, 0f)
         preferences.edit {
             putFloat(FIXED, now.fixed)
             putFloat(STEP, now.step)
+            // A plain mean at first, so that no single breath decides; later it keeps up with the device.
+            putFloat(way, before + (measured.step - before) / minOf(count + 1, 2 * ENOUGH))
+            putInt(way + COUNT, count + 1)
         }
+    }
+
+    fun refuseAcceleration() = preferences.edit {
+        putFloat(WITH, Float.MAX_VALUE)
+        putInt(WITH + COUNT, ENOUGH)
     }
 
     private companion object {
         const val FIXED = "speech.cost.fixed"
         const val STEP = "speech.cost.step"
+        const val WITH = "speech.xnnpack.step"
+        const val WITHOUT = "speech.cpu.step"
+        const val COUNT = ".count"
+
+        /** Breaths after which one way of running is known well enough. */
+        const val ENOUGH = 8
     }
+}
+
+/** The highest speed of each core, as far as the device tells. */
+private fun coreSpeeds(): List<Int> = List(Runtime.getRuntime().availableProcessors()) { core ->
+    runCatching { File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toInt() }.getOrDefault(0)
+}
+
+/**
+ * How many threads the networks get: one for each strong core, as the weak ones would hold the others
+ * up, and no more than four, beyond which more of them gain nothing.
+ */
+internal fun strongCores(speeds: List<Int>): Int {
+    val top = speeds.maxOrNull() ?: 0
+    val strong = if (top <= 0) speeds.size / 2 else speeds.count { it >= top * .8f }
+    // One prime core alone among middling ones: those next to it still count for more than the weak.
+    val next = speeds.filter { it in 1 until (top * .8f).toInt() }.maxOrNull() ?: 0
+    val enough = if (strong >= 2 || next == 0) strong else strong + speeds.count { it >= next * .95f && it < top * .8f }
+    return enough.coerceIn(minOf(2, speeds.size.coerceAtLeast(1)), 4)
 }
