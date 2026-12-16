@@ -107,6 +107,28 @@ class ReadAloudPlaybackTest {
         prepared.clear()
     }
 
+    /** Going back a sentence, or starting again, made its sound anew once the last ones had left the memory. */
+    @Test fun whatWasHeardIsNotMadeAgain(): Unit = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        val kept = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
+        val pace = VoicePace(context.getSharedPreferences("pace-test", 0))
+        val text = "Balıkçılar ağlarını topluyor, martılar iskelenin ucunda sessizce bekliyordu."
+        repeat(2) { round ->
+            NeuralSpeech(store, pace, kept).use { engine ->
+                assertTrue(engine.prepare(Locale.forLanguageTag("tr"), NEURAL_VOICE + "F1"))
+                val asked = SystemClock.elapsedRealtime()
+                var heard = 0L
+                val done = engine.enqueue(text, 1.2f) { heard = SystemClock.elapsedRealtime() - asked }
+                withTimeout(60_000) { assertTrue(done.await()) }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                Log.i("FumihaSpeechTest", "round $round heard after $heard ms, ${kept.bytes} bytes kept")
+                if (round == 0) await("Nothing was kept") { kept.bytes > 0 } else assertTrue("It was made again", !engine.networksOpen)
+            }
+        }
+        kept.clear()
+    }
+
     private fun await(message: String, ready: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 20_000
         while (SystemClock.elapsedRealtime() < end) {

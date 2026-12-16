@@ -164,5 +164,5 @@ internal fun passageStart(text: String, before: String, passage: String, after: 
 private const val PASSAGE_CONTEXT = 24
 
 /** Engines write a language in two letters or in three: tr and tur are one. */
-private fun Locale.sameLanguage(other: Locale) = language == other.language ||
+internal fun Locale.sameLanguage(other: Locale) = language == other.language ||
     runCatching { getISO3Language() == other.getISO3Language() }.getOrDefault(false)

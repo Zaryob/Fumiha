@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -36,7 +37,7 @@ internal const val NEURAL_VOICE = "supertonic:"
 /** The natural voices, by the names their publisher gave them: five women's and five men's. */
 internal val neuralVoices = listOf("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")
 
-private val neuralLanguages = setOf(
+internal val neuralLanguages = setOf(
     "en", "ko", "ja", "ar", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hi", "hr", "hu",
     "id", "it", "lt", "lv", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "tr", "uk", "vi",
 )
@@ -97,13 +98,13 @@ internal class NeuralSpeech(
     /** Sentences handed over whose sound is not all made yet. */
     private val unmade = AtomicInteger()
 
-    /** The last breaths made, so that going back a sentence, or on, costs a slow device nothing. */
+    /** The last breaths made, at hand without unpacking them; all that was made is in [prepared]. */
     private val recent = object : LinkedHashMap<String, ShortArray>(32, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ShortArray>) = values.sumOf { it.size } > RECENT_SAMPLES
     }
 
-    /** A breath of [entry]'s speech, ready to be heard. */
-    private class Sound(val entry: Entry, val samples: ShortArray, val start: Int, val length: Int, val last: Boolean)
+    /** A breath of [entry]'s speech, ready to be heard; [made] now, or found as it was kept. */
+    private class Sound(val entry: Entry, val samples: ShortArray, val start: Int, val length: Int, val last: Boolean, val made: Boolean)
 
     private val entries: MutableSet<Entry> = Collections.synchronizedSet(LinkedHashSet())
     private val random = Random()
@@ -121,6 +122,10 @@ internal class NeuralSpeech(
     private var style: Style? = null
     private var voiceName = ""
     private var warm = false
+
+    /** Ends the network's run under way, which on a slow device takes seconds, once nobody waits for it. */
+    private var running: OrtSession.RunOptions? = null
+    private val runs = Any()
     @Volatile private var track: AudioTrack? = null
 
     override suspend fun voices(): List<OfflineVoice> = emptyList()
@@ -212,9 +217,10 @@ internal class NeuralSpeech(
                 for ((index, part) in parts.withIndex()) {
                     if (entry.dropped) break
                     val last = index == parts.lastIndex
-                    val sound = sound(part, entry.speed, last) { entry.dropped } ?: break
+                    val kept = kept(part, entry.speed, last)
+                    val sound = kept ?: made(part, entry.speed, last) { entry.dropped } ?: break
                     offset = entry.text.indexOf(part, offset)
-                    if (!entry.dropped) spoken.send(Sound(entry, sound, offset, part.length, last))
+                    if (!entry.dropped) spoken.send(Sound(entry, sound, offset, part.length, last, made = kept == null))
                     offset += part.length
                 }
             } catch (error: CancellationException) {
@@ -230,11 +236,17 @@ internal class NeuralSpeech(
 
     private fun key(part: String, speed: Float, last: Boolean) = prepared.key(voiceName, speed, neuralPrompt(part, locale, continuing = !last), last)
 
-    /** A breath from memory, from what was prepared, or made now. */
-    private fun sound(part: String, speed: Float, last: Boolean, dropped: () -> Boolean): ShortArray? {
+    /** A breath from memory or from what was kept. */
+    private fun kept(part: String, speed: Float, last: Boolean) = key(part, speed, last).let { recent[it] ?: prepared.read(it) }
+
+    /** A breath made now, and kept. */
+    private fun made(part: String, speed: Float, last: Boolean, dropped: () -> Boolean): ShortArray? {
         val key = key(part, speed, last)
-        (recent[key] ?: prepared.read(key))?.let { return it }
-        return voice(part, speed, last, pace.steps, dropped)?.also { recent[key] = it }
+        val steps = pace.steps
+        return voice(part, speed, last, steps, dropped)?.also {
+            recent[key] = it
+            prepared.keep(key, it, rate, draft = steps < (pace.cost?.unhurriedSteps ?: VoiceCost.FULL_STEPS))
+        }
     }
 
     /** Makes [texts] ahead of their reading. [onMade] hears how many are done; the caller's job ends it between steps. */
@@ -268,14 +280,18 @@ internal class NeuralSpeech(
         val opened = mutableListOf<AutoCloseable>()
         fun <T : AutoCloseable> T.kept() = also { opened += it }
         fun floats(values: FloatArray, vararg dims: Long) = OnnxTensor.createTensor(environment, FloatBuffer.wrap(values), dims)
+        val run = OrtSession.RunOptions()
+        synchronized(runs) { running = run }
         try {
+            // Dropped before the run could be ended from outside.
+            if (dropped()) return null
             val textIds = OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), longArrayOf(1, ids.size.toLong())).kept()
             val textMask = floats(FloatArray(ids.size) { 1f }, 1, 1, ids.size.toLong()).kept()
-            val length = durationNet.run(mapOf("text_ids" to textIds, "style_dp" to voice.duration, "text_mask" to textMask)).kept()
+            val length = durationNet.run(mapOf("text_ids" to textIds, "style_dp" to voice.duration, "text_mask" to textMask), run).kept()
             val seconds = (length[0] as OnnxTensor).floatBuffer.get(0) / speed
             val samples = (seconds * rate).toInt()
             val frames = ((samples + chunk - 1) / chunk).coerceAtLeast(1)
-            val meaning = textNet.run(mapOf("text_ids" to textIds, "style_ttl" to voice.ttl, "text_mask" to textMask)).kept()[0] as OnnxTensor
+            val meaning = textNet.run(mapOf("text_ids" to textIds, "style_ttl" to voice.ttl, "text_mask" to textMask), run).kept()[0] as OnnxTensor
             val initial = FloatArray(channels * frames) { random.nextGaussian().toFloat() }
             var latent = floats(initial, 1, channels.toLong(), frames.toLong()).kept()
             val mask = floats(FloatArray(frames) { 1f }, 1, 1, frames.toLong()).kept()
@@ -291,7 +307,7 @@ internal class NeuralSpeech(
                         shapingNet.run(mapOf(
                             "noisy_latent" to latent, "text_emb" to meaning, "style_ttl" to voice.ttl, "latent_mask" to mask,
                             "text_mask" to textMask, "current_step" to current, "total_step" to total,
-                        ))
+                        ), run)
                     }
                     previous?.close()
                     previous = next
@@ -299,7 +315,7 @@ internal class NeuralSpeech(
                 }
                 val shaped = System.nanoTime()
                 if (dropped()) return null
-                return soundNet.run(mapOf("latent" to latent)).use { result ->
+                return soundNet.run(mapOf("latent" to latent), run).use { result ->
                     val wave = (result[0] as OnnxTensor).floatBuffer
                     val count = minOf(samples, wave.remaining())
                     val pause = if (last) (rate * PAUSE_SECONDS / speed).toInt() else 0
@@ -316,7 +332,14 @@ internal class NeuralSpeech(
             } finally {
                 previous?.close()
             }
+        } catch (error: OrtException) {
+            if (dropped()) return null
+            throw error
         } finally {
+            synchronized(runs) {
+                running = null
+                run.close()
+            }
             for (item in opened.asReversed()) item.close()
         }
     }
@@ -362,10 +385,11 @@ internal class NeuralSpeech(
                     continue
                 } else spoken.receiveCatching().getOrNull() ?: return
                 // Out of sound on a device that makes it no faster than it is spoken: better one wait
-                // for a stretch of sentences than a short one before each of them.
+                // for a stretch of sentences than a short one before each of them. A sentence that was
+                // kept sounds at once, and the next ones are made meanwhile.
                 val dry = out.playState != AudioTrack.PLAYSTATE_PLAYING || written - out.playbackHeadPosition < rate / 10
                 val lead = pace.lead * rate
-                while (dry && ready.sumOf { it.samples.size } < lead) {
+                while (dry && ready.first().made && ready.sumOf { it.samples.size } < lead) {
                     val more = spoken.tryReceive().getOrNull()
                     if (more != null) ready += more else if (unmade.get() == 0) break else delay(60)
                     ready.removeAll { it.entry.dropped }
@@ -418,6 +442,7 @@ internal class NeuralSpeech(
     override fun interrupt() {
         val cut = synchronized(entries) { entries.toList().also { entries.clear() } }
         for (entry in cut) entry.dropped = true
+        if (cut.isNotEmpty()) synchronized(runs) { running?.setTerminate(true) }
         track?.let { out ->
             synchronized(out) {
                 if (out.state == AudioTrack.STATE_INITIALIZED) {

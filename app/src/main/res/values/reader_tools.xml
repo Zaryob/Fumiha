@@ -113,6 +113,10 @@
     <string name="tools_footnote">Footnote</string>
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
     <string name="tools_voice_stands_in">This device has no offline %1$s voice, so the natural voice reads.</string>
+    <string name="tools_voice_languages">They read a book in its own language:</string>
+    <string name="tools_voice_languages_more">%1$s and %2$d more ›</string>
+    <string name="tools_voice_missing_natural">%1$s: no voice on this device, the natural voice reads.</string>
+    <string name="tools_voice_missing">%1$s: no voice on this device.</string>
     <string name="tools_no_readable_text">There is no readable text at this location.</string>
     <string name="tools_speech_error">Could not continue reading aloud.</string>
     <string name="tools_name_fix">Fix how it is said</string>
@@ -128,7 +132,7 @@
     <string name="prepare_started">The chapter is being prepared. You can close the book or turn the screen off.</string>
     <string name="prepare_done">The chapter is ready to be heard without a pause.</string>
     <string name="prepare_advice">This device makes the voice more slowly than it speaks. Prepare the chapter first: More.</string>
-    <string name="prepare_clear">Delete prepared chapters (%1$d MB)</string>
+    <string name="prepare_clear">Delete kept speech (%1$d MB)</string>
     <string name="voice_speed">This device makes the voice %1$s times faster than it speaks.</string>
     <string name="voice_speed_slow">This device cannot keep up with the voice (%1$s times its speed). Prepare the chapter before you listen.</string>
     <string name="voice_speed_unknown">Touch a voice to measure how fast this device is.</string>

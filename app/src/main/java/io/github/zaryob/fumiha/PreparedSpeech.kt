@@ -11,10 +11,15 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Speech made ahead of its reading, one file to a breath, each found by everything its sound
- * depends on. A changed voice, speed or pronunciation asks for another file, so nothing stale is
+ * Speech kept once it is made, ahead of its reading or while it was read, one file to a breath,
+ * each found by everything its sound depends on. What was made in a hurry, in few steps, is a draft:
+ * it is played as readily, and preparing the chapter replaces it. A changed voice, speed or pronunciation asks for another file, so nothing stale is
  * ever heard. About 30 MB hold an hour.
  */
 internal class PreparedSpeech(private val root: File) {
@@ -23,13 +28,14 @@ internal class PreparedSpeech(private val root: File) {
         return MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
     }
 
-    private fun file(key: String) = File(root, "${key.take(2)}/$key.snd")
+    private fun file(key: String, draft: Boolean = false) = File(root, "${key.take(2)}/$key.${if (draft) "low" else "snd"}")
 
+    /** Whether the breath is kept in full quality. */
     fun has(key: String) = file(key).length() > 0
 
     /** The breath's samples, or null when it was not made or cannot be read. */
     fun read(key: String): ShortArray? {
-        val file = file(key)
+        val file = file(key).takeIf { it.length() > 0 } ?: file(key, draft = true)
         if (file.length() == 0L) return null
         return try {
             SpeechCodec.decode(file.readBytes()).also { file.setLastModified(System.currentTimeMillis()) }
@@ -40,12 +46,27 @@ internal class PreparedSpeech(private val root: File) {
         }
     }
 
-    fun write(key: String, samples: ShortArray, rate: Int) {
-        val file = file(key)
+    fun write(key: String, samples: ShortArray, rate: Int, draft: Boolean = false) {
+        val file = file(key, draft)
         file.parentFile?.mkdirs()
         val partial = File(file.path + ".part")
         partial.writeBytes(SpeechCodec.encode(samples, rate))
         if (!partial.renameTo(file)) throw IOException("Could not keep prepared speech")
+        if (!draft) file(key, draft = true).delete()
+    }
+
+    /** Keeps a breath that is being heard, behind the reading, which does not wait for it. */
+    fun keep(key: String, samples: ShortArray, rate: Int, draft: Boolean) {
+        if (samples.isEmpty()) return
+        keeper.launch {
+            try {
+                if (has(key)) return@launch
+                write(key, samples, rate, draft)
+                if (++kept % TRIM_EVERY == 0) trim()
+            } catch (error: Exception) {
+                android.util.Log.w("Fumiha", "Speech could not be kept", error)
+            }
+        }
     }
 
     val bytes: Long get() = root.walkBottomUp().filter(File::isFile).sumOf(File::length)
@@ -68,6 +89,11 @@ internal class PreparedSpeech(private val root: File) {
     companion object {
         /** Some ten hours. */
         private const val LIMIT = 300_000_000L
+        private const val TRIM_EVERY = 100
+
+        /** One at a time, and beyond the life of the voice that made them. */
+        private val keeper = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+        private var kept = 0
     }
 }
 

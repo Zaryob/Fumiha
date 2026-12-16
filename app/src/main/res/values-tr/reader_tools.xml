@@ -113,6 +113,10 @@
     <string name="tools_footnote">Dipnot</string>
     <string name="tools_voice_unavailable">Android sesli okuma ayarlarından çevrimdışı bir %1$s sesi yükle.</string>
     <string name="tools_voice_stands_in">Bu cihazda çevrimdışı %1$s ses yok, doğal ses okuyor.</string>
+    <string name="tools_voice_languages">Kitabı kendi dilinde okurlar:</string>
+    <string name="tools_voice_languages_more">%1$s ve %2$d dil daha ›</string>
+    <string name="tools_voice_missing_natural">%1$s: cihazda ses yok, doğal ses okur.</string>
+    <string name="tools_voice_missing">%1$s: cihazda ses yok.</string>
     <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
     <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
     <string name="tools_name_fix">Okunuşu düzelt</string>
@@ -128,7 +132,7 @@
     <string name="prepare_started">Bölüm hazırlanıyor. Kitabı kapatabilir, ekranı söndürebilirsin.</string>
     <string name="prepare_done">Bölüm hazır, kesintisiz dinleyebilirsin.</string>
     <string name="prepare_advice">Bu cihaz sese yetişemiyor. Kesintisiz dinlemek için Diğer’den bölümü hazırla.</string>
-    <string name="prepare_clear">Hazırlanan bölümleri sil (%1$d MB)</string>
+    <string name="prepare_clear">Saklanan sesi sil (%1$d MB)</string>
     <string name="voice_speed">Bu cihaz sesi konuşmadan %1$s kat hızlı üretiyor.</string>
     <string name="voice_speed_slow">Bu cihaz sese yetişemiyor (konuşma hızının %1$s katı). Dinlemeden önce bölümü hazırla.</string>
     <string name="voice_speed_unknown">Cihazın hızını ölçmek için bir sese dokun.</string>

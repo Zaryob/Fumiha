@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -46,6 +48,7 @@ import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
+import java.util.Locale
 
 /** The device's own voice, whichever suits the book's language. */
 internal const val DEVICE_VOICE = "device"
@@ -71,6 +74,13 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
             if (state.b("r.voice.supported")) item { NaturalVoices(state, dispatch) }
             item { OwnNames(state, dispatch) }
             item { Heading(stringResource(R.string.tools_voices_device)) }
+            if (voices != null) items(languages.distinct().filter { language -> voices.none { it.locale.sameLanguage(Locale.forLanguageTag(language)) } }) { language ->
+                val name = Locale.forLanguageTag(language).getDisplayLanguage(LocalConfiguration.current.locales[0])
+                val natural = state.b("r.voice.installed") && language in neuralLanguages
+                Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+                    Words(stringResource(if (natural) R.string.tools_voice_missing_natural else R.string.tools_voice_missing, name))
+                }
+            }
             if (voices == null || voices.isEmpty()) {
                 item { Box(Modifier.padding(top = 10.dp)) { Words(stringResource(if (voices == null) R.string.tools_voices_loading else R.string.tools_no_offline_voices)) } }
                 return@LazyColumn
@@ -128,6 +138,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
             when {
                 installed -> {
                     Words(stringResource(if (state.b("r.voice.sampling")) R.string.tools_voice_sampling else R.string.tools_voice_sample_hint))
+                    NaturalLanguages(state)
                     val ratio = state.n("r.voice.ratio")
                     Words(when {
                         ratio <= 0 -> stringResource(R.string.voice_speed_unknown)
@@ -160,11 +171,31 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                 }
                 else -> {
                     Words(stringResource(R.string.tools_voice_natural_about, whole))
+                    NaturalLanguages(state)
                     if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed), strong = true)
                     T(stringResource(R.string.tools_voice_download, whole), "ttsDownload", selected = true)
                 }
             }
         }
+    }
+}
+
+/** The languages the natural voices read, the reader's own first and the rest when asked for. */
+@Composable
+private fun NaturalLanguages(state: UiState) {
+    val locale = LocalConfiguration.current.locales[0]
+    val own = state.strings("r.voice.languages").distinct().filter { it in neuralLanguages }
+    var every by remember { mutableStateOf(false) }
+    fun name(language: String) = Locale.forLanguageTag(language).getDisplayLanguage(locale)
+    val rest = (neuralLanguages - own.toSet()).map(::name).sortedWith(java.text.Collator.getInstance(locale))
+    val shown = own.map(::name)
+    val text = if (every || shown.isEmpty()) (shown + rest).joinToString(", ") else stringResource(R.string.tools_voice_languages_more, shown.joinToString(", "), rest.size)
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("natural-languages").clickable(enabled = !every) { every = true },
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Words(stringResource(R.string.tools_voice_languages))
+        Words(text, strong = true)
     }
 }
 
