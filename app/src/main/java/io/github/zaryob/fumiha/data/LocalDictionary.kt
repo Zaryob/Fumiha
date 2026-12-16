@@ -217,7 +217,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         db.beginTransactionNonExclusive()
         try {
             db.execSQL("INSERT OR IGNORE INTO dictionaries (name, source) VALUES (?, ?)", arrayOf(name, source))
-            db.execSQL("UPDATE dictionaries SET name = ?, html = ? WHERE source = ?", arrayOf(name, if (html) 1 else 0, source))
+            db.execSQL("UPDATE dictionaries SET name = ?, html = ? WHERE source = ?", arrayOf<Any>(name, if (html) 1 else 0, source))
             val dictionary = db.rawQuery("SELECT id FROM dictionaries WHERE source = ?", arrayOf(source)).use {
                 check(it.moveToFirst())
                 it.getLong(0)

@@ -99,8 +99,8 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // Runs the natural voice; only its 64-bit ARM library is packed, see packaging below.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
-    // Gives the words of a PDF before Android 15. Version 2 needs a newer Kotlin than this project has.
-    implementation("io.legere:pdfiumandroid:1.0.35")
+    // Gives the words of a PDF before Android 15. From 2.0.2 on it has to be built against Android 37.
+    implementation("io.legere:pdfiumandroid:2.0.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
