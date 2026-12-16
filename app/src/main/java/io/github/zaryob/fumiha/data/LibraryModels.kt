@@ -39,6 +39,8 @@ data class Book(
     val series: String = "",
     val seriesIndex: Int = 0,
     val tags: List<String> = emptyList(),
+    /** Where the reader left off, as the reader keeps it; only the library's snapshot carries it. */
+    val position: String? = null,
 ) {
     fun location(source: String? = null, folder: String? = null): BookLocation? =
         locations.firstOrNull { it.source == source && (folder == null || it.folder == folder) }

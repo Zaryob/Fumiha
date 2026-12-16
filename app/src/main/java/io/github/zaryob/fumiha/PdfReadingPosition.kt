@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import kotlin.math.roundToInt
@@ -54,6 +55,16 @@ internal data class PdfReadingPosition(
             viewport.panX.coerceIn(0, frame.maxPanX), viewport.panY.coerceIn(0, frame.maxPanY),
         )
     }
+}
+
+/**
+ * The page of a book of pages the reader left off at: the one kept with its position, or else one
+ * guessed from how far it was read, which in a long book is ten pages either way.
+ */
+internal fun Book.pageReadTo(): Int? {
+    val count = pages?.takeIf { it > 0 && format.isFixedLayout } ?: return null
+    val page = PdfReadingPosition.decode(position)?.page ?: progress?.let { (it / 100.0 * count).roundToInt() } ?: return null
+    return page.coerceIn(1, count)
 }
 
 internal fun UiState.pdfViewport(width: Int, height: Int): PdfViewport {

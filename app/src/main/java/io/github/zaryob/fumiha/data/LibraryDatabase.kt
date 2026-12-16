@@ -267,8 +267,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         val locations = rows("SELECT book, source, folder, uri FROM locations ORDER BY source, folder") {
             getString(0) to BookLocation(getString(1), getString(2), getString(3))
         }.groupBy({ it.first }, { it.second })
+        val positions = rows("SELECT book, location FROM reading_positions") { getString(0) to getString(1) }.toMap()
         val books = readBooks("WHERE hidden = 0 AND EXISTS (SELECT 1 FROM locations WHERE book = books.id)")
-            .map { it.copy(locations = locations.getValue(it.id)) }
+            .map { it.copy(locations = locations.getValue(it.id), position = positions[it.id]) }
         LibrarySnapshot(
             rows("SELECT uri, name FROM sources ORDER BY name COLLATE NOCASE, uri") { Source(getString(0), getString(1)) },
             rows("SELECT source, id, parent, name FROM folders ORDER BY name COLLATE NOCASE, id") {

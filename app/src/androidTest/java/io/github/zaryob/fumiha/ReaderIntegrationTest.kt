@@ -193,6 +193,9 @@ class ReaderIntegrationTest {
                 database.saveReadingPosition(key, "1", 99)
                 assertEquals(100, database.snapshot().books.single().progress)
                 assertEquals("1", database.readingPosition(key))
+                // The library is given the place itself, not only how far it is.
+                database.saveReadingPosition(key, "pdf2:4:page:fit:100:0:0:0", 1)
+                assertEquals("pdf2:4:page:fit:100:0:0:0", database.snapshot().books.single().position)
             }
         } finally {
             context.deleteDatabase(name)
