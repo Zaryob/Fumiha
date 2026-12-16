@@ -16,19 +16,12 @@ kotlin {
         androidResources { enable = true }
         withHostTest {}
     }
-    val device = iosArm64()
-    val simulator = iosSimulatorArm64 {
+    iosArm64()
+    iosSimulatorArm64 {
         // The tests run optimized, as the app does: unoptimized, the long scribble takes 2.7 s
         // where the app takes 0.5 s, and its test allows 2.
         binaries.test(listOf(NativeBuildType.RELEASE))
         testRuns["test"].setExecutionSourceFrom(binaries.getTest(NativeBuildType.RELEASE))
-    }
-    listOf(device, simulator).forEach { target ->
-        target.binaries.framework {
-            baseName = "FumihaKit"
-            isStatic = true
-            export(project(":engine"))
-        }
     }
 
     sourceSets {

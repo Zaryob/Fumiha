@@ -12,4 +12,4 @@ if [ -z "${JAVA_HOME:-}" ]; then
     fi
 fi
 
-exec ./gradlew --console=plain :data:embedAndSignAppleFrameworkForXcode
+exec ./gradlew --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" :shared:embedAndSignAppleFrameworkForXcode

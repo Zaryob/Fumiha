@@ -4,36 +4,31 @@ Fumiha'nın iOS uygulaması iPhone ve iPad için geliştirilir. Bütün işlevle
 
 ## İlkeler
 
-- **Tamamen Apple native ve ortak KMP:** Arayüz, belge motorları, Apple Pencil mürekkebi, OCR, sesli okuma ve sistem entegrasyonları doğrudan Apple çerçeveleriyle; iş kuralları ve veri modelleri ortak `FumihaKit` ile yazılır, harici okuma veya mürekkep SDK'larına bağımlılık alınmaz.
+- **Üst katmanda ortak arayüz, alt katmanlarda native dallanma:** Arayüz (`:core-ui`, `:library`, `:reader`) ve iş mantığı (`:engine`, `:data`) Compose Multiplatform ve KMP ile Android ve iOS'ta tek koddan paylaşılır; platform ayrımı yalnızca alt katmanlarda (dosya erişimi, veritabanı, belge motorları, kalem yüzeyi, OCR, sesli okuma, sistem hizmetleri) yapılır.
+- **Doğrudan Apple çerçeveleri:** iOS alt katmanında harici okuma veya mürekkep SDK'larına bağımlılık alınmaz; her alt sistem doğrudan Apple çerçeveleriyle yazılır.
 - **Aynı tasarım dili:** Gölge yok, sürekli animasyon yok, sayfanın üstünde kalıcı kontrol durmaz, menü açılınca sayfa kaymaz ([E-ink tasarım dili](e-ink-tasarim.md)).
 - **Çapraz uyumluluk:** Android ve iOS aynı kitap kimliği mantığını, 1000 × 1333 defter sayfası koordinatlarını, `InkSample` mürekkep biçimini, v10 SQLite şemasını ve v2 JSON yedeklerini paylaşır.
 
-## Ortak kod (FumihaKit)
+## Ortak kod
 
-`:engine` ve `:data` modülleri Kotlin Multiplatform olarak `iosArm64` ve `iosSimulatorArm64` hedefleri için derlenir; Xcode derlemesi [ios/build-shared.sh](../ios/build-shared.sh) üzerinden `:data:embedAndSignAppleFrameworkForXcode` ile static `FumihaKit` framework'ünü bağlar.
+`:engine`, `:data`, `:core-ui`, `:library` ve `:reader` modülleri `iosArm64` ve `iosSimulatorArm64` hedefleri için derlenir; Xcode derlemesi [ios/build-shared.sh](../ios/build-shared.sh) üzerinden static `FumihaKit` framework'ünü bağlar.
 
-**Ortak modüllerde yer alanlar:**
-- `:engine`: `BookFormat`, `DocumentEngine`, `DocumentTimeline`, `DocumentChapter`, `InkSample` kodlama ve çözme, `BuiltInPaperTemplateIds`, kapak şablonu kimlikleri.
-- `:data`: `UiState`, `Reducer`, `SmartInkGestures` (karalama silgisi, şekil oturtma, daireyle vurgulama, kement), `TouchZones`, `JumpTrail`, `NotebookLinks`, `ReadingPace`, `InkBounds`, `FormText`.
+- **`:engine` ve `:data`:** `BookFormat`, `DocumentEngine`, `DocumentTimeline`, `InkSample`, `BuiltInPaperTemplateIds`, `UiState`, `Reducer`, `SmartInkGestures`, `TouchZones`, `JumpTrail`, `NotebookLinks`, `ReadingPace`, `LibraryModels`, v2 `LibraryBackup` ve saf Kotlin belge/düzen algoritmaları (`djvu/`, `PdfPageLayout`, `PdfInkSnapping`, `InkEditHistory`, `StarDict`).
+- **`:core-ui`, `:library`, `:reader`:** Compose Multiplatform ile ortak tema, simgeler, denetimler, kâğıt şablonları, kitaplık/defter ekranları, okuyucu alt menüleri, kalem çubuğu ve `en`/`tr`/`ja` Compose Resources metinleri.
 
-**Ortak katmana ait olan ve Android'den taşınacak saf Kotlin kuralları:**
-- Katalog modelleri (`LibraryModels`: başlık çözümleme, arama, sıralama) ve Android ↔ iOS uyumlu v2 `LibraryBackup` JSON şeması.
-- İşaret ve defter JSON modelleri (`ReaderAnnotations`, `Scrapbook` sayfa yapısı).
-- Düzen ve mürekkep algoritmaları (`PdfPageLayout`, `PdfInkSnapping`, `InkEditHistory`).
-- Saf Kotlin `djvu/` motoru, `MobiReader` / `Fb2` / `Txt` çözümleyicileri ve `StarDict` indeks okuyucusu.
-- Konuşma metni ve dışa aktarma kuralları (`PdfSpeechMargins`, `VoicePace`, `SpokenNames`, `ReaderNotesExport`).
+## Alt katmanda iOS native dallanması
 
-## iOS native katmanı
+iOS uygulaması ortak Compose arayüzünü `ComposeUIViewController` içinde açar ve alt katman köprülerini doğrudan Apple çerçeveleriyle sağlar:
 
 | Alan | Kullanılan Apple teknolojisi | Sınır ve notlar |
 | --- | --- | --- |
-| Arayüz | SwiftUI ve `UIViewRepresentable` | iPad yatayda yan yana Kitap + Defter, iPhone'da kompakt akış; `en`, `tr`, `ja` yerelleştirmesi |
-| Veritabanı ve dosyalar | Sistem `libsqlite3`, `UIDocumentPicker` | Android `LibraryDatabase` v10 şemasıyla birebir uyum; security-scoped bookmarks |
+| Giriş kabuğu | SwiftUI + `ComposeUIViewController` | Ortak `:core-ui` / `:library` / `:reader` arayüzünü iPhone ve iPad'de barındırır |
+| Veritabanı ve dosyalar | Sistem `libsqlite3`, `UIDocumentPicker` | Android `LibraryDatabase` v10 şemasıyla birebir uyum (`CatalogDatabase.swift`), security-scoped bookmarks |
 | PDF | `PDFKit`, `CoreGraphics`, `CIFilter` | Kırpma, sütunlar, çift sayfa, sağdan sola düzen, kontrast/beyazlatma, metin görünümü, arama, karşılaştırma bölmesi |
 | EPUB (+ FB2/MOBI) | `WKWebView`, `Compression` | Native ZIP/OPF/NCX/NAV çözümleyici, CSS `column-width` sayfalama, Japonca için `writing-mode: vertical-rl` ve `<ruby>` furigana |
 | CBZ / CBR / DJVU | Native arşiv açıcı + KMP `djvu/` → `CGImage` | Sabit sayfa ve sağdan sola çizgi roman düzeni |
-| Apple Pencil ve mürekkep | Özel `UITouch` (`coalescedTouches`, `predictedTouches`, `force`, `altitudeAngle`, `azimuthAngle`) + `CoreGraphics` / `Metal` | `PencilKit`'in kapalı veri modeli yerine `InkSample`, 6 kalem ucu, `SmartInkGestures` ve `PdfInkSnapping` ile tam uyum |
-| Defter ve kâğıt şablonları | `CoreGraphics` çizicisi | 1000 × 1333 mantıksal alan; 25 yerleşik şablon, 5 kapak ve özel resim/PDF şablonları tam sayfa, önizleme ve WidgetKit'te aynı kodu kullanır |
+| Apple Pencil ve mürekkep | `UIKitView` içinde özel `UITouch` (`coalescedTouches`, `predictedTouches`, `force`, `altitudeAngle`, `azimuthAngle`) + `CoreGraphics` / `Metal` | `InkSample`, 6 kalem ucu, `SmartInkGestures` ve `PdfInkSnapping` ile tam uyum |
+| Defter ve kâğıt şablonları | `CoreGraphics` / Compose `Canvas` | 1000 × 1333 mantıksal alan; 25 yerleşik şablon, 5 kapak ve özel resim/PDF şablonları |
 | OCR ve çeviri | `Vision` (`VNRecognizeTextRequest`), `Translation` | Tamamen cihaz içi; tek kare, otomatik ve elle çift sayfa bölme |
 | Sesli okuma | `AVSpeechSynthesizer`, `AVAudioSession`, `MediaPlayer` | Arka plan oynatma, kilit ekranı ve kulaklık denetimleri, cümle vurgusu, otomatik sayfa çevirme |
 | Sözlük, Calibre, araç takımları | StarDict/TSV, `UIReferenceLibraryViewController`, `URLSession` + `XMLParser`, `WidgetKit` | Ağ yalnızca kullanıcı Calibre kataloğunu açtığında kullanılır |
