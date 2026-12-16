@@ -1528,7 +1528,7 @@ class ReadingActivity : FragmentActivity() {
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         var epubSize by remember { mutableStateOf(IntSize.Zero) }
-        val preferences = epubPreferences(state, landscape = epubSize.width > epubSize.height, vertical = document.publication.isVerticalCjk())
+        val preferences = epubPreferences(state, landscape = epubSize.width > epubSize.height && epubSize.width >= TWO_COLUMN_WIDTH * resources.displayMetrics.density, vertical = document.publication.isVerticalCjk())
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
@@ -1815,6 +1815,9 @@ class ReadingActivity : FragmentActivity() {
         model.epubNavigator?.clearSelection()
     }
 }
+
+/** The narrowest book view, in dp, that two columns of text are set in: half a phone left four words to a line. */
+private const val TWO_COLUMN_WIDTH = 700
 
 private const val EPUB_SELECTION_SETTLE_MS = 450L
 

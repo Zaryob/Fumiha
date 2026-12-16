@@ -232,7 +232,9 @@ internal fun ReadingPanel(
 private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier) {
     val panel = state.s("r.panel")
     val moreSub = state.s("r.more")
-    val bodyMax = (viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
+    // A low screen shows either the page or the panel: half of each was too little of both.
+    val low = viewportHeight < 480.dp
+    val bodyMax = (if (low) viewportHeight - 56.dp - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     val tocHeight = (viewportHeight * .44f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax)
     Column(
         modifier
@@ -251,7 +253,6 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             }
             Column(
                 panelBox
-                    .bottomRule(1.dp, Ink)
                     .padding(horizontal = 22.dp, vertical = if (panel == "more") 6.dp else 12.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
@@ -262,11 +263,14 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
         }
         val fontScale = LocalDensity.current.fontScale
         MirroredRow(
-            Modifier.fillMaxWidth().height(if (fontScale > 1.3f) 84.dp else 66.dp),
+            // The rule belongs to the strip: drawn under the panel it scrolled out of sight with a long one.
+            Modifier.fillMaxWidth().height(if (fontScale > 1.3f) 84.dp else 66.dp).topRule(1.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            val cell = Modifier.weight(1f)
-            MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", cell)
+            // The longest word gets the room the short ones leave, so a phone cuts none of them.
+            val phone = LocalConfiguration.current.screenWidthDp < 400
+            val cell = Modifier.weight(if (phone) .97f else 1f)
+            MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", Modifier.weight(if (phone) 1.15f else 1f))
             MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell)
             MenuStripButton("light", stringResource(R.string.reader_menu_light), "panel:display", panel == "display", cell)
             MenuStripButton("notes", stringResource(R.string.reader_menu_notebook), "notebookOpen", false, cell)
@@ -287,7 +291,7 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
             .then(if (active) Modifier.drawBehind {
                 drawRect(Ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
             } else Modifier)
-            .padding(start = 2.dp, end = 2.dp, top = 9.dp, bottom = 7.dp),
+            .padding(top = 9.dp, bottom = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
@@ -295,7 +299,7 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
         Text(
             label,
             color = Ink,
-            fontSize = 13.sp,
+            fontSize = if (LocalConfiguration.current.screenWidthDp < 400) 12.sp else 13.sp,
             lineHeight = 15.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 2,
@@ -590,7 +594,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(chapterLabel(state, heading).ifEmpty { book.t }, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(percent(shownProgress), bookLeft).joinToString("  ·  "), color = Ink, fontSize = 14.sp, maxLines = 1)
+                Text(listOfNotNull(percent(shownProgress), bookLeft).joinToString("  ·  "), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2)
             }
             // The way back from a jump, and forward again, stands here only once there is one.
             if (state.b("r.canReturn")) T(stringResource(R.string.reader_trail_back), "backpos", horizontalPadding = 12.dp)

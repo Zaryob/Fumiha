@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -231,7 +232,7 @@ private fun ReadingScreen(
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
-            val narrowSplitTabs = splitNotebook && splitHorizontal && viewportWidth < 600.dp
+            val narrowSplitTabs = splitNotebook && splitHorizontal && viewportWidth < 700.dp
             val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
             val pageSurface = when {
                 narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader)
@@ -872,13 +873,16 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
             .padding(horizontal = 22.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(deviceStatusText(), Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1,
+        // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
+        val phone = LocalConfiguration.current.screenWidthDp < 700
+        val end = if (phone) Modifier else Modifier.weight(1f)
+        Text(deviceStatusText(), end, color = statusInk, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
-        Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 13.sp, maxLines = 1,
+        Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 13.sp, lineHeight = 16.sp, maxLines = if (phone) 2 else 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(
             "$displayed / $count",
-            Modifier.weight(1f).testTag("reader-page-indicator"),
+            end.testTag("reader-page-indicator"),
             color = statusInk,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
