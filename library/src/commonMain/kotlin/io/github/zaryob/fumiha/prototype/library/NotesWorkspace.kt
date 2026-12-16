@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
+import io.github.zaryob.fumiha.prototype.library.resources.*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,7 +57,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -115,7 +117,7 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize().background(Paper).imePadding()) {
         LibraryHeader(
-            title = stringResource(R.string.lib_notes_workspace),
+            title = stringResource(Res.string.lib_notes_workspace),
             backAction = "back",
             meta = "",
         ) {
@@ -131,14 +133,14 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LibraryText(
-                    stringResource(R.string.lib_notes_pen),
+                    stringResource(Res.string.lib_notes_pen),
                     size = 13,
                     bold = sketchMode,
                     color = Ink,
                 )
             }
             T(
-                stringResource(R.string.lib_notes_export),
+                stringResource(Res.string.lib_notes_export),
                 action = "exportStudyNote",
                 disabled = entries.isEmpty(),
                 horizontalPadding = 14.dp,
@@ -159,7 +161,7 @@ internal fun NotesWorkspace(state: UiState, modifier: Modifier = Modifier) {
                         )
                     } else {
                         SketchActionButton(
-                            label = stringResource(R.string.lib_notes_new),
+                            label = stringResource(Res.string.lib_notes_new),
                             enabled = true,
                             emphasized = false,
                             onClick = { showNewNotebook = true },
@@ -211,7 +213,7 @@ private fun NewNotebookComposer(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hint = stringResource(R.string.lib_notes_new_hint)
+    val hint = stringResource(Res.string.lib_notes_new_hint)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(
@@ -233,9 +235,9 @@ private fun NewNotebookComposer(
             },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            T(stringResource(R.string.lib_notes_create), "noteCreate:$title",
+            T(stringResource(Res.string.lib_notes_create), "noteCreate:$title",
                 disabled = title.isBlank(), horizontalPadding = 8.dp, fontSize = 13)
-            SketchActionButton(stringResource(R.string.lib_notes_cancel), true, false, onCancel)
+            SketchActionButton(stringResource(Res.string.lib_notes_cancel), true, false, onCancel)
         }
     }
 }
@@ -285,7 +287,7 @@ private fun NotebookSidebar(
             ) {
                 LibraryText(nb.title, size = 15, bold = selected, color = Ink, maxLines = 2)
                 LibraryText(
-                    "${templateLabel(nb.template)} · ${stringResource(R.string.lib_notes_count, nb.count)}",
+                    "${templateLabel(nb.template)} · ${stringResource(Res.string.lib_notes_count, nb.count)}",
                     size = 12,
                     color = InkSecondary,
                 )
@@ -359,9 +361,9 @@ private fun NotebookCanvasPane(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LibraryText(stringResource(R.string.lib_notes_count, entries.size), size = 14, color = InkSecondary)
+            LibraryText(stringResource(Res.string.lib_notes_count, entries.size), size = 14, color = InkSecondary)
             SketchActionButton(
-                label = stringResource(R.string.lib_notes_paper, templateLabel(template)),
+                label = stringResource(Res.string.lib_notes_paper, templateLabel(template)),
                 enabled = true,
                 emphasized = paperOptionsOpen,
                 onClick = { paperOptionsOpen = !paperOptionsOpen },
@@ -404,7 +406,7 @@ private fun NotebookCanvasPane(
                                             cursorBrush = SolidColor(Ink),
                                         )
                                         SketchActionButton(
-                                            label = stringResource(R.string.lib_notes_save_changes),
+                                            label = stringResource(Res.string.lib_notes_save_changes),
                                             enabled = editedTitle.isNotBlank(),
                                             emphasized = true,
                                             onClick = {
@@ -413,7 +415,7 @@ private fun NotebookCanvasPane(
                                             },
                                         )
                                         SketchActionButton(
-                                            label = stringResource(R.string.lib_notes_cancel),
+                                            label = stringResource(Res.string.lib_notes_cancel),
                                             enabled = true,
                                             emphasized = false,
                                             onClick = {
@@ -469,9 +471,9 @@ private fun NotebookCanvasPane(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        LibraryText(stringResource(R.string.lib_notes_delete_confirm, notebookTitle), Modifier.weight(1f), color = Ink)
+                                        LibraryText(stringResource(Res.string.lib_notes_delete_confirm, notebookTitle), Modifier.weight(1f), color = Ink)
                                         SketchActionButton(
-                                            label = stringResource(R.string.lib_notes_delete),
+                                            label = stringResource(Res.string.lib_notes_delete),
                                             enabled = true,
                                             emphasized = true,
                                             onClick = {
@@ -480,7 +482,7 @@ private fun NotebookCanvasPane(
                                             },
                                         )
                                         SketchActionButton(
-                                            label = stringResource(R.string.lib_notes_cancel),
+                                            label = stringResource(Res.string.lib_notes_cancel),
                                             enabled = true,
                                             emphasized = false,
                                             onClick = { confirmDeleteNotebook = false },
@@ -493,7 +495,7 @@ private fun NotebookCanvasPane(
                     if (entries.isEmpty()) {
                         item {
                             LibraryText(
-                                stringResource(R.string.lib_notes_empty),
+                                stringResource(Res.string.lib_notes_empty),
                                 Modifier.padding(top = 12.dp),
                                 size = 15,
                                 color = InkSecondary,
@@ -558,7 +560,7 @@ private fun NotebookCanvasPane(
                     ) {
                         if (sketchStrokes.isEmpty() && activePoints.isEmpty()) {
                             LibraryText(
-                                stringResource(R.string.lib_notes_sketch_hint),
+                                stringResource(Res.string.lib_notes_sketch_hint),
                                 Modifier.align(Alignment.Center),
                                 size = 15,
                                 color = InkSecondary,
@@ -596,20 +598,20 @@ private fun NotebookCanvasPane(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SketchActionButton(
-                    label = stringResource(R.string.lib_notes_sketch_undo),
+                    label = stringResource(Res.string.lib_notes_sketch_undo),
                     enabled = sketchStrokes.isNotEmpty(),
                     emphasized = false,
                     onClick = { if (sketchStrokes.isNotEmpty()) sketchStrokes.removeAt(sketchStrokes.lastIndex) },
                 )
                 SketchActionButton(
-                    label = stringResource(R.string.lib_notes_sketch_clear),
+                    label = stringResource(Res.string.lib_notes_sketch_clear),
                     enabled = sketchStrokes.isNotEmpty(),
                     emphasized = false,
                     onClick = { sketchStrokes.clear() },
                 )
                 Spacer(Modifier.weight(1f))
                 SketchActionButton(
-                    label = stringResource(R.string.lib_notes_sketch_save),
+                    label = stringResource(Res.string.lib_notes_sketch_save),
                     enabled = sketchStrokes.isNotEmpty(),
                     emphasized = true,
                     onClick = {
@@ -626,13 +628,13 @@ private fun NotebookCanvasPane(
                 Modifier.fillMaxWidth().background(PaperLift).topLine(1.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                LibraryText(stringResource(R.string.lib_notes_new_entry), size = 15, bold = true, color = Ink)
+                LibraryText(stringResource(Res.string.lib_notes_new_entry), size = 15, bold = true, color = Ink)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    val hint = stringResource(R.string.lib_notes_input_hint)
+                    val hint = stringResource(Res.string.lib_notes_input_hint)
                     BasicTextField(
                         value = draft,
                         onValueChange = { draft = it },
@@ -652,7 +654,7 @@ private fun NotebookCanvasPane(
                         },
                     )
                     SketchActionButton(
-                        label = stringResource(R.string.lib_notes_save),
+                        label = stringResource(Res.string.lib_notes_save),
                         enabled = draft.isNotBlank() && !savingDraft,
                         emphasized = true,
                         onClick = {
@@ -723,7 +725,7 @@ private fun StudyEntryCard(
                             val targetBook = entry.bookKey ?: entry.bookId?.toString() ?: "0"
                             val targetPage = entry.page.coerceAtLeast(1)
                             CitationPill(
-                                label = "↳ ${stringResource(R.string.lib_notes_jump_source, entry.bookTitle.ifBlank { "Kaynak" }, targetPage)}",
+                                label = "↳ ${stringResource(Res.string.lib_notes_jump_source, entry.bookTitle.ifBlank { "Kaynak" }, targetPage)}",
                                 action = "noteCiteJump:${entry.noteId}:$targetBook:$targetPage:${entry.id}",
                                 emphasized = false,
                             )
@@ -748,7 +750,7 @@ private fun StudyEntryCard(
                 }
             }
             if (editing) {
-                val editHint = stringResource(R.string.lib_notes_edit_hint)
+                val editHint = stringResource(Res.string.lib_notes_edit_hint)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BasicTextField(
                         value = editedBody,
@@ -771,7 +773,7 @@ private fun StudyEntryCard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SketchActionButton(
-                            label = stringResource(R.string.lib_notes_save_changes),
+                            label = stringResource(Res.string.lib_notes_save_changes),
                             enabled = editedBody.isNotBlank(),
                             emphasized = true,
                             onClick = {
@@ -780,7 +782,7 @@ private fun StudyEntryCard(
                             },
                         )
                         SketchActionButton(
-                            label = stringResource(R.string.lib_notes_cancel),
+                            label = stringResource(Res.string.lib_notes_cancel),
                             enabled = true,
                             emphasized = false,
                             onClick = {
@@ -806,22 +808,22 @@ private fun StudyEntryCard(
                     )
                 }
             } else if (entry.hasInk) {
-                LibraryText(stringResource(R.string.lib_notes_sketch_attached), size = 13, color = InkSecondary)
+                LibraryText(stringResource(Res.string.lib_notes_sketch_attached), size = 13, color = InkSecondary)
             }
             if (confirmDelete) {
-                LibraryText(stringResource(R.string.lib_notes_delete_entry_confirm), size = 14, color = Ink)
+                LibraryText(stringResource(Res.string.lib_notes_delete_entry_confirm), size = 14, color = Ink)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SketchActionButton(stringResource(R.string.lib_notes_delete), true, true, {
+                    SketchActionButton(stringResource(Res.string.lib_notes_delete), true, true, {
                         confirmDelete = false
                         dispatch("noteEntryDelete:${entry.id}")
                     })
-                    SketchActionButton(stringResource(R.string.lib_notes_cancel), true, false, { confirmDelete = false })
+                    SketchActionButton(stringResource(Res.string.lib_notes_cancel), true, false, { confirmDelete = false })
                 }
             }
         }
         if (!editing && !confirmDelete) {
             Box {
-                val label = stringResource(R.string.lib_notes_entry_actions)
+                val label = stringResource(Res.string.lib_notes_entry_actions)
                 Box(
                     Modifier.size(48.dp).clip(PillShape).semantics { contentDescription = label }
                         .clickable(role = Role.Button) { menuOpen = true },
@@ -831,28 +833,28 @@ private fun StudyEntryCard(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = PaperLift) {
                     DropdownMenuItem(
-                        text = { LibraryText(stringResource(R.string.lib_notes_edit), color = Ink) },
+                        text = { LibraryText(stringResource(Res.string.lib_notes_edit), color = Ink) },
                         onClick = {
                             menuOpen = false
                             editing = true
                         },
                     )
                     if (canMoveUp) DropdownMenuItem(
-                        text = { LibraryText(stringResource(R.string.lib_notes_move_up), color = Ink) },
+                        text = { LibraryText(stringResource(Res.string.lib_notes_move_up), color = Ink) },
                         onClick = {
                             menuOpen = false
                             dispatch("noteEntryMove:${entry.id}:-1")
                         },
                     )
                     if (canMoveDown) DropdownMenuItem(
-                        text = { LibraryText(stringResource(R.string.lib_notes_move_down), color = Ink) },
+                        text = { LibraryText(stringResource(Res.string.lib_notes_move_down), color = Ink) },
                         onClick = {
                             menuOpen = false
                             dispatch("noteEntryMove:${entry.id}:1")
                         },
                     )
                     DropdownMenuItem(
-                        text = { LibraryText(stringResource(R.string.lib_notes_delete), color = Ink) },
+                        text = { LibraryText(stringResource(Res.string.lib_notes_delete), color = Ink) },
                         onClick = {
                             menuOpen = false
                             confirmDelete = true
@@ -866,9 +868,9 @@ private fun StudyEntryCard(
 
 @Composable
 private fun templateLabel(id: String): String = when (id) {
-    "dot" -> stringResource(R.string.lib_notes_template_dot)
-    "ruled" -> stringResource(R.string.lib_notes_template_ruled)
-    "grid" -> stringResource(R.string.lib_notes_template_grid)
-    "blank" -> stringResource(R.string.lib_notes_template_blank)
-    else -> stringResource(R.string.lib_notes_template_dot)
+    "dot" -> stringResource(Res.string.lib_notes_template_dot)
+    "ruled" -> stringResource(Res.string.lib_notes_template_ruled)
+    "grid" -> stringResource(Res.string.lib_notes_template_grid)
+    "blank" -> stringResource(Res.string.lib_notes_template_blank)
+    else -> stringResource(Res.string.lib_notes_template_dot)
 }

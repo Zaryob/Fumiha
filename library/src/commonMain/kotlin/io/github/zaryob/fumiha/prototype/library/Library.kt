@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
-import android.graphics.Bitmap
+import io.github.zaryob.fumiha.prototype.library.resources.*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,23 +49,22 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
+import io.github.zaryob.fumiha.prototype.ui.prototypeBodyTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -97,8 +97,12 @@ import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.formatOneDecimal
+import io.github.zaryob.fumiha.prototype.ui.localizedNameComparator
+import io.github.zaryob.fumiha.prototype.ui.screenHeightDp
+import io.github.zaryob.fumiha.prototype.ui.screenWidthDp
 import io.github.zaryob.fumiha.prototype.ui.tr
-import java.text.Collator
+import io.github.zaryob.fumiha.prototype.ui.uppercaseLocalized
 import io.github.zaryob.fumiha.prototype.data.StudyNotebookView
 import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
 import io.github.zaryob.fumiha.prototype.data.notebookCover
@@ -107,7 +111,6 @@ import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -161,7 +164,7 @@ private fun FumihaRailShell(
 private fun HomeTopBar(state: UiState, screen: String) {
     val live = state.catalog != null
     // On a phone the app's name would push the notebooks off the bar, so the two entries stand there alone.
-    val phone = LocalConfiguration.current.screenWidthDp < 480
+    val phone = screenWidthDp() < 480
     MirroredRow(
         Modifier
             .fillMaxWidth()
@@ -178,22 +181,21 @@ private fun HomeTopBar(state: UiState, screen: String) {
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CollectionTab(stringResource(R.string.lib_rail_library), screen == "library", "lib")
-            CollectionTab(stringResource(R.string.lib_home_notebooks), screen == "notes", "notesIndex")
+            CollectionTab(stringResource(Res.string.lib_rail_library), screen == "library", "lib")
+            CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex")
         }
         if (!live || state.books.isNotEmpty()) {
             HomeWordAction("Ara", "go:search")
         }
         // On the notebooks' shelf the first place makes a new one; adding books belongs to the library.
-        if (!live || screen == "library") HomeWordAction(stringResource(R.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
-        HomeMoreAction(stringResource(R.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
+        if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
+        HomeMoreAction(stringResource(Res.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
     }
 }
 
-data class CatalogCovers(val revision: Long, val load: suspend (Int) -> Bitmap?)
+data class CatalogCovers(val revision: Long, val load: suspend (Int) -> ImageBitmap?)
 val LocalCatalogCovers = staticCompositionLocalOf<CatalogCovers?> { null }
 
-internal val turkish = Locale.forLanguageTag("tr")
 internal val statuses = linkedMapOf("new" to "Okunmamış", "reading" to "Okunuyor", "done" to "Bitti")
 internal val sortLabels = linkedMapOf(
     "recent" to "Son okunan", "added" to "Eklenme tarihi", "title" to "Ad",
@@ -210,7 +212,7 @@ internal fun DemoBook.status(): String = when (p) {
 }
 
 internal fun UiState.filteredBooks(): List<DemoBook> {
-    val collator = Collator.getInstance(turkish)
+    val collator = localizedNameComparator()
     val sort = s("lib.sort")
     val direction = if (b("lib.asc")) 1 else -1
     return libraryBooks().sortedWith { x, y ->
@@ -266,7 +268,7 @@ private fun UiState.folderBooks(folderId: String): Pair<List<CatalogFolder>, Lis
             (formatFilter.isEmpty() || book.f in formatFilter) &&
             (!b("lib.favorites") || book.favorite)
     }.let { list ->
-        val collator = Collator.getInstance(turkish)
+        val collator = localizedNameComparator()
         val sort = s("lib.sort")
         val direction = if (b("lib.asc")) 1 else -1
         list.sortedWith { x, y ->
@@ -396,7 +398,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val items = remember(state, folderEntries) {
             if (source == "folders" && folder.isNotEmpty() && live) folderEntries else state.filteredBooks()
         }
-        val addFolderLabel = stringResource(R.string.catalog_add_folder)
+        val addFolderLabel = stringResource(Res.string.catalog_add_folder)
         val tiles = remember(state, items, addFolderLabel) { state.libraryTiles(addFolderLabel) }
         val pageCount = ceil((tiles?.size ?: items.size).toDouble() / dimensions.pageSize).toInt()
         val requestedPage = state.i("lib.page")
@@ -422,7 +424,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val message = state.s("msg")
         val statusText = when {
             message.isNotEmpty() -> tr(message)
-            catalog?.loading == true -> stringResource(R.string.catalog_loading)
+            catalog?.loading == true -> stringResource(Res.string.catalog_loading)
             state.b("scan") -> tr("Taranıyor · 132 / 500 dosya")
             else -> ""
         }
@@ -472,7 +474,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     Modifier.fillMaxWidth().background(Paper).bottomLine(1.5.dp).padding(horizontal = dimensions.pad, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    LibraryText(pluralStringResource(R.plurals.lib_selected_count, selected.size, selected.size), Modifier.weight(1f), size = 15, bold = true)
+                    LibraryText(pluralStringResource(Res.plurals.lib_selected_count, selected.size, selected.size), Modifier.weight(1f), size = 15, bold = true)
                     B("shelf", "Rafa ekle", "sheet:shelfpick", disabled = selected.isEmpty())
                     if (!live) B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", disabled = selected.isEmpty())
                     B("trash", "Sil", "sheet:del", disabled = selected.isEmpty())
@@ -491,8 +493,8 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 }
                 val sectionTitle = when {
                     activeTitle.isNotEmpty() -> tr(activeTitle)
-                    source == "favorites" -> stringResource(R.string.lib_source_favorites)
-                    else -> stringResource(R.string.lib_tab_books)
+                    source == "favorites" -> stringResource(Res.string.lib_source_favorites)
+                    else -> stringResource(Res.string.lib_tab_books)
                 }
                 CollectionHeadingRow(
                     state = state,
@@ -529,17 +531,17 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             LibraryText(
-                                stringResource(if (catalog?.loading == true) R.string.catalog_loading else R.string.catalog_empty),
+                                stringResource(if (catalog?.loading == true) Res.string.catalog_loading else Res.string.catalog_empty),
                                 size = 18,
                                 bold = true,
                                 serif = true,
                                 align = TextAlign.Center,
                             )
                             if (catalog?.loading == false) {
-                                LibraryText(stringResource(R.string.catalog_supported_formats), size = 13, align = TextAlign.Center)
+                                LibraryText(stringResource(Res.string.catalog_supported_formats), size = 13, align = TextAlign.Center)
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    T(stringResource(R.string.catalog_add_folder), "catalog:import", selected = true)
-                                    T(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
+                                    T(stringResource(Res.string.catalog_add_folder), "catalog:import", selected = true)
+                                    T(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
                                 }
                             }
                         }
@@ -549,7 +551,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        LibraryText(stringResource(R.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
+                        LibraryText(stringResource(Res.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
                         T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", selected = true)
                     }
                     tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
@@ -642,11 +644,11 @@ private fun HeroContinueCard(now: DemoBook, color: Boolean, minutesLeft: Int?, g
             val position = now.positionLabel.ifBlank { bookProgress(now) }
             LibraryText(
                 if (minutesLeft == null) position else stringResource(
-                    if (guess) R.string.lib_continue_left_about else R.string.lib_continue_left, position,
+                    if (guess) Res.string.lib_continue_left_about else Res.string.lib_continue_left, position,
                     // A guess is told in round hours; the reader's own pace to the minute.
-                    if (minutesLeft < 60) stringResource(R.string.lib_time_minutes, minutesLeft)
-                    else if (guess) stringResource(R.string.lib_time_whole_hours, (minutesLeft + 30) / 60)
-                    else stringResource(R.string.lib_time_hours, minutesLeft / 60, minutesLeft % 60),
+                    if (minutesLeft < 60) stringResource(Res.string.lib_time_minutes, minutesLeft)
+                    else if (guess) stringResource(Res.string.lib_time_whole_hours, (minutesLeft + 30) / 60)
+                    else stringResource(Res.string.lib_time_hours, minutesLeft / 60, minutesLeft % 60),
                 ),
                 size = 14, color = Ink, maxLines = 1,
             )
@@ -666,7 +668,7 @@ private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, co
         val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
         NotebookCoverArt(if (compact) "" else notebook.title, cover.pattern, cover.color, Modifier.height(height).width(height / NOTEBOOK_COVER_RATIO))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
-            LibraryText(stringResource(R.string.lib_home_last_notebook), size = 13, color = Ink, maxLines = 1)
+            LibraryText(stringResource(Res.string.lib_home_last_notebook), size = 13, color = Ink, maxLines = 1)
             LibraryText(notebook.title, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = Ink)
             if (notebook.bookTitle.isNotBlank()) LibraryText(notebook.bookTitle, size = 14, color = Ink, maxLines = 1)
         }
@@ -684,13 +686,13 @@ private fun CollectionHeadingRow(
 ) {
     val activeSource = state.s("lib.source", "all")
     val selectorLabel = when (activeSource) {
-        "folders" -> stringResource(R.string.lib_rail_folders)
+        "folders" -> stringResource(Res.string.lib_rail_folders)
         "shelves" -> tr("Raflar")
-        "favorites" -> stringResource(R.string.lib_source_favorites)
-        else -> stringResource(R.string.lib_tab_all)
+        "favorites" -> stringResource(Res.string.lib_source_favorites)
+        else -> stringResource(Res.string.lib_tab_all)
     }
     MirroredRow(
-        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (LocalConfiguration.current.screenHeightDp < 480) 4.dp else 14.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (screenHeightDp() < 480) 4.dp else 14.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (backAction != null) {
@@ -959,7 +961,7 @@ private fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
     }
     Box(modifier, contentAlignment = Alignment.TopEnd) {
         Box(Modifier.padding(top = 6.dp, end = 0.dp).background(Ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
-            LibraryText(label.uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]), size = 11, bold = true, color = Paper, maxLines = 1, softWrap = false)
+            LibraryText(uppercaseLocalized(label), size = 11, bold = true, color = Paper, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1002,12 +1004,12 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
         }
         if (search) {
             Column(horizontalAlignment = Alignment.End) {
-                LibraryText("${book.f} · ${book.positionLabel.ifBlank { stringResource(R.string.lib_percent, book.p) }}", color = Ink, maxLines = 1)
+                LibraryText("${book.f} · ${book.positionLabel.ifBlank { stringResource(Res.string.lib_percent, book.p) }}", color = Ink, maxLines = 1)
             }
         } else {
             Column(horizontalAlignment = Alignment.End) {
                 LibraryText("${book.f} · ${book.fileSize()}", color = Ink)
-                val last = if (book.last < 999) pluralStringResource(R.plurals.lib_days_ago, book.last, book.last) else tr("açılmadı")
+                val last = if (book.last < 999) pluralStringResource(Res.plurals.lib_days_ago, book.last, book.last) else tr("açılmadı")
                 LibraryText("${bookProgress(book)} · $last", color = InkSecondary)
             }
         }
@@ -1028,12 +1030,11 @@ private val monoCoverTones = listOf(
 @Composable
 internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
     val covers = LocalCatalogCovers.current
-    val bitmap = if (covers == null) null else key(book.id) {
-        val cover by produceState<Bitmap?>(null, covers.revision, book.filename) { value = covers.load(book.id) }
+    val image = if (covers == null) null else key(book.id) {
+        val cover by produceState<ImageBitmap?>(null, covers.revision, book.filename) { value = covers.load(book.id) }
         cover
     }
-    bitmap?.let { cover ->
-        val image = remember(cover) { cover.asImageBitmap() }
+    image?.let { img ->
         Box(
             modifier
                 .background(PaperLift)
@@ -1041,7 +1042,7 @@ internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modi
                 .clipToBounds()
                 .clearAndSetSemantics { },
         ) {
-            Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
         return
     }
@@ -1181,7 +1182,7 @@ internal fun LibraryText(
             fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
             lineHeight = (size * if (serif) 1.2 else 1.3).sp,
             textAlign = align,
-            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            platformStyle = prototypeBodyTextStyle().platformStyle,
         ),
         maxLines = maxLines,
         minLines = minLines,
@@ -1211,13 +1212,13 @@ private fun Modifier.selectionOutline(selected: Boolean): Modifier = if (!select
 }
 
 @Composable
-internal fun bookCount(count: Int): String = pluralStringResource(R.plurals.lib_book_count, count, count)
+internal fun bookCount(count: Int): String = pluralStringResource(Res.plurals.lib_book_count, count, count)
 
 @Composable
 private fun bookProgress(book: DemoBook): String = when (book.p) {
     0 -> tr("Yeni")
     100 -> tr("Bitti")
-    else -> stringResource(R.string.lib_percent, book.p)
+    else -> stringResource(Res.string.lib_percent, book.p)
 }
 
-internal fun DemoBook.fileSize(): String = String.format(Locale.ROOT, "%.1f MB", mb)
+internal fun DemoBook.fileSize(): String = "${formatOneDecimal(mb)} MB"

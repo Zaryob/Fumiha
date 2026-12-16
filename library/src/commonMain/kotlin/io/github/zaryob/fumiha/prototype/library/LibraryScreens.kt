@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
+import io.github.zaryob.fumiha.prototype.library.resources.*
+
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -41,8 +43,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -131,7 +133,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                                 terms.all { nb.title.contains(it, ignoreCase = true) }
                             }
                         }
-                        if (found.isEmpty()) LibraryEmpty(stringResource(R.string.lib_search_empty_notebooks))
+                        if (found.isEmpty()) LibraryEmpty(stringResource(Res.string.lib_search_empty_notebooks))
                         found.forEach { nb ->
                             Column(
                                 Modifier.fillMaxWidth().heightIn(min = 72.dp).bottomLine(1.dp)
@@ -139,7 +141,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 LibraryText(nb.title, size = 17, bold = true, serif = true)
-                                LibraryText(pluralStringResource(R.plurals.lib_home_notebook_items, nb.count, nb.count))
+                                LibraryText(pluralStringResource(Res.plurals.lib_home_notebook_items, nb.count, nb.count))
                             }
                         }
                     }
@@ -156,9 +158,9 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
                                 .padding(horizontal = 20.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            LibraryText(stringResource(R.string.lib_note_meta, bookTitle, note.page, tr(note.style)))
-                            LibraryText(stringResource(R.string.lib_quote, note.quote), size = 16, bold = true, serif = true)
-                            if (note.note.isNotEmpty()) LibraryText(stringResource(R.string.lib_note, note.note))
+                            LibraryText(stringResource(Res.string.lib_note_meta, bookTitle, note.page, tr(note.style)))
+                            LibraryText(stringResource(Res.string.lib_quote, note.quote), size = 16, bold = true, serif = true)
+                            if (note.note.isNotEmpty()) LibraryText(stringResource(Res.string.lib_note, note.note))
                         }
                     }
                 }
@@ -171,7 +173,7 @@ internal fun SearchScreen(state: UiState, modifier: Modifier) {
 private fun CatalogNotebookResults(state: UiState) {
     val results = state.list("q.notebooks").filterIsInstance<Map<*, *>>()
     if (results.isEmpty()) {
-        LibraryEmpty(stringResource(R.string.lib_search_empty_notebooks))
+        LibraryEmpty(stringResource(Res.string.lib_search_empty_notebooks))
         return
     }
     LazyColumn {
@@ -206,8 +208,8 @@ private fun CatalogNotebookResults(state: UiState) {
 private fun CatalogNoteResults(state: UiState) {
     val results = state.list("q.notes").filterIsInstance<CatalogNoteResult>()
     when (state.s("q.notesStatus")) {
-        "busy" -> LibraryEmpty(stringResource(R.string.lib_note_searching))
-        "error" -> LibraryEmpty(stringResource(R.string.lib_note_search_error))
+        "busy" -> LibraryEmpty(stringResource(Res.string.lib_note_searching))
+        "error" -> LibraryEmpty(stringResource(Res.string.lib_note_search_error))
         else -> if (results.isEmpty()) LibraryEmpty("Eşleşen vurgu veya not yok.")
     }
     val books = remember(state.books) { state.books.associateBy { it.id } }
@@ -215,13 +217,13 @@ private fun CatalogNoteResults(state: UiState) {
         items(results, key = { it.id }) { result ->
             val book = books[result.book] ?: return@items
             val kind = stringResource(when (result.kind) {
-                CatalogNoteKind.HIGHLIGHT -> R.string.lib_note_highlight
-                CatalogNoteKind.UNDERLINE -> R.string.lib_note_underline
-                CatalogNoteKind.NOTEBOOK -> R.string.lib_note_notebook
+                CatalogNoteKind.HIGHLIGHT -> Res.string.lib_note_highlight
+                CatalogNoteKind.UNDERLINE -> Res.string.lib_note_underline
+                CatalogNoteKind.NOTEBOOK -> Res.string.lib_note_notebook
             })
             val page = result.page
             val location = if (page == null) "${book.t} · $kind" else stringResource(
-                if (book.fixed) R.string.lib_note_meta else R.string.lib_note_epub_meta, book.t, page, kind,
+                if (book.fixed) Res.string.lib_note_meta else Res.string.lib_note_epub_meta, book.t, page, kind,
             )
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 88.dp).bottomLine(1.dp).action("openNote:${result.id}")
@@ -229,7 +231,7 @@ private fun CatalogNoteResults(state: UiState) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 LibraryText(location, maxLines = 2)
-                if (result.quote.isNotBlank()) LibraryText(stringResource(R.string.lib_quote, result.quote),
+                if (result.quote.isNotBlank()) LibraryText(stringResource(Res.string.lib_quote, result.quote),
                     size = 16, bold = true, serif = true, maxLines = 2)
                 if (result.note.isNotBlank()) LibraryText(result.note, maxLines = 3)
             }
@@ -244,7 +246,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     if (live && stats == null) {
         Column(modifier.fillMaxSize()) {
             LibraryHeader("Okuma istatistiği")
-            LibraryEmpty(stringResource(if (state.b("readingStatsError")) R.string.lib_stats_error else R.string.lib_stats_loading))
+            LibraryEmpty(stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading))
         }
         return
     }
@@ -262,7 +264,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
     Column(modifier.fillMaxSize()) {
         LibraryHeader("Okuma istatistiği")
         if (live && (stats?.totalMillis ?: 0L) == 0L && perBook.isEmpty()) {
-            LibraryEmpty(stringResource(R.string.lib_stats_empty))
+            LibraryEmpty(stringResource(Res.string.lib_stats_empty))
             return
         }
         val content = Modifier.weight(1f).fillMaxWidth().clipToBounds()
@@ -274,16 +276,16 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                 "stats",
                 period,
                 listOf(
-                    "today" to stringResource(R.string.lib_stats_today),
-                    "week" to stringResource(R.string.lib_stats_week),
-                    "total" to stringResource(R.string.lib_stats_all),
+                    "today" to stringResource(Res.string.lib_stats_today),
+                    "week" to stringResource(Res.string.lib_stats_week),
+                    "total" to stringResource(Res.string.lib_stats_all),
                 ),
                 Modifier.fillMaxWidth(),
             )
             val summary = when (period) {
-                "today" -> stringResource(R.string.lib_stats_today) to durationText(stats?.todayMillis ?: 42 * 60_000L)
-                "total" -> stringResource(R.string.lib_stats_all) to durationText(stats?.totalMillis ?: 128 * 3_600_000L)
-                else -> stringResource(R.string.lib_stats_week) to durationText(stats?.daysMillis?.sum() ?: 302 * 60_000L)
+                "today" -> stringResource(Res.string.lib_stats_today) to durationText(stats?.todayMillis ?: 42 * 60_000L)
+                "total" -> stringResource(Res.string.lib_stats_all) to durationText(stats?.totalMillis ?: 128 * 3_600_000L)
+                else -> stringResource(Res.string.lib_stats_week) to durationText(stats?.daysMillis?.sum() ?: 302 * 60_000L)
             }
             val finished = bookCount(state.books.count { it.p == 100 })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -339,7 +341,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                             LibraryText(book.t, bold = true)
                             val bookMeta = listOfNotNull(
                                 book.a.takeIf { it.isNotBlank() },
-                                stringResource(R.string.lib_percent, book.p),
+                                stringResource(Res.string.lib_percent, book.p),
                             ).joinToString(" · ")
                             LibraryText(bookMeta)
                         }
@@ -355,10 +357,10 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
 private fun durationText(millis: Long): String {
     val minutes = millis / 60_000L
     return when {
-        millis in 1L..<60_000L -> stringResource(R.string.lib_stats_seconds, (millis / 1000L).coerceAtLeast(1))
-        minutes < 60 -> stringResource(R.string.lib_minutes, minutes)
-        minutes % 60 == 0L -> stringResource(R.string.lib_hours, minutes / 60)
-        else -> stringResource(R.string.lib_hours_minutes, minutes / 60, minutes % 60)
+        millis in 1L..<60_000L -> stringResource(Res.string.lib_stats_seconds, (millis / 1000L).coerceAtLeast(1))
+        minutes < 60 -> stringResource(Res.string.lib_minutes, minutes)
+        minutes % 60 == 0L -> stringResource(Res.string.lib_hours, minutes / 60)
+        else -> stringResource(Res.string.lib_hours_minutes, minutes / 60, minutes % 60)
     }
 }
 
@@ -404,13 +406,13 @@ private fun number(path: String, min: Double, max: Double, step: Double) = Setti
 @Composable
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
     SettingsCategory("Kütüphane", buildList {
-        add(SettingEntry("Tarama yolları", control = button(stringResource(R.string.catalog_add_folder), "catalog:import")))
+        add(SettingEntry("Tarama yolları", control = button(stringResource(Res.string.catalog_add_folder), "catalog:import")))
         state.catalog?.sources.orEmpty().forEach { source ->
             add(SettingEntry(source.name, bookCount(source.bookCount), button(tr("Kaldır"), "catalog:removeSource:${source.uri}")))
         }
-        add(SettingEntry(stringResource(R.string.catalog_open_book_file),
-            control = button(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")))
-        add(SettingEntry(stringResource(R.string.catalog_calibre), control = button(stringResource(R.string.catalog_browse), "openCalibre")))
+        add(SettingEntry(stringResource(Res.string.catalog_open_book_file),
+            control = button(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")))
+        add(SettingEntry(stringResource(Res.string.catalog_calibre), control = button(stringResource(Res.string.catalog_browse), "openCalibre")))
         add(SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")))
         add(SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")))
         add(SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")))
@@ -426,14 +428,14 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("El tercihi", tr("Tüm yerleşimi ve dokunma bölgelerini aynalar"), options("hand", "left" to "Sol el", "right" to "Sağ el")),
         SettingEntry(
             "Dokunma bölgeleri",
-            stringResource(R.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
+            stringResource(Res.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
             button("Düzenle", "go:zones"),
         ),
         SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
-        SettingEntry(stringResource(R.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")),
+        SettingEntry(stringResource(Res.string.catalog_reverse_volume_keys), control = toggle("opt.invKeys")),
         SettingEntry(
-            stringResource(R.string.catalog_exit_confirm),
-            stringResource(R.string.catalog_exit_confirm_help),
+            stringResource(Res.string.catalog_exit_confirm),
+            stringResource(Res.string.catalog_exit_confirm_help),
             toggle("opt.exitConfirm"),
         ),
     )),
@@ -448,7 +450,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry(
             "Tam yenileme sıklığı",
             tr("Kaç sayfada bir"),
-            options("r.rf.every", "0" to stringResource(R.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",
+            options("r.rf.every", "0" to stringResource(Res.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",
                 "10" to "10", "20" to "20", "30" to "30", "50" to "50"),
         ),
         SettingEntry("Okurken ekranı açık tut", tr("Kitap açıkken ekran kendiliğinden kararmaz"), toggle("opt.awake")),
@@ -461,7 +463,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),
         SettingEntry(
             "Hızlı çubuk düğmeleri",
-            pluralStringResource(R.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
+            pluralStringResource(Res.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
             button("Düzenle", "go:qbset"),
         ),
     )),
@@ -470,49 +472,49 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Ses", state.s("r.voice.name").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
     )),
     SettingsCategory("Sözlük ve notlar", buildList {
-        add(SettingEntry(stringResource(R.string.catalog_dictionary), stringResource(R.string.catalog_dictionary_help),
-            button(stringResource(R.string.catalog_add_dictionary), "importDictionary")))
+        add(SettingEntry(stringResource(Res.string.catalog_dictionary), stringResource(Res.string.catalog_dictionary_help),
+            button(stringResource(Res.string.catalog_add_dictionary), "importDictionary")))
         val sources = state.list("dictionarySources").filterIsInstance<DictionarySource>()
         when {
-            state.b("dictionarySourcesError") -> add(SettingEntry(stringResource(R.string.catalog_dictionary_list_error)))
-            state.value("dictionarySources") == null -> add(SettingEntry(stringResource(R.string.catalog_dictionary_loading)))
-            sources.isEmpty() -> add(SettingEntry(stringResource(R.string.catalog_dictionary_empty)))
+            state.b("dictionarySourcesError") -> add(SettingEntry(stringResource(Res.string.catalog_dictionary_list_error)))
+            state.value("dictionarySources") == null -> add(SettingEntry(stringResource(Res.string.catalog_dictionary_loading)))
+            sources.isEmpty() -> add(SettingEntry(stringResource(Res.string.catalog_dictionary_empty)))
             else -> {
                 // Removing deletes every definition, so the row asks again in place before it does.
                 val pending = (state.value("dictionaryPendingRemoval") as? DictionarySource)?.id
                 val removing = state.b("dictionaryRemoving")
                 sources.forEach { source ->
                     add(when {
-                        removing -> SettingEntry(source.name, stringResource(R.string.catalog_dictionary_removing))
-                        pending == source.id -> SettingEntry(source.name, stringResource(R.string.catalog_dictionary_remove_question),
+                        removing -> SettingEntry(source.name, stringResource(Res.string.catalog_dictionary_removing))
+                        pending == source.id -> SettingEntry(source.name, stringResource(Res.string.catalog_dictionary_remove_question),
                             SettingControl.Buttons(listOf(
-                                stringResource(R.string.catalog_dictionary_remove_cancel) to "dictionaryRemoveCancel",
-                                stringResource(R.string.catalog_dictionary_remove_confirm) to "dictionaryRemoveConfirm",
+                                stringResource(Res.string.catalog_dictionary_remove_cancel) to "dictionaryRemoveCancel",
+                                stringResource(Res.string.catalog_dictionary_remove_confirm) to "dictionaryRemoveConfirm",
                             )))
-                        else -> SettingEntry(source.name, control = button(stringResource(R.string.catalog_dictionary_remove), "dictionaryRemoveRequest:${source.id}"))
+                        else -> SettingEntry(source.name, control = button(stringResource(Res.string.catalog_dictionary_remove), "dictionaryRemoveRequest:${source.id}"))
                     })
                 }
             }
         }
         add(SettingEntry("Dışa aktarma biçimi", tr("Vurgu ve notlar"), options("opt.exp", "pdf" to "PDF", "md" to "Markdown", "txt" to "Düz metin")))
         add(SettingEntry(
-            stringResource(R.string.catalog_export_folder),
+            stringResource(Res.string.catalog_export_folder),
             control = options(
                 "opt.expFolder",
-                "ask" to stringResource(R.string.catalog_export_folder_ask),
-                "notes" to stringResource(R.string.catalog_export_folder_notes),
-                "beside" to stringResource(R.string.catalog_export_folder_beside),
+                "ask" to stringResource(Res.string.catalog_export_folder_ask),
+                "notes" to stringResource(Res.string.catalog_export_folder_notes),
+                "beside" to stringResource(Res.string.catalog_export_folder_beside),
             ),
         ))
-        add(SettingEntry(stringResource(R.string.catalog_export_include_chapter), control = toggle("opt.expChapter")))
-        add(SettingEntry(stringResource(R.string.catalog_export_include_time), control = toggle("opt.expTime")))
-        add(SettingEntry(stringResource(R.string.catalog_export_include_page), control = toggle("opt.expPage")))
+        add(SettingEntry(stringResource(Res.string.catalog_export_include_chapter), control = toggle("opt.expChapter")))
+        add(SettingEntry(stringResource(Res.string.catalog_export_include_time), control = toggle("opt.expTime")))
+        add(SettingEntry(stringResource(Res.string.catalog_export_include_page), control = toggle("opt.expPage")))
     }),
-    SettingsCategory(stringResource(R.string.catalog_backup_category), listOf(
-        SettingEntry(stringResource(R.string.catalog_export_backup), stringResource(R.string.catalog_backup_contents),
-            button(stringResource(R.string.catalog_save_backup_file), "catalog:exportBackup")),
-        SettingEntry(stringResource(R.string.catalog_restore_backup), stringResource(R.string.catalog_backup_restore_help),
-            button(stringResource(R.string.catalog_choose_book_file), "catalog:restoreBackup")),
+    SettingsCategory(stringResource(Res.string.catalog_backup_category), listOf(
+        SettingEntry(stringResource(Res.string.catalog_export_backup), stringResource(Res.string.catalog_backup_contents),
+            button(stringResource(Res.string.catalog_save_backup_file), "catalog:exportBackup")),
+        SettingEntry(stringResource(Res.string.catalog_restore_backup), stringResource(Res.string.catalog_backup_restore_help),
+            button(stringResource(Res.string.catalog_choose_book_file), "catalog:restoreBackup")),
     )),
     SettingsCategory("Hakkında", listOf(
         SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),
@@ -548,7 +550,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             SettingEntry("El tercihi", tr("Tüm yerleşimi ve dokunma bölgelerini aynalar"), options("hand", "left" to "Sol el", "right" to "Sağ el")),
             SettingEntry(
                 "Dokunma bölgeleri",
-                stringResource(R.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
+                stringResource(Res.string.lib_zones_help, tr(zonePresetLabels.getValue(state.s("zp", "classic")))),
                 button("Düzenle", "go:zones"),
             ),
             SettingEntry("Ses tuşları sayfa çevirir", control = toggle("opt.volKeys")),
@@ -576,7 +578,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),
             SettingEntry(
                 "Hızlı çubuk düğmeleri",
-                pluralStringResource(R.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
+                pluralStringResource(Res.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
                 button("Düzenle", "go:qbset"),
             ),
         ),

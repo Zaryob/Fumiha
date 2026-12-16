@@ -552,7 +552,7 @@ class ReadingActivity : FragmentActivity() {
                             }
                             else -> {
                                 val revision by model.coverChanges.collectAsStateWithLifecycle()
-                                val covers = remember(revision) { CatalogCovers(revision, model::cover) }
+                                val covers = remember(revision) { CatalogCovers(revision) { id -> model.cover(id)?.asImageBitmap() } }
                                 CompositionLocalProvider(LocalCatalogCovers provides covers) {
                                     PrototypeLibrary(state)
                                 }

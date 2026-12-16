@@ -1,25 +1,35 @@
 plugins {
-    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
+    id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-android {
-    namespace = "io.github.zaryob.fumiha.prototype.library"
-    compileSdk = 37
-    defaultConfig { minSdk = 26 }
-    buildFeatures { compose = true }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+kotlin {
+    jvmToolchain(17)
+
+    android {
+        namespace = "io.github.zaryob.fumiha.prototype.library"
+        compileSdk = 37
+        minSdk = 26
+        androidResources { enable = true }
+    }
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":data"))
+            implementation(project(":core-ui"))
+            implementation("org.jetbrains.compose.foundation:foundation:1.12.2")
+            implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
+            implementation("org.jetbrains.compose.components:components-resources:1.12.2")
+        }
     }
 }
 
-kotlin { jvmToolchain(17) }
-
-dependencies {
-    api(project(":data"))
-    implementation(project(":core-ui"))
-    implementation(platform("androidx.compose:compose-bom:2025.10.01"))
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "io.github.zaryob.fumiha.prototype.library.resources"
+    generateResClass = always
 }

@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
-import androidx.compose.ui.platform.LocalConfiguration
+import io.github.zaryob.fumiha.prototype.library.resources.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -58,8 +59,10 @@ import io.github.zaryob.fumiha.prototype.data.notebookOfBook
 import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import io.github.zaryob.fumiha.prototype.ui.localizedNameComparator
+import io.github.zaryob.fumiha.prototype.ui.screenHeightDp
+import io.github.zaryob.fumiha.prototype.ui.screenWidthDp
 import io.github.zaryob.fumiha.prototype.ui.tr
-import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -69,20 +72,20 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
     val book = state.books.firstOrNull { it.id == state.i("lib.book") }
     val live = state.catalog != null
     when (sheet) {
-        "add" -> Sheet(stringResource(R.string.lib_home_add), close, modifier) {
-            SheetListRow(stringResource(R.string.catalog_add_folder), "catalog:import")
-            SheetListRow(stringResource(R.string.catalog_choose_book_file), "catalog:openFile")
-            SheetListRow(stringResource(R.string.catalog_calibre), "openCalibre", lastRow = true)
+        "add" -> Sheet(stringResource(Res.string.lib_home_add), close, modifier) {
+            SheetListRow(stringResource(Res.string.catalog_add_folder), "catalog:import")
+            SheetListRow(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
+            SheetListRow(stringResource(Res.string.catalog_calibre), "openCalibre", lastRow = true)
         }
         "source" -> Sheet(tr("Koleksiyon"), close, modifier) {
             val activeSource = state.s("lib.source", "all")
             SheetListRow(
-                label = stringResource(R.string.lib_all_documents),
+                label = stringResource(Res.string.lib_all_documents),
                 action = "set:lib.source:all",
                 selected = activeSource == "all",
             )
             SheetListRow(
-                label = stringResource(R.string.lib_rail_folders),
+                label = stringResource(Res.string.lib_rail_folders),
                 action = "set:lib.source:folders",
                 selected = activeSource == "folders",
             )
@@ -92,32 +95,31 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 selected = activeSource == "shelves",
             )
             SheetListRow(
-                label = stringResource(R.string.lib_source_favorites),
+                label = stringResource(Res.string.lib_source_favorites),
                 action = "set:lib.source:favorites",
                 selected = activeSource == "favorites",
             )
             SheetListRow(
-                label = stringResource(R.string.lib_filter_ellipsis),
+                label = stringResource(Res.string.lib_filter_ellipsis),
                 action = "sheet:filter",
                 lastRow = true,
             )
         }
-        "home" -> Sheet(stringResource(R.string.lib_home_more), close, modifier) {
+        "home" -> Sheet(stringResource(Res.string.lib_home_more), close, modifier) {
             val covers = state.s("lib.view", "cover") == "cover"
             val rows = buildList {
                 if (state.s("screen") == "library") {
                     add(tr("Sırala") to "sheet:sort")
                     add(tr("Filtrele") to "sheet:filter")
-                    add(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers) to "view")
+                    add(stringResource(if (covers) Res.string.lib_switch_to_list else Res.string.lib_switch_to_covers) to "view")
                     add(tr("Seç") to "select")
-                    if (live) add(stringResource(R.string.lib_refresh_catalog) to "catalog:refresh")
+                    if (live) add(stringResource(Res.string.lib_refresh_catalog) to "catalog:refresh")
                 }
                 add(tr("İstatistik") to "go:stats")
                 add(tr("Ayarlar") to "go:settings")
             }
             // A phone on its side cannot show them one under the other, and the settings stood out of sight.
-            val window = LocalConfiguration.current
-            val across = if (window.screenHeightDp < 480 && window.screenWidthDp >= 560) 2 else 1
+            val across = if (screenHeightDp() < 480 && screenWidthDp() >= 560) 2 else 1
             rows.chunked(across).forEachIndexed { index, line ->
                 val last = index == (rows.size - 1) / across
                 if (across == 1) SheetListRow(line[0].first, line[0].second, lastRow = last)
@@ -153,10 +155,10 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
         "newShelf" -> Sheet("Yeni raf", close, modifier) {
             var name by remember { mutableStateOf("") }
             val existing = remember(state.shelves) {
-                state.shelves.mapTo(mutableSetOf()) { it.n.trim().lowercase(Locale.ROOT) }
+                state.shelves.mapTo(mutableSetOf()) { it.n.trim().lowercase() }
             }
             val clean = name.trim()
-            val label = stringResource(R.string.catalog_shelf_name)
+            val label = stringResource(Res.string.catalog_shelf_name)
             LibraryText(label)
             BasicTextField(
                 name,
@@ -167,19 +169,19 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 singleLine = true,
             )
             T(
-                stringResource(R.string.catalog_save),
+                stringResource(Res.string.catalog_save),
                 "catalog:newShelf:$clean",
-                disabled = clean.isBlank() || clean.lowercase(Locale.ROOT) in existing,
+                disabled = clean.isBlank() || clean.lowercase() in existing,
             )
         }
         "renameShelf" -> {
             val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
             val catalogId = shelf?.catalogId
             if (shelf != null && catalogId != null) {
-                Sheet(stringResource(R.string.catalog_rename_shelf), close, modifier) {
+                Sheet(stringResource(Res.string.catalog_rename_shelf), close, modifier) {
                     var name by remember(catalogId, shelf.n) { mutableStateOf(shelf.n) }
                     val clean = name.trim()
-                    LibraryText(stringResource(R.string.catalog_shelf_name))
+                    LibraryText(stringResource(Res.string.catalog_shelf_name))
                     BasicTextField(
                         name,
                         { name = it.take(80) },
@@ -189,7 +191,7 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                         singleLine = true,
                     )
                     T(
-                        stringResource(R.string.catalog_save),
+                        stringResource(Res.string.catalog_save),
                         "catalog:renameShelf:$catalogId:$clean",
                         disabled = clean.isBlank() || clean == shelf.n,
                     )
@@ -200,8 +202,8 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
             val catalogId = shelf?.catalogId
             if (shelf != null && catalogId != null) {
-                Sheet(stringResource(R.string.catalog_delete_shelf), close, modifier) {
-                    LibraryText(stringResource(R.string.catalog_delete_shelf_confirm, shelf.n))
+                Sheet(stringResource(Res.string.catalog_delete_shelf), close, modifier) {
+                    LibraryText(stringResource(Res.string.catalog_delete_shelf_confirm, shelf.n))
                     MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         T("Sil", "catalog:deleteShelf:$catalogId", icon = "trash")
                         T("Vazgeç", close)
@@ -222,9 +224,9 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
         }
         "del" -> {
             val title = if (state.b("lib.select")) {
-                pluralStringResource(R.plurals.lib_delete_books, state.ints("lib.sel").size, state.ints("lib.sel").size)
+                pluralStringResource(Res.plurals.lib_delete_books, state.ints("lib.sel").size, state.ints("lib.sel").size)
             } else {
-                stringResource(R.string.lib_delete_one, book?.t.orEmpty())
+                stringResource(Res.string.lib_delete_one, book?.t.orEmpty())
             }
             Sheet(title, close, modifier) {
                 if (!live) LibraryText(tr("Kütüphaneden kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
@@ -281,10 +283,10 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
         }
     }.joinToString(" · ")
     val collectionName = when (state.s("lib.source", "all")) {
-        "folders" -> state.catalog?.folders?.firstOrNull { it.id == state.s("lib.dir") }?.name ?: stringResource(R.string.lib_rail_folders)
+        "folders" -> state.catalog?.folders?.firstOrNull { it.id == state.s("lib.dir") }?.name ?: stringResource(Res.string.lib_rail_folders)
         "shelves" -> state.shelves.getOrNull(state.i("lib.shelf", -1))?.n ?: tr("Raflar")
-        "favorites" -> stringResource(R.string.lib_source_favorites)
-        else -> stringResource(R.string.lib_all_documents)
+        "favorites" -> stringResource(Res.string.lib_source_favorites)
+        else -> stringResource(Res.string.lib_all_documents)
     }
     Sheet(tr("Filtrele"), close, modifier) {
         if (activeSummary.isNotEmpty()) {
@@ -317,7 +319,7 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            T(stringResource(R.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"))
+            T(stringResource(Res.string.lib_filter_make_default, collectionName), "tog:lib.pinned", selected = state.b("lib.pinned"))
             T("Temizle", "clearf")
             LibraryText(bookCount(itemCount), Modifier.padding(top = 12.dp), bold = true)
         }
@@ -327,10 +329,10 @@ private fun FilterSheet(state: UiState, itemCount: Int, close: String, modifier:
 @Composable
 private fun AuthorsSheet(state: UiState, modifier: Modifier) {
     var query by remember { mutableStateOf("") }
-    val label = stringResource(R.string.lib_find_author)
+    val label = stringResource(Res.string.lib_find_author)
     val active = state.strings("lib.f.author")
     val authors = remember(state.books) {
-        val collator = java.text.Collator.getInstance(turkish)
+        val collator = localizedNameComparator()
         state.books.map { it.a }.filter(String::isNotBlank).distinct().sortedWith(collator)
     }
     val matches = remember(query, authors) { authors.filter { it.contains(query.trim(), ignoreCase = true) } }
@@ -345,7 +347,7 @@ private fun AuthorsSheet(state: UiState, modifier: Modifier) {
             singleLine = true,
             decorationBox = { field -> Box { if (query.isEmpty()) LibraryText(label); field() } },
         )
-        if (matches.isEmpty()) LibraryText(stringResource(R.string.lib_no_matching_authors))
+        if (matches.isEmpty()) LibraryText(stringResource(Res.string.lib_no_matching_authors))
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(matches, key = { it }) { author -> T(author, "filt:author:$author", Modifier.fillMaxWidth(), selected = author in active) }
         }
@@ -375,13 +377,13 @@ private fun BookInfoSheet(
                 val metaParts = buildList {
                     add(book.f)
                     add(book.fileSize())
-                    if (book.pages > 0) add(pluralStringResource(R.plurals.lib_page_count, book.pages, book.pages))
+                    if (book.pages > 0) add(pluralStringResource(Res.plurals.lib_page_count, book.pages, book.pages))
                     if (book.tags.isNotEmpty()) add(book.tags.joinToString(", "))
                 }
                 LibraryText(metaParts.joinToString(" · "))
                 LibraryText(
-                    if (live) stringResource(R.string.lib_file_row, book.filename)
-                    else "/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase(Locale.ROOT)}",
+                    if (live) stringResource(Res.string.lib_file_row, book.filename)
+                    else "/storage/emulated/0/Kitaplar/${book.dir}/${book.t}.${book.f.lowercase()}",
                     maxLines = 2,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -393,7 +395,7 @@ private fun BookInfoSheet(
                     Box(Modifier.weight(1f).height(8.dp).background(Paper).border(1.dp, Ink)) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth(book.p / 100f).background(Ink))
                     }
-                    LibraryText("${stringResource(R.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
+                    LibraryText("${stringResource(Res.string.lib_percent, book.p)} · ${tr(statuses.getValue(book.status()))}", bold = true)
                 }
             }
         }
@@ -407,7 +409,7 @@ private fun BookInfoSheet(
                 val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
                 NotebookCoverArt("", cover.pattern, cover.color, Modifier.width(42.dp).height(56.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LibraryText(stringResource(R.string.lib_book_notebook), size = 13, color = Ink, maxLines = 1)
+                    LibraryText(stringResource(Res.string.lib_book_notebook), size = 13, color = Ink, maxLines = 1)
                     LibraryText(notebook.title, size = 17, bold = true, serif = true, maxLines = 1)
                 }
                 LibraryText("›", size = 18, color = Ink)
@@ -417,7 +419,7 @@ private fun BookInfoSheet(
             InfoAction("open", "Aç", "open:${book.id}"),
             InfoAction("share", "Birlikte aç", "catalog:external:${book.id}"),
             InfoAction("shelf", "Rafa ekle", "sheet:shelfpick"),
-            InfoAction("done", stringResource(if (book.favorite) R.string.catalog_remove_favorite else R.string.catalog_favorite), "catalog:favorite:${book.id}"),
+            InfoAction("done", stringResource(if (book.favorite) Res.string.catalog_remove_favorite else Res.string.catalog_favorite), "catalog:favorite:${book.id}"),
             InfoAction("done", if (book.p == 100) "Okunmadı yap" else "Bitti işaretle", "finish:${book.id}"),
             InfoAction("share", "Paylaş", "catalog:share:${book.id}"),
             // The bin says where it goes, and the sheet it opens says the file stays.
