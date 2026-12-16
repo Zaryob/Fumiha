@@ -391,7 +391,9 @@ fun Sheet(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                UpperLabel(title, Modifier.weight(1f))
+                // Every sheet is headed as the notebooks' are; grey capitals were the faintest thing on it.
+                Text(tr(title), Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 2)
                 T("Kapat", closeAction)
             }
         }

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.library
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -101,16 +102,29 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             )
         }
         "home" -> Sheet(stringResource(R.string.lib_home_more), close, modifier) {
-            if (state.s("screen") == "library") {
-                val covers = state.s("lib.view", "cover") == "cover"
-                SheetListRow(tr("Sırala"), "sheet:sort")
-                SheetListRow(tr("Filtrele"), "sheet:filter")
-                SheetListRow(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers), "view")
-                SheetListRow(tr("Seç"), "select")
-                if (live) SheetListRow(stringResource(R.string.lib_refresh_catalog), "catalog:refresh")
+            val covers = state.s("lib.view", "cover") == "cover"
+            val rows = buildList {
+                if (state.s("screen") == "library") {
+                    add(tr("Sırala") to "sheet:sort")
+                    add(tr("Filtrele") to "sheet:filter")
+                    add(stringResource(if (covers) R.string.lib_switch_to_list else R.string.lib_switch_to_covers) to "view")
+                    add(tr("Seç") to "select")
+                    if (live) add(stringResource(R.string.lib_refresh_catalog) to "catalog:refresh")
+                }
+                add(tr("İstatistik") to "go:stats")
+                add(tr("Ayarlar") to "go:settings")
             }
-            SheetListRow(tr("İstatistik"), "go:stats")
-            SheetListRow(tr("Ayarlar"), "go:settings", lastRow = true)
+            // A phone on its side cannot show them one under the other, and the settings stood out of sight.
+            val window = LocalConfiguration.current
+            val across = if (window.screenHeightDp < 480 && window.screenWidthDp >= 560) 2 else 1
+            rows.chunked(across).forEachIndexed { index, line ->
+                val last = index == (rows.size - 1) / across
+                if (across == 1) SheetListRow(line[0].first, line[0].second, lastRow = last)
+                else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    line.forEach { (label, action) -> Box(Modifier.weight(1f)) { SheetListRow(label, action, lastRow = last) } }
+                    if (line.size < across) Spacer(Modifier.weight(1f))
+                }
+            }
         }
         "sort" -> Sheet("Sırala", close, modifier) {
             FlowRow(

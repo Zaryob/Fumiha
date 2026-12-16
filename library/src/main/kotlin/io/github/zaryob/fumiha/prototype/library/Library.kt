@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -159,17 +160,19 @@ private fun FumihaRailShell(
 @Composable
 private fun HomeTopBar(state: UiState, screen: String) {
     val live = state.catalog != null
+    // On a phone the app's name would push the notebooks off the bar, so the two entries stand there alone.
+    val phone = LocalConfiguration.current.screenWidthDp < 480
     MirroredRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .background(Paper)
             .bottomLine(1.5.dp)
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = if (phone) 14.dp else 22.dp)
             .testTag("home-top-bar"),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (phone) 2.dp else 16.dp),
     ) {
-        LibraryText("Fumiha", size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
+        if (!phone) LibraryText("Fumiha", size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -305,6 +308,7 @@ private data class LibraryDimensions(
     val coverHeight: Dp,
     val captionHeight: Dp,
     val pageSize: Int,
+    val narrow: Boolean,
 )
 
 private fun libraryDimensions(
@@ -330,7 +334,7 @@ private fun libraryDimensions(
     val topBar = 60.dp
     // Once the rows above the grid have been laid out their real height is used, less the grid's
     // own 8 dp top padding; until then, an estimate.
-    val bodyHeight = (height - (headHeight?.plus(8.dp) ?: (topBar + hero + 20.dp)) - footerHeight).coerceAtLeast(220.dp)
+    val bodyHeight = (height - (headHeight?.plus(8.dp) ?: (topBar + hero + 20.dp)) - footerHeight).coerceAtLeast(120.dp)
     val cellWidth = (width - pad * 2 - gap * (columns - 1)).coerceAtLeast(100.dp) / columns
     var coverHeight = (cellWidth / 0.72f).coerceIn(124.dp, 224.dp)
     var rows = floor((bodyHeight + gap) / (coverHeight + caption + gap)).toInt()
@@ -341,11 +345,13 @@ private fun libraryDimensions(
         coverHeight = tighter
     }
     if (rows < 2) {
-        rows = 2
-        coverHeight = ((bodyHeight - gap) / 2 - caption).coerceAtLeast(108.dp)
+        // Two rows of smaller covers where they can still be told apart; a phone on its side has room for one.
+        val two = (bodyHeight - gap) / 2 - caption
+        rows = if (two >= 96.dp) 2 else 1
+        coverHeight = (if (rows == 2) two else bodyHeight - caption).coerceIn(84.dp, maxOf(cellWidth / 0.72f, 84.dp))
     }
     val pageSize = if (covers) rows * columns else floor(bodyHeight / 76.dp).toInt().coerceAtLeast(1)
-    return LibraryDimensions(columns, pad, gap, coverHeight, caption, pageSize)
+    return LibraryDimensions(columns, pad, gap, coverHeight, caption, pageSize, narrow = cellWidth < 150.dp)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -353,6 +359,8 @@ private fun libraryDimensions(
 private fun LibraryHome(state: UiState, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
         val viewportWidth = maxWidth
+        // A phone on its side is too low for anything above the covers: what is being read stands beside them.
+        val beside = maxHeight < 480.dp && maxWidth >= 560.dp
         val source = state.s("lib.source", "all")
         val catalog = state.catalog
         val live = catalog != null
@@ -368,7 +376,9 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         val recent = state.recent
         val heroBook = recent.firstOrNull()
         val showHero = source == "all" && !selection && heroBook != null && !firstRun && folder.isEmpty() && shelf == null
-        val heroRows = if (!showHero) 0 else if (state.studyNotebooks().isEmpty()) 1 else 2
+        // On a small phone the last notebook stays on its own shelf, a word away, and its place goes to a row of books.
+        val bookOnly = maxWidth < 560.dp && maxHeight < 700.dp
+        val heroRows = if (!showHero) 0 else if (bookOnly || state.studyNotebooks().isEmpty()) 1 else 2
         var measuredHeadHeight by remember { mutableIntStateOf(0) }
         val headHeight = if (measuredHeadHeight > 0) with(LocalDensity.current) { measuredHeadHeight.toDp() } else null
         val (folderSubfolders, folderEntries) = remember(state, source, folder) {
@@ -380,7 +390,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
         }
         // A folder's subfolder chips sit inside the grid's own box and wrap freely, so there the estimate is kept.
         val dimensions = libraryDimensions(
-            maxWidth, maxHeight, heroRows, covers, footerHeight, LocalDensity.current.fontScale,
+            if (beside && showHero) maxWidth - HERO_SIDE else maxWidth, maxHeight, if (beside) 0 else heroRows, covers, footerHeight, LocalDensity.current.fontScale,
             headHeight.takeIf { folderSubfolders.isEmpty() },
         )
         val items = remember(state, folderEntries) {
@@ -417,11 +427,22 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
             else -> ""
         }
 
-        Column(Modifier.fillMaxSize()) {
+        val notebooks = state.studyNotebooks()
+        val lastNotebook = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
+        Row(Modifier.fillMaxSize()) {
+        if (beside && showHero && heroBook != null) {
+            Column(Modifier.width(HERO_SIDE).fillMaxHeight().padding(horizontal = dimensions.pad)) {
+                HeroContinueCard(heroBook, state.color, state.continueMinutesLeft(heroBook.id), state.b("lib.leftGuess"), Modifier.fillMaxWidth(), compact = true)
+                if (lastNotebook != null) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+                    HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true)
+                }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             Column(Modifier.fillMaxWidth().onSizeChanged { measuredHeadHeight = it.height }) {
-            heroBook?.takeIf { showHero }?.let { current ->
-                val notebooks = state.studyNotebooks()
-                val lastNotebook = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
+            heroBook?.takeIf { showHero && !beside }?.let { current ->
                 // Side by side where there is room, the book and the notebook as they lie on a desk;
                 // on a narrow screen one under the other.
                 val minutes = state.continueMinutesLeft(current.id)
@@ -439,7 +460,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                     }
                 } else Column(Modifier.fillMaxWidth().bottomLine(1.5.dp).padding(horizontal = dimensions.pad)) {
                     HeroContinueCard(current, state.color, minutes, guess, Modifier.fillMaxWidth(), compact = true)
-                    if (lastNotebook != null) {
+                    if (lastNotebook != null && !bookOnly) {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
                         HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true)
                     }
@@ -586,11 +607,15 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                 }
             }
         }
+        }
         LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 private val HERO_COVER = 116.dp
+
+/** The width the book being read and the last notebook take beside the covers. */
+private val HERO_SIDE = 264.dp
 private val HERO_COVER_COMPACT = 64.dp
 
 /** The book being read: its cover, how far it is, and how long the rest takes. */
@@ -660,7 +685,7 @@ private fun CollectionHeadingRow(
         else -> stringResource(R.string.lib_tab_all)
     }
     MirroredRow(
-        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 14.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (LocalConfiguration.current.screenHeightDp < 480) 4.dp else 14.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (backAction != null) {
@@ -864,16 +889,16 @@ private fun BookGrid(
                             onClick = { dispatch("book:${book.id}") },
                         ).semantics { if (selecting) this.selected = isSelected },
                     ) {
-                        Box(Modifier.fillMaxWidth().height(dimensions.coverHeight), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.fillMaxWidth().height(dimensions.coverHeight), contentAlignment = Alignment.TopStart) {
                             BookCover(
                                 book, color,
                                 Modifier.width(dimensions.coverHeight * 0.72f).fillMaxHeight().selectionOutline(isSelected),
                                 padding = dimensions.coverHeight * 0.052f,
                             )
-                            if (!selecting) ReadingStateTag(book, Modifier.align(Alignment.TopCenter).width(dimensions.coverHeight * 0.72f))
+                            if (!selecting) ReadingStateTag(book, Modifier.align(Alignment.TopStart).width(dimensions.coverHeight * 0.72f))
                             if (selecting) {
                                 Box(
-                                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp)
+                                    Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
                                         .background(Paper)
                                         .border(if (isSelected) 2.dp else 1.dp, Ink),
                                     contentAlignment = Alignment.Center,
@@ -886,15 +911,22 @@ private fun BookGrid(
                             Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            // Always two lines tall, so a short title does not lift its row's authors and pages.
-                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, minLines = 2, color = Ink)
+                            // The author follows the title at once; the caption's own height keeps the rows level.
+                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
                             // The tag on the cover already says new or finished; the line under it need not repeat it.
                             val tagged = !selecting && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
-                            val progressMeta = if (tagged) book.f else "${book.f} · ${book.positionLabel.ifBlank { bookProgress(book) }}"
+                            val reached = book.positionLabel.ifBlank { bookProgress(book) }
+                            // Under a phone's narrow cover there is room for the author or the format, not for both.
+                            val progressMeta = when {
+                                tagged && dimensions.narrow && book.a.isNotBlank() -> ""
+                                tagged -> book.f
+                                dimensions.narrow && book.a.isNotBlank() -> reached
+                                else -> "${book.f} · $reached"
+                            }
                             if (book.a.isNotBlank()) {
                                 MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     LibraryText(book.a, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
-                                    LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
+                                    if (progressMeta.isNotEmpty()) LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
                                 }
                             } else {
                                 LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1)
