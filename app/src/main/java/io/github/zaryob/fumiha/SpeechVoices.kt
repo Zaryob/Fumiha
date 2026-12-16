@@ -79,7 +79,8 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
             val near = voices.filter { it.locale.language in languages || it.id == selected }
             val shown = if (everyLanguage) near + (voices - near.toSet()) else near
             item { SheetRow(stringResource(R.string.tools_voice_auto), chosen = selected == DEVICE_VOICE) { dispatch("ttsVoice:$DEVICE_VOICE") } }
-            items(shown, key = { it.id }) { voice ->
+            // Without keys: a name an engine gave to two voices would otherwise close the app.
+            items(shown) { voice ->
                 // Numbered within their language: the engine's own names say nothing to a reader.
                 val kin = voices.filter { it.locale == voice.locale }
                 val name = voice.locale.displayName
