@@ -249,6 +249,9 @@ internal class PdfDocument private constructor(
         pdfSections(outline, source.renderer.pageCount),
     )
     private var closed = false
+
+    /** Gives the words before Android 15; there the renderer only draws. */
+    private val pdfium = if (PdfiumText.needed) PdfiumText(source.reopen) else null
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
     }
@@ -302,10 +305,16 @@ internal class PdfDocument private constructor(
     }
 
     suspend fun search(query: String): List<TextTarget> {
-        if (Build.VERSION.SDK_INT < 35) return emptyList()
         val results = mutableListOf<TextTarget>()
         for (page in 1..timeline.pages) {
-            results += searchPage(page, query, READER_SEARCH_LIMIT - results.size)
+            val limit = READER_SEARCH_LIMIT - results.size
+            results += if (pdfium != null) {
+                coroutineContext.ensureActive()
+                if (!pdfium.mayHold(page, query)) continue
+                val layout = pdfium.layout(page)?.takeIf { it.hasReadableText() } ?: continue
+                // Looked for as in recognized text, which finds a word broken at a line's end too.
+                PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = true).findText(page, query, limit)
+            } else if (Build.VERSION.SDK_INT >= 35) searchPage(page, query, limit) else return emptyList()
             if (results.size == READER_SEARCH_LIMIT) break
         }
         return results
@@ -335,9 +344,16 @@ internal class PdfDocument private constructor(
         }
     }
 
+    fun select(index: Int, from: Point, to: Point): TextTarget? {
+        if (pdfium == null) return if (Build.VERSION.SDK_INT >= 35) selectNative(index, from, to) else null
+        val words = pdfium.layout(index)?.takeIf { it.hasReadableText() }
+            ?.passage(from.x.toFloat() to from.y.toFloat(), to.x.toFloat() to to.y.toFloat()) ?: return null
+        return TextTarget(index, words.joinToString(" ") { it.text }, boxes = words.map { it.bounds.rect() })
+    }
+
     @RequiresApi(35)
     @Synchronized
-    fun select(index: Int, from: Point, to: Point): TextTarget? {
+    private fun selectNative(index: Int, from: Point, to: Point): TextTarget? {
         if (closed) return null
         return source.renderer.openPage(index - 1).use { page ->
             val selected = runCatching { page.selectContent(SelectionBoundary(from), SelectionBoundary(to)) }
@@ -353,14 +369,11 @@ internal class PdfDocument private constructor(
         }
     }
 
-    @RequiresApi(35)
     suspend fun wordsUnder(index: Int, mark: PdfInkMark): List<PdfTextWord> = wordsAt(index, mark::covers)
 
-    @RequiresApi(35)
     suspend fun wordsUnder(index: Int, marks: List<PdfInkMark>): List<PdfTextWord> =
         wordsAt(index) { box -> marks.any { it.covers(box) } }
 
-    @RequiresApi(35)
     suspend fun wordAt(index: Int, point: Point): TextTarget? {
         val word = wordsAt(index) { box ->
             point.x.toFloat() in box.left..box.right && point.y.toFloat() in box.top..box.bottom
@@ -368,8 +381,14 @@ internal class PdfDocument private constructor(
         return TextTarget(index, word.text, boxes = listOf(word.bounds.rect()))
     }
 
+    private suspend fun wordsAt(index: Int, contains: (PageBox) -> Boolean): List<PdfTextWord> = when {
+        pdfium != null -> pdfium.layout(index)?.takeIf { it.hasReadableText() }?.lines?.flatMap { line -> line.words.filter { contains(it.bounds) } }.orEmpty()
+        Build.VERSION.SDK_INT >= 35 -> nativeWordsAt(index, contains)
+        else -> emptyList()
+    }
+
     @RequiresApi(35)
-    private suspend fun wordsAt(index: Int, contains: (PageBox) -> Boolean): List<PdfTextWord> = withActiveRenderer {
+    private suspend fun nativeWordsAt(index: Int, contains: (PageBox) -> Boolean): List<PdfTextWord> = withActiveRenderer {
         if (closed) return@withActiveRenderer emptyList()
         val job = coroutineContext
         source.renderer.openPage(index - 1).use { page ->
@@ -402,8 +421,15 @@ internal class PdfDocument private constructor(
         }
     }
 
+    /** The page's own text, or null when it has none to be read. */
+    suspend fun embeddedLayout(index: Int): PdfTextLayout? = when {
+        pdfium != null -> pdfium.layout(index)
+        Build.VERSION.SDK_INT >= 35 -> nativeLayout(index)
+        else -> null
+    }
+
     @RequiresApi(35)
-    suspend fun embeddedLayout(index: Int): PdfTextLayout? = withActiveRenderer {
+    private suspend fun nativeLayout(index: Int): PdfTextLayout? = withActiveRenderer {
         if (closed) return@withActiveRenderer null
         source.renderer.openPage(index - 1).use { page ->
             val lookups = mutableMapOf<String, ArrayDeque<PageBox>>()
@@ -436,8 +462,14 @@ internal class PdfDocument private constructor(
         }
     }
 
+    suspend fun splitEmbeddedColumns(index: Int, layout: PdfTextLayout, gaps: Map<Int, PdfRowGap>): PdfTextLayout = when {
+        pdfium != null -> layout.splitAtGaps(gaps)
+        Build.VERSION.SDK_INT >= 35 -> splitNativeColumns(index, layout, gaps)
+        else -> layout
+    }
+
     @RequiresApi(35)
-    suspend fun splitEmbeddedColumns(
+    private suspend fun splitNativeColumns(
         index: Int, layout: PdfTextLayout, gaps: Map<Int, PdfRowGap>,
     ): PdfTextLayout = withActiveRenderer {
         if (closed || gaps.isEmpty()) return@withActiveRenderer layout
@@ -556,6 +588,7 @@ internal class PdfDocument private constructor(
         figures.evictAll()
         pageBounds.evictAll()
         scratch.release()
+        pdfium?.close()
         source.close()
     }
 

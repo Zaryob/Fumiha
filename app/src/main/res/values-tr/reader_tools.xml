@@ -13,7 +13,6 @@
     <string name="tools_ocr_counts">%1$d yeni metin · %2$d önbellekten · %3$d metin bulunamadı</string>
     <string name="tools_ocr_failures">İşlenemeyen sayfa sayısı %1$d</string>
     <string name="tools_ocr_coverage_native">Arama PDF metin katmanını ve önbellekteki OCR metnini kapsar.</string>
-    <string name="tools_ocr_coverage_only">Bu Android sürümünde arama önbellekteki OCR metnini kapsar.</string>
     <string name="tools_ocr_coverage_loading">Arama kapsamı güncelleniyor…</string>
     <string name="tools_ocr_coverage_failed">OCR kapsamı kontrol edilemedi.</string>
     <string name="tools_ocr_coverage_none">Henüz önbellekte OCR metni olan sayfa yok.</string>

@@ -4,7 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Point
 import android.text.Html
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.net.Uri
@@ -1331,7 +1330,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val layout = withContext(Dispatchers.IO) {
                 when (document) {
                     is PdfDocument -> {
-                        val native = if (Build.VERSION.SDK_INT >= 35) runCatching { document.embeddedLayout(page) }.getOrNull() else null
+                        val native = runCatching { document.embeddedLayout(page) }.getOrNull()
                         if (native != null && native.lines.isNotEmpty()) native
                         else pdfTextReader.cachedPage(book, document, page)?.let {
                             PdfTextLayout(it.width, it.height, it.blocks.flatMap(PdfTextBlock::lines))
@@ -2696,16 +2695,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
             val selection = withContext(Dispatchers.IO) {
-                val native = if (Build.VERSION.SDK_INT >= 35) {
-                    try {
-                        val word = if (from == to) pdf.wordAt(page, from) else null
-                        word ?: pdf.select(page, from, to)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        null
-                    }
-                } else null
+                val native = try {
+                    val word = if (from == to) pdf.wordAt(page, from) else null
+                    word ?: pdf.select(page, from, to)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
                 native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
             } ?: recognizeAndSelect(pdf, book, page, from, to)
             if (document !== pdf || state.i("r.page") != page) return@launch
@@ -2854,7 +2851,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         forceOcr: Boolean,
         shownSize: Pair<Float, Float>?,
     ): List<PdfTextWord> = withContext(Dispatchers.IO) {
-        val embedded = if (fixed is PdfDocument && !forceOcr && Build.VERSION.SDK_INT >= 35) {
+        val embedded = if (fixed is PdfDocument && !forceOcr) {
             val dimensions = shownSize ?: fixed.renderForText(page, edge = 1)?.let { raster ->
                 raster.bitmap.recycle()
                 raster.width.toFloat() to raster.height.toFloat()
@@ -4196,7 +4193,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     val book = readingBook ?: return false
                     viewModelScope.launch {
                         val layout = withContext(Dispatchers.IO) {
-                            val native = if (Build.VERSION.SDK_INT >= 35) runCatching { activeDoc.embeddedLayout(page) }.getOrNull() else null
+                            val native = runCatching { activeDoc.embeddedLayout(page) }.getOrNull()
                             if (native != null && native.lines.isNotEmpty()) native
                             else pdfTextReader.cachedPage(book, activeDoc, page)?.let {
                                 PdfTextLayout(it.width, it.height, it.blocks.flatMap(PdfTextBlock::lines))
@@ -5397,7 +5394,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionJob?.cancel()
         pdfSelectionJob = viewModelScope.launch {
             val extracted = withContext(Dispatchers.IO) {
-                val native = if (Build.VERSION.SDK_INT >= 35) runCatching { pdf.select(page, from, to) }.getOrNull() else null
+                val native = runCatching { pdf.select(page, from, to) }.getOrNull()
                 native ?: pdfTextReader.cachedPage(book, pdf, page)?.selectText(page, from, to)
             }
             if (document !== pdf || state.i("r.page") != page) return@launch

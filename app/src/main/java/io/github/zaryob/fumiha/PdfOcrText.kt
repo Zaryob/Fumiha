@@ -58,19 +58,16 @@ internal fun PdfPageText.withMissingLines(scan: PdfPageText): PdfPageText {
 }
 
 /** A paragraph as it is read aloud, with the lines of the page its characters came from. */
-internal class PdfSpeechBlock(val text: String, private val lines: List<Pair<IntRange, PageBox?>>) {
+internal class PdfSpeechBlock(val text: String, private val lines: List<Pair<IntRange, PdfTextLine>>) {
     /**
      * Where the characters from [start] until [end] of [text] lie: the whole of the lines between,
      * and of the first and last line only the part the sentence covers. Taken whole, those two
      * marked the end of the sentence before and the start of the one after as well.
      */
-    fun boxes(start: Int, end: Int): List<PageBox> = lines.mapNotNull { (range, box) ->
-        if (box == null || range.isEmpty() || range.first >= end || range.last < start) return@mapNotNull null
-        val length = range.last - range.first + 1
-        val from = (start - range.first).coerceAtLeast(0).toFloat() / length
-        val to = (end - range.first).coerceAtMost(length).toFloat() / length
-        if (rightToLeft) box.copy(left = box.right - box.width * to, right = box.right - box.width * from)
-        else box.copy(left = box.left + box.width * from, right = box.left + box.width * to)
+    fun boxes(start: Int, end: Int): List<PageBox> = lines.mapNotNull { (range, line) ->
+        if (range.isEmpty() || range.first >= end || range.last < start) return@mapNotNull null
+        val shown = text.substring(range.first, range.last + 1)
+        line.part(shown, (start - range.first).coerceAtLeast(0), (end - range.first).coerceAtMost(shown.length), rightToLeft)
     }
 
     private val rightToLeft = text.count { Character.getDirectionality(it) in RIGHT_TO_LEFT } > text.length / 3
@@ -78,6 +75,40 @@ internal class PdfSpeechBlock(val text: String, private val lines: List<Pair<Int
     private companion object {
         val RIGHT_TO_LEFT = setOf(Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC)
     }
+}
+
+/**
+ * Where the letters of [shown], this line's text as it is read, from [start] until [end] lie: from
+ * word to word where the place of each is known, and else by their share of the line.
+ */
+internal fun PdfTextLine.part(shown: String, start: Int, end: Int, rightToLeft: Boolean = false): PageBox? {
+    val box = bounds ?: return null
+    if (start >= end || shown.isEmpty()) return null
+    if (!rightToLeft && words.isNotEmpty()) {
+        fun Char.counts() = !isWhitespace() && this != '\u00ad' && this != '\u200b' && this != '\ufeff'
+        val sizes = words.map { word -> word.text.count { it.counts() } }
+        val total = shown.count { it.counts() }
+        // The hyphen of a word that goes on in the next line is left out of what is read.
+        if (sizes.sum() - total in 0..1) {
+            val from = shown.take(start).count { it.counts() }
+            val to = from + shown.substring(start, end).count { it.counts() }
+            var at = 0
+            val parts = words.mapIndexedNotNull { index, word ->
+                val first = at
+                at += sizes[index]
+                if (sizes[index] == 0 || first >= to || at <= from) return@mapIndexedNotNull null
+                val left = (from - first).coerceAtLeast(0).toFloat() / sizes[index]
+                val right = (to - first).coerceAtMost(sizes[index]).toFloat() / sizes[index]
+                word.bounds.copy(left = word.bounds.left + word.bounds.width * left, right = word.bounds.left + word.bounds.width * right)
+            }
+            // As high as the line, so that a mark under it does not step up and down with the letters.
+            return parts.reduceOrNull(PageBox::union)?.copy(top = box.top, bottom = box.bottom)
+        }
+    }
+    val from = start.toFloat() / shown.length
+    val to = end.toFloat() / shown.length
+    return if (rightToLeft) box.copy(left = box.right - box.width * to, right = box.right - box.width * from)
+    else box.copy(left = box.left + box.width * from, right = box.left + box.width * to)
 }
 
 /** A change of indentation can split a single sentence into several OCR blocks. */
@@ -101,18 +132,18 @@ private fun PdfTextLine.isMarginNumber(height: Int): Boolean {
 /** Keep the original line boxes even when a word spans two lines or blocks. */
 internal fun PdfPageText.speechBlocks(running: Set<PdfTextLine> = emptySet()): List<PdfSpeechBlock> = buildList {
     val notes = footnoteLines()
-    val lines = mutableListOf<Pair<String, PageBox?>>()
+    val lines = mutableListOf<Pair<String, PdfTextLine>>()
     fun flush() {
         if (lines.isEmpty()) return
         val text = StringBuilder()
-        val ranges = lines.mapIndexed { index, (line, bounds) ->
+        val ranges = lines.mapIndexed { index, (line, source) ->
             val next = lines.getOrNull(index + 1)?.first
             val wraps = next != null && wrapsWord(line, next)
             val start = text.length
             text.append(if (wraps) line.dropLast(1) else line)
             val range = start until text.length
             if (!wraps && next != null && line.last() !in "'’" && next.first() !in ".,;:!?") text.append(' ')
-            range to bounds
+            range to source
         }
         add(PdfSpeechBlock(text.toString(), ranges))
         lines.clear()
@@ -129,13 +160,13 @@ internal fun PdfPageText.speechBlocks(running: Set<PdfTextLine> = emptySet()): L
             if (line.isSpeechPageLabel(height) || line in notes || line in running) continue
             val previous = lines.lastOrNull()
             if (index == 0 && previous != null && !wrapsWord(previous.first, clean)) {
-                val prior = previous.second
+                val prior = previous.second.bounds
                 val adjacent = prior == null || box == null ||
                     (box.top >= prior.top && box.top - prior.bottom < maxOf(prior.height, box.height) * 1.6f &&
                         box.left < prior.right && box.right > prior.left)
                 if (!adjacent || !continuesSpeech(previous.first, clean)) flush()
             }
-            lines += clean to box
+            lines += clean to line
         }
     }
     flush()
@@ -217,7 +248,12 @@ private fun PdfTextBlock.findInParagraph(
         val end = match + needle.length
         if (joins.isEmpty() || joins.any { it > match && it < end }) {
             val matchingLines = ranges.indices.filter { !ranges[it].isEmpty() && ranges[it].first < end && ranges[it].last >= match }
-            val bounds = matchingLines.mapNotNull { linesIndex -> this@findInParagraph.lines[linesIndex].bounds?.rect() }
+            val bounds = matchingLines.mapNotNull { index ->
+                val line = this@findInParagraph.lines[index]
+                // Without the place of each word the whole line is shown rather than a guess at a part of it.
+                if (line.words.isEmpty()) line.bounds?.rect()
+                else line.part(lines[index], (match - ranges[index].first).coerceAtLeast(0), (end - ranges[index].first).coerceAtMost(lines[index].length))?.rect()
+            }
             val excerpt = paragraph.substring((match - 42).coerceAtLeast(0), (end + 48).coerceAtMost(paragraph.length))
             yield((matchingLines.firstOrNull() ?: 0) to TextTarget(page, excerpt, boxes = bounds))
         }

@@ -14,7 +14,6 @@
     <string name="tools_ocr_counts">新しいテキスト %1$d · 再利用 %2$d · テキストなし %3$d</string>
     <string name="tools_ocr_failures">処理できなかったページ：%1$d</string>
     <string name="tools_ocr_coverage_native">検索には PDF のテキストレイヤーと保存済みの OCR テキストを使用します。</string>
-    <string name="tools_ocr_coverage_only">この Android バージョンでは、検索に保存済みの OCR テキストを使用します。</string>
     <string name="tools_ocr_coverage_loading">検索対象を更新しています…</string>
     <string name="tools_ocr_coverage_failed">OCR の対象範囲を確認できませんでした。</string>
     <string name="tools_ocr_coverage_none">保存済みの OCR テキストがあるページはありません。</string>

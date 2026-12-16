@@ -3,7 +3,6 @@ package io.github.zaryob.fumiha
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
-import android.os.Build
 import android.util.AtomicFile
 import android.util.LruCache
 import com.google.mlkit.common.MlKit
@@ -144,8 +143,8 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         mutex.withLock {
             activate(document)
             pages.get(page)?.let { return@withLock it }
-            val embedded = if (Build.VERSION.SDK_INT >= 35) document.embeddedLayout(page) else null
-            val result = if (Build.VERSION.SDK_INT >= 35 && embedded != null && embedded.hasReadableText()) {
+            val embedded = document.embeddedLayout(page)
+            val result = if (embedded != null && embedded.hasReadableText()) {
                 val raster = document.renderForText(page, edge = 384)
                 val layout = try {
                     if (raster == null) embedded

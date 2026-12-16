@@ -162,6 +162,7 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
             OpenPdf(
                 PdfRenderer(descriptor), stamp = stat?.let { "${it.st_mtime}:${it.st_size}" },
                 revision = stat?.let { "${it.st_dev}:${it.st_ino}:${it.st_mtime}:${it.st_size}" },
+                reopen = { resolver.openFileDescriptor(uri, "r") },
             )
         } catch (_: IllegalArgumentException) {
             descriptor.close()
@@ -169,7 +170,7 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
             try {
                 val local = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
                 try {
-                    OpenPdf(PdfRenderer(local), file)
+                    OpenPdf(PdfRenderer(local), file, reopen = { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) })
                 } catch (error: Exception) {
                     local.close()
                     throw error
@@ -228,6 +229,8 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
  */
 internal class OpenPdf(
     val renderer: PdfRenderer, private val copy: File? = null, val stamp: String? = null, val revision: String? = null,
+    /** The same file once more, for another reader of it. */
+    val reopen: () -> ParcelFileDescriptor? = { null },
 ) : Closeable {
     override fun close() {
         try {

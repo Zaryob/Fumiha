@@ -13,7 +13,6 @@
     <string name="tools_ocr_counts">%1$d with new text · %2$d reused · %3$d with no text found</string>
     <string name="tools_ocr_failures">Pages that could not be processed: %1$d</string>
     <string name="tools_ocr_coverage_native">Search uses the PDF text layer and cached OCR text.</string>
-    <string name="tools_ocr_coverage_only">Search uses cached OCR text on this Android version.</string>
     <string name="tools_ocr_coverage_loading">Updating search coverage…</string>
     <string name="tools_ocr_coverage_failed">Could not check OCR coverage.</string>
     <string name="tools_ocr_coverage_none">There are no pages with cached OCR text.</string>

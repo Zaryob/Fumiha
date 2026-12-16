@@ -2,7 +2,6 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.ui.BlackSlider
 import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -176,7 +175,7 @@ internal fun PdfOcrView(snapshot: PdfOcrSnapshot, dispatch: (String) -> Unit) {
                         }
                     }
                     HorizontalDivider(color = Color.Black)
-                    Text(stringResource(if (Build.VERSION.SDK_INT >= 35) R.string.tools_ocr_coverage_native else R.string.tools_ocr_coverage_only),
+                    Text(stringResource(R.string.tools_ocr_coverage_native),
                         color = Color.Black)
                     val coverage = snapshot.searchable
                     Text(when {
