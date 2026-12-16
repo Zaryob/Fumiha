@@ -101,4 +101,4 @@ The books in the screenshots are in the public domain: *Alice's Adventures in Wo
 
 ## License
 
-Fumiha is free software under the [GNU General Public License v3.0](LICENSE). The libraries it uses and their licences are listed in the app under **Settings → About**.
+Fumiha is free software under the [GNU General Public License v3.0](LICENSE). The libraries it uses and their licences are listed in the app under **Settings → About**. Scanned Turkish pages are read with the words of the [Turkish Data Depository's Hunspell dictionary](https://github.com/tdd-ai/hunspell-tr) (MPL-2.0), which [scripts/TurkishWords.java](scripts/TurkishWords.java) turns into the app's word list.

@@ -294,23 +294,27 @@ private val ocrToken = Regex("""[^\s.,;:!?"'’()\[\]]+""")
 /**
  * The page as a Turkish reader wrote it, where the recognition, which knows the alphabet but not the
  * language, misread one of its letters: a dotless ı taken for the digit 1, a Hungarian ű or ő for ü
- * or ö, a capital Ş or Ç read small at the head of a word in capitals. Nothing is added or taken away,
- * so every word keeps the place it was found in.
+ * or ö, a capital Ş or Ç read small at the head of a word in capitals. With the Turkish [words] at
+ * hand a dotless ı that was not seen at all, or seen as an i, is restored where only one word can have
+ * been meant. A word changes in its line as it does by itself, so every word keeps its place.
  */
-internal fun PdfPageText.withTurkishLetters(): PdfPageText {
+internal fun PdfPageText.withTurkishLetters(words: TurkishWords? = null): PdfPageText {
     if (!recognized) return this
     val lines = blocks.flatMap { it.lines }
     if (lines.sumOf { line -> line.text.count { it in TURKISH_ONLY } } < 3) return this
     return copy(blocks = blocks.map { block ->
         PdfTextBlock(block.lines.map { line ->
-            line.copy(text = turkishOcrFixes(line.text), words = line.words.map { it.copy(text = turkishOcrFixes(it.text)) })
+            line.copy(text = turkishOcrFixes(line.text, words), words = line.words.map { it.copy(text = turkishOcrFixes(it.text, words)) })
         })
     })
 }
 
-internal fun turkishOcrFixes(text: String): String {
+internal fun turkishOcrFixes(text: String, words: TurkishWords? = null): String {
     val letters = text.map { when (it) { 'ű' -> 'ü'; 'ő' -> 'ö'; 'Ű' -> 'Ü'; 'Ő' -> 'Ö'; else -> it } }.joinToString("")
-    return ocrToken.replace(letters) { turkishWord(it.value) }
+    return ocrToken.replace(letters) { found ->
+        val word = turkishWord(found.value)
+        words?.restoreDotlessI(word) ?: word
+    }
 }
 
 private fun turkishWord(word: String): String {

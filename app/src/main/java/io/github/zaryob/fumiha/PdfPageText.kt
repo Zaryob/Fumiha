@@ -375,7 +375,9 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     private suspend fun recognize(
         document: FixedPageDocument, page: Int, batch: PdfOcrBatch? = null,
         options: PdfOcrOptions = PdfOcrOptions(),
-    ): PdfPageText = recognizeAsIs(document, page, batch, options).withTurkishLetters()
+    ): PdfPageText = recognizeAsIs(document, page, batch, options).withTurkishLetters(turkishWords())
+
+    private fun turkishWords() = TurkishWords.get(application)
 
     private suspend fun recognizeAsIs(
         document: FixedPageDocument, page: Int, batch: PdfOcrBatch?, options: PdfOcrOptions,
@@ -446,7 +448,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     private fun readCache(file: File, touch: Boolean = true): PdfPageText? = runCatching {
         if (!file.isFile) return null
         // What was recognised before the letters were looked over is looked over as it is read.
-        PdfPageText.decode(AtomicFile(file).readFully().toString(Charsets.UTF_8)).withTurkishLetters()
+        PdfPageText.decode(AtomicFile(file).readFully().toString(Charsets.UTF_8)).withTurkishLetters(turkishWords())
             .also { if (touch) file.setLastModified(System.currentTimeMillis()) }
     }.getOrNull()
 

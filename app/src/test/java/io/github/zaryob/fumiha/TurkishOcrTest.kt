@@ -33,4 +33,23 @@ class TurkishOcrTest {
         val native = turkish.copy(recognized = false)
         assertSame(native, native.withTurkishLetters())
     }
+
+    private val words by lazy { TurkishWords(java.io.File("src/main/assets/dictionaries/tr.dawg").readBytes()) }
+
+    @Test fun theDictionaryKnowsTurkishWordsAndNothingElse() {
+        for (word in listOf("kaldırımda", "ışıklar", "sıradan", "ayının", "güvercin", "öğretmen", "ve", "bir")) assertEquals(word, true, words.has(word))
+        for (word in listOf("kaldrmda", "ışiklar", "sradan", "kapidan", "ışık1ar", "")) assertEquals(word, false, words.has(word))
+    }
+
+    @Test fun aDotlessIThatWasNotSeenIsRestoredWhereOnlyOneWordFits() {
+        val misread = "Çocuklar ıslak kaldrmda koşuşuyor, Işiklar söndü, sradan bir gün, kapidan çıktı."
+        assertEquals("Çocuklar ıslak kaldırımda koşuşuyor, Işıklar söndü, sıradan bir gün, kapıdan çıktı.",
+            turkishOcrFixes(misread, words))
+        assertEquals("KALDIRIMDA", turkishOcrFixes("KALDRMDA", words))
+    }
+
+    @Test fun wordsTheDictionaryKnowsOrThatAreNotTurkishAreLeftAlone() {
+        val text = "Paul, Jessica ve Arrakis; iki kişi bir ilin içinde. Duke Leto Atreides, Kuisatz Haderah."
+        assertEquals(text, turkishOcrFixes(text, words))
+    }
 }

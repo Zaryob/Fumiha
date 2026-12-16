@@ -223,6 +223,12 @@ def main():
     out += ["--- Supertonic 3 (natural voices, downloaded only when the reader asks for them)",
             "Copyright (c) Supertone Inc. Model: OpenRAIL-M licence, with its use restrictions. Reference code: MIT License.",
             "https://huggingface.co/Supertone/supertonic-3", ""]
+    # Not a library either: the words of a dictionary, turned by scripts/TurkishWords.java into dictionaries/tr.dawg.
+    out += ["--- hunspell-tr (Turkish words, used to read scanned Turkish pages)",
+            "Copyright (c) Turkish Data Depository (Ali Safaya, Arda Göktoğan, Deniz Yuret, Emirhan Kurtuluş, Taner Sezer).",
+            "Mozilla Public License 2.0, as follows. Source: https://github.com/tdd-ai/hunspell-tr, commit 7302eca5f3652fe7ae3d3ec06c44697c97342b4e",
+            "",
+            (ROOT / "scripts/licenses/mpl-2.0.txt").read_text().strip(), ""]
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "third_party.txt").write_text("\n".join(out).rstrip() + "\n")
     (OUT / "fumiha.txt").write_text((ROOT / "LICENSE").read_text())
