@@ -133,6 +133,7 @@
     <string name="prepare_channel">Preparing speech</string>
     <string name="prepare_running">Preparing the chapter, %1$d%%</string>
     <string name="prepare_started">The chapter is being prepared. You can close the book or turn the screen off.</string>
+    <string name="prepare_started_time">The chapter is being prepared, which takes about %1$d min. You can close the book or turn the screen off.</string>
     <string name="prepare_done">The chapter is ready to be heard without a pause.</string>
     <string name="prepare_advice">This device makes the voice more slowly than it speaks. Prepare the chapter first: More.</string>
     <string name="prepare_clear">Delete kept speech (%1$d MB)</string>

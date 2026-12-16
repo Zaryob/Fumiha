@@ -89,4 +89,18 @@ class SpeechSoundTest {
         val loud = ShortArray(rate) { if (it / 40 % 2 == 0) Short.MAX_VALUE else Short.MIN_VALUE }
         assertEquals(loud.size, softened(loud, rate).size)
     }
+
+    @Test fun sentencesSpokenInOneGoArePartedWhereTheVoiceRests() {
+        // Said for so many tenths of a second each, with a rest after it; the second has a comma in it.
+        fun spoken(vararg parts: Pair<Double, Double>) = parts.fold(ShortArray(0)) { all, (said, rest) -> all + tone(200.0, 9_000.0, (said * 1000).toInt()) + ShortArray((rate * rest).toInt()) }
+        val sound = spoken(.5 to .3, 1.0 to .2, 1.0 to .3, .4 to .3, .9 to .0)
+        val cuts = sentenceCuts(sound, rate, listOf(5, 20, 4, 9))
+        val places = listOf(.65, 3.15, 3.85)
+        assertEquals(places.size, cuts.size)
+        for ((place, cut) in places.zip(cuts)) assertEquals(place, cut / rate.toDouble(), .03)
+        // The third runs into the fourth: only what comes before is certain.
+        assertEquals(1, sentenceCuts(spoken(1.0 to .3, 2.5 to .3, 1.0 to .0), rate, listOf(10, 10, 15, 10)).size)
+        assertEquals(emptyList<Int>(), sentenceCuts(tone(2_000.0, 9_000.0), rate, listOf(10, 10)))
+        assertEquals(emptyList<Int>(), sentenceCuts(ShortArray(rate), rate, listOf(10, 10)))
+    }
 }

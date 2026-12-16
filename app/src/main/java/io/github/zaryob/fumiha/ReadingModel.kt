@@ -99,7 +99,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -110,6 +109,8 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -3028,7 +3029,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 report(app.getString(R.string.tools_no_readable_text))
                 return@launch
             }
-            notice(R.string.prepare_started)
+            // Letters to seconds of speech, as the voice speaks them on the whole.
+            val minutes = voicePace.cost?.let { (letters / 15f * it.load(VoiceCost.FULL_STEPS) / 60).roundToInt() } ?: 0
+            notice(if (minutes > 1) app.getString(R.string.prepare_started_time, minutes) else app.getString(R.string.prepare_started))
             VoicePrepare.start(app, preferences, speechVoice(), locale,
                 readingBook?.title.orEmpty(), texts)
         }
@@ -3296,7 +3299,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      */
     private suspend fun openSpeech(locale: Locale, onWaiting: (Boolean) -> Unit): SpeechEngine {
         val app = getApplication<Application>()
-        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), ::softVoice, onWaiting)
+        fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), ::softVoice, onWaiting = onWaiting)
         if (speaksNaturally()) return natural()
         val device = deviceSpeech()
         if (!neuralVoice.installed) return device
@@ -3868,9 +3871,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     // Every sentence met so far, so the reading can go back as well as on.
                     val source = sentences.produceIn(this)
                     val met = ArrayList<Spoken>()
-                    suspend fun sentence(index: Int): Spoken? {
+                    val meeting = Mutex()
+                    suspend fun sentence(index: Int): Spoken? = meeting.withLock {
                         while (met.size <= index) met += source.receiveCatching().getOrNull() ?: return null
-                        return met[index]
+                        met[index]
                     }
                     var at = 0
                     while (sentence(at)?.before == true) at++
@@ -3878,20 +3882,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     val held = if (natural) 4 else 2
                     val handed = ArrayDeque<Pair<Deferred<Boolean>, Int>>()
                     var current: Spoken? = null
-                    // On a device that barely keeps up a pause is used to make what comes next.
-                    suspend fun resumed() = coroutineScope {
-                        if (speechPaused.value && speech is NeuralSpeech && voicePace.behind) launch {
-                            var letters = 0
-                            var index = at
-                            // Left by itself rather than cancelled, which could lose the sentence just received.
-                            while (speechPaused.value && letters < PAUSE_LETTERS) {
-                                val item = sentence(index++) ?: break
-                                letters += item.text.length
-                                speech.makeAhead(item.text)
+                    // A device that makes speech more slowly than it speaks is never left idle: while a
+                    // sentence sounds, or the reading is paused, it makes the next ten minutes.
+                    makingAhead = if (speech is NeuralSpeech) launch {
+                        var next = at
+                        while (true) {
+                            next = maxOf(next, at + held)
+                            val letters = (at + held until minOf(next, met.size)).sumOf { met[it].text.length }
+                            if (!voicePace.behind || letters >= AHEAD_LETTERS) {
+                                delay(1_000)
+                                continue
                             }
+                            val item = sentence(next) ?: break
+                            val place = next++
+                            speech.makeAhead(item.text) { place > at }
                         }
-                        speechPaused.first { !it }
-                    }
+                    } else null
+                    suspend fun resumed() = speechPaused.first { !it }
                     while (true) {
                         resumed()
                         if (handed.isEmpty() && speechSkip != 0) {
@@ -3936,6 +3943,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         // restartSentence already flushed the engine. Resume with the interrupted sentence.
                         handed.clear()
                     }
+                    makingAhead?.cancel()
                     source.cancel()
                     if (!spoke) report(app.getString(R.string.tools_no_readable_text))
                 }
@@ -3948,6 +3956,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 report(app.getString(R.string.tools_speech_error))
             } finally {
                 if (run == narrationRun) {
+                    makingAhead?.cancel()
                     ReadAloud.stop()
                     speechEngine = null
                     speechPaused.value = false
@@ -3961,6 +3970,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private var speechFollow: Job? = null
+
+    /** Hands the voice what comes after the sentences it holds, for as long as the reading goes on. */
+    private var makingAhead: Job? = null
     private var pendingSpeechFollow: (() -> Unit)? = null
 
     /** Ask the laid-out EPUB for the first character on the next screen. Only revisit the
@@ -5859,8 +5871,8 @@ private const val PREPARED_LETTERS = 110_000
 private const val LANGUAGE_SAMPLE = 1_600
 private const val NOTICE_MS = 9_000L
 
-/** Some three minutes of speech, made while the reading is paused. */
-private const val PAUSE_LETTERS = 2_700
+/** Some ten minutes of speech. */
+private const val AHEAD_LETTERS = 9_000
 private const val SPOKEN_NAMES = "speech.names"
 
 /** How long the reading speed must stand still before the sentence is spoken again at it. */

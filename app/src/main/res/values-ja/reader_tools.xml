@@ -134,6 +134,7 @@
     <string name="prepare_channel">音声の準備</string>
     <string name="prepare_running">章を準備中 %1$d%%</string>
     <string name="prepare_started">章を準備しています。本を閉じても画面を消しても続きます。</string>
+    <string name="prepare_started_time">章を準備しています。約%1$d分かかります。本を閉じても画面を消しても続きます。</string>
     <string name="prepare_done">章の準備ができました。途切れずに聴けます。</string>
     <string name="prepare_advice">この端末では声の生成が追いつきません。「その他」から章を準備してください。</string>
     <string name="prepare_clear">保存した音声を削除（%1$d MB）</string>

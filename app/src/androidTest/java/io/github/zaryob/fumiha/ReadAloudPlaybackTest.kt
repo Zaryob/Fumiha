@@ -114,6 +114,40 @@ class ReadAloudPlaybackTest {
         kept.clear()
     }
 
+    /** On a slow device short sentences are made in one go; each is still kept by itself, and is the same words. */
+    @Test fun shortSentencesMadeTogetherAreToldApart(): Unit = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        val tr = Locale.forLanguageTag("tr")
+        val kept = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
+        val texts = listOf(
+            "\"Kapıyı kim açtı?\"", "\"Ben açtım,\" dedi Elif.", "\"Neden?\"", "Kimse cevap vermedi.", "\"Dışarıda biri var,\" diye fısıldadı çocuk.",
+            "\"Hayır.\"", "\"Gördüm ama...\"", "Elif pencereye gitti, perdeyi araladı, sokağa baktı.", "Bomboştu.", "\"Gel, otur şuraya.\"",
+            "\"Peki.\"", "Yağmur başlamıştı.", "\"Annem ne zaman gelecek?\" diye sordu.", "\"Yarın.\"", "\"Söz mü?\"", "\"Söz!\"",
+        )
+        for (voice in listOf("M3", "F1")) {
+            fun sound(text: String) = kept.read(kept.key(voice, neuralPrompt(text, tr), true))
+            suspend fun made(together: Boolean): Pair<List<Int>, Long> {
+                kept.clear()
+                NeuralSpeech(store, VoicePace(context.getSharedPreferences("pace-test", 0)), kept, behind = { together }).use { engine ->
+                    assertTrue(engine.prepare(tr, NEURAL_VOICE + voice))
+                    engine.prepareAll(listOf("Bir.")) {}
+                    val began = SystemClock.elapsedRealtime()
+                    texts.forEach { engine.makeAhead(it) }
+                    await("Not all was made", 120_000) { texts.all { sound(it) != null } }
+                    return texts.map { speechWithin(sound(it)!!, 44_100).count() / 441 } to SystemClock.elapsedRealtime() - began
+                }
+            }
+            val (alone, one) = made(false)
+            val (parted, two) = made(true)
+            Log.i("FumihaSpeechTest", "$voice alone $one ms, together $two ms")
+            // No two readings are alike, and a breath may count as speech in one of them.
+            val strange = texts.indices.filter { parted[it] !in alone[it] * 5 / 10 - 10..alone[it] * 17 / 10 + 10 }
+            assertTrue(strange.joinToString { "$voice, ${texts[it]}: ${alone[it]} and ${parted[it]}" }, strange.size <= 1)
+        }
+        kept.clear()
+    }
+
     /** What was heard at one speed was made again for another, and going back a sentence waited for it. */
     @Test fun anotherSpeedNeedsNothingMadeAgain(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)
@@ -161,14 +195,23 @@ class ReadAloudPlaybackTest {
             assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
             texts.forEach { engine.makeAhead(it) }
             await("They were not made") { texts.all(::made) }
-            repeat(12) { engine.makeAhead("Bu cümle henüz istenmedi ve sırada bekliyor, sayısı da $it.") }
+            val passed = "Bu cümle artık istenmiyor."
+            engine.makeAhead(passed) { false }
+            val waiting = List(6) { "Bu cümle henüz istenmedi ve sırada bekliyor, sayısı da $it." }
+            waiting.forEach { engine.makeAhead(it) }
+            // One that is kept sounds at once, and one that is not goes before all that wait.
             val asked = SystemClock.elapsedRealtime()
             var heard = 0L
-            val done = engine.enqueue(texts[2], 1f) { heard = SystemClock.elapsedRealtime() - asked }
-            withTimeout(30_000) { assertTrue(done.await()) }
+            val urgent = "Pencereyi açtı."
+            val done = listOf(texts[2], urgent).map { text -> engine.enqueue(text, 1f) { if (text == texts[2]) heard = SystemClock.elapsedRealtime() - asked } }
+            withTimeout(30_000) { done.forEach { assertTrue(it.await()) } }
+            assertTrue(made(urgent))
+            // What gave way is begun again, and nothing of it is lost.
+            await("What waited was not made") { waiting.all(::made) }
+            assertTrue(!made(passed))
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             Log.i("FumihaSpeechTest", "heard after $heard ms with more being made")
-            assertTrue("$heard ms", heard in 1..1_500)
+            assertTrue("$heard ms", heard in 1..400)
         }
         kept.clear()
     }
@@ -235,8 +278,8 @@ class ReadAloudPlaybackTest {
         kept.clear()
     }
 
-    private fun await(message: String, ready: () -> Boolean) {
-        val end = SystemClock.elapsedRealtime() + 20_000
+    private fun await(message: String, millis: Long = 20_000, ready: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + millis
         while (SystemClock.elapsedRealtime() < end) {
             if (ready()) return
             SystemClock.sleep(80)
