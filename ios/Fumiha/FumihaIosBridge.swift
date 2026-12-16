@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegate {
     private enum PickerMode {
         case importPDF
+        case importFolder
         case restoreBackup
         case exportBackup(URL)
     }
@@ -423,7 +424,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func openBook(uiId: Int32) {
         guard var book = bookById[uiId] else { return }
         guard let doc = PDFDocument(url: store.pdf(book)) else {
-            showMessage("PDF açılamadı.")
+            showMessage(BookError.unreadable.localizedDescription)
             return
         }
         cancelReaderTasks()
@@ -460,7 +461,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let arg = payload.contains(":") ? String(payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? "") : ""
 
         switch sub {
-        case "openFile", "import":
+        case "import":
+            controller.reduceAction(action: "sheet:")
+            presentPicker(UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false),
+                          allowsMultiple: false, mode: .importFolder)
+            return true
+
+        case "openFile":
+            controller.reduceAction(action: "sheet:")
             presentPicker(
                 UIDocumentPickerViewController(forOpeningContentTypes: [.pdf], asCopy: true),
                 allowsMultiple: true,
@@ -811,17 +819,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pickerMode = nil
 
         switch mode {
-        case .importPDF:
+        case .importPDF, .importFolder:
             Task { @MainActor in
                 var imported = 0
-                for url in urls {
-                    if (try? await store.importPDF(from: url)) != nil {
-                        imported += 1
+                if case .importFolder = mode, let folder = urls.first {
+                    imported = (try? await store.importFolder(folder)) ?? 0
+                } else {
+                    for url in urls {
+                        if (try? await store.importPDF(from: url)) != nil { imported += 1 }
                     }
                 }
-                if imported == 0 {
-                    showMessage("PDF içe aktarılamadı.")
-                }
+                if imported == 0 { showMessage(BookError.invalidPDF.localizedDescription) }
                 refreshCatalog()
             }
 
@@ -832,7 +840,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             do {
                 let raw = try String(contentsOf: url, encoding: .utf8)
                 let result = try store.restoreBackupJSON(raw)
-                showMessage("\(result.matched) kitap geri yüklendi")
+                showMessage(String(localized: "Matched \(Int64(result.matched)) books, \(Int64(result.unmatched)) unmatched."))
                 refreshCatalog()
             } catch {
                 showMessage(error.localizedDescription)

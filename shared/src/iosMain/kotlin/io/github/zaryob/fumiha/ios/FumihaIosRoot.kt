@@ -223,7 +223,7 @@ private fun FumihaIosAppRoot(
                             )
                         },
                     )
-                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize())
+                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF")
                 }
                 controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }

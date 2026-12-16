@@ -180,7 +180,35 @@ final class BookStore: @unchecked Sendable {
         try database().restoreBackupJSON(raw)
     }
 
+    /// The folder grant is valid only for this import. Keep local copies, as for a single file.
+    func importFolder(_ folder: URL) async throws -> Int {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        let db = try database()
+        try migrateLegacyBookJsonIfNeeded(using: db)
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw BookError.unreadable }
+        var ids = Set<String>()
+        while let url = files.nextObject() as? URL {
+            try Task.checkCancellation()
+            guard url.pathExtension.lowercased() == "pdf",
+                  let info = try? url.resourceValues(forKeys: keys),
+                  info.isRegularFile == true, info.isSymbolicLink != true else { continue }
+            if let book = try? autoreleasepool(invoking: { try copyPDF(from: url, into: db) }) {
+                ids.insert(book.id)
+            }
+        }
+        return ids.count
+    }
+
     func importPDF(from source: URL) async throws -> Book {
+        let db = try database()
+        try migrateLegacyBookJsonIfNeeded(using: db)
+        return try copyPDF(from: source, into: db)
+    }
+
+    private func copyPDF(from source: URL, into db: CatalogDatabase) throws -> Book {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let type = try source.resourceValues(forKeys: [.contentTypeKey]).contentType
@@ -188,10 +216,6 @@ final class BookStore: @unchecked Sendable {
         else { throw BookError.invalidPDF }
 
         let files = FileManager.default
-        try files.createDirectory(at: root, withIntermediateDirectories: true)
-        let db = try database()
-        try migrateLegacyBookJsonIfNeeded(using: db)
-
         let staging = root.appending(path: ".\(UUID())", directoryHint: .isDirectory)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: staging) }

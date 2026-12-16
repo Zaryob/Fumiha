@@ -118,6 +118,7 @@ import kotlin.math.floor
 fun PrototypeLibrary(
     state: UiState,
     modifier: Modifier = Modifier,
+    supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
     FumihaRailShell(state, modifier) { contentMod ->
         when (state.s("screen")) {
@@ -133,7 +134,7 @@ fun PrototypeLibrary(
                 }
             }
             "settings" -> SettingsScreen(state, contentMod)
-            else -> LibraryHome(state, contentMod)
+            else -> LibraryHome(state, contentMod, supportedFormats)
         }
     }
 }
@@ -358,7 +359,7 @@ private fun libraryDimensions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryHome(state: UiState, modifier: Modifier) {
+private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: String) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
         val viewportWidth = maxWidth
         // A phone on its side is too low for anything above the covers: what is being read stands beside them.
@@ -538,7 +539,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                                 align = TextAlign.Center,
                             )
                             if (catalog?.loading == false) {
-                                LibraryText(stringResource(Res.string.catalog_supported_formats), size = 13, align = TextAlign.Center)
+                                LibraryText(supportedFormats, size = 13, align = TextAlign.Center)
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     T(stringResource(Res.string.catalog_add_folder), "catalog:import", selected = true)
                                     T(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")

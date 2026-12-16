@@ -47,6 +47,24 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(listed, [imported])
     }
 
+    func testFolderImportRecursesSkipsUnreadableFilesAndReusesCopies() async throws {
+        let folder = tempRoot.appending(path: "Library")
+        let nested = folder.appending(path: "Shelf")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let source = try makeSamplePDF(named: "original.pdf", pageCount: 2, title: "Fumiha", author: nil)
+        try FileManager.default.copyItem(at: source, to: nested.appending(path: "book.PDF"))
+        try FileManager.default.copyItem(at: source, to: folder.appending(path: "same.pdf"))
+        try Data("broken".utf8).write(to: folder.appending(path: "broken.pdf"))
+        try Data("ignore".utf8).write(to: nested.appending(path: "note.txt"))
+        let count = try await store.importFolder(folder)
+        XCTAssertEqual(count, 1)
+        try FileManager.default.removeItem(at: folder)
+        let books = try await store.books()
+        XCTAssertEqual(books.count, 1)
+        let book = try XCTUnwrap(books.first)
+        XCTAssertEqual(PDFDocument(url: store.pdf(book))?.pageCount, 2)
+    }
+
     func testReimportingRenamedPDFPreservesPlaceAndBookmarks() async throws {
         let firstURL = try makeSamplePDF(named: "first-name.pdf", pageCount: 4, title: nil, author: nil)
         var book = try await store.importPDF(from: firstURL)
