@@ -30,3 +30,33 @@ fun decodeFormText(encoded: String): String {
     }
     return out.toString()
 }
+
+private const val HEX_DIGITS = "0123456789ABCDEF"
+
+/**
+ * Encodes text in the form format [decodeFormText] reads (matching `URLEncoder.encode(text, "UTF-8")`).
+ */
+fun encodeFormText(text: String): String {
+    if (text.isEmpty()) return ""
+    val bytes = text.encodeToByteArray()
+    val out = StringBuilder(bytes.size)
+    for (byte in bytes) {
+        val code = byte.toInt() and 0xff
+        when {
+            code in 'a'.code..'z'.code ||
+                code in 'A'.code..'Z'.code ||
+                code in '0'.code..'9'.code ||
+                code == '.'.code ||
+                code == '_'.code ||
+                code == '-'.code ||
+                code == '*'.code -> out.append(code.toChar())
+            code == ' '.code -> out.append('+')
+            else -> {
+                out.append('%')
+                out.append(HEX_DIGITS[code ushr 4])
+                out.append(HEX_DIGITS[code and 0x0f])
+            }
+        }
+    }
+    return out.toString()
+}

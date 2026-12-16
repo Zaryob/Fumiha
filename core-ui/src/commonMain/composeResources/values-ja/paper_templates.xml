@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="paper_tpl_blank">無地</string>
+    <string name="paper_tpl_dot">ドット</string>
+    <string name="paper_tpl_dot_tight">細かいドット</string>
+    <string name="paper_tpl_ruled">罫線</string>
+    <string name="paper_tpl_ruled_wide">太罫</string>
+    <string name="paper_tpl_ruled_narrow">見出し付き罫線</string>
+    <string name="paper_tpl_grid">方眼（大）</string>
+    <string name="paper_tpl_grid_small">方眼（小）</string>
+    <string name="paper_tpl_isometric">アイソメトリック</string>
+    <string name="paper_tpl_hexagon">六角形</string>
+    <string name="paper_tpl_vertical">縦罫</string>
+    <string name="paper_tpl_cornell">コーネル</string>
+    <string name="paper_tpl_planner">週間プラン</string>
+    <string name="paper_tpl_schedule">時間割</string>
+    <string name="paper_tpl_todo">ToDoリスト</string>
+    <string name="paper_tpl_mckinsey">マッキンゼー</string>
+    <string name="paper_tpl_swot">SWOT分析</string>
+    <string name="paper_tpl_five_w">5W1H</string>
+    <string name="paper_tpl_english_4line">英習字（4線）</string>
+    <string name="paper_tpl_char_grid">マス目</string>
+    <string name="paper_tpl_music_staff">五線譜</string>
+    <string name="paper_tpl_funnel">ファネル</string>
+    <string name="paper_tpl_pyramid">ピラミッド</string>
+    <string name="paper_tpl_mm_paper">方眼紙（mm）</string>
+    <string name="paper_tpl_semi_log">片対数</string>
+    <string name="paper_tpl_log_log">両対数</string>
+    <string name="paper_tpl_storyboard_4">4コマ</string>
+    <string name="paper_tpl_cover_none">表紙なし</string>
+    <string name="paper_tpl_cover_minimal">クラシック表紙</string>
+    <string name="paper_tpl_cover_band">帯付き表紙</string>
+    <string name="paper_tpl_cover_spiral">スパイラル表紙</string>
+    <string name="paper_tpl_cover_geometric">幾何学表紙</string>
+    <string name="paper_tpl_cover_academic">学習用表紙</string>
+    <string name="paper_tpl_day">デイリー</string>
+    <string name="paper_tpl_week">ウィークリー</string>
+    <string name="paper_words_todo">やること</string>
+    <string name="paper_words_notes">メモ</string>
+    <string name="paper_tpl_custom">カスタムテンプレート</string>
+    <string-array name="paper_words_five_w">
+        <item>誰が</item>
+        <item>何を</item>
+        <item>どこで</item>
+        <item>いつ</item>
+        <item>なぜ</item>
+        <item>どのように</item>
+    </string-array>
+    <string-array name="paper_words_academic">
+        <item>科目</item>
+        <item>テーマ</item>
+        <item>学期</item>
+        <item>名前</item>
+    </string-array>
+</resources>

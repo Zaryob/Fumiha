@@ -8,9 +8,14 @@ class FormTextTest {
     @Test
     fun readsWhatTheReaderWrites() {
         // As java.net.URLEncoder writes "Defter Notu: Suç ve Ceza, 100% 日本".
-        assertEquals("Defter Notu: Suç ve Ceza, 100% 日本", decodeFormText("Defter+Notu%3A+Su%C3%A7+ve+Ceza%2C+100%25+%E6%97%A5%E6%9C%AC"))
+        val sample = "Defter Notu: Suç ve Ceza, 100% 日本"
+        val encoded = "Defter+Notu%3A+Su%C3%A7+ve+Ceza%2C+100%25+%E6%97%A5%E6%9C%AC"
+        assertEquals(sample, decodeFormText(encoded))
+        assertEquals(encoded, encodeFormText(sample))
+        assertEquals(sample, decodeFormText(encodeFormText(sample)))
         assertEquals("plain", decodeFormText("plain"))
         assertEquals("", decodeFormText(""))
+        assertEquals("", encodeFormText(""))
     }
 
     @Test

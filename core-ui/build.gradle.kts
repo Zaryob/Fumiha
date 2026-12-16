@@ -1,34 +1,48 @@
 plugins {
-    id("com.android.library")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
+    id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-android {
-    namespace = "io.github.zaryob.fumiha.prototype.ui"
-    compileSdk = 37
+kotlin {
+    jvmToolchain(17)
 
-    defaultConfig { minSdk = 26 }
+    android {
+        namespace = "io.github.zaryob.fumiha.prototype.ui"
+        compileSdk = 37
+        minSdk = 26
+        androidResources { enable = true }
+        withHostTest {}
+    }
+    iosArm64()
+    iosSimulatorArm64()
 
-    buildFeatures { compose = true }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":engine"))
+            api("org.jetbrains.compose.foundation:foundation:1.12.2")
+            api("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
+            api("org.jetbrains.compose.components:components-resources:1.12.2")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }
 
-kotlin { jvmToolchain(17) }
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "io.github.zaryob.fumiha.prototype.ui.resources"
+    generateResClass = always
+}
 
 dependencies {
-    implementation(project(":engine"))
-    api(platform("androidx.compose:compose-bom:2025.10.01"))
-    api("androidx.compose.foundation:foundation")
-    api("androidx.compose.material3:material3")
     constraints {
-        api("androidx.activity:activity-compose:1.11.0")
-        api("androidx.activity:activity-ktx:1.11.0")
-        api("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
-        api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-        api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+        add("androidMainApi", "androidx.activity:activity-compose:1.11.0")
+        add("androidMainApi", "androidx.activity:activity-ktx:1.11.0")
+        add("androidMainApi", "androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+        add("androidMainApi", "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+        add("androidMainApi", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     }
 }
