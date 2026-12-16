@@ -107,6 +107,31 @@ class ReadAloudPlaybackTest {
         prepared.clear()
     }
 
+    /** While the reading is paused the next sentences are made in silence, and give way to what is asked for. */
+    @Test fun sentencesAreMadeAheadInSilence(): Unit = runBlocking {
+        val store = NeuralVoiceStore(context)
+        assumeTrue(store.installed)
+        val kept = PreparedSpeech(File(context.cacheDir, "speech-test")).apply { clear() }
+        val pace = VoicePace(context.getSharedPreferences("pace-test", 0))
+        val tr = Locale.forLanguageTag("tr")
+        val texts = listOf("Sokağın sonunda durdu.", "Yeni bir kitap aldı.", "Sonra eve doğru yürüdü.", "Kapıyı açınca içerisi karanlıktı.")
+        fun made(text: String) = kept.read(kept.key("F1", 1f, neuralPrompt(text, tr), true)) != null
+        NeuralSpeech(store, pace, kept).use { engine ->
+            assertTrue(engine.prepare(tr, NEURAL_VOICE + "F1"))
+            texts.forEach { engine.makeAhead(it, 1f) }
+            await("They were not made") { texts.all(::made) }
+            repeat(12) { engine.makeAhead("Bu cümle henüz istenmedi ve sırada bekliyor, sayısı da $it.", 1f) }
+            val asked = SystemClock.elapsedRealtime()
+            var heard = 0L
+            val done = engine.enqueue(texts[2], 1f) { heard = SystemClock.elapsedRealtime() - asked }
+            withTimeout(30_000) { assertTrue(done.await()) }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            Log.i("FumihaSpeechTest", "heard after $heard ms with more being made")
+            assertTrue("$heard ms", heard in 1..1_500)
+        }
+        kept.clear()
+    }
+
     /** As in other readers, a speech engine installed from another app can be picked, and its voice reads. */
     @Test fun anotherEnginesVoiceReadsTheBook() {
         val engine = context.packageName + ".test"

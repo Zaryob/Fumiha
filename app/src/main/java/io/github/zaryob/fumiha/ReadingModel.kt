@@ -100,6 +100,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -3871,8 +3872,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     fun held() = if (!natural) 2 else if (voicePace.lead > 0) 16 else 4
                     val handed = ArrayDeque<Pair<Deferred<Boolean>, Int>>()
                     var current: Spoken? = null
-                    while (true) {
+                    // On a device that barely keeps up a pause is used to make what comes next.
+                    suspend fun resumed() = coroutineScope {
+                        if (speechPaused.value && speech is NeuralSpeech && voicePace.lead > 0) launch {
+                            val speed = state.n("r.speed", 1.0).toFloat().coerceIn(.5f, 3f)
+                            var letters = 0
+                            var index = at
+                            // Left by itself rather than cancelled, which could lose the sentence just received.
+                            while (speechPaused.value && letters < PAUSE_LETTERS) {
+                                val item = sentence(index++) ?: break
+                                letters += item.text.length
+                                speech.makeAhead(item.text, speed)
+                            }
+                        }
                         speechPaused.first { !it }
+                    }
+                    while (true) {
+                        resumed()
                         if (handed.isEmpty() && speechSkip != 0) {
                             at = (at + speechSkip).coerceAtLeast(0)
                             speechSkip = 0
@@ -3906,7 +3922,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             continue
                         }
                         check(interrupts != speechInterrupts) { "Speech engine rejected the text" }
-                        speechPaused.first { !it }
+                        resumed()
                         val desiredVoice = voiceFor(speech)
                         if (desiredVoice != voice) {
                             check(speech.selectVoice(locale, desiredVoice)) { "Offline voice is unavailable" }
@@ -5837,6 +5853,9 @@ private const val PREPARED_LETTERS = 110_000
 /** How many letters of a book its language is judged by. */
 private const val LANGUAGE_SAMPLE = 1_600
 private const val NOTICE_MS = 9_000L
+
+/** Some three minutes of speech, made while the reading is paused. */
+private const val PAUSE_LETTERS = 2_700
 private const val SPOKEN_NAMES = "speech.names"
 
 /** How long the reading speed must stand still before the sentence is spoken again at it. */
