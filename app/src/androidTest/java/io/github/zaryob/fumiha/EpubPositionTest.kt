@@ -86,9 +86,12 @@ class EpubPositionTest {
                 val input = compose.onNode(hasContentDescription("Konum") or hasContentDescription("Position"))
                 input.performTextReplacement("2")
                 input.performImeAction()
+                // The field keeps the position, the count stands beside it, and the half read is told in the device's own way.
+                val half = hasText("%50", substring = true) or hasText("50%", substring = true)
                 compose.waitUntil(5_000) {
-                    compose.onAllNodes(hasText("2 / 2")).fetchSemanticsNodes().isNotEmpty() &&
-                        compose.onAllNodes(hasText("%50", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(button and hasText("2")).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasText("/ 2")).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(half).fetchSemanticsNodes().isNotEmpty()
                 }
             }
         } finally {
