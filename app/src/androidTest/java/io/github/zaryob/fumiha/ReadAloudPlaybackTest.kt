@@ -392,10 +392,14 @@ class ReadAloudPlaybackTest {
 
     @Test fun readerPublishesMediaControlsAndContinuesWhenHidden() {
         if (!NeuralVoiceStore(context).installed) {
-            val locale = context.resources.configuration.locales[0]
-            assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(locale, "") } })
+            // The book below is Turkish, whatever language the device speaks.
+            assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(Locale.forLanguageTag("tr"), "") } })
         }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        // A fresh install may not show notifications yet; the reader asks for it, the test does not wait for a person.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         val device = UiDevice.getInstance(instrumentation)
         val screenOff = InstrumentationRegistry.getArguments().getString("screenOff") == "true"
         val file = File.createTempFile("read-aloud-", ".txt", context.filesDir.resolve("opened-books").apply { mkdirs() })
