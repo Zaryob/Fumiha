@@ -296,6 +296,26 @@ fun Segment(options: List<Choice>, modifier: Modifier = Modifier, equalWidths: B
 private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidths: Boolean) {
     // On a phone a choice that does not fit its part takes a second line; cut to dots it said nothing.
     val phone = equalWidths && LocalConfiguration.current.screenWidthDp < 480
+    if (!phone) return SegmentRow(options, modifier, equalWidths, phone = false, fontSize = 15)
+    // Nor is a word broken in two: when the longest word of a choice is wider than its part, every
+    // choice is written a little smaller.
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val words = options.flatMap { tr(it.label).split(' ') }
+        val part = with(density) { ((maxWidth - (options.size - 1).dp) / options.size - 6.dp).toPx() }
+        val style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics, fontWeight = FontWeight.Bold)
+        val size = remember(words, part) {
+            (15 downTo 11).firstOrNull { size ->
+                words.all { measurer.measure(it, style.copy(fontSize = size.sp), maxLines = 1).size.width <= part }
+            } ?: 11
+        }
+        SegmentRow(options, Modifier.fillMaxWidth(), equalWidths, phone = true, fontSize = size)
+    }
+}
+
+@Composable
+private fun SegmentRow(options: List<Choice>, modifier: Modifier, equalWidths: Boolean, phone: Boolean, fontSize: Int) {
     Row(
         modifier
             .background(Paper)
@@ -311,7 +331,7 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
                 disabled = choice.disabled,
                 icon = null,
                 horizontalPadding = if (phone) 3.dp else if (equalWidths) 8.dp else 16.dp,
-                fontSize = 15,
+                fontSize = fontSize,
                 outerBorder = false,
                 wrapLabel = phone,
             )
