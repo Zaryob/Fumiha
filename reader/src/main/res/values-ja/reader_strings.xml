@@ -239,6 +239,8 @@
     <string name="reader_quick_add_hint">タップで追加</string>
     <string name="reader_quick_full">ツールバーがいっぱいです。ボタンは最大%1$d個までです。</string>
     <string name="reader_menu_split">並べる</string>
+    <string name="reader_menu_look_short">表示</string>
+    <string name="reader_menu_split_short">並べる</string>
     <string name="reader_refresh_every">全画面リフレッシュの間隔</string>
     <string name="reader_refresh_never">オフ</string>
     <string name="reader_refresh_every_hint">全画面リフレッシュまでにめくるページ数です。少ないほど残像が早く消え、多いほど画面のちらつきが減ります。</string>

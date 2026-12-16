@@ -242,6 +242,8 @@
     <string name="reader_quick_add_hint">Eklemek için dokunun</string>
     <string name="reader_quick_full">Çubuk dolu: en çok %1$d düğme</string>
     <string name="reader_menu_split">Yan yana</string>
+    <string name="reader_menu_look_short">Görünüm</string>
+    <string name="reader_menu_split_short">Yan yana</string>
     <string name="reader_refresh_every">Tam yenileme sıklığı</string>
     <string name="reader_refresh_never">Kapalı</string>
     <string name="reader_refresh_every_hint">Kaç sayfa çevrilince ekranın tamamen yenileneceği. Az olursa gölge erken silinir, çok olursa ekran daha az yanıp söner.</string>

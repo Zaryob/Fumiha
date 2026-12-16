@@ -115,6 +115,7 @@ import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.prototype.ui.bottomRule
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.prototype.ui.roundCornerRoom
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -188,7 +189,8 @@ private fun ReadingScreen(
     // An EPUB page takes ink too, kept with the layout it was written in.
     val penSupported = book.fixed || split == "ink" || (live && state.b("r.epub"))
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
-    val statusHeight = if (status) STATUS_ROW_HEIGHT else 0.dp
+    // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
+    val statusHeight = if (status) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
     val footerHeight = statusHeight
     val spread = state.pdfSpread() && page < state.document.pages
     val touch by rememberUpdatedState(state.readerTouchEnabled())
@@ -864,13 +866,14 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
         // Full ink on paper: grey type this small is dithered on E Ink and hard to read.
         else -> Ink
     }
+    val corner = roundCornerRoom()
     MirroredRow(
         modifier
             .fillMaxWidth()
-            .height(STATUS_ROW_HEIGHT)
+            .height(STATUS_ROW_HEIGHT + corner)
             .background(statusBg)
             .action("zact:menu")
-            .padding(horizontal = 22.dp),
+            .padding(start = 22.dp, end = 22.dp, bottom = corner),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
@@ -1065,21 +1068,27 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
     if (state.catalog != null) {
         val paused = state.b("r.ttsPaused")
         val options = state.b("r.ttsOptions")
+        // A lit bar under a night page is all the eye sees; it is dark with the page until its settings open.
+        val night = state.readingBackground() == "night" && !options
+        val ground = if (night) Color(0xFF121212) else Paper
+        val ink = if (night) Color(0xFFC2C0BA) else Ink
+        val corner = roundCornerRoom()
         // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
-            modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(Paper).consumeBackgroundTaps()
-                .topRule(1.5.dp).testTag("tts-bar"),
+            modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(ground).consumeBackgroundTaps()
+                .drawBehind { drawRect(ink, size = Size(size.width, 1.5.dp.toPx())) }.testTag("tts-bar")
+                .padding(bottom = corner),
         ) {
             if (options) SpeechOptions(state)
-            MirroredRow(Modifier.fillMaxWidth().height(if (LocalDensity.current.fontScale > 1.3f) 84.dp else 60.dp)) {
+            MirroredRow(Modifier.fillMaxWidth().padding(horizontal = corner / 2).height(if (LocalDensity.current.fontScale > 1.3f) 84.dp else 60.dp)) {
                 val cell = Modifier.weight(1f)
-                SpeechButton("stop", stringResource(R.string.tools_speech_finish), "tts", cell)
-                SpeechButton("prevch", stringResource(R.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(R.string.tools_speech_back))
+                SpeechButton("stop", stringResource(R.string.tools_speech_finish), "tts", cell, ink = ink)
+                SpeechButton("prevch", stringResource(R.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(R.string.tools_speech_back), ink = ink)
                 SpeechButton(if (paused) "play" else "pause",
-                    stringResource(if (paused) R.string.tools_speech_resume else if (state.b("r.ttsWaiting")) R.string.tools_speech_making else R.string.tools_speech_pause), "ttsPause", cell, main = true)
-                SpeechButton("nextch", stringResource(R.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(R.string.tools_speech_ahead))
+                    stringResource(if (paused) R.string.tools_speech_resume else if (state.b("r.ttsWaiting")) R.string.tools_speech_making else R.string.tools_speech_pause), "ttsPause", cell, main = true, ink = ink)
+                SpeechButton("nextch", stringResource(R.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(R.string.tools_speech_ahead), ink = ink)
                 SpeechButton(null, stringResource(R.string.tools_speech_options), "tog:r.ttsOptions", cell,
-                    sign = speedText(state.n("r.speed", 1.0)), active = options)
+                    sign = speedText(state.n("r.speed", 1.0)), active = options, short = stringResource(R.string.tools_speech_speed), ink = ink)
             }
         }
         return
@@ -1108,6 +1117,7 @@ private fun SpeechButton(
     main: Boolean = false, sign: String = "", active: Boolean = false,
     /** What stands under the sign on a phone, where the whole name is cut short. */
     short: String = label,
+    ink: Color = Ink,
 ) {
     val shown = if (LocalConfiguration.current.screenWidthDp < 480) short else label
     Column(
@@ -1115,17 +1125,17 @@ private fun SpeechButton(
             .semantics { selected = active; contentDescription = if (sign.isEmpty()) label else "$label, $sign" }
             .action(action)
             .then(if (active) Modifier.drawBehind {
-                drawRect(Ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
+                drawRect(ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
             } else Modifier)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
-            if (icon != null) Icon(icon, Modifier.size(if (main) 28.dp else 24.dp), Ink)
-            else Text(sign, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (icon != null) Icon(icon, Modifier.size(if (main) 28.dp else 24.dp), ink)
+            else Text(sign, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Text(shown, color = Ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
+        Text(shown, color = ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
             fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium, overflow = TextOverflow.Ellipsis)
     }
 }

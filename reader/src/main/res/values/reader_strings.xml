@@ -242,6 +242,8 @@
     <string name="reader_quick_add_hint">Tap to add</string>
     <string name="reader_quick_full">The toolbar is full: at most %1$d buttons</string>
     <string name="reader_menu_split">Side by side</string>
+    <string name="reader_menu_look_short">Look</string>
+    <string name="reader_menu_split_short">Split</string>
     <string name="reader_refresh_every">Full refresh every</string>
     <string name="reader_refresh_never">Off</string>
     <string name="reader_refresh_every_hint">Pages turned between full refreshes. Fewer clears ghosting sooner; more flashes less.</string>

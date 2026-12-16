@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -85,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
@@ -446,7 +448,9 @@ class ReadingActivity : FragmentActivity() {
                         }
                     },
                 ) {
-                    Box(Modifier.fillMaxSize().background(Paper)) {
+                    // A phone's camera stands in the screen's top edge; nothing is drawn under it.
+                    val aroundCamera = if (state.s("screen") == "reader" && state.readingBackground() == "night") Color.Black else Paper
+                    Box(Modifier.fillMaxSize().background(aroundCamera).displayCutoutPadding().background(Paper)) {
                         val penSheet = model.scrapbook.penSheet
                         if (booxDisplay != null && penSheet != null && !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()) {
                             NotebookPenHost(booxDisplay!!, penSheet, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
@@ -796,7 +800,11 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun hideSystemBars() {
-        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            // Swiped in, they leave again by themselves. By default they stayed, over the app's own bars.
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     private fun dispatch(action: String) {

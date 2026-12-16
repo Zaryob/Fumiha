@@ -119,6 +119,7 @@ import io.github.zaryob.fumiha.prototype.ui.Toggle
 import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.prototype.ui.roundCornerRoom
 import io.github.zaryob.fumiha.prototype.ui.tr
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -262,26 +263,28 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             }
         }
         val fontScale = LocalDensity.current.fontScale
+        val corner = roundCornerRoom()
         MirroredRow(
             // The rule belongs to the strip: drawn under the panel it scrolled out of sight with a long one.
-            Modifier.fillMaxWidth().height(if (fontScale > 1.3f) 84.dp else 66.dp).topRule(1.dp),
+            Modifier.fillMaxWidth().topRule(1.dp).padding(start = corner / 2, end = corner / 2, bottom = corner)
+                .height(if (fontScale > 1.3f) 84.dp else 66.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             // The longest word gets the room the short ones leave, so a phone cuts none of them.
             val phone = LocalConfiguration.current.screenWidthDp < 400
             val cell = Modifier.weight(if (phone) .97f else 1f)
             MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", Modifier.weight(if (phone) 1.15f else 1f))
-            MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell)
+            MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell, short = stringResource(R.string.reader_menu_look_short))
             MenuStripButton("light", stringResource(R.string.reader_menu_light), "panel:display", panel == "display", cell)
             MenuStripButton("notes", stringResource(R.string.reader_menu_notebook), "notebookOpen", false, cell)
-            MenuStripButton("split", stringResource(R.string.reader_menu_split), "panel:split", panel == "split", cell)
+            MenuStripButton("split", stringResource(R.string.reader_menu_split), "panel:split", panel == "split", cell, short = stringResource(R.string.reader_menu_split_short))
             MenuStripButton("more", stringResource(R.string.reader_menu_more), "panel:more", panel == "more" || panel == "refresh", cell)
         }
     }
 }
 
 @Composable
-private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier) {
+private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, short: String = label) {
     Column(
         modifier
             .fillMaxHeight()
@@ -297,7 +300,7 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
     ) {
         Icon(icon, Modifier.size(24.dp), Ink)
         Text(
-            label,
+            if (LocalConfiguration.current.screenWidthDp < 480) short else label,
             color = Ink,
             fontSize = if (LocalConfiguration.current.screenWidthDp < 400) 12.sp else 13.sp,
             lineHeight = 15.sp,
