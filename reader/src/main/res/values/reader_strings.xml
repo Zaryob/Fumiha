@@ -217,6 +217,7 @@
     <string name="reader_status_chapter">This chapter (%1$d/%2$d)</string>
     <string name="reader_time_minutes">%1$d min</string>
     <string name="reader_time_hours">%1$d h %2$d min</string>
+    <string name="reader_time_whole_hours">%1$d h</string>
     <string name="reader_status_chapter_left">This chapter (%1$d/%2$d) · %3$s left</string>
     <string name="reader_book_time_left">%1$s left in book</string>
     <plurals name="reader_removed_marks">
@@ -224,6 +225,7 @@
         <item quantity="other">%1$d marks deleted</item>
     </plurals>
     <string name="reader_removed_bookmark">Bookmark deleted</string>
+    <string name="reader_time_about">about %1$s</string>
     <string name="reader_pdf_reset_confirm">Reset this PDF\'s appearance? Crop boxes and regions drawn by hand are removed too.</string>
     <string name="reader_pdf_reset_folder_confirm">Reset the appearance shared by this folder?</string>
     <string name="reader_pdf_reset_do">Reset</string>

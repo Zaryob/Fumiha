@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.prototype.data
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -56,5 +57,16 @@ class ReadingPaceTest {
         assertEquals(20, reading.minutesLeftInBook(page = 81))
         assertNull(at(31, null).minutesLeftInBook())
         assertNull(at(31, null).minutesLeftInChapter())
+    }
+
+    @Test fun anUnreadBookIsEstimatedAtTheUsualPaceAndLeansTowardsTheReadersOwn() {
+        val page = PAGE_READING_MILLIS
+        assertEquals(page * 168, estimatedBookMillis(0, 0.0, 168, page))
+        // Thirty pages at half the usual time: most of the way to the reader's own pace.
+        val quick = estimatedBookMillis(page * 15, 30.0, 168, page)!!
+        assertTrue(quick < page * 168 * 6 / 10 && quick > page * 168 / 2)
+        // One page left open for five hours does not make the book take a month.
+        assertTrue(estimatedBookMillis(5 * 3_600_000L, 1.0, 168, page)!! < page * 168 * 3 / 2)
+        assertEquals(null, estimatedBookMillis(0, 0.0, 0, page))
     }
 }

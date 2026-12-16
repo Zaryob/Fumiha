@@ -215,12 +215,14 @@
     <string name="reader_status_chapter">この章（%1$d/%2$d）</string>
     <string name="reader_time_minutes">%1$d分</string>
     <string name="reader_time_hours">%1$d時間%2$d分</string>
+    <string name="reader_time_whole_hours">%1$d時間</string>
     <string name="reader_status_chapter_left">この章（%1$d/%2$d）・残り%3$s</string>
     <string name="reader_book_time_left">本の残り%1$s</string>
     <plurals name="reader_removed_marks">
         <item quantity="other">%1$d件のマークを削除しました</item>
     </plurals>
     <string name="reader_removed_bookmark">しおりを削除しました</string>
+    <string name="reader_time_about">約%1$s</string>
     <string name="reader_pdf_reset_confirm">このPDFの表示設定をリセットしますか？手で描いた切り抜きと領域も削除されます。</string>
     <string name="reader_pdf_reset_folder_confirm">このフォルダ共通の表示設定をリセットしますか？</string>
     <string name="reader_pdf_reset_do">リセット</string>

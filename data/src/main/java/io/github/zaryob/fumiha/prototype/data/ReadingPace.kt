@@ -16,6 +16,22 @@ fun bookReadingMillis(readMillis: Long, visitedSlots: Int, slots: Int): Long? {
     return (readMillis / share).toLong().takeIf { it in 1..PACE_MAX_BOOK_MILLIS }
 }
 
+/** How long a page of a printed book, or a position of a reflowed one, usually takes. */
+const val PAGE_READING_MILLIS = 100_000L
+const val POSITION_READING_MILLIS = 45_000L
+
+/**
+ * How long the whole book takes, from the first page on. It starts from the [usual] time a page
+ * takes and leans on the reader's own pace more with each page read, [settle] pages weighing as
+ * much as the usual time does. A page left open over lunch is not let to count as reading it.
+ */
+fun estimatedBookMillis(readMillis: Long, readUnits: Double, units: Int, usual: Long, settle: Double = 6.0): Long? {
+    if (units <= 0 || usual <= 0) return null
+    val read = readUnits.coerceIn(0.0, units.toDouble())
+    val spent = readMillis.coerceAtLeast(0L).toDouble().coerceIn(read * usual / 5.0, read * usual * 4.0)
+    return ((usual * settle + spent) / (settle + read) * units).toLong()
+}
+
 /**
  * How many of a book's coverage slots the visited ones stand for. A PDF marks one slot a page, but
  * a reflowed book marks one slot for each screen shown, out of a fixed thousand, so a screen that

@@ -46,6 +46,9 @@ import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.bookReadingMillis
 import io.github.zaryob.fumiha.prototype.data.coveredSlots
+import io.github.zaryob.fumiha.prototype.data.estimatedBookMillis
+import io.github.zaryob.fumiha.prototype.data.PAGE_READING_MILLIS
+import io.github.zaryob.fumiha.prototype.data.POSITION_READING_MILLIS
 import io.github.zaryob.fumiha.prototype.data.minutesLeftAt
 import io.github.zaryob.fumiha.prototype.data.CatalogSource
 import io.github.zaryob.fumiha.prototype.data.CatalogView
@@ -2014,6 +2017,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state = state.update("r.splitText.$id" to notebook)
                 document = opened
                 created = null
+                if (opened is EpubDocument) preferences.edit { putInt(BOOK_LENGTH + book.id, opened.timeline.pages) }
+                val pace = bookPace(
+                    readMillis, visited, if (opened is EpubDocument) EPUB_COVERAGE_SLOTS else opened.timeline.pages, opened.timeline.pages,
+                    when (opened) {
+                        is EpubDocument -> POSITION_READING_MILLIS
+                        is ComicDocument -> null
+                        else -> PAGE_READING_MILLIS
+                    },
+                )
                 val view = when {
                     opened is FixedPageDocument && (mark != null || citationTarget?.boxes?.isNotEmpty() == true) ->
                         state.update("r.pdf.layout" to "page", "r.pdf.zoom" to "fit")
@@ -2030,9 +2042,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
                     // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
-                    "r.paceMs" to (if (opened is EpubDocument) EPUB_COVERAGE_SLOTS else opened.timeline.pages).let { slots ->
-                        bookReadingMillis(readMillis, coveredSlots(visited.stream().toArray(), slots), slots)
-                    },
+                    "r.paceMs" to pace?.first,
+                    // Until enough of the book is read the time is the usual one, and says so.
+                    "r.paceGuess" to (pace?.second == true),
                     "r.searchSupported" to (opened !is ComicDocument),
                     "r.ttsHere" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument),
                     "r.ttsSupported" to (opened is EpubDocument || opened is PagedTextDocument || opened is PdfDocument || opened is DjvuDocument),
@@ -4650,6 +4662,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * How long the book on the library's continue-reading row still takes, at the pace kept in it.
      * Worked out again only when that book or its progress changes.
      */
+    /** How long a whole book takes this reader, and whether that is still mostly a guess; null when nothing can be said. */
+    private fun bookPace(readMillis: Long, visited: java.util.BitSet, slots: Int, units: Int?, usual: Long?): Pair<Long, Boolean>? {
+        val covered = coveredSlots(visited.stream().toArray(), slots)
+        val own = bookReadingMillis(readMillis, covered, slots)
+        if (usual == null || units == null || units <= 0) return own?.let { it to false }
+        return estimatedBookMillis(readMillis, covered.toDouble() / slots.coerceAtLeast(1) * units, units, usual)?.let { it to (own == null) }
+    }
+
     private fun updateContinueTimeLeft(recent: DemoBook?) {
         val book = recent?.let { books[it.id] }
         val key = book?.let { "${it.id}:${it.progress}" }
@@ -4660,18 +4680,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             return
         }
         viewModelScope.launch {
-            val minutes = try {
-                val slots = if (book.format in listOf(BookFormat.EPUB, BookFormat.MOBI, BookFormat.FB2)) EPUB_COVERAGE_SLOTS
-                else book.pages ?: 0
-                val covered = coveredSlots(repository.readingCoverage(book).stream().toArray(), slots)
-                bookReadingMillis(repository.readingMillis(book.id), covered, slots)
-                    ?.let { minutesLeftAt(it, book.progress ?: 0) }
+            val pace = try {
+                val reflowed = book.format in listOf(BookFormat.EPUB, BookFormat.MOBI, BookFormat.FB2)
+                val slots = if (reflowed) EPUB_COVERAGE_SLOTS else book.pages ?: 0
+                val units = if (reflowed) preferences.getInt(BOOK_LENGTH + book.id, 0) else book.pages
+                bookPace(repository.readingMillis(book.id), repository.readingCoverage(book), slots, units,
+                    if (reflowed) POSITION_READING_MILLIS else PAGE_READING_MILLIS.takeUnless { book.format == BookFormat.CBZ || book.format == BookFormat.CBR })
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
                 null
             }
-            if (continueLeftKey == key) state = state.update("lib.leftBook" to recent.id, "lib.leftMin" to minutes)
+            if (continueLeftKey == key) state = state.update("lib.leftBook" to recent.id,
+                "lib.leftMin" to pace?.let { minutesLeftAt(it.first, book.progress ?: 0) }, "lib.leftGuess" to (pace?.second == true))
         }
     }
 
@@ -5692,6 +5713,9 @@ private const val EPUB_CIRCLE_BOXES_SCRIPT = """(function (loop) {
     return [ln.l * ratio, ln.t * ratio, ln.r * ratio, ln.b * ratio];
   }));
 })(/*LOOP*/)"""
+
+/** Before a book's id: the preference that keeps how many positions a reflowed book has. */
+private const val BOOK_LENGTH = "book.length."
 
 /** Before a book's id: the preference that keeps the notebook last used from that book. */
 private const val NOTEBOOK_OF_BOOK = "notes.book."

@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.minutesLeftInBook
 import io.github.zaryob.fumiha.prototype.data.minutesLeftInChapter
 import io.github.zaryob.fumiha.prototype.data.readerTabs
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
@@ -817,9 +818,14 @@ private fun ReaderPageLayout(
 
 /** A reading time as the status row and the progress panel show it: minutes, or hours and minutes. */
 @Composable
-internal fun readingTimeText(minutes: Int): String =
-    if (minutes < 60) stringResource(R.string.reader_time_minutes, minutes.coerceAtLeast(1))
-    else stringResource(R.string.reader_time_hours, minutes / 60, minutes % 60)
+internal fun readingTimeText(minutes: Int, guess: Boolean = false): String {
+    // A guess is rounded as a person would say it: "about 4 h 30 min", not "4 h 37 min".
+    val shown = if (!guess) minutes else if (minutes < 10) minutes else if (minutes < 60) (minutes + 2) / 5 * 5 else (minutes + 15) / 30 * 30
+    val time = if (shown < 60) stringResource(R.string.reader_time_minutes, shown.coerceAtLeast(1))
+    else if (shown % 60 == 0) stringResource(R.string.reader_time_whole_hours, shown / 60)
+    else stringResource(R.string.reader_time_hours, shown / 60, shown % 60)
+    return if (guess) stringResource(R.string.reader_time_about, time) else time
+}
 
 @Composable
 private fun ReadingStatus(state: UiState, modifier: Modifier) {
@@ -829,14 +835,18 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
     val displayed = if (page == last) "$page" else "$page–$last"
     val chapters = state.document.chapters
     // Where the reader is inside the chapter, as the device's own reader shows it.
-    val chapterProgress = if (chapters.isEmpty()) "" else {
+    val guess = state.b("r.paceGuess")
+    val chapterProgress = if (chapters.isEmpty()) {
+        // A book without contents still says how long it has to go.
+        state.minutesLeftInBook()?.let { stringResource(R.string.reader_book_time_left, readingTimeText(it, guess)) }.orEmpty()
+    } else {
         val index = chapters.indexOfLast { it.page <= page }.coerceAtLeast(0)
         val start = chapters[index].page
         val end = (chapters.getOrNull(index + 1)?.page ?: (count + 1)) - 1
         val at = (page - start + 1).coerceAtLeast(1)
         val of = (end - start + 1).coerceAtLeast(1)
         // Once the reader's pace in this book is known, how long the chapter still takes.
-        val left = state.minutesLeftInChapter()?.let { readingTimeText(it) }
+        val left = state.minutesLeftInChapter()?.let { readingTimeText(it, guess) }
         if (left == null) stringResource(R.string.reader_status_chapter, at, of)
         else stringResource(R.string.reader_status_chapter_left, at, of, left)
     }
