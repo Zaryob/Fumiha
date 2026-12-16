@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.prototype.library
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -631,12 +635,11 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
                 Row(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.width(220.dp).fillMaxHeight().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(top = 12.dp, bottom = 12.dp, start = 20.dp, end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         categories.forEachIndexed { position, category ->
-                            T(category.label, "set:set.cat:$position", Modifier.fillMaxWidth(),
-                                selected = index == position, wrapLabel = true, outlined = false)
+                            SettingsTab(tr(category.label), "set:set.cat:$position", index == position)
                         }
                     }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
@@ -669,6 +672,17 @@ internal fun SettingsScreen(state: UiState, modifier: Modifier) {
             }
         }
     }
+}
+
+/** A group of settings beside its own; the open one has the rule the open chapter has in the contents. */
+@Composable
+private fun SettingsTab(label: String, action: String, selected: Boolean) {
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { this.selected = selected }.action(action)
+            .then(if (selected) Modifier.drawBehind { drawRect(Ink, Offset.Zero, Size(3.dp.toPx(), size.height)) } else Modifier)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { LibraryText(label, size = 16, bold = selected, color = Ink, maxLines = 2) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -720,7 +734,12 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
         }
     }
     val row = Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 8.dp, bottom = 8.dp)
-    if (stackControls) Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // A button or a switch fits beside its name on any screen; only what is as wide as the row goes under it.
+    val small = control is SettingControl.Button || control is SettingControl.Switch
+    if (small && LocalDensity.current.fontScale <= 1.3f) MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        label(Modifier.weight(1f))
+        input(Modifier)
+    } else if (stackControls) Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         label(Modifier.fillMaxWidth())
         input(Modifier.fillMaxWidth())
     } else MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
