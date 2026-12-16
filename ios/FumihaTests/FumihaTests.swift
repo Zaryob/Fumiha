@@ -587,6 +587,141 @@ final class FumihaTests: XCTestCase {
         }
     }
 
+    func testPdfPageRendererAutoCropRegionsAndFilters() throws {
+        let url = try makeSamplePDF(named: "crop.pdf", pageCount: 2, title: "Crop Test", author: nil)
+        let doc = try XCTUnwrap(PDFDocument(url: url))
+        let page = try XCTUnwrap(doc.page(at: 0))
+        let crop = PdfPageRenderer.autoCropRect(for: page)
+        XCTAssertGreaterThan(crop.width, 0.05)
+        XCTAssertGreaterThan(crop.height, 0.05)
+
+        let ltrCols = PdfPageRenderer.regionRects(
+            for: page,
+            pageNumber: 1,
+            options: PdfRenderOptions(
+                layout: "columns", zoom: "fit", manualZoom: 100, spread: false, direction: "ltr",
+                background: "doc", cropMode: "auto", cropOdd: false, cropRect: "", cropRectOdd: "",
+                regions: [], contrast: 0, enhance: 0, bleach: 0, sharpen: 0, watermark: 0
+            )
+        )
+        let rtlCols = PdfPageRenderer.regionRects(
+            for: page,
+            pageNumber: 1,
+            options: PdfRenderOptions(
+                layout: "columns", zoom: "fit", manualZoom: 100, spread: false, direction: "rtl",
+                background: "doc", cropMode: "auto", cropOdd: false, cropRect: "", cropRectOdd: "",
+                regions: [], contrast: 0, enhance: 0, bleach: 0, sharpen: 0, watermark: 0
+            )
+        )
+        XCTAssertEqual(ltrCols.count, 2)
+        XCTAssertLessThan(ltrCols[0].minX, ltrCols[1].minX)
+        XCTAssertGreaterThan(rtlCols[0].minX, rtlCols[1].minX)
+
+        let filtered = PdfPageRenderer.render(
+            document: doc,
+            pageOneBased: 1,
+            regionIndex: 0,
+            options: PdfRenderOptions(
+                layout: "crop", zoom: "width", manualZoom: 140, spread: true, direction: "ltr",
+                background: "night", cropMode: "auto", cropOdd: false, cropRect: "", cropRectOdd: "",
+                regions: [], contrast: 25, enhance: 20, bleach: 15, sharpen: 20, watermark: 10
+            ),
+            viewportSize: CGSize(width: 400, height: 600),
+            scale: 2.0
+        )
+        XCTAssertNotNil(filtered)
+    }
+
+    func testReadingStatsSnapshotAggregatesTodaySevenDaysAndBooks() throws {
+        let db = try store.database()
+        try db.upsertBook(
+            id: "book-stats-1",
+            filename: "one.pdf",
+            format: .pdf,
+            title: "One",
+            author: "",
+            pages: 10,
+            size: 1024,
+            modified: 1,
+            added: 1,
+            opened: 1,
+            progress: 10,
+            locationURI: "file:///one.pdf"
+        )
+        try db.upsertBook(
+            id: "book-stats-2",
+            filename: "two.pdf",
+            format: .pdf,
+            title: "Two",
+            author: "",
+            pages: 10,
+            size: 1024,
+            modified: 1,
+            added: 1,
+            opened: 1,
+            progress: 20,
+            locationURI: "file:///two.pdf"
+        )
+        let now = Date()
+        let todayStart = Calendar.current.startOfDay(for: now)
+        let todayMs = Int64((todayStart.timeIntervalSince1970 * 1000.0).rounded())
+        let yesterdayMs = todayMs - 86_400_000
+        let oldMs = todayMs - 10 * 86_400_000
+
+        try db.recordReadingSession(bookId: "book-stats-1", started: todayMs + 60_000, duration: 15_000)
+        try db.recordReadingSession(bookId: "book-stats-1", started: yesterdayMs + 60_000, duration: 25_000)
+        try db.recordReadingSession(bookId: "book-stats-2", started: oldMs + 60_000, duration: 40_000)
+
+        let stats = try db.readingStatsSnapshot(now: now)
+        XCTAssertEqual(stats.todayMillis, 15_000)
+        XCTAssertEqual(stats.totalMillis, 80_000)
+        XCTAssertEqual(stats.daysMillis.count, 7)
+        XCTAssertEqual(stats.daysMillis[6], 15_000)
+        XCTAssertEqual(stats.daysMillis[5], 25_000)
+        XCTAssertEqual(stats.booksMillis["book-stats-1"], 40_000)
+        XCTAssertEqual(stats.booksMillis["book-stats-2"], 40_000)
+    }
+
+    @MainActor
+    func testComparisonCropAndPreferencesPersistAcrossBridgeInstances() async throws {
+        let suiteName = "fumiha.test.prefs.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let url = try makeSamplePDF(named: "compare.pdf", pageCount: 3, title: "Compare Book", author: nil)
+        _ = try await store.importPDF(from: url)
+
+        let bridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let id = try XCTUnwrap(bridge.controller.currentState().books.first).id
+        bridge.controller.dispatch(action: "open:\(id)")
+        bridge.controller.dispatch(action: "reader:cropRect:0.10:0.15:0.85:0.90")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.pdf.layout", default: ""), "crop")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.pdf.cropRect", default: ""), "0.100,0.150,0.850,0.900")
+
+        bridge.controller.dispatch(action: "compare:same")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.split", default: ""), "doc")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.total", default: 0), 3)
+        bridge.controller.dispatch(action: "compareTurn:1")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.page", default: 0), 2)
+        bridge.controller.dispatch(action: "compareBookmark")
+        XCTAssertEqual(bridge.controller.currentState().ints(path: "r.compare.bookmarks").map(\.intValue), [2])
+        bridge.controller.dispatch(action: "compare:close")
+        XCTAssertTrue(bridge.controller.currentState().s(path: "r.split", default: "").isEmpty)
+
+        bridge.controller.dispatch(action: "set:r.pdf.layout:columns")
+        bridge.controller.dispatch(action: "set:r.pdf.contrast:40")
+        bridge.persistPreferences()
+
+        let restoredBridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(restoredBridge) {} }
+        XCTAssertEqual(restoredBridge.controller.currentState().s(path: "r.pdf.layout", default: ""), "columns")
+        XCTAssertEqual(restoredBridge.controller.currentState().i(path: "r.pdf.contrast", default: 0), 40)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

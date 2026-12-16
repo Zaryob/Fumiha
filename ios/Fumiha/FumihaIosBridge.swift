@@ -15,6 +15,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private let store: BookStore
+    private let defaults: UserDefaults
     private(set) lazy var controller = FumihaIosController(platform: Platform(self))
 
     // Keep the weak link on the ARC side so the catalog closes even if Kotlin GC runs later.
@@ -26,7 +27,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         func handleAction(action: String, state: UiState) -> Bool {
             MainActor.assumeIsolated { [weak bridge] in
                 guard let bridge else { return false }
-                return bridge.handleActionOnMain(action: action, state: bridge.controller.currentState())
+                let handled = bridge.handleActionOnMain(action: action, state: bridge.controller.currentState())
+                DispatchQueue.main.async { [weak bridge] in
+                    bridge?.persistPreferences()
+                }
+                return handled
             }
         }
 
@@ -34,13 +39,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             bridge?.loadCoverBytes(bookId: bookId)
         }
 
+        func loadPageThumbnailBytes(bookId: Int32, page: Int32) -> KotlinByteArray? {
+            bridge?.loadPageThumbnailBytes(bookId: bookId, page: page)
+        }
+
         func createReaderPageView(bookId: Int32, page: Int32) -> UIView {
             MainActor.assumeIsolated { [weak bridge] in bridge?.createReaderPageViewOnMain() ?? UIView() }
         }
 
-        func updateReaderPageView(view: UIView, bookId: Int32, page: Int32, background: String) {
+        func updateReaderPageView(view: UIView, state: UiState) {
             MainActor.assumeIsolated { [weak bridge] in
-                bridge?.updateReaderPageViewOnMain(view: view, bookId: bookId, page: page, background: background)
+                guard let bridge else { return }
+                bridge.updateReaderPageViewOnMain(view: view, state: bridge.controller.currentState())
+            }
+        }
+
+        func createComparisonPageView() -> UIView {
+            MainActor.assumeIsolated { [weak bridge] in bridge?.createComparisonPageViewOnMain() ?? UIView() }
+        }
+
+        func updateComparisonPageView(view: UIView, bookId: Int32, page: Int32, background: String) {
+            MainActor.assumeIsolated { [weak bridge] in
+                bridge?.updateComparisonPageViewOnMain(view: view, bookId: bookId, page: page, background: background)
             }
         }
     }
@@ -49,10 +69,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var bookById: [Int32: Book] = [:]
     private var nextUiId: Int32 = 1
 
+    private weak var activeHostView: ReaderPageHostView?
     private weak var activePdfView: PDFView?
     private var activeBookUiId: Int32 = 0
     private var activePdfDocument: PDFDocument?
+    private var currentRegionIndex: Int = 0
     private var isSyncingPage = false
+
+    private weak var comparisonPdfView: PDFView?
+    private var comparisonBookUiId: Int32 = 0
+    private var comparisonPdfDocument: PDFDocument?
+
     private var textSource: PDFTextSource?
     private var textTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
@@ -60,20 +87,43 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private let speaker = BookSpeaker()
     private var speechMarks: [PDFAnnotation] = []
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     private var pickerMode: PickerMode?
 
-    init(store: BookStore = BookStore()) {
+    private var sessionBookId: String?
+    private var sessionStartedAt: Date?
+
+    private static let prefsStorageKey = "fumiha.ui.prefs.v1"
+
+    init(store: BookStore = BookStore(), defaults: UserDefaults = .standard) {
         self.store = store
+        self.defaults = defaults
         super.init()
+        restorePreferences()
         speaker.changed = { [weak self] in self?.syncSpeech() }
         speaker.failed = { [weak self] in self?.showMessage($0) }
         speaker.focus = { [weak self] page, words, range in self?.showSentence(page, words: words, range: range) }
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.finishReadingSession()
+                if let bridge = self {
+                    bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
+                }
+            }
+        }
         refreshCatalog()
     }
 
     deinit {
         if let pageObserver {
             NotificationCenter.default.removeObserver(pageObserver)
+        }
+        if let backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
         }
     }
 
@@ -164,7 +214,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
 
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let next = FumihaIosRootKt.applyCatalogSnapshot(
+        var next = FumihaIosRootKt.applyCatalogSnapshot(
             state: controller.currentState(),
             books: demoBooks,
             shelves: demoShelves,
@@ -172,8 +222,33 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             loading: false,
             appVersion: appVersion
         )
+        if let stats = try? store.database().readingStatsSnapshot() {
+            next = applyStats(stats, to: next)
+        }
         controller.replaceState(next: next)
         controller.bumpCovers()
+    }
+
+    private func applyStats(_ stats: CatalogReadingStatsSnapshot, to state: UiState) -> UiState {
+        var booksMillis: [KotlinInt: KotlinLong] = [:]
+        for (bookKey, millis) in stats.booksMillis {
+            if let uiId = idByBookKey[bookKey] {
+                booksMillis[KotlinInt(value: uiId)] = KotlinLong(value: millis)
+            }
+        }
+        return FumihaIosRootKt.applyReadingStats(
+            state: state,
+            todayMillis: stats.todayMillis,
+            daysMillis: stats.daysMillis.map { KotlinLong(value: $0) },
+            totalMillis: stats.totalMillis,
+            booksMillis: booksMillis
+        )
+    }
+
+    private func refreshReadingStats() {
+        guard let stats = try? store.database().readingStatsSnapshot() else { return }
+        let updated = applyStats(stats, to: controller.currentState())
+        controller.replaceState(next: updated)
     }
 
     private func showMessage(_ text: String) {
@@ -205,14 +280,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return data.kotlinBytes()
     }
 
+    nonisolated func loadPageThumbnailBytes(bookId: Int32, page: Int32) -> KotlinByteArray? {
+        let pdfURL: URL? = DispatchQueue.main.sync {
+            guard let book = bookById[bookId] else { return nil }
+            return store.pdf(book)
+        }
+        guard let pdfURL,
+              let doc = PDFDocument(url: pdfURL),
+              let pdfPage = doc.page(at: Int(page) - 1) else { return nil }
+        let thumb = pdfPage.thumbnail(of: CGSize(width: 240, height: 320), for: .cropBox)
+        guard let data = thumb.jpegData(compressionQuality: 0.78), !data.isEmpty else { return nil }
+        return data.kotlinBytes()
+    }
+
     private func createReaderPageViewOnMain() -> UIView {
-        let pdfView = ReaderPDFView()
-        pdfView.onLayout = { [weak self, weak pdfView] in
-            guard let self, let pdfView, pdfView === self.activePdfView, !pdfView.bounds.isEmpty else { return }
+        let host = ReaderPageHostView()
+        let pdfView = host.pdfView
+        pdfView.onLayout = { [weak self, weak host, weak pdfView] in
+            guard let self, let host, let pdfView, host === self.activeHostView, !host.bounds.isEmpty else { return }
+            let state = self.controller.currentState()
+            if PdfRenderOptions(state: state).needsCustomRender { return }
             if pdfView.document !== self.activePdfDocument {
-                let state = self.controller.currentState()
-                self.updateReaderPageViewOnMain(view: pdfView, bookId: self.activeBookUiId,
-                    page: state.i(path: "r.page", default: 1), background: state.readingBackground())
+                self.updateReaderPageViewOnMain(view: host, state: state)
             }
             guard let page = pdfView.currentPage, let document = pdfView.document,
                   document === self.activePdfDocument else { return }
@@ -226,13 +315,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
         }
-        pdfView.displayMode = .singlePage
-        pdfView.displayDirection = .horizontal
-        pdfView.usePageViewController(true)
 
-        let tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(handleReaderTap(_:)))
-        tapRecognizer.cancelsTouchesInView = false
-        pdfView.addGestureRecognizer(tapRecognizer)
+        host.onProjectPage = { [weak self, weak host] pageNumber, bounds in
+            guard let self, let host, host === self.activeHostView else { return }
+            let scale = host.traitCollection.displayScale
+            guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
+                  bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
+            self.controller.projectPage(book: self.activeBookUiId, page: Int32(pageNumber),
+                left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
+                width: Float(bounds.width * scale), height: Float(bounds.height * scale))
+        }
+
+        host.onTap = { [weak self] point, size in
+            guard let self, size.width > 0, size.height > 0 else { return }
+            let zone = TouchZonesKt.touchZoneIndex(
+                xFraction: Float(point.x / size.width),
+                yFraction: Float(point.y / size.height)
+            )
+            self.controller.dispatch(action: "zone:\(zone)")
+        }
 
         if let oldObserver = pageObserver {
             NotificationCenter.default.removeObserver(oldObserver)
@@ -248,39 +349,58 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
+        activeHostView = host
         activePdfView = pdfView
+        return host
+    }
+
+    private func updateReaderPageViewOnMain(view: UIView, state: UiState) {
+        guard let host = view as? ReaderPageHostView else { return }
+        activeHostView = host
+        activePdfView = host.pdfView
+
+        let bookId = state.i(path: "r.book", default: 0)
+        let page = state.i(path: "r.page", default: 1)
+        let options = PdfRenderOptions(state: state)
+        let doc = (bookId == activeBookUiId) ? activePdfDocument : nil
+        host.update(
+            document: doc,
+            bookId: bookId,
+            page: page,
+            regionIndex: currentRegionIndex,
+            options: options,
+            isSyncingPage: &isSyncingPage
+        )
+    }
+
+    private func createComparisonPageViewOnMain() -> UIView {
+        let pdfView = PDFView()
+        pdfView.displayMode = .singlePage
+        pdfView.displayDirection = .horizontal
+        pdfView.usePageViewController(true)
+        pdfView.autoScales = true
+        comparisonPdfView = pdfView
         return pdfView
     }
 
-    private func updateReaderPageViewOnMain(view: UIView, bookId: Int32, page: Int32, background: String) {
+    private func updateComparisonPageViewOnMain(view: UIView, bookId: Int32, page: Int32, background: String) {
         guard let pdfView = view as? PDFView else { return }
-        activePdfView = pdfView
-
+        comparisonPdfView = pdfView
         pdfView.backgroundColor = switch background {
         case "night": UIColor(red: 0.09, green: 0.09, blue: 0.09, alpha: 1)
         case "sepia": UIColor(red: 0.96, green: 0.93, blue: 0.86, alpha: 1)
         default: UIColor(red: 0.97, green: 0.96, blue: 0.93, alpha: 1)
         }
 
-        // Compose creates the view at zero size. Let PDFKit fit the page only after layout.
-        guard !pdfView.bounds.isEmpty, bookId == activeBookUiId, let document = activePdfDocument else { return }
-        if pdfView.document !== document {
-            isSyncingPage = true
-            pdfView.autoScales = true
-            pdfView.document = document
-            isSyncingPage = false
+        guard !pdfView.bounds.isEmpty, bookId > 0, bookId == comparisonBookUiId,
+              let doc = comparisonPdfDocument else { return }
+        if pdfView.document !== doc {
+            pdfView.document = doc
         }
-
-        guard let doc = pdfView.document, doc.pageCount > 0 else { return }
-        let clamped = max(0, min(doc.pageCount - 1, Int(page) - 1))
-        if let targetPage = doc.page(at: clamped) {
-            let currentIdx = pdfView.currentPage.map { doc.index(for: $0) } ?? -1
-            if currentIdx != clamped {
-                isSyncingPage = true
-                pdfView.go(to: targetPage)
-                pdfView.setNeedsLayout()
-                isSyncingPage = false
-            }
+        let idx = max(0, min(doc.pageCount - 1, Int(page) - 1))
+        if let target = doc.page(at: idx),
+           (pdfView.currentPage.map { doc.index(for: $0) } ?? -1) != idx {
+            pdfView.go(to: target)
         }
     }
 
@@ -307,10 +427,146 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "catalog":
             return handleCatalogAction(payload: payload, state: state)
 
-        case "reader" where payload.hasPrefix("tap:"):
-            if let zone = payload.split(separator: ":").last {
-                controller.dispatch(action: "zone:\(zone)")
+        case "reader":
+            return handleReaderCommand(payload: payload, state: state)
+
+        case "pdfCropSelect":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.cropSelect": true,
+                "r.pdf.regionSelect": false,
+                "r.menu": false,
+                "r.panel": NSNull(),
+            ]))
+            return true
+
+        case "pdfRegionSelect":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.regionSelect": true,
+                "r.pdf.cropSelect": false,
+                "r.menu": false,
+                "r.panel": NSNull(),
+            ]))
+            return true
+
+        case "pdfRegionClear":
+            currentRegionIndex = 0
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.regions": [String](),
+                "r.pdf.column": 0,
+                "r.pdf.panX": 0.0,
+                "r.pdf.panY": 0.0,
+            ]))
+            persistAndSyncReaderState()
+            return true
+
+        case "pdfManualCropReset":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.cropRect": "",
+                "r.pdf.cropRectOdd": "",
+                "r.pdf.panX": 0.0,
+                "r.pdf.panY": 0.0,
+            ]))
+            persistAndSyncReaderState()
+            return true
+
+        case "resetPdfAppearance":
+            currentRegionIndex = 0
+            PdfPageRenderer.clearAutoCropCache()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.layout": "page",
+                "r.pdf.zoom": "fit",
+                "r.pdf.manual": 100,
+                "r.pdf.spread": false,
+                "r.pdf.direction": "ltr",
+                "r.pdf.crop": "auto",
+                "r.pdf.odd": false,
+                "r.pdf.cropRect": "",
+                "r.pdf.cropRectOdd": "",
+                "r.pdf.regions": [String](),
+                "r.pdf.contrast": 0,
+                "r.pdf.enh": 0,
+                "r.pdf.bleach": 0,
+                "r.pdf.sharpen": 0,
+                "r.pdf.watermark": 0,
+                "r.pdf.confirmReset": NSNull(),
+                "r.menu": false,
+            ]))
+            persistAndSyncReaderState()
+            return true
+
+        case "pdfPreview":
+            let cols = Int32(payload)
+            let grid = (cols == 4 || cols == 9) ? cols! : Int32(4)
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.grid": grid,
+                "r.pdf.previewTarget": NSNull(),
+                "r.pdf.previewFocus": NSNull(),
+                "r.menu": false,
+            ]))
+            return true
+
+        case "pdfPreviewColumns":
+            if let cols = Int32(payload), cols == 4 || cols == 9, state.i(path: "r.pdf.grid", default: 1) > 1 {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.pdf.grid": cols]))
             }
+            return true
+
+        case "pdfPreviewScroll":
+            if let page = Int32(payload), page >= 1, page <= state.document.pages {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.pdf.previewTarget": page,
+                    "r.pdf.previewFocus": page,
+                ]))
+            }
+            return true
+
+        case "pdfPreviewArrived":
+            if Int32(payload) == state.i(path: "r.pdf.previewTarget", default: 0) {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.pdf.previewTarget": NSNull()]))
+            }
+            return true
+
+        case "previewJump":
+            currentRegionIndex = 0
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.pdf.grid": 1]))
+            if let target = Int32(payload), target >= 1 {
+                controller.reduceAction(action: "jump:\(target)")
+                persistAndSyncReaderState()
+            }
+            return true
+
+        case "compare":
+            return handleComparisonAction(payload: payload, state: state)
+
+        case "compareTurn":
+            let delta = Int32(payload) ?? 0
+            changeComparisonPage(to: state.i(path: "r.compare.page", default: 1) + delta, state: state)
+            return true
+
+        case "compareJump":
+            if let target = Int32(payload) {
+                changeComparisonPage(to: target, state: state)
+            }
+            return true
+
+        case "compareReturn":
+            let prev = state.i(path: "r.compare.previous", default: 0)
+            if prev > 0 {
+                changeComparisonPage(to: prev, state: state)
+            }
+            return true
+
+        case "compareBookmark":
+            let page = state.i(path: "r.compare.page", default: 1)
+            var marks = state.ints(path: "r.compare.bookmarks").map { $0.int32Value }
+            if let idx = marks.firstIndex(of: page) {
+                marks.remove(at: idx)
+            } else {
+                marks.append(page)
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.compare.bookmarks": marks.map { KotlinInt(value: $0) },
+            ]))
             return true
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
@@ -384,24 +640,55 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         case "searchHit", "bookmarkGo":
             if let page = Int32(payload), page > 0, page <= state.document.pages {
+                currentRegionIndex = 0
                 controller.reduceAction(action: "jump:\(page)")
                 controller.reduceAction(action: "set:r.menu:false")
                 persistAndSyncReaderState()
             }
             return true
 
-        case "turn", "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
+        case "turn":
+            let delta = Int32(payload) ?? 0
+            if delta != 0 && stepRegionOrTurn(delta: delta, state: state) {
+                persistAndSyncReaderState()
+                return true
+            }
+            controller.reduceAction(action: action)
+            currentRegionIndex = 0
+            if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
+            persistAndSyncReaderState()
+            return true
+
+        case "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
+            if command == "jump" || command == "ch" { currentRegionIndex = 0 }
             controller.reduceAction(action: action)
             if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
             persistAndSyncReaderState()
             return true
 
         case "go", "back", "tabclose", "lib", "libDirect", "exitDocumentConfirm":
+            if command == "back" && (state.b(path: "r.pdf.cropSelect", default: false) || state.b(path: "r.pdf.regionSelect", default: false)) {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.pdf.cropSelect": false,
+                    "r.pdf.regionSelect": false,
+                    "msg": "",
+                ]))
+                return true
+            }
+            if command == "back" && !state.b(path: "r.menu", default: false) && ["doc", "other"].contains(state.s(path: "r.split", default: "")) {
+                closeComparison(state: state)
+                return true
+            }
             persistCurrentBookPosition(from: state)
             controller.reduceAction(action: action)
             let nextState = controller.currentState()
             if speaker.active && !nextState.b(path: "r.tts", default: false) { speaker.stop() }
+            if nextState.s(path: "screen", default: "") == "stats" {
+                refreshReadingStats()
+            }
             if nextState.s(path: "screen", default: "library") == "library" {
+                finishReadingSession()
+                closeComparison(state: nextState)
                 cancelReaderTasks()
                 activeBookUiId = 0
                 activePdfDocument = nil
@@ -427,12 +714,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             showMessage(BookError.unreadable.localizedDescription)
             return
         }
+        finishReadingSession()
         cancelReaderTasks()
         textSource = PDFTextSource(url: store.pdf(book))
         book.lastOpened = Date()
         bookById[uiId] = book
         try? store.save(book)
+        startReadingSession(for: book.id)
 
+        currentRegionIndex = 0
         activeBookUiId = uiId
         activePdfDocument = doc
         let chapters = extractChapters(from: doc.outlineRoot, in: doc, level: 0)
@@ -574,9 +864,296 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             )
             return true
 
+        case "share", "external":
+            if let uiId = Int32(arg), let book = bookById[uiId] {
+                let url = store.pdf(book)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    presentShareSheet(for: url)
+                }
+            }
+            return true
+
         default:
             return false
         }
+    }
+
+    private func presentShareSheet(for url: URL) {
+        guard let presenter = topViewController() else { return }
+        let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let popover = activity.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        presenter.present(activity, animated: true)
+    }
+
+    // MARK: - Reader Layouts & Comparison
+
+    private func handleReaderCommand(payload: String, state: UiState) -> Bool {
+        let sub = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? payload
+        let arg = payload.contains(":") ? String(payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? "") : ""
+        switch sub {
+        case "tap":
+            if let zone = arg.split(separator: ":").last {
+                controller.dispatch(action: "zone:\(zone)")
+            }
+            return true
+
+        case "cropRect", "customRegion":
+            applyPdfDrawRect(arg, regionMode: sub == "customRegion", state: state)
+            return true
+
+        case "pan":
+            let parts = arg.split(separator: ":").compactMap { Double($0) }
+            if parts.count == 2 {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.pdf.panX": parts[0],
+                    "r.pdf.panY": parts[1],
+                ]))
+            }
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    private func applyPdfDrawRect(_ coordsRaw: String, regionMode: BooleanLiteralType, state: UiState) {
+        let values = coordsRaw.split(separator: ":").compactMap { Double($0) }
+        guard values.count == 4 else {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.cropSelect": false,
+                "r.pdf.regionSelect": false,
+                "msg": "",
+            ]))
+            return
+        }
+        let clamped = values.map { max(0.0, min(1.0, $0)) }
+        let l = clamped[0], t = clamped[1], r = clamped[2], b = clamped[3]
+        guard r - l >= 0.05, b - t >= 0.05 else {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.cropSelect": false,
+                "r.pdf.regionSelect": false,
+                "msg": "",
+            ]))
+            return
+        }
+        let spec = String(format: "%.3f,%.3f,%.3f,%.3f", locale: Locale(identifier: "en_US_POSIX"), l, t, r, b)
+        currentRegionIndex = 0
+        if regionMode {
+            let existing = state.strings(path: "r.pdf.regions")
+            let updated = Array((existing + [spec]).suffix(8))
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.layout": "custom",
+                "r.pdf.regions": updated,
+                "r.pdf.column": 0,
+                "r.pdf.regionSelect": false,
+                "msg": "",
+            ]))
+        } else {
+            let key = (state.b(path: "r.pdf.odd", default: false) && state.i(path: "r.page", default: 1) % 2 == 1)
+                ? "r.pdf.cropRectOdd"
+                : "r.pdf.cropRect"
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.pdf.layout": "crop",
+                "r.pdf.crop": "manual",
+                key: spec,
+                "r.pdf.cropSelect": false,
+                "msg": "",
+            ]))
+        }
+        persistAndSyncReaderState()
+    }
+
+    private func stepRegionOrTurn(delta: Int32, state: UiState) -> Bool {
+        let options = PdfRenderOptions(state: state)
+        guard ["columns", "comic", "custom"].contains(options.layout),
+              let doc = activePdfDocument else { return false }
+        let page = Int(state.i(path: "r.page", default: 1))
+        guard let pdfPage = doc.page(at: max(0, min(doc.pageCount - 1, page - 1))) else { return false }
+        let regions = PdfPageRenderer.regionRects(for: pdfPage, pageNumber: page, options: options)
+        let candidate = currentRegionIndex + Int(delta)
+        if (0..<regions.count).contains(candidate) {
+            currentRegionIndex = candidate
+            return true
+        }
+        let targetPage = Int(page) + Int(delta)
+        guard (1...doc.pageCount).contains(targetPage), let nextPdfPage = doc.page(at: targetPage - 1) else {
+            return false
+        }
+        let nextRegions = PdfPageRenderer.regionRects(for: nextPdfPage, pageNumber: targetPage, options: options)
+        currentRegionIndex = delta > 0 ? 0 : max(0, nextRegions.count - 1)
+        controller.reduceAction(action: "jump:\(targetPage)")
+        return true
+    }
+
+    private func handleComparisonAction(payload: String, state: UiState) -> Bool {
+        switch payload {
+        case "same":
+            let page = state.i(path: "r.page", default: 1)
+            let book = bookById[activeBookUiId]
+            comparisonBookUiId = activeBookUiId
+            comparisonPdfDocument = activePdfDocument
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.split": "doc",
+                "r.menu": false,
+                "r.pen.on": false,
+                "r.compare.book": activeBookUiId,
+                "r.compare.title": book?.title ?? "",
+                "r.compare.page": page,
+                "r.compare.total": Int32(activePdfDocument?.pageCount ?? 1),
+                "r.compare.loading": false,
+                "r.compare.error": false,
+                "r.compare.previous": 0,
+            ]))
+            return true
+
+        case "choose":
+            closeComparison(state: state)
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.split": "other",
+                "r.menu": false,
+                "r.pen.on": false,
+            ]))
+            return true
+
+        case "close":
+            closeComparison(state: state)
+            return true
+
+        default:
+            guard let id = Int32(payload), let book = bookById[id] else { return true }
+            if id == activeBookUiId {
+                return handleComparisonAction(payload: "same", state: state)
+            }
+            guard let doc = PDFDocument(url: store.pdf(book)) else {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.split": "doc",
+                    "r.compare.title": book.title,
+                    "r.compare.loading": false,
+                    "r.compare.error": true,
+                ]))
+                return true
+            }
+            comparisonBookUiId = id
+            comparisonPdfDocument = doc
+            let targetPage = Int32(max(1, min(doc.pageCount, book.page)))
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.split": "doc",
+                "r.menu": false,
+                "r.pen.on": false,
+                "r.compare.book": id,
+                "r.compare.title": book.title,
+                "r.compare.page": targetPage,
+                "r.compare.total": Int32(doc.pageCount),
+                "r.compare.loading": false,
+                "r.compare.error": false,
+                "r.compare.previous": 0,
+            ]))
+            return true
+        }
+    }
+
+    private func changeComparisonPage(to requested: Int32, state: UiState) {
+        let total = Int32(comparisonPdfDocument?.pageCount ?? Int(state.i(path: "r.compare.total", default: 1)))
+        guard total > 0 else { return }
+        let current = state.i(path: "r.compare.page", default: 1)
+        let next = max(1, min(total, requested))
+        guard next != current else { return }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.compare.page": next,
+            "r.compare.previous": current,
+        ]))
+    }
+
+    private func closeComparison(state: UiState) {
+        comparisonBookUiId = 0
+        comparisonPdfDocument = nil
+        if ["doc", "other"].contains(state.s(path: "r.split", default: "")) {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.split": NSNull(),
+                "r.compare": NSNull(),
+            ]))
+        }
+    }
+
+    // MARK: - Reading Sessions & Preferences
+
+    private func startReadingSession(for bookId: String) {
+        sessionBookId = bookId
+        sessionStartedAt = Date()
+    }
+
+    private func finishReadingSession() {
+        guard let bookId = sessionBookId, let startedAt = sessionStartedAt else { return }
+        sessionBookId = nil
+        sessionStartedAt = nil
+        let now = Date()
+        let durationMs = Int64((now.timeIntervalSince(startedAt) * 1000.0).rounded())
+        guard durationMs >= 3_000 else { return }
+        let startedMs = Int64((startedAt.timeIntervalSince1970 * 1000.0).rounded())
+        try? store.database().recordReadingSession(bookId: bookId, started: startedMs, duration: durationMs)
+    }
+
+    private func restorePreferences() {
+        guard let saved = defaults.dictionary(forKey: Self.prefsStorageKey), !saved.isEmpty else { return }
+        var updates: [String: Any?] = [:]
+        for (key, value) in saved {
+            if let boolVal = value as? Bool, value is CFBoolean {
+                updates[key] = boolVal
+            } else if let numVal = value as? NSNumber {
+                if CFBooleanGetTypeID() == CFGetTypeID(numVal) {
+                    updates[key] = numVal.boolValue
+                } else if numVal.doubleValue.rounded() == numVal.doubleValue {
+                    updates[key] = numVal.int32Value
+                } else {
+                    updates[key] = numVal.doubleValue
+                }
+            } else if let strVal = value as? String {
+                updates[key] = strVal
+            } else if let arrVal = value as? [String] {
+                updates[key] = arrVal
+            }
+        }
+        if !updates.isEmpty {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: updates))
+        }
+    }
+
+    func persistPreferences() {
+        let state = controller.currentState()
+        let payload: [String: Any] = [
+            "hand": state.s(path: "hand", default: "right"),
+            "labels": state.b(path: "labels", default: false),
+            "lib.view": state.s(path: "lib.view", default: "cover"),
+            "lib.sort": state.s(path: "lib.sort", default: "recent"),
+            "r.bg": state.s(path: "r.bg", default: "doc"),
+            "r.night": state.b(path: "r.night", default: false),
+            "r.pdf.layout": state.s(path: "r.pdf.layout", default: "page"),
+            "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
+            "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
+            "r.pdf.spread": state.b(path: "r.pdf.spread", default: false),
+            "r.pdf.direction": state.s(path: "r.pdf.direction", default: "ltr"),
+            "r.pdf.crop": state.s(path: "r.pdf.crop", default: "auto"),
+            "r.pdf.odd": state.b(path: "r.pdf.odd", default: false),
+            "r.pdf.enh": Int(state.i(path: "r.pdf.enh", default: 0)),
+            "r.pdf.bleach": Int(state.i(path: "r.pdf.bleach", default: 0)),
+            "r.pdf.sharpen": Int(state.i(path: "r.pdf.sharpen", default: 0)),
+            "r.pdf.watermark": Int(state.i(path: "r.pdf.watermark", default: 0)),
+            "r.pdf.contrast": Int(state.i(path: "r.pdf.contrast", default: 0)),
+            "r.pen.tool": state.s(path: "r.pen.tool", default: "pen"),
+            "r.pen.w": Int(state.i(path: "r.pen.w", default: 3)),
+            "r.pen.color": state.s(path: "r.pen.color", default: "#1E1D1B"),
+            "r.pen.palm": state.b(path: "r.pen.palm", default: false),
+            "zp": state.s(path: "zp", default: "classic"),
+            "zones": state.strings(path: "zones"),
+            "r.speed": state.n(path: "r.speed", default: 1.0),
+            "r.sleep": Int(state.i(path: "r.sleep", default: 0)),
+            "r.tool.voice": state.s(path: "r.tool.voice", default: "device"),
+        ]
+        defaults.set(payload, forKey: Self.prefsStorageKey)
     }
 
     private func targetUiIds(in state: UiState) -> [Int32] {
@@ -607,13 +1184,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let state = controller.currentState()
         persistCurrentBookPosition(from: state)
         speaker.move(to: Int(state.i(path: "r.page", default: 1)))
-        if let pdfView = activePdfView {
-            updateReaderPageViewOnMain(
-                view: pdfView,
-                bookId: state.i(path: "r.book", default: 0),
-                page: state.i(path: "r.page", default: 1),
-                background: state.readingBackground()
-            )
+        if let host = activeHostView {
+            updateReaderPageViewOnMain(view: host, state: state)
         }
     }
 
@@ -628,19 +1200,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         book.lastOpened = Date()
         bookById[uiId] = book
         try? store.save(book)
-    }
-
-    @objc private func handleReaderTap(_ gesture: UITapGestureRecognizer) {
-        guard gesture.state == .ended,
-              let view = gesture.view,
-              view.bounds.width > 0,
-              view.bounds.height > 0 else { return }
-        let point = gesture.location(in: view)
-        let zone = TouchZonesKt.touchZoneIndex(
-            xFraction: Float(point.x / view.bounds.width),
-            yFraction: Float(point.y / view.bounds.height)
-        )
-        controller.dispatch(action: "zone:\(zone)")
     }
 
     private func extractChapters(from root: PDFOutline?, in doc: PDFDocument, level: Int32) -> [DocumentChapter] {
@@ -860,22 +1419,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             current = presented
         }
         return current
-    }
-}
-
-/// PDFKit can finish laying out a new page after the Compose update has returned.
-private final class ReaderPDFView: PDFView {
-    var onLayout: () -> Void = {}
-    private var pending = false
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard !pending else { return }
-        pending = true
-        DispatchQueue.main.async { [weak self] in
-            self?.pending = false
-            self?.onLayout()
-        }
     }
 }
 

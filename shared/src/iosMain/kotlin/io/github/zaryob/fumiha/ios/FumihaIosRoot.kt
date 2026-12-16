@@ -1,35 +1,56 @@
 package io.github.zaryob.fumiha.ios
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.UIKitView
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
+import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
-import io.github.zaryob.fumiha.prototype.data.InkProjection
-import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
@@ -37,7 +58,11 @@ import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -48,8 +73,11 @@ import platform.UIKit.UIViewController
 interface FumihaIosPlatform {
     fun handleAction(action: String, state: UiState): Boolean
     fun createReaderPageView(bookId: Int, page: Int): UIView
-    fun updateReaderPageView(view: UIView, bookId: Int, page: Int, background: String)
+    fun updateReaderPageView(view: UIView, state: UiState)
+    fun createComparisonPageView(): UIView
+    fun updateComparisonPageView(view: UIView, bookId: Int, page: Int, background: String)
     fun loadCoverBytes(bookId: Int): ByteArray?
+    fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
 }
 
 class FumihaIosController(private val platform: FumihaIosPlatform) {
@@ -212,15 +240,28 @@ private fun FumihaIosAppRoot(
                     "reader", "zones", "qbset" -> PrototypeReader(
                         state = state,
                         modifier = Modifier.fillMaxSize(),
-                        pageContent = { mod ->
-                            val bookId = state.i("r.book")
-                            val page = state.i("r.page", 1)
-                            val background = state.readingBackground()
+                        comparisonContent = { mod ->
+                            val compareBook = state.i("r.compare.book")
+                            val comparePage = state.i("r.compare.page", 1)
+                            val bg = state.readingBackground()
                             UIKitView(
-                                factory = { platform.createReaderPageView(bookId, page) },
-                                update = { view -> platform.updateReaderPageView(view, bookId, page, background) },
+                                factory = { platform.createComparisonPageView() },
+                                update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
                                 modifier = mod,
                             )
+                        },
+                        pageContent = { mod ->
+                            if (state.i("r.pdf.grid", 1) > 1) {
+                                PdfThumbnailGrid(state, platform, controller::dispatch, mod)
+                            } else {
+                                val bookId = state.i("r.book")
+                                val page = state.i("r.page", 1)
+                                UIKitView(
+                                    factory = { platform.createReaderPageView(bookId, page) },
+                                    update = { view -> platform.updateReaderPageView(view, state) },
+                                    modifier = mod,
+                                )
+                            }
                         },
                     )
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF")
@@ -315,3 +356,84 @@ fun updatePageInState(
 }
 
 fun setMessageInState(state: UiState, message: String): UiState = state.update("msg" to message)
+
+fun applyReadingStats(
+    state: UiState,
+    todayMillis: Long,
+    daysMillis: List<Long>,
+    totalMillis: Long,
+    booksMillis: Map<Int, Long>,
+): UiState = state.update("readingStats" to CatalogReadingStats(todayMillis, daysMillis, totalMillis, booksMillis))
+
+fun updateFieldsInState(state: UiState, updates: Map<String, Any?>): UiState =
+    state.update(*updates.entries.map { it.key to it.value }.toTypedArray())
+
+@Composable
+private fun PdfThumbnailGrid(
+    state: UiState,
+    platform: FumihaIosPlatform,
+    dispatch: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val grid = state.i("r.pdf.grid", 4)
+    val columns = if (grid == 4) 2 else 3
+    val bookId = state.i("r.book")
+    val totalPages = state.document.pages.coerceAtLeast(1)
+    val currentPage = state.i("r.page", 1).coerceIn(1, totalPages)
+    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = (currentPage - 1).coerceAtLeast(0))
+    val target = state.i("r.pdf.previewTarget")
+
+    LaunchedEffect(target, totalPages) {
+        if (target in 1..totalPages) {
+            gridState.scrollToItem(target - 1)
+            dispatch("pdfPreviewArrived:$target")
+        }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = gridState,
+        modifier = modifier.fillMaxSize().background(PaperTint),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(totalPages, key = { it + 1 }) { index ->
+            val pageNumber = index + 1
+            val isCurrent = pageNumber == currentPage
+            val bitmap by produceState<ImageBitmap?>(initialValue = null, bookId, pageNumber) {
+                value = withContext(Dispatchers.Default) {
+                    platform.loadPageThumbnailBytes(bookId, pageNumber)?.let(::decodeCoverBitmap)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(PaperLift)
+                    .border(if (isCurrent) 2.dp else 1.dp, if (isCurrent) Ink else InkSecondary.copy(alpha = 0.25f))
+                    .clickable { dispatch("previewJump:$pageNumber") }
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(0.72f).background(Paper),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val img = bitmap
+                    if (img != null) {
+                        Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    } else {
+                        Text("$pageNumber", color = InkSecondary, fontSize = 13.sp)
+                    }
+                }
+                Text(
+                    "$pageNumber",
+                    color = if (isCurrent) Ink else InkSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}

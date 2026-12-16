@@ -35,6 +35,13 @@ struct CatalogStudyNotebook: Identifiable, Equatable, Sendable {
     let deletedAt: Int64
 }
 
+struct CatalogReadingStatsSnapshot: Equatable, Sendable {
+    let todayMillis: Int64
+    let daysMillis: [Int64]
+    let totalMillis: Int64
+    let booksMillis: [String: Int64]
+}
+
 struct CatalogStudyEntry: Identifiable, Equatable, Sendable {
     let id: String
     let notebookId: String
@@ -411,6 +418,53 @@ final class CatalogDatabase: @unchecked Sendable {
             ) { stmt in
                 sqlite3_column_int64(stmt, 0)
             }.first ?? 0
+        }
+    }
+
+    func readingStatsSnapshot(now: Date = Date(), calendar: Calendar = .current) throws -> CatalogReadingStatsSnapshot {
+        let dayMs: Int64 = 86_400_000
+        let todayStart = calendar.startOfDay(for: now)
+        let todayStartMs = Int64((todayStart.timeIntervalSince1970 * 1000.0).rounded())
+        let weekStartMs = todayStartMs - Int64(6) * dayMs
+        let tomorrowStartMs = todayStartMs + dayMs
+
+        return try queue.sync {
+            let totalMillis = try query(
+                "SELECT COALESCE(SUM(duration), 0) FROM reading_sessions"
+            ) { stmt in
+                sqlite3_column_int64(stmt, 0)
+            }.first ?? 0
+
+            var booksMillis: [String: Int64] = [:]
+            let bookRows = try query(
+                "SELECT book, COALESCE(SUM(duration), 0) FROM reading_sessions GROUP BY book"
+            ) { stmt in
+                (columnText(stmt, 0) ?? "", sqlite3_column_int64(stmt, 1))
+            }
+            for (bookId, total) in bookRows where !bookId.isEmpty {
+                booksMillis[bookId] = total
+            }
+
+            var daysMillis = [Int64](repeating: 0, count: 7)
+            let dayRows = try query(
+                "SELECT started, duration FROM reading_sessions WHERE started >= ? AND started < ?",
+                bindings: [.int64(weekStartMs), .int64(tomorrowStartMs)]
+            ) { stmt in
+                (sqlite3_column_int64(stmt, 0), sqlite3_column_int64(stmt, 1))
+            }
+            for (started, duration) in dayRows where duration > 0 {
+                let dayIndex = Int((started - weekStartMs) / dayMs)
+                if (0..<7).contains(dayIndex) {
+                    daysMillis[dayIndex] += duration
+                }
+            }
+
+            return CatalogReadingStatsSnapshot(
+                todayMillis: daysMillis[6],
+                daysMillis: daysMillis,
+                totalMillis: totalMillis,
+                booksMillis: booksMillis
+            )
         }
     }
 
