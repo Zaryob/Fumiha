@@ -1,0 +1,1359 @@
+import CryptoKit
+import Foundation
+import FumihaKit
+import SQLite3
+
+private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+enum CatalogDatabaseError: Error, LocalizedError {
+    case openFailed(String)
+    case statementFailed(String)
+    case invalidShelfName
+
+    var errorDescription: String? {
+        switch self {
+        case .openFailed(let message), .statementFailed(let message):
+            return message
+        case .invalidShelfName:
+            return String(localized: "Enter a shelf name between 1 and 80 characters.")
+        }
+    }
+}
+
+struct CatalogShelf: Identifiable, Equatable, Sendable {
+    let id: Int64
+    let name: String
+}
+
+struct CatalogStudyNotebook: Identifiable, Equatable, Sendable {
+    let id: String
+    let title: String
+    let template: String
+    let bookId: String?
+    let updatedAt: Int64
+    let cover: String
+    let deletedAt: Int64
+}
+
+struct CatalogStudyEntry: Identifiable, Equatable, Sendable {
+    let id: String
+    let notebookId: String
+    let kind: String
+    let body: String
+    let quote: String
+    let bookId: String?
+    let bookTitle: String
+    let page: Int?
+    let location: String?
+    let inkPayload: String?
+    let createdAt: Int64
+    let sortOrder: Int
+}
+
+struct CatalogStudyPage: Equatable, Sendable {
+    let notebookId: String
+    let page: Int
+    let payload: String
+    let updatedAt: Int64
+}
+
+/// Native SQLite catalog matching Android's `LibraryDatabase` v10 schema and v2 JSON backup format.
+final class CatalogDatabase: @unchecked Sendable {
+    static let schemaVersionNumber = 10
+    static let localSourceURI = "local://books"
+    static let localSourceName = "Fumiha"
+
+    private let queue = DispatchQueue(label: "io.github.zaryob.fumiha.catalogdb")
+    private var db: OpaquePointer?
+
+    init(url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        var handle: OpaquePointer?
+        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
+        if sqlite3_open_v2(url.path, &handle, flags, nil) != SQLITE_OK {
+            let message = handle.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "sqlite3_open_v2 failed"
+            if let handle { sqlite3_close(handle) }
+            throw CatalogDatabaseError.openFailed(message)
+        }
+        self.db = handle
+        try queue.sync {
+            try execute("PRAGMA foreign_keys = ON;")
+            try migrateIfNeeded()
+        }
+    }
+
+    deinit {
+        if let db {
+            sqlite3_close(db)
+        }
+    }
+
+    func schemaVersion() throws -> Int {
+        try queue.sync {
+            try queryInt("PRAGMA user_version;")
+        }
+    }
+
+    func tableNames() throws -> Set<String> {
+        try queue.sync {
+            let rows = try query("SELECT name FROM sqlite_master WHERE type = 'table'") { stmt in
+                columnText(stmt, 0) ?? ""
+            }
+            return Set(rows)
+        }
+    }
+
+    // MARK: - Books & Locations
+
+    func upsertBook(
+        id: String,
+        filename: String,
+        format: BookFormat,
+        title: String,
+        author: String,
+        pages: Int?,
+        size: Int64,
+        modified: Int64,
+        added: Int64,
+        opened: Int64?,
+        favorite: Bool = false,
+        progress: Int? = nil,
+        shelfId: Int64? = nil,
+        series: String = "",
+        seriesIndex: Int = 0,
+        tags: [String] = [],
+        locationURI: String
+    ) throws {
+        try queue.sync {
+            try transaction {
+                try ensureLocalSource()
+                let tagsJson = encodeTags(tags)
+                let exists = try queryInt(
+                    "SELECT COUNT(*) FROM books WHERE id = ?",
+                    bindings: [.text(id)]
+                ) > 0
+                if exists {
+                    try execute(
+                        """
+                        UPDATE books
+                        SET filename = ?, format = ?, title = ?, author = ?, pages = ?, size = ?, modified = ?,
+                            series = ?, series_index = ?, tags = ?, hidden = 0
+                        WHERE id = ?
+                        """,
+                        bindings: [
+                            .text(filename), .text(format.name), .text(title), .text(author),
+                            pages.map { .int64(Int64($0)) } ?? .null,
+                            .int64(size), .int64(modified),
+                            .text(series), .int64(Int64(seriesIndex)), .text(tagsJson),
+                            .text(id),
+                        ]
+                    )
+                } else {
+                    try execute(
+                        """
+                        INSERT INTO books (
+                            id, filename, format, title, author, pages, size, modified, added, opened,
+                            favorite, progress, hidden, shelf_id, series, series_index, tags
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                        """,
+                        bindings: [
+                            .text(id), .text(filename), .text(format.name), .text(title), .text(author),
+                            pages.map { .int64(Int64($0)) } ?? .null,
+                            .int64(size), .int64(modified), .int64(added),
+                            opened.map { .int64($0) } ?? .null,
+                            .int64(favorite ? 1 : 0),
+                            progress.map { .int64(Int64($0)) } ?? .null,
+                            shelfId.map { .int64($0) } ?? .null,
+                            .text(series), .int64(Int64(seriesIndex)), .text(tagsJson),
+                        ]
+                    )
+                }
+                try execute(
+                    "INSERT OR REPLACE INTO locations (book, source, folder, uri) VALUES (?, ?, ?, ?)",
+                    bindings: [
+                        .text(id),
+                        .text(Self.localSourceURI),
+                        .text(Self.localSourceURI),
+                        .text(locationURI),
+                    ]
+                )
+            }
+        }
+    }
+
+    func books() throws -> [Book] {
+        try queue.sync {
+            try readBooksUnlocked(whereClause: "WHERE hidden = 0")
+                .sorted { $0.lastOpened > $1.lastOpened }
+        }
+    }
+
+    func book(id: String) throws -> Book? {
+        try queue.sync {
+            try readBooksUnlocked(whereClause: "WHERE id = ?", bindings: [.text(id)]).first
+        }
+    }
+
+    func removeBook(id: String) throws {
+        try queue.sync {
+            try execute("DELETE FROM books WHERE id = ?", bindings: [.text(id)])
+        }
+    }
+
+    func saveBookState(_ book: Book) throws {
+        try queue.sync {
+            try transaction {
+                let clampedPage = max(1, min(book.page, max(1, book.pages)))
+                let computedProgress = book.progress ?? Self.progressForPage(clampedPage, total: book.pages)
+                let openedMs = Int64((book.lastOpened.timeIntervalSince1970 * 1000.0).rounded())
+
+                try execute(
+                    """
+                    UPDATE books
+                    SET opened = ?, favorite = ?, shelf_id = ?, progress = ?
+                    WHERE id = ?
+                    """,
+                    bindings: [
+                        .int64(openedMs),
+                        .int64(book.favorite ? 1 : 0),
+                        book.shelfId.map { .int64($0) } ?? .null,
+                        .int64(Int64(computedProgress)),
+                        .text(book.id),
+                    ]
+                )
+
+                let location = Self.encodePdfPosition(page: clampedPage)
+                try execute(
+                    "INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
+                    bindings: [.text(book.id), .text(location)]
+                )
+
+                try execute(
+                    "DELETE FROM reader_attachments WHERE book = ? AND kind = 'bookmark'",
+                    bindings: [.text(book.id)]
+                )
+                for mark in book.bookmarks.sorted() where mark > 0 {
+                    try execute(
+                        "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, 'bookmark', ?, ?)",
+                        bindings: [.text(book.id), .text(String(mark)), .text(Self.encodePdfPosition(page: mark))]
+                    )
+                }
+            }
+        }
+    }
+
+    func setFavorite(bookId: String, favorite: Bool) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE books SET favorite = ? WHERE id = ?",
+                bindings: [.int64(favorite ? 1 : 0), .text(bookId)]
+            )
+        }
+    }
+
+    func recordOpened(bookId: String, at openedMs: Int64) throws {
+        try queue.sync {
+            try transaction {
+                try execute(
+                    "UPDATE books SET opened = ? WHERE id = ?",
+                    bindings: [.int64(openedMs), .text(bookId)]
+                )
+                try execute(
+                    "INSERT INTO reading_history (book, opened) SELECT id, ? FROM books WHERE id = ?",
+                    bindings: [.int64(openedMs), .text(bookId)]
+                )
+            }
+        }
+    }
+
+    // MARK: - Shelves
+
+    func shelves() throws -> [CatalogShelf] {
+        try queue.sync {
+            try query("SELECT id, name FROM shelves ORDER BY name COLLATE NOCASE, id") { stmt in
+                CatalogShelf(id: sqlite3_column_int64(stmt, 0), name: columnText(stmt, 1) ?? "")
+            }
+        }
+    }
+
+    func createShelf(name: String) throws -> CatalogShelf {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 80 else {
+            throw CatalogDatabaseError.invalidShelfName
+        }
+        return try queue.sync {
+            let key = trimmed.lowercased()
+            try execute(
+                "INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
+                bindings: [.text(trimmed), .text(key)]
+            )
+            let rows = try query(
+                "SELECT id, name FROM shelves WHERE name_key = ?",
+                bindings: [.text(key)]
+            ) { stmt in
+                CatalogShelf(id: sqlite3_column_int64(stmt, 0), name: columnText(stmt, 1) ?? trimmed)
+            }
+            guard let shelf = rows.first else {
+                throw CatalogDatabaseError.statementFailed("Failed to resolve created shelf")
+            }
+            return shelf
+        }
+    }
+
+    func renameShelf(id: Int64, name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 80 else {
+            throw CatalogDatabaseError.invalidShelfName
+        }
+        try queue.sync {
+            try execute(
+                "UPDATE shelves SET name = ?, name_key = ? WHERE id = ?",
+                bindings: [.text(trimmed), .text(trimmed.lowercased()), .int64(id)]
+            )
+        }
+    }
+
+    func deleteShelf(id: Int64) throws {
+        try queue.sync {
+            try execute("DELETE FROM shelves WHERE id = ?", bindings: [.int64(id)])
+        }
+    }
+
+    func assignShelf(bookId: String, shelfId: Int64?) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE books SET shelf_id = ? WHERE id = ?",
+                bindings: [shelfId.map { .int64($0) } ?? .null, .text(bookId)]
+            )
+        }
+    }
+
+    // MARK: - Positions, Attachments, Sessions & Coverage
+
+    func readingPosition(bookId: String) throws -> String? {
+        try queue.sync {
+            try query("SELECT location FROM reading_positions WHERE book = ?", bindings: [.text(bookId)]) { stmt in
+                columnText(stmt, 0) ?? ""
+            }.first
+        }
+    }
+
+    func saveReadingPosition(bookId: String, location: String, progress: Int) throws {
+        try queue.sync {
+            try transaction {
+                try execute(
+                    "INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
+                    bindings: [.text(bookId), .text(location)]
+                )
+                try execute(
+                    "UPDATE books SET progress = ? WHERE id = ? AND (progress IS NULL OR progress < 100)",
+                    bindings: [.int64(Int64(max(0, min(100, progress)))), .text(bookId)]
+                )
+            }
+        }
+    }
+
+    func resetReadingPosition(bookId: String) throws {
+        try queue.sync {
+            try transaction {
+                try execute("DELETE FROM reading_positions WHERE book = ?", bindings: [.text(bookId)])
+                try execute("UPDATE books SET progress = NULL WHERE id = ?", bindings: [.text(bookId)])
+            }
+        }
+    }
+
+    func readerAttachments(bookId: String, kind: String) throws -> [String: String] {
+        try queue.sync {
+            let pairs = try query(
+                "SELECT slot, payload FROM reader_attachments WHERE book = ? AND kind = ? ORDER BY slot",
+                bindings: [.text(bookId), .text(kind)]
+            ) { stmt in
+                (columnText(stmt, 0) ?? "", columnText(stmt, 1) ?? "")
+            }
+            return Dictionary(pairs, uniquingKeysWith: { _, new in new })
+        }
+    }
+
+    func saveReaderAttachment(bookId: String, kind: String, slot: String, payload: String?) throws {
+        try queue.sync {
+            if let payload {
+                try execute(
+                    "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
+                    bindings: [.text(bookId), .text(kind), .text(slot), .text(payload)]
+                )
+            } else {
+                try execute(
+                    "DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?",
+                    bindings: [.text(bookId), .text(kind), .text(slot)]
+                )
+            }
+        }
+    }
+
+    func recordReadingSession(bookId: String, started: Int64, duration: Int64) throws {
+        guard duration > 0 else { return }
+        try queue.sync {
+            try execute(
+                "INSERT INTO reading_sessions (book, started, duration) SELECT id, ?, ? FROM books WHERE id = ?",
+                bindings: [.int64(started), .int64(duration), .text(bookId)]
+            )
+        }
+    }
+
+    func readingMillis(bookId: String) throws -> Int64 {
+        try queue.sync {
+            try query(
+                "SELECT COALESCE(SUM(duration), 0) FROM reading_sessions WHERE book = ?",
+                bindings: [.text(bookId)]
+            ) { stmt in
+                sqlite3_column_int64(stmt, 0)
+            }.first ?? 0
+        }
+    }
+
+    func readingCoverage(bookId: String, revision: String) throws -> Data? {
+        try queue.sync {
+            try query(
+                "SELECT visited FROM reading_coverage WHERE book = ? AND revision = ?",
+                bindings: [.text(bookId), .text(revision)]
+            ) { stmt in
+                columnBlob(stmt, 0) ?? Data()
+            }.first
+        }
+    }
+
+    func saveReadingCoverage(bookId: String, revision: String, visited: Data) throws {
+        try queue.sync {
+            try execute(
+                "INSERT OR REPLACE INTO reading_coverage (book, revision, visited) VALUES (?, ?, ?)",
+                bindings: [.text(bookId), .text(revision), .blob(visited)]
+            )
+        }
+    }
+
+    // MARK: - Study Notebooks
+
+    func studyNotebooks(binned: Bool = false) throws -> [CatalogStudyNotebook] {
+        try queue.sync {
+            try query(
+                """
+                SELECT id, title, template, book_id, updated_at, cover, deleted_at
+                FROM study_notebooks
+                WHERE \(binned ? "deleted_at > 0" : "deleted_at = 0")
+                ORDER BY deleted_at DESC, updated_at DESC, title ASC
+                """
+            ) { stmt in
+                CatalogStudyNotebook(
+                    id: columnText(stmt, 0) ?? "",
+                    title: columnText(stmt, 1) ?? "",
+                    template: columnText(stmt, 2) ?? "dot",
+                    bookId: columnText(stmt, 3),
+                    updatedAt: sqlite3_column_int64(stmt, 4),
+                    cover: columnText(stmt, 5) ?? "",
+                    deletedAt: sqlite3_column_int64(stmt, 6)
+                )
+            }
+        }
+    }
+
+    func saveStudyNotebook(_ notebook: CatalogStudyNotebook) throws {
+        try queue.sync {
+            try execute(
+                """
+                INSERT OR REPLACE INTO study_notebooks (id, title, template, book_id, updated_at, cover, deleted_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                bindings: [
+                    .text(notebook.id),
+                    .text(notebook.title),
+                    .text(notebook.template),
+                    notebook.bookId.map { .text($0) } ?? .null,
+                    .int64(notebook.updatedAt),
+                    .text(notebook.cover),
+                    .int64(notebook.deletedAt),
+                ]
+            )
+        }
+    }
+
+    func studyEntries(notebookId: String) throws -> [CatalogStudyEntry] {
+        try queue.sync {
+            try query(
+                """
+                SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                FROM study_entries
+                WHERE notebook_id = ?
+                ORDER BY sort_order ASC, created_at DESC
+                """,
+                bindings: [.text(notebookId)]
+            ) { stmt in
+                CatalogStudyEntry(
+                    id: columnText(stmt, 0) ?? "",
+                    notebookId: columnText(stmt, 1) ?? "",
+                    kind: columnText(stmt, 2) ?? "text",
+                    body: columnText(stmt, 3) ?? "",
+                    quote: columnText(stmt, 4) ?? "",
+                    bookId: columnText(stmt, 5),
+                    bookTitle: columnText(stmt, 6) ?? "",
+                    page: columnOptionalInt(stmt, 7),
+                    location: columnText(stmt, 8),
+                    inkPayload: columnText(stmt, 9),
+                    createdAt: sqlite3_column_int64(stmt, 10),
+                    sortOrder: Int(sqlite3_column_int(stmt, 11))
+                )
+            }
+        }
+    }
+
+    func studyPages(notebookId: String) throws -> [CatalogStudyPage] {
+        try queue.sync {
+            try query(
+                """
+                SELECT notebook_id, page, payload, updated_at
+                FROM study_pages
+                WHERE notebook_id = ?
+                ORDER BY page ASC
+                """,
+                bindings: [.text(notebookId)]
+            ) { stmt in
+                CatalogStudyPage(
+                    notebookId: columnText(stmt, 0) ?? "",
+                    page: Int(sqlite3_column_int(stmt, 1)),
+                    payload: columnText(stmt, 2) ?? "",
+                    updatedAt: sqlite3_column_int64(stmt, 3)
+                )
+            }
+        }
+    }
+
+    // MARK: - Cross-Platform v2 Backup & Restore
+
+    func exportBackupJSON() throws -> String {
+        try exportBackup().toJson()
+    }
+
+    func exportBackup() throws -> LibraryBackup {
+        try queue.sync {
+            let shelfRows = try query("SELECT id, name FROM shelves ORDER BY id") { stmt in
+                (sqlite3_column_int64(stmt, 0), columnText(stmt, 1) ?? "")
+            }
+            let shelvesById = Dictionary(shelfRows, uniquingKeysWith: { _, new in new })
+
+            let posRows = try query("SELECT book, location FROM reading_positions") { stmt in
+                (columnText(stmt, 0) ?? "", columnText(stmt, 1) ?? "")
+            }
+            let positions = Dictionary(posRows, uniquingKeysWith: { _, new in new })
+
+            let attRows = try query(
+                """
+                SELECT book, kind, slot, payload
+                FROM reader_attachments
+                WHERE kind IN ('annotation', 'ink', 'notebook', 'bookmark')
+                ORDER BY book, kind, slot
+                """
+            ) { stmt in
+                (
+                    columnText(stmt, 0) ?? "",
+                    BackupAttachment(
+                        kind: columnText(stmt, 1) ?? "",
+                        slot: columnText(stmt, 2) ?? "",
+                        payload: columnText(stmt, 3) ?? ""
+                    )
+                )
+            }
+            let attachmentsByBook = Dictionary(grouping: attRows, by: { $0.0 }).mapValues { $0.map(\.1) }
+
+            let allBooks = try readRawBookRowsUnlocked()
+            let booksById = Dictionary(uniqueKeysWithValues: allBooks.map { ($0.id, $0) })
+
+            let backupBooks: [BackupBook] = allBooks.compactMap { row in
+                let shelf = row.shelfId.flatMap { shelvesById[$0] }
+                let position = positions[row.id]
+                let notes = attachmentsByBook[row.id] ?? []
+                if shelf == nil && position == nil && row.progress == nil && notes.isEmpty {
+                    return nil
+                }
+                return BackupBook(
+                    id: Self.sha256Hex(row.id),
+                    key: row.backupKey(),
+                    shelf: shelf,
+                    progress: row.progress.map { KotlinInt(value: Int32($0)) },
+                    location: position,
+                    opened: row.opened.map { KotlinLong(value: $0) },
+                    attachments: notes
+                )
+            }
+
+            let studyNotebooks = try query(
+                "SELECT id, title, template, book_id, updated_at, cover FROM study_notebooks WHERE deleted_at = 0"
+            ) { stmt -> BackupStudyNotebook in
+                let rawBookId = columnText(stmt, 3)
+                let resolved = rawBookId.flatMap { booksById[$0] }
+                return BackupStudyNotebook(
+                    id: columnText(stmt, 0) ?? "",
+                    title: columnText(stmt, 1) ?? "",
+                    template: columnText(stmt, 2) ?? "dot",
+                    bookId: rawBookId.map { Self.sha256Hex($0) },
+                    bookKey: resolved?.backupKey(),
+                    updatedAt: sqlite3_column_int64(stmt, 4),
+                    cover: columnText(stmt, 5) ?? ""
+                )
+            }
+
+            let studyEntries = try query(
+                """
+                SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                FROM study_entries
+                WHERE notebook_id IN (SELECT id FROM study_notebooks WHERE deleted_at = 0)
+                """
+            ) { stmt -> BackupStudyEntry in
+                let rawBookId = columnText(stmt, 5)
+                let resolved = rawBookId.flatMap { booksById[$0] }
+                return BackupStudyEntry(
+                    id: columnText(stmt, 0) ?? "",
+                    notebookId: columnText(stmt, 1) ?? "",
+                    kind: columnText(stmt, 2) ?? "text",
+                    body: columnText(stmt, 3) ?? "",
+                    quote: columnText(stmt, 4) ?? "",
+                    bookId: rawBookId.map { Self.sha256Hex($0) },
+                    bookKey: resolved?.backupKey(),
+                    bookTitle: columnText(stmt, 6) ?? "",
+                    page: columnOptionalInt(stmt, 7).map { KotlinInt(value: Int32($0)) },
+                    location: columnText(stmt, 8),
+                    inkPayload: columnText(stmt, 9),
+                    createdAt: sqlite3_column_int64(stmt, 10),
+                    sortOrder: sqlite3_column_int(stmt, 11)
+                )
+            }
+
+            let studyPages = try query(
+                """
+                SELECT notebook_id, page, payload
+                FROM study_pages
+                WHERE notebook_id IN (SELECT id FROM study_notebooks WHERE deleted_at = 0)
+                ORDER BY notebook_id, page
+                """
+            ) { stmt in
+                BackupStudyPage(
+                    notebookId: columnText(stmt, 0) ?? "",
+                    page: sqlite3_column_int(stmt, 1),
+                    payload: columnText(stmt, 2) ?? ""
+                )
+            }
+
+            return LibraryBackup(
+                shelves: shelfRows.map(\.1),
+                books: backupBooks,
+                studyNotebooks: studyNotebooks,
+                studyEntries: studyEntries,
+                studyPages: studyPages
+            )
+        }
+    }
+
+    func restoreBackupJSON(_ raw: String) throws -> RestoreResult {
+        let backup = try LibraryBackup.companion.fromJson(raw: raw)
+        return try restoreBackup(backup)
+    }
+
+    func restoreBackup(_ backup: LibraryBackup) throws -> RestoreResult {
+        try queue.sync {
+            var matched: Int32 = 0
+            try transaction {
+                let allBooks = try readRawBookRowsUnlocked()
+                let byDigest = Dictionary(uniqueKeysWithValues: allBooks.map { (Self.sha256Hex($0.id), $0) })
+                let byKey = Dictionary(grouping: allBooks, by: { BookMatchKey($0.backupKey()) })
+                let incomingCounts = Dictionary(
+                    backup.books.map { (BookMatchKey($0.key), 1) },
+                    uniquingKeysWith: +
+                )
+
+                var exactMatches: [String: RawBookRow] = [:]
+                for record in backup.books {
+                    if let local = byDigest[record.id], local.format == record.key.format {
+                        exactMatches[record.id] = local
+                    }
+                }
+                var restoredIds = Set(exactMatches.values.map(\.id))
+
+                var shelfNames = backup.shelves
+                for book in backup.books {
+                    if let shelf = book.shelf, !shelfNames.contains(shelf) {
+                        shelfNames.append(shelf)
+                    }
+                }
+                for name in shelfNames {
+                    try execute(
+                        "INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
+                        bindings: [.text(name), .text(name.lowercased())]
+                    )
+                }
+
+                var resolvedBookByDigest: [String: RawBookRow] = [:]
+                for record in backup.books {
+                    let matchKey = BookMatchKey(record.key)
+                    let resolved: RawBookRow?
+                    if let exact = exactMatches[record.id] {
+                        resolved = exact
+                    } else if record.key.size > 0,
+                              incomingCounts[matchKey] == 1,
+                              let candidates = byKey[matchKey],
+                              candidates.count == 1,
+                              let single = candidates.first,
+                              restoredIds.insert(single.id).inserted {
+                        resolved = single
+                    } else {
+                        resolved = nil
+                    }
+
+                    guard let book = resolved else { continue }
+                    resolvedBookByDigest[record.id] = book
+                    matched += 1
+
+                    if let shelf = record.shelf, book.shelfId == nil {
+                        try execute(
+                            "UPDATE books SET shelf_id = (SELECT id FROM shelves WHERE name_key = ?) WHERE id = ?",
+                            bindings: [.text(shelf.lowercased()), .text(book.id)]
+                        )
+                    }
+
+                    let existingPos = try query(
+                        "SELECT location FROM reading_positions WHERE book = ?",
+                        bindings: [.text(book.id)]
+                    ) { stmt in columnText(stmt, 0) ?? "" }.first
+
+                    if existingPos == nil && book.progress == nil {
+                        if let loc = record.location {
+                            try execute(
+                                "INSERT INTO reading_positions (book, location) VALUES (?, ?)",
+                                bindings: [.text(book.id), .text(loc)]
+                            )
+                        }
+                        if record.progress != nil || record.opened != nil {
+                            try execute(
+                                "UPDATE books SET progress = ?, opened = COALESCE(opened, ?) WHERE id = ?",
+                                bindings: [
+                                    record.progress.map { .int64($0.int64Value) } ?? .null,
+                                    record.opened.map { .int64($0.int64Value) } ?? .null,
+                                    .text(book.id),
+                                ]
+                            )
+                        }
+                    }
+
+                    for attachment in record.attachments {
+                        try execute(
+                            "INSERT OR IGNORE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
+                            bindings: [
+                                .text(book.id),
+                                .text(attachment.kind),
+                                .text(attachment.slot),
+                                .text(attachment.payload),
+                            ]
+                        )
+                    }
+                }
+
+                func resolveStudyBookId(digestId: String?, key: BackupBookKey?) -> String? {
+                    if let digestId {
+                        if let resolved = resolvedBookByDigest[digestId] { return resolved.id }
+                        if let direct = byDigest[digestId] { return direct.id }
+                    }
+                    if let key, let candidates = byKey[BookMatchKey(key)], candidates.count == 1 {
+                        return candidates[0].id
+                    }
+                    return nil
+                }
+
+                for nb in backup.studyNotebooks {
+                    try execute(
+                        "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at, cover) VALUES (?, ?, ?, ?, ?, ?)",
+                        bindings: [
+                            .text(nb.id),
+                            .text(nb.title),
+                            .text(nb.template_),
+                            resolveStudyBookId(digestId: nb.bookId, key: nb.bookKey).map { .text($0) } ?? .null,
+                            .int64(nb.updatedAt),
+                            .text(nb.cover),
+                        ]
+                    )
+                    try execute(
+                        "UPDATE study_notebooks SET deleted_at = 0 WHERE id = ?",
+                        bindings: [.text(nb.id)]
+                    )
+                }
+
+                for entry in backup.studyEntries {
+                    try execute(
+                        """
+                        INSERT OR IGNORE INTO study_entries (
+                            id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        bindings: [
+                            .text(entry.id),
+                            .text(entry.notebookId),
+                            .text(entry.kind),
+                            .text(entry.body),
+                            .text(entry.quote),
+                            resolveStudyBookId(digestId: entry.bookId, key: entry.bookKey).map { .text($0) } ?? .null,
+                            .text(entry.bookTitle),
+                            entry.page.map { .int64($0.int64Value) } ?? .null,
+                            entry.location.map { .text($0) } ?? .null,
+                            entry.inkPayload.map { .text($0) } ?? .null,
+                            .int64(entry.createdAt),
+                            .int64(Int64(entry.sortOrder)),
+                        ]
+                    )
+                }
+
+                let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                for page in backup.studyPages {
+                    try execute(
+                        """
+                        INSERT OR IGNORE INTO study_pages (notebook_id, page, payload, updated_at)
+                        SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM study_notebooks WHERE id = ?)
+                        """,
+                        bindings: [
+                            .text(page.notebookId),
+                            .int64(Int64(page.page)),
+                            .text(page.payload),
+                            .int64(nowMs),
+                            .text(page.notebookId),
+                        ]
+                    )
+                }
+            }
+            let unmatched = Int32(backup.books.count) - matched
+            return RestoreResult(matched: matched, unmatched: unmatched)
+        }
+    }
+
+    // MARK: - Helpers
+
+    static func encodePdfPosition(page: Int) -> String {
+        "pdf2:\(max(1, page)):page:fit:100:0:0:0"
+    }
+
+    static func decodePdfPage(from location: String?) -> Int? {
+        guard let location, !location.isEmpty else { return nil }
+        let parts = location.split(separator: ":", maxSplits: 7, omittingEmptySubsequences: false)
+        if parts.count == 8, parts[0] == "pdf1" || parts[0] == "pdf2", let page = Int(parts[1]), page >= 1 {
+            return page
+        }
+        if let plain = Int(location), plain >= 1 {
+            return plain
+        }
+        return nil
+    }
+
+    static func progressForPage(_ page: Int, total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        return max(0, min(100, Int(((Double(page) / Double(total)) * 100.0).rounded())))
+    }
+
+    static func sha256Hex(_ text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Private Schema & Queries
+
+    private struct RawBookRow {
+        let id: String
+        let filename: String
+        let format: BookFormat
+        let title: String
+        let author: String
+        let pages: Int?
+        let size: Int64
+        let modified: Int64
+        let added: Int64
+        let opened: Int64?
+        let favorite: Bool
+        let progress: Int?
+        let shelfId: Int64?
+        let series: String
+        let seriesIndex: Int
+        let tags: [String]
+
+        func backupKey() -> BackupBookKey {
+            BackupBookKey(
+                filename: filename,
+                format: format,
+                size: max(0, size),
+                title: title,
+                author: author
+            )
+        }
+    }
+
+    private struct BookMatchKey: Hashable {
+        let filename: String
+        let format: String
+        let size: Int64
+        let title: String
+        let author: String
+
+        init(_ key: BackupBookKey) {
+            self.filename = key.filename
+            self.format = key.format.name
+            self.size = key.size
+            self.title = key.title
+            self.author = key.author
+        }
+    }
+
+    private enum Binding {
+        case text(String)
+        case int64(Int64)
+        case blob(Data)
+        case null
+    }
+
+    private func migrateIfNeeded() throws {
+        let current = try queryInt("PRAGMA user_version;")
+        if current == Self.schemaVersionNumber { return }
+        try transaction {
+            if current == 0 {
+                try createAllTablesV10()
+            } else if current < Self.schemaVersionNumber {
+                if current < 2 { try createReadingPositionsTable() }
+                if current < 3 { try createReaderAttachmentsTable() }
+                if current < 4 { try createReadingSessionsTable() }
+                if current < 5 { try createReadingCoverageTable() }
+                if current < 6 { try createStudyNotebooksTables() }
+                if current >= 6 && current < 7, !(try hasColumn(table: "study_entries", column: "sort_order")) {
+                    try execute("ALTER TABLE study_entries ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+                    try execute("CREATE INDEX IF NOT EXISTS study_entries_notebook_order ON study_entries (notebook_id, sort_order ASC, created_at DESC)")
+                }
+                if current < 8 {
+                    if !(try hasColumn(table: "books", column: "series")) {
+                        try execute("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''")
+                    }
+                    if !(try hasColumn(table: "books", column: "series_index")) {
+                        try execute("ALTER TABLE books ADD COLUMN series_index INTEGER NOT NULL DEFAULT 0")
+                    }
+                    if !(try hasColumn(table: "books", column: "tags")) {
+                        try execute("ALTER TABLE books ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+                    }
+                }
+                if current < 9 { try createStudyPagesTable() }
+                if current < 10 {
+                    if !(try hasColumn(table: "study_notebooks", column: "cover")) {
+                        try execute("ALTER TABLE study_notebooks ADD COLUMN cover TEXT NOT NULL DEFAULT ''")
+                    }
+                    if !(try hasColumn(table: "study_notebooks", column: "deleted_at")) {
+                        try execute("ALTER TABLE study_notebooks ADD COLUMN deleted_at INTEGER NOT NULL DEFAULT 0")
+                    }
+                }
+            }
+            try execute("PRAGMA user_version = \(Self.schemaVersionNumber);")
+        }
+    }
+
+    private func createAllTablesV10() throws {
+        try execute("CREATE TABLE IF NOT EXISTS sources (uri TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL)")
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS folders (
+                source TEXT NOT NULL REFERENCES sources(uri) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                parent TEXT,
+                name TEXT NOT NULL,
+                PRIMARY KEY (source, id)
+            )
+            """
+        )
+        try execute("CREATE TABLE IF NOT EXISTS shelves (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT UNIQUE NOT NULL)")
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS books (
+                id TEXT PRIMARY KEY NOT NULL,
+                filename TEXT NOT NULL,
+                format TEXT NOT NULL,
+                title TEXT NOT NULL,
+                author TEXT NOT NULL,
+                pages INTEGER,
+                size INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                added INTEGER NOT NULL,
+                opened INTEGER,
+                favorite INTEGER NOT NULL DEFAULT 0,
+                progress INTEGER,
+                hidden INTEGER NOT NULL DEFAULT 0,
+                shelf_id INTEGER REFERENCES shelves(id) ON DELETE SET NULL,
+                series TEXT NOT NULL DEFAULT '',
+                series_index INTEGER NOT NULL DEFAULT 0,
+                tags TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS locations (
+                book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                source TEXT NOT NULL,
+                folder TEXT NOT NULL,
+                uri TEXT NOT NULL,
+                PRIMARY KEY (book, source, folder),
+                FOREIGN KEY (source, folder) REFERENCES folders(source, id) ON DELETE CASCADE
+            )
+            """
+        )
+        try execute("CREATE INDEX IF NOT EXISTS locations_by_folder ON locations(source, folder)")
+        try execute("CREATE INDEX IF NOT EXISTS books_by_shelf ON books(shelf_id)")
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS reading_history (
+                id INTEGER PRIMARY KEY,
+                book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                opened INTEGER NOT NULL
+            )
+            """
+        )
+        try createReadingPositionsTable()
+        try createReaderAttachmentsTable()
+        try createReadingSessionsTable()
+        try createReadingCoverageTable()
+        try createStudyNotebooksTables()
+        try createStudyPagesTable()
+    }
+
+    private func createReadingPositionsTable() throws {
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS reading_positions (
+                book TEXT PRIMARY KEY NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                location TEXT NOT NULL
+            )
+            """
+        )
+    }
+
+    private func createReaderAttachmentsTable() throws {
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS reader_attachments (
+                book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                slot TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                PRIMARY KEY (book, kind, slot)
+            )
+            """
+        )
+    }
+
+    private func createReadingSessionsTable() throws {
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS reading_sessions (
+                id INTEGER PRIMARY KEY,
+                book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                started INTEGER NOT NULL,
+                duration INTEGER NOT NULL CHECK (duration > 0)
+            )
+            """
+        )
+    }
+
+    private func createReadingCoverageTable() throws {
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS reading_coverage (
+                book TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                revision TEXT NOT NULL,
+                visited BLOB NOT NULL,
+                PRIMARY KEY (book, revision)
+            ) WITHOUT ROWID
+            """
+        )
+    }
+
+    private func createStudyNotebooksTables() throws {
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS study_notebooks (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                template TEXT NOT NULL DEFAULT 'dot',
+                book_id TEXT,
+                updated_at INTEGER NOT NULL,
+                cover TEXT NOT NULL DEFAULT '',
+                deleted_at INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS study_entries (
+                id TEXT PRIMARY KEY NOT NULL,
+                notebook_id TEXT NOT NULL REFERENCES study_notebooks(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                body TEXT NOT NULL DEFAULT '',
+                quote TEXT NOT NULL DEFAULT '',
+                book_id TEXT,
+                book_title TEXT NOT NULL DEFAULT '',
+                page INTEGER,
+                location TEXT,
+                ink_payload TEXT,
+                created_at INTEGER NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        try execute("CREATE INDEX IF NOT EXISTS study_entries_notebook ON study_entries (notebook_id, created_at DESC)")
+        try execute("CREATE INDEX IF NOT EXISTS study_entries_notebook_order ON study_entries (notebook_id, sort_order ASC, created_at DESC)")
+    }
+
+    private func createStudyPagesTable() throws {
+        try execute(
+            """
+            CREATE TABLE IF NOT EXISTS study_pages (
+                notebook_id TEXT NOT NULL REFERENCES study_notebooks(id) ON DELETE CASCADE,
+                page INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (notebook_id, page)
+            )
+            """
+        )
+    }
+
+    private func ensureLocalSource() throws {
+        try execute(
+            "INSERT OR IGNORE INTO sources (uri, name) VALUES (?, ?)",
+            bindings: [.text(Self.localSourceURI), .text(Self.localSourceName)]
+        )
+        try execute(
+            "INSERT OR IGNORE INTO folders (source, id, parent, name) VALUES (?, ?, NULL, ?)",
+            bindings: [.text(Self.localSourceURI), .text(Self.localSourceURI), .text(Self.localSourceName)]
+        )
+    }
+
+    private func readRawBookRowsUnlocked(whereClause: String = "", bindings: [Binding] = []) throws -> [RawBookRow] {
+        try query(
+            """
+            SELECT id, filename, format, title, author, pages, size, modified, added, opened,
+                   favorite, progress, shelf_id, series, series_index, tags
+            FROM books \(whereClause)
+            """,
+            bindings: bindings
+        ) { stmt in
+            let filename = columnText(stmt, 1) ?? ""
+            let formatName = columnText(stmt, 2) ?? "PDF"
+            let format = BookFormat.entries.first { $0.name == formatName } ?? .pdf
+            let rawTitle = columnText(stmt, 3) ?? ""
+            let rawAuthor = columnText(stmt, 4) ?? ""
+            return RawBookRow(
+                id: columnText(stmt, 0) ?? "",
+                filename: filename,
+                format: format,
+                title: LibraryModelsKt.resolveBookTitle(title: rawTitle, filename: filename),
+                author: LibraryModelsKt.cleanMetadataText(text: rawAuthor),
+                pages: columnOptionalInt(stmt, 5),
+                size: sqlite3_column_int64(stmt, 6),
+                modified: sqlite3_column_int64(stmt, 7),
+                added: sqlite3_column_int64(stmt, 8),
+                opened: columnOptionalInt64(stmt, 9),
+                favorite: sqlite3_column_int(stmt, 10) != 0,
+                progress: columnOptionalInt(stmt, 11),
+                shelfId: columnOptionalInt64(stmt, 12),
+                series: columnText(stmt, 13) ?? "",
+                seriesIndex: Int(sqlite3_column_int(stmt, 14)),
+                tags: decodeTags(columnText(stmt, 15) ?? "")
+            )
+        }
+    }
+
+    private func readBooksUnlocked(whereClause: String = "", bindings: [Binding] = []) throws -> [Book] {
+        let rows = try readRawBookRowsUnlocked(whereClause: whereClause, bindings: bindings)
+        let posRows = try query("SELECT book, location FROM reading_positions") { stmt in
+            (columnText(stmt, 0) ?? "", columnText(stmt, 1) ?? "")
+        }
+        let positions = Dictionary(posRows, uniquingKeysWith: { _, new in new })
+
+        let markRows = try query("SELECT book, slot FROM reader_attachments WHERE kind = 'bookmark'") { stmt in
+            (columnText(stmt, 0) ?? "", Int(columnText(stmt, 1) ?? ""))
+        }
+        var marksByBook: [String: Set<Int>] = [:]
+        for (bookId, page) in markRows {
+            if let page, page > 0 {
+                marksByBook[bookId, default: []].insert(page)
+            }
+        }
+
+        return rows.map { row in
+            let totalPages = max(1, row.pages ?? 1)
+            let decodedPage = Self.decodePdfPage(from: positions[row.id]) ?? 1
+            let page = max(1, min(decodedPage, totalPages))
+            let openedDate: Date
+            if let openedMs = row.opened {
+                openedDate = Date(timeIntervalSince1970: Double(openedMs) / 1000.0)
+            } else {
+                openedDate = Date(timeIntervalSince1970: Double(row.added) / 1000.0)
+            }
+            return Book(
+                id: row.id,
+                filename: row.filename,
+                format: row.format.name,
+                title: row.title,
+                author: row.author.isEmpty ? nil : row.author,
+                pages: totalPages,
+                size: row.size,
+                modified: row.modified,
+                added: row.added,
+                page: page,
+                progress: row.progress,
+                bookmarks: marksByBook[row.id] ?? [],
+                lastOpened: openedDate,
+                favorite: row.favorite,
+                shelfId: row.shelfId,
+                series: row.series,
+                tags: row.tags
+            )
+        }
+    }
+
+    private func encodeTags(_ tags: [String]) -> String {
+        guard !tags.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: tags),
+              let string = String(data: data, encoding: .utf8) else {
+            return ""
+        }
+        return string
+    }
+
+    private func decodeTags(_ raw: String) -> [String] {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        if let data = trimmed.data(using: .utf8),
+           let array = try? JSONSerialization.jsonObject(with: data) as? [String] {
+            return array.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        return trimmed.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private func hasColumn(table: String, column: String) throws -> Bool {
+        let names = try query("PRAGMA table_info(\(table))") { stmt in
+            columnText(stmt, 1) ?? ""
+        }
+        return names.contains(column)
+    }
+
+    private func transaction<T>(_ block: () throws -> T) throws -> T {
+        try execute("BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let result = try block()
+            try execute("COMMIT;")
+            return result
+        } catch {
+            try? execute("ROLLBACK;")
+            throw error
+        }
+    }
+
+    private func execute(_ sql: String, bindings: [Binding] = []) throws {
+        guard let db else { throw CatalogDatabaseError.openFailed("Database closed") }
+        if bindings.isEmpty {
+            var errorMessage: UnsafeMutablePointer<CChar>?
+            let rc = sqlite3_exec(db, sql, nil, nil, &errorMessage)
+            if rc != SQLITE_OK {
+                let text = errorMessage.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(db))
+                sqlite3_free(errorMessage)
+                throw CatalogDatabaseError.statementFailed(text)
+            }
+            return
+        }
+        let stmt = try prepare(sql, bindings: bindings)
+        defer { sqlite3_finalize(stmt) }
+        let rc = sqlite3_step(stmt)
+        if rc != SQLITE_DONE && rc != SQLITE_ROW {
+            throw CatalogDatabaseError.statementFailed(String(cString: sqlite3_errmsg(db)))
+        }
+    }
+
+    private func queryInt(_ sql: String, bindings: [Binding] = []) throws -> Int {
+        try query(sql, bindings: bindings) { stmt in
+            Int(sqlite3_column_int64(stmt, 0))
+        }.first ?? 0
+    }
+
+    private func query<T>(_ sql: String, bindings: [Binding] = [], map: (OpaquePointer) -> T) throws -> [T] {
+        guard let db else { throw CatalogDatabaseError.openFailed("Database closed") }
+        let stmt = try prepare(sql, bindings: bindings)
+        defer { sqlite3_finalize(stmt) }
+        var rows: [T] = []
+        while true {
+            let rc = sqlite3_step(stmt)
+            if rc == SQLITE_ROW {
+                rows.append(map(stmt))
+            } else if rc == SQLITE_DONE {
+                break
+            } else {
+                throw CatalogDatabaseError.statementFailed(String(cString: sqlite3_errmsg(db)))
+            }
+        }
+        return rows
+    }
+
+    private func prepare(_ sql: String, bindings: [Binding]) throws -> OpaquePointer {
+        guard let db else { throw CatalogDatabaseError.openFailed("Database closed") }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+            throw CatalogDatabaseError.statementFailed(String(cString: sqlite3_errmsg(db)))
+        }
+        for (index, binding) in bindings.enumerated() {
+            let col = Int32(index + 1)
+            let rc: Int32
+            switch binding {
+            case .text(let value):
+                rc = sqlite3_bind_text(stmt, col, value, -1, sqliteTransient)
+            case .int64(let value):
+                rc = sqlite3_bind_int64(stmt, col, value)
+            case .blob(let data):
+                if data.isEmpty {
+                    rc = sqlite3_bind_blob(stmt, col, nil, 0, sqliteTransient)
+                } else {
+                    rc = data.withUnsafeBytes { ptr in
+                        sqlite3_bind_blob(stmt, col, ptr.baseAddress, Int32(data.count), sqliteTransient)
+                    }
+                }
+            case .null:
+                rc = sqlite3_bind_null(stmt, col)
+            }
+            if rc != SQLITE_OK {
+                sqlite3_finalize(stmt)
+                throw CatalogDatabaseError.statementFailed(String(cString: sqlite3_errmsg(db)))
+            }
+        }
+        return stmt
+    }
+
+    private func columnText(_ stmt: OpaquePointer, _ col: Int32) -> String? {
+        guard sqlite3_column_type(stmt, col) != SQLITE_NULL,
+              let cString = sqlite3_column_text(stmt, col) else {
+            return nil
+        }
+        return String(cString: cString)
+    }
+
+    private func columnOptionalInt(_ stmt: OpaquePointer, _ col: Int32) -> Int? {
+        sqlite3_column_type(stmt, col) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, col))
+    }
+
+    private func columnOptionalInt64(_ stmt: OpaquePointer, _ col: Int32) -> Int64? {
+        sqlite3_column_type(stmt, col) == SQLITE_NULL ? nil : sqlite3_column_int64(stmt, col)
+    }
+
+    private func columnBlob(_ stmt: OpaquePointer, _ col: Int32) -> Data? {
+        guard sqlite3_column_type(stmt, col) != SQLITE_NULL else { return nil }
+        let bytes = sqlite3_column_bytes(stmt, col)
+        guard bytes > 0, let ptr = sqlite3_column_blob(stmt, col) else { return Data() }
+        return Data(bytes: ptr, count: Int(bytes))
+    }
+}

@@ -13,6 +13,7 @@
 		3138FAD41A834B35AC435424 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5FB77F27E9AE36515868FC75 /* Localizable.strings */; };
 		42410AE37C7F79F2CF71F97B /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9286E77B9993CB648521BC36 /* ReaderView.swift */; };
 		424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C871F0C7871D25C8F81753D9 /* BookStore.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */; };
 		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
 		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
 		F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */; };
@@ -36,6 +37,7 @@
 		9286E77B9993CB648521BC36 /* ReaderView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
 		BC1CE4E2AB08C534E60AC5C3 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		C871F0C7871D25C8F81753D9 /* BookStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookStore.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CatalogDatabase.swift; sourceTree = "<group>"; };
 		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F188B2E5D29080936B1EAC2F /* LibraryView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
@@ -69,6 +71,7 @@
 			children = (
 				FAD1C1CF3287966919AE215B /* FumihaApp.swift */,
 				C871F0C7871D25C8F81753D9 /* BookStore.swift */,
+				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* LibraryView.swift */,
 				9286E77B9993CB648521BC36 /* ReaderView.swift */,
 				5CAD617420567A52568D6E63 /* Assets.xcassets */,
@@ -242,6 +245,7 @@
 			files = (
 				615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */,
 				424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* LibraryView.swift in Sources */,
 				42410AE37C7F79F2CF71F97B /* ReaderView.swift in Sources */,
 			);

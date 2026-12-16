@@ -382,9 +382,10 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 } ?: continue
                 resolvedBookByDigest[record.id] = book
                 matched++
-                if (record.shelf != null && book.shelfId == null) {
+                val shelf = record.shelf
+                if (shelf != null && book.shelfId == null) {
                     execSQL("UPDATE books SET shelf_id = (SELECT id FROM shelves WHERE name_key = ?) WHERE id = ?",
-                        arrayOf(record.shelf.lowercase(Locale.ROOT), book.id))
+                        arrayOf(shelf.lowercase(Locale.ROOT), book.id))
                 }
                 if (readingPosition(book.id) == null && book.progress == null) {
                     if (record.location != null) {

@@ -37,6 +37,7 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(imported.author, "Fumiha")
         XCTAssertEqual(imported.pages, 3)
         XCTAssertEqual(imported.page, 1)
+        XCTAssertGreaterThan(imported.size, 0)
         XCTAssertTrue(imported.bookmarks.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.pdf(imported).path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.cover(imported).path))
@@ -112,6 +113,205 @@ final class FumihaTests: XCTestCase {
         try store.remove(first)
         let remaining = try await store.books()
         XCTAssertEqual(remaining.map(\.id), [second.id])
+    }
+
+    func testCatalogDatabaseSchemaV10AndCascadeDelete() async throws {
+        let source = try makeSamplePDF(named: "schema.pdf", pageCount: 3, title: "Schema", author: nil)
+        var book = try await store.importPDF(from: source)
+        book.page = 2
+        book.bookmarks = [1, 3]
+        try store.save(book)
+
+        let db = try store.database()
+        XCTAssertEqual(try db.schemaVersion(), 10)
+
+        let tables = try db.tableNames()
+        let expectedTables: Set<String> = [
+            "sources", "folders", "shelves", "books", "locations",
+            "reading_history", "reading_positions", "reader_attachments",
+            "reading_sessions", "reading_coverage",
+            "study_notebooks", "study_entries", "study_pages",
+        ]
+        XCTAssertTrue(expectedTables.isSubset(of: tables))
+
+        try db.recordReadingSession(bookId: book.id, started: 1_000, duration: 5_000)
+        XCTAssertEqual(try db.readingMillis(bookId: book.id), 5_000)
+
+        try store.remove(book)
+
+        XCTAssertNil(try db.readingPosition(bookId: book.id))
+        XCTAssertTrue(try db.readerAttachments(bookId: book.id, kind: "bookmark").isEmpty)
+        XCTAssertEqual(try db.readingMillis(bookId: book.id), 0)
+    }
+
+    func testShelvesFavoritesAndClearingShelfOnDelete() async throws {
+        let urlA = try makeSamplePDF(named: "a.pdf", pageCount: 2, title: "Alpha", author: "Ada")
+        let urlB = try makeSamplePDF(named: "b.pdf", pageCount: 2, title: "Beta", author: "Grace")
+        let bookA = try await store.importPDF(from: urlA)
+        let bookB = try await store.importPDF(from: urlB)
+
+        let shelf = try store.createShelf(name: "Philosophy")
+        XCTAssertEqual(try store.shelves(), [shelf])
+
+        try store.assignShelf(bookId: bookA.id, shelfId: shelf.id)
+        try store.setFavorite(bookB, favorite: true)
+
+        let listed = try await store.books()
+        XCTAssertEqual(listed.first { $0.id == bookA.id }?.shelfId, shelf.id)
+        XCTAssertEqual(listed.first { $0.id == bookB.id }?.favorite, true)
+
+        try store.deleteShelf(id: shelf.id)
+        XCTAssertTrue(try store.shelves().isEmpty)
+        let afterDelete = try await store.books()
+        XCTAssertNil(afterDelete.first { $0.id == bookA.id }?.shelfId)
+    }
+
+    func testLegacyBookJsonMigratesIntoSQLiteV10() async throws {
+        let legacyId = String(repeating: "f", count: 64)
+        let folder = store.root.appending(path: legacyId, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let pdfURL = folder.appending(path: "book.pdf")
+        let generated = try makeSamplePDF(named: "legacy-source.pdf", pageCount: 5, title: "Legacy", author: nil)
+        try FileManager.default.copyItem(at: generated, to: pdfURL)
+
+        let legacyPayload: [String: Any] = [
+            "id": legacyId,
+            "title": "Legacy Book",
+            "author": "Old Author",
+            "pages": 5,
+            "page": 4,
+            "bookmarks": [2, 5],
+            "lastOpened": 1_000_000.0,
+        ]
+        let jsonData = try JSONSerialization.data(withJSONObject: legacyPayload)
+        let legacyJsonURL = folder.appending(path: "book.json")
+        try jsonData.write(to: legacyJsonURL)
+
+        let books = try await store.books()
+        XCTAssertEqual(books.count, 1)
+        XCTAssertEqual(books[0].id, legacyId)
+        XCTAssertEqual(books[0].title, "Legacy Book")
+        XCTAssertEqual(books[0].author, "Old Author")
+        XCTAssertEqual(books[0].page, 4)
+        XCTAssertEqual(books[0].bookmarks, [2, 5])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyJsonURL.path))
+    }
+
+    func testV2BackupExportAndCrossPlatformRestore() async throws {
+        let source = try makeSamplePDF(
+            named: "kanso-notes.pdf",
+            pageCount: 4,
+            title: "Kanso Notes",
+            author: "Fumiha"
+        )
+        let imported = try await store.importPDF(from: source)
+
+        // Simulate a v2 backup created on Android with a different internal book ID digest,
+        // matched back to the iOS book via BackupBookKey(filename, format, size, title, author).
+        let androidDigest = String(repeating: "a", count: 64)
+        let key = BackupBookKey(
+            filename: imported.filename,
+            format: .pdf,
+            size: imported.size,
+            title: imported.title,
+            author: imported.author ?? ""
+        )
+        let androidBackup = LibraryBackup(
+            shelves: ["Philosophy"],
+            books: [
+                BackupBook(
+                    id: androidDigest,
+                    key: key,
+                    shelf: "Philosophy",
+                    progress: 75,
+                    location: "pdf2:3:page:fit:100:0:0:0",
+                    opened: 1_765_000_000_000,
+                    attachments: [
+                        BackupAttachment(kind: "bookmark", slot: "2", payload: "pdf2:2:page:fit:100:0:0:0"),
+                        BackupAttachment(kind: "annotation", slot: "2:1", payload: "{\"quote\":\"Quiet page\"}"),
+                        BackupAttachment(kind: "ink", slot: "3", payload: "[{\"w\":2,\"c\":\"#1E1D1B\"}]"),
+                    ]
+                ),
+            ],
+            studyNotebooks: [
+                BackupStudyNotebook(
+                    id: "nb-android",
+                    title: "Reading Journal",
+                    template: "cornell",
+                    bookId: androidDigest,
+                    bookKey: key,
+                    updatedAt: 1_765_000_000_500,
+                    cover: "cover-minimal"
+                ),
+            ],
+            studyEntries: [
+                BackupStudyEntry(
+                    id: "entry-android",
+                    notebookId: "nb-android",
+                    kind: "quote",
+                    body: "Margin thought",
+                    quote: "Quiet page",
+                    bookId: androidDigest,
+                    bookKey: key,
+                    bookTitle: imported.title,
+                    page: KotlinInt(value: 2),
+                    location: "pdf2:2:page:fit:100:0:0:0",
+                    inkPayload: nil,
+                    createdAt: 1_765_000_000_600,
+                    sortOrder: 0
+                ),
+            ],
+            studyPages: [
+                BackupStudyPage(notebookId: "nb-android", page: 0, payload: "{\"items\":[],\"strokes\":[]}"),
+            ]
+        )
+
+        let restoreResult = try store.restoreBackupJSON(androidBackup.toJson())
+        XCTAssertEqual(restoreResult.matched, 1)
+        XCTAssertEqual(restoreResult.unmatched, 0)
+
+        let restoredBooks = try await store.books()
+        let restoredBook = try XCTUnwrap(restoredBooks.first { $0.id == imported.id })
+        let shelves = try store.shelves()
+        XCTAssertEqual(shelves.map(\.name), ["Philosophy"])
+        XCTAssertEqual(restoredBook.shelfId, shelves.first?.id)
+        XCTAssertEqual(restoredBook.page, 3)
+        XCTAssertEqual(restoredBook.progress, 75)
+        XCTAssertEqual(restoredBook.bookmarks, [2])
+
+        let db = try store.database()
+        XCTAssertEqual(try db.readerAttachments(bookId: imported.id, kind: "annotation")["2:1"], "{\"quote\":\"Quiet page\"}")
+        XCTAssertEqual(try db.readerAttachments(bookId: imported.id, kind: "ink")["3"], "[{\"w\":2,\"c\":\"#1E1D1B\"}]")
+
+        let notebooks = try db.studyNotebooks()
+        XCTAssertEqual(notebooks.count, 1)
+        XCTAssertEqual(notebooks[0].bookId, imported.id)
+        XCTAssertEqual(notebooks[0].cover, "cover-minimal")
+
+        let entries = try db.studyEntries(notebookId: "nb-android")
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertEqual(entries[0].bookId, imported.id)
+        XCTAssertEqual(entries[0].quote, "Quiet page")
+
+        let pages = try db.studyPages(notebookId: "nb-android")
+        XCTAssertEqual(pages.count, 1)
+
+        // Export from iOS and confirm round-trip through shared KMP parser
+        let exportedJSON = try store.exportBackupJSON()
+        let parsed = try LibraryBackup.companion.fromJson(raw: exportedJSON)
+        XCTAssertEqual(parsed.shelves, ["Philosophy"])
+        XCTAssertEqual(parsed.books.count, 1)
+        XCTAssertEqual(parsed.books[0].id, CatalogDatabase.sha256Hex(imported.id))
+        XCTAssertEqual(parsed.books[0].location, "pdf2:3:page:fit:100:0:0:0")
+        XCTAssertEqual(parsed.studyNotebooks.count, 1)
+        XCTAssertEqual(parsed.studyEntries.count, 1)
+        XCTAssertEqual(parsed.studyPages.count, 1)
+    }
+
+    func testMalformedBackupJsonThrowsWithoutCrashing() {
+        XCTAssertThrowsError(try store.restoreBackupJSON("{"))
+        XCTAssertThrowsError(try store.restoreBackupJSON("{\"version\":99,\"shelves\":[],\"books\":[]}"))
     }
 
     func testFumihaKitFormatDetection() {

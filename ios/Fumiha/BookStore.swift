@@ -2,19 +2,92 @@ import CryptoKit
 import Foundation
 import FumihaKit
 import PDFKit
+import UIKit
 import UniformTypeIdentifiers
 
-struct Book: Identifiable, Codable, Equatable {
+struct Book: Identifiable, Equatable, Sendable {
     let id: String
+    let filename: String
+    let format: String
     let title: String
     let author: String?
     let pages: Int
-    var page = 1
-    var bookmarks = Set<Int>()
-    var lastOpened = Date()
+    let size: Int64
+    let modified: Int64
+    let added: Int64
+    var page: Int
+    var progress: Int?
+    var bookmarks: Set<Int>
+    var lastOpened: Date
+    var favorite: Bool
+    var shelfId: Int64?
+    var series: String
+    var tags: [String]
+
+    init(
+        id: String,
+        filename: String = "",
+        format: String = BookFormat.pdf.name,
+        title: String,
+        author: String? = nil,
+        pages: Int,
+        size: Int64 = 0,
+        modified: Int64 = 0,
+        added: Int64 = Int64((Date().timeIntervalSince1970 * 1000.0).rounded()),
+        page: Int = 1,
+        progress: Int? = nil,
+        bookmarks: Set<Int> = [],
+        lastOpened: Date = Date(),
+        favorite: Bool = false,
+        shelfId: Int64? = nil,
+        series: String = "",
+        tags: [String] = []
+    ) {
+        self.id = id
+        self.filename = filename.isEmpty ? "\(title).pdf" : filename
+        self.format = format
+        self.title = title
+        self.author = author
+        self.pages = pages
+        self.size = size
+        self.modified = modified
+        self.added = added
+        self.page = page
+        self.progress = progress
+        self.bookmarks = bookmarks
+        self.lastOpened = lastOpened
+        self.favorite = favorite
+        self.shelfId = shelfId
+        self.series = series
+        self.tags = tags
+    }
+
+    func toSharedBook() -> FumihaKit.Book {
+        let resolvedFormat = BookFormat.entries.first { $0.name == format } ?? .pdf
+        let openedMs = Int64((lastOpened.timeIntervalSince1970 * 1000.0).rounded())
+        return FumihaKit.Book(
+            id: id,
+            filename: filename,
+            format: resolvedFormat,
+            title: title,
+            author: author ?? "",
+            pages: KotlinInt(value: Int32(pages)),
+            size: size,
+            modified: modified,
+            added: added,
+            opened: KotlinLong(value: openedMs),
+            favorite: favorite,
+            progress: progress.map { KotlinInt(value: Int32($0)) },
+            shelfId: shelfId.map { KotlinLong(value: $0) },
+            locations: [],
+            series: series,
+            seriesIndex: 0,
+            tags: tags
+        )
+    }
 }
 
-enum BookError: LocalizedError {
+enum BookError: LocalizedError, Equatable {
     case invalidPDF, locked, unreadable
 
     var errorDescription: String? {
@@ -26,37 +99,85 @@ enum BookError: LocalizedError {
     }
 }
 
-/// Each book has its own directory. Page turns only rewrite that book's small JSON file.
-struct BookStore: Sendable {
-    var root = URL.applicationSupportDirectory.appending(path: "Books", directoryHint: .isDirectory)
+private struct LegacyBookRecord: Decodable {
+    let id: String
+    let title: String
+    let author: String?
+    let pages: Int
+    let page: Int
+    let bookmarks: Set<Int>
+    let lastOpened: Date
+}
+
+/// Each book's PDF and cover live under its own SHA-256 directory, while catalog metadata,
+/// reading positions, shelves, bookmarks, and study notebooks live in the v10 SQLite catalog.
+final class BookStore: @unchecked Sendable {
+    let root: URL
+    private let lock = NSLock()
+    private var cachedDatabase: CatalogDatabase?
+
+    init(root: URL = URL.applicationSupportDirectory.appending(path: "Books", directoryHint: .isDirectory)) {
+        self.root = root
+    }
 
     func pdf(_ book: Book) -> URL { root.appending(path: book.id).appending(path: "book.pdf") }
     func cover(_ book: Book) -> URL { root.appending(path: book.id).appending(path: "cover.jpg") }
+    func databaseURL() -> URL { root.appending(path: "fumiha.db") }
 
-    private func load(_ folder: URL) throws -> Book {
-        let data = try Data(contentsOf: folder.appending(path: "book.json"))
-        let book = try JSONDecoder().decode(Book.self, from: data)
-        guard book.id == folder.lastPathComponent, book.pages > 0,
-              book.page > 0, book.page <= book.pages else { throw BookError.unreadable }
-        return book
+    func database() throws -> CatalogDatabase {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedDatabase { return cachedDatabase }
+        let db = try CatalogDatabase(url: databaseURL())
+        cachedDatabase = db
+        return db
     }
 
     func books() async throws -> [Book] {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let folders = try FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
-        )
-        // One unreadable entry must not hide the other books.
-        return folders.compactMap { try? load($0) }.sorted { $0.lastOpened > $1.lastOpened }
+        let db = try database()
+        try migrateLegacyBookJsonIfNeeded(using: db)
+        return try db.books()
     }
 
     func save(_ book: Book) throws {
-        let url = root.appending(path: book.id).appending(path: "book.json")
-        try JSONEncoder().encode(book).write(to: url, options: .atomic)
+        try database().saveBookState(book)
     }
 
     func remove(_ book: Book) throws {
-        try FileManager.default.removeItem(at: root.appending(path: book.id))
+        try database().removeBook(id: book.id)
+        let dir = root.appending(path: book.id)
+        if FileManager.default.fileExists(atPath: dir.path) {
+            try FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    func setFavorite(_ book: Book, favorite: Bool) throws {
+        try database().setFavorite(bookId: book.id, favorite: favorite)
+    }
+
+    func shelves() throws -> [CatalogShelf] {
+        try database().shelves()
+    }
+
+    func createShelf(name: String) throws -> CatalogShelf {
+        try database().createShelf(name: name)
+    }
+
+    func deleteShelf(id: Int64) throws {
+        try database().deleteShelf(id: id)
+    }
+
+    func assignShelf(bookId: String, shelfId: Int64?) throws {
+        try database().assignShelf(bookId: bookId, shelfId: shelfId)
+    }
+
+    func exportBackupJSON() throws -> String {
+        try database().exportBackupJSON()
+    }
+
+    func restoreBackupJSON(_ raw: String) throws -> RestoreResult {
+        try database().restoreBackupJSON(raw)
     }
 
     func importPDF(from source: URL) async throws -> Book {
@@ -67,6 +188,10 @@ struct BookStore: Sendable {
         else { throw BookError.invalidPDF }
 
         let files = FileManager.default
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        let db = try database()
+        try migrateLegacyBookJsonIfNeeded(using: db)
+
         let staging = root.appending(path: ".\(UUID())", directoryHint: .isDirectory)
         try files.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: staging) }
@@ -79,32 +204,133 @@ struct BookStore: Sendable {
         }
         if let error = coordinationError ?? copyError { throw error }
 
-        // A renamed PDF should reopen with its place and bookmarks intact.
+        // A renamed PDF should reopen with its place, shelf, and bookmarks intact.
         let id = try fingerprint(copy)
         let destination = root.appending(path: id, directoryHint: .isDirectory)
-        if files.fileExists(atPath: destination.path) { return try load(destination) }
+        if let existing = try db.book(id: id), files.fileExists(atPath: destination.appending(path: "book.pdf").path) {
+            return existing
+        }
 
         guard let document = PDFDocument(url: copy) else { throw BookError.invalidPDF }
         guard !document.isLocked else { throw BookError.locked }
         guard document.pageCount > 0, let first = document.page(at: 0) else { throw BookError.invalidPDF }
+
         func attribute(_ key: PDFDocumentAttribute) -> String? {
             let value = document.documentAttributes?[key] as? String
             guard let text = value?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
             return text
         }
+
+        let filename = source.lastPathComponent
         let title = LibraryModelsKt.resolveBookTitle(
             title: attribute(.titleAttribute) ?? "",
-            filename: source.lastPathComponent
+            filename: filename
         )
         let author = attribute(.authorAttribute)
             .map { LibraryModelsKt.cleanMetadataText(text: $0) }
             .flatMap { $0.isEmpty ? nil : $0 }
-        let book = Book(id: id, title: title, author: author, pages: document.pageCount)
+
+        let attrs = try files.attributesOfItem(atPath: copy.path)
+        let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        let modifiedMs = Int64((((attrs[.modificationDate] as? Date) ?? Date()).timeIntervalSince1970 * 1000.0).rounded())
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+
         let cover = first.thumbnail(of: CGSize(width: 300, height: 420), for: .cropBox)
         try cover.jpegData(compressionQuality: 0.85)?.write(to: staging.appending(path: "cover.jpg"))
-        try JSONEncoder().encode(book).write(to: staging.appending(path: "book.json"))
-        try files.moveItem(at: staging, to: destination)
-        return book
+
+        if !files.fileExists(atPath: destination.path) {
+            try files.moveItem(at: staging, to: destination)
+        } else {
+            let destPDF = destination.appending(path: "book.pdf")
+            if !files.fileExists(atPath: destPDF.path) {
+                try files.moveItem(at: copy, to: destPDF)
+            }
+            let destCover = destination.appending(path: "cover.jpg")
+            let stagedCover = staging.appending(path: "cover.jpg")
+            if !files.fileExists(atPath: destCover.path), files.fileExists(atPath: stagedCover.path) {
+                try files.moveItem(at: stagedCover, to: destCover)
+            }
+        }
+
+        let pdfURL = destination.appending(path: "book.pdf")
+        try db.upsertBook(
+            id: id,
+            filename: filename,
+            format: .pdf,
+            title: title,
+            author: author ?? "",
+            pages: document.pageCount,
+            size: fileSize,
+            modified: modifiedMs,
+            added: nowMs,
+            opened: nowMs,
+            locationURI: pdfURL.absoluteString
+        )
+
+        guard let stored = try db.book(id: id) else {
+            throw BookError.unreadable
+        }
+        return stored
+    }
+
+    private func migrateLegacyBookJsonIfNeeded(using db: CatalogDatabase) throws {
+        let files = FileManager.default
+        let folders = try files.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: .skipsHiddenFiles
+        )
+        for folder in folders {
+            let jsonURL = folder.appending(path: "book.json")
+            guard files.fileExists(atPath: jsonURL.path) else { continue }
+            guard let data = try? Data(contentsOf: jsonURL),
+                  let legacy = try? JSONDecoder().decode(LegacyBookRecord.self, from: data),
+                  legacy.id == folder.lastPathComponent,
+                  legacy.pages > 0,
+                  legacy.page > 0,
+                  legacy.page <= legacy.pages else {
+                continue
+            }
+            let pdfURL = folder.appending(path: "book.pdf")
+            guard files.fileExists(atPath: pdfURL.path) else { continue }
+            let attrs = try? files.attributesOfItem(atPath: pdfURL.path)
+            let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+            let modifiedMs = Int64((((attrs?[.modificationDate] as? Date) ?? legacy.lastOpened).timeIntervalSince1970 * 1000.0).rounded())
+            let openedMs = Int64((legacy.lastOpened.timeIntervalSince1970 * 1000.0).rounded())
+
+            if try db.book(id: legacy.id) == nil {
+                try db.upsertBook(
+                    id: legacy.id,
+                    filename: "\(legacy.title).pdf",
+                    format: .pdf,
+                    title: legacy.title,
+                    author: legacy.author ?? "",
+                    pages: legacy.pages,
+                    size: fileSize,
+                    modified: modifiedMs,
+                    added: openedMs,
+                    opened: openedMs,
+                    progress: CatalogDatabase.progressForPage(legacy.page, total: legacy.pages),
+                    locationURI: pdfURL.absoluteString
+                )
+                let migratedBook = Book(
+                    id: legacy.id,
+                    filename: "\(legacy.title).pdf",
+                    title: legacy.title,
+                    author: legacy.author,
+                    pages: legacy.pages,
+                    size: fileSize,
+                    modified: modifiedMs,
+                    added: openedMs,
+                    page: legacy.page,
+                    progress: CatalogDatabase.progressForPage(legacy.page, total: legacy.pages),
+                    bookmarks: legacy.bookmarks,
+                    lastOpened: legacy.lastOpened
+                )
+                try db.saveBookState(migratedBook)
+            }
+            try? files.removeItem(at: jsonURL)
+        }
     }
 
     private func fingerprint(_ url: URL) throws -> String {
