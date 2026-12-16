@@ -193,6 +193,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    private fun loadNotebookBin() {
+        viewModelScope.launch {
+            val binned = repository.binnedStudyNotebooks().map { nb ->
+                mapOf("id" to nb.id, "title" to nb.title, "template" to nb.template.id, "count" to nb.entryCount,
+                    "cover" to nb.cover, "updated" to nb.updatedAt, "deleted" to nb.deletedAt)
+            }
+            state = state.update("notes.bin" to binned)
+        }
+    }
+
     private fun loadRecentTemplates(): List<String> {
         val raw = preferences.getString("notes.recentTemplates", null).orEmpty()
         if (raw.isBlank()) return emptyList()
@@ -273,7 +283,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         reduce("noteOpen:$id")
     }
 
-    fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null, linkToBook: Boolean = true): String {
+    fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null, linkToBook: Boolean = true, cloth: String = ""): String {
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
         val id = "nb-$now"
@@ -287,7 +297,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         recordRecentTemplate(paper)
         if (isCustomTemplateId(paper)) warmCustomTemplateBitmap(paper)
         write {
-            repository.createStudyNotebook(id, cleanTitle, NotePaperTemplate(paper), bookKey)
+            repository.createStudyNotebook(id, cleanTitle, NotePaperTemplate(paper), bookKey, cloth)
             if (cover != null) {
                 repository.saveStudyPages(id, listOf(0 to ScrapPage(template = cover).encode()))
             }
@@ -880,6 +890,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 !state.b("r.menu") && state.s("r.split") in listOf("doc", "other") -> closeComparison()
                 state.s("sheet") == "authors" -> reduce("sheet:filter")
+                state.s("screen") == "notes" && !state.b("notes.browse") && state.b("notes.fromShelf") -> dispatch("notesIndex")
                 else -> reduce(action)
             }
             "bm" -> toggleBookmark()
@@ -1009,6 +1020,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val mode = payload.takeIf { it == "ink" || it == "text" || it == "translate" } ?: return
                 val next = if (mode == state.s("r.split")) null else mode
                 if (next != "text") {
+                    // The notebook kept open beside the book is the book's, as one opened over it is.
+                    if (state.s("r.split") == "text") rememberBookNotebook()
                     scrapbook.pending = null
                     scrapbook.cancelDrag()
                     scrapbook.finishEditing()
@@ -1076,6 +1089,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.flush()
                 reduce(action)
                 loadNotebookPreviews()
+                loadNotebookBin()
                 // With no notebook at all the list would be empty: a new notebook opens instead.
                 viewModelScope.launch {
                     notebookRefresh?.join()
@@ -1102,16 +1116,45 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "noteDelete" -> {
                 val targetId = payload.trim()
                 if (targetId.isNotEmpty()) {
-                    scrapbook.forget(targetId)
+                    // It can be brought back for a while, so what was just written goes with it.
+                    if (scrapbook.notebookId == targetId) scrapbook.close()
                     reduce(action)
                     val nextId = state.s("notes.active").ifEmpty { null }
                     val lastOne = state.studyNotebooks().isEmpty()
                     write {
-                        repository.deleteStudyNotebook(targetId)
+                        scrapbook.awaitWrites()
+                        repository.binStudyNotebook(targetId, binned = true)
+                        loadNotebookBin()
                         if (!lastOne) refreshStudyNotebooks(nextId)
                     }
                     // The last notebook gone, a new one opens, ready to write in.
                     if (lastOne) openFreshNotebook()
+                }
+            }
+            "noteRestore" -> write {
+                repository.binStudyNotebook(payload, binned = false)
+                loadNotebookBin()
+                refreshStudyNotebooks(state.s("notes.active").ifEmpty { null })
+                loadNotebookPreviews()
+            }
+            "notePurge" -> {
+                scrapbook.forget(payload)
+                write {
+                    repository.deleteStudyNotebook(payload)
+                    loadNotebookBin()
+                }
+            }
+            "noteCover" -> {
+                val targetId = payload.substringBefore(':')
+                val cover = payload.substringAfter(':', "")
+                if (targetId.isNotEmpty()) {
+                    state = state.update("notes.list" to state.list("notes.list").map { item ->
+                        (item as? Map<*, *>)?.takeIf { it["id"] == targetId }?.plus("cover" to cover) ?: item
+                    })
+                    write {
+                        repository.setStudyNotebookCover(targetId, cover)
+                        refreshStudyNotebooks(state.s("notes.active").ifEmpty { null })
+                    }
                 }
             }
             "noteTemplate" -> {
@@ -4836,6 +4879,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun closeDocument() {
+        if (state.s("r.split") == "text") rememberBookNotebook()
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
         epubLayout = null
@@ -4911,6 +4955,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "book" to book,
                 "bookTitle" to titles[book].orEmpty(),
                 "updated" to nb.updatedAt,
+                "cover" to nb.cover,
             )
         }
         val byBook = bookNotebooks(owners, lastUsed, notebooks.associate { it.id to it.updatedAt })

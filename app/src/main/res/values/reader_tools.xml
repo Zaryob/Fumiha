@@ -242,6 +242,23 @@
     <string name="tools_ocr_empty_page">No readable text was found on this page.</string>
     <string name="scrap_all_notebooks">All notebooks</string>
     <string name="scrap_notebooks">Notebooks</string>
+    <string name="scrap_cover">Cover</string>
+    <string name="scrap_cover_page">Show the last page instead of a cover</string>
+    <string name="scrap_paper_heading">Paper: %1$s</string>
+    <string name="scrap_bin">Deleted notebooks</string>
+    <string name="scrap_bin_open">Deleted (%1$d)</string>
+    <string name="scrap_bin_empty">No deleted notebooks.</string>
+    <string name="scrap_bin_hint">Deleted notebooks can be brought back for %1$d days. After that they are removed for good.</string>
+    <string name="scrap_bin_restore">Bring back</string>
+    <string name="scrap_bin_purge_confirm">Delete for good? This cannot be undone.</string>
+    <plurals name="scrap_page_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <plurals name="scrap_bin_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
     <string name="scrap_sort">Sort</string>
     <string name="scrap_sort_recent">Last written</string>
     <string name="scrap_sort_title">Name</string>

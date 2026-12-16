@@ -66,6 +66,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
+import io.github.zaryob.fumiha.prototype.data.NotebookCover
+import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
+import io.github.zaryob.fumiha.prototype.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.BuiltInPaperTemplateCatalog
@@ -105,50 +109,43 @@ internal fun NewNotebookCreatorPane(
     var paper by rememberSaveable {
         mutableStateOf(model.recentTemplates.firstOrNull { !isCoverTemplateId(it) } ?: "dot")
     }
-    var cover by rememberSaveable { mutableStateOf(COVER_NONE_ID) }
+    // A different cloth each time, so a shelf of notebooks made without a thought still tells them apart.
+    val start = remember { defaultNotebookCover("new-${state.studyNotebooks().size}") }
+    var pattern by rememberSaveable { mutableStateOf(start.pattern) }
+    var color by rememberSaveable { mutableStateOf(start.color) }
     var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
     BackHandler(onBack = onCancel)
     Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            PickerButton("back", stringResource(R.string.scrap_back), onClick = onCancel)
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).border(1.dp, Ink, FlatShape).padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (title.isEmpty()) {
-                    Text(stringResource(R.string.scrap_notebook_name), color = InkTertiary, fontSize = 17.sp, maxLines = 1)
-                }
-                BasicTextField(title, { title = it.take(60) }, Modifier.fillMaxWidth().testTag("notebook-create-title"),
-                    singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 17.sp), cursorBrush = SolidColor(Ink))
-            }
-            PickerButton(null, stringResource(R.string.scrap_cancel), onClick = onCancel)
-            PickerButton(null, stringResource(R.string.scrap_create), emphasized = true,
-                modifier = Modifier.testTag("notebook-create-confirm")) {
-                model.createNotebook(title, paper, cover.takeIf { it != COVER_NONE_ID })
+        ShelfScreenBar(stringResource(R.string.scrap_new_notebook), onCancel) {
+            WordAction(stringResource(R.string.scrap_create), Modifier.testTag("notebook-create-confirm"), strong = true) {
+                model.createNotebook(title, paper, cloth = NotebookCover(pattern, color).encode())
                 onCreated()
             }
         }
-        Text(
-            stringResource(
-                R.string.scrap_template_summary,
-                templateName(model, paper),
-                templateName(model, cover),
-            ),
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-            color = InkSecondary, fontSize = 14.sp, maxLines = 2,
-        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // The cover is dressed while its name is typed: the notebook is seen before it is made.
+            val wide = maxWidth >= 560.dp
+            val cover = if (wide) 190.dp else 96.dp
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 28.dp else 16.dp)) {
+                NotebookCoverArt(title, pattern, color, Modifier.width(cover).height(cover * NOTEBOOK_COVER_RATIO))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    NotebookNameField(title, { title = it }, Modifier.fillMaxWidth(), Modifier.testTag("notebook-create-title"))
+                    CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = if (wide) 58.dp else 40.dp)
+                }
+            }
+        }
+        Text(stringResource(R.string.scrap_paper_heading, templateName(model, paper)),
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
+            color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
         TemplateCatalog(
             model = model,
             tab = tab,
             onTab = { tab = it },
-            showCovers = true,
-            includeNoCover = true,
-            isSelected = { it == if (tab == PaperTemplateCategory.COVER) cover else paper },
-            onPick = { if (it == COVER_NONE_ID || isCoverTemplateId(it)) cover = it else paper = it },
+            showCovers = false,
+            includeNoCover = false,
+            isSelected = { it == paper },
+            onPick = { paper = it },
             onAddCustom = { onRequestCustomImport { paper = it } },
             onDeleted = { if (paper == it) paper = "dot" },
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -244,7 +241,7 @@ private fun TemplateCatalog(
     var deleting by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PaperTemplateCategory.entries.filter { showCovers || it != PaperTemplateCategory.COVER }.forEach { category ->
@@ -265,7 +262,7 @@ private fun TemplateCatalog(
         }
         // Each tab starts from its top.
         val scroll = remember(tab) { androidx.compose.foundation.ScrollState(0) }
-        BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 24.dp, vertical = 16.dp)) {
             if (tab == PaperTemplateCategory.RECENT && ids.isEmpty()) {
                 Text(stringResource(R.string.scrap_no_recent_templates), color = InkSecondary, fontSize = 15.sp)
                 return@BoxWithConstraints

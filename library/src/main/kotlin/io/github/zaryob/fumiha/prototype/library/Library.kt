@@ -145,7 +145,9 @@ private fun FumihaRailShell(
     Column(modifier.fillMaxSize().background(Paper)) {
         // An open notebook has its own header, with the way back to all notebooks and from there to
         // the library; the home bar above it made two bars stacked on top of the page.
-        val notebookOpen = screen == "notes" && state.catalog != null && !state.b("notes.browse")
+        // So do the shelf's own screens: a new notebook, its cover, the deleted ones.
+        val notebookOpen = screen == "notes" && state.catalog != null &&
+            (!state.b("notes.browse") || state.s("notes.view") in setOf("new", "cover", "bin"))
         if (screen == "library" || (screen == "notes" && !notebookOpen)) HomeTopBar(state, screen)
         content(Modifier.weight(1f).fillMaxWidth())
     }
@@ -176,7 +178,8 @@ private fun HomeTopBar(state: UiState, screen: String) {
         if (!live || state.books.isNotEmpty()) {
             HomeWordAction("Ara", "go:search")
         }
-        HomeWordAction(stringResource(R.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
+        // On the notebooks' shelf the first place makes a new one; adding books belongs to the library.
+        if (!live || screen == "library") HomeWordAction(stringResource(R.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
         HomeMoreAction(stringResource(R.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
     }
 }

@@ -602,6 +602,7 @@ class ScrapbookTest {
                     ScrapbookPane(model, model.state, "full", Modifier.size(800.dp, 1000.dp), model::dispatch)
                 }
             }
+            compose.onNodeWithTag("scrapbook-more").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-scope-page").assertIsDisplayed()
             compose.onNodeWithTag("scrapbook-template-cornell").performClick()
@@ -613,6 +614,7 @@ class ScrapbookTest {
             compose.waitForIdle()
             assertNull(model.scrapbook.page.template)
 
+            compose.onNodeWithTag("scrapbook-more").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-scope-notebook").performClick()
             compose.onNodeWithTag("scrapbook-template-ruled").performClick()
@@ -622,11 +624,11 @@ class ScrapbookTest {
                 assertEquals("ruled", model.state.noteTemplate())
             }
         } finally {
-            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); delay(100) } }
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }
         }
     }
 
-    @Test fun creatingNotebookWithCoverSetsFirstPageToCoverAndSecondPageToInnerPaper(): Unit = runBlocking {
+    @Test fun aNewNotebookWearsTheClothAndHoldsThePaperChosenForIt(): Unit = runBlocking {
         val model = withContext(Dispatchers.Main) {
             ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
                 withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
@@ -644,8 +646,8 @@ class ScrapbookTest {
             compose.onNodeWithTag("notebook-index-new").performClick()
             compose.onNodeWithTag("notebook-create-title").performTextInput(title)
             compose.onNodeWithTag("scrapbook-template-cornell").performClick()
-            compose.onNodeWithTag("template-tab-cover").performClick()
-            compose.onNodeWithTag("scrapbook-template-cover-band").performClick()
+            compose.onNodeWithTag("cover-pattern-leaf").performClick()
+            compose.onNodeWithTag("cover-color-3D7051").performClick()
             compose.onNodeWithTag("notebook-create-confirm").performClick()
             compose.waitForIdle()
 
@@ -659,13 +661,19 @@ class ScrapbookTest {
                 }
                 createdId = model.state.studyNotebooks().first { it.title == title }.id
                 assertEquals("cornell", model.state.noteTemplate())
-                assertEquals("cover-band", model.scrapbook.page.template)
-                model.scrapbook.addPage()
-                assertEquals(1, model.scrapbook.pageIndex)
+                assertEquals("leaf:#3D7051", model.state.studyNotebooks().first { it.title == title }.cover)
+                // The cloth is the notebook's, not its first page: writing starts on paper at once.
                 assertNull(model.scrapbook.page.template)
+                val id = createdId!!
+                model.dispatch("noteDelete:$id")
+                withTimeout(5_000) { while (model.state.deletedNotebooks().none { it.id == id }) delay(25) }
+                assertTrue(model.state.studyNotebooks().none { it.id == id })
+                model.dispatch("noteRestore:$id")
+                withTimeout(5_000) { while (model.state.studyNotebooks().none { it.id == id }) delay(25) }
+                assertEquals("leaf:#3D7051", model.state.studyNotebooks().first { it.id == id }.cover)
             }
         } finally {
-            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); delay(100) } }
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }
         }
     }
 
@@ -721,6 +729,7 @@ class ScrapbookTest {
                 }
             }
 
+            compose.onNodeWithTag("scrapbook-more").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-tab-cover").assertIsDisplayed()
             compose.onNodeWithTag("template-scope-notebook").performClick()
@@ -738,11 +747,13 @@ class ScrapbookTest {
             val importedId = checkNotNull(model.scrapbook.page.template)
             importedTemplate = importedId
 
+            compose.onNodeWithTag("scrapbook-more").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-reset-page").assertIsDisplayed().performClick()
             compose.waitForIdle()
             assertNull(model.scrapbook.page.template)
 
+            compose.onNodeWithTag("scrapbook-more").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-tab-custom").performClick()
             compose.onNodeWithTag("template-custom-delete-$importedId").performClick()
@@ -754,7 +765,7 @@ class ScrapbookTest {
             withContext(Dispatchers.Main) {
                 // Only what this test added: a real device may hold the user's own templates.
                 importedTemplate?.let(model::deleteCustomTemplate)
-                createdId?.let { id -> model.dispatch("noteDelete:$id"); delay(100) }
+                createdId?.let { id -> model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) }
             }
         }
     }

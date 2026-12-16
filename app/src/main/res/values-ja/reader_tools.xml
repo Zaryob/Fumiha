@@ -243,6 +243,21 @@
     <string name="tools_ocr_empty_page">このページには読み取れるテキストが見つかりませんでした。</string>
     <string name="scrap_all_notebooks">すべてのノート</string>
     <string name="scrap_notebooks">ノート</string>
+    <string name="scrap_cover">表紙</string>
+    <string name="scrap_cover_page">表紙の代わりに最後のページを表示</string>
+    <string name="scrap_paper_heading">用紙: %1$s</string>
+    <string name="scrap_bin">削除したノート</string>
+    <string name="scrap_bin_open">削除済み (%1$d)</string>
+    <string name="scrap_bin_empty">削除したノートはありません。</string>
+    <string name="scrap_bin_hint">削除したノートは%1$d日間は元に戻せます。その後は完全に削除されます。</string>
+    <string name="scrap_bin_restore">元に戻す</string>
+    <string name="scrap_bin_purge_confirm">完全に削除しますか？元に戻せません。</string>
+    <plurals name="scrap_page_count">
+        <item quantity="other">%dページ</item>
+    </plurals>
+    <plurals name="scrap_bin_left">
+        <item quantity="other">あと%d日</item>
+    </plurals>
     <string name="scrap_sort">並べ替え</string>
     <string name="scrap_sort_recent">最近書いた順</string>
     <string name="scrap_sort_title">名前</string>

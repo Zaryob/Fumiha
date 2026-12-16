@@ -242,6 +242,23 @@
     <string name="tools_ocr_empty_page">Bu sayfada tanınabilir metin bulunamadı.</string>
     <string name="scrap_all_notebooks">Tüm defterler</string>
     <string name="scrap_notebooks">Defterler</string>
+    <string name="scrap_cover">Kapak</string>
+    <string name="scrap_cover_page">Kapak yerine son sayfayı göster</string>
+    <string name="scrap_paper_heading">Kâğıt: %1$s</string>
+    <string name="scrap_bin">Silinen defterler</string>
+    <string name="scrap_bin_open">Silinenler (%1$d)</string>
+    <string name="scrap_bin_empty">Silinmiş defter yok.</string>
+    <string name="scrap_bin_hint">Silinen defterler %1$d gün boyunca geri getirilebilir. Sonra tamamen silinir.</string>
+    <string name="scrap_bin_restore">Geri getir</string>
+    <string name="scrap_bin_purge_confirm">Tamamen silinsin mi? Geri alınamaz.</string>
+    <plurals name="scrap_page_count">
+        <item quantity="one">%d sayfa</item>
+        <item quantity="other">%d sayfa</item>
+    </plurals>
+    <plurals name="scrap_bin_left">
+        <item quantity="one">%d gün kaldı</item>
+        <item quantity="other">%d gün kaldı</item>
+    </plurals>
     <string name="scrap_sort">Sıralama</string>
     <string name="scrap_sort_recent">Son yazılan</string>
     <string name="scrap_sort_title">Ad</string>

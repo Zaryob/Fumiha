@@ -483,6 +483,10 @@ internal class Reducer(private var state: UiState) {
                 save("notes.query", "")
             }
             "noteOpen" -> {
+                // Back from the page leads to where it was opened from: the shelf, or the library and its books.
+                save("notes.fromShelf", text("screen") == "notes" && flag("notes.browse"))
+                save("notes.view", null)
+                save("notes.menu", null)
                 save("notes.active", first)
                 save("notes.query", "")
                 save("notes.browse", false)
@@ -491,12 +495,15 @@ internal class Reducer(private var state: UiState) {
             }
             // The notebooks entry lists every notebook; picking or creating one goes to its page.
             "notesIndex" -> {
+                save("notes.view", null)
+                save("notes.menu", null)
                 save("notes.browse", true)
                 save("sheet", null)
                 if (text("screen") != "notes") go("notes")
             }
             "noteCreate" -> {
                 createNotebook(payload)
+                save("notes.fromShelf", flag("notes.browse"))
                 save("notes.browse", false)
             }
             "noteRename" -> renameNotebook(first, payload.substringAfter(':', ""))
@@ -610,6 +617,8 @@ internal class Reducer(private var state: UiState) {
                 else -> up()
             }
             text("screen") == "notes" && text("sheet").isNotEmpty() -> save("sheet", null)
+            text("screen") == "notes" && text("notes.view").isNotEmpty() -> save("notes.view", null)
+            text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
             text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
             else -> {
                 val stack = list("stack")

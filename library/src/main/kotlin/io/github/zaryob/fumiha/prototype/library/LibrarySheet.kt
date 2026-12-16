@@ -50,7 +50,10 @@ import io.github.zaryob.fumiha.prototype.ui.Sheet
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
 import io.github.zaryob.fumiha.prototype.data.StudyNotebookView
+import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
+import io.github.zaryob.fumiha.prototype.data.notebookCover
 import io.github.zaryob.fumiha.prototype.data.notebookOfBook
+import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import io.github.zaryob.fumiha.prototype.ui.tr
@@ -379,16 +382,20 @@ private fun BookInfoSheet(
                 }
             }
         }
-        // The notebook kept with this book, a tap away from the book itself.
+        // The notebook kept with this book, in its own cover, a tap away from the book itself.
         if (live && notebook != null) {
             MirroredRow(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).topLine(1.dp).bottomLine(1.dp).testTag("book-notebook")
-                    .action("noteOpen:${notebook.id}", role = Role.Button),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().topLine(1.dp).bottomLine(1.dp).testTag("book-notebook")
+                    .action("noteOpen:${notebook.id}", role = Role.Button).padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                LibraryText(stringResource(R.string.lib_book_notebook), size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
-                LibraryText(notebook.title, Modifier.weight(1f), size = 16, bold = true, serif = true, maxLines = 1)
-                LibraryText("›", size = 16, color = InkSecondary)
+                val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
+                NotebookCoverArt("", cover.pattern, cover.color, Modifier.width(42.dp).height(56.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LibraryText(stringResource(R.string.lib_book_notebook), size = 13, color = Ink, maxLines = 1)
+                    LibraryText(notebook.title, size = 17, bold = true, serif = true, maxLines = 1)
+                }
+                LibraryText("›", size = 18, color = Ink)
             }
         }
         val actions = if (live) listOf(
