@@ -1527,6 +1527,11 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
+    /** Lays the page's marks over their words again, now and whenever the words move. */
+    private fun settleEpubMarks() {
+        lifecycleScope.launch { runCatching { model.epubNavigator?.evaluateJavascript(EPUB_PAGE_SCRIPT) } }
+    }
+
     @Composable
     private fun EpubPage(document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -1560,6 +1565,19 @@ class ReadingActivity : FragmentActivity() {
         val layoutKey = preferences.toString()
         LaunchedEffect(document, layoutKey, epubSize) {
             model.onEpubLayout(document, layoutKey, epubSize.width, epubSize.height)
+        }
+        // A page made narrower and then wide again, as beside a notebook, came back a page further on:
+        // the book is sent to where it was once it has taken its new shape.
+        var settledSize by remember(document) { mutableStateOf(IntSize.Zero) }
+        LaunchedEffect(document, epubSize) {
+            val before = settledSize
+            if (epubSize.width == 0 || epubSize == before) return@LaunchedEffect
+            settledSize = epubSize
+            if (before.width == 0) return@LaunchedEffect
+            val place = document.current ?: return@LaunchedEffect
+            delay(EPUB_RESHAPE_MS)
+            model.epubNavigator?.go(place, false)
+            settleEpubMarks()
         }
         val host = container ?: return
         val customFontName = state.s("r.f.customName")
@@ -1612,11 +1630,16 @@ class ReadingActivity : FragmentActivity() {
                                 return false
                             }
                         },
-                        paginationListener = if (!document.publication.isVerticalCjk()) null else
-                            object : EpubNavigatorFragment.PaginationListener {
-                                override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) = fillVerticalPage()
-                                override fun onPageLoaded() = fillVerticalPage()
-                            },
+                        paginationListener = object : EpubNavigatorFragment.PaginationListener {
+                            val vertical = document.publication.isVerticalCjk()
+                            override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) {
+                                if (vertical) fillVerticalPage()
+                            }
+                            override fun onPageLoaded() {
+                                if (vertical) fillVerticalPage()
+                                settleEpubMarks()
+                            }
+                        },
                         configuration = config,
                     )
                     (factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment).also {
@@ -1701,6 +1724,7 @@ class ReadingActivity : FragmentActivity() {
                 Decoration("focus", it, Decoration.Style.Underline(android.graphics.Color.BLACK, isActive = true))
             }
             navigator?.applyDecorations(listOfNotNull(selected), "focus")
+            settleEpubMarks()
         }
         // A mark saved, a note begun or the strip closed: the selection on the page has been used.
         val toolMode = state.s("r.tool.mode")
@@ -1803,6 +1827,9 @@ class ReadingActivity : FragmentActivity() {
 }
 
 private const val EPUB_SELECTION_SETTLE_MS = 450L
+
+/** How long a book takes to lay its text out again in a page of another size. */
+private const val EPUB_RESHAPE_MS = 600L
 
 private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
 
