@@ -216,6 +216,9 @@ def main():
     for lic, url in LINKED.items():
         if any(r[0] == lic for r in rows):
             out += [f"--- {lic}", url, ""]
+    if any("pdfiumandroid" in str(r) for r in rows):
+        # Packed inside io.legere:pdfiumandroid, whose own licence does not speak for it.
+        out += ["--- PDFium (within io.legere:pdfiumandroid)", "Copyright 2014 PDFium Authors. BSD 3-Clause License, as above.", ""]
     # Not a library of the build: the app fetches it when the reader asks for it.
     out += ["--- Supertonic 3 (natural voices, downloaded only when the reader asks for them)",
             "Copyright (c) Supertone Inc. Model: OpenRAIL-M licence, with its use restrictions. Reference code: MIT License.",

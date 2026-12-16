@@ -1,12 +1,11 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "io.github.zaryob.fumiha"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.zaryob.fumiha"
@@ -26,7 +25,6 @@ android {
         jniLibs {
             pickFirsts += "lib/*/libc++_shared.so"
             excludes += listOf("x86", "x86_64", "armeabi-v7a").flatMap { listOf("lib/$it/libonnxruntime.so", "lib/$it/libonnxruntime4j_jni.so") }
-            excludes += listOf("x86", "x86_64").flatMap { listOf("lib/$it/libpdfium.so", "lib/$it/libpdfiumandroid.so") }
         }
         resources {
             excludes += listOf(
@@ -77,6 +75,13 @@ android {
     }
 }
 
+// No phone needs Pdfium for Intel processors; the emulators the tests run on do.
+androidComponents.onVariants { variant ->
+    if (variant.buildType != "debug") variant.packaging.jniLibs.excludes.addAll(
+        listOf("x86", "x86_64").flatMap { listOf("lib/$it/libpdfium.so", "lib/$it/libpdfiumandroid.so") },
+    )
+}
+
 kotlin { jvmToolchain(17) }
 
 dependencies {
@@ -99,8 +104,8 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // Runs the natural voice; only its 64-bit ARM library is packed, see packaging below.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
-    // Gives the words of a PDF before Android 15. From 2.0.2 on it has to be built against Android 37.
-    implementation("io.legere:pdfiumandroid:2.0.1")
+    // Gives the words of a PDF before Android 15.
+    implementation("io.legere:pdfiumandroid:2.0.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")

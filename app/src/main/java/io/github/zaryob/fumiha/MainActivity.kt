@@ -170,7 +170,7 @@ internal fun openBook(
         .filterNot { it.activityInfo.packageName == activity.packageName }
     if (handlers.isEmpty()) return "Install a reader that supports ${book.format.label} files."
     val default = manager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
-    val hasDefault = handlers.any { it.activityInfo.packageName == default?.packageName && it.activityInfo.name == default.name }
+    val hasDefault = handlers.any { it.activityInfo.packageName == default?.packageName && it.activityInfo.name == default?.name }
     return try {
         if (!alwaysChoose && (handlers.size == 1 || hasDefault)) {
             val target = if (hasDefault) checkNotNull(default) else handlers.single().activityInfo

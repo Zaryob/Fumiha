@@ -80,7 +80,7 @@ Pick up where you left off without opening the app. The cards come in the sizes 
 
 Fumiha runs on Android 8.0 or later; it is designed for 10″ e-ink tablets and works best on BOOX devices.
 
-To build it yourself you need JDK 17 and Android SDK Platform 36:
+To build it yourself you need JDK 17 and Android SDK Platform 37:
 
 ```sh
 ./gradlew :app:assembleDebug
