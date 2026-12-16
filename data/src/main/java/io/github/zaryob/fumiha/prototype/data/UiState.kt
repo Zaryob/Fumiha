@@ -122,6 +122,18 @@ fun penToolWidth(tool: String, width: Float): Float = width * when (tool) {
     else -> 1f
 }
 
+/** The colour a notebook stroke keeps from the pen in hand, including marker transparency. */
+fun notebookInkColor(tool: String, hex: String): String {
+    val clean = hex.trim().removePrefix("#")
+    val rgb = when (clean.length) {
+        3 -> clean.map { "$it$it" }.joinToString("")
+        6 -> clean
+        8 -> clean.takeLast(6)
+        else -> "1E1D1B"
+    }
+    return if (tool == "marker") "#66$rgb" else "#$rgb"
+}
+
 fun penEraserRadius(mode: String): Float = if (mode == "area") 34f else 18f
 
 /**
@@ -416,6 +428,11 @@ data class UiState internal constructor(
         !b("r.quick") && value("r.pen.expanded") != false -> true
         else -> penPanel() != null
     }
+    fun notePenTool(): String = s("r.pen.tool").takeIf { it in readerPenTips || it == "eraser" } ?: "pen"
+
+    /** The physical eraser on the back of a pen always removes whole strokes. */
+    fun eraseModeFor(tool: String): String = if (tool == "eraser") penEraseMode(s("r.pen.erase")) else "stroke"
+
     fun penShape(): String = s("r.pen.shape", "line").takeIf { it in penShapes } ?: "line"
     /** The line style shapes are drawn with: one of [shapeLineStyles]. */
     fun penDash(): String = s("r.pen.dash").takeIf { it in shapeLineStyles } ?: "solid"

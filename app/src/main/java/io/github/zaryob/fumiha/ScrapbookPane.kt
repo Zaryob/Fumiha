@@ -69,7 +69,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
@@ -92,10 +91,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.notebookInkColor
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.penToolWidth
 import io.github.zaryob.fumiha.prototype.data.notebookSorts
 import io.github.zaryob.fumiha.prototype.data.sortedAs
 import androidx.compose.ui.platform.LocalConfiguration
+import io.github.zaryob.fumiha.prototype.reader.AndroidInkSurface
 import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
 import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
 import io.github.zaryob.fumiha.prototype.reader.drawNotebookInk
@@ -739,7 +741,6 @@ internal fun BarButton(
 /** The sheet itself, scaled to fit; everything on it is positioned in sheet units. */
 @Composable
 private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (String) -> Unit, state: UiState, hang: Boolean = false) {
-    val penState by rememberUpdatedState(state)
     var boxTop by remember { mutableStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = if (hang) Alignment.TopCenter else Alignment.Center) {
         val density = LocalDensity.current
@@ -753,7 +754,6 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
         val sheetWidth = with(density) { (SCRAP_WIDTH * scale).toDp() }
         val sheetHeight = with(density) { (SCRAP_HEIGHT * scale).toDp() }
         val latest by rememberUpdatedState(book)
-        var liveStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
         var band by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
         var movePreview by remember { mutableStateOf<ScrapPage?>(null) }
         val page = movePreview ?: book.page
@@ -799,46 +799,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                             return@awaitEachGesture
                         }
                         when (controller.mode) {
-                            "pen" -> {
-                                // The device's pen engine already has the stylus, and with it the hand
-                                // resting on the page must not write: only the pen draws there.
-                                if (controller.nativePen) return@awaitEachGesture
-                                controller.finishEditing()
-                                controller.penTouches++
-                                val points = mutableListOf(down.position)
-                                liveStroke = points.toList()
-                                val finished = trackDrag(down.id) { position ->
-                                    points += position
-                                    liveStroke = points.toList()
-                                }
-                                liveStroke = emptyList()
-                                if (finished) {
-                                    // A finger writes, or erases, with the same pen as the stylus.
-                                    val pen = penState
-                                    val tool = pen.s("r.pen.tool", "pen")
-                                    val sheetPoints = points.map {
-                                        (it.x / scale).coerceIn(0f, SCRAP_WIDTH) to (it.y / scale).coerceIn(0f, SCRAP_HEIGHT)
-                                    }
-                                    if (tool == "eraser") {
-                                        val mode = io.github.zaryob.fumiha.prototype.data.penEraseMode(pen.s("r.pen.erase"))
-                                        controller.edit { page ->
-                                            page.erased(mode, io.github.zaryob.fumiha.prototype.data.penEraserRadius(mode), sheetPoints) { controller.newId("s") }
-                                        }
-                                    } else {
-                                        val scribbleErased = if (pen.penScribbleErase() && tool in io.github.zaryob.fumiha.prototype.data.scribbleEraseTools) {
-                                            controller.page.scribbleErased(sheetPoints)
-                                        } else controller.page
-                                        if (scribbleErased !== controller.page) {
-                                            controller.edit { scribbleErased }
-                                        } else {
-                                            val widthPx = io.github.zaryob.fumiha.prototype.data.penToolWidth(tool, pen.i("r.pen.w", 3).toFloat()).dp.toPx()
-                                            val stroke = ScrapStroke(controller.newId("s"), widthPx / scale,
-                                                notebookInkColor(tool, pen.s("r.pen.color", "#1E1D1B")), sheetPoints, kind = tool)
-                                            controller.edit { it.copy(strokes = it.strokes + stroke) }
-                                        }
-                                    }
-                                }
-                            }
+                            "pen" -> return@awaitEachGesture
                             "text" -> {
                                 val up = waitForLift(down.id) ?: return@awaitEachGesture
                                 val at = up / scale
@@ -910,12 +871,6 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                 page.strokes.forEach { drawScrapStroke(it, scale, state.color, renderer) }
             }
             Canvas(Modifier.fillMaxSize()) {
-                fun draw(points: List<Offset>, width: Float, color: Color) {
-                    if (points.size == 1) drawCircle(color, width / 2, points.first())
-                    else drawPath(Path().apply {
-                        points.forEachIndexed { index, point -> if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) }
-                    }, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
                 page.strokes.forEach { stroke ->
                     if (stroke.id in book.selection) {
                         drawRect(Ink, Offset(stroke.left * scale - 6f, stroke.top * scale - 6f),
@@ -923,10 +878,24 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                             style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
                     }
                 }
-                if (liveStroke.isNotEmpty()) draw(liveStroke, (3f * scale).coerceAtLeast(1.5f), Ink)
                 band?.let { (a, b) ->
                     drawRect(Ink, Offset(min(a.x, b.x), min(a.y, b.y)), Size(abs(b.x - a.x), abs(b.y - a.y)),
                         style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))))
+                }
+            }
+            if (writable && !book.nativePen) androidx.compose.runtime.key(book.notebookId, book.pageIndex) {
+                val tool = state.notePenTool()
+                val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
+                val color = state.s("r.pen.color", "#1E1D1B")
+                AndroidInkSurface(
+                    tool, parsePaperInkColor(notebookInkColor(tool, color)), width,
+                    onStart = { book.penTouches++ },
+                ) { samples, erasing ->
+                    book.commitPenStroke(
+                        samples, tool, with(density) { width.dp.toPx() } / scale, color,
+                        eraseMode = if (erasing) state.eraseModeFor(tool) else null,
+                        scribbleErase = state.penScribbleErase(),
+                    )
                 }
             }
             page.items.forEach { item ->

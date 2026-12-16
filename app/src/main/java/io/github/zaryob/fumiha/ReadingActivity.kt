@@ -94,6 +94,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.zaryob.fumiha.prototype.data.notebookInkColor
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.InkProjection
@@ -107,7 +108,6 @@ import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
-import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
 import androidx.compose.ui.platform.LocalDensity
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
@@ -1046,23 +1046,12 @@ class ReadingActivity : FragmentActivity() {
             OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
                 // The width in pixels the engine drew with, so the kept stroke is as thick as the one written.
                 val current = notePen(model.state, sheet, density)
-                if (erasing) {
-                    val mode = if (current.tool == "eraser") current.mode else "stroke"
-                    notebook.edit { page -> page.erased(mode, penEraserRadius(mode), samples.map { it.x to it.y }) { notebook.newId("s") } }
-                } else if (samples.isNotEmpty()) {
-                    val sweep = samples.map { it.x to it.y }
-                    val erasedPage = if (model.state.penScribbleErase() && current.tool in scribbleEraseTools) {
-                        notebook.page.scribbleErased(sweep)
-                    } else notebook.page
-                    if (erasedPage !== notebook.page) {
-                        notebook.edit { erasedPage }
-                        notebookPenSession?.requestQuickFlush()
-                    } else {
-                        val stroke = penStroke(notebook.newId("s"), current.widthPx / sheet.width * SCRAP_WIDTH,
-                            notebookInkColor(current.tool, current.color), current.tool, samples)
-                        notebook.edit { it.copy(strokes = it.strokes + stroke) }
-                    }
-                }
+                val scribbled = notebook.commitPenStroke(
+                    samples, current.tool, current.widthPx / sheet.width * SCRAP_WIDTH, current.color,
+                    eraseMode = if (erasing) model.state.eraseModeFor(current.tool) else null,
+                    scribbleErase = model.state.penScribbleErase(),
+                )
+                if (scribbled) notebookPenSession?.requestQuickFlush()
             }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true,
                 // The pen bar's panel folds as soon as the pen touches the sheet; the engine takes the
                 // new screen once the pen lifts.
@@ -1103,7 +1092,7 @@ class ReadingActivity : FragmentActivity() {
     private data class NotePen(val tool: String, val mode: String, val color: String, val argb: Int, val widthDp: Float, val widthPx: Float)
 
     private fun notePen(state: UiState, surface: androidx.compose.ui.geometry.Rect, density: Float): NotePen {
-        val tool = state.s("r.pen.tool", "pen").takeIf { it in io.github.zaryob.fumiha.prototype.data.readerPenTips || it == "eraser" } ?: "pen"
+        val tool = state.notePenTool()
         val color = state.s("r.pen.color", "#1E1D1B")
         val argb = runCatching {
             val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
@@ -1137,7 +1126,7 @@ class ReadingActivity : FragmentActivity() {
                 val current = notePen(model.state, pad, 1f)
                 val pts = samples.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
                 if (erasing) {
-                    val mode = if (current.tool == "eraser") current.mode else "stroke"
+                    val mode = model.state.eraseModeFor(current.tool)
                     if (samples.isNotEmpty()) dispatch("${liveNotePad.prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
                 } else if (samples.size > 1) {
                     val padKey = if (liveNotePad.prefix == "note") "r.tool.ink" else "r.live.ink"
@@ -1266,7 +1255,7 @@ class ReadingActivity : FragmentActivity() {
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
         if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
         if (erasing) {
-            val mode = if (target.tool == "eraser") penEraseMode(model.state.s("r.pen.erase")) else "stroke"
+            val mode = model.state.eraseModeFor(target.tool)
             val radius = penEraserRadius(mode)
             // The pen session hands the screen back once the erased page is drawn.
             model.erasePageInkAt(mode, radius, samples)

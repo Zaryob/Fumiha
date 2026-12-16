@@ -7,11 +7,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import io.github.zaryob.fumiha.prototype.data.FakePrototypeRepository
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,18 +94,14 @@ class PrototypeStylusTest {
     @get:Rule val compose = createAndroidComposeRule<PrototypeActivity>()
 
     @Test fun stylusStrokeCanBeUndone() {
-        compose.runOnIdle { compose.activity.selectTour(32) }
-        compose.onNodeWithTag("reader-pen-clear").performClick()
-        if (compose.onAllNodes(hasTestTag("reader-pen-clear-confirm")).fetchSemanticsNodes().isNotEmpty()) {
-            compose.onNodeWithTag("reader-pen-clear-confirm").performClick()
-        }
-        compose.onNode(
-            hasContentDescription("Kalem 1") or hasContentDescription("Pen 1"),
-        ).performClick()
+        val tour = 31
+        compose.runOnIdle { compose.activity.selectTour(tour) }
         val undo = compose.onNode(
             hasText("Geri al") or hasText("Undo") or
                 hasContentDescription("Geri al") or hasContentDescription("Undo"),
         )
+        // Clearing the entire sheet creates its own undo entry. Undo the fixture ink first.
+        repeat(FakePrototypeRepository(compose.activity).tour(tour).ink().size) { undo.performClick() }
         undo.assertIsNotEnabled()
         compose.runOnIdle {
             val activity = compose.activity

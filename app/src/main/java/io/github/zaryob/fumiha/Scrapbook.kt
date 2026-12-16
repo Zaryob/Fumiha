@@ -11,12 +11,15 @@ import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
+import io.github.zaryob.fumiha.prototype.data.notebookInkColor
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import io.github.zaryob.fumiha.prototype.data.penEraserRadius
+import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -888,6 +891,33 @@ internal class ScrapbookController(
         selection = emptySet()
     }
 
+    /** Both pen engines edit the same page and undo history. Returns true for a scribble erase. */
+    fun commitPenStroke(
+        samples: List<InkSample>,
+        tool: String,
+        width: Float,
+        color: String,
+        eraseMode: String?,
+        scribbleErase: Boolean,
+    ): Boolean {
+        if (samples.isEmpty()) return false
+        if (eraseMode != null) {
+            val sweep = samples.map { it.x to it.y }
+            edit { it.erased(eraseMode, penEraserRadius(eraseMode), sweep) { newId("s") } }
+            return false
+        }
+        if (scribbleErase && tool in scribbleEraseTools) {
+            val erased = page.scribbleErased(samples.map { it.x to it.y })
+            if (erased !== page) {
+                edit { erased }
+                return true
+            }
+        }
+        val stroke = penStroke(newId("s"), width, notebookInkColor(tool, color), tool, samples)
+        edit { it.copy(strokes = it.strokes + stroke) }
+        return false
+    }
+
     private fun markDirty(index: Int) {
         dirty += index
         saveTimer?.cancel()
@@ -991,16 +1021,4 @@ internal fun ScrapPage.scribbleErased(
     val removed = io.github.zaryob.fumiha.prototype.data.findScribbleErasedIndices(demo, sweep, radius)
     if (removed.isEmpty()) return this
     return copy(strokes = strokes.filterIndexed { index, _ -> index !in removed })
-}
-
-/** The colour a notebook stroke keeps from the pen in hand; the marker's is see-through. */
-internal fun notebookInkColor(tool: String, hex: String): String {
-    val clean = hex.trim().removePrefix("#")
-    val rgb = when (clean.length) {
-        3 -> clean.map { "$it$it" }.joinToString("")
-        6 -> clean
-        8 -> clean.takeLast(6)
-        else -> "1E1D1B"
-    }
-    return if (tool == "marker") "#66$rgb" else "#$rgb"
 }

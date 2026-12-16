@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.SavedStateHandle
@@ -404,6 +405,43 @@ class ScrapbookTest {
             }
         } finally {
             context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun notebookInkCanBeUndoneAfterTheNativePenLetsGo(): Unit = runBlocking {
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
+                m.scrapbook.mode = "pen"
+                m.scrapbook.nativePen = true
+            }
+        }
+        val book = model.scrapbook
+        val before = book.page.strokes
+        compose.setContent {
+            PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                ScrapbookPane(model, model.state.update("r.pen.tool" to "pen"), "split", Modifier.fillMaxSize(), model::dispatch)
+            }
+        }
+        fun draw() = compose.onNodeWithTag("scrapbook-sheet").performTouchInput {
+            swipe(Offset(width * .25f, height * .35f), Offset(width * .7f, height * .45f))
+        }
+        draw()
+        compose.runOnIdle {
+            assertEquals(before, book.page.strokes)
+            book.nativePen = false
+        }
+        draw()
+        compose.runOnIdle {
+            val after = book.page.strokes
+            assertEquals(before.size + 1, after.size)
+            assertEquals("pen", after.last().kind)
+            assertEquals(250f, after.last().left, 2f)
+            book.undo()
+            assertEquals(before, book.page.strokes)
+            book.redo()
+            assertEquals(after, book.page.strokes)
+            book.undo()
         }
     }
 

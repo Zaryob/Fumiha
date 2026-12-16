@@ -1,6 +1,5 @@
 package io.github.zaryob.fumiha.prototype.reader
 
-import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,7 +46,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,10 +61,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.parseInkSamples
+import io.github.zaryob.fumiha.prototype.data.notebookInkColor
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import androidx.compose.runtime.LaunchedEffect
-import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.ui.parsePaperInkColor
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
@@ -86,7 +85,7 @@ import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
-import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.prototype.ui.pressureOutline
 import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.SheetTopShape
@@ -420,25 +419,18 @@ internal fun LiveNoteCard(state: UiState, modifier: Modifier = Modifier) {
  * ("note"). Its ink is kept under that name; [active] says whether this pad is the one in front,
  * which the device's pen engine writes into.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifier: Modifier = Modifier, active: Boolean = true) {
     val dispatch = LocalDispatch.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The pad writes with the reader's pen in hand; its bar picks the pen and the eraser.
-        val penTool = state.s("r.pen.tool", "pen")
+        val penTool = state.notePenTool()
         val penWidth = penToolWidth(penTool, state.i("r.pen.w", 3).toFloat())
-        val penInkHex = state.s("r.pen.color", "#1E1D1B").let { hex ->
-            val rgb = hex.removePrefix("#").let { if (it.length == 3) it.map { c -> "$c$c" }.joinToString("") else it.takeLast(6) }
-            if (penTool == "marker") "#66$rgb" else "#$rgb"
-        }
+        val penInkHex = notebookInkColor(penTool, state.s("r.pen.color", "#1E1D1B"))
         NotePenBar(
             state, vertical = false, canUndo = state.canUndoPadInk(prefix) || strokes.isNotEmpty(), undoAction = "${prefix}UndoInk",
             hasInk = strokes.isNotEmpty(), clearAction = "${prefix}ClearInk", panelWidth = 360.dp, panelMaxHeight = 420.dp,
         )
-        val activePoints = remember { mutableStateListOf<Offset>() }
-        // A line written on the pad stays on the pad: the card around it must not scroll instead.
-        val keepGesture = remember { androidx.compose.ui.input.pointer.RequestDisallowInterceptTouchEvent() }
         var padSize by remember { mutableStateOf(IntSize.Zero) }
         val livePad = LocalLiveNotePad.current
         var padBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
@@ -461,77 +453,18 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                 // The device's pen engine writes straight into the pad once it knows where it is.
                 .onGloballyPositioned { padBounds = it.boundsInWindow() },
         ) {
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { padSize = it }
-                    .pointerInteropFilter(keepGesture) { event ->
-                        val w = padSize.width.coerceAtLeast(1).toFloat()
-                        val h = padSize.height.coerceAtLeast(1).toFloat()
-                        val inkW = READER_INK_WIDTH.toFloat()
-                        val inkH = READER_INK_HEIGHT.toFloat()
-                        fun norm(px: Float, py: Float) = Offset(
-                            (px / w * inkW).coerceIn(0f, inkW),
-                            (py / h * inkH).coerceIn(0f, inkH),
-                        )
-                        // With the device's pen engine the stylus writes on its own, and the hand
-                        // resting on the pad must not write at all.
-                        if (active && livePad?.nativePen == true) {
-                            return@pointerInteropFilter false
-                        }
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN -> {
-                                keepGesture(true)
-                                activePoints.clear()
-                                activePoints.add(norm(event.x, event.y))
-                                true
-                            }
-                            MotionEvent.ACTION_MOVE -> {
-                                // A move carries every sample since the last frame; all of them
-                                // keep the line smooth instead of a few straight jumps.
-                                for (h in 0 until event.historySize) {
-                                    activePoints.add(norm(event.getHistoricalX(h), event.getHistoricalY(h)))
-                                }
-                                activePoints.add(norm(event.x, event.y))
-                                true
-                            }
-                            MotionEvent.ACTION_UP -> {
-                                activePoints.add(norm(event.x, event.y))
-                                val pts = activePoints.joinToString(" ") { "${it.x.roundToInt()},${it.y.roundToInt()}" }
-                                if (penTool == "eraser") {
-                                    // A finger erases like the stylus: what the track crossed goes on lift.
-                                    val mode = penEraseMode(state.s("r.pen.erase"))
-                                    dispatch("${prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
-                                } else if (activePoints.size > 1) {
-                                    dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:${w / h}")
-                                }
-                                activePoints.clear()
-                                true
-                            }
-                            MotionEvent.ACTION_CANCEL -> {
-                                activePoints.clear()
-                                true
-                            }
-                            else -> true
-                        }
-                    },
-            ) {
-                // Each stroke keeps the pen it was written with: its colour and its width.
-                val savedPaths = strokes.map { s ->
-                    Triple(s.pts.trim().split(' ').mapNotNull { raw ->
-                        val p = raw.split(',')
-                        val x = p.getOrNull(0)?.toFloatOrNull()
-                        val y = p.getOrNull(1)?.toFloatOrNull()
-                        if (x != null && y != null) Offset(x / READER_INK_WIDTH * size.width, y / READER_INK_HEIGHT * size.height) else null
-                    }, parsePaperInkColor(s.c), s.w)
-                } + if (activePoints.isNotEmpty()) {
-                    listOf(Triple(activePoints.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) },
-                        // The eraser leaves a thin grey track until the lift, as the stylus does.
-                        if (penTool == "eraser") Color(0x801E1D1B) else parsePaperInkColor(penInkHex),
-                        if (penTool == "eraser") 2f else penWidth))
-                } else emptyList()
-                savedPaths.forEach { (pts, inkColor, inkWidth) ->
+            val saved = remember(strokes) { strokes.map { it to parseInkSamples(it.pts) } }
+            Canvas(Modifier.fillMaxSize().onSizeChanged { padSize = it }) {
+                saved.forEach { (stroke, samples) ->
+                    val inkColor = parsePaperInkColor(stroke.c)
+                    val width = stroke.w.takeIf { it > 0f }?.dp?.toPx() ?: LIVE_NOTE_INK_WIDTH.toPx()
+                    val pts = samples.map { Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height) }
+                    if (pts.size == 1) drawCircle(inkColor, width / 2, pts.first())
                     if (pts.size < 2) return@forEach
+                    if (samples.any { it.pressure != null }) {
+                        drawPath(pressureOutline(pts.mapIndexed { i, p -> p to samples[i].pressure }, width), inkColor)
+                        return@forEach
+                    }
                     // Curves through the midpoints, so handwriting stays round instead of angular.
                     val path = Path().apply {
                         moveTo(pts[0].x, pts[0].y)
@@ -542,8 +475,19 @@ fun NoteInkPad(state: UiState, prefix: String, strokes: List<DemoStroke>, modifi
                         }
                         lineTo(pts.last().x, pts.last().y)
                     }
-                    val width = inkWidth.takeIf { it > 0f }?.dp?.toPx() ?: LIVE_NOTE_INK_WIDTH.toPx()
                     drawPath(path, inkColor, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
+            }
+            if (active && livePad?.nativePen != true) androidx.compose.runtime.key(prefix) {
+                AndroidInkSurface(penTool, parsePaperInkColor(penInkHex), penWidth) { samples, erasing ->
+                    val pts = encodeInkSamples(samples)
+                    if (erasing) {
+                        val mode = state.eraseModeFor(penTool)
+                        dispatch("${prefix}Erase:$mode:${penEraserRadius(mode).roundToInt()}:$pts")
+                    } else {
+                        val aspect = padSize.width.toFloat() / padSize.height.coerceAtLeast(1)
+                        dispatch("${prefix}Ink:$penWidth:$penInkHex:$pts:$aspect")
+                    }
                 }
             }
         }

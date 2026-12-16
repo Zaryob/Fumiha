@@ -704,6 +704,14 @@ class ReducerTest {
         assertFalse(eraser.penToolsOpen())
     }
 
+    @Test fun physicalEraserDoesNotInheritTheLastSelectedAreaMode() {
+        val state = initialCatalogState().update("r.pen.erase" to "area")
+        assertEquals("stroke", state.eraseModeFor("pen"))
+        assertEquals("area", state.eraseModeFor("eraser"))
+        assertEquals("pen", state.update("r.pen.tool" to "lasso").notePenTool())
+        assertEquals("marker", state.update("r.pen.tool" to "marker").notePenTool())
+    }
+
     @Test fun theLiveNoteEraserTakesTheStrokeItCrosses() {
         val written = initialCatalogState()
             .reduce("liveInk:3:#1E1D1B:100,300 500,300:4")

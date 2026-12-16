@@ -93,7 +93,6 @@ import io.github.zaryob.fumiha.prototype.data.inkPaperExit
 import io.github.zaryob.fumiha.prototype.data.isOnInkPaper
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
-import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.engine.usesPressureWidth
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
@@ -106,10 +105,10 @@ import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
 import io.github.zaryob.fumiha.prototype.data.findEnclosingClosedPolygon
 import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
 import io.github.zaryob.fumiha.prototype.data.findTextBoxIndexAt
-import io.github.zaryob.fumiha.prototype.data.penEraseMode
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
+import io.github.zaryob.fumiha.prototype.data.readerPenTips
 import io.github.zaryob.fumiha.prototype.data.snapLinearMarkPoints
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.ui.B
@@ -219,7 +218,6 @@ private class PenGesture {
     var lasso = false
     var shapeMode: String? = null
     var shapeStart = Offset.Zero
-    var capturePressure = false
     var penTool = false
     var activeColor = "#1E1D1B"
     var activeWidth = 3f
@@ -246,12 +244,13 @@ internal fun InkLayer(
     val dispatch = LocalDispatch.current
     val book = state.i("r.book")
     val page = state.inkSheet()
-    val tool = state.s("r.pen.tool")
+    val tool = state.s("r.pen.tool", "pen")
     val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
     // A tap still folds open pen bars and panels when page taps are otherwise switched off.
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
     val nativeStylus = !split && LocalNativeStylusInput.current
+    val freehand = enabled && !nativeStylus && tool in readerPenTips
     // On a device with its own pen a hand never draws, even where the app takes the pen itself.
     val penOnly = !split && (nativeStylus || LocalPenOnlyDrawing.current)
     val nativeRenderer = LocalNativeStrokeRenderer.current
@@ -269,6 +268,18 @@ internal fun InkLayer(
     var baked by remember { mutableStateOf<BakedInk?>(null) }
     val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    fun tapPage(at: Offset) {
+        val zone = touchZoneIndex(at.x / canvasSize.width.coerceAtLeast(1), at.y / canvasSize.height.coerceAtLeast(1))
+        onFingerTap?.invoke(at, zone)
+    }
+    fun saveStroke(points: List<InkSample>, width: Float, color: String) {
+        val command = if (split) "inksplit" else "ink"
+        val markWidth = if (tool in penMarkTools && projection != null) {
+            with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
+        } else 0f
+        val dash = if (tool == "shapes") state.penDash() else ""
+        dispatch("$command:$width:$color:${encodeInkSamples(points)}:$tool:$markWidth:$dash")
+    }
     val previewFrame = if (split) null else LocalInkPreviewFrame.current
     val layerOrigin = remember { floatArrayOf(0f, 0f) }
     // The window area the stroke being drawn covers, for the panel to update just that.
@@ -290,7 +301,7 @@ internal fun InkLayer(
     // With the device's own pen engine the pen never reaches this layer and a hand never draws, so
     // the layer leaves touches alone: a finger keeps the page's own taps, long presses and swipes
     // (selecting text, opening a mark) while the pen is out.
-    val pointerInput = if (enabled && !nativeStylus) Modifier.pointerInteropFilter { event ->
+    val pointerInput = if (enabled && !nativeStylus && !freehand) Modifier.pointerInteropFilter { event ->
         val size = canvasSize
         fun paperPoint(x: Float, y: Float): Offset {
             val inkW = READER_INK_WIDTH.toFloat()
@@ -301,7 +312,7 @@ internal fun InkLayer(
             )
             return if (projection == null) Offset(point.x.coerceIn(0f, inkW), point.y.coerceIn(0f, inkH)) else point
         }
-        fun visit(raw: Offset, rawPressure: Float = 0f) {
+        fun visit(raw: Offset) {
             val shape = gesture.shapeMode
             val point = when {
                 projection == null -> raw
@@ -348,10 +359,7 @@ internal fun InkLayer(
                     }
                 }
             } else if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 2f } != true) {
-                val pressure = if (gesture.capturePressure) {
-                    normalizeInkPressure(rawPressure, 1f) ?: gesture.points.lastOrNull()?.pressure
-                } else null
-                gesture.points.add(InkSample(point.x, point.y, pressure))
+                gesture.points.add(InkSample(point.x, point.y))
             }
         }
         when (event.actionMasked) {
@@ -371,9 +379,8 @@ internal fun InkLayer(
                 }
                 gesture.erasing = tool == "eraser" || type == MotionEvent.TOOL_TYPE_ERASER
                 gesture.lasso = tool == "lasso" && !gesture.erasing
-                gesture.capturePressure = type == MotionEvent.TOOL_TYPE_STYLUS && !gesture.erasing && usesPressureWidth(tool)
                 gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
-                gesture.eraseMode = penEraseMode(state.s("r.pen.erase"))
+                gesture.eraseMode = state.eraseModeFor(tool)
                 gesture.eraseArea = gesture.eraseMode != "stroke"
                 gesture.activeColor = state.s("r.pen.color", "#1E1D1B")
                 gesture.activeWidth = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
@@ -386,7 +393,7 @@ internal fun InkLayer(
                 gesture.fingerDrawPending = deferToTapCheck
                 if (gesture.penTool) {
                     gesture.shapeStart = startPt
-                    visit(startPt, event.pressure)
+                    visit(startPt)
                 }
                 true
             }
@@ -408,11 +415,10 @@ internal fun InkLayer(
                     if (gesture.penTool) {
                         if (gesture.shapeMode == null) {
                             repeat(event.historySize) { h ->
-                                visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h)),
-                                    event.getHistoricalPressure(idx, h))
+                                visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h)))
                             }
                         }
-                        visit(paperPoint(x, y), event.getPressure(idx))
+                        visit(paperPoint(x, y))
                         reportPreview()
                     } else if ((Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
                         gesture.fingerMoved = true
@@ -457,10 +463,6 @@ internal fun InkLayer(
                             dispatch("lassoNote")
                         }
                     } else if (gesture.points.distinct().size > 1) {
-                        val key = if (split) "inksplit" else "ink"
-                        val markWidth = if (!split && tool in penMarkTools && projection != null) {
-                            with(density) { gesture.activeWidth.dp.toPx() } / projection.width * READER_INK_WIDTH
-                        } else 0f
                         val segments = if (!split && (tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
                         } else {
@@ -468,14 +470,12 @@ internal fun InkLayer(
                         }
                         for (segment in segments) {
                             if (segment.distinct().size > 1) {
-                                val dash = if (tool == "shapes") state.penDash() else ""
-                                dispatch("$key:${gesture.activeWidth}:${gesture.activeColor}:${encodeInkSamples(segment)}:$tool:$markWidth:$dash")
+                                saveStroke(segment, gesture.activeWidth, gesture.activeColor)
                             }
                         }
                     }
                 } else if (touch && !gesture.fingerMoved && onFingerTap != null) {
-                    val zone = touchZoneIndex(event.x / canvasSize.width.coerceAtLeast(1), event.y / canvasSize.height.coerceAtLeast(1))
-                    onFingerTap(Offset(event.x, event.y), zone)
+                    tapPage(Offset(event.x, event.y))
                 }
                 gesture.points.clear()
                 gesture.erased.clear()
@@ -594,6 +594,27 @@ internal fun InkLayer(
             if (previewStroke != null) {
                 val lasso = gesture.lasso || hwPreview?.tool == "lasso"
                 clipToPaper { drawEntry(previewStroke, isPreview = true, isLassoPreview = lasso) }
+            }
+        }
+        if (freehand) androidx.compose.runtime.key(book, page, split) {
+            val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
+            val color = state.s("r.pen.color", "#1E1D1B")
+            val display = resolveDisplayInkColor(color, colorScreen, nightMode)
+            AndroidInkSurface(
+                tool = tool,
+                color = display.copy(alpha = if (tool == "marker") 0.4f else inkStrokeOpacity(tool, width)),
+                widthDp = width,
+                projection = projection,
+                penOnly = penOnly || state.penPalmLock(),
+                onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock()) ::tapPage else null,
+            ) { samples, erasing ->
+                if (erasing) {
+                    val surface = if (split) "split" else "page"
+                    val mode = state.eraseModeFor(tool)
+                    dispatch("eraseInkAt:$surface:$mode:${penEraserRadius(mode).roundToInt()}:${encodeInkSamples(samples)}")
+                } else {
+                    saveStroke(samples, width, color)
+                }
             }
         }
     }
