@@ -149,7 +149,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var coverage = ReadingCoverage()
     private var displayedCoverage: IntRange? = null
     private var pdfPreviewFirstPage = 1
-    private val pdfTextReader = PdfPageTextReader(application, application.cacheDir.resolve("pdf-text"))
+    private val pdfTextReader = PdfPageTextReader(application, recognizedPages(application))
     private var pdfTextJob: Job? = null
     private var pdfOcrJob: Job? = null
     private var pdfTextSize = preferences.getInt("pdf.textSize", 20).coerceIn(14, 32)

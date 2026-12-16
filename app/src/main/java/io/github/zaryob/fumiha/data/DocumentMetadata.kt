@@ -155,11 +155,14 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
 
     suspend fun openPdf(uri: Uri): OpenPdf {
         val descriptor = resolver.openFileDescriptor(uri, "r") ?: throw IOException("PDF unavailable")
-        val revision = runCatching { Os.fstat(descriptor.fileDescriptor) }.getOrNull()?.takeIf {
+        val stat = runCatching { Os.fstat(descriptor.fileDescriptor) }.getOrNull()?.takeIf {
             OsConstants.S_ISREG(it.st_mode) && it.st_mtime > 0 && it.st_size > 0
-        }?.let { "${it.st_dev}:${it.st_ino}:${it.st_mtime}:${it.st_size}" }
+        }
         return try {
-            OpenPdf(PdfRenderer(descriptor), revision = revision)
+            OpenPdf(
+                PdfRenderer(descriptor), stamp = stat?.let { "${it.st_mtime}:${it.st_size}" },
+                revision = stat?.let { "${it.st_dev}:${it.st_ino}:${it.st_mtime}:${it.st_size}" },
+            )
         } catch (_: IllegalArgumentException) {
             descriptor.close()
             val file = localCopy(uri)
@@ -219,7 +222,13 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
     }
 }
 
-internal class OpenPdf(val renderer: PdfRenderer, private val copy: File? = null, val revision: String? = null) : Closeable {
+/**
+ * [stamp] tells one state of the file from another. [revision] did so before, but it holds the
+ * device's number for the storage, which is another after every restart of the phone.
+ */
+internal class OpenPdf(
+    val renderer: PdfRenderer, private val copy: File? = null, val stamp: String? = null, val revision: String? = null,
+) : Closeable {
     override fun close() {
         try {
             renderer.close()

@@ -121,6 +121,13 @@ internal class PdfOcrBatch(private val application: Context) : Closeable {
     }
 }
 
+/** Recognized pages cost too much to be swept away with the cache when the phone runs short of room. */
+internal fun recognizedPages(context: Context): File {
+    val kept = context.noBackupFilesDir.resolve("pdf-text")
+    if (!kept.exists()) context.cacheDir.resolve("pdf-text").takeIf(File::isDirectory)?.renameTo(kept)
+    return kept
+}
+
 internal class PdfPageTextReader(context: Context, private val cacheDirectory: File) {
     private val application = context.applicationContext
     private val mutex = Mutex()
@@ -235,7 +242,11 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                 }
             } else {
                 activate(document)
-                pages.get(page) ?: recognize(document, page).also { pages.put(page, it) }
+                pages.get(page) ?: run {
+                    // A comic or a DjVu book is known by its entry in the library alone.
+                    val file = if (book.modified > 0) keptPages(book, "${document::class.simpleName}").resolve("$page.json") else null
+                    file?.let { readCache(it) } ?: recognize(document, page).also { result -> file?.let { writeCache(it, result) } }
+                }.also { pages.put(page, it) }
             }
         }
     }
@@ -304,7 +315,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
 
     private suspend fun cacheSnapshot(book: Book, document: PdfDocument): CacheSnapshot = mutex.withLock {
         val memory = if (activeDocument === document) pages.snapshot().filterValues { it.recognized } else emptyMap()
-        val allFiles = bookCache(book, document, version = 2).listFiles().orEmpty().asList() +
+        val allFiles = earlierCache(book, document, 2).listFiles().orEmpty().asList() +
             bookCache(book, document).listFiles().orEmpty().asList()
         val files = allFiles.mapNotNull { file ->
             val page = file.nameWithoutExtension.toIntOrNull()
@@ -346,7 +357,18 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         }
     }
 
-    private fun bookCache(book: Book, document: PdfDocument, version: Int = 3): File {
+    private fun bookCache(book: Book, document: PdfDocument): File {
+        val stamp = document.sourceStamp ?: if (book.modified <= 0) document.sessionCacheKey else null
+        val kept = keptPages(book, stamp)
+        if (!kept.exists()) earlierCache(book, document, 3).takeIf(File::isDirectory)?.renameTo(kept)
+        return kept
+    }
+
+    private fun keptPages(book: Book, stamp: String?) =
+        cacheDirectory.resolve("ocr4:" + "${book.id}:${book.modified}:${book.size}:$stamp".digest())
+
+    /** Where earlier versions kept a book's pages. */
+    private fun earlierCache(book: Book, document: PdfDocument, version: Int): File {
         val stamp = document.sourceRevision ?: if (book.modified <= 0) document.sessionCacheKey else null
         return cacheDirectory.resolve("ocr$version:" + "${book.id}:${book.modified}:${book.size}:$stamp".digest())
     }
@@ -435,11 +457,11 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
             atomic.failWrite(stream)
             return false
         }
-        if (writesSinceTrim++ % 16 != 0) return true
+        if (writesSinceTrim++ % 64 != 0) return true
         val files = cacheDirectory.walkTopDown().filter { it.isFile && it.extension in setOf("txt", "json") }.toList()
         var size = files.sumOf { it.length() }
         for (old in files.sortedBy { it.lastModified() }) {
-            if (size <= 8 * 1024 * 1024) break
+            if (size <= KEPT_BYTES) break
             val bytes = old.length()
             if (old.delete()) size -= bytes
         }
@@ -447,6 +469,9 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     }
 
 }
+
+/** Recognizing a page takes seconds, and its text some tens of kilobytes: room for a few thousand pages. */
+private const val KEPT_BYTES = 128L * 1024 * 1024
 
 private fun overlapsNativeHit(recognized: TextTarget, native: TextTarget): Boolean =
     recognized.boxes.isNotEmpty() && recognized.boxes.all { line ->

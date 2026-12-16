@@ -240,6 +240,7 @@ internal class PdfDocument private constructor(
     outline: List<PdfOutlineEntry>,
 ) : FixedPageDocument {
     val sourceRevision get() = source.revision
+    val sourceStamp get() = source.stamp
     val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
     override val timeline = DocumentTimeline(
         source.renderer.pageCount,
