@@ -193,5 +193,8 @@ internal object VoiceDownload {
 
 internal const val SPEECH_VOICE = "speech.voice"
 
+/** The device's speech engine picked here, by its package. */
+internal const val SPEECH_ENGINE = "speech.engine"
+
 /** The natural voice last chosen, kept while one of the device's is chosen instead. */
 internal const val NATURAL_VOICE = "speech.voice.natural"

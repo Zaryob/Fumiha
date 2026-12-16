@@ -1,9 +1,11 @@
 package io.github.zaryob.fumiha
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -34,9 +36,22 @@ internal interface SpeechEngine : Closeable {
     fun interrupt()
 }
 
-internal class OfflineSpeech(context: Context) : SpeechEngine {
+/** A speech engine installed on the device, by its package. */
+internal data class DeviceEngine(val id: String, val name: String)
+
+/** The speech engines on the device, the one chosen in Android's own settings first. */
+internal fun deviceEngines(context: Context): List<DeviceEngine> {
+    val packages = context.packageManager
+    val usual = Settings.Secure.getString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH)
+    return packages.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+        .map { DeviceEngine(it.serviceInfo.packageName, it.loadLabel(packages).toString()) }.distinctBy { it.id }
+        .sortedWith(compareBy({ it.id != usual }, { it.name }))
+}
+
+/** Speaks with [engineId], or with the engine chosen in Android's settings when it is null or gone. */
+internal class OfflineSpeech(context: Context, engineId: String? = null) : SpeechEngine {
     private val ready = CompletableDeferred<Int>()
-    private val engine = TextToSpeech(context.applicationContext) { status -> ready.complete(status) }
+    private val engine = TextToSpeech(context.applicationContext, { status -> ready.complete(status) }, engineId)
     private val main = Handler(Looper.getMainLooper())
     private val queued = ConcurrentHashMap<String, Queued>()
     private var rate: Float? = null

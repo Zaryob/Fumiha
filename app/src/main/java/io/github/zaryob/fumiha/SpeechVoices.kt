@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -74,6 +76,7 @@ internal fun VoicesPage(state: UiState, dispatch: (String) -> Unit) {
             if (state.b("r.voice.supported")) item { NaturalVoices(state, dispatch) }
             item { OwnNames(state, dispatch) }
             item { Heading(stringResource(R.string.tools_voices_device)) }
+            item { DeviceEngines(state, dispatch) }
             if (voices != null) items(languages.distinct().filter { language -> voices.none { it.locale.sameLanguage(Locale.forLanguageTag(language)) } }) { language ->
                 val name = Locale.forLanguageTag(language).getDisplayLanguage(LocalConfiguration.current.locales[0])
                 val natural = state.b("r.voice.installed") && language in neuralLanguages
@@ -196,6 +199,22 @@ private fun NaturalLanguages(state: UiState) {
     ) {
         Words(stringResource(R.string.tools_voice_languages))
         Words(text, strong = true)
+    }
+}
+
+/** The speech engines on the device to pick from, and the way to Android's own settings, where voices are fetched. */
+@Composable
+private fun DeviceEngines(state: UiState, dispatch: (String) -> Unit) {
+    val engines = (state.value("r.voice.engines") as? List<*>)?.filterIsInstance<DeviceEngine>().orEmpty()
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp).testTag("device-engines"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (engines.size > 1) {
+            Words(stringResource(R.string.tools_voice_engine))
+            engines.forEach { engine -> SheetRow(engine.name, chosen = engine.id == state.s("r.voice.engine")) { dispatch("ttsEngine:${engine.id}") } }
+        } else Words(stringResource(R.string.tools_voice_engine_one, engines.firstOrNull()?.name ?: "–"))
+        SheetRow(stringResource(R.string.tools_voice_settings) + "  ›", last = true) {
+            runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
     }
 }
 

@@ -999,6 +999,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "ttsVoices" -> showVoices()
             "showLicenses" -> showLicenses(payload)
             "ttsVoice" -> chooseVoice(payload)
+            "ttsEngine" -> chooseEngine(payload)
             "ttsDownload" -> VoiceDownload.start(neuralVoice, preferences)
             "ttsDownloadStop" -> VoiceDownload.stop(preferences)
             "ttsRemoveAsk" -> state = state.update("r.voice.removing" to payload.toBoolean())
@@ -3179,7 +3180,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     sampler = null
                     state = state.update("r.voice.sampling" to true)
                 }
-                val engine = kept ?: (if (natural) NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app)) else OfflineSpeech(app)).also { sampler = it }
+                val engine = kept ?: (if (natural) NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app)) else deviceSpeech()).also { sampler = it }
                 val ready = when {
                     reading != null -> true
                     kept == null -> engine.prepare(locale, speechVoice())
@@ -3222,10 +3223,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.tool.mode" to "voices", "r.tool.voices" to null, "r.voice.languages" to languages,
             "r.voice.removing" to false, "r.voice.names" to SpokenNames.current.own.toList()).update(*voiceFields())
         voiceLookup = viewModelScope.launch {
+            val engines = withContext(Dispatchers.IO) { deviceEngines(getApplication()) }
+            state = state.update("r.voice.engines" to engines,
+                "r.voice.engine" to (engines.firstOrNull { it.id == speechEngineId() } ?: engines.firstOrNull())?.id)
             val made = withContext(Dispatchers.IO) { preparedSpeech(getApplication()).bytes }
             state = state.update("r.prep.megabytes" to ((made + 999_999) / 1_000_000).toInt())
             val voices = try {
-                (speechEngine as? OfflineSpeech)?.voices() ?: OfflineSpeech(getApplication<Application>()).use { it.voices() }
+                deviceSpeech().use { it.voices() }
             } catch (_: TimeoutCancellationException) {
                 emptyList()
             } catch (error: CancellationException) {
@@ -3249,6 +3253,29 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun speechVoice() = preferences.getString(SPEECH_VOICE, "").orEmpty()
 
+    /** The device's own speech, from the engine the reader picked here or else the one Android uses. */
+    private fun deviceSpeech() = OfflineSpeech(getApplication(), speechEngineId())
+
+    private fun speechEngineId() = preferences.getString(SPEECH_ENGINE, null)
+
+    /** Shows another engine's voices. The natural voice goes on if it was the one reading. */
+    private fun chooseEngine(id: String) {
+        if (id == speechEngineId()) return
+        val natural = speaksNaturally()
+        preferences.edit {
+            putString(SPEECH_ENGINE, id)
+            // The voice of one engine is unknown to another.
+            if (!natural) putString(SPEECH_VOICE, DEVICE_VOICE)
+        }
+        toldNoVoice = null
+        stopSampling()
+        if (!natural && narration?.isActive == true) {
+            stopSpeech()
+            startSpeech()
+        }
+        showVoices()
+    }
+
     /** The voice asked of [engine]: the chosen one, or when the natural one stands in, the one last chosen of those. */
     private fun voiceFor(engine: SpeechEngine) = speechVoice().let { chosen ->
         if (engine !is NeuralSpeech || chosen.startsWith(NEURAL_VOICE)) chosen else preferences.getString(NATURAL_VOICE, "").orEmpty()
@@ -3265,12 +3292,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val app = getApplication<Application>()
         fun natural() = NeuralSpeech(neuralVoice, voicePace, preparedSpeech(app), onWaiting)
         if (speaksNaturally()) return natural()
-        val device = OfflineSpeech(app)
+        val device = deviceSpeech()
         if (!neuralVoice.installed) return device
         var kept = false
         try {
             kept = try {
-                device.speaks(locale)
+                // A voice picked by name from an engine picked by name is taken at its word: some read
+                // every language and still call themselves English.
+                device.speaks(locale) || speechEngineId() != null && speechVoice().let { it.isNotEmpty() && it != DEVICE_VOICE }
             } catch (_: TimeoutCancellationException) {
                 false
             }

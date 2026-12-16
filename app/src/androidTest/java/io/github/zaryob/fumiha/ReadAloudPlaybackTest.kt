@@ -107,6 +107,46 @@ class ReadAloudPlaybackTest {
         prepared.clear()
     }
 
+    /** As in other readers, a speech engine installed from another app can be picked, and its voice reads. */
+    @Test fun anotherEnginesVoiceReadsTheBook() {
+        val engine = context.packageName + ".test"
+        assertTrue("${deviceEngines(context)}", deviceEngines(context).any { it.id == engine })
+        val preferences = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val before = preferences.getString(SPEECH_VOICE, null)
+        val file = File.createTempFile("read-aloud-", ".txt", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        try {
+            preferences.edit().putString(SPEECH_VOICE, DEVICE_VOICE).commit()
+            file.writeText("Sokağın sonunda durdu ve bir süre bekledi. Yeni bir kitap aldı. Sonra eve doğru yürüdü. ".repeat(12))
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/plain")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                await("Book was not opened") { model.state.b("r.ttsSupported") }
+                scenario.onActivity { model.dispatch("ttsVoices") }
+                await("Engines were not listed") { (model.state.value("r.voice.engines") as? List<*>)?.contains(DeviceEngine(engine, "Second engine")) == true }
+                scenario.onActivity { model.dispatch("ttsEngine:$engine") }
+                await("Its voice was not listed") {
+                    (model.state.value("r.tool.voices") as? List<*>)?.filterIsInstance<OfflineVoice>()?.map { it.id } == listOf(SecondSpeechEngine.VOICE)
+                }
+                scenario.onActivity {
+                    model.dispatch("ttsVoice:${SecondSpeechEngine.VOICE}")
+                    model.dispatch("dismissTool")
+                    model.dispatch("tts")
+                }
+                await("Nothing was read") { model.state.s("r.ttsSentence").isNotBlank() }
+                val first = model.state.s("r.ttsSentence")
+                await("Reading did not go on") { model.state.s("r.ttsSentence") != first && model.state.b("r.tts") }
+                assertTrue("Another voice stood in", !model.state.b("r.ttsWaiting") && model.state.s("msg").isEmpty())
+                scenario.onActivity { model.dispatch("tts") }
+            }
+        } finally {
+            preferences.edit().putString(SPEECH_VOICE, before).remove(SPEECH_ENGINE).commit()
+            file.delete()
+        }
+    }
+
     /** Going back a sentence, or starting again, made its sound anew once the last ones had left the memory. */
     @Test fun whatWasHeardIsNotMadeAgain(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)

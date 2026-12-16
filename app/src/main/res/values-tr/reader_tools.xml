@@ -117,6 +117,9 @@
     <string name="tools_voice_languages_more">%1$s ve %2$d dil daha ›</string>
     <string name="tools_voice_missing_natural">%1$s: cihazda ses yok, doğal ses okur.</string>
     <string name="tools_voice_missing">%1$s: cihazda ses yok.</string>
+    <string name="tools_voice_engine">Ses motoru. Motor olarak kurulan bir uygulama da burada görünür.</string>
+    <string name="tools_voice_engine_one">Ses motoru: %1$s. Cihaza kurulan başka bir motor da burada görünür.</string>
+    <string name="tools_voice_settings">Android’in ses ayarları</string>
     <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
     <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
     <string name="tools_name_fix">Okunuşu düzelt</string>

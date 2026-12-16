@@ -19,5 +19,14 @@
                 <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
+        <service
+            android:name="io.github.zaryob.fumiha.SecondSpeechEngine"
+            android:exported="true"
+            android:label="Second engine">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
