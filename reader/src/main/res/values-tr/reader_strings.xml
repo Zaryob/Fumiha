@@ -225,8 +225,11 @@
         <item quantity="other">%1$d işaret silindi</item>
     </plurals>
     <string name="reader_removed_bookmark">Yer imi silindi</string>
+    <string name="reader_menu_light">Işık</string>
+    <string name="reader_menu_refresh">Ekran yenileme</string>
     <string name="reader_trail_back">Geri dön</string>
     <string name="reader_trail_forward">İleri git</string>
+    <string name="reader_split_on">Açık</string>
     <string name="reader_time_about">yaklaşık %1$s</string>
     <string name="reader_pdf_reset_confirm">Bu PDF’nin görünümü sıfırlansın mı? Elle çizilen kırpma ve bölgeler de silinir.</string>
     <string name="reader_pdf_reset_folder_confirm">Klasörün ortak görünümü sıfırlansın mı?</string>
@@ -238,12 +241,12 @@
     <string name="reader_quick_remove_hint">Çıkarmak için dokunun · sıralamak için basılı tutup sürükleyin</string>
     <string name="reader_quick_add_hint">Eklemek için dokunun</string>
     <string name="reader_quick_full">Çubuk dolu: en çok %1$d düğme</string>
-    <string name="reader_menu_split">Bölünmüş</string>
+    <string name="reader_menu_split">Yan yana</string>
     <string name="reader_refresh_every">Tam yenileme sıklığı</string>
     <string name="reader_refresh_never">Kapalı</string>
     <string name="reader_refresh_every_hint">Kaç sayfa çevrilince ekranın tamamen yenileneceği. Az olursa gölge erken silinir, çok olursa ekran daha az yanıp söner.</string>
-    <string name="reader_split_same">Mevcut doküman</string>
-    <string name="reader_split_other">Diğer doküman</string>
+    <string name="reader_split_same">Bu kitabın başka sayfası</string>
+    <string name="reader_split_other">Başka bir kitap</string>
     <string name="reader_split_notebook">Defter</string>
     <string name="reader_split_ink">El yazısı notu</string>
     <string name="reader_split_style">Bölme yönü</string>

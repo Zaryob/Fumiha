@@ -105,7 +105,7 @@ class PrototypeInteractionTest {
         text("Sayfaya git", "Go to page").assertIsDisplayed()
         back()
         // With the menu closed only the folded pen button is left on the page.
-        text("İlerleme", "Progress").assertDoesNotExist()
+        text("Işık", "Light").assertDoesNotExist()
         button("Kalem araç çubuğu", "Stylus toolbar").assertIsDisplayed()
         back()
         compose.onNodeWithTag("prototype:library").assertIsDisplayed()

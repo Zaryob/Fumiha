@@ -222,8 +222,11 @@
         <item quantity="other">%1$d件のマークを削除しました</item>
     </plurals>
     <string name="reader_removed_bookmark">しおりを削除しました</string>
+    <string name="reader_menu_light">ライト</string>
+    <string name="reader_menu_refresh">画面の更新</string>
     <string name="reader_trail_back">戻る</string>
     <string name="reader_trail_forward">進む</string>
+    <string name="reader_split_on">表示中</string>
     <string name="reader_time_about">約%1$s</string>
     <string name="reader_pdf_reset_confirm">このPDFの表示設定をリセットしますか？手で描いた切り抜きと領域も削除されます。</string>
     <string name="reader_pdf_reset_folder_confirm">このフォルダ共通の表示設定をリセットしますか？</string>
@@ -235,12 +238,12 @@
     <string name="reader_quick_remove_hint">タップで削除 · 長押ししてドラッグで並べ替え</string>
     <string name="reader_quick_add_hint">タップで追加</string>
     <string name="reader_quick_full">ツールバーがいっぱいです。ボタンは最大%1$d個までです。</string>
-    <string name="reader_menu_split">分割表示</string>
+    <string name="reader_menu_split">並べる</string>
     <string name="reader_refresh_every">全画面リフレッシュの間隔</string>
     <string name="reader_refresh_never">オフ</string>
     <string name="reader_refresh_every_hint">全画面リフレッシュまでにめくるページ数です。少ないほど残像が早く消え、多いほど画面のちらつきが減ります。</string>
-    <string name="reader_split_same">このドキュメント</string>
-    <string name="reader_split_other">別のドキュメント</string>
+    <string name="reader_split_same">この本の別のページ</string>
+    <string name="reader_split_other">別の本</string>
     <string name="reader_split_notebook">ノート</string>
     <string name="reader_split_ink">手書きメモ</string>
     <string name="reader_split_style">分割</string>

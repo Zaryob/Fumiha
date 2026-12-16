@@ -696,7 +696,9 @@ private fun ReaderTopBar(
         // Open books sit side by side; the one being read is marked by a rule under its title.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
-                ReaderTab(tab, tab.id == active, detail, Modifier.weight(1f))
+                // The book being read gets the room its title needs; only it can be closed here, which
+                // leaves the others the width of their own crosses.
+                ReaderTab(tab, tab.id == active, detail, Modifier.weight(if (tab.id == active && tabs.size > 2) 2f else 1f), closable = tab.id == active)
             }
         }
         if (message.isNotEmpty()) {
@@ -713,7 +715,7 @@ private fun ReaderTopBar(
 }
 
 @Composable
-private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifier: Modifier = Modifier) {
+private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifier: Modifier = Modifier, closable: Boolean = true) {
     val close = "${tr("Kapat")}: ${book.t}"
     Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(
@@ -731,16 +733,16 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifie
                 color = Ink,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
-                maxLines = 1,
+                fontSize = if (selected) 17.sp else 14.sp,
+                lineHeight = if (selected) 21.sp else 17.sp,
+                maxLines = if (selected) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (selected && detail.isNotEmpty()) {
                 Text(
                     detail,
-                    color = InkSecondary,
-                    fontSize = 12.sp,
+                    color = Ink,
+                    fontSize = 13.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -748,7 +750,7 @@ private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifie
                 )
             }
         }
-        Box(
+        if (closable) Box(
             Modifier
                 .size(48.dp)
                 .semantics { contentDescription = close }

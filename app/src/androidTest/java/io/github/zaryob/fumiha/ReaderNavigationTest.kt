@@ -67,8 +67,8 @@ class ReaderNavigationTest {
     @Test fun sameDocumentComparisonTurnsPagesIndependently() = withPdf {
         compose.onNodeWithTag("reader-zone-4").performClick()
         // Comparison is one of the split views now.
-        compose.onNode(hasText("Bölünmüş") or hasText("Split view")).performClick()
-        compose.onNode(hasText("Mevcut doküman") or hasText("This document")).performClick()
+        compose.onNode(hasText("Yan yana") or hasText("Side by side")).performClick()
+        compose.onNode(hasText("Bu kitabın başka sayfası") or hasText("Another page of this book")).performClick()
         waitForPage("comparison-page-1")
         nextComparisonPage()
         waitForPage("comparison-page-2")
@@ -94,7 +94,7 @@ class ReaderNavigationTest {
         compose.onNode(palmLock and isSelected()).assertIsDisplayed()
         closePen()
         compose.onNodeWithTag("reader-zone-4").assertIsEnabled().performClick()
-        compose.onNode(hasText("İlerleme") or hasText("Progress")).assertIsDisplayed()
+        compose.onNodeWithTag("reader-menu").assertIsDisplayed()
     }
 
     @Test fun canSwitchPensAfterMarkingAndFindTheMarkInReaderNotes() = withPdf {
@@ -179,8 +179,8 @@ class ReaderNavigationTest {
             val book = runBlocking { LibraryRepository.get(context).openFile(bookUri(context, second), "application/pdf") }
             withPdf {
                 compose.onNodeWithTag("reader-zone-4").performClick()
-                compose.onNode(hasText("Bölünmüş") or hasText("Split view")).performClick()
-                compose.onNode(hasText("Diğer doküman") or hasText("Another document")).performClick()
+                compose.onNode(hasText("Yan yana") or hasText("Side by side")).performClick()
+                compose.onNode(hasText("Başka bir kitap") or hasText("Another book")).performClick()
                 compose.onNodeWithTag("comparison-catalog").performScrollToNode(hasText(book.title))
                 compose.onNode(hasText(book.title)).performClick()
                 waitForPage("comparison-page-1")

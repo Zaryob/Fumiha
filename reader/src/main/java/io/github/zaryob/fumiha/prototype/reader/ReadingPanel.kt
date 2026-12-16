@@ -224,8 +224,9 @@ internal fun ReadingPanel(
 }
 
 /**
- * The reader's menu: one strip along the bottom. Each button opens its own small panel above the
- * strip, or acts at once (the pen and the notebook); with no panel open the page stays in view.
+ * The reader's menu: where the reader is in the book, and under it six buttons. A button opens its
+ * own small panel in the place of the progress rail, so one thing is asked at a time; the notebook
+ * opens at once.
  */
 @Composable
 private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier) {
@@ -259,59 +260,43 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
                 PanelBody(state, book, flow, viewportHeight, panel, live = true)
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val epd = state.b("r.epd")
-            val count = if (epd) 8 else 7
-            val fontScale = LocalDensity.current.fontScale
-            val cellWidth = 54.dp * fontScale.coerceAtLeast(1f)
-            val scroll = maxWidth < cellWidth * count
-            val strip = if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-            val height = when {
-                fontScale > 1.3f -> 84.dp
-                maxWidth < 520.dp -> 68.dp
-                else -> 62.dp
-            }
-            MirroredRow(
-                Modifier.fillMaxWidth().height(height).then(strip),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                val cell = if (scroll) Modifier.width(cellWidth) else Modifier.weight(1f)
-                MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", cell)
-                MenuStripButton("progress", tr("İlerleme"), "panel:nav", panel == "nav", cell)
-                MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell)
-                MenuStripButton("split", stringResource(R.string.reader_menu_split), "panel:split",
-                    panel == "split" || state.s("r.split").isNotEmpty(), cell)
-                MenuStripButton("notes", stringResource(R.string.reader_menu_notebook), "notebookOpen", false, cell)
-                if (epd) MenuStripButton("refresh", tr("Yenile"), "panel:refresh", panel == "refresh", cell)
-                MenuStripButton("contrast", stringResource(R.string.reader_display), "panel:display", panel == "display", cell)
-                MenuStripButton("more", stringResource(R.string.reader_menu_more), "panel:more", panel == "more", cell)
-            }
+        val fontScale = LocalDensity.current.fontScale
+        MirroredRow(
+            Modifier.fillMaxWidth().height(if (fontScale > 1.3f) 84.dp else 66.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            val cell = Modifier.weight(1f)
+            MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", cell)
+            MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell)
+            MenuStripButton("light", stringResource(R.string.reader_menu_light), "panel:display", panel == "display", cell)
+            MenuStripButton("notes", stringResource(R.string.reader_menu_notebook), "notebookOpen", false, cell)
+            MenuStripButton("split", stringResource(R.string.reader_menu_split), "panel:split", panel == "split", cell)
+            MenuStripButton("more", stringResource(R.string.reader_menu_more), "panel:more", panel == "more" || panel == "refresh", cell)
         }
     }
 }
 
 @Composable
-private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, enabled: Boolean = true) {
-    val tint = if (enabled) Ink else InkTertiary
+private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier) {
     Column(
         modifier
             .fillMaxHeight()
             .semantics { selected = active; contentDescription = label }
-            .then(if (enabled) Modifier.action(action) else Modifier)
+            .action(action)
             // The open panel's button carries a rule along its top edge, against the panel above.
             .then(if (active) Modifier.drawBehind {
-                drawRect(Ink, Offset(size.width * .2f, 0f), Size(size.width * .6f, 3.dp.toPx()))
+                drawRect(Ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
             } else Modifier)
-            .padding(top = 8.dp, bottom = 6.dp),
+            .padding(start = 2.dp, end = 2.dp, top = 9.dp, bottom = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, Modifier.size(22.dp), tint)
+        Icon(icon, Modifier.size(24.dp), Ink)
         Text(
             label,
-            color = tint,
-            fontSize = 12.sp,
-            lineHeight = 14.sp,
+            color = Ink,
+            fontSize = 13.sp,
+            lineHeight = 15.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 2,
             textAlign = TextAlign.Center,
@@ -327,6 +312,7 @@ internal fun MenuListRow(
     modifier: Modifier = Modifier,
     trailing: String = "›",
     lastRow: Boolean = false,
+    icon: String? = null,
 ) {
     MirroredRow(
         modifier
@@ -337,6 +323,7 @@ internal fun MenuListRow(
             .semantics { contentDescription = label },
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+        if (icon != null) Icon(icon, Modifier.padding(end = 14.dp).size(24.dp), Ink)
         Text(label, Modifier.weight(1f).padding(end = 12.dp, top = 6.dp, bottom = 6.dp), color = Ink, fontSize = 15.sp)
         Text(trailing, Modifier.widthIn(max = 180.dp), color = InkSecondary, fontSize = 14.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -389,7 +376,10 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
             MenuListRow(label = stringResource(R.string.reader_export_notebook), action = "exportStudyNote", lastRow = true)
         }
         "display" -> DisplayPanel(state, fixed = live && book.fixed, live = live)
-        "refresh" -> RefreshControls(state)
+        "refresh" -> {
+            SubListBackRow(stringResource(R.string.reader_menu_refresh), action = "panel:more")
+            RefreshControls(state)
+        }
         "split" -> if (live) SplitControls(state, book) else MorePanel(state)
         "more" -> if (live) LiveMorePanel(state, book) else MorePanel(state)
         else -> ReadingControls(state, book, flow)
@@ -438,6 +428,7 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
                 MenuListRow(label = stringResource(R.string.tools_pdf_ocr), action = "pdfOcr")
             }
             MenuListRow(label = stringResource(R.string.reader_export), action = "set:r.more:export")
+            if (state.b("r.epd")) MenuListRow(label = stringResource(R.string.reader_menu_refresh), action = "panel:refresh")
             MenuListRow(label = tr("Ayarlar"), action = "set:r.more:settings", lastRow = true)
         }
     }
@@ -513,35 +504,18 @@ private fun RefreshControls(state: UiState) {
 private fun SplitControls(state: UiState, book: DemoBook) {
     val split = state.s("r.split")
     val comparing = split in listOf("doc", "other")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        if (book.fixed) SplitChoice("columns", stringResource(R.string.reader_split_same), "compare:same", split == "doc")
-        SplitChoice("books", stringResource(R.string.reader_split_other), "compare:choose", split == "other")
-        SplitChoice("notes", stringResource(R.string.reader_split_notebook), "split:text", split == "text")
-        if (book.fixed) SplitChoice("pen", stringResource(R.string.reader_split_ink), "split:ink", split == "ink")
-        SplitChoice("translate", stringResource(R.string.reader_split_translate), "split:translate", split == "translate")
-    }
+    val on = stringResource(R.string.reader_split_on)
+    @Composable fun choice(icon: String, label: String, action: String, active: Boolean, last: Boolean = false) =
+        MenuListRow(label = label, action = action, trailing = if (active) on else "›", lastRow = last, icon = icon)
+    choice("notes", stringResource(R.string.reader_split_notebook), "split:text", split == "text")
+    choice("books", stringResource(R.string.reader_split_other), "compare:choose", split == "other")
+    if (book.fixed) choice("columns", stringResource(R.string.reader_split_same), "compare:same", split == "doc")
+    if (book.fixed) choice("pen", stringResource(R.string.reader_split_ink), "split:ink", split == "ink")
+    choice("translate", stringResource(R.string.reader_split_translate), "split:translate", split == "translate", last = true)
+    Spacer(Modifier.height(4.dp))
     LabeledSegment(state, stringResource(R.string.reader_split_style), "r.splitStyle",
         "h" to stringResource(R.string.reader_split_side_by_side), "v" to stringResource(R.string.reader_split_stacked))
     if (comparing) MenuListRow(label = stringResource(R.string.reader_compare_close), action = "compare:close", lastRow = true)
-}
-
-@Composable
-private fun RowScope.SplitChoice(icon: String, label: String, action: String, active: Boolean) {
-    Column(
-        Modifier
-            .weight(1f)
-            .heightIn(min = 62.dp)
-            .semantics { selected = active; contentDescription = label }
-            .action(action)
-            .then(if (active) Modifier.bottomRule(2.dp, Ink) else Modifier)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-    ) {
-        Icon(icon, Modifier.size(22.dp), Ink)
-        Text(label, color = Ink, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            textAlign = TextAlign.Center, maxLines = 2)
-    }
 }
 
 private const val FRONT_LIGHT_DRAG_INTERVAL_MS = 200L

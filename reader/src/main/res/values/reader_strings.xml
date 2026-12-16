@@ -225,8 +225,11 @@
         <item quantity="other">%1$d marks deleted</item>
     </plurals>
     <string name="reader_removed_bookmark">Bookmark deleted</string>
+    <string name="reader_menu_light">Light</string>
+    <string name="reader_menu_refresh">Screen refresh</string>
     <string name="reader_trail_back">Back</string>
     <string name="reader_trail_forward">Forward</string>
+    <string name="reader_split_on">Open</string>
     <string name="reader_time_about">about %1$s</string>
     <string name="reader_pdf_reset_confirm">Reset this PDF\'s appearance? Crop boxes and regions drawn by hand are removed too.</string>
     <string name="reader_pdf_reset_folder_confirm">Reset the appearance shared by this folder?</string>
@@ -238,12 +241,12 @@
     <string name="reader_quick_remove_hint">Tap to remove · hold and drag to reorder</string>
     <string name="reader_quick_add_hint">Tap to add</string>
     <string name="reader_quick_full">The toolbar is full: at most %1$d buttons</string>
-    <string name="reader_menu_split">Split view</string>
+    <string name="reader_menu_split">Side by side</string>
     <string name="reader_refresh_every">Full refresh every</string>
     <string name="reader_refresh_never">Off</string>
     <string name="reader_refresh_every_hint">Pages turned between full refreshes. Fewer clears ghosting sooner; more flashes less.</string>
-    <string name="reader_split_same">This document</string>
-    <string name="reader_split_other">Another document</string>
+    <string name="reader_split_same">Another page of this book</string>
+    <string name="reader_split_other">Another book</string>
     <string name="reader_split_notebook">Notebook</string>
     <string name="reader_split_ink">Handwriting note</string>
     <string name="reader_split_style">Split</string>
