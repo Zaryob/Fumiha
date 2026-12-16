@@ -37,6 +37,7 @@ private const val SCRAP_MARGIN = 60f
 private const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
 private const val SCRAP_GAP = 28f
 private const val SCRAP_UNDO_STEPS = 100
+private const val RESTING_NOTEBOOKS = 8
 /** Saved in place of a page's payload when its number no longer exists; storage then deletes the row. */
 internal const val SCRAP_PAGE_GONE = ""
 
@@ -506,6 +507,18 @@ internal class ScrapbookController(
     private val history = ArrayDeque<UndoStep>()
     /** The steps taken back, newest last, until something new is done on a page. */
     private val undone = ArrayDeque<UndoStep>()
+    /** The steps of notebooks put away while the app runs, with the pages they apply to. */
+    private class Resting(val pages: List<ScrapPage>, val history: List<UndoStep>, val undone: List<UndoStep>)
+    private val resting = LinkedHashMap<String, Resting>()
+
+    /** Puts the open notebook's steps aside, to be taken up when it is opened again as it was left. */
+    private fun restHistory() {
+        if (!loaded || notebookId.isEmpty() || history.isEmpty() && undone.isEmpty()) return
+        resting.remove(notebookId)
+        resting[notebookId] = Resting(pages.toList(), history.toList(), undone.toList())
+        while (resting.size > RESTING_NOTEBOOKS) resting.remove(resting.keys.first())
+    }
+
     private val dirty = mutableSetOf<Int>()
     private val queueLock = Any()
     private val queuedPages = linkedMapOf<String, MutableMap<Int, String>>()
@@ -557,6 +570,7 @@ internal class ScrapbookController(
         if (id.isEmpty() || (id == notebookId && !reload && (loaded || loading?.isActive == true))) return
         finishEditing()
         flush()
+        restHistory()
         loading?.cancel()
         saveTimer?.cancel()
         saveTimer = null
@@ -595,6 +609,11 @@ internal class ScrapbookController(
                     selection = setOf(target.third)
                     mode = "select"
                 }
+                // Steps apply to the pages they were taken on; a notebook changed elsewhere since starts afresh.
+                resting.remove(id)?.takeIf { it.pages == pages.toList() }?.let {
+                    history.addAll(it.history)
+                    undone.addAll(it.undone)
+                }
                 updateCanUndo()
                 loaded = true
             } catch (error: CancellationException) {
@@ -607,6 +626,7 @@ internal class ScrapbookController(
 
     /** Drops queued and unsaved edits for a deleted notebook without flushing them to storage. */
     fun forget(id: String) {
+        resting.remove(id)
         synchronized(queueLock) { queuedPages.remove(id) }
         if (notebookId != id) return
         saveTimer?.cancel()
@@ -629,6 +649,7 @@ internal class ScrapbookController(
     fun close() {
         finishEditing()
         flush()
+        restHistory()
         loading?.cancel()
         pending = null
         dragPreview = null

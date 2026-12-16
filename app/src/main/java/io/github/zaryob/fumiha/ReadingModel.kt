@@ -674,6 +674,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.awaitWrites()
                 if (restore) {
                     val result = repository.restoreBackup(uri)
+                    inkHistories.clear()
                     refreshOpenBookAttachments()
                     refreshStudyNotebooks(reload = true)
                     report(if (result.unmatched == 0) {
@@ -3663,6 +3664,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             path to strokes
         }
         state = state.update(*paths.toTypedArray())
+        // The steps taken on this book's pages since the app started can still be taken back.
+        for ((path, history) in inkHistories) if (path.startsWith("r.ink.$id:") || path == "r.splitInk.$id") {
+            state = state.update("r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo)
+        }
     }
 
     fun commitPageStroke(bookId: Int, page: Int, stroke: DemoStroke) {
@@ -4833,7 +4838,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun closeDocument() {
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
-        inkHistories.clear()
         epubLayout = null
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
         closeComparison()
