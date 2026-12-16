@@ -583,6 +583,168 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    func allStudyEntries() throws -> [CatalogStudyEntry] {
+        try queue.sync {
+            try query(
+                """
+                SELECT id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                FROM study_entries
+                ORDER BY sort_order ASC, created_at DESC
+                """
+            ) { stmt in
+                CatalogStudyEntry(
+                    id: columnText(stmt, 0) ?? "",
+                    notebookId: columnText(stmt, 1) ?? "",
+                    kind: columnText(stmt, 2) ?? "text",
+                    body: columnText(stmt, 3) ?? "",
+                    quote: columnText(stmt, 4) ?? "",
+                    bookId: columnText(stmt, 5),
+                    bookTitle: columnText(stmt, 6) ?? "",
+                    page: columnOptionalInt(stmt, 7),
+                    location: columnText(stmt, 8),
+                    inkPayload: columnText(stmt, 9),
+                    createdAt: sqlite3_column_int64(stmt, 10),
+                    sortOrder: Int(sqlite3_column_int(stmt, 11))
+                )
+            }
+        }
+    }
+
+    func saveStudyEntry(_ entry: CatalogStudyEntry) throws {
+        try queue.sync {
+            try transaction {
+                try execute(
+                    """
+                    INSERT OR REPLACE INTO study_entries
+                        (id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    bindings: [
+                        .text(entry.id),
+                        .text(entry.notebookId),
+                        .text(entry.kind),
+                        .text(entry.body),
+                        .text(entry.quote),
+                        entry.bookId.map { .text($0) } ?? .null,
+                        .text(entry.bookTitle),
+                        entry.page.map { .int64(Int64($0)) } ?? .null,
+                        entry.location.map { .text($0) } ?? .null,
+                        entry.inkPayload.map { .text($0) } ?? .null,
+                        .int64(entry.createdAt),
+                        .int64(Int64(entry.sortOrder)),
+                    ]
+                )
+                try execute(
+                    "UPDATE study_notebooks SET updated_at = ? WHERE id = ?",
+                    bindings: [.int64(entry.createdAt), .text(entry.notebookId)]
+                )
+            }
+        }
+    }
+
+    func deleteStudyEntry(id: String) throws {
+        try queue.sync {
+            try execute("DELETE FROM study_entries WHERE id = ?", bindings: [.text(id)])
+        }
+    }
+
+    func reorderStudyEntries(notebookId: String, orderedIds: [String]) throws {
+        try queue.sync {
+            try transaction {
+                for (index, entryId) in orderedIds.enumerated() {
+                    try execute(
+                        "UPDATE study_entries SET sort_order = ? WHERE id = ? AND notebook_id = ?",
+                        bindings: [.int64(Int64(index)), .text(entryId), .text(notebookId)]
+                    )
+                }
+            }
+        }
+    }
+
+    func renameStudyNotebook(id: String, title: String, updatedAt: Int64) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE study_notebooks SET title = ?, updated_at = ? WHERE id = ?",
+                bindings: [.text(title), .int64(updatedAt), .text(id)]
+            )
+        }
+    }
+
+    func updateStudyNotebookTemplate(id: String, template: String, updatedAt: Int64) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE study_notebooks SET template = ?, updated_at = ? WHERE id = ?",
+                bindings: [.text(template), .int64(updatedAt), .text(id)]
+            )
+        }
+    }
+
+    func updateStudyNotebookCover(id: String, cover: String, updatedAt: Int64) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE study_notebooks SET cover = ?, updated_at = ? WHERE id = ?",
+                bindings: [.text(cover), .int64(updatedAt), .text(id)]
+            )
+        }
+    }
+
+    func softDeleteStudyNotebook(id: String, deletedAt: Int64) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE study_notebooks SET deleted_at = ?, updated_at = ? WHERE id = ?",
+                bindings: [.int64(deletedAt), .int64(deletedAt), .text(id)]
+            )
+        }
+    }
+
+    func restoreStudyNotebook(id: String, updatedAt: Int64) throws {
+        try queue.sync {
+            try execute(
+                "UPDATE study_notebooks SET deleted_at = 0, updated_at = ? WHERE id = ?",
+                bindings: [.int64(updatedAt), .text(id)]
+            )
+        }
+    }
+
+    func permanentlyDeleteStudyNotebook(id: String) throws {
+        try queue.sync {
+            try transaction {
+                try execute("DELETE FROM study_entries WHERE notebook_id = ?", bindings: [.text(id)])
+                try execute("DELETE FROM study_pages WHERE notebook_id = ?", bindings: [.text(id)])
+                try execute("DELETE FROM study_notebooks WHERE id = ?", bindings: [.text(id)])
+            }
+        }
+    }
+
+    func saveStudyPage(_ page: CatalogStudyPage) throws {
+        try queue.sync {
+            try transaction {
+                try execute(
+                    "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
+                    bindings: [
+                        .text(page.notebookId),
+                        .int64(Int64(page.page)),
+                        .text(page.payload),
+                        .int64(page.updatedAt),
+                    ]
+                )
+                try execute(
+                    "UPDATE study_notebooks SET updated_at = ? WHERE id = ?",
+                    bindings: [.int64(page.updatedAt), .text(page.notebookId)]
+                )
+            }
+        }
+    }
+
+    func deleteStudyPage(notebookId: String, page: Int) throws {
+        try queue.sync {
+            try execute(
+                "DELETE FROM study_pages WHERE notebook_id = ? AND page = ?",
+                bindings: [.text(notebookId), .int64(Int64(page))]
+            )
+        }
+    }
+
     // MARK: - Cross-Platform v2 Backup & Restore
 
     func exportBackupJSON() throws -> String {

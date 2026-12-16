@@ -226,7 +226,74 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             next = applyStats(stats, to: next)
         }
         controller.replaceState(next: next)
+        refreshStudyNotebooks()
         controller.bumpCovers()
+    }
+
+    func refreshStudyNotebooks(preferredActiveId: String? = nil) {
+        guard let db = try? store.database(),
+              let activeRows = try? db.studyNotebooks(binned: false),
+              let binnedRows = try? db.studyNotebooks(binned: true),
+              let entryRows = try? db.allStudyEntries() else { return }
+
+        var counts: [String: Int32] = [:]
+        for entry in entryRows {
+            counts[entry.notebookId, default: 0] += 1
+        }
+
+        var byBook: [String: String] = [:]
+        func makeSnapshot(_ row: CatalogStudyNotebook) -> IosStudyNotebookSnapshot {
+            let bookUiId: Int32 = row.bookId.flatMap { idByBookKey[$0] } ?? 0
+            let bookTitle = bookUiId > 0 ? (bookById[bookUiId]?.title ?? "") : ""
+            if row.deletedAt == 0 && bookUiId > 0 && byBook["\(bookUiId)"] == nil {
+                byBook["\(bookUiId)"] = row.id
+            }
+            return IosStudyNotebookSnapshot(
+                id: row.id,
+                title: row.title,
+                template: row.template,
+                count: counts[row.id] ?? 0,
+                book: bookUiId,
+                bookTitle: bookTitle,
+                updatedAt: row.updatedAt,
+                cover: row.cover,
+                deletedAt: row.deletedAt
+            )
+        }
+
+        let entrySnapshots = entryRows.map { row -> IosStudyEntrySnapshot in
+            let resolvedUiId: KotlinInt? = row.bookId.flatMap { idByBookKey[$0] }.map { KotlinInt(value: $0) }
+            let citation: String
+            if let pg = row.page, pg > 0 {
+                citation = row.bookTitle.isEmpty ? "s. \(pg)" : "\(row.bookTitle) · s. \(pg)"
+            } else {
+                citation = row.bookTitle
+            }
+            return IosStudyEntrySnapshot(
+                id: row.id,
+                noteId: row.notebookId,
+                kind: row.kind,
+                body: row.body,
+                quote: row.quote,
+                bookId: resolvedUiId,
+                bookKey: row.bookId,
+                bookTitle: row.bookTitle,
+                page: Int32(row.page ?? 0),
+                citation: citation,
+                location: row.location ?? "",
+                inkPayload: row.inkPayload ?? ""
+            )
+        }
+
+        let next = FumihaIosRootKt.applyStudyNotebooks(
+            state: controller.currentState(),
+            active: activeRows.map(makeSnapshot),
+            binned: binnedRows.map(makeSnapshot),
+            entries: entrySnapshots,
+            byBook: byBook,
+            preferredActiveId: preferredActiveId
+        )
+        controller.replaceState(next: next)
     }
 
     private func applyStats(_ stats: CatalogReadingStatsSnapshot, to state: UiState) -> UiState {
@@ -569,6 +636,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
             return true
 
+        case "noteCreate", "noteRename", "noteTemplate", "noteCover", "noteDelete", "noteRestore", "notePurge",
+             "noteSelect", "noteOpen", "notesIndex", "notebookOpen",
+             "noteAddEntry", "noteAddSketch", "noteEntryEdit", "noteEntryDelete", "noteEntryMove",
+             "noteCiteJump", "noteReturn", "liveSave", "liveToSplit", "exportStudyNote":
+            return handleNotebookAction(command: command, payload: payload, state: state)
+
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
              "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
             if let book = bookById[activeBookUiId], let slot = controller.editInk(action: action) {
@@ -887,6 +960,383 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             popover.permittedArrowDirections = []
         }
         presenter.present(activity, animated: true)
+    }
+
+    // MARK: - Study Notebooks
+
+    private func handleNotebookAction(command: String, payload: String, state: UiState) -> Bool {
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        guard let db = try? store.database() else { return false }
+
+        switch command {
+        case "noteCreate":
+            let title = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { return true }
+            let id = "nb-\(UUID().uuidString.lowercased())"
+            let template = state.s(path: "notes.template", default: "dot")
+            let bookKey: String? = state.s(path: "screen", default: "") == "reader" ? bookById[activeBookUiId]?.id : nil
+            let notebook = CatalogStudyNotebook(
+                id: id,
+                title: title,
+                template: template,
+                bookId: bookKey,
+                updatedAt: nowMs,
+                cover: "",
+                deletedAt: 0
+            )
+            do {
+                try db.saveStudyNotebook(notebook)
+                controller.reduceAction(action: "noteSelect:\(id)")
+                refreshStudyNotebooks(preferredActiveId: id)
+            } catch {
+                showMessage(error.localizedDescription)
+            }
+            return true
+
+        case "noteRename":
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return true }
+            let id = String(parts[0])
+            let newTitle = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !id.isEmpty, !newTitle.isEmpty else { return true }
+            try? db.renameStudyNotebook(id: id, title: newTitle, updatedAt: nowMs)
+            refreshStudyNotebooks(preferredActiveId: id)
+            return true
+
+        case "noteTemplate":
+            let tpl = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tpl.isEmpty else { return true }
+            controller.reduceAction(action: "noteTemplate:\(tpl)")
+            let activeId = state.s(path: "notes.active", default: "")
+            if !activeId.isEmpty {
+                try? db.updateStudyNotebookTemplate(id: activeId, template: tpl, updatedAt: nowMs)
+                refreshStudyNotebooks(preferredActiveId: activeId)
+            }
+            return true
+
+        case "noteCover":
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            let targetId: String
+            let cover: String
+            if parts.count == 2 {
+                targetId = String(parts[0])
+                cover = String(parts[1])
+            } else {
+                targetId = state.s(path: "notes.active", default: "")
+                cover = payload
+            }
+            guard !targetId.isEmpty else { return true }
+            try? db.updateStudyNotebookCover(id: targetId, cover: cover, updatedAt: nowMs)
+            refreshStudyNotebooks(preferredActiveId: targetId)
+            return true
+
+        case "noteDelete":
+            let id = payload.isEmpty ? state.s(path: "notes.active", default: "") : payload
+            guard !id.isEmpty else { return true }
+            try? db.softDeleteStudyNotebook(id: id, deletedAt: nowMs)
+            controller.reduceAction(action: "noteDelete:\(id)")
+            refreshStudyNotebooks()
+            return true
+
+        case "noteRestore":
+            guard !payload.isEmpty else { return true }
+            try? db.restoreStudyNotebook(id: payload, updatedAt: nowMs)
+            refreshStudyNotebooks(preferredActiveId: payload)
+            return true
+
+        case "notePurge":
+            guard !payload.isEmpty else { return true }
+            try? db.permanentlyDeleteStudyNotebook(id: payload)
+            refreshStudyNotebooks()
+            return true
+
+        case "noteSelect", "noteOpen", "notesIndex":
+            controller.reduceAction(action: "\(command)\(payload.isEmpty ? "" : ":\(payload)")")
+            refreshStudyNotebooks(preferredActiveId: (command == "noteSelect" || command == "noteOpen") ? payload : nil)
+            return true
+
+        case "notebookOpen":
+            let activeBook = bookById[activeBookUiId]
+            let byBook = (state.value(path: "notes.byBook") as? [String: String]) ?? [:]
+            let targetId: String
+            if let existing = byBook["\(activeBookUiId)"], !existing.isEmpty {
+                targetId = existing
+            } else if let existingRow = try? db.studyNotebooks(binned: false).first(where: { $0.bookId == activeBook?.id }) {
+                targetId = existingRow.id
+            } else {
+                let id = "nb-\(UUID().uuidString.lowercased())"
+                let title = activeBook?.title ?? "Defter"
+                let nb = CatalogStudyNotebook(
+                    id: id,
+                    title: title,
+                    template: state.s(path: "notes.template", default: "dot"),
+                    bookId: activeBook?.id,
+                    updatedAt: nowMs,
+                    cover: "",
+                    deletedAt: 0
+                )
+                try? db.saveStudyNotebook(nb)
+                targetId = id
+            }
+            refreshStudyNotebooks(preferredActiveId: targetId)
+            controller.reduceAction(action: "noteOpen:\(targetId)")
+            return true
+
+        case "noteAddEntry":
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return true }
+            let prefix = String(parts[0])
+            let body = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !body.isEmpty else { return true }
+
+            let activeId = (prefix == "text" || prefix.isEmpty) ? ensureDefaultNotebookId(in: db, state: state, nowMs: nowMs) : prefix
+            guard !activeId.isEmpty else { return true }
+
+            let inReader = state.s(path: "screen", default: "") == "reader" && activeBookUiId > 0
+            let book = inReader ? bookById[activeBookUiId] : nil
+            let pageNum: Int? = inReader ? Int(state.i(path: "r.page", default: 1)) : nil
+            let entryId = "entry-\(UUID().uuidString.lowercased())"
+            let existingCount = (try? db.studyEntries(notebookId: activeId).count) ?? 0
+            let entry = CatalogStudyEntry(
+                id: entryId,
+                notebookId: activeId,
+                kind: "text",
+                body: body,
+                quote: "",
+                bookId: book?.id,
+                bookTitle: book?.title ?? "",
+                page: pageNum,
+                location: nil,
+                inkPayload: nil,
+                createdAt: nowMs,
+                sortOrder: existingCount
+            )
+            try? db.saveStudyEntry(entry)
+            if inReader {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.splitText.\(activeBookUiId)": "",
+                ]))
+            }
+            refreshStudyNotebooks(preferredActiveId: activeId)
+            return true
+
+        case "noteAddSketch":
+            let rawInk = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rawInk.isEmpty else { return true }
+            let activeId = ensureDefaultNotebookId(in: db, state: state, nowMs: nowMs)
+            guard !activeId.isEmpty else { return true }
+            let entryId = "entry-\(UUID().uuidString.lowercased())"
+            let existingCount = (try? db.studyEntries(notebookId: activeId).count) ?? 0
+            let entry = CatalogStudyEntry(
+                id: entryId,
+                notebookId: activeId,
+                kind: "sketch",
+                body: "",
+                quote: "",
+                bookId: nil,
+                bookTitle: "",
+                page: nil,
+                location: nil,
+                inkPayload: rawInk,
+                createdAt: nowMs,
+                sortOrder: existingCount
+            )
+            try? db.saveStudyEntry(entry)
+            try? db.saveStudyPage(CatalogStudyPage(notebookId: activeId, page: 0, payload: rawInk, updatedAt: nowMs))
+            refreshStudyNotebooks(preferredActiveId: activeId)
+            return true
+
+        case "noteEntryEdit":
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return true }
+            let entryId = String(parts[0])
+            let newBody = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !entryId.isEmpty, !newBody.isEmpty else { return true }
+            if let entries = try? db.allStudyEntries(),
+               let current = entries.first(where: { $0.id == entryId }) {
+                let updated = CatalogStudyEntry(
+                    id: current.id,
+                    notebookId: current.notebookId,
+                    kind: current.kind,
+                    body: newBody,
+                    quote: current.quote,
+                    bookId: current.bookId,
+                    bookTitle: current.bookTitle,
+                    page: current.page,
+                    location: current.location,
+                    inkPayload: current.inkPayload,
+                    createdAt: current.createdAt,
+                    sortOrder: current.sortOrder
+                )
+                try? db.saveStudyEntry(updated)
+                refreshStudyNotebooks(preferredActiveId: current.notebookId)
+            }
+            return true
+
+        case "noteEntryDelete":
+            guard !payload.isEmpty else { return true }
+            try? db.deleteStudyEntry(id: payload)
+            refreshStudyNotebooks()
+            return true
+
+        case "noteEntryMove":
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, let delta = Int(parts[1]), delta != 0 else { return true }
+            let entryId = String(parts[0])
+            if let all = try? db.allStudyEntries(),
+               let target = all.first(where: { $0.id == entryId }) {
+                var sameNote = all.filter { $0.notebookId == target.notebookId }
+                if let idx = sameNote.firstIndex(where: { $0.id == entryId }) {
+                    let swapIdx = idx + delta
+                    if (0..<sameNote.count).contains(swapIdx) {
+                        sameNote.swapAt(idx, swapIdx)
+                        try? db.reorderStudyEntries(notebookId: target.notebookId, orderedIds: sameNote.map(\.id))
+                        refreshStudyNotebooks(preferredActiveId: target.notebookId)
+                    }
+                }
+            }
+            return true
+
+        case "noteCiteJump":
+            let parts = payload.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+            guard parts.count >= 3 else { return true }
+            let noteId = String(parts[0])
+            let rawBook = String(parts[1])
+            let page = Int32(parts[2]) ?? 1
+            let entryId = parts.count >= 4 ? String(parts[3]) : ""
+            let targetUiId = Int32(rawBook) ?? idByBookKey[rawBook] ?? 0
+            if targetUiId > 0 {
+                openBook(uiId: targetUiId)
+                controller.reduceAction(action: "jump:\(page)")
+                persistAndSyncReaderState()
+            }
+            let noteTitle = (try? db.studyNotebooks(binned: false))?.first(where: { $0.id == noteId })?.title ?? ""
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.returnNote": [
+                    "noteId": noteId,
+                    "noteTitle": noteTitle,
+                    "page": page,
+                    "entryId": entryId,
+                ],
+            ]))
+            return true
+
+        case "noteReturn":
+            controller.reduceAction(action: "go:notes")
+            if let returnMap = state.value(path: "r.returnNote") as? [String: Any],
+               let noteId = returnMap["noteId"] as? String, !noteId.isEmpty {
+                controller.reduceAction(action: "noteOpen:\(noteId)")
+                if let entryId = returnMap["entryId"] as? String, !entryId.isEmpty {
+                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                        "notes.focusEntry": entryId,
+                    ]))
+                }
+                refreshStudyNotebooks(preferredActiveId: noteId)
+            }
+            return true
+
+        case "liveSave", "liveToSplit":
+            let body = state.s(path: "r.live.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let quote = state.s(path: "r.live.quote", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let inkPayload = FumihaIosRootKt.encodeLiveInkForStudy(state: state, prefix: "live")
+            if !body.isEmpty || !quote.isEmpty || !inkPayload.isEmpty {
+                let book = bookById[activeBookUiId]
+                let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+                let existingCount = (try? db.studyEntries(notebookId: activeId).count) ?? 0
+                let entry = CatalogStudyEntry(
+                    id: "entry-\(UUID().uuidString.lowercased())",
+                    notebookId: activeId,
+                    kind: quote.isEmpty ? "text" : "quote",
+                    body: body,
+                    quote: quote,
+                    bookId: book?.id,
+                    bookTitle: book?.title ?? "",
+                    page: Int(state.i(path: "r.live.page", default: state.i(path: "r.page", default: 1))),
+                    location: nil,
+                    inkPayload: inkPayload.isEmpty ? nil : inkPayload,
+                    createdAt: nowMs,
+                    sortOrder: existingCount
+                )
+                try? db.saveStudyEntry(entry)
+                refreshStudyNotebooks(preferredActiveId: activeId)
+            }
+            let currentSplit = controller.currentState().s(path: "r.split", default: "")
+            let nextSplit: Any
+            if command == "liveToSplit" {
+                nextSplit = "text"
+            } else if currentSplit.isEmpty {
+                nextSplit = NSNull()
+            } else {
+                nextSplit = currentSplit
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.live.open": false,
+                "r.live.text": "",
+                "r.live.quote": "",
+                "r.live.ink": [Any](),
+                "r.split": nextSplit,
+            ]))
+            return true
+
+        case "exportStudyNote":
+            let activeId = state.s(path: "notes.active", default: "")
+            guard !activeId.isEmpty,
+                  let notebooks = try? db.studyNotebooks(binned: false),
+                  let notebook = notebooks.first(where: { $0.id == activeId }),
+                  let entries = try? db.studyEntries(notebookId: activeId) else { return true }
+            var md = "# \(notebook.title)\n\n"
+            for entry in entries {
+                if !entry.quote.isEmpty { md += "> \(entry.quote)\n\n" }
+                if !entry.body.isEmpty { md += "\(entry.body)\n\n" }
+                if let page = entry.page, page > 0 {
+                    md += "*\(entry.bookTitle.isEmpty ? "Sayfa" : entry.bookTitle) · s. \(page)*\n\n"
+                }
+            }
+            let safeName = notebook.title.replacingOccurrences(of: "/", with: "-")
+            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).md")
+            try? md.write(to: tempURL, atomically: true, encoding: .utf8)
+            presentShareSheet(for: tempURL)
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    private func ensureDefaultNotebookId(in db: CatalogDatabase, state: UiState, nowMs: Int64) -> String {
+        let active = state.s(path: "notes.active", default: "")
+        if !active.isEmpty, (try? db.studyNotebooks(binned: false).contains(where: { $0.id == active })) == true {
+            return active
+        }
+        if let first = try? db.studyNotebooks(binned: false).first {
+            return first.id
+        }
+        let id = "nb-\(UUID().uuidString.lowercased())"
+        let nb = CatalogStudyNotebook(id: id, title: "Notlar", template: state.s(path: "notes.template", default: "dot"), bookId: nil, updatedAt: nowMs, cover: "", deletedAt: 0)
+        try? db.saveStudyNotebook(nb)
+        return id
+    }
+
+    private func ensureBookNotebookId(in db: CatalogDatabase, book: Book?, state: UiState, nowMs: Int64) -> String {
+        if let book, let existing = try? db.studyNotebooks(binned: false).first(where: { $0.bookId == book.id }) {
+            return existing.id
+        }
+        let active = state.s(path: "notes.active", default: "")
+        if !active.isEmpty, (try? db.studyNotebooks(binned: false).contains(where: { $0.id == active })) == true {
+            return active
+        }
+        let id = "nb-\(UUID().uuidString.lowercased())"
+        let nb = CatalogStudyNotebook(
+            id: id,
+            title: book?.title ?? "Notlar",
+            template: state.s(path: "notes.template", default: "dot"),
+            bookId: book?.id,
+            updatedAt: nowMs,
+            cover: "",
+            deletedAt: 0
+        )
+        try? db.saveStudyNotebook(nb)
+        return id
     }
 
     // MARK: - Reader Layouts & Comparison

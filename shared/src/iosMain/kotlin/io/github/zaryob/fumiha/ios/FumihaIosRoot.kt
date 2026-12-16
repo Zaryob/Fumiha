@@ -47,7 +47,10 @@ import io.github.zaryob.fumiha.prototype.data.DemoShelf
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
+import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
@@ -367,6 +370,85 @@ fun applyReadingStats(
 
 fun updateFieldsInState(state: UiState, updates: Map<String, Any?>): UiState =
     state.update(*updates.entries.map { it.key to it.value }.toTypedArray())
+
+data class IosStudyNotebookSnapshot(
+    val id: String,
+    val title: String,
+    val template: String,
+    val count: Int,
+    val book: Int,
+    val bookTitle: String,
+    val updatedAt: Long,
+    val cover: String,
+    val deletedAt: Long,
+)
+
+data class IosStudyEntrySnapshot(
+    val id: String,
+    val noteId: String,
+    val kind: String,
+    val body: String,
+    val quote: String,
+    val bookId: Int?,
+    val bookKey: String?,
+    val bookTitle: String,
+    val page: Int,
+    val citation: String,
+    val location: String,
+    val inkPayload: String,
+)
+
+fun applyStudyNotebooks(
+    state: UiState,
+    active: List<IosStudyNotebookSnapshot>,
+    binned: List<IosStudyNotebookSnapshot>,
+    entries: List<IosStudyEntrySnapshot>,
+    byBook: Map<String, String>,
+    preferredActiveId: String? = null,
+): UiState {
+    fun mapNotebook(nb: IosStudyNotebookSnapshot) = mapOf<String, Any?>(
+        "id" to nb.id,
+        "title" to nb.title,
+        "template" to nb.template.ifEmpty { "dot" },
+        "count" to nb.count,
+        "book" to nb.book,
+        "bookTitle" to nb.bookTitle,
+        "updated" to nb.updatedAt,
+        "cover" to nb.cover,
+        "deleted" to nb.deletedAt,
+    )
+    fun mapEntry(entry: IosStudyEntrySnapshot) = mapOf<String, Any?>(
+        "id" to entry.id,
+        "noteId" to entry.noteId,
+        "kind" to entry.kind.ifEmpty { "text" },
+        "body" to entry.body,
+        "quote" to entry.quote,
+        "bookId" to entry.bookId,
+        "bookKey" to entry.bookKey,
+        "bookTitle" to entry.bookTitle,
+        "page" to entry.page,
+        "citation" to entry.citation,
+        "location" to entry.location,
+        "ink" to decodeStudyInk(entry.inkPayload).map { it.inkFields() },
+    )
+    val resolvedActiveId = preferredActiveId?.takeIf { id -> active.any { it.id == id } }
+        ?: state.s("notes.active").takeIf { id -> active.any { it.id == id } }
+        ?: active.firstOrNull()?.id.orEmpty()
+    val resolvedTemplate = active.firstOrNull { it.id == resolvedActiveId }?.template?.ifEmpty { "dot" } ?: "dot"
+    return state.update(
+        "notes.list" to active.map(::mapNotebook),
+        "notes.bin" to binned.map(::mapNotebook),
+        "notes.entries" to entries.map(::mapEntry),
+        "notes.byBook" to byBook,
+        "notes.active" to resolvedActiveId,
+        "notes.template" to resolvedTemplate,
+    )
+}
+
+fun encodeLiveInkForStudy(state: UiState, prefix: String): String {
+    val strokes = if (prefix == "note") state.noteCardInk() else state.liveNoteInk()
+    return encodeStudyInk(strokes)
+}
 
 @Composable
 private fun PdfThumbnailGrid(

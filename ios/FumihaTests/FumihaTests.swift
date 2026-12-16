@@ -722,6 +722,112 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(restoredBridge.controller.currentState().i(path: "r.pdf.contrast", default: 0), 40)
     }
 
+    func testStudyNotebookCrudBinRestoreAndBackupRoundTrip() throws {
+        let db = try store.database()
+        let nb = CatalogStudyNotebook(
+            id: "nb-test-1",
+            title: "Tarih Notları",
+            template: "grid",
+            bookId: nil,
+            updatedAt: 1000,
+            cover: "ochre",
+            deletedAt: 0
+        )
+        try db.saveStudyNotebook(nb)
+        try db.renameStudyNotebook(id: "nb-test-1", title: "Modern Tarih", updatedAt: 1050)
+        try db.updateStudyNotebookTemplate(id: "nb-test-1", template: "lined", updatedAt: 1060)
+        try db.updateStudyNotebookCover(id: "nb-test-1", cover: "sage", updatedAt: 1070)
+
+        let e1 = CatalogStudyEntry(
+            id: "e-1", notebookId: "nb-test-1", kind: "text", body: "İlk not",
+            quote: "", bookId: nil, bookTitle: "", page: nil, location: nil,
+            inkPayload: nil, createdAt: 1100, sortOrder: 0
+        )
+        let e2 = CatalogStudyEntry(
+            id: "e-2", notebookId: "nb-test-1", kind: "sketch", body: "",
+            quote: "", bookId: nil, bookTitle: "", page: nil, location: nil,
+            inkPayload: "3.0|#1E1D1B|10,20 40,60", createdAt: 1200, sortOrder: 1
+        )
+        try db.saveStudyEntry(e1)
+        try db.saveStudyEntry(e2)
+        try db.reorderStudyEntries(notebookId: "nb-test-1", orderedIds: ["e-2", "e-1"])
+        try db.saveStudyPage(CatalogStudyPage(notebookId: "nb-test-1", page: 0, payload: "3.0|#1E1D1B|10,20 40,60", updatedAt: 1250))
+
+        let entries = try db.studyEntries(notebookId: "nb-test-1")
+        XCTAssertEqual(entries.map(\.id), ["e-2", "e-1"])
+        let pages = try db.studyPages(notebookId: "nb-test-1")
+        XCTAssertEqual(pages.count, 1)
+
+        try db.softDeleteStudyNotebook(id: "nb-test-1", deletedAt: 1300)
+        XCTAssertTrue(try db.studyNotebooks(binned: false).isEmpty)
+        XCTAssertEqual(try db.studyNotebooks(binned: true).map(\.id), ["nb-test-1"])
+
+        try db.restoreStudyNotebook(id: "nb-test-1", updatedAt: 1400)
+        let restored = try XCTUnwrap(try db.studyNotebooks(binned: false).first)
+        XCTAssertEqual(restored.title, "Modern Tarih")
+        XCTAssertEqual(restored.template, "lined")
+        XCTAssertEqual(restored.cover, "sage")
+
+        let backupJson = try db.exportBackupJSON()
+        try db.permanentlyDeleteStudyNotebook(id: "nb-test-1")
+        XCTAssertTrue(try db.studyNotebooks(binned: false).isEmpty)
+        XCTAssertTrue(try db.allStudyEntries().isEmpty)
+
+        _ = try db.restoreBackupJSON(backupJson)
+        XCTAssertEqual(try db.studyNotebooks(binned: false).map(\.title), ["Modern Tarih"])
+        XCTAssertEqual(try db.allStudyEntries().count, 2)
+    }
+
+    @MainActor
+    func testBridgeStudyNotebookActionsPersistAndCiteJump() async throws {
+        let suiteName = "fumiha.test.nb.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let url = try makeSamplePDF(named: "cite.pdf", pageCount: 3, title: "Alıntı Kitabı", author: nil)
+        _ = try await store.importPDF(from: url)
+
+        let bridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let bookId = try XCTUnwrap(bridge.controller.currentState().books.first).id
+        bridge.controller.dispatch(action: "open:\(bookId)")
+        bridge.controller.dispatch(action: "jump:2")
+        bridge.controller.dispatch(action: "notebookOpen")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "notes")
+        let nbId = try XCTUnwrap(bridge.controller.currentState().studyNotebooks().first).id
+
+        bridge.controller.dispatch(action: "noteRename:\(nbId):Okuma Defteri")
+        bridge.controller.dispatch(action: "noteTemplate:cornell")
+        bridge.controller.dispatch(action: "noteCover:\(nbId):slate")
+        bridge.controller.dispatch(action: "noteAddEntry:text:İkinci paragraf önemli.")
+        bridge.controller.dispatch(action: "noteAddSketch:3.0|#1E1D1B|100,100 200,200")
+        XCTAssertEqual(bridge.controller.currentState().studyEntries().count, 2)
+
+        let textEntry = try XCTUnwrap(bridge.controller.currentState().studyEntries().first { $0.kind == "text" })
+        bridge.controller.dispatch(action: "noteEntryEdit:\(textEntry.id):Güncellenmiş not")
+        XCTAssertEqual(bridge.controller.currentState().studyEntries().first { $0.id == textEntry.id }?.body, "Güncellenmiş not")
+
+        bridge.controller.dispatch(action: "noteCiteJump:\(nbId):\(bookId):3:\(textEntry.id)")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 3)
+        bridge.controller.dispatch(action: "noteReturn")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "notes")
+
+        let bridge2 = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge2) {} }
+        for _ in 0..<100 where bridge2.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let reloaded = try XCTUnwrap(bridge2.controller.currentState().studyNotebooks().first)
+        XCTAssertEqual(reloaded.title, "Okuma Defteri")
+        XCTAssertEqual(reloaded.template_, "cornell")
+        XCTAssertEqual(reloaded.cover, "slate")
+        XCTAssertEqual(bridge2.controller.currentState().studyEntries().count, 2)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
