@@ -330,6 +330,7 @@
     <string name="scrap_custom_delete_confirm">「%1$s」を削除しますか？</string>
     <string name="scrap_pdf_as_notebook">全%1$dページでノートを作る</string>
     <string name="scrap_pdf_notebook_progress">%2$dページ中%1$dページ目を準備中…</string>
+    <string name="scrap_custom_import_failed">テンプレートを読み込めませんでした</string>
     <string name="scrap_pdf_notebook_failed">PDFをノートにできませんでした</string>
     <string name="scrap_pdf_pick_page">テンプレートとして使うページを選んでください</string>
     <string name="scrap_no_recent_templates">使用したテンプレートがここに表示されます。</string>

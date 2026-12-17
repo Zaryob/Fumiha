@@ -332,6 +332,7 @@
     <string name="scrap_custom_delete_confirm">“%1$s” silinsin mi?</string>
     <string name="scrap_pdf_as_notebook">%1$d sayfanın hepsinden defter yap</string>
     <string name="scrap_pdf_notebook_progress">%2$d sayfanın %1$d. sayfası hazırlanıyor…</string>
+    <string name="scrap_custom_import_failed">Şablon içe aktarılamadı</string>
     <string name="scrap_pdf_notebook_failed">PDF deftere dönüştürülemedi</string>
     <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seçin</string>
     <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>

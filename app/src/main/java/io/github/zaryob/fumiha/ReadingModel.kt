@@ -369,7 +369,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 CustomTemplateImportResult.Failed -> {
                     pendingPdfTemplate = null
                     pendingPdfTemplateCallback = null
-                    report("Şablon içe aktarılamadı")
+                    report(getApplication<Application>().getString(R.string.scrap_custom_import_failed))
                 }
             }
         }
@@ -387,7 +387,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 templateBitmapRevision++
                 savedCallback?.invoke(imported.id)
             } else {
-                report("Şablon içe aktarılamadı")
+                report(getApplication<Application>().getString(R.string.scrap_custom_import_failed))
             }
         }
     }

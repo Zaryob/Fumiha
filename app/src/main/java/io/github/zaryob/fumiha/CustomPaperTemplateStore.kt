@@ -105,7 +105,7 @@ internal class CustomPaperTemplateStore(
     suspend fun inspectOrImport(uri: Uri): CustomTemplateImportResult = withContext(Dispatchers.IO) {
         try {
             val rawName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-            val displayName = stripExtension(rawName).ifEmpty { "Özel Şablon" }
+            val displayName = stripExtension(rawName).ifEmpty { context.getString(io.github.zaryob.fumiha.prototype.ui.R.string.paper_tpl_custom) }
             if (isPdfUri(uri, rawName)) {
                 val pfd = openPdfDescriptor(uri) ?: return@withContext CustomTemplateImportResult.Failed
                 pfd.use { descriptor ->
@@ -147,7 +147,7 @@ internal class CustomPaperTemplateStore(
                     val rendered = renderPdfPageToTemplateBitmap(renderer, pageIndex)
                     val cleanName = displayName.trim().ifEmpty {
                         val fallback = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-                        stripExtension(fallback).ifEmpty { "Özel Şablon" }
+                        stripExtension(fallback).ifEmpty { context.getString(io.github.zaryob.fumiha.prototype.ui.R.string.paper_tpl_custom) }
                     }
                     persistTemplateBitmap(rendered, cleanName)
                 } finally {
