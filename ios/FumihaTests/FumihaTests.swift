@@ -865,6 +865,64 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testManualCropAndRegionsStayWithTheirBookAfterReopeningAndReset() async throws {
+        let suite = "fumiha.regions.\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        for pages in [2, 3] {
+            let file = try makeSamplePDF(named: "book-\(pages).pdf", pageCount: pages, title: "Book \(pages)", author: nil)
+            _ = try await store.importPDF(from: file)
+        }
+        let first = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(first) {} }
+        for _ in 0..<100 where first.controller.currentState().books.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let books = first.controller.currentState().books
+        let a = try XCTUnwrap(books.first).id
+        let b = try XCTUnwrap(books.last).id
+        XCTAssertNotEqual(a, b)
+        first.controller.dispatch(action: "open:\(a)")
+        first.controller.dispatch(action: "reader:cropRect:0.1:0.15:0.8:0.9")
+        first.controller.dispatch(action: "set:r.pdf.odd:true")
+        first.controller.dispatch(action: "reader:cropRect:0.2:0.1:0.9:0.7")
+        first.controller.dispatch(action: "reader:customRegion:0.2:0.25:0.5:0.8")
+        first.controller.dispatch(action: "set:r.pdf.contrast:1")
+        first.persistPreferences()
+        first.controller.dispatch(action: "open:\(b)")
+        let other = PdfRenderOptions(state: first.controller.currentState())
+        XCTAssertEqual(other.layout, "page")
+        XCTAssertEqual(other.cropRect, "")
+        XCTAssertEqual(other.cropRectOdd, "")
+        XCTAssertTrue(other.regions.isEmpty)
+
+        let second = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(second) {} }
+        for _ in 0..<100 where second.controller.currentState().books.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(second.controller.currentState().i(path: "r.pdf.contrast", default: 0), 1)
+        // Display IDs are reassigned in last-opened order on a cold start.
+        let reopened = second.controller.currentState().books
+        let reopenedA = try XCTUnwrap(reopened.first { $0.t == books.first?.t }).id
+        let reopenedB = try XCTUnwrap(reopened.first { $0.t == books.last?.t }).id
+        second.controller.dispatch(action: "open:\(reopenedA)")
+        let restored = PdfRenderOptions(state: second.controller.currentState())
+        XCTAssertEqual(restored.layout, "custom")
+        XCTAssertEqual(restored.cropRect, "0.100,0.150,0.800,0.900")
+        XCTAssertTrue(restored.cropOdd)
+        XCTAssertEqual(restored.cropRectOdd, "0.200,0.100,0.900,0.700")
+        XCTAssertEqual(restored.regions, ["0.200,0.250,0.500,0.800"])
+        second.controller.dispatch(action: "resetPdfAppearance")
+        second.controller.dispatch(action: "open:\(reopenedB)")
+        second.controller.dispatch(action: "open:\(reopenedA)")
+        let reset = PdfRenderOptions(state: second.controller.currentState())
+        XCTAssertTrue(reset.regions.isEmpty)
+        XCTAssertTrue(reset.cropRect.isEmpty)
+        XCTAssertTrue(reset.cropRectOdd.isEmpty)
+    }
+
+    @MainActor
     func testComparisonCropAndPreferencesPersistAcrossBridgeInstances() async throws {
         let suiteName = "fumiha.test.prefs.\(UUID().uuidString)"
         let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

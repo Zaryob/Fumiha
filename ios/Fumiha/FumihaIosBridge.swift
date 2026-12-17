@@ -932,6 +932,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 closeComparison(state: state)
                 return true
             }
+            rememberPageRegions()
             persistCurrentBookPosition(from: state)
             controller.reduceAction(action: action)
             let nextState = controller.currentState()
@@ -975,6 +976,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return
         }
 
+        rememberPageRegions()
         finishReadingSession()
         cancelReaderTasks()
         PdfPageRenderer.clearAutoCropCache()
@@ -1013,7 +1015,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             chapters: chapters,
             isReflowable: !opened.isFixedLayout
         )
-        controller.replaceState(next: next)
+        controller.replaceState(next: restoringPageRegions(for: book, in: next))
         syncBookAnnotations(for: book)
         controller.applyDictionarySources(sources: dictionaryStore.sources())
         do {
@@ -1789,11 +1791,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func restorePreferences() {
         guard let saved = defaults.dictionary(forKey: Self.prefsStorageKey), !saved.isEmpty else { return }
-        var updates: [String: Any?] = [:]
+        var updates: [String: Any] = [:]
         for (key, value) in saved {
-            if let boolVal = value as? Bool, value is CFBoolean {
-                updates[key] = boolVal
-            } else if let numVal = value as? NSNumber {
+            if let numVal = value as? NSNumber {
                 if CFBooleanGetTypeID() == CFGetTypeID(numVal) {
                     updates[key] = numVal.boolValue
                 } else if numVal.doubleValue.rounded() == numVal.doubleValue {
@@ -1812,7 +1812,48 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
+    private func regionKey(_ book: Book) -> String { "fumiha.pdf.regions.v1.\(book.id)" }
+
+    /// A drawing belongs to one document, including its optional alternate crop for odd pages.
+    private func rememberPageRegions() {
+        let state = controller.currentState()
+        guard state.i(path: "r.book", default: 0) == activeBookUiId,
+              let book = bookById[activeBookUiId], activeOpenedDocument?.isFixedLayout == true else { return }
+        let key = regionKey(book)
+        let options = PdfRenderOptions(state: state)
+        if options.regions.isEmpty && options.cropRect.isEmpty && options.cropRectOdd.isEmpty {
+            if defaults.object(forKey: key) != nil { defaults.removeObject(forKey: key) }
+            return
+        }
+        let profile: [String: Any] = [
+            "r.pdf.layout": options.layout, "r.pdf.crop": options.cropMode, "r.pdf.odd": options.cropOdd,
+            "r.pdf.cropRect": options.cropRect, "r.pdf.cropRectOdd": options.cropRectOdd,
+            "r.pdf.regions": options.regions,
+        ]
+        if (defaults.dictionary(forKey: key) as NSDictionary?)?.isEqual(to: profile) != true {
+            defaults.set(profile, forKey: key)
+        }
+    }
+
+    private func restoringPageRegions(for book: Book, in state: UiState) -> UiState {
+        let saved = defaults.dictionary(forKey: regionKey(book))
+        var layout = state.s(path: "r.pdf.layout", default: "page")
+        let mode = state.s(path: "r.pdf.crop", default: "auto")
+        if layout == "custom" || (layout == "crop" && mode == "manual") { layout = "page" }
+        let values: [String: Any] = [
+            "r.pdf.layout": saved?["r.pdf.layout"] as? String ?? layout,
+            "r.pdf.crop": saved?["r.pdf.crop"] as? String ?? "auto",
+            "r.pdf.odd": saved?["r.pdf.odd"] as? Bool ?? false,
+            "r.pdf.cropRect": saved?["r.pdf.cropRect"] as? String ?? "",
+            "r.pdf.cropRectOdd": saved?["r.pdf.cropRectOdd"] as? String ?? "",
+            "r.pdf.regions": saved?["r.pdf.regions"] as? [String] ?? [],
+            "r.pdf.cropSelect": false, "r.pdf.regionSelect": false, "r.pdf.column": Int32(0),
+        ]
+        return FumihaIosRootKt.updateFieldsInState(state: state, updates: values)
+    }
+
     func persistPreferences() {
+        rememberPageRegions()
         let state = controller.currentState()
         let payload: [String: Any] = [
             "hand": state.s(path: "hand", default: "right"),
