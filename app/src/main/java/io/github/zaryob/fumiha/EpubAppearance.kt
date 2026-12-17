@@ -98,10 +98,13 @@ internal fun epubPreferences(
     verticalText = true.takeIf { vertical },
 )
 
+/** Whether [this] is read from right to left, so that its next page lies to the left. */
+internal fun org.readium.r2.shared.publication.Publication.isRightToLeft(): Boolean =
+    metadata.readingProgression == org.readium.r2.shared.publication.ReadingProgression.RTL
+
 /** Whether Readium lays [this] out in vertical lines: a right-to-left Japanese or Chinese book. */
 internal fun org.readium.r2.shared.publication.Publication.isVerticalCjk(): Boolean =
-    metadata.readingProgression == org.readium.r2.shared.publication.ReadingProgression.RTL &&
-        metadata.languages.any { it.startsWith("ja") || it.startsWith("zh") }
+    isRightToLeft() && metadata.languages.any { it.startsWith("ja") || it.startsWith("zh") }
 
 /** Script that lifts Readium's line-length cap from a vertical page's column; safe to run twice. */
 internal const val FILL_VERTICAL_PAGE = """(function () {

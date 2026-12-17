@@ -127,7 +127,7 @@ internal class Reducer(private var state: UiState) {
                 state.penToolsOpen() && !flag("r.menu") -> penFold()
                 text("r.sel").isNotEmpty() -> save("r.sel", null)
                 flag("r.menu") -> menu(false)
-                flag("r.touch") && !(flag("r.pen.on") && flag("r.pen.palm")) -> zoneAction(list("zones").getOrNull(delta)?.toString().orEmpty())
+                flag("r.touch") && !(flag("r.pen.on") && flag("r.pen.palm")) -> zoneAction(state.readerZones().getOrNull(delta).orEmpty())
             }
             "zact" -> zoneAction(first)
             "turn" -> turn(delta)

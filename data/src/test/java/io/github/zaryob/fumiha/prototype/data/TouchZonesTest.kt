@@ -23,6 +23,19 @@ class TouchZonesTest {
         assertEquals(custom, mirrorTouchZones(mirrored))
     }
 
+    @Test fun rightToLeftBookTurnsForwardOnTheLeft() {
+        val book = initialCatalogState().update("r.rtl" to true)
+        assertEquals("next", book.readerZones()[touchZoneIndex(0.1f, 0.5f)])
+        assertEquals("prev", book.readerZones()[touchZoneIndex(0.9f, 0.5f)])
+        assertEquals(initialCatalogState().strings("zones"), initialCatalogState().readerZones())
+    }
+
+    @Test fun leftHandKeepsForwardOnTheLeftInRightToLeftBook() {
+        val leftHand = initialCatalogState().reduce("set:hand:left")
+        assertEquals("next", leftHand.readerZones()[touchZoneIndex(0.1f, 0.5f)])
+        assertEquals(leftHand.readerZones(), leftHand.update("r.rtl" to true).readerZones())
+    }
+
     @Test fun screenEdgesAreInTheOutermostZones() {
         assertEquals(0, touchZoneIndex(0f, 0f))
         assertEquals(2, touchZoneIndex(1f, 0f))

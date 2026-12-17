@@ -340,7 +340,7 @@ private fun ReadingScreen(
                                     } else {
                                         if (delta.x < 0) 1 else -1
                                     }
-                                    dispatch("turn:$swipeDir")
+                                    dispatch("turn:${if (state.rightToLeft) -swipeDir else swipeDir}")
                                 }
                             }
                         },
@@ -1024,7 +1024,7 @@ private fun StatusText(text: String, modifier: Modifier = Modifier, align: TextA
 @Composable
 private fun ZoneSemantics(state: UiState, modifier: Modifier) {
     val dispatch = LocalDispatch.current
-    val zones = state.strings("zones")
+    val zones = state.readerZones()
     val uniqueActions = zones.mapIndexedNotNull { index, key ->
         val label = tr(zoneActions[key].orEmpty())
         if (label.isEmpty()) null else label to index

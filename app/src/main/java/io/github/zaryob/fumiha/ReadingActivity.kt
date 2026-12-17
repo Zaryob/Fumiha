@@ -787,9 +787,13 @@ class ReadingActivity : FragmentActivity() {
         val arrowPaging = state.s("r.split") != "text" && !(state.b("r.pen.on") && state.penPanel() == "style")
         val volumePaging = state.b("opt.volKeys")
         val volumeDirection = if (state.b("opt.invKeys")) -1 else 1
+        // In a right-to-left book the next page lies to the left, and so does the arrow that turns to it.
+        val arrowDirection = if (state.rightToLeft) -1 else 1
         val direction = when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_PAGE_UP -> if (arrowPaging) -1 else 0
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_PAGE_DOWN -> if (arrowPaging) 1 else 0
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (arrowPaging) -arrowDirection else 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (arrowPaging) arrowDirection else 0
+            KeyEvent.KEYCODE_PAGE_UP -> if (arrowPaging) -1 else 0
+            KeyEvent.KEYCODE_PAGE_DOWN -> if (arrowPaging) 1 else 0
             KeyEvent.KEYCODE_VOLUME_UP -> if (volumePaging) -volumeDirection else 0
             KeyEvent.KEYCODE_VOLUME_DOWN -> if (volumePaging) volumeDirection else 0
             else -> 0

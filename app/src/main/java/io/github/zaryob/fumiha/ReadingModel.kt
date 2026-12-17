@@ -844,7 +844,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "zone" -> {
                 if (closeFloatingBar()) return
                 if (state.b("r.menu") || !state.readerTouchEnabled()) reduce(action)
-                else when (val zone = state.strings("zones").getOrNull(payload.toIntOrNull() ?: -1)) {
+                else when (val zone = state.readerZones().getOrNull(payload.toIntOrNull() ?: -1)) {
                     "next" -> dispatch("turn:1")
                     "prev" -> dispatch("turn:-1")
                     "nextch" -> dispatch("ch:1")
@@ -2027,7 +2027,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
-            "r.exitConfirm" to false,
+            "r.exitConfirm" to false, "r.rtl" to false,
             "r.translate.srcAuto" to true, "r.translate.unsupportedLang" to "", "r.translate.status" to "", "r.translate.text" to "",
             "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
@@ -2156,6 +2156,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
+                    "r.rtl" to ((opened as? EpubDocument)?.publication?.isRightToLeft() == true),
                     // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
                     "r.paceMs" to pace?.first,
                     // Until enough of the book is read the time is the usual one, and says so.

@@ -304,6 +304,12 @@ data class UiState internal constructor(
     val shelves get() = catalog?.shelves ?: fixture.shelves
     val recent get() = catalog?.recent ?: books.filter { it.p in 1..99 }.sortedBy { it.last }.take(12)
     val leftHand get() = s("hand") == "left"
+    /** The open book runs from right to left, so the page after this one lies to the left. */
+    val rightToLeft get() = b("r.rtl")
+    /** Forward lies on the left: in a right-to-left book, and for the left hand, which has it there already. */
+    val forwardOnLeft get() = rightToLeft && !leftHand
+    /** The touch zones as the open book has them. */
+    fun readerZones(): List<String> = strings("zones").let { if (forwardOnLeft) mirrorTouchZones(it) else it }
     val color get() = b("color")
     val document get() = openDocument ?: fixture.sampleDocument ?: emptyDocument
 

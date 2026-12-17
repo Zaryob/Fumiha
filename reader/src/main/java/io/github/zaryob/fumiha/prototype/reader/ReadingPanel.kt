@@ -636,14 +636,23 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             delay(RAIL_FOLLOW_DELAY_MS)
             dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
         }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // A right-to-left book begins at the right end of the rail, and its next chapter lies to the left.
+        val towardLeft = state.forwardOnLeft
+        val previousChapter: @Composable () -> Unit = {
             B("prevch", "Önceki bölüm", "ch:-1", io = true, disabled = chapterAt <= 0)
+        }
+        val nextChapter: @Composable () -> Unit = {
+            B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = chapters.isEmpty() || chapterAt >= chapters.lastIndex)
+        }
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (towardLeft) nextChapter() else previousChapter()
             Box(Modifier.weight(1f)) {
                 ChapterProgressRail(
                     value = preview ?: position,
                     min = if (epub) 0.0 else 1.0,
                     max = if (epub) 100.0 else count.toDouble(),
                     ticks = chTicks,
+                    reversed = state.rightToLeft,
                     onValueChange = { preview = it },
                     onValueCommit = { next ->
                         preview = null
@@ -653,7 +662,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                     },
                 )
             }
-            B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = chapters.isEmpty() || chapterAt >= chapters.lastIndex)
+            if (towardLeft) previousChapter() else nextChapter()
         }
         return
     }
@@ -704,6 +713,7 @@ private fun ChapterProgressRail(
     min: Double,
     max: Double,
     ticks: List<Double>,
+    reversed: Boolean = false,
     onValueChange: (Double) -> Unit,
     onValueCommit: (Double?) -> Unit,
 ) {
@@ -731,13 +741,14 @@ private fun ChapterProgressRail(
                     } else false
                 }
             }
-            .pointerInput(min, max) {
+            .pointerInput(min, max, reversed) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val inset = 8.5.dp.toPx()
                     val travel = (size.width - 2 * inset).coerceAtLeast(1f)
                     fun valueAt(x: Float): Double {
-                        val p = ((x - inset) / travel).coerceIn(0f, 1f)
+                        val across = ((x - inset) / travel).coerceIn(0f, 1f)
+                        val p = if (reversed) 1f - across else across
                         return (min + p * span).roundToInt().toDouble().coerceIn(min, max)
                     }
                     var next = valueAt(down.position.x)
@@ -767,13 +778,13 @@ private fun ChapterProgressRail(
         val y = size.height / 2f
         val lineStroke = 1.5.dp.toPx()
         val tickHeight = 11.dp.toPx()
+        fun across(f: Float) = radius + (if (reversed) 1f - f else f) * travel
         drawRect(Ink, Offset(radius, y - lineStroke / 2f), Size(travel, lineStroke))
         ticks.forEach { tick ->
-            val f = ((tick - min) / span).coerceIn(0.0, 1.0).toFloat()
-            val x = radius + f * travel
+            val x = across(((tick - min) / span).coerceIn(0.0, 1.0).toFloat())
             drawRect(Ink, Offset(x - lineStroke / 2f, y - tickHeight / 2f), Size(lineStroke, tickHeight))
         }
-        drawSliderThumb(Offset(radius + fraction * travel, y), radius)
+        drawSliderThumb(Offset(across(fraction), y), radius)
     }
 }
 
