@@ -12,7 +12,9 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.zaryob.fumiha.prototype.data.CatalogView
@@ -59,6 +61,31 @@ class ReaderOverlayTest {
         }
         indicator.assertIsDisplayed()
         pen.assertIsDisplayed()
+    }
+
+    @Test fun sharedCardsDispatchPronunciationAndQuoteSourceActions() {
+        val actions = mutableListOf<String>()
+        val dispatch: (String) -> Unit = { actions += it }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        state = state.update("r.tool.mode" to "name", "r.tool.name" to "Michael")
+        compose.setContent {
+            PrototypeTheme(labels = false, leftHand = false, dispatch = dispatch) {
+                ReaderToolDialog(state, selection = null, dispatch = dispatch)
+            }
+        }
+        compose.onNodeWithTag("spoken-name-field").performTextReplacement("Maykıl")
+        compose.onNodeWithText(context.getString(ReaderR.string.tools_name_try)).performClick()
+        compose.onNodeWithText(context.getString(ReaderR.string.tools_name_save)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("ttsNameTry:Maykıl", "ttsNameSave:Maykıl"), actions)
+            state = state.update(
+                "r.tool.mode" to "relink", "r.tool.text" to "Old source",
+                "r.tool.relinkMatches" to listOf("42" to "New source"),
+            )
+        }
+        compose.onNodeWithTag("relink-dialog").assertIsDisplayed()
+        compose.onNodeWithText("New source").performClick()
+        compose.runOnIdle { assertEquals("relinkSelect:42", actions.last()) }
     }
 
     @Test fun phoneStylePanelLeavesRoomForTheSidePenStrip() {
