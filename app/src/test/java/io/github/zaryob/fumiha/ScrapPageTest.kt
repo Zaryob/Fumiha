@@ -198,6 +198,23 @@ class ScrapPageTest {
     }
 
     @Test
+    fun aPageOnItsSideIsWiderThanTallKeepsItsShapeAndPassesItOn() {
+        val sideways = ScrapPage(landscape = true)
+        assertEquals(SCRAP_HEIGHT, sideways.width)
+        assertEquals(SCRAP_WIDTH, sideways.height)
+        // Turned, an empty page is still something to keep.
+        assertFalse(sideways.isEmpty)
+        assertTrue(listOf(ScrapPage(template = "grid", landscape = true)).followingPage().landscape)
+        assertTrue(listOf(ScrapPage(template = "day@2026-12-17", landscape = true)).followingPage().landscape)
+
+        // Things go as far right as the wider sheet, and no further down than its shorter side.
+        val item = ScrapItem("t-1", "text", 0f, 0f, 400f, "x", h = 100f)
+        val placed = sideways.placed(item, 5_000f, 5_000f).items.single()
+        assertEquals(SCRAP_HEIGHT - 400f, placed.x)
+        assertEquals(SCRAP_WIDTH - 100f, placed.y)
+    }
+
+    @Test
     fun aPlannerGoesOnToTheNextDayOrWeek() {
         assertEquals("day@2027-01-01", listOf(ScrapPage(template = "day@2026-12-31")).followingPage().template)
         assertEquals("week@2026-12-21", listOf(ScrapPage(template = "week@2026-12-14")).followingPage().template)

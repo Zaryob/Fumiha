@@ -557,9 +557,9 @@ private fun DrawScope.drawScrapStroke(stroke: ScrapStroke, scale: Float, colorSc
 internal fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean, modifier: Modifier) {
     BoxWithConstraints(modifier.border(1.dp, Ink)) {
         val density = LocalDensity.current
-        val scale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
-        val height = with(density) { (SCRAP_HEIGHT * scale).toDp() }
-        PaperTemplateSurface(page.template ?: notebookTemplate, Modifier.fillMaxWidth().height(height).clipToBounds()) {
+        val scale = with(density) { maxWidth.toPx() / page.width }
+        val height = with(density) { (page.height * scale).toDp() }
+        PaperTemplateSurface(page.template ?: notebookTemplate, Modifier.fillMaxWidth().height(height).clipToBounds(), tileUnitPx = scale) {
             val renderer = LocalNativeStrokeRenderer.current
             Canvas(Modifier.fillMaxSize()) {
                 page.strokes.forEach { drawScrapStroke(it, scale, colorScreen, renderer) }
@@ -743,15 +743,17 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
     var boxTop by remember { mutableStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = if (hang) Alignment.TopCenter else Alignment.Center) {
         val density = LocalDensity.current
-        val widthScale = with(density) { maxWidth.toPx() / SCRAP_WIDTH }
-        val heightScale = with(density) { maxHeight.toPx() / SCRAP_HEIGHT }
+        val sheetUnitsWide = book.page.width
+        val sheetUnitsHigh = book.page.height
+        val widthScale = with(density) { maxWidth.toPx() / sheetUnitsWide }
+        val heightScale = with(density) { maxHeight.toPx() / sheetUnitsHigh }
         // A short, wide pane (the notebook under a book) would shrink the page to a stamp; there the
         // page takes the width and scrolls instead.
         val scale = if (heightScale < widthScale * SHEET_SCROLL_RATIO) widthScale else min(widthScale, heightScale)
         if (scale <= 0f) return@BoxWithConstraints
-        val tall = with(density) { SCRAP_HEIGHT * scale > maxHeight.toPx() + 1f }
-        val sheetWidth = with(density) { (SCRAP_WIDTH * scale).toDp() }
-        val sheetHeight = with(density) { (SCRAP_HEIGHT * scale).toDp() }
+        val tall = with(density) { sheetUnitsHigh * scale > maxHeight.toPx() + 1f }
+        val sheetWidth = with(density) { (sheetUnitsWide * scale).toDp() }
+        val sheetHeight = with(density) { (sheetUnitsHigh * scale).toDp() }
         val latest by rememberUpdatedState(book)
         var band by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
         var movePreview by remember { mutableStateOf<ScrapPage?>(null) }
@@ -766,7 +768,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
         val keyboard = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
         val windowHeight = androidx.compose.ui.platform.LocalView.current.rootView.height
         val editingItem = book.editing?.let { id -> page.items.firstOrNull { it.id == id } }
-        val sheetTop = if (tall || hang) 0f else with(density) { (maxHeight.toPx() - SCRAP_HEIGHT * scale) / 2f }
+        val sheetTop = if (tall || hang) 0f else with(density) { (maxHeight.toPx() - sheetUnitsHigh * scale) / 2f }
         val lift = if (keyboard > 0 && editingItem != null && windowHeight > 0) {
             val itemBottom = boxTop + sheetTop + (editingItem.y + editingItem.h) * scale + with(density) { 24.dp.toPx() }
             (itemBottom - (windowHeight - keyboard)).coerceAtLeast(0f)
@@ -777,7 +779,8 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
         ) {
         PaperTemplateSurface(
             template,
-            Modifier.graphicsLayer { translationY = -lift }.size(sheetWidth, sheetHeight).border(1.dp, Ink).clipToBounds()
+            tileUnitPx = scale,
+            modifier = Modifier.graphicsLayer { translationY = -lift }.size(sheetWidth, sheetHeight).border(1.dp, Ink).clipToBounds()
                 .testTag("scrapbook-sheet").onGloballyPositioned {
                     book.sheetBounds = it.boundsInRoot()
                     val writable = book.mode == "pen" && book.pending == null && book.editing == null

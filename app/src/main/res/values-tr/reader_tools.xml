@@ -270,6 +270,8 @@
     <string name="scrap_notebooks">Defterler</string>
     <string name="scrap_cover">Kapak</string>
     <string name="scrap_cover_page">Kapak yerine son sayfayı göster</string>
+    <string name="scrap_orientation_portrait">Dikey</string>
+    <string name="scrap_orientation_landscape">Yatay</string>
     <string name="scrap_dated_heading">Tarihli sayfalar</string>
     <string name="scrap_dated_none">Yok</string>
     <string name="scrap_dated_daily">Günlük, %1$d gün</string>

@@ -123,13 +123,16 @@ internal fun NewNotebookCreatorPane(
     var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
     // A planner: its pages carry the days or weeks from now on.
     var dated by rememberSaveable { mutableStateOf<DatedPlanner?>(null) }
+    var landscape by rememberSaveable { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
     BackHandler(onBack = onCancel)
     Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
         ShelfScreenBar(stringResource(R.string.scrap_new_notebook), onCancel) {
             WordAction(stringResource(R.string.scrap_create), Modifier.testTag("notebook-create-confirm"), strong = true) {
                 model.createNotebook(title, paper, cloth = NotebookCover(pattern, color).encode(),
-                    pageTemplates = dated?.let { plannerPages(it, LocalDate.now(), locale) }.orEmpty())
+                    firstPages = dated?.let { plannerPages(it, LocalDate.now(), locale) }.orEmpty()
+                        .map { ScrapPage(template = it, landscape = landscape) },
+                    landscape = landscape)
                 onCreated()
             }
         }
@@ -160,6 +163,13 @@ internal fun NewNotebookCreatorPane(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ScopeButton(stringResource(R.string.scrap_orientation_portrait), !landscape, "notebook-orientation-portrait") {
+                landscape = false
+            }
+            ScopeButton(stringResource(R.string.scrap_orientation_landscape), landscape, "notebook-orientation-landscape") {
+                landscape = true
+            }
+            Box(Modifier.width(1.dp).height(32.dp).background(Ink))
             Text(stringResource(R.string.scrap_dated_heading), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             ScopeButton(stringResource(R.string.scrap_dated_none), dated == null, "notebook-dated-none") { dated = null }
             ScopeButton(stringResource(R.string.scrap_dated_daily, PLANNER_DAYS), dated == DatedPlanner.DAY, "notebook-dated-day") {
@@ -240,6 +250,15 @@ internal fun NotebookTemplatePickerPane(
             if (wholeNotebook && book.hasOwnPapers) {
                 ScopeButton(stringResource(R.string.scrap_template_every_page), everyPage, "template-scope-every-page") {
                     everyPage = !everyPage
+                }
+            }
+            // Only a page with nothing on it turns: what is on it would fall off the other shape.
+            if (!wholeNotebook && book.page.items.isEmpty() && book.page.strokes.isEmpty()) {
+                ScopeButton(stringResource(R.string.scrap_orientation_portrait), !book.page.landscape, "template-orientation-portrait") {
+                    book.setPageLandscape(false)
+                }
+                ScopeButton(stringResource(R.string.scrap_orientation_landscape), book.page.landscape, "template-orientation-landscape") {
+                    book.setPageLandscape(true)
                 }
             }
             if (!wholeNotebook && pageTemplate != null) {

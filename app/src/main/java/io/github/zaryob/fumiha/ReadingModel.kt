@@ -299,7 +299,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         coverTemplate: String? = null,
         linkToBook: Boolean = true,
         cloth: String = "",
-        pageTemplates: List<String> = emptyList(),
+        /** The notebook's first pages, as a planner or a PDF lays them out; empty for one page of [paperTemplate]. */
+        firstPages: List<ScrapPage> = emptyList(),
+        /** Whether the first page lies on its side; pages added after follow it. */
+        landscape: Boolean = false,
     ): String {
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
@@ -315,10 +318,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (isCustomTemplateId(paper)) warmCustomTemplateBitmap(paper)
         write {
             repository.createStudyNotebook(id, cleanTitle, NotePaperTemplate(paper), bookKey, cloth)
-            if (pageTemplates.isNotEmpty()) {
-                repository.saveStudyPages(id, pageTemplates.mapIndexed { index, template -> index to ScrapPage(template = template).encode() })
-            } else if (cover != null) {
-                repository.saveStudyPages(id, listOf(0 to ScrapPage(template = cover).encode()))
+            if (firstPages.isNotEmpty()) {
+                repository.saveStudyPages(id, firstPages.mapIndexed { index, page -> index to page.encode() })
+            } else if (cover != null || landscape) {
+                repository.saveStudyPages(id, listOf(0 to ScrapPage(template = cover, landscape = landscape).encode()))
             }
             refreshStudyNotebooks(id, reload = true)
             loadNotebookPreviews()
@@ -411,7 +414,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     return@launch
                 }
                 templateBitmapRevision++
-                createNotebook(pending.displayName, state.noteTemplate(), linkToBook = false, pageTemplates = papers.map { it.id })
+                createNotebook(pending.displayName, state.noteTemplate(), linkToBook = false,
+                    firstPages = papers.map { ScrapPage(template = it.paper.id, landscape = it.sideways) })
                 onMade()
             } finally {
                 pdfNotebookProgress = null

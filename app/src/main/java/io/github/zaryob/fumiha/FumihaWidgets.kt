@@ -25,6 +25,7 @@ import io.github.zaryob.fumiha.prototype.ui.percentText
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -294,7 +295,11 @@ internal object FumihaWidgets {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
-        val scale = width / SCRAP_WIDTH
+        // A page on its side is shown whole, centred in the upright frame.
+        val scale = min(width / page.width, height / page.height)
+        val unshifted = canvas.save()
+        canvas.translate((width - page.width * scale) / 2f, (height - page.height * scale) / 2f)
+        canvas.clipRect(0f, 0f, page.width * scale, page.height * scale)
         drawPaper(canvas, page.template ?: notebook.template.id, scale)
         val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f; color = 0xFF8A867E.toInt() }
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB5B1A8.toInt() }
@@ -331,6 +336,7 @@ internal object FumihaWidgets {
             }
             canvas.drawPath(path, ink)
         }
+        canvas.restoreToCount(unshifted)
         outline(canvas)
         return bitmap
     }

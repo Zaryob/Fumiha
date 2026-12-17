@@ -36,6 +36,9 @@ import org.json.JSONObject
 /** A paper the user brought. One made [forPage] is a page of a PDF turned into a notebook, and is not offered in the picker. */
 data class CustomPaperTemplate(val id: String, val name: String, val createdAt: Long, val forPage: Boolean = false)
 
+/** A page of a PDF made into paper, and whether it lies on its side. */
+data class PdfPagePaper(val paper: CustomPaperTemplate, val sideways: Boolean)
+
 sealed interface CustomTemplateImportResult {
     data class Imported(val template: CustomPaperTemplate) : CustomTemplateImportResult
     data class NeedsPdfPageChoice(val uri: Uri, val displayName: String, val pageCount: Int) : CustomTemplateImportResult
@@ -162,9 +165,9 @@ internal class CustomPaperTemplateStore(
      * Makes every page of a PDF, up to [PDF_NOTEBOOK_MAX_PAGES], a paper of its own for a page of a
      * notebook, in order. [onProgress] hears how many are done. Null if the file cannot be read.
      */
-    suspend fun importPdfPages(uri: Uri, displayName: String, onProgress: (Int) -> Unit = {}): List<CustomPaperTemplate>? =
+    suspend fun importPdfPages(uri: Uri, displayName: String, onProgress: (Int) -> Unit = {}): List<PdfPagePaper>? =
         withContext(Dispatchers.IO) {
-            val made = mutableListOf<CustomPaperTemplate>()
+            val made = mutableListOf<PdfPagePaper>()
             try {
                 val pfd = openPdfDescriptor(uri) ?: return@withContext null
                 pfd.use { descriptor ->
@@ -172,8 +175,10 @@ internal class CustomPaperTemplateStore(
                     try {
                         val count = min(renderer.pageCount, PDF_NOTEBOOK_MAX_PAGES)
                         for (index in 0 until count) {
-                            val rendered = renderPdfPageToTemplateBitmap(renderer, index)
-                            made += persistTemplateBitmap(rendered, "$displayName · ${index + 1}", forPage = true)
+                            // A page wider than it is tall keeps its shape, on a page turned on its side.
+                            val rendered = renderPdfPageToTemplateBitmap(renderer, index, keepSideways = true)
+                            val sideways = rendered.width > rendered.height
+                            made += PdfPagePaper(persistTemplateBitmap(rendered, "$displayName · ${index + 1}", forPage = true), sideways)
                             rendered.recycle()
                             onProgress(index + 1)
                         }
@@ -184,7 +189,7 @@ internal class CustomPaperTemplateStore(
                 made.takeIf { it.isNotEmpty() }
             } catch (e: Exception) {
                 // Half a notebook is no use: what was made is taken away again.
-                forgetPagePapers(made.mapTo(HashSet()) { it.id })
+                forgetPagePapers(made.mapTo(HashSet()) { it.paper.id })
                 if (e is CancellationException) throw e
                 null
             }
@@ -256,27 +261,30 @@ internal class CustomPaperTemplateStore(
         Unit
     }
 
-    private fun renderPdfPageToTemplateBitmap(renderer: PdfRenderer, pageIndex: Int): Bitmap {
+    private fun renderPdfPageToTemplateBitmap(renderer: PdfRenderer, pageIndex: Int, keepSideways: Boolean = false): Bitmap {
         val page = renderer.openPage(pageIndex)
         try {
             val pw = page.width.coerceAtLeast(1).toFloat()
             val ph = page.height.coerceAtLeast(1).toFloat()
-            val scale = min(TEMPLATE_WIDTH / pw, TEMPLATE_HEIGHT / ph)
+            val sideways = keepSideways && pw > ph
+            val outWidth = if (sideways) TEMPLATE_HEIGHT else TEMPLATE_WIDTH
+            val outHeight = if (sideways) TEMPLATE_WIDTH else TEMPLATE_HEIGHT
+            val scale = min(outWidth / pw, outHeight / ph)
             val dstW = pw * scale
             val dstH = ph * scale
-            val left = (TEMPLATE_WIDTH - dstW) / 2f
-            val top = (TEMPLATE_HEIGHT - dstH) / 2f
+            val left = (outWidth - dstW) / 2f
+            val top = (outHeight - dstH) / 2f
             val matrix = Matrix().apply {
                 postScale(scale, scale)
                 postTranslate(left, top)
             }
             val clip = Rect(
-                left.roundToInt().coerceIn(0, TEMPLATE_WIDTH),
-                top.roundToInt().coerceIn(0, TEMPLATE_HEIGHT),
-                (left + dstW).roundToInt().coerceIn(0, TEMPLATE_WIDTH),
-                (top + dstH).roundToInt().coerceIn(0, TEMPLATE_HEIGHT),
+                left.roundToInt().coerceIn(0, outWidth),
+                top.roundToInt().coerceIn(0, outHeight),
+                (left + dstW).roundToInt().coerceIn(0, outWidth),
+                (top + dstH).roundToInt().coerceIn(0, outHeight),
             )
-            val output = Bitmap.createBitmap(TEMPLATE_WIDTH, TEMPLATE_HEIGHT, Bitmap.Config.ARGB_8888)
+            val output = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
             output.eraseColor(Color.WHITE)
             page.render(output, clip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             return output

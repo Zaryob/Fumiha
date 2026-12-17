@@ -271,6 +271,8 @@
     <string name="scrap_notebooks">ノート</string>
     <string name="scrap_cover">表紙</string>
     <string name="scrap_cover_page">表紙の代わりに最後のページを表示</string>
+    <string name="scrap_orientation_portrait">縦</string>
+    <string name="scrap_orientation_landscape">横</string>
     <string name="scrap_dated_heading">日付入りページ</string>
     <string name="scrap_dated_none">なし</string>
     <string name="scrap_dated_daily">日別（%1$d日）</string>

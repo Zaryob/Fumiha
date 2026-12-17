@@ -58,6 +58,8 @@ fun PaperTemplateSurface(
     template: String,
     modifier: Modifier = Modifier,
     surfaceColor: Color = PaperLift,
+    /** Pixels to a page unit for papers that repeat; by default half a dp, off the page shape. */
+    tileUnitPx: Float? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val bmp = if (isCustomTemplateId(template)) LocalCustomTemplateBitmap.current(template) else null
@@ -69,7 +71,7 @@ fun PaperTemplateSurface(
         Canvas(Modifier.matchParentSize()) {
             drawIntoCanvas {
                 // Off the page shape, one page unit is half a dp: dots 24dp apart whatever the pad's size.
-                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb(), 0.5.dp.toPx(), words)
+                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb(), tileUnitPx ?: 0.5.dp.toPx(), words)
             }
         }
         content()

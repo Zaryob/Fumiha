@@ -1096,7 +1096,7 @@ class ReadingActivity : FragmentActivity() {
                 // The width in pixels the engine drew with, so the kept stroke is as thick as the one written.
                 val current = notePen(model.state, sheet, density)
                 val scribbled = notebook.commitPenStroke(
-                    samples, current.tool, current.widthPx / sheet.width * SCRAP_WIDTH, current.color,
+                    samples, current.tool, current.widthPx / sheet.width * notebook.page.width, current.color,
                     eraseMode = if (erasing) model.state.eraseModeFor(current.tool) else null,
                     scribbleErase = model.state.penScribbleErase(),
                 )

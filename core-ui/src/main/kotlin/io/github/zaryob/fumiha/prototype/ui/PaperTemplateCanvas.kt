@@ -41,6 +41,9 @@ private val TILED_STEPS = mapOf(
     "grid" to 50f, "grid-small" to 30f, "vertical" to 55f, "isometric" to 40f, "hexagon" to 30f,
 )
 
+/** Layouts whose squares or scales would be wrong stretched across a page on its side. */
+private val SQUARE_LAYOUTS = setOf("mm-paper", "char-grid", "semi-log", "log-log")
+
 private const val TAN_30 = 0.57735026f
 private const val SQRT_3 = 1.7320508f
 
@@ -178,9 +181,13 @@ fun drawPaperTemplate(
         if (resolvedId == "blank") return
 
         val pageShaped = kotlin.math.abs(width / height - LOGICAL_WIDTH / LOGICAL_HEIGHT) <= PAGE_SHAPE_TOLERANCE
+        val sidewaysPage = kotlin.math.abs(width / height - LOGICAL_HEIGHT / LOGICAL_WIDTH) <= PAGE_SHAPE_TOLERANCE
         val step = TILED_STEPS[resolvedId]
         when {
             pageShaped -> TemplateViewport(canvas, width, height, backgroundColor, scratch, words).drawBuiltIn(resolvedId)
+            // A page on its side: a layout is laid out across the whole of it, unless its squares must stay square.
+            sidewaysPage && step == null && resolvedId !in SQUARE_LAYOUTS ->
+                TemplateViewport(canvas, width, height, backgroundColor, scratch, words).drawBuiltIn(resolvedId)
             // A note pad or an ink strip: repeat the paper over all of it, at one scale for both directions.
             step != null -> drawTiled(canvas, width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH), scratch)
             // A layout or a cover has one right shape: fit the whole page and centre it.

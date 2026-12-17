@@ -32,13 +32,13 @@ import io.github.zaryob.fumiha.data.LibraryDatabase
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.NotePaperTemplate
 import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.datedTemplate
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
-import io.github.zaryob.fumiha.engine.DatedPlanner
-import io.github.zaryob.fumiha.engine.datedTemplate
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -738,6 +738,57 @@ class ScrapbookTest {
         }
     }
 
+    @Test fun aNotebookOnItsSideHasWidePagesAndThePenFillsThem(): Unit = runBlocking {
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
+                m.dispatch("notesIndex")
+            }
+        }
+        val title = "Yatay-${UUID.randomUUID()}"
+        var createdId: String? = null
+        try {
+            compose.setContent {
+                PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                    ScrapbookPane(model, model.state, "full", Modifier.size(900.dp, 1100.dp), model::dispatch)
+                }
+            }
+            compose.onNodeWithTag("notebook-index-new").performClick()
+            compose.onNodeWithTag("notebook-create-title").performTextInput(title)
+            compose.onNodeWithTag("notebook-orientation-landscape").performClick()
+            compose.onNodeWithTag("notebook-create-confirm").performClick()
+            compose.waitForIdle()
+            withContext(Dispatchers.Main) {
+                withTimeout(5_000) {
+                    while (true) {
+                        val id = model.state.studyNotebooks().firstOrNull { it.title == title }?.id
+                        if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded && model.scrapbook.page.landscape) break
+                        delay(25)
+                    }
+                }
+                createdId = model.scrapbook.notebookId
+            }
+            compose.waitForIdle()
+            val sheet = compose.onNodeWithTag("scrapbook-sheet").fetchSemanticsNode().boundsInRoot
+            assertTrue("A page on its side is wider than tall: $sheet", sheet.width > sheet.height)
+            withContext(Dispatchers.Main) {
+                val book = model.scrapbook
+                // The pens measure an upright sheet; their far corner is the wide sheet's far corner.
+                book.commitPenStroke(
+                    listOf(InkSample(0f, 0f), InkSample(1000f, 1333f)), "pen", 3f, "#1E1D1B",
+                    eraseMode = null, scribbleErase = false,
+                )
+                assertEquals(SCRAP_HEIGHT to SCRAP_WIDTH, book.page.strokes.single().points.last())
+                book.addPage()
+                assertTrue(book.page.landscape)
+                book.setPageLandscape(false)
+                assertFalse(book.page.landscape)
+            }
+        } finally {
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }
+        }
+    }
+
     @Test fun aWeeklyPlannerHasAPageForEachWeekAndGoesOn(): Unit = runBlocking {
         val model = withContext(Dispatchers.Main) {
             ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
@@ -877,7 +928,9 @@ class ScrapbookTest {
         val doc = AndroidPdfDocument()
         try {
             repeat(3) { idx ->
-                val p = doc.startPage(AndroidPdfDocument.PageInfo.Builder(300, 400, idx + 1).create())
+                // The last page lies on its side.
+                val info = if (idx == 2) AndroidPdfDocument.PageInfo.Builder(400, 300, idx + 1) else AndroidPdfDocument.PageInfo.Builder(300, 400, idx + 1)
+                val p = doc.startPage(info.create())
                 p.canvas.drawRect(30f, 30f + idx * 60f, 150f, 90f + idx * 60f, Paint().apply { color = AndroidColor.BLACK })
                 doc.finishPage(p)
             }
@@ -923,6 +976,7 @@ class ScrapbookTest {
                 val papers = model.scrapbook.pages.map { checkNotNull(it.template) }
                 assertTrue(papers.all { it.startsWith("custom:") })
                 assertEquals(3, papers.toSet().size)
+                assertEquals(listOf(false, false, true), model.scrapbook.pages.map { it.landscape })
                 // The pages are the notebook's, not papers to pick from.
                 assertTrue(model.customTemplates.none { it.id in papers })
                 papers
@@ -943,6 +997,9 @@ class ScrapbookTest {
     }
 
     @Test fun pageTemplateRoundTripsThroughJsonAndUndo(): Unit = runBlocking(Dispatchers.Main) {
+        // A page on its side stays on its side once stored; an upright one stores nothing for it.
+        assertTrue(decodeScrapPage(ScrapPage(landscape = true).encode()).landscape)
+        assertFalse(ScrapPage(template = "dot").encode().contains("landscape"))
         val encoded = listOf(ScrapPage(template = "cover-minimal"), ScrapPage()).encodeNonEmptyPages()
         assertEquals(1, encoded.size)
         assertEquals("cover-minimal", decodeScrapPage(encoded.single().second).template)

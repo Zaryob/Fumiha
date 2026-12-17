@@ -270,6 +270,8 @@
     <string name="scrap_notebooks">Notebooks</string>
     <string name="scrap_cover">Cover</string>
     <string name="scrap_cover_page">Show the last page instead of a cover</string>
+    <string name="scrap_orientation_portrait">Portrait</string>
+    <string name="scrap_orientation_landscape">Landscape</string>
     <string name="scrap_dated_heading">Dated pages</string>
     <string name="scrap_dated_none">None</string>
     <string name="scrap_dated_daily">Daily, %1$d days</string>

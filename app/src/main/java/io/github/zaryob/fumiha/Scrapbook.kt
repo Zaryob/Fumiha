@@ -121,8 +121,14 @@ internal data class ScrapPage(
     val items: List<ScrapItem> = emptyList(),
     val strokes: List<ScrapStroke> = emptyList(),
     val template: String? = null,
+    /** A page turned on its side: wider than it is tall. */
+    val landscape: Boolean = false,
 ) {
-    val isEmpty get() = items.isEmpty() && strokes.isEmpty() && template == null
+    val isEmpty get() = items.isEmpty() && strokes.isEmpty() && template == null && !landscape
+
+    /** The sheet's size in sheet units. */
+    val width: Float get() = if (landscape) SCRAP_HEIGHT else SCRAP_WIDTH
+    val height: Float get() = if (landscape) SCRAP_WIDTH else SCRAP_HEIGHT
 
     fun itemAt(x: Float, y: Float): ScrapItem? = items.lastOrNull { it.contains(x, y) }
     fun strokeAt(x: Float, y: Float): ScrapStroke? = strokes.lastOrNull { it.near(x, y, 14f) }
@@ -136,8 +142,8 @@ internal data class ScrapPage(
         val boxes = items.filter { it.id in ids }.map { Rect(it.x, it.y, it.x + it.w, it.bottom) } +
             strokes.filter { it.id in ids }.map { Rect(it.left, it.top, it.right, it.bottom) }
         if (boxes.isEmpty()) return this
-        val x = dx.coerceIn(-boxes.minOf { it.left }.coerceAtLeast(0f), (SCRAP_WIDTH - boxes.maxOf { it.right }).coerceAtLeast(0f))
-        val y = dy.coerceIn(-boxes.minOf { it.top }.coerceAtLeast(0f), (SCRAP_HEIGHT - boxes.maxOf { it.bottom }).coerceAtLeast(0f))
+        val x = dx.coerceIn(-boxes.minOf { it.left }.coerceAtLeast(0f), (width - boxes.maxOf { it.right }).coerceAtLeast(0f))
+        val y = dy.coerceIn(-boxes.minOf { it.top }.coerceAtLeast(0f), (height - boxes.maxOf { it.bottom }).coerceAtLeast(0f))
         return copy(
         items = items.map { item ->
             if (item.id !in ids) item else item.copy(x = item.x + x, y = item.y + y)
@@ -152,7 +158,7 @@ internal data class ScrapPage(
         copy(items = items.filterNot { it.id in ids }, strokes = strokes.filterNot { it.id in ids })
 
     /** An item dropped at a point, kept inside the sheet. */
-    fun placed(item: ScrapItem, x: Float, y: Float): ScrapPage = copy(items = items + item.at(x, y))
+    fun placed(item: ScrapItem, x: Float, y: Float): ScrapPage = copy(items = items + item.at(x, y, width, height))
 
     /**
      * The first free spot for an item of this size, scanning down the left margin: where
@@ -160,7 +166,7 @@ internal data class ScrapPage(
      */
     fun firstFreeSpot(width: Float, height: Float): Pair<Float, Float>? {
         var y = SCRAP_MARGIN
-        while (y + height <= SCRAP_HEIGHT - SCRAP_MARGIN) {
+        while (y + height <= this.height - SCRAP_MARGIN) {
             val blocker = items.filter { it.x < SCRAP_MARGIN + width && it.x + it.w > SCRAP_MARGIN && it.y < y + height && it.bottom > y }
                 .maxOfOrNull { it.bottom }
             val ink = strokes.filter { it.left < SCRAP_MARGIN + width && it.right > SCRAP_MARGIN && it.top < y + height && it.bottom > y }
@@ -172,10 +178,10 @@ internal data class ScrapPage(
     }
 }
 
-internal fun ScrapItem.at(x: Float, y: Float): ScrapItem {
-    val width = w.coerceIn(1f, SCRAP_WIDTH)
-    val height = (if (h > 0f) h else estimateScrapHeight(text, width, isQuote)).coerceIn(40f, SCRAP_HEIGHT)
-    return copy(x = x.coerceIn(0f, SCRAP_WIDTH - width), y = y.coerceIn(0f, SCRAP_HEIGHT - height), w = width, h = height)
+internal fun ScrapItem.at(x: Float, y: Float, sheetWidth: Float = SCRAP_WIDTH, sheetHeight: Float = SCRAP_HEIGHT): ScrapItem {
+    val width = w.coerceIn(1f, sheetWidth)
+    val height = (if (h > 0f) h else estimateScrapHeight(text, width, isQuote)).coerceIn(40f, sheetHeight)
+    return copy(x = x.coerceIn(0f, sheetWidth - width), y = y.coerceIn(0f, sheetHeight - height), w = width, h = height)
 }
 
 /** What a notebook shows in the list of notebooks. */
@@ -241,12 +247,16 @@ internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
     return pages
 }
 
-/** The page to put after these: on the same paper as the last one, except that a cover is not repeated. */
+/**
+ * The page to put after these: on the same paper and the same way round as the last one, except
+ * that a cover is not repeated.
+ */
 internal fun List<ScrapPage>.followingPage(): ScrapPage {
     val last = lastOrNull()?.template
+    val landscape = lastOrNull()?.landscape == true
     // A planner goes on to the next day or week.
-    datedTemplate(last)?.let { return ScrapPage(template = it.next().id) }
-    return ScrapPage(template = last?.takeUnless(::isCoverTemplateId))
+    datedTemplate(last)?.let { return ScrapPage(template = it.next().id, landscape = landscape) }
+    return ScrapPage(template = last?.takeUnless(::isCoverTemplateId), landscape = landscape)
 }
 
 /** The pages with the one at [index] taken out. */
@@ -299,7 +309,7 @@ internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry
         val drawingHeight = ink.maxOf { it.bottom } + SCRAP_GAP
         placeOnTail(inkWidth, drawingHeight) { target, x, y ->
             val moved = ink.map { stroke ->
-                stroke.copy(points = stroke.points.map { (px, py) -> (px + x).coerceIn(0f, SCRAP_WIDTH) to (py + y).coerceIn(0f, SCRAP_HEIGHT) })
+                stroke.copy(points = stroke.points.map { (px, py) -> (px + x).coerceIn(0f, target.width) to (py + y).coerceIn(0f, target.height) })
             }
             target.copy(strokes = target.strokes + moved)
         }
@@ -387,9 +397,9 @@ internal fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyE
                     w = stroke.width,
                     c = stroke.color,
                     pts = stroke.points.joinToString(" ") { (x, y) ->
-                        "${(x.coerceIn(0f, SCRAP_WIDTH) * 10).toInt() / 10f},${(y.coerceIn(0f, SCRAP_HEIGHT) * 10).toInt() / 10f}"
+                        "${(x.coerceIn(0f, page.width) * 10).toInt() / 10f},${(y.coerceIn(0f, page.height) * 10).toInt() / 10f}"
                     },
-                    paperAspect = SCRAP_WIDTH / SCRAP_HEIGHT,
+                    paperAspect = page.width / page.height,
                 )
             }
             add(
@@ -405,6 +415,7 @@ internal fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyE
 
 internal fun ScrapPage.encode(): String = JSONObject().apply {
     if (!template.isNullOrEmpty()) put("template", template)
+    if (landscape) put("landscape", true)
     put("items", JSONArray(items.map { item ->
         JSONObject().put("id", item.id).put("kind", item.kind).put("x", item.x.toDouble()).put("y", item.y.toDouble())
             .put("w", item.w.toDouble()).put("h", item.h.toDouble()).put("text", item.text).put("bookKey", item.bookKey)
@@ -451,6 +462,7 @@ internal fun decodeScrapPage(raw: String): ScrapPage = runCatching {
             )
         }.filter { it.points.isNotEmpty() },
         template = json.optString("template").trim().takeIf(::isValidPaperTemplateId),
+        landscape = json.optBoolean("landscape", false),
     )
 }.getOrDefault(ScrapPage())
 
@@ -730,6 +742,12 @@ internal class ScrapbookController(
     val hasOwnPapers: Boolean
         get() = pages.any { it.template != null && !isCoverTemplateId(it.template) }
 
+    /** Turns an empty page on its side or upright again; a page with something on it stays as it is. */
+    fun setPageLandscape(landscape: Boolean) {
+        finishEditing()
+        edit(remember = true) { if (it.items.isEmpty() && it.strokes.isEmpty()) it.copy(landscape = landscape) else it }
+    }
+
     /** Keeps the page as it is now as one undo step, for an edit that then changes it many times. */
     fun checkpoint() {
         if (loaded && pageIndex in pages.indices) remember(pages[pageIndex])
@@ -873,7 +891,7 @@ internal class ScrapbookController(
     private fun dropPosition(root: Offset): Offset? {
         if (root == Offset.Unspecified) return null
         val sheet = sheetBounds?.takeIf { loaded && !it.isEmpty && it.contains(root) } ?: return null
-        return Offset((root.x - sheet.left) * SCRAP_WIDTH / sheet.width, (root.y - sheet.top) * SCRAP_HEIGHT / sheet.height)
+        return Offset((root.x - sheet.left) * page.width / sheet.width, (root.y - sheet.top) * page.height / sheet.height)
     }
 
     /** Puts the waiting quote in the first free spot, on a new page if this one is full. */
@@ -892,7 +910,7 @@ internal class ScrapbookController(
 
     fun addText(x: Float, y: Float): String {
         val id = newId("t")
-        val width = min(520f, SCRAP_WIDTH - x.coerceIn(0f, SCRAP_WIDTH - 200f))
+        val width = min(520f, page.width - x.coerceIn(0f, page.width - 200f))
         edit { it.placed(ScrapItem(id, "text", 0f, 0f, max(200f, width), ""), x, y) }
         editing = id
         return id
@@ -923,6 +941,12 @@ internal class ScrapbookController(
         scribbleErase: Boolean,
     ): Boolean {
         if (samples.isEmpty()) return false
+        // The pens measure every sheet as an upright one; a sheet on its side is stretched to fit.
+        val sheet = page
+        @Suppress("NAME_SHADOWING")
+        val samples = if (!sheet.landscape) samples else samples.map {
+            it.copy(x = it.x * sheet.width / READER_INK_WIDTH, y = it.y * sheet.height / READER_INK_HEIGHT)
+        }
         if (eraseMode != null) {
             val sweep = samples.map { it.x to it.y }
             edit { it.erased(eraseMode, penEraserRadius(eraseMode), sweep) { newId("s") } }
