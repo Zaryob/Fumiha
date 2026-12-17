@@ -245,7 +245,7 @@ private fun ReadingScreen(
                 else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(1f - splitFraction).fillMaxWidth()
             }
             val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
-            val effectivePenDock = if (viewportWidth < 600.dp && state.s("r.pen.dock").isEmpty()) "top" else state.penDock()
+            val effectivePenDock = state.penDock()
             // The pen bar floats over the page: opening it must not resize or shift what is being read.
             val documentSurface = if (live) {
                 pageSurface.padding(bottom = footerHeight + sourceControlsHeight)

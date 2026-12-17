@@ -124,7 +124,11 @@ class ReducerTest {
         assertEquals(0.25, moved.fabY(), 0.0001)
         assertEquals("left", moved.penDock())
         assertEquals("top", moved.reduce("penDock:top").penDock())
-        assertEquals("left", moved.reduce("penDock:top").reduce("penDock:side").penDock())
+        val beside = moved.reduce("penDock:top").reduce("penDock:side")
+        assertEquals("left", beside.penDock())
+        assertEquals("side", beside.s("r.pen.dock"))
+        assertEquals("right", beside.reduce("fab:0.9:0.4").penDock())
+        assertEquals("bottom", beside.reduce("penDock:bottom").reduce("fab:0.9:0.4").penDock())
         assertEquals("left", moved.reduce("penDock:right").penDock())
     }
 

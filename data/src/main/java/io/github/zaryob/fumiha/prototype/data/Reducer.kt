@@ -164,8 +164,8 @@ internal class Reducer(private var state: UiState) {
             // A touch on the page folds the pen's bars and panels back into the pen button.
             "penFold" -> penFold()
             "penDock" -> {
-                // "side" follows the folded button's edge, so left and right are no longer pinned.
-                save("r.pen.dock", first.takeIf { it in listOf("top", "bottom") })
+                // Keep an explicit side choice while the button moves between edges.
+                save("r.pen.dock", first.takeIf { it in listOf("side", "top", "bottom") })
                 save("r.pen.sub", null)
             }
             "fab" -> {

@@ -309,7 +309,7 @@ internal fun PenBar(
             hasRedo = hasRedo,
         )
     }
-    val settings: @Composable (Dp, Dp) -> Unit = { width, height ->
+    val settings: @Composable (Dp, Dp, Dp) -> Unit = { width, maxPanelWidth, height ->
         if (panel != null) {
             PenPanel(
                 state = state,
@@ -318,12 +318,15 @@ internal fun PenBar(
                 maxHeight = height,
                 hasInk = hasInk,
                 clearAction = "clearink:$area",
+                dock = dock,
+                maxWidth = maxPanelWidth,
             )
         }
     }
     if (vertical) {
         val length = (maxHeight - BarEdge * 2).coerceAtLeast(120.dp)
-        val panelWidth = (maxWidth - BarThickness - BarEdge * 3).coerceAtMost(304.dp).coerceAtLeast(160.dp)
+        val maxPanelWidth = (maxWidth - BarThickness - BarEdge * 3).coerceAtLeast(160.dp)
+        val panelWidth = maxPanelWidth.coerceAtMost(304.dp)
         // Anchored to the pen button, the bar and its panel line up with the button's end of the edge.
         val align = when (anchoredEnd) {
             true -> Alignment.Bottom
@@ -334,18 +337,18 @@ internal fun PenBar(
             // The bar keeps to the button's end; a settings panel opens level with the top of the
             // bar, where its own buttons are, rather than at the far end of the column.
             val panelAlign = if (anchoredEnd != null) Modifier.align(Alignment.Top) else Modifier
-            if (dock == "right") Box(panelAlign) { settings(panelWidth, length) }
+            if (dock == "right") Box(panelAlign) { settings(panelWidth, maxPanelWidth, length) }
             strip(length)
-            if (dock == "left") Box(panelAlign) { settings(panelWidth, length) }
+            if (dock == "left") Box(panelAlign) { settings(panelWidth, maxPanelWidth, length) }
         }
     } else {
         val length = (maxWidth - BarEdge * 2).coerceAtLeast(160.dp)
         val panelWidth = length.coerceAtMost(328.dp)
         val panelHeight = (maxHeight - BarThickness - BarEdge * 3).coerceAtLeast(120.dp)
         Column(root, verticalArrangement = Arrangement.spacedBy(BarEdge), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (dock == "bottom") settings(panelWidth, panelHeight)
+            if (dock == "bottom") settings(panelWidth, length, panelHeight)
             strip(length)
-            if (dock != "bottom") settings(panelWidth, panelHeight)
+            if (dock != "bottom") settings(panelWidth, length, panelHeight)
         }
     }
 }
@@ -775,13 +778,15 @@ private fun PenPanel(
     maxHeight: Dp,
     hasInk: Boolean,
     clearAction: String,
+    dock: String = state.penDock(),
+    maxWidth: Dp = width,
 ) {
-    // On its side the screen is too short for the pen's settings one under another: they stand side by side.
-    val twoColumns = (kind == "style" || kind == "shapes") && maxHeight < PEN_STYLE_HEIGHT
+    // Only split into two side-by-side columns when horizontal space actually accommodates them.
+    val twoColumns = (kind == "style" || kind == "shapes") && maxHeight < PEN_STYLE_HEIGHT && maxWidth >= 420.dp
     Column(
         Modifier
             .registerOverlayBounds("penPanel")
-            .width(if (twoColumns) width * 1.9f else width)
+            .width(if (twoColumns) (width * 1.9f).coerceAtMost(maxWidth) else width)
             .heightIn(max = maxHeight)
             .clip(PanelShape)
             .background(Paper)
@@ -803,7 +808,7 @@ private fun PenPanel(
                     T(tr("Vazgeç"), "lassoCancel", horizontalPadding = 10.dp)
                 }
             }
-            "dock" -> PenDockPanel(state)
+            "dock" -> PenDockPanel(dock)
             else -> PenMorePanel(state)
         }
     }
@@ -1410,8 +1415,8 @@ private fun PenMorePanel(state: UiState) {
 }
 
 @Composable
-private fun PenDockPanel(state: UiState) {
-    val dock = state.penDock().let { if (it == "left" || it == "right") "side" else it }
+private fun PenDockPanel(effectiveDock: String) {
+    val dock = if (effectiveDock == "left" || effectiveDock == "right") "side" else effectiveDock
     PanelTitle(stringResource(R.string.reader_pen_dock))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(
