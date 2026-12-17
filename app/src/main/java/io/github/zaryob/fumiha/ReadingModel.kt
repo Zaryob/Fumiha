@@ -2297,6 +2297,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
             )
             displayedCoverage = null
+            if (document is PdfDocument && state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1) {
+                loadPdfReflow()
+            }
         } else if (document is PagedTextDocument) {
             val page = state.i("r.page")
             val navigation = if (command == "bookmarkGo") {

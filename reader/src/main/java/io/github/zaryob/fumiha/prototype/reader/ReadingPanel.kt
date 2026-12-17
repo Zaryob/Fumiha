@@ -359,7 +359,7 @@ private fun SubListBackRow(title: String, action: String = "set:r.more:null") {
 private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
     when (panel) {
         "toc" -> Contents(state, book, viewportHeight)
-        "look" -> if (flow) LookFlow(state) else LookFixed(state)
+        "look" -> if (flow && !book.fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
         "layout" -> LayoutPanel(state)
         "notebook" -> {
             val activeNb = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }
@@ -1628,21 +1628,22 @@ internal fun LabeledChoices(label: String, content: @Composable (Modifier) -> Un
 }
 
 @Composable
-private fun PdfLayoutChoices(mode: String) {
+private fun PdfLayoutChoices(mode: String, includeReflow: Boolean) {
     val splitLabel = stringResource(R.string.reader_pdf_layout_split)
-    val choices = listOf(
-        Choice("Orijinal", "set:r.pdf.layout:page", mode == "page"),
-        Choice("Kenar kırpma", "set:r.pdf.layout:crop", mode == "crop"),
-        Choice(splitLabel, "set:r.pdf.layout:split", mode == "split"),
-        Choice("Sütun", "set:r.pdf.layout:columns", mode == "columns"),
-        Choice("Çizgi roman", "set:r.pdf.layout:comic", mode == "comic"),
-        Choice("Özel bölgeler", "set:r.pdf.layout:custom", mode == "custom"),
-    )
+    val choices = buildList {
+        add(Choice("Orijinal", "set:r.pdf.layout:page", mode == "page"))
+        add(Choice("Kenar kırpma", "set:r.pdf.layout:crop", mode == "crop"))
+        if (includeReflow) add(Choice("Yeniden akıt", "set:r.pdf.layout:reflow", mode == "reflow"))
+        add(Choice(splitLabel, "set:r.pdf.layout:split", mode == "split"))
+        add(Choice("Sütun", "set:r.pdf.layout:columns", mode == "columns"))
+        add(Choice("Çizgi roman", "set:r.pdf.layout:comic", mode == "comic"))
+        add(Choice("Özel bölgeler", "set:r.pdf.layout:custom", mode == "custom"))
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < 500.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Segment(choices.subList(0, 3), Modifier.fillMaxWidth())
-                Segment(choices.subList(3, 6), Modifier.fillMaxWidth())
+                Segment(choices.subList(3, choices.size), Modifier.fillMaxWidth())
             }
         } else {
             Segment(choices, Modifier.fillMaxWidth())
@@ -1651,10 +1652,26 @@ private fun PdfLayoutChoices(mode: String) {
 }
 
 @Composable
-private fun LookFixed(state: UiState) {
+private fun LookFixed(state: UiState, isPdf: Boolean = true) {
     if (state.catalog != null) {
         val mode = state.s("r.pdf.layout", "page")
-        PdfLayoutChoices(mode)
+        if (mode == "reflow" && isPdf && state.s("r.more") == "fonts") {
+            SubListBackRow(tr("Yazı tipi"))
+            FontPreviewCards(state, includeDyslexic = true)
+            return
+        }
+        PdfLayoutChoices(mode, includeReflow = isPdf)
+        if (mode == "reflow" && isPdf) {
+            ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
+            BackgroundColorRow(state)
+            MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
+            ReaderControl(state, "r.f.line", "Satır aralığı", 1.1, 2.2, 0.05)
+            MarginPresetRow(state)
+            LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
+            Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
+            MenuListRow(label = stringResource(R.string.reader_layout_options), action = "panel:layout", lastRow = true)
+            return
+        }
         LayoutModeOptions(state, mode)
         LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
         if (state.s("r.pdf.zoom") == "manual") {

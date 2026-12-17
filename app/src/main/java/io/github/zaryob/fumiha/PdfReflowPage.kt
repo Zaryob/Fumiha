@@ -309,11 +309,11 @@ private fun ReflowEmptyCard(
             if (body != null) {
                 Text(body, color = cardSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             }
-            MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (primaryLabel != null) {
-                    T(primaryLabel, primaryAction, Modifier.weight(1f), selected = true)
+                    T(primaryLabel, primaryAction, Modifier.fillMaxWidth(), selected = true)
                 }
-                T(secondaryLabel, secondaryAction, Modifier.weight(1f))
+                T(secondaryLabel, secondaryAction, Modifier.fillMaxWidth())
             }
         }
     }
