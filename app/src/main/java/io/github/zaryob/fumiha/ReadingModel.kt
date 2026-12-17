@@ -4003,7 +4003,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     if (element == null && wanted == null) break
                     val text = (element as? Content.TextualElement)?.text
                     val chosen = wanted?.let { passage ->
-                        text?.let { passageStart(it, passage.before.orEmpty(), passage.highlight.orEmpty(), passage.after.orEmpty()) }
+                        val (before, picked, after) = Triple(passage.before.orEmpty(), passage.highlight.orEmpty(), passage.after.orEmpty())
+                        text?.let { passageStart(it, before, picked, after) ?: iterator.passageStart(before, picked, after) }
                     }
                     if (wanted != null && chosen == null) {
                         if (element != null && text != null) passed += text to element.locator

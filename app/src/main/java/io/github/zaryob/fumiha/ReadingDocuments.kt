@@ -39,8 +39,11 @@ import org.readium.r2.shared.publication.epub.layoutOf
 import org.readium.r2.shared.publication.presentation.presentation
 import org.readium.r2.shared.publication.services.content.content
 import org.readium.r2.shared.publication.services.positions
+import org.readium.r2.shared.publication.services.search.StringSearchService
 import org.readium.r2.shared.publication.services.search.search
+import org.readium.r2.shared.publication.services.search.searchServiceFactory
 import org.readium.r2.shared.util.Try
+import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.http.HttpClient
@@ -783,13 +786,14 @@ internal class EpubDocument private constructor(
         val iterator = publication.search(query) ?: return emptyList()
         try {
             val results = mutableListOf<TextTarget>()
+            val texts = HashMap<Url, SearchText?>()
             while (results.size < READER_SEARCH_LIMIT) {
                 coroutineContext.ensureActive()
                 val batch = iterator.next().getOrElse { throw IOException(it.message) } ?: break
                 results += batch.locators.take(READER_SEARCH_LIMIT - results.size).map { locator ->
                     val context = listOfNotNull(locator.text.before?.takeLast(42), locator.text.highlight, locator.text.after?.take(42))
                         .joinToString("").trim().ifBlank { locator.title ?: query }
-                    TextTarget(locator.locations.position ?: 0, context, locator.toJSON().toString())
+                    TextTarget(locator.locations.position ?: 0, context, printedPlace(locator, texts).toJSON().toString())
                 }
             }
             return results
@@ -798,9 +802,31 @@ internal class EpubDocument private constructor(
         }
     }
 
+    /**
+     * The place of a search result as the page can find it again: the search reads a chapter
+     * without its furigana, and the page holds them.
+     */
+    private suspend fun printedPlace(found: Locator, texts: MutableMap<Url, SearchText?>): Locator {
+        if (found.href !in texts) {
+            texts[found.href] = publication.get(found.href)?.let { resource ->
+                try {
+                    resource.read().getOrNull()?.decodeToString()
+                } finally {
+                    resource.close()
+                }
+            }?.let(::searchText)?.takeIf { it.aided }
+        }
+        val text = texts[found.href] ?: return found
+        val printed = text.printed(found.text.highlight ?: return found, found.locations.progression ?: return found)
+        return found.copy(text = printed ?: return found)
+    }
+
     override fun close() = publication.close()
 
     companion object {
+        @OptIn(ExperimentalReadiumApi::class)
+        private val searchWithoutAids = StringSearchService.createDefaultFactory(extractorFactory = SearchTextExtractorFactory())
+
         suspend fun open(context: Context, uri: Uri): EpubDocument {
             val url = uri.toAbsoluteUrl() ?: throw IOException("EPUB URI unavailable")
             val offline = object : HttpClient {
@@ -810,7 +836,14 @@ internal class EpubDocument private constructor(
             val asset = AssetRetriever(context.contentResolver, offline).retrieve(url)
                 .getOrElse { throw IOException(it.message) }
             val publication = try {
-                PublicationOpener(EpubParser()).open(asset, allowUserInteraction = false, onCreatePublication = { hyphenatePages() })
+                PublicationOpener(EpubParser()).open(
+                    asset,
+                    allowUserInteraction = false,
+                    onCreatePublication = {
+                        hyphenatePages()
+                        servicesBuilder.searchServiceFactory = searchWithoutAids
+                    },
+                )
                     .getOrElse { throw IOException(it.message) }
             } catch (error: Exception) {
                 asset.close()

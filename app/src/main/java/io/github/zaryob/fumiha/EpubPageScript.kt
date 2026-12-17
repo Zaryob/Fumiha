@@ -35,9 +35,11 @@ internal val EPUB_PAGE_SCRIPT = """
     if(!root)return null;
     var text='',nodes=[],offsets=[],space=true;
     var silent=/(?:^|\s)(?:doc-)?(?:$EPUB_SILENT_ROLES)(?=\s|$)/i;
+    var aid=/^(?:$EPUB_SILENT_TAGS)$/i;
     var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{
       acceptNode:function(n){
         if(n.nodeType===Node.TEXT_NODE)return NodeFilter.FILTER_ACCEPT;
+        if(aid.test(n.localName))return NodeFilter.FILTER_REJECT;
         return silent.test(n.getAttribute('epub:type')||'')||silent.test(n.getAttribute('role')||'')
           ?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP;
       }

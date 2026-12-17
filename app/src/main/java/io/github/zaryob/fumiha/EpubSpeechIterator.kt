@@ -3,6 +3,8 @@ package io.github.zaryob.fumiha
 import kotlinx.coroutines.CancellationException
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
@@ -11,20 +13,24 @@ import org.readium.r2.shared.util.Url
 
 // The page script skips the very same nodes when locating the sentence being spoken.
 internal const val EPUB_SILENT_ROLES = "footnote|footnotes|endnote|endnotes|noteref|pagebreak|pageheader|pagefooter"
+// Furigana says the word beside it a second time, in the letters it is read by.
+internal const val EPUB_SILENT_TAGS = "rt|rp"
 private val silentRole = Regex("""(?:^|\s)(?:doc-)?(?:$EPUB_SILENT_ROLES)(?=\s|$)""", RegexOption.IGNORE_CASE)
 
 /** Some EPUBs mark an enclosing aside as a note but Readium returns its paragraphs as ordinary body
- * text. Index just the marked passages of the current chapter, also when the WebView is asleep. */
+ * text, and it returns the furigana of a Japanese book along with the words. Index just the marked
+ * passages of the current chapter, also when the WebView is asleep. */
 @OptIn(ExperimentalReadiumApi::class)
 internal class EpubSpeechIterator(private val publication: Publication, private val source: Content.Iterator) {
     private var chapter: Url? = null
-    private var omissions: Map<String, Passage> = emptyMap()
-
-    private class Passage(val original: String, val spoken: String)
+    private var omissions: Map<String, SilentLetters> = emptyMap()
+    private var printed: String? = null
+    private var places = IntArray(0)
 
     suspend fun nextOrNull(): Content.Element? {
         while (true) {
             val element = source.nextOrNull() ?: return null
+            printed = null
             if (element !is Content.TextElement) return element
             if (element.role == Content.TextElement.Role.Footnote) continue
             val locator = element.locator
@@ -41,16 +47,26 @@ internal class EpubSpeechIterator(private val publication: Publication, private 
                 }
             }
             val passage = omissions[selector] ?: return element
-            if (passage.spoken.isEmpty()) continue
-            // Readium can collapse the space next to an inline page marker. Only replace
-            // whole paragraphs, preserving the source if the locator covers a fragment.
-            if (element.text.filterNot(Char::isWhitespace) != passage.original.filterNot(Char::isWhitespace)) return element
-            val first = element.segments.firstOrNull() ?: return element
-            return element.copy(segments = listOf(first.copy(text = passage.spoken)))
+            if (passage.mute) continue
+            // Readium hands a block over in pieces, one for each of its lines broken by hand.
+            val kept = passage.spoken(element.segments.map { it.text }) ?: return element
+            if (kept.texts.all(String::isBlank)) continue
+            printed = element.text
+            places = kept.places
+            return element.copy(segments = element.segments.zip(kept.texts) { segment, text -> segment.copy(text = text) })
         }
     }
 
-    private suspend fun markedPassages(locator: Locator): Map<String, Passage> {
+    /**
+     * Where a passage chosen on the page begins in the text last returned. The page gives it with
+     * the letters that are not read aloud, which that text no longer has.
+     */
+    fun passageStart(before: String, passage: String, after: String): Int? {
+        val at = passageStart(printed ?: return null, before, passage, after) ?: return null
+        return places.binarySearch(at).let { if (it < 0) -it - 1 else it }
+    }
+
+    private suspend fun markedPassages(locator: Locator): Map<String, SilentLetters> {
         val resource = publication.get(locator.href) ?: return emptyMap()
         val bytes = try {
             resource.read().getOrNull() ?: return emptyMap()
@@ -58,33 +74,93 @@ internal class EpubSpeechIterator(private val publication: Publication, private 
             resource.close()
         }
         val html = bytes.decodeToString()
-        if (!silentRoleNames.containsMatchIn(html)) return emptyMap()
-        val body = Jsoup.parse(html).body()
-        val excluded = body.getAllElements().filter {
-            silentRole.containsMatchIn(it.attr("epub:type")) || silentRole.containsMatchIn(it.attr("role"))
-        }
-        val passages = mutableMapOf<String, Passage>()
-        val inline = mutableMapOf<Element, Pair<String, String>>()
-        for (node in excluded) {
-            if (node.isBlock) {
-                for (child in node.getAllElements()) {
-                    if (child.isBlock) passages[child.cssSelector()] = Passage("", "")
-                }
-            } else {
-                val parent = node.parents().firstOrNull { it.isBlock } ?: continue
-                inline.getOrPut(parent) { parent.cssSelector() to parent.text() }
-            }
-        }
-        // Record selectors before removing inline page numbers so sibling indices stay unchanged.
-        for (node in excluded) if (!node.isBlock) node.remove()
-        for ((parent, pair) in inline) {
-            val (selector, original) = pair
-            passages.putIfAbsent(selector, Passage(original, parent.text()))
-        }
-        return passages
+        if (!silentNames.containsMatchIn(html)) return emptyMap()
+        return silentLetters(Jsoup.parse(html).body())
     }
 
     private companion object {
-        val silentRoleNames = Regex(EPUB_SILENT_ROLES, RegexOption.IGNORE_CASE)
+        val silentNames = Regex("$EPUB_SILENT_ROLES|<(?:$EPUB_SILENT_TAGS)\\b", RegexOption.IGNORE_CASE)
     }
 }
+
+/** The letters a block prints in its own lines, and which of them are not read aloud. */
+internal class SilentLetters(private val letters: String, private val silent: BooleanArray) {
+    /** Whether nothing in the block is read aloud: it lies in a note. */
+    val mute get() = letters.isEmpty()
+    private var read = 0
+
+    /** What is left to say of a piece of the block, and where each letter kept stood in the piece. */
+    class Kept(val texts: List<String>, val places: IntArray)
+
+    /**
+     * Leaves the silent letters out of [pieces], which follow one another in the block. Null when
+     * they are to be read as they are: nothing in them is silent, or they are not found in the block.
+     */
+    fun spoken(pieces: List<String>): Kept? {
+        val wanted = pieces.joinToString("").filter(::isLetter)
+        if (wanted.isEmpty()) return null
+        // A line can stand in the block twice; the pieces come in the order they are printed in.
+        val start = letters.indexOf(wanted, read).takeIf { it >= 0 } ?: letters.indexOf(wanted)
+        if (start < 0) return null
+        read = start + wanted.length
+        if ((start until read).none { silent[it] }) return null
+        var letter = start
+        var place = 0
+        val places = ArrayList<Int>()
+        val texts = pieces.map { piece ->
+            buildString {
+                var gap = false
+                for (c in piece) {
+                    val keep = if (isLetter(c)) !silent[letter++] else !(gap && (isEmpty() || last().isWhitespace()))
+                    gap = !keep
+                    if (keep) {
+                        append(c)
+                        places += place
+                    }
+                    place++
+                }
+            }
+        }
+        return Kept(texts, places.toIntArray())
+    }
+}
+
+/** The blocks of [body] holding letters that are printed but not read aloud, by their selector. */
+internal fun silentLetters(body: Element): Map<String, SilentLetters> {
+    fun silent(element: Element) = silentTag.matches(element.normalName()) ||
+        silentRole.containsMatchIn(element.attr("epub:type")) || silentRole.containsMatchIn(element.attr("role"))
+    val passages = mutableMapOf<String, SilentLetters>()
+    val blocks = LinkedHashSet<Element>()
+    for (node in body.allElements.filter(::silent)) {
+        if (node.isBlock) {
+            for (child in node.allElements) if (child.isBlock) passages[child.cssSelector()] = SilentLetters("", BooleanArray(0))
+        } else {
+            node.parents().firstOrNull { it.isBlock }?.let(blocks::add)
+        }
+    }
+    for (block in blocks) {
+        val letters = StringBuilder()
+        val flags = ArrayList<Boolean>()
+        fun read(node: Node, quiet: Boolean) {
+            when (node) {
+                is TextNode -> for (c in node.wholeText) if (isLetter(c)) {
+                    letters.append(c)
+                    flags += quiet
+                }
+                // A block within has a selector of its own, and Readium returns its text under it.
+                is Element -> if (node === block || !node.isBlock) {
+                    val mute = quiet || (node !== block && silent(node))
+                    node.childNodes().forEach { read(it, mute) }
+                }
+            }
+        }
+        read(block, false)
+        passages.putIfAbsent(block.cssSelector(), SilentLetters(letters.toString(), flags.toBooleanArray()))
+    }
+    return passages
+}
+
+// Readium and the page do not agree on the spaces and the hidden hyphens of a line.
+private fun isLetter(c: Char) = !c.isWhitespace() && c != '\u00ad' && c != '\u00a0' && c != '\u200b'
+
+private val silentTag = Regex(EPUB_SILENT_TAGS)
