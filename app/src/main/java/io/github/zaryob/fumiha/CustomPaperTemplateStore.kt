@@ -34,7 +34,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A paper the user brought. One made [forPage] is a page of a PDF turned into a notebook, and is not offered in the picker. */
-data class CustomPaperTemplate(val id: String, val name: String, val createdAt: Long, val forPage: Boolean = false)
+typealias CustomPaperTemplate = io.github.zaryob.fumiha.prototype.reader.CustomPaperTemplate
 
 /** A page of a PDF made into paper, and whether it lies on its side. */
 data class PdfPagePaper(val paper: CustomPaperTemplate, val sideways: Boolean)
@@ -54,7 +54,7 @@ private const val TEMPLATE_CACHE_BYTES = 24 * 1024 * 1024
 private const val THUMBNAIL_CACHE_BYTES = 12 * 1024 * 1024
 private const val THUMBNAIL_SAMPLE = 4
 /** The most pages of a PDF made into one notebook. */
-internal const val PDF_NOTEBOOK_MAX_PAGES = 300
+internal const val PDF_NOTEBOOK_MAX_PAGES = io.github.zaryob.fumiha.prototype.reader.PDF_NOTEBOOK_MAX_PAGES
 private val PDF_MAGIC = byteArrayOf('%'.code.toByte(), 'P'.code.toByte(), 'D'.code.toByte(), 'F'.code.toByte(), '-'.code.toByte())
 
 internal class CustomPaperTemplateStore(

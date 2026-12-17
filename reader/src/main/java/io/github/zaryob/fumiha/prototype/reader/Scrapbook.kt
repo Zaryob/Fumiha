@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.prototype.reader
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -7,17 +7,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.datedTemplate
+import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
-import io.github.zaryob.fumiha.prototype.data.notebookInkColor
+import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
+import io.github.zaryob.fumiha.prototype.data.findScribbleErasedIndices
+import io.github.zaryob.fumiha.prototype.data.eraseStrokesWithMode
+import io.github.zaryob.fumiha.prototype.data.notebookInkColor
 import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
 import io.github.zaryob.fumiha.prototype.data.penEraserRadius
 import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
@@ -27,29 +32,73 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A notebook page is laid out on a fixed sheet, so a composition survives rotation unchanged. */
-internal const val SCRAP_WIDTH = 1000f
-internal const val SCRAP_HEIGHT = 1333f
-private const val SCRAP_MARGIN = 60f
-private const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
-private const val SCRAP_GAP = 28f
+const val SCRAP_WIDTH = 1000f
+const val SCRAP_HEIGHT = 1333f
+internal const val SCRAP_MARGIN = 60f
+internal const val SCRAP_CONTENT = SCRAP_WIDTH - SCRAP_MARGIN * 2f
+internal const val SCRAP_GAP = 28f
 private const val SCRAP_UNDO_STEPS = 100
 private const val RESTING_NOTEBOOKS = 8
 /** Saved in place of a page's payload when its number no longer exists; storage then deletes the row. */
-internal const val SCRAP_PAGE_GONE = ""
+const val SCRAP_PAGE_GONE = ""
+const val PDF_NOTEBOOK_MAX_PAGES = 300
+
+data class CustomPaperTemplate(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val forPage: Boolean = false,
+)
+
+data class PendingPdfTemplate(
+    val handle: String,
+    val displayName: String,
+    val pageCount: Int,
+)
+
+/** Platform backend and host state driving the shared Scrapbook, Shelf, and Template Picker UI. */
+interface NotebookHost {
+    val scrapbook: ScrapbookController
+    val notebookPreviews: Map<String, NotebookPreview>
+    val customTemplates: List<CustomPaperTemplate>
+    val recentTemplates: List<String>
+    val templateBitmapRevision: Int
+    val pendingPdfTemplate: PendingPdfTemplate?
+    val pdfNotebookProgress: Pair<Int, Int>?
+
+    fun createNotebook(
+        title: String,
+        paperTemplate: String,
+        cloth: String = "",
+        firstPages: List<ScrapPage> = emptyList(),
+        landscape: Boolean = false,
+    )
+
+    fun applyTemplateToCurrentPage(template: String?)
+    fun applyTemplateToNotebook(template: String, everyPage: Boolean = false)
+    fun deleteCustomTemplate(id: String)
+    fun customTemplateThumbnail(id: String): ImageBitmap?
+    suspend fun renderPdfTemplateThumb(handle: String, pageIndex: Int): ImageBitmap?
+    fun confirmPdfTemplatePage(pageIndex: Int)
+    fun makeNotebookFromPdf(onMade: () -> Unit = {})
+    fun dismissPdfTemplateChoice()
+    fun requestCustomTemplateImport(onImported: (String) -> Unit)
+    fun currentScrapHighlights(): List<ScrapItem>
+    suspend fun libraryScrapHighlights(): List<ScrapItem>
+    fun stageScrapQuote(item: ScrapItem)
+}
 
 /**
  * Something placed on a page: a quote copied from a book, which keeps where it came from, or a box
  * of typed text. Position and width are in sheet units; the height is what the page last measured.
  */
-internal data class ScrapItem(
+data class ScrapItem(
     val id: String,
     val kind: String,
     val x: Float,
@@ -69,9 +118,9 @@ internal data class ScrapItem(
 }
 
 /** How the pen was held at one point of a stroke. */
-internal data class PenFeel(val pressure: Float? = null, val tiltX: Int? = null, val tiltY: Int? = null)
+data class PenFeel(val pressure: Float? = null, val tiltX: Int? = null, val tiltY: Int? = null)
 
-internal data class ScrapStroke(
+data class ScrapStroke(
     val id: String,
     val width: Float,
     val color: String,
@@ -95,7 +144,7 @@ internal data class ScrapStroke(
             points.any { (x, y) -> (x - px) * (x - px) + (y - py) * (y - py) <= slop * slop * 4 }
 }
 
-internal fun penStroke(id: String, width: Float, color: String, kind: String, samples: List<InkSample>) = ScrapStroke(
+fun penStroke(id: String, width: Float, color: String, kind: String, samples: List<InkSample>) = ScrapStroke(
     id, width, color, samples.map { it.x to it.y }, kind,
     if (samples.all { it.pressure == null && it.tiltX == null }) emptyList()
     else samples.map { PenFeel(it.pressure, it.tiltX, it.tiltY) },
@@ -115,9 +164,9 @@ private fun decodeFeel(raw: String): List<PenFeel> = if (raw.isEmpty()) emptyLis
 }
 
 /** A page's drawings count together as one item. */
-internal fun scrapPageItemCount(items: Int, hasInk: Boolean): Int = items + if (hasInk) 1 else 0
+fun scrapPageItemCount(items: Int, hasInk: Boolean): Int = items + if (hasInk) 1 else 0
 
-internal data class ScrapPage(
+data class ScrapPage(
     val items: List<ScrapItem> = emptyList(),
     val strokes: List<ScrapStroke> = emptyList(),
     val template: String? = null,
@@ -145,12 +194,12 @@ internal data class ScrapPage(
         val x = dx.coerceIn(-boxes.minOf { it.left }.coerceAtLeast(0f), (width - boxes.maxOf { it.right }).coerceAtLeast(0f))
         val y = dy.coerceIn(-boxes.minOf { it.top }.coerceAtLeast(0f), (height - boxes.maxOf { it.bottom }).coerceAtLeast(0f))
         return copy(
-        items = items.map { item ->
-            if (item.id !in ids) item else item.copy(x = item.x + x, y = item.y + y)
-        },
-        strokes = strokes.map { stroke ->
-            if (stroke.id !in ids) stroke else stroke.copy(points = stroke.points.map { (px, py) -> px + x to py + y })
-        },
+            items = items.map { item ->
+                if (item.id !in ids) item else item.copy(x = item.x + x, y = item.y + y)
+            },
+            strokes = strokes.map { stroke ->
+                if (stroke.id !in ids) stroke else stroke.copy(points = stroke.points.map { (px, py) -> px + x to py + y })
+            },
         )
     }
 
@@ -178,17 +227,17 @@ internal data class ScrapPage(
     }
 }
 
-internal fun ScrapItem.at(x: Float, y: Float, sheetWidth: Float = SCRAP_WIDTH, sheetHeight: Float = SCRAP_HEIGHT): ScrapItem {
+fun ScrapItem.at(x: Float, y: Float, sheetWidth: Float = SCRAP_WIDTH, sheetHeight: Float = SCRAP_HEIGHT): ScrapItem {
     val width = w.coerceIn(1f, sheetWidth)
     val height = (if (h > 0f) h else estimateScrapHeight(text, width, isQuote)).coerceIn(40f, sheetHeight)
     return copy(x = x.coerceIn(0f, sheetWidth - width), y = y.coerceIn(0f, sheetHeight - height), w = width, h = height)
 }
 
 /** What a notebook shows in the list of notebooks. */
-internal data class NotebookPreview(val page: ScrapPage, val pageNumber: Int, val pageCount: Int)
+data class NotebookPreview(val page: ScrapPage, val pageNumber: Int, val pageCount: Int)
 
 /** A cover on the first page always stands for the notebook; otherwise prefer the last page with content. */
-internal fun notebookPreview(pages: List<ScrapPage>): NotebookPreview {
+fun notebookPreview(pages: List<ScrapPage>): NotebookPreview {
     pages.firstOrNull()?.takeIf { isCoverTemplateId(it.template) }?.let { cover ->
         return NotebookPreview(cover, 1, pages.size.coerceAtLeast(1))
     }
@@ -199,7 +248,7 @@ internal fun notebookPreview(pages: List<ScrapPage>): NotebookPreview {
 }
 
 /** A rough height for text that has not been laid out yet, in sheet units. */
-internal fun estimateScrapHeight(text: String, width: Float, quote: Boolean): Float {
+fun estimateScrapHeight(text: String, width: Float, quote: Boolean): Float {
     val perLine = max(8f, width / 17f)
     val lines = text.split('\n').sumOf { ceil(max(1, it.length) / perLine).toInt() }
     return 44f + lines * 44f + if (quote) 64f else 0f
@@ -215,7 +264,7 @@ private fun entryParts(entry: StudyNoteEntry): Triple<ScrapItem?, ScrapItem?, Li
 }
 
 /** Lays a notebook's older list of text and quote entries out on pages, top to bottom. */
-internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
+fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
     val pages = mutableListOf(ScrapPage())
     var y = SCRAP_MARGIN
     fun ensureRoom(height: Float) {
@@ -251,7 +300,7 @@ internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
  * The page to put after these: on the same paper and the same way round as the last one, except
  * that a cover is not repeated.
  */
-internal fun List<ScrapPage>.followingPage(): ScrapPage {
+fun List<ScrapPage>.followingPage(): ScrapPage {
     val last = lastOrNull()?.template
     val landscape = lastOrNull()?.landscape == true
     // A planner goes on to the next day or week.
@@ -260,14 +309,14 @@ internal fun List<ScrapPage>.followingPage(): ScrapPage {
 }
 
 /** The pages with the one at [index] taken out. */
-internal fun List<ScrapPage>.withoutPage(index: Int): List<ScrapPage> = filterIndexed { at, _ -> at != index }
+fun List<ScrapPage>.withoutPage(index: Int): List<ScrapPage> = filterIndexed { at, _ -> at != index }
 
 /** The pages with the one at [from] taken out and put back at [to]. */
-internal fun List<ScrapPage>.movingPage(from: Int, to: Int): List<ScrapPage> =
+fun List<ScrapPage>.movingPage(from: Int, to: Int): List<ScrapPage> =
     toMutableList().apply { add(to, removeAt(from)) }
 
 /** The pages with a copy of the one at [index] right after it; the copy's items and strokes get new ids. */
-internal fun List<ScrapPage>.withDuplicate(index: Int, newId: (String) -> String): List<ScrapPage> {
+fun List<ScrapPage>.withDuplicate(index: Int, newId: (String) -> String): List<ScrapPage> {
     val source = this[index]
     val copy = source.copy(
         items = source.items.map { it.copy(id = newId(it.id.substringBefore('-').ifEmpty { "i" })) },
@@ -277,7 +326,7 @@ internal fun List<ScrapPage>.withDuplicate(index: Int, newId: (String) -> String
 }
 
 /** Appends a single live/study note into free spots at the end of existing free-form pages. */
-internal fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry): Pair<List<ScrapPage>, Int> {
+fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry): Pair<List<ScrapPage>, Int> {
     val (quote, text, ink) = entryParts(entry)
     val items = listOfNotNull(quote, text)
     if (items.isEmpty() && ink.isEmpty()) {
@@ -322,14 +371,14 @@ private data class RawLegacyStroke(val width: Float, val color: String, val poin
 private fun legacyStrokes(entry: StudyNoteEntry): List<ScrapStroke> {
     val raw = entry.inkPayload?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
     val specs = if (raw.startsWith("[")) {
-        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-        (0 until array.length()).mapNotNull { index ->
-            val source = array.optJSONObject(index) ?: return@mapNotNull null
-            val points = parseStrokePoints(source.optString("pts"))
+        val array = runCatching { ScrapJson.parseArray(raw) }.getOrNull() ?: return emptyList()
+        array.mapNotNull { elem ->
+            val source = elem as? Map<*, *> ?: return@mapNotNull null
+            val points = parseStrokePoints((source["pts"] as? String).orEmpty())
             if (points.isEmpty()) return@mapNotNull null
-            val color = if (source.isNull("c")) "#1E1D1B" else source.optString("c", "#1E1D1B").trim().takeIf { it.startsWith("#") } ?: "#1E1D1B"
-            val width = source.optDouble("w", 3.0).toFloat().takeIf { it.isFinite() && it > 0f } ?: 3f
-            val aspect = source.optDouble("paperAspect").toFloat().takeIf { it.isFinite() && it > 0f } ?: 0f
+            val color = (source["c"] as? String)?.trim()?.takeIf { it.startsWith("#") } ?: "#1E1D1B"
+            val width = (source["w"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 3f
+            val aspect = (source["paperAspect"] as? Number)?.toFloat()?.takeIf { it.isFinite() && it > 0f } ?: 0f
             RawLegacyStroke(width, color, points, aspect)
         }
     } else {
@@ -360,16 +409,16 @@ private fun legacyStrokes(entry: StudyNoteEntry): List<ScrapStroke> {
     return scaled.map { stroke -> stroke.copy(points = stroke.points.map { (x, y) -> x to (y - minTop).coerceIn(0f, maxHeight) }) }
 }
 
-internal fun decodeScrapPages(rows: List<Pair<Int, String>>): List<ScrapPage> {
+fun decodeScrapPages(rows: List<Pair<Int, String>>): List<ScrapPage> {
     if (rows.isEmpty()) return emptyList()
     val byPage = rows.toMap()
     return List(byPage.keys.max() + 1) { index -> byPage[index]?.let(::decodeScrapPage) ?: ScrapPage() }
 }
 
-internal fun List<ScrapPage>.encodeNonEmptyPages(): List<Pair<Int, String>> =
+fun List<ScrapPage>.encodeNonEmptyPages(): List<Pair<Int, String>> =
     mapIndexedNotNull { index, page -> (index to page.encode()).takeUnless { page.isEmpty } }
 
-internal fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyEntryView> = buildList {
+fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyEntryView> = buildList {
     this@toStudyExportViews.forEachIndexed { pageIndex, page ->
         val ordered = page.items.sortedWith(compareBy<ScrapItem> { it.y }.thenBy { it.x })
         for (item in ordered) {
@@ -413,64 +462,334 @@ internal fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyE
     }
 }
 
-internal fun ScrapPage.encode(): String = JSONObject().apply {
-    if (!template.isNullOrEmpty()) put("template", template)
-    if (landscape) put("landscape", true)
-    put("items", JSONArray(items.map { item ->
-        JSONObject().put("id", item.id).put("kind", item.kind).put("x", item.x.toDouble()).put("y", item.y.toDouble())
-            .put("w", item.w.toDouble()).put("h", item.h.toDouble()).put("text", item.text).put("bookKey", item.bookKey)
-            .put("bookTitle", item.bookTitle).put("page", item.page).put("location", item.location)
-            .put("pageLabel", item.pageLabel)
-    }))
-    put("strokes", JSONArray(strokes.map { stroke ->
-        JSONObject().put("id", stroke.id).put("w", stroke.width.toDouble()).put("c", stroke.color)
-            .put("pts", stroke.points.joinToString(" ") { (x, y) -> "${(x * 10).toInt() / 10f},${(y * 10).toInt() / 10f}" })
-            .apply {
-                if (stroke.kind.isNotEmpty()) put("kind", stroke.kind)
-                if (stroke.feel.isNotEmpty()) put("feel", stroke.encodeFeel())
+fun ScrapPage.encode(): String = buildString {
+    val w = ScrapJson.Writer(this)
+    w.obj {
+        if (!template.isNullOrEmpty()) w.field("template", template)
+        if (landscape) w.field("landscape", true)
+        w.fieldArray("items", items) { item ->
+            w.obj {
+                w.field("id", item.id)
+                w.field("kind", item.kind)
+                w.field("x", item.x.toDouble())
+                w.field("y", item.y.toDouble())
+                w.field("w", item.w.toDouble())
+                w.field("h", item.h.toDouble())
+                w.field("text", item.text)
+                w.field("bookKey", item.bookKey)
+                w.field("bookTitle", item.bookTitle)
+                w.field("page", item.page.toLong())
+                w.field("location", item.location)
+                w.field("pageLabel", item.pageLabel)
             }
-    }))
-}.toString()
+        }
+        w.fieldArray("strokes", strokes) { stroke ->
+            w.obj {
+                w.field("id", stroke.id)
+                w.field("w", stroke.width.toDouble())
+                w.field("c", stroke.color)
+                w.field("pts", stroke.points.joinToString(" ") { (x, y) -> "${(x * 10).toInt() / 10f},${(y * 10).toInt() / 10f}" })
+                if (stroke.kind.isNotEmpty()) w.field("kind", stroke.kind)
+                if (stroke.feel.isNotEmpty()) w.field("feel", stroke.encodeFeel())
+            }
+        }
+    }
+}
 
-internal fun decodeScrapPage(raw: String): ScrapPage = runCatching {
-    val json = JSONObject(raw)
-    val items = json.optJSONArray("items")
-    val strokes = json.optJSONArray("strokes")
+fun decodeScrapPage(raw: String): ScrapPage = runCatching {
+    val json = ScrapJson.parseObject(raw)
+    val items = (json["items"] as? List<*>) ?: emptyList<Any?>()
+    val strokes = (json["strokes"] as? List<*>) ?: emptyList<Any?>()
     ScrapPage(
-        items = List(items?.length() ?: 0) { index ->
-            val item = checkNotNull(items).getJSONObject(index)
+        items = items.map { elem ->
+            val item = elem as Map<*, *>
+            val id = item["id"] as? String ?: throw IllegalArgumentException("Missing item id")
             ScrapItem(
-                id = item.getString("id"), kind = item.optString("kind", "text"),
-                x = item.optDouble("x", 0.0).toFloat(), y = item.optDouble("y", 0.0).toFloat(),
-                w = item.optDouble("w", 400.0).toFloat(), text = item.optString("text"),
-                h = item.optDouble("h", 0.0).toFloat(), bookKey = item.optString("bookKey"),
-                bookTitle = item.optString("bookTitle"), page = item.optInt("page"), location = item.optString("location"),
-                pageLabel = item.optString("pageLabel"),
+                id = id,
+                kind = (item["kind"] as? String) ?: "text",
+                x = (item["x"] as? Number)?.toFloat() ?: 0f,
+                y = (item["y"] as? Number)?.toFloat() ?: 0f,
+                w = (item["w"] as? Number)?.toFloat() ?: 400f,
+                text = (item["text"] as? String).orEmpty(),
+                h = (item["h"] as? Number)?.toFloat() ?: 0f,
+                bookKey = (item["bookKey"] as? String).orEmpty(),
+                bookTitle = (item["bookTitle"] as? String).orEmpty(),
+                page = (item["page"] as? Number)?.toInt() ?: 0,
+                location = (item["location"] as? String).orEmpty(),
+                pageLabel = (item["pageLabel"] as? String).orEmpty(),
             )
         },
-        strokes = List(strokes?.length() ?: 0) { index ->
-            val stroke = checkNotNull(strokes).getJSONObject(index)
+        strokes = strokes.map { elem ->
+            val stroke = elem as Map<*, *>
+            val id = stroke["id"] as? String ?: throw IllegalArgumentException("Missing stroke id")
             ScrapStroke(
-                id = stroke.getString("id"), width = stroke.optDouble("w", 3.0).toFloat(), color = stroke.optString("c", "#1E1D1B"),
-                points = stroke.optString("pts").split(' ').mapNotNull { point ->
+                id = id,
+                width = (stroke["w"] as? Number)?.toFloat() ?: 3f,
+                color = (stroke["c"] as? String) ?: "#1E1D1B",
+                points = (stroke["pts"] as? String).orEmpty().split(' ').mapNotNull { point ->
                     val x = point.substringBefore(',').toFloatOrNull()
                     val y = point.substringAfter(',', "").toFloatOrNull()
                     if (x != null && y != null) x to y else null
                 },
-                kind = stroke.optString("kind"),
-                feel = decodeFeel(stroke.optString("feel")),
+                kind = (stroke["kind"] as? String).orEmpty(),
+                feel = decodeFeel((stroke["feel"] as? String).orEmpty()),
             )
         }.filter { it.points.isNotEmpty() },
-        template = json.optString("template").trim().takeIf(::isValidPaperTemplateId),
-        landscape = json.optBoolean("landscape", false),
+        template = (json["template"] as? String)?.trim()?.takeIf(::isValidPaperTemplateId),
+        landscape = (json["landscape"] as? Boolean) ?: false,
     )
 }.getOrDefault(ScrapPage())
+
+private object ScrapJson {
+    class Writer(private val out: StringBuilder) {
+        private var needsComma = false
+
+        fun obj(block: () -> Unit) {
+            out.append('{')
+            val previous = needsComma
+            needsComma = false
+            block()
+            needsComma = previous
+            out.append('}')
+        }
+
+        private fun array(block: () -> Unit) {
+            out.append('[')
+            val previous = needsComma
+            needsComma = false
+            block()
+            needsComma = previous
+            out.append(']')
+        }
+
+        fun fieldName(name: String) {
+            if (needsComma) out.append(',')
+            string(name)
+            out.append(':')
+            needsComma = true
+        }
+
+        fun field(name: String, value: String) {
+            fieldName(name)
+            string(value)
+        }
+
+        fun field(name: String, value: Long) {
+            fieldName(name)
+            out.append(value)
+        }
+
+        fun field(name: String, value: Double) {
+            fieldName(name)
+            out.append(if (value.isFinite()) value.toString() else "0.0")
+        }
+
+        fun field(name: String, value: Boolean) {
+            fieldName(name)
+            out.append(if (value) "true" else "false")
+        }
+
+        fun <T> fieldArray(name: String, items: List<T>, writeItem: (T) -> Unit) {
+            fieldName(name)
+            array {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) out.append(',')
+                    writeItem(item)
+                }
+            }
+        }
+
+        fun string(value: String) {
+            out.append('"')
+            for (ch in value) {
+                when (ch) {
+                    '"' -> out.append("\\\"")
+                    '\\' -> out.append("\\\\")
+                    '\b' -> out.append("\\b")
+                    '\u000C' -> out.append("\\f")
+                    '\n' -> out.append("\\n")
+                    '\r' -> out.append("\\r")
+                    '\t' -> out.append("\\t")
+                    else -> if (ch.code < 0x20) {
+                        out.append("\\u")
+                        out.append(ch.code.toString(16).padStart(4, '0'))
+                    } else {
+                        out.append(ch)
+                    }
+                }
+            }
+            out.append('"')
+        }
+    }
+
+    fun parseObject(input: String): Map<String, Any?> {
+        val reader = Reader(input)
+        val map = reader.readObject()
+        reader.ensureEnd()
+        return map
+    }
+
+    fun parseArray(input: String): List<Any?> {
+        val reader = Reader(input)
+        val list = reader.readArray()
+        reader.ensureEnd()
+        return list
+    }
+
+    private class Reader(private val input: String) {
+        private var pos = 0
+
+        fun ensureEnd() {
+            skipWhitespace()
+            require(pos == input.length) { "Unexpected trailing JSON at $pos" }
+        }
+
+        fun readObject(): Map<String, Any?> {
+            expect('{')
+            skipWhitespace()
+            val map = linkedMapOf<String, Any?>()
+            if (peek() == '}') {
+                pos++
+                return map
+            }
+            while (true) {
+                val key = readString()
+                expect(':')
+                map[key] = readValue()
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> pos++
+                    '}' -> {
+                        pos++
+                        return map
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or '}' at $pos")
+                }
+            }
+        }
+
+        fun readArray(): List<Any?> {
+            expect('[')
+            skipWhitespace()
+            val list = mutableListOf<Any?>()
+            if (peek() == ']') {
+                pos++
+                return list
+            }
+            while (true) {
+                list += readValue()
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> pos++
+                    ']' -> {
+                        pos++
+                        return list
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or ']' at $pos")
+                }
+            }
+        }
+
+        fun readValue(): Any? {
+            skipWhitespace()
+            require(pos < input.length) { "Unexpected end of JSON" }
+            return when (input[pos]) {
+                '{' -> readObject()
+                '[' -> readArray()
+                '"' -> readString()
+                't' -> { expectLiteral("true"); true }
+                'f' -> { expectLiteral("false"); false }
+                'n' -> { expectLiteral("null"); null }
+                '-', in '0'..'9' -> readNumber()
+                else -> throw IllegalArgumentException("Unexpected char '${input[pos]}' at $pos")
+            }
+        }
+
+        private fun readString(): String {
+            skipWhitespace()
+            require(pos < input.length && input[pos] == '"') { "Expected string at $pos" }
+            pos++
+            val sb = StringBuilder()
+            while (pos < input.length) {
+                val ch = input[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        require(pos < input.length) { "Unterminated escape" }
+                        when (val esc = input[pos++]) {
+                            '"', '\\', '/' -> sb.append(esc)
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                require(pos + 4 <= input.length) { "Invalid unicode escape" }
+                                val code = input.substring(pos, pos + 4).toInt(16)
+                                sb.append(code.toChar())
+                                pos += 4
+                            }
+                            else -> throw IllegalArgumentException("Invalid escape '\\$esc'")
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            throw IllegalArgumentException("Unterminated string")
+        }
+
+        private fun readNumber(): Number {
+            skipWhitespace()
+            val start = pos
+            var isFloat = false
+            if (input[pos] == '-') pos++
+            require(pos < input.length && input[pos] in '0'..'9') { "Invalid number at $start" }
+            while (pos < input.length && input[pos] in '0'..'9') pos++
+            if (pos < input.length && input[pos] == '.') {
+                isFloat = true
+                pos++
+                require(pos < input.length && input[pos] in '0'..'9') { "Invalid fraction at $start" }
+                while (pos < input.length && input[pos] in '0'..'9') pos++
+            }
+            if (pos < input.length && (input[pos] == 'e' || input[pos] == 'E')) {
+                isFloat = true
+                pos++
+                if (pos < input.length && (input[pos] == '+' || input[pos] == '-')) pos++
+                require(pos < input.length && input[pos] in '0'..'9') { "Invalid exponent at $start" }
+                while (pos < input.length && input[pos] in '0'..'9') pos++
+            }
+            val token = input.substring(start, pos)
+            return if (!isFloat) {
+                token.toLongOrNull() ?: token.toDouble()
+            } else {
+                token.toDouble()
+            }
+        }
+
+        private fun expectLiteral(literal: String) {
+            require(input.startsWith(literal, pos)) { "Expected '$literal' at $pos" }
+            pos += literal.length
+        }
+
+        private fun expect(ch: Char) {
+            skipWhitespace()
+            require(pos < input.length && input[pos] == ch) { "Expected '$ch' at $pos" }
+            pos++
+        }
+
+        private fun peek(): Char? = input.getOrNull(pos)
+
+        private fun skipWhitespace() {
+            while (pos < input.length && input[pos] in " \t\r\n") pos++
+        }
+    }
+}
 
 /**
  * The open notebook's pages and what is being done to them. Every edit goes through [edit], which
  * keeps the step for undo and saves the page shortly after; nothing has to be saved by hand.
  */
-internal class ScrapbookController(
+class ScrapbookController(
     private val scope: CoroutineScope,
     private val loadPages: suspend (String) -> List<Pair<Int, String>>,
     private val loadLegacy: suspend (String) -> List<StudyNoteEntry>,
@@ -500,6 +819,7 @@ internal class ScrapbookController(
     /** True when a tap on the sheet may place the waiting quote now. */
     fun acceptsPlacementTap(now: Long = android.os.SystemClock.uptimeMillis()) =
         pending != null && loaded && now >= placementHoldUntil
+
     var editing by mutableStateOf<String?>(null)
     var loaded by mutableStateOf(false)
         private set
@@ -1041,30 +1361,30 @@ internal class ScrapbookController(
  * strokes it touches, "partial" rubs out only the ink under it, and "area" also clears a closed
  * loop's inside. Untouched strokes keep their ids; the pieces left of a rubbed stroke get new ones.
  */
-internal fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>>, newId: () -> String): ScrapPage {
+fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>>, newId: () -> String): ScrapPage {
     if (strokes.isEmpty() || sweep.isEmpty()) return this
     val demo = strokes.map { stroke ->
-        DemoStroke(stroke.width, stroke.color, io.github.zaryob.fumiha.engine.encodeInkSamples(stroke.samples()), stroke.kind)
+        DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.samples()), stroke.kind)
     }
     val originals = demo.zip(strokes).toMap()
-    val left = io.github.zaryob.fumiha.prototype.data.eraseStrokesWithMode(
+    val left = eraseStrokesWithMode(
         demo, sweep, radius, areaMode = mode != "stroke", fillLoop = mode == "area",
     )
     if (left == demo) return this
     return copy(strokes = left.map { piece ->
-        originals[piece] ?: penStroke(newId(), piece.w, piece.c, piece.kind, io.github.zaryob.fumiha.engine.parseInkSamples(piece.pts))
+        originals[piece] ?: penStroke(newId(), piece.w, piece.c, piece.kind, parseInkSamples(piece.pts))
     })
 }
 
-internal fun ScrapPage.scribbleErased(
+fun ScrapPage.scribbleErased(
     sweep: List<Pair<Float, Float>>,
-    radius: Float = io.github.zaryob.fumiha.prototype.data.penEraserRadius("stroke"),
+    radius: Float = penEraserRadius("stroke"),
 ): ScrapPage {
     if (strokes.isEmpty() || sweep.size < 6) return this
     val demo = strokes.map { stroke ->
-        DemoStroke(stroke.width, stroke.color, io.github.zaryob.fumiha.engine.encodeInkSamples(stroke.samples()), stroke.kind)
+        DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.samples()), stroke.kind)
     }
-    val removed = io.github.zaryob.fumiha.prototype.data.findScribbleErasedIndices(demo, sweep, radius)
+    val removed = findScribbleErasedIndices(demo, sweep, radius)
     if (removed.isEmpty()) return this
     return copy(strokes = strokes.filterIndexed { index, _ -> index !in removed })
 }

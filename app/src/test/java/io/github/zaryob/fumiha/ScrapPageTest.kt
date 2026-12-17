@@ -302,5 +302,47 @@ class ScrapPageTest {
         assertFalse(isPageFlick(androidx.compose.ui.geometry.Offset(-200f, 150f), 180L, 100f))
         assertFalse(isPageFlick(androidx.compose.ui.geometry.Offset(-60f, 0f), 180L, 100f))
     }
-}
 
+    @Test
+    fun pureKotlinJsonCodecPreservesQuotesEscapesFeelLandscapeAndTemplates() {
+        val page = ScrapPage(
+            items = listOf(
+                ScrapItem(
+                    id = "q-1",
+                    kind = "quote",
+                    x = 64f,
+                    y = 92f,
+                    w = 460f,
+                    h = 180f,
+                    text = "İstanbul \"ışığı\"\nve yeni satır",
+                    bookKey = "book-1",
+                    bookTitle = "Huzur",
+                    page = 42,
+                    location = "p42",
+                    pageLabel = "s. 42",
+                ),
+            ),
+            strokes = listOf(
+                penStroke("s-1", 4.5f, "#1E1D1B", "fountain", penSamples),
+            ),
+            template = "day@2026-12-17",
+            landscape = true,
+        )
+
+        val decoded = decodeScrapPage(page.encode())
+
+        assertEquals("day@2026-12-17", decoded.template)
+        assertTrue(decoded.landscape)
+        assertEquals(1, decoded.items.size)
+        assertEquals("İstanbul \"ışığı\"\nve yeni satır", decoded.items.single().text)
+        assertEquals("s. 42", decoded.items.single().pageLabel)
+        assertEquals(1, decoded.strokes.size)
+        assertEquals("fountain", decoded.strokes.single().kind)
+        assertEquals(penSamples, decoded.strokes.single().samples())
+
+        val invalid = decodeScrapPage("""{"template":"bogus-tpl","items":[{"id":"t-1","text":"ok"}],"strokes":[]}""")
+        assertNull(invalid.template)
+        assertEquals("ok", invalid.items.single().text)
+        assertTrue(decodeScrapPage("not-json").isEmpty)
+    }
+}

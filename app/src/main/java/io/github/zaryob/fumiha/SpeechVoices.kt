@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.reader.SharedOwnNamesSection
 import io.github.zaryob.fumiha.prototype.reader.SheetRow
+import io.github.zaryob.fumiha.prototype.reader.ShelfScreenBar
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.T
@@ -164,7 +165,7 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                     if (state.b("r.voice.removing")) {
                         Words(stringResource(R.string.tools_voice_remove_ask), strong = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            T(stringResource(R.string.scrap_cancel), "ttsRemoveAsk:false")
+                            T(stringResource(ReaderR.string.scrap_cancel), "ttsRemoveAsk:false")
                             T(stringResource(R.string.tools_voice_remove_yes), "ttsRemove")
                         }
                     } else {

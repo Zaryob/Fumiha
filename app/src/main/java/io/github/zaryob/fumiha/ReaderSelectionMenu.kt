@@ -215,7 +215,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                 text = "···",
                 tag = "selection-more",
                 modifier = Modifier.width(54.dp),
-                accessibilityLabel = stringResource(R.string.scrap_more),
+                accessibilityLabel = stringResource(ReaderR.string.scrap_more),
                 active = more,
             ) { more = !more }
         }

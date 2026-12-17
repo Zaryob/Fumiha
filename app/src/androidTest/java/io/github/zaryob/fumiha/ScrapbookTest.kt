@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import android.app.Application
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -15,11 +16,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -651,7 +654,7 @@ class ScrapbookTest {
             assertEquals("cornell", model.scrapbook.page.template)
             assertEquals("dot", model.state.noteTemplate())
 
-            compose.onNodeWithContentDescription(context.getString(R.string.scrap_undo)).performClick()
+            compose.onNodeWithContentDescription(context.getString(ReaderR.string.scrap_undo)).performClick()
             compose.waitForIdle()
             assertNull(model.scrapbook.page.template)
 
@@ -706,7 +709,8 @@ class ScrapbookTest {
             }
             compose.onNodeWithTag("notebook-index-new").performClick()
             compose.onNodeWithTag("notebook-create-title").performTextInput(title)
-            compose.onNodeWithTag("scrapbook-template-cornell").performClick()
+            compose.onNodeWithTag("scrapbook-template-cornell")
+                .performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
             compose.onNodeWithTag("cover-pattern-leaf").performClick()
             compose.onNodeWithTag("cover-color-3D7051").performClick()
             compose.onNodeWithTag("notebook-create-confirm").performClick()

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Point
@@ -5675,7 +5676,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val label = if (book.format == BookFormat.EPUB || (book.id == readingBook?.id && document is EpubDocument)) {
             getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.reader_epub_position) + " $page"
         } else {
-            getApplication<Application>().getString(R.string.scrap_page_short, page)
+            getApplication<Application>().getString(ReaderR.string.scrap_page_short, page)
         }
         return ScrapItem(
             id, "quote", 0f, 0f, width, text, bookKey = book.id, bookTitle = title,

@@ -1,6 +1,5 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.prototype.reader
 
-import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,7 +28,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,57 +44,49 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.datedTemplates
-import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
-import java.time.temporal.WeekFields
-import java.util.Locale
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
-import io.github.zaryob.fumiha.prototype.data.NotebookCover
-import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
-import io.github.zaryob.fumiha.prototype.ui.NOTEBOOK_COVER_RATIO
-import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import io.github.zaryob.fumiha.prototype.data.NotebookCover
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
 import io.github.zaryob.fumiha.prototype.ui.BuiltInPaperTemplateCatalog
-import io.github.zaryob.fumiha.prototype.ui.CardShape
-import io.github.zaryob.fumiha.prototype.ui.ControlShape
-import io.github.zaryob.fumiha.prototype.ui.Hairline
-import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
-import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
+import io.github.zaryob.fumiha.prototype.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateCategory
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
-import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.prototype.ui.paperTemplateName
+import java.time.LocalDate
+import java.time.temporal.WeekFields
 
 private val TEMPLATE_CARD_GAP = 14.dp
 
@@ -106,7 +96,7 @@ private val TEMPLATE_CARD_GAP = 14.dp
  */
 @Composable
 internal fun NewNotebookCreatorPane(
-    model: ReadingModel,
+    host: NotebookHost,
     state: UiState,
     onRequestCustomImport: ((String) -> Unit) -> Unit,
     onCancel: () -> Unit,
@@ -115,7 +105,7 @@ internal fun NewNotebookCreatorPane(
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var paper by rememberSaveable {
-        mutableStateOf(model.recentTemplates.firstOrNull { !isCoverTemplateId(it) } ?: "dot")
+        mutableStateOf(host.recentTemplates.firstOrNull { !isCoverTemplateId(it) } ?: "dot")
     }
     // A different cloth each time, so a shelf of notebooks made without a thought still tells them apart.
     val start = remember { defaultNotebookCover("new-${state.studyNotebooks().size}") }
@@ -130,10 +120,14 @@ internal fun NewNotebookCreatorPane(
     Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
         ShelfScreenBar(stringResource(R.string.scrap_new_notebook), onCancel) {
             WordAction(stringResource(R.string.scrap_create), Modifier.testTag("notebook-create-confirm"), strong = true) {
-                model.createNotebook(title, paper, cloth = NotebookCover(pattern, color).encode(),
-                    firstPages = dated?.let { plannerPages(it, LocalDate.now(), locale) }.orEmpty()
+                host.createNotebook(
+                    title = title,
+                    paperTemplate = paper,
+                    cloth = NotebookCover(pattern, color).encode(),
+                    firstPages = dated?.let { plannerPages(it, LocalDate.now(), WeekFields.of(locale).firstDayOfWeek.value) }.orEmpty()
                         .map { ScrapPage(template = it, landscape = landscape) },
-                    landscape = landscape)
+                    landscape = landscape,
+                )
                 onCreated()
             }
         }
@@ -180,12 +174,12 @@ internal fun NewNotebookCreatorPane(
                 dated = DatedPlanner.WEEK
             }
         }
-        Text(stringResource(R.string.scrap_paper_heading, templateName(model, paper)),
+        Text(stringResource(R.string.scrap_paper_heading, templateName(host, paper)),
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
-            color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 1,
+            color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
         TemplateCatalog(
-            model = model,
+            host = host,
             tab = tab,
             onTab = { tab = it },
             showCovers = false,
@@ -205,7 +199,7 @@ internal fun NewNotebookCreatorPane(
 /** Changes the paper of the open page (undoable) or the default paper of the whole notebook. */
 @Composable
 internal fun NotebookTemplatePickerPane(
-    model: ReadingModel,
+    host: NotebookHost,
     pageTemplate: String?,
     notebookTemplate: String,
     onRequestCustomImport: ((String) -> Unit) -> Unit,
@@ -215,14 +209,14 @@ internal fun NotebookTemplatePickerPane(
     var wholeNotebook by rememberSaveable { mutableStateOf(false) }
     var everyPage by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
-    val book = model.scrapbook
+    val book = host.scrapbook
     // An import can finish after the user has turned the page or switched notebooks.
     val target = remember { book.notebookId to book.pageIndex }
     val currentOnClose by rememberUpdatedState(onClose)
     fun apply(id: String, toNotebook: Boolean) {
         if (book.notebookId != target.first) return
-        if (toNotebook) model.applyTemplateToNotebook(id, everyPage = everyPage && book.hasOwnPapers)
-        else if (book.pageIndex == target.second) model.applyTemplateToCurrentPage(id)
+        if (toNotebook) host.applyTemplateToNotebook(id, everyPage = everyPage && book.hasOwnPapers)
+        else if (book.pageIndex == target.second) host.applyTemplateToCurrentPage(id)
         currentOnClose()
     }
     BackHandler(onBack = onClose)
@@ -267,7 +261,7 @@ internal fun NotebookTemplatePickerPane(
             if (!wholeNotebook && pageTemplate != null) {
                 PickerButton(null, stringResource(R.string.scrap_template_reset_default),
                     modifier = Modifier.testTag("template-reset-page")) {
-                    model.applyTemplateToCurrentPage(null)
+                    host.applyTemplateToCurrentPage(null)
                     onClose()
                 }
             }
@@ -275,7 +269,7 @@ internal fun NotebookTemplatePickerPane(
         val selected = if (wholeNotebook) notebookTemplate else pageTemplate ?: notebookTemplate
         val toNotebook = wholeNotebook
         TemplateCatalog(
-            model = model,
+            host = host,
             tab = tab,
             onTab = { tab = it },
             // A cover belongs to one page, never to every page of a notebook.
@@ -294,7 +288,7 @@ internal fun NotebookTemplatePickerPane(
 
 @Composable
 private fun TemplateCatalog(
-    model: ReadingModel,
+    host: NotebookHost,
     tab: PaperTemplateCategory,
     onTab: (PaperTemplateCategory) -> Unit,
     showCovers: Boolean,
@@ -323,10 +317,10 @@ private fun TemplateCatalog(
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
         val ids = when (tab) {
             // Covers are not paper, so they never show up among the recently used ones.
-            PaperTemplateCategory.RECENT -> model.recentTemplates.filter { id ->
-                !isCoverTemplateId(id) && (!isCustomTemplateId(id) || model.customTemplates.any { it.id == id })
+            PaperTemplateCategory.RECENT -> host.recentTemplates.filter { id ->
+                !isCoverTemplateId(id) && (!isCustomTemplateId(id) || host.customTemplates.any { it.id == id })
             }
-            PaperTemplateCategory.CUSTOM -> model.customTemplates.map { it.id }
+            PaperTemplateCategory.CUSTOM -> host.customTemplates.map { it.id }
             else -> BuiltInPaperTemplateCatalog.filter { it.category == tab && (includeNoCover || it.id != COVER_NONE_ID) }
                 .map { it.id }
         }
@@ -351,14 +345,16 @@ private fun TemplateCatalog(
                             if (id == null) {
                                 AddCustomCard(Modifier.weight(1f), landscape, onAddCustom)
                             } else {
-                                ThumbnailTemplates(model) { TemplateCard(
-                                    id = id,
-                                    label = templateName(model, id),
-                                    selected = isSelected(id),
-                                    onDelete = if (tab == PaperTemplateCategory.CUSTOM) ({ deleting = id }) else null,
-                                    landscape = landscape,
-                                    modifier = Modifier.weight(1f),
-                                ) { onPick(id) } }
+                                ThumbnailTemplates(host) {
+                                    TemplateCard(
+                                        id = id,
+                                        label = templateName(host, id),
+                                        selected = isSelected(id),
+                                        onDelete = if (tab == PaperTemplateCategory.CUSTOM) ({ deleting = id }) else null,
+                                        landscape = landscape,
+                                        modifier = Modifier.weight(1f),
+                                    ) { onPick(id) }
+                                }
                             }
                         }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -368,20 +364,20 @@ private fun TemplateCatalog(
         }
     }
     deleting?.let { id ->
-        PickerDialog(stringResource(R.string.scrap_custom_delete_confirm, templateName(model, id)), { deleting = null }) {
+        PickerDialog(stringResource(R.string.scrap_custom_delete_confirm, templateName(host, id)), { deleting = null }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PickerButton(null, stringResource(R.string.scrap_cancel)) { deleting = null }
                 PickerButton(null, stringResource(R.string.scrap_delete), emphasized = true,
                     modifier = Modifier.testTag("template-custom-delete-confirm")) {
-                    model.deleteCustomTemplate(id)
+                    host.deleteCustomTemplate(id)
                     onDeleted(id)
                     deleting = null
                 }
             }
         }
     }
-    model.pendingPdfTemplate?.let { PdfPageDialog(model, it, onNotebookMade) }
-    model.pdfNotebookProgress?.let { (done, total) ->
+    host.pendingPdfTemplate?.let { PdfPageDialog(host, it, onNotebookMade) }
+    host.pdfNotebookProgress?.let { (done, total) ->
         Dialog(onDismissRequest = {}) {
             Text(stringResource(R.string.scrap_pdf_notebook_progress, (done + 1).coerceAtMost(total), total),
                 Modifier.background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("template-pdf-notebook-progress"),
@@ -392,11 +388,11 @@ private fun TemplateCatalog(
 
 /** Custom papers inside are drawn from their small copies. */
 @Composable
-internal fun ThumbnailTemplates(model: ReadingModel, content: @Composable () -> Unit) {
+internal fun ThumbnailTemplates(host: NotebookHost, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalCustomTemplateBitmap provides { id ->
-            model.templateBitmapRevision
-            model.customTemplateThumbnail(id)
+            host.templateBitmapRevision
+            host.customTemplateThumbnail(id)?.asAndroidBitmap()
         },
         content = content,
     )
@@ -415,7 +411,7 @@ private fun TemplateCard(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             val face = Modifier.fillMaxWidth().aspectRatio(sheetAspect(landscape))
-                .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else Ink)
+                .border(if (selected) 2.5.dp else 1.dp, Ink)
                 .testTag("scrapbook-template-$id")
                 .semantics { this.selected = selected; contentDescription = label }
                 .clickable(role = Role.Button, onClick = onClick)
@@ -478,12 +474,12 @@ private fun AddCustomCard(modifier: Modifier, landscape: Boolean, onClick: () ->
 
 /** Which page of a PDF becomes the paper. Pages are drawn only as they scroll into view. */
 @Composable
-private fun PdfPageDialog(model: ReadingModel, pending: CustomTemplateImportResult.NeedsPdfPageChoice, onNotebookMade: () -> Unit) {
-    PickerDialog(stringResource(R.string.scrap_pdf_pick_page), model::dismissPdfTemplateChoice) {
+private fun PdfPageDialog(host: NotebookHost, pending: PendingPdfTemplate, onNotebookMade: () -> Unit) {
+    PickerDialog(stringResource(R.string.scrap_pdf_pick_page), host::dismissPdfTemplateChoice) {
         // A planner or a workbook: each of its pages becomes a page of a new notebook.
         PickerButton(null, stringResource(R.string.scrap_pdf_as_notebook, minOf(pending.pageCount, PDF_NOTEBOOK_MAX_PAGES)),
             modifier = Modifier.fillMaxWidth().testTag("template-pdf-as-notebook"), emphasized = true) {
-            model.makeNotebookFromPdf(onNotebookMade)
+            host.makeNotebookFromPdf(onNotebookMade)
         }
         LazyVerticalGrid(
             GridCells.Adaptive(110.dp),
@@ -492,25 +488,25 @@ private fun PdfPageDialog(model: ReadingModel, pending: CustomTemplateImportResu
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items((0 until pending.pageCount).toList(), key = { it }) { index ->
-                val thumb by produceState<Bitmap?>(null, pending.uri, index) {
-                    value = model.renderPdfTemplateThumb(pending.uri, index)
+                val thumb by produceState<ImageBitmap?>(null, pending.handle, index) {
+                    value = host.renderPdfTemplateThumb(pending.handle, index)
                 }
                 val label = stringResource(R.string.scrap_page_short, index + 1)
                 Column(
                     Modifier.testTag("template-pdf-page-$index").semantics { contentDescription = label }
-                        .clickable(role = Role.Button) { model.confirmPdfTemplatePage(index) },
+                        .clickable(role = Role.Button) { host.confirmPdfTemplatePage(index) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT).background(Paper)
                         .border(1.dp, Ink)) {
-                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                        thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                     }
                     Text(label, color = Ink, fontSize = 13.sp)
                 }
             }
         }
-        PickerButton(null, stringResource(R.string.scrap_cancel), onClick = model::dismissPdfTemplateChoice)
+        PickerButton(null, stringResource(R.string.scrap_cancel), onClick = host::dismissPdfTemplateChoice)
     }
 }
 
@@ -532,7 +528,7 @@ private fun ScopeButton(label: String, active: Boolean, tag: String, onClick: ()
     Box(
         Modifier.heightIn(min = 48.dp).clip(FlatShape)
             .background(Paper)
-            .border(if (active) 2.dp else 1.dp, if (active) Ink else Ink, FlatShape)
+            .border(if (active) 2.dp else 1.dp, Ink, FlatShape)
             .testTag(tag).semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -570,16 +566,18 @@ private const val PLANNER_DAYS = 31
 private const val PLANNER_WEEKS = 52
 
 /** The pages of a planner begun on [today]: a month of days, or a year of weeks from the start of this one. */
-internal fun plannerPages(kind: DatedPlanner, today: LocalDate, locale: Locale): List<String> = when (kind) {
+fun plannerPages(kind: DatedPlanner, today: LocalDate, firstDayOfWeekIso: Int): List<String> = when (kind) {
     DatedPlanner.DAY -> datedTemplates(kind, today, PLANNER_DAYS)
-    DatedPlanner.WEEK -> datedTemplates(
-        kind, today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek)), PLANNER_WEEKS,
-    )
+    DatedPlanner.WEEK -> {
+        val daysBack = (today.dayOfWeek.value - firstDayOfWeekIso + 7) % 7
+        val weekStart = today.plusDays(-daysBack.toLong())
+        datedTemplates(kind, weekStart, PLANNER_WEEKS)
+    }
 }
 
 @Composable
-private fun templateName(model: ReadingModel, id: String): String =
-    paperTemplateName(id) { wanted -> model.customTemplates.firstOrNull { it.id == wanted }?.name }
+private fun templateName(host: NotebookHost, id: String): String =
+    paperTemplateName(id) { wanted -> host.customTemplates.firstOrNull { it.id == wanted }?.name }
 
 private fun categoryLabel(category: PaperTemplateCategory): Int = when (category) {
     PaperTemplateCategory.RECENT -> R.string.scrap_cat_recent
@@ -592,4 +590,4 @@ private fun categoryLabel(category: PaperTemplateCategory): Int = when (category
 }
 
 /** Square corners, as on the notebook's bars and the library. */
-private val FlatShape = androidx.compose.ui.graphics.RectangleShape
+private val FlatShape = RectangleShape

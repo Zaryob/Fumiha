@@ -461,6 +461,3 @@ class LibraryRepository private constructor(private val context: Context) {
         }
     }
 }
-
-/** How long a deleted notebook can be brought back. */
-internal const val NOTEBOOK_BIN_DAYS = 30

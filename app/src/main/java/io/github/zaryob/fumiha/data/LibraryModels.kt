@@ -171,21 +171,6 @@ data class StudyNotebook(
     val deletedAt: Long = 0,
 )
 
-data class StudyNoteEntry(
-    val id: String,
-    val notebookId: String,
-    val kind: String,
-    val body: String = "",
-    val quote: String = "",
-    val bookId: String? = null,
-    val bookTitle: String = "",
-    val page: Int? = null,
-    val location: String? = null,
-    val inkPayload: String? = null,
-    val createdAt: Long,
-    val sortOrder: Int = 0,
-)
-
 // PDFDocEncoding differs from Latin-1 only in 0x80–0xA0; 0x9A is the Turkish dotless ı.
 private val pdfDocHigh = charArrayOf(
     '\u2022', '\u2020', '\u2021', '\u2026', '\u2014', '\u2013', '\u0192', '\u2044',

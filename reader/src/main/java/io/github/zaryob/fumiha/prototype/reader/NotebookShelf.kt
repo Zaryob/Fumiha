@@ -1,11 +1,11 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.prototype.reader
 
-import io.github.zaryob.fumiha.prototype.reader.SheetRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -78,8 +77,8 @@ import io.github.zaryob.fumiha.prototype.data.notebookSorts
 import io.github.zaryob.fumiha.prototype.data.sortedAs
 import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
-import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
 import io.github.zaryob.fumiha.prototype.ui.NOTEBOOK_COVER_RATIO
 import io.github.zaryob.fumiha.prototype.ui.NotebookCoverArt
 import io.github.zaryob.fumiha.prototype.ui.NotebookCoverBlank
@@ -95,32 +94,31 @@ import io.github.zaryob.fumiha.prototype.ui.tr
  * them: "new" makes a notebook, "cover" dresses one, "bin" holds the deleted ones.
  */
 @Composable
-internal fun NotebookShelf(model: ReadingModel, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
-    val pickCustomFile = LocalPickCustomTemplateFile.current
+fun NotebookShelf(host: NotebookHost, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
     val close = { dispatch("set:notes.view:null") }
     val target = state.studyNotebooks().firstOrNull { it.id == state.s("notes.menu") }
     when {
         state.s("notes.view") == "new" ->
-            NewNotebookCreatorPane(model, state, { onImported -> pickCustomFile?.invoke(onImported) }, onCancel = close, onCreated = close, modifier = modifier)
+            NewNotebookCreatorPane(host, state, { onImported -> host.requestCustomTemplateImport(onImported) }, onCancel = close, onCreated = close, modifier = modifier)
         state.s("notes.view") == "bin" -> NotebookBin(state, modifier, dispatch, close)
         state.s("notes.view") == "cover" && target != null -> NotebookCoverPane(target, modifier, dispatch, close)
-        else -> NotebookGrid(model, state, modifier, dispatch)
+        else -> NotebookGrid(host, state, modifier, dispatch)
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
+private fun NotebookGrid(host: NotebookHost, state: UiState, modifier: Modifier, dispatch: (String) -> Unit) {
     val sort = state.s("notes.sort").takeIf { it in notebookSorts } ?: notebookSorts.first()
-    val locale = LocalConfiguration.current.locales[0]
     val listed = state.studyNotebooks()
+    val locale = LocalConfiguration.current.locales[0]
     val notebooks = remember(listed, sort, locale) { listed.sortedAs(sort, java.text.Collator.getInstance(locale)) }
     val sortLabels = mapOf(
         "recent" to stringResource(R.string.scrap_sort_recent),
         "title" to stringResource(R.string.scrap_sort_title),
         "book" to stringResource(R.string.scrap_sort_book),
     )
-    val previews = model.notebookPreviews
+    val previews = host.notebookPreviews
     val menuId = state.s("notes.menu")
     val menuFor = notebooks.firstOrNull { it.id == menuId }
     val binned = state.deletedNotebooks().size
@@ -195,7 +193,7 @@ private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier
                                     ) {
                                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
                                             Box(Modifier.width(coverWidth).height(cover).then(if (chosen) Modifier.border(4.dp, Ink) else Modifier)) {
-                                                NotebookFace(model, state, notebook, preview, Modifier.fillMaxSize())
+                                                NotebookFace(host, state, notebook, preview, Modifier.fillMaxSize())
                                             }
                                         }
                                         Box(Modifier.fillMaxWidth().height(caption)) {
@@ -206,7 +204,7 @@ private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier
                                                 val meta = listOfNotNull(
                                                     notebook.bookTitle.takeIf { it.isNotBlank() }
                                                         ?: preview?.let { pluralStringResource(R.plurals.scrap_page_count, it.pageCount, it.pageCount) },
-                                                    notebook.updatedAt.takeIf { it > 0 }?.let { writtenAgo(it) },
+                                                    notebook.updatedAt.takeIf { it > 0 }?.let { formatRelativeDayTime(it) },
                                                 ).joinToString(" · ")
                                                 Text(meta, color = InkSecondary, fontSize = 13.sp, lineHeight = (13 * 1.3f).sp, maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis)
@@ -260,13 +258,13 @@ private fun NotebookGrid(model: ReadingModel, state: UiState, modifier: Modifier
 
 /** What stands for a notebook on the shelf: its cover, or its page when it was set to show that. */
 @Composable
-internal fun NotebookFace(model: ReadingModel, state: UiState, notebook: StudyNotebookView, preview: NotebookPreview?, modifier: Modifier) {
+internal fun NotebookFace(host: NotebookHost, state: UiState, notebook: StudyNotebookView, preview: NotebookPreview?, modifier: Modifier) {
     val cover = notebookCover(notebook.cover, notebook.id)
     // Notebooks made before covers were cloth may open with a printed cover page, which stays their face.
     val printed = notebook.cover.isEmpty() && preview != null && isCoverTemplateId(preview.page.template)
     if (cover != null && !printed) NotebookCoverArt(notebook.title, cover.pattern, cover.color, modifier)
     else Box(modifier) {
-        ThumbnailTemplates(model) { PagePreview(preview?.page ?: ScrapPage(), notebook.template, state.color, Modifier.fillMaxWidth()) }
+        ThumbnailTemplates(host) { PagePreview(preview?.page ?: ScrapPage(), notebook.template, state.color, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -277,19 +275,13 @@ private fun ShelfPager(page: Int, pages: Int, go: (Int) -> Unit) {
     BarButton("right", stringResource(R.string.scrap_next_page), enabled = page < pages - 1) { go(page + 1) }
 }
 
-/** "3 days ago", "yesterday": how long ago, in the device's own words, down to the day. */
-internal fun writtenAgo(time: Long): String = android.text.format.DateUtils.getRelativeTimeSpanString(
-    time, System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS,
-    android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE,
-).toString()
-
 private val SHELF_PAD = 24.dp
 private val SHELF_FOOTER = 48.dp
 
 /** A word that is a button, as the library's bar and headings have them. */
 @Composable
 internal fun WordAction(label: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val tint = if (enabled) Ink else io.github.zaryob.fumiha.prototype.ui.InkTertiary
+    val tint = if (enabled) Ink else InkTertiary
     Box(
         modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
             .then(if (strong) Modifier.border(1.5.dp, tint) else Modifier)
@@ -367,7 +359,7 @@ internal fun NotebookNameField(name: String, onName: (String) -> Unit, modifier:
 
 /** The bar a screen of the shelf opens with: the way back, what the screen is, and what finishes it. */
 @Composable
-internal fun ShelfScreenBar(title: String, close: () -> Unit, content: @Composable () -> Unit = {}) {
+fun ShelfScreenBar(title: String, close: () -> Unit, content: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 60.dp)
             .drawBehind { drawRect(Ink, Offset(0f, size.height - 1.5.dp.toPx()), Size(size.width, 1.5.dp.toPx())) }
