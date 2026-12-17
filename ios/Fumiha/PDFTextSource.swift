@@ -117,9 +117,84 @@ actor PDFTextSource: BookTextReading {
         return page
     }
 
+    func cachedWords(_ number: Int) -> PageWords? {
+        cached(number)
+    }
+
     private func cached(_ number: Int) -> PageWords? {
         guard let data = try? Data(contentsOf: cache.appending(path: "\(number).json")) else { return nil }
         return try? JSONDecoder().decode(PageWords.self, from: data)
+    }
+
+    /// Converts embedded PDFKit line/word selections or cached Vision OCR lines into top-left crop-box
+    /// page coordinates matching shared [snapMarkToPdfTextLines].
+    nonisolated static func textLayoutSnapshot(for page: PDFPage, ocrWords: PageWords?) -> IosPdfTextLayoutSnapshot? {
+        let transform = page.transform(for: .cropBox)
+        let displayed = page.bounds(for: .cropBox).applying(transform)
+        let pageW = Float(displayed.width)
+        let pageH = Float(displayed.height)
+        guard pageW > 0, pageH > 0 else { return nil }
+
+        func toTopLeft(_ rect: CGRect) -> IosPdfTextBox? {
+            guard !rect.isNull, !rect.isEmpty else { return nil }
+            let transformed = rect.applying(transform)
+            let left = Float(transformed.minX - displayed.minX)
+            let right = Float(transformed.maxX - displayed.minX)
+            let top = Float(displayed.maxY - transformed.maxY)
+            let bottom = Float(displayed.maxY - transformed.minY)
+            guard right > left, bottom > top else { return nil }
+            return IosPdfTextBox(left: left, top: top, right: right, bottom: bottom)
+        }
+
+        if let ocrWords, ocrWords.recognized, !ocrWords.lines.isEmpty {
+            let lines: [IosPdfTextLineSnapshot] = ocrWords.lines.compactMap { line in
+                let lineNorm = line.box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                guard !lineNorm.isEmpty else { return nil }
+                let lineBox = IosPdfTextBox(
+                    left: Float(lineNorm.minX) * pageW,
+                    top: Float(1.0 - lineNorm.maxY) * pageH,
+                    right: Float(lineNorm.maxX) * pageW,
+                    bottom: Float(1.0 - lineNorm.minY) * pageH
+                )
+                let wordBoxes: [IosPdfTextBox] = (line.words ?? []).compactMap { word in
+                    let wNorm = word.box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                    guard !wNorm.isEmpty else { return nil }
+                    return IosPdfTextBox(
+                        left: Float(wNorm.minX) * pageW,
+                        top: Float(1.0 - wNorm.maxY) * pageH,
+                        right: Float(wNorm.maxX) * pageW,
+                        bottom: Float(1.0 - wNorm.minY) * pageH
+                    )
+                }
+                return IosPdfTextLineSnapshot(bounds: lineBox, words: wordBoxes)
+            }
+            return lines.isEmpty ? nil : IosPdfTextLayoutSnapshot(pageWidth: pageW, pageHeight: pageH, lines: lines)
+        }
+
+        guard let fullSelection = page.selection(for: page.bounds(for: .cropBox)) else { return nil }
+        let rawText = page.string as NSString?
+        let lineSelections = fullSelection.selectionsByLine()
+        var lines: [IosPdfTextLineSnapshot] = []
+        lines.reserveCapacity(lineSelections.count)
+        for lineSel in lineSelections {
+            guard let lineBox = toTopLeft(lineSel.bounds(for: page)) else { continue }
+            var wordBoxes: [IosPdfTextBox] = []
+            if let rawText {
+                let rangeCount = lineSel.numberOfTextRanges(on: page)
+                for idx in 0..<rangeCount {
+                    let nsRange = lineSel.range(at: idx, on: page)
+                    guard nsRange.location != NSNotFound, nsRange.length > 0, NSMaxRange(nsRange) <= rawText.length else { continue }
+                    rawText.enumerateSubstrings(in: nsRange, options: [.byWords, .substringNotRequired]) { _, wordRange, _, _ in
+                        if let wordSel = page.selection(for: wordRange),
+                           let wordBox = toTopLeft(wordSel.bounds(for: page)) {
+                            wordBoxes.append(wordBox)
+                        }
+                    }
+                }
+            }
+            lines.append(IosPdfTextLineSnapshot(bounds: lineBox, words: wordBoxes))
+        }
+        return lines.isEmpty ? nil : IosPdfTextLayoutSnapshot(pageWidth: pageW, pageHeight: pageH, lines: lines)
     }
 
     func coverage() throws -> [Int] {

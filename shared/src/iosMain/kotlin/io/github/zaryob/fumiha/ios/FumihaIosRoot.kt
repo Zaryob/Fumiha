@@ -55,6 +55,7 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.TurkishWordAutomaton
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
@@ -72,6 +73,11 @@ import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.data.DemoShelf
 import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.prototype.data.PageBox
+import io.github.zaryob.fumiha.prototype.data.PdfTextLayout
+import io.github.zaryob.fumiha.prototype.data.PdfTextLine
+import io.github.zaryob.fumiha.prototype.data.PdfTextWord
+import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.data.UiState
@@ -80,6 +86,7 @@ import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
+import io.github.zaryob.fumiha.prototype.data.snapMarkToPdfTextLines
 import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
@@ -88,6 +95,7 @@ import io.github.zaryob.fumiha.prototype.library.SharedCalibreCatalogDialog
 import io.github.zaryob.fumiha.prototype.reader.CustomPaperTemplate
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
+import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.prototype.reader.NotebookHost
 import io.github.zaryob.fumiha.prototype.reader.NotebookPreview
 import io.github.zaryob.fumiha.prototype.reader.PDF_NOTEBOOK_MAX_PAGES
@@ -137,6 +145,10 @@ import platform.UIKit.UIView
 import platform.UIKit.UIViewController
 import platform.posix.memcpy
 
+data class IosPdfTextBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
+data class IosPdfTextLineSnapshot(val bounds: IosPdfTextBox, val words: List<IosPdfTextBox>)
+data class IosPdfTextLayoutSnapshot(val pageWidth: Float, val pageHeight: Float, val lines: List<IosPdfTextLineSnapshot>)
+
 interface FumihaIosPlatform {
     fun handleAction(action: String, state: UiState): Boolean
     fun createReaderPageView(bookId: Int, page: Int): UIView
@@ -145,6 +157,7 @@ interface FumihaIosPlatform {
     fun updateComparisonPageView(view: UIView, bookId: Int, page: Int, background: String)
     fun loadCoverBytes(bookId: Int): ByteArray?
     fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
+    fun currentPdfTextLayout(bookId: Int, page: Int): IosPdfTextLayoutSnapshot?
 }
 
 data class IosStudyPageSnapshot(val page: Int, val payload: String)
@@ -669,6 +682,13 @@ private fun FumihaIosAppRoot(
             },
             LocalCustomTemplateImageBitmap provides { id ->
                 controller.notebookHost.customTemplateBitmap(id)
+            },
+            LocalMarkSnapper provides { samples, tool ->
+                snapPdfMarkSamples(
+                    samples = samples,
+                    tool = tool,
+                    layout = platform.currentPdfTextLayout(state.i("r.book"), state.i("r.page", 1)),
+                )
             },
         ) {
             Box(
@@ -1406,4 +1426,27 @@ internal class IosNotebookHost(
         scrapbook.finishEditing()
         scrapbook.pending = item
     }
+}
+
+fun snapPdfMarkSamples(
+    samples: List<InkSample>,
+    tool: String,
+    layout: IosPdfTextLayoutSnapshot?,
+): List<List<InkSample>> {
+    val converted = layout?.takeIf { it.pageWidth > 0f && it.pageHeight > 0f }?.let { snap ->
+        PdfTextLayout(
+            width = snap.pageWidth.roundToInt().coerceAtLeast(1),
+            height = snap.pageHeight.roundToInt().coerceAtLeast(1),
+            lines = snap.lines.map { line ->
+                PdfTextLine(
+                    text = "",
+                    bounds = PageBox(line.bounds.left, line.bounds.top, line.bounds.right, line.bounds.bottom),
+                    words = line.words.map { w ->
+                        PdfTextWord("", PageBox(w.left, w.top, w.right, w.bottom))
+                    },
+                )
+            },
+        )
+    }
+    return snapMarkToPdfTextLines(samples, tool, READER_INK_HEIGHT.toFloat(), converted)
 }

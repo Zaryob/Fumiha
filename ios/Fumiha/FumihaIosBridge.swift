@@ -48,6 +48,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             bridge?.loadPageThumbnailBytes(bookId: bookId, page: page)
         }
 
+        private struct SendableBox<Value>: @unchecked Sendable {
+            let value: Value
+        }
+
+        func currentPdfTextLayout(bookId: Int32, page: Int32) -> IosPdfTextLayoutSnapshot? {
+            MainActor.assumeIsolated { [weak bridge] in
+                SendableBox(value: bridge?.currentPdfTextLayoutOnMain(bookId: bookId, page: page))
+            }.value
+        }
+
         func createReaderPageView(bookId: Int32, page: Int32) -> UIView {
             MainActor.assumeIsolated { [weak bridge] in bridge?.createReaderPageViewOnMain() ?? UIView() }
         }
@@ -121,6 +131,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var visitedPagesByBook: [String: Set<Int>] = [:]
     private var bookMapReturnPage: Int?
     private var bookMapEntries: [SharedBookMapEntry] = []
+    private struct PdfLayoutCacheKey: Hashable {
+        let bookId: Int32
+        let page: Int32
+    }
+    private var pdfTextLayoutCache: [PdfLayoutCacheKey: IosPdfTextLayoutSnapshot] = [:]
+    private var pdfTextLayoutPrefetchTask: Task<Void, Never>?
     private var inkMarkTextsTask: Task<Void, Never>?
     private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int)] = [:]
 
@@ -608,6 +624,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }()
         if case .pdf = doc {
             updatePageMarks(numbers: options.spread ? [Int(page), Int(page) + 1] : [Int(page)])
+            warmPdfTextLayoutCacheIfNeeded(bookId: bookId, page: page)
         }
         let flowStyle = FlowTypographyStyle(state: state, verticalRTL: verticalRTL)
         host.update(
@@ -730,6 +747,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "resetPdfAppearance":
             currentRegionIndex = 0
             PdfPageRenderer.clearAutoCropCache()
+        pdfTextLayoutCache.removeAll()
+        pdfTextLayoutPrefetchTask?.cancel()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.pdf.layout": "page",
                 "r.pdf.zoom": "fit",
@@ -1256,6 +1275,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         cancelReaderTasks()
         forgetRemoved()
         PdfPageRenderer.clearAutoCropCache()
+        pdfTextLayoutCache.removeAll()
+        pdfTextLayoutPrefetchTask?.cancel()
         activeBookUiId = uiId
         controller.setActiveBookKey(key: book.id)
         activeOpenedDocument = opened
@@ -2617,6 +2638,48 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     // MARK: - Page text, OCR and book search
 
+    func currentPdfTextLayoutOnMain(bookId: Int32, page: Int32) -> IosPdfTextLayoutSnapshot? {
+        guard bookId == activeBookUiId, let doc = activePdfDocument, page > 0,
+              let pdfPage = doc.page(at: Int(page) - 1) else { return nil }
+        let key = PdfLayoutCacheKey(bookId: bookId, page: page)
+        if let cached = pdfTextLayoutCache[key] {
+            return cached
+        }
+        if let embedded = PDFTextSource.textLayoutSnapshot(for: pdfPage, ocrWords: nil) {
+            pdfTextLayoutCache[key] = embedded
+            return embedded
+        }
+        warmPdfTextLayoutCacheIfNeeded(bookId: bookId, page: page)
+        return nil
+    }
+
+    private func warmPdfTextLayoutCacheIfNeeded(bookId: Int32, page: Int32) {
+        let key = PdfLayoutCacheKey(bookId: bookId, page: page)
+        guard pdfTextLayoutCache[key] == nil,
+              bookId == activeBookUiId,
+              let doc = activePdfDocument,
+              page > 0,
+              let pdfPage = doc.page(at: Int(page) - 1) else { return }
+        if pdfPage.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            if let snapshot = PDFTextSource.textLayoutSnapshot(for: pdfPage, ocrWords: nil) {
+                pdfTextLayoutCache[key] = snapshot
+            }
+            return
+        }
+        guard let source = pdfTextSource else { return }
+        pdfTextLayoutPrefetchTask?.cancel()
+        pdfTextLayoutPrefetchTask = Task { @MainActor [weak self] in
+            let words = await source.cachedWords(Int(page))
+            guard !Task.isCancelled,
+                  let self,
+                  self.activeBookUiId == bookId,
+                  let pageObj = self.activePdfDocument?.page(at: Int(page) - 1),
+                  let words,
+                  let snapshot = PDFTextSource.textLayoutSnapshot(for: pageObj, ocrWords: words) else { return }
+            self.pdfTextLayoutCache[key] = snapshot
+        }
+    }
+
     private func cancelReaderTasks() {
         speaker.stop()
         clearTextSelection()
@@ -2626,6 +2689,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         annotations.removeAll()
         textTask?.cancel()
         inkMarkTextsTask?.cancel()
+        pdfTextLayoutPrefetchTask?.cancel()
+        pdfTextLayoutCache.removeAll()
         searchTask?.cancel()
         translateTask?.cancel()
         pdfTextSource = nil
@@ -3664,6 +3729,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
         inkMarkTextsTask?.cancel()
+        pdfTextLayoutPrefetchTask?.cancel()
+        pdfTextLayoutCache.removeAll()
         if targets.isEmpty {
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.inkMarkText": [String: String]()]))
             return

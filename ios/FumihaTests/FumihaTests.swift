@@ -2607,6 +2607,56 @@ final class FumihaTests: XCTestCase {
         XCTAssertNil(bridge.controller.currentState().value(path: "r.removed"))
     }
 
+    @MainActor
+    func testPdfTextLayoutSnapshotAndInkSnapping() async throws {
+        let suite = "fumiha.test.snap.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let pdfURL = tempRoot.appendingPathComponent("snap-lines.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 420)).writePDF(to: pdfURL) { ctx in
+            ctx.beginPage()
+            ("Birinci satır örnek metin" as NSString).draw(at: CGPoint(x: 36, y: 48), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 16),
+            ])
+            ("İkinci satır devam ediyor" as NSString).draw(at: CGPoint(x: 36, y: 92), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 16),
+            ])
+        }
+
+        let imported = try await store.importPDF(from: pdfURL)
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let bookUiId = try XCTUnwrap(bridge.controller.currentState().books.first(where: { $0.t == imported.title })?.id)
+        bridge.controller.dispatch(action: "open:\(bookUiId)")
+
+        let layout = try XCTUnwrap(bridge.currentPdfTextLayoutOnMain(bookId: bookUiId, page: 1))
+        XCTAssertEqual(layout.pageWidth, 300, accuracy: 1)
+        XCTAssertEqual(layout.pageHeight, 420, accuracy: 1)
+        XCTAssertEqual(layout.lines.count, 2)
+        XCTAssertTrue(layout.lines[0].bounds.top < layout.lines[1].bounds.top)
+        XCTAssertFalse(layout.lines[0].words.isEmpty)
+
+        // Draw an underline stroke across the bottom edge of line 1 and verify snapPdfMarkSamples aligns it cleanly.
+        let line = layout.lines[0]
+        let sxInk = 1000.0 / layout.pageWidth
+        let syInk = 1400.0 / layout.pageHeight
+        let rawSamples = [
+            InkSample(x: (line.bounds.left + 2) * sxInk, y: line.bounds.bottom * syInk, pressure: nil, tiltX: nil, tiltY: nil),
+            InkSample(x: (line.bounds.right - 2) * sxInk, y: (line.bounds.bottom + 2) * syInk, pressure: nil, tiltX: nil, tiltY: nil),
+        ]
+        let snapped = FumihaIosRootKt.snapPdfMarkSamples(samples: rawSamples, tool: "underline", layout: layout)
+        XCTAssertEqual(snapped.count, 1)
+        let seg = try XCTUnwrap(snapped.first)
+        XCTAssertEqual(seg.count, 2)
+        XCTAssertEqual(seg[0].y, seg[1].y, accuracy: 0.01)
+        XCTAssertEqual(seg[0].x, line.bounds.left * sxInk, accuracy: 8.0)
+        XCTAssertEqual(seg[1].x, line.bounds.right * sxInk, accuracy: 8.0)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
