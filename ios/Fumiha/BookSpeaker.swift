@@ -423,15 +423,48 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         let quality: AVSpeechSynthesisVoiceQuality
     }
 
-    /// Prefer installed voices of the book's language, even when it matches the device language.
+    static func isNeuralSiriIdentifier(_ id: String) -> Bool {
+        let lower = id.lowercased()
+        return lower.contains("gryphon-neural") || lower.contains(".siri.") || lower.contains("_siri_")
+    }
+
+    static func qualityRank(id: String, quality: AVSpeechSynthesisVoiceQuality) -> Int {
+        if quality == .premium { return 3 }
+        if isNeuralSiriIdentifier(id) && quality.rawValue >= AVSpeechSynthesisVoiceQuality.enhanced.rawValue { return 2 }
+        if quality == .enhanced { return 1 }
+        return 0
+    }
+
+    static func voiceDisplayLabel(for voice: AVSpeechSynthesisVoice) -> String {
+        let locale = Locale.current.localizedString(forIdentifier: voice.language) ?? voice.language
+        let id = voice.identifier.lowercased()
+        let displayName: String = {
+            if isNeuralSiriIdentifier(id) && (voice.name == "Voice 1" || voice.name == "Voice 2") {
+                return "Siri \(voice.name)"
+            }
+            return voice.name
+        }()
+        let tag: String? = {
+            if isNeuralSiriIdentifier(id) { return "Neural" }
+            if voice.quality == .premium { return "Premium" }
+            if voice.quality == .enhanced { return "Enhanced" }
+            return nil
+        }()
+        if let tag {
+            return "\(locale) · \(displayName) (\(tag))"
+        }
+        return "\(locale) · \(displayName)"
+    }
+
+    /// Prefer the highest-quality installed voice for any language (Premium -> Siri Neural -> Enhanced).
     static func preferredVoice(for language: String, among options: [VoiceOption]) -> String? {
         let requested = Locale.Language(identifier: language)
         let matching = options.filter {
             let candidate = Locale.Language(identifier: $0.language)
             return candidate.languageCode == requested.languageCode && candidate.script == requested.script
         }
-        for quality in [AVSpeechSynthesisVoiceQuality.premium, .enhanced] {
-            let tier = matching.filter { $0.quality == quality }
+        for targetRank in [3, 2, 1] {
+            let tier = matching.filter { qualityRank(id: $0.id, quality: $0.quality) == targetRank }
             if let choice = tier.first(where: { Locale.Language(identifier: $0.language).region == requested.region }) ?? tier.first {
                 return choice.id
             }
@@ -462,16 +495,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             $0.quality == .default && Locale.Language(identifier: $0.language).isEquivalent(to: Locale.Language(identifier: language))
         }
         fallback = same ? nil : standard ?? AVSpeechSynthesisVoice(language: language)
-        if same {
-            // Like Sift's ArticleSpeaker: keep voice nil on the device's system language unless a
-            // .premium neural voice is explicitly installed, so Personal Voice / Siri Spoken Content applies.
-            if let preferred, let installed = AVSpeechSynthesisVoice(identifier: preferred), installed.quality == .premium {
-                voice = installed
-                canRetry = true
-            } else {
-                voice = nil
-            }
-        } else if let preferred, let installed = AVSpeechSynthesisVoice(identifier: preferred) {
+        if let preferred, let installed = AVSpeechSynthesisVoice(identifier: preferred) {
             voice = installed
             canRetry = installed.identifier != fallback?.identifier
         } else {

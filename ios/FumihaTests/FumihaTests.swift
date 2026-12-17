@@ -547,6 +547,10 @@ final class FumihaTests: XCTestCase {
         let premium = Voice(id: "premium", language: "tr-TR", quality: .premium)
         XCTAssertEqual(BookSpeaker.preferredVoice(for: "tr", among: [base, other, enhanced, premium]), "premium")
         XCTAssertEqual(BookSpeaker.preferredVoice(for: "tr-TR", among: [base, other, enhanced]), "enhanced")
+        let siriTr = Voice(id: "com.apple.ttsbundle.gryphon-neural_Elif_tr-TR_premium", language: "tr-TR", quality: .enhanced)
+        let siriEn = Voice(id: "com.apple.ttsbundle.gryphon-neural_Nora_en-US_premium", language: "en-US", quality: .enhanced)
+        XCTAssertEqual(BookSpeaker.preferredVoice(for: "tr", among: [base, enhanced, siriTr]), siriTr.id)
+        XCTAssertEqual(BookSpeaker.preferredVoice(for: "en-US", among: [siriEn, base]), siriEn.id)
         XCTAssertNil(BookSpeaker.preferredVoice(for: "tr", among: [base, other]))
         XCTAssertNil(BookSpeaker.preferredVoice(for: "ja-JP", among: []))
     }

@@ -835,11 +835,24 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         case "ttsVoices":
             let preferred = Set(Locale.preferredLanguages.map { String($0.prefix(2)) })
-            let options = AVSpeechSynthesisVoice.speechVoices().map { voice in
-                let locale = Locale.current.localizedString(forIdentifier: voice.language) ?? voice.language
-                return DeviceVoice(id: voice.identifier, label: "\(locale) · \(voice.name)",
-                                   preferred: preferred.contains(String(voice.language.prefix(2))))
-            }.sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+            let filtered = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+                !voice.voiceTraits.contains(.isNoveltyVoice) && !voice.identifier.contains(".super-compact.")
+            }
+            let options = filtered
+                .sorted { lhs, rhs in
+                    let lRank = BookSpeaker.qualityRank(id: lhs.identifier, quality: lhs.quality)
+                    let rRank = BookSpeaker.qualityRank(id: rhs.identifier, quality: rhs.quality)
+                    if lRank != rRank { return lRank > rRank }
+                    return BookSpeaker.voiceDisplayLabel(for: lhs)
+                        .localizedStandardCompare(BookSpeaker.voiceDisplayLabel(for: rhs)) == .orderedAscending
+                }
+                .map { voice in
+                    DeviceVoice(
+                        id: voice.identifier,
+                        label: BookSpeaker.voiceDisplayLabel(for: voice),
+                        preferred: preferred.contains(String(voice.language.prefix(2)))
+                    )
+                }
             controller.showVoices(options: options)
             return true
         case "ttsVoice":
