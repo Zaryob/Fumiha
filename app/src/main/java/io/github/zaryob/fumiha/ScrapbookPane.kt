@@ -532,11 +532,13 @@ internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onC
 }
 
 /** A stroke on a sheet shown at [scale] pixels to the unit. */
-private fun DrawScope.drawScrapStroke(stroke: ScrapStroke, scale: Float, colorScreen: Boolean, renderer: NativeStrokeRenderer?) {
+private fun DrawScope.drawScrapStroke(
+    stroke: ScrapStroke, scale: Float, colorScreen: Boolean, renderer: NativeStrokeRenderer?, sheet: ScrapPage,
+) {
     if (stroke.kind.isNotEmpty()) {
         // The page's drawing gives each tip its own strength, so the stored see-through part is left out.
         val color = if (stroke.color.length == 9) "#" + stroke.color.takeLast(6) else stroke.color
-        drawNotebookInk(stroke.kind, color, stroke.width, stroke.samples(), colorScreen, renderer)
+        drawNotebookInk(stroke.kind, color, stroke.width, stroke.samples(), colorScreen, renderer, sheet.width, sheet.height)
         return
     }
     // Saved before notebooks kept the pen: a plain line, as it has always looked.
@@ -562,7 +564,7 @@ internal fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen:
         PaperTemplateSurface(page.template ?: notebookTemplate, Modifier.fillMaxWidth().height(height).clipToBounds(), tileUnitPx = scale) {
             val renderer = LocalNativeStrokeRenderer.current
             Canvas(Modifier.fillMaxSize()) {
-                page.strokes.forEach { drawScrapStroke(it, scale, colorScreen, renderer) }
+                page.strokes.forEach { drawScrapStroke(it, scale, colorScreen, renderer, page) }
             }
             page.items.forEach { item ->
                 val shape = RoundedCornerShape(2.dp)
@@ -870,7 +872,7 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
             // something is being dragged over it.
             val renderer = LocalNativeStrokeRenderer.current
             Canvas(Modifier.fillMaxSize()) {
-                page.strokes.forEach { drawScrapStroke(it, scale, state.color, renderer) }
+                page.strokes.forEach { drawScrapStroke(it, scale, state.color, renderer, page) }
             }
             Canvas(Modifier.fillMaxSize()) {
                 page.strokes.forEach { stroke ->

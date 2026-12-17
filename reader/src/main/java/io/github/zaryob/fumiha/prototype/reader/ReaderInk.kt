@@ -748,10 +748,17 @@ fun DrawScope.drawNotebookInk(
     samples: List<InkSample>,
     colorScreen: Boolean,
     nativeRenderer: NativeStrokeRenderer?,
+    sheetWidth: Float = READER_INK_WIDTH.toFloat(),
+    sheetHeight: Float = READER_INK_HEIGHT.toFloat(),
 ) {
     val sheet = InkProjection(0f, 0f, size.width, size.height)
-    val widthDp = width / READER_INK_WIDTH * size.width / density
-    drawStrokeEntry(StrokeData(widthDp, color, samples, kind, pageWidth = width), sheet, colorScreen, nativeRenderer,
+    // A book page's drawing measures every sheet as an upright one; a sheet on its side is fitted to that.
+    val toWidth = READER_INK_WIDTH / sheetWidth
+    val toHeight = READER_INK_HEIGHT / sheetHeight
+    val fitted = if (toWidth == 1f && toHeight == 1f) samples else samples.map { it.copy(x = it.x * toWidth, y = it.y * toHeight) }
+    val pageWidth = width * toWidth
+    val widthDp = pageWidth / READER_INK_WIDTH * size.width / density
+    drawStrokeEntry(StrokeData(widthDp, color, fitted, kind, pageWidth = pageWidth), sheet, colorScreen, nativeRenderer,
         isPreview = false, isLassoPreview = false)
 }
 
