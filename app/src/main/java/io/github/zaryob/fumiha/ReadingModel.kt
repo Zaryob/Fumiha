@@ -6058,6 +6058,8 @@ private const val EPUB_VISIBLE_PAGE_TEXT_SCRIPT = """(function () {
     if (!nb || nb.width <= 0 || nb.height <= 0) continue;
     if (nb.right <= 2 || nb.left >= vw - 2 || nb.bottom <= 2 || nb.top >= vh - 2) continue;
     var blk = blockOf(node);
+    var before = node.previousSibling;
+    var joined = !!before && before.nodeType === 1 && before.className === 'fh-h';
     tokenRe.lastIndex = 0;
     var m;
     while ((m = tokenRe.exec(val)) !== null) {
@@ -6078,7 +6080,9 @@ private const val EPUB_VISIBLE_PAGE_TEXT_SCRIPT = """(function () {
           currentWords = [];
         }
         lastBlock = blk;
-        currentWords.push(m[0]);
+        // A word the page has marked for breaking is in pieces; they are one word.
+        if (joined && m.index === 0 && currentWords.length) currentWords[currentWords.length - 1] += m[0];
+        else currentWords.push(m[0]);
       }
     }
   }

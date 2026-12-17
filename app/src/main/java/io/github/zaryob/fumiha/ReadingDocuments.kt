@@ -759,7 +759,7 @@ internal class EpubDocument private constructor(
             val asset = AssetRetriever(context.contentResolver, offline).retrieve(url)
                 .getOrElse { throw IOException(it.message) }
             val publication = try {
-                PublicationOpener(EpubParser()).open(asset, allowUserInteraction = false)
+                PublicationOpener(EpubParser()).open(asset, allowUserInteraction = false, onCreatePublication = { hyphenatePages() })
                     .getOrElse { throw IOException(it.message) }
             } catch (error: Exception) {
                 asset.close()

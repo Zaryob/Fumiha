@@ -17,7 +17,7 @@ internal val epubAppearanceDefaults = mapOf(
     "r.f.margin" to 56.0,
     "r.a.align" to "justify",
     "r.a.cols" to "auto",
-    "r.a.hyph" to false,
+    "r.a.hyph" to true,
     "r.a.indent" to false,
     "r.a.para" to 0.0,
     "r.a.letter" to 0.0,
