@@ -75,10 +75,13 @@ android {
     }
 }
 
-// No phone needs Pdfium for Intel processors; the emulators the tests run on do.
+// No phone needs Pdfium for Intel processors; the emulators the tests run on do. MMKV comes with the
+// BOOX pen SDK, which only a BOOX loads, and its Intel 64-bit build is not aligned to 16 KB pages,
+// which Google Play asks of every 64-bit library.
 androidComponents.onVariants { variant ->
     if (variant.buildType != "debug") variant.packaging.jniLibs.excludes.addAll(
-        listOf("x86", "x86_64").flatMap { listOf("lib/$it/libpdfium.so", "lib/$it/libpdfiumandroid.so") },
+        listOf("x86", "x86_64").flatMap { listOf("lib/$it/libpdfium.so", "lib/$it/libpdfiumandroid.so") } +
+            "lib/x86_64/libmmkv.so",
     )
 }
 
