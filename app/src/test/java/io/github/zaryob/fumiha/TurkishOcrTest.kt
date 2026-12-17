@@ -1,7 +1,9 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.engine.firstLetterIsSmall
+import io.github.zaryob.fumiha.engine.letterIsDotless
 import io.github.zaryob.fumiha.engine.mayOpenWithSmallI
+import io.github.zaryob.fumiha.engine.restoreDotlessI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -63,6 +65,13 @@ class TurkishOcrTest {
         assertEquals("üzüm, güneşin, şoför, gözlüğünü", turkishOcrFixes("üzũm, güneșin, şofồr, gözlūğünü", words))
     }
 
+    @Test fun anIInTheWrongSizeOrReadAsAnotherLetterIsRestored() {
+        assertEquals("YÜKSELDİ. YÜKSELDİ. göl balığı", turkishOcrFixes("YÜKSELDÍ. YÜKSELDi. göl balığI", words))
+        assertEquals("Yaşlı öğretmen, camlarına, Ilık süt", turkishOcrFixes("Yaşlh öğretmen, camlaruna, Ilhk süt", words))
+        assertEquals("İzmir, iPhone, McDonald, ABD", turkishOcrFixes("İzmir, iPhone, McDonald, ABD", words))
+        assertEquals("İğneada'dan, İğneada'dan, Ankara'ya ve 'gel' dedi", turkishOcrFixes("Îğneada'dan, iğneada'dan, ankara'ya ve 'gel' dedi", words))
+    }
+
     @Test fun aDotlessIIsLookedForBeforeAnyOtherLetter() {
         // With one more letter changed "kaldrmda" could also be "kaldırında"; with only the ı it is one word.
         assertEquals("kaldırımda", turkishOcrFixes("kaldrmda", words))
@@ -97,5 +106,47 @@ class TurkishOcrTest {
         assertTrue(firstLetterIsSmall(printed(16), 0, 40, 0, 200, 9, 60))
         assertFalse(firstLetterIsSmall(printed(4), 0, 40, 0, 200, 9, 60))
         assertFalse(firstLetterIsSmall(printed(16), 0, 6, 0, 200, 9, 60))
+    }
+
+    @Test fun aDotOverTheLetterTellsAnIFromADotlessI() {
+        val dotted = printed(16).let { ink -> { x: Int, y: Int -> ink(x, y) || x in 10 until 14 && y in 9 until 13 } }
+        assertTrue(letterIsDotless(printed(16), 0, 40, 0, 200, 9, 15))
+        assertFalse(letterIsDotless(dotted, 0, 40, 0, 200, 9, 15))
+        // A capital I has no dot either, and its stroke runs down unbroken.
+        assertTrue(letterIsDotless(printed(4), 0, 40, 0, 200, 9, 15))
+        assertFalse(letterIsDotless(printed(16), 0, 40, 0, 200, 15, 19))
+    }
+
+    @Test fun anIPrintedWithoutADotIsReadAsADotlessI() {
+        assertEquals("ılgın", restoreDotlessI("ilgın", words) { it == 0 })
+        assertEquals("Hanım,", restoreDotlessI("Hanim,", words) { it == 3 })
+        assertEquals("dükkânların", restoreDotlessI("dükkânlarin", words) { true })
+        assertEquals("ilgın", restoreDotlessI("ilgın", words) { false })
+        // A word read right is left alone, however its letters look.
+        assertEquals("sinir", restoreDotlessI("sinir", words) { true })
+        assertEquals("kalite", restoreDotlessI("kalite", words) { true })
+        assertEquals("ilgın", restoreDotlessI("ilgın", null) { true })
+    }
+
+    @Test fun aCapitalIIsToldFromAnİByItsDot() {
+        assertEquals("Isparta'dan", restoreDotlessI("İsparta'dan", words) { true })
+        assertEquals("İsparta'dan", restoreDotlessI("İsparta'dan", words) { false })
+        assertEquals("Isparta'dan", restoreDotlessI("lsparta'dan", words) { true })
+        assertEquals("İğneada'dan", restoreDotlessI("lğneada'dan", words) { false })
+        assertEquals("İĞNEADA", restoreDotlessI("İĞNEADA", words) { true })
+    }
+
+    @Test fun aCapitalIReadAsAnLIsRestored() {
+        assertEquals("Dün Isparta'dan, İğneada'dan; Ilık süt", turkishOcrFixes("Dün lsparta'dan, lğneada'dan; llık süt", words))
+        assertEquals("Isparta ve İzmir", turkishOcrFixes("Isparta ve İzmir", words))
+        assertEquals("ilk lise", turkishOcrFixes("ilk lise", words))
+    }
+
+    @Test fun anIReadForADotlessIIsLookedForBeforeTheOtherWayRound() {
+        assertEquals("ayının dükkânların", turkishOcrFixes("ayınin dükkânlarin", words))
+    }
+
+    @Test fun theStrokesOfAnIOrAnLAreRestoredInANameToo() {
+        assertEquals("Ilık süt, gülümsedi", turkishOcrFixes("Ihk süt, güiümsedi", words))
     }
 }

@@ -15,8 +15,10 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.digest
 import io.github.zaryob.fumiha.engine.firstLetterIsSmall
+import io.github.zaryob.fumiha.engine.letterIsDotless
 import io.github.zaryob.fumiha.engine.looksLikeTurkishOcrPage
 import io.github.zaryob.fumiha.engine.mayOpenWithSmallI
+import io.github.zaryob.fumiha.engine.restoreDotlessI
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -455,6 +457,14 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
                         seen = "ı" + seen.substring(1)
                         text = text.substring(0, at) + seen + text.substring(at + seen.length)
                     }
+                    val letters = word.symbols
+                    if (at >= 0 && dictionary != null && letters.joinToString("") { it.text } == seen) {
+                        val read = restoreDotlessI(seen, dictionary) { bitmap.letterIsDotless(line.boundingBox, word.boundingBox, letters[it].boundingBox) }
+                        if (read != seen) {
+                            seen = read
+                            text = text.substring(0, at) + seen + text.substring(at + seen.length)
+                        }
+                    }
                     if (at >= 0) from = at + seen.length
                     scaled(word.boundingBox)?.let { PdfTextWord(seen, it) }
                 }
@@ -511,7 +521,20 @@ internal fun groupPdfPages(sortedPages: List<Int>): List<IntRange> = buildList {
 }
 
 /** Whether a word's first letter is as low as a small letter, measured in the scan's pixels. */
-internal fun Bitmap.firstLetterIsSmall(line: android.graphics.Rect?, word: android.graphics.Rect?): Boolean {
+internal fun Bitmap.firstLetterIsSmall(line: android.graphics.Rect?, word: android.graphics.Rect?): Boolean =
+    word != null && measureLetters(line, word) { ink, top, bottom, left, right ->
+        firstLetterIsSmall(ink, top, bottom, left, right, word.left.coerceIn(left, right), word.right.coerceIn(left, right))
+    }
+
+internal fun Bitmap.letterIsDotless(line: android.graphics.Rect?, word: android.graphics.Rect?, letter: android.graphics.Rect?): Boolean =
+    letter != null && measureLetters(line, word) { ink, top, bottom, left, right ->
+        letterIsDotless(ink, top, bottom, left, right, letter.left.coerceIn(left, right), letter.right.coerceIn(left, right))
+    }
+
+private fun Bitmap.measureLetters(
+    line: android.graphics.Rect?, word: android.graphics.Rect?,
+    measure: (ink: (Int, Int) -> Boolean, top: Int, bottom: Int, left: Int, right: Int) -> Boolean,
+): Boolean {
     if (line == null || word == null) return false
     val top = line.top.coerceIn(0, height)
     val bottom = line.bottom.coerceIn(top, height)
@@ -525,8 +548,5 @@ internal fun Bitmap.firstLetterIsSmall(line: android.graphics.Rect?, word: andro
     getPixels(pixels, 0, span, left, top, span, bottom - top)
     val light = IntArray(pixels.size) { val c = pixels[it]; (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 }
     val cut = (light.min() + light.max()) / 2
-    return firstLetterIsSmall(
-        { x, y -> light[(y - top) * span + x - left] < cut },
-        top, bottom, left, right, word.left.coerceIn(left, right), word.right.coerceIn(left, right),
-    )
+    return measure({ x, y -> light[(y - top) * span + x - left] < cut }, top, bottom, left, right)
 }
