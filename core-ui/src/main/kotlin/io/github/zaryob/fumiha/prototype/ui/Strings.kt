@@ -483,6 +483,10 @@ private val prototypeLabels = mapOf(
     "45 dk" to R.string.p_45_dk,
     "60 dk" to R.string.p_60_dk,
     "90 dk" to R.string.p_90_dk,
+    "Koleksiyon" to R.string.p_koleksiyon,
+    "Belgeler" to R.string.p_belgeler,
+    "İşaretler" to R.string.p_isaretler,
+    "Kitap" to R.string.p_kitap,
 )
 
 @Composable

@@ -477,4 +477,8 @@
     <string name="p_45_dk">"45分"</string>
     <string name="p_60_dk">"60分"</string>
     <string name="p_90_dk">"90分"</string>
+    <string name="p_koleksiyon">"コレクション"</string>
+    <string name="p_belgeler">"資料"</string>
+    <string name="p_isaretler">"マーク"</string>
+    <string name="p_kitap">"本"</string>
 </resources>

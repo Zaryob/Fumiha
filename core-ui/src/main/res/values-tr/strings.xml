@@ -477,4 +477,8 @@
     <string name="p_45_dk">"45 dk"</string>
     <string name="p_60_dk">"60 dk"</string>
     <string name="p_90_dk">"90 dk"</string>
+    <string name="p_koleksiyon">"Koleksiyon"</string>
+    <string name="p_belgeler">"Belgeler"</string>
+    <string name="p_isaretler">"İşaretler"</string>
+    <string name="p_kitap">"Kitap"</string>
 </resources>
