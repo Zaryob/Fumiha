@@ -142,6 +142,7 @@ final class BookStore: @unchecked Sendable {
         case "FB2": return lowerFile.hasSuffix(".fbz") ? "fbz" : "fb2"
         case "MOBI": return "mobi"
         case "CBZ": return "cbz"
+        case "CBR": return "cbr"
         case "DJVU": return "djvu"
         default: return "pdf"
         }
@@ -255,7 +256,7 @@ final class BookStore: @unchecked Sendable {
     private static func isSupportedOnIos(_ format: BookFormat?) -> Bool {
         guard let format else { return false }
         switch format {
-        case .pdf, .epub, .txt, .fb2, .mobi, .cbz, .djvu: return true
+        case .pdf, .epub, .txt, .fb2, .mobi, .cbz, .cbr, .djvu: return true
         default: return false
         }
     }
@@ -288,6 +289,7 @@ final class BookStore: @unchecked Sendable {
             case .fb2: return "fb2"
             case .mobi: return "mobi"
             case .cbz: return "cbz"
+            case .cbr: return "cbr"
             case .djvu: return "djvu"
             default: return "pdf"
             }

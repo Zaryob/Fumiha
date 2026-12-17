@@ -147,10 +147,143 @@ final class DjvuBook {
     }
 }
 
+final class CbrBook {
+    private final class FileHandleRarSource: NSObject, RarSource {
+        private let handle: FileHandle
+        let length: Int64
+
+        init(url: URL) throws {
+            let handle = try FileHandle(forReadingFrom: url)
+            let size = try handle.seekToEnd()
+            try handle.seek(toOffset: 0)
+            self.handle = handle
+            self.length = Int64(size)
+        }
+
+        func readAt(offset: Int64, length: Int32) -> KotlinByteArray {
+            guard offset >= 0, length > 0 else { return KotlinByteArray(size: 0) }
+            do {
+                try handle.seek(toOffset: UInt64(offset))
+                let data = try handle.read(upToCount: Int(length)) ?? Data()
+                return data.toKotlinByteArray()
+            } catch {
+                return KotlinByteArray(size: 0)
+            }
+        }
+
+        func close() {
+            try? handle.close()
+        }
+    }
+
+    private let archive: RarArchive
+    let pageCount: Int
+    let title: String
+    let author: String
+
+    init(url: URL, fallbackTitle: String? = nil) throws {
+        do {
+            let source = try FileHandleRarSource(url: url)
+            let archive = try FumihaIosRootKt.openRarFromSource(source: source)
+            guard archive.pageCount > 0 else {
+                archive.close()
+                throw BookDocumentError.unreadable("No image pages found inside CBR archive")
+            }
+            self.archive = archive
+            self.pageCount = Int(archive.pageCount)
+            if let xmlKotlin = archive.readComicInfoBytes(),
+               let info = ComicInfoParser.parse(Data(kotlinBytes: xmlKotlin)) {
+                self.title = info.title.isEmpty ? (fallbackTitle ?? url.deletingPathExtension().lastPathComponent) : info.title
+                self.author = info.author
+            } else {
+                self.title = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
+                self.author = ""
+            }
+        } catch let docError as BookDocumentError {
+            throw docError
+        } catch {
+            if Self.isCompressedRarError(error) {
+                throw BookDocumentError.unreadable(
+                    "Sıkıştırılmış CBR arşivleri özel UnRAR gerektirdiği için GPLv3 altında açılamaz."
+                )
+            }
+            throw BookDocumentError.unreadable(error.localizedDescription)
+        }
+    }
+
+    func image(at index: Int) -> UIImage? {
+        guard index >= 0, index < pageCount else { return nil }
+        guard let bytes = try? FumihaIosRootKt.readRarPageBytes(archive: archive, index: Int32(index)) else {
+            return nil
+        }
+        return UIImage(data: Data(kotlinBytes: bytes))
+    }
+
+    func coverData() -> Data? {
+        guard pageCount > 0 else { return nil }
+        guard let bytes = try? FumihaIosRootKt.readRarPageBytes(archive: archive, index: 0) else {
+            return nil
+        }
+        return Data(kotlinBytes: bytes)
+    }
+
+    private static func isCompressedRarError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.userInfo["KotlinException"] is CompressedRarArchiveException { return true }
+        return ns.localizedDescription.localizedCaseInsensitiveContains("UnRAR")
+    }
+
+    deinit {
+        archive.close()
+    }
+}
+
+private enum ComicInfoParser {
+    private final class Delegate: NSObject, XMLParserDelegate {
+        var title = ""
+        var writer = ""
+        var penciller = ""
+        private var currentElement = ""
+        private var buffer = ""
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes: [String: String]) {
+            currentElement = elementName
+            buffer = ""
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            buffer += string
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+            let trimmed = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                switch elementName.lowercased() {
+                case "title": if title.isEmpty { title = trimmed }
+                case "writer": if writer.isEmpty { writer = trimmed }
+                case "penciller": if penciller.isEmpty { penciller = trimmed }
+                default: break
+                }
+            }
+            currentElement = ""
+            buffer = ""
+        }
+    }
+
+    static func parse(_ data: Data) -> (title: String, author: String)? {
+        let parser = XMLParser(data: data)
+        let delegate = Delegate()
+        parser.delegate = delegate
+        guard parser.parse() else { return nil }
+        return (delegate.title, delegate.writer.isEmpty ? delegate.penciller : delegate.writer)
+    }
+}
+
 enum OpenedBookDocument {
     case pdf(PDFDocument)
     case flow(FlowBook)
     case cbz(CbzBook)
+    case cbr(CbrBook)
     case djvu(DjvuBook)
 
     var pageCount: Int {
@@ -158,13 +291,14 @@ enum OpenedBookDocument {
         case let .pdf(doc): return max(1, doc.pageCount)
         case let .flow(book): return book.pageCount
         case let .cbz(book): return book.pageCount
+        case let .cbr(book): return book.pageCount
         case let .djvu(book): return book.pageCount
         }
     }
 
     var isFixedLayout: Bool {
         switch self {
-        case .pdf, .cbz, .djvu: return true
+        case .pdf, .cbz, .cbr, .djvu: return true
         case .flow: return false
         }
     }
@@ -175,7 +309,7 @@ enum OpenedBookDocument {
             return Self.extractPdfOutline(doc)
         case let .flow(book):
             return book.toc
-        case .cbz:
+        case .cbz, .cbr:
             return []
         case let .djvu(book):
             return book.toc
@@ -188,7 +322,7 @@ enum OpenedBookDocument {
             return doc.page(at: index)?.string ?? ""
         case let .flow(book):
             return book.plainText(page: index)
-        case .cbz:
+        case .cbz, .cbr:
             return ""
         case let .djvu(book):
             return book.plainText(at: index)
@@ -309,6 +443,16 @@ enum BookDocumentLoader {
                 coverData: cover,
                 format: .cbz
             )
+        case .cbr:
+            let cbr = try CbrBook(url: url, fallbackTitle: baseTitle)
+            let cover = cbr.coverData().flatMap { UIImage(data: $0) }.flatMap { renderCoverJPEG(from: $0) }
+            return BookInspection(
+                title: cbr.title,
+                author: cbr.author,
+                pageCount: cbr.pageCount,
+                coverData: cover,
+                format: .cbr
+            )
         case .djvu:
             let djvu = try DjvuBook(url: url)
             let cover = renderCoverJPEG(from: djvu.renderImage(at: 0, maxDimension: 520))
@@ -342,6 +486,8 @@ enum BookDocumentLoader {
             return .flow(try MobiParser.parse(url: url, fallbackTitle: baseTitle))
         case .cbz:
             return .cbz(try CbzBook(url: url))
+        case .cbr:
+            return .cbr(try CbrBook(url: url, fallbackTitle: baseTitle))
         case .djvu:
             return .djvu(try DjvuBook(url: url))
         default:

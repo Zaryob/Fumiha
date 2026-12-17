@@ -711,7 +711,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
                     isSyncingPage = false
                 }
             }
-        case .cbz, .djvu:
+        case .cbz, .cbr, .djvu:
             currentPdfDocument = nil
             pdfView.isHidden = true
             scrollView.isHidden = false
@@ -739,6 +739,18 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         case let .cbz(cbz):
             let idx = max(0, min(cbz.pageCount - 1, Int(currentPage) - 1))
             rendered = cbz.image(at: idx).flatMap {
+                PdfPageRenderer.render(
+                    rasterImage: $0,
+                    pageOneBased: Int(currentPage),
+                    regionIndex: currentRegion,
+                    options: currentOptions,
+                    viewportSize: size,
+                    scale: traitCollection.displayScale
+                )
+            }
+        case let .cbr(cbr):
+            let idx = max(0, min(cbr.pageCount - 1, Int(currentPage) - 1))
+            rendered = cbr.image(at: idx).flatMap {
                 PdfPageRenderer.render(
                     rasterImage: $0,
                     pageOneBased: Int(currentPage),

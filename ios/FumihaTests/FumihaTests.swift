@@ -1876,6 +1876,189 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.translate.dst", default: ""), "ja")
     }
 
+    @MainActor
+    func testUncompressedAndCompressedCbrArchive() async throws {
+        // Minimal 1x1 PNG image bytes.
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
+        let png = renderer.image { ctx in
+            UIColor.systemBlue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 24, height: 24))
+        }.pngData()!
+
+        let rar4Header: [UInt8] = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]
+        func makeRar4Entry(name: String, payload: Data, method: UInt8) -> Data {
+            let nameData = Data(name.utf8)
+            let headSize = UInt16(32 + nameData.count)
+            var h = Data(count: Int(headSize))
+            h[0] = 0; h[1] = 0
+            h[2] = 0x74 // file header
+            h[3] = 0x00; h[4] = 0x80 // LONG_BLOCK
+            h[5] = UInt8(headSize & 0xFF); h[6] = UInt8((headSize >> 8) & 0xFF)
+            var packSize = UInt32(payload.count).littleEndian
+            withUnsafeBytes(of: &packSize) { raw in h.replaceSubrange(7..<11, with: raw) }
+            h[25] = method
+            var ns = UInt16(nameData.count).littleEndian
+            withUnsafeBytes(of: &ns) { raw in h.replaceSubrange(26..<28, with: raw) }
+            h.replaceSubrange(32..<Int(headSize), with: nameData)
+            var out = h
+            out.append(payload)
+            return out
+        }
+
+        var storedCbr = Data(rar4Header)
+        storedCbr.append(makeRar4Entry(name: "page01.png", payload: png, method: 0x30))
+        let cbrURL = tempRoot.appending(path: "comic.cbr")
+        try storedCbr.write(to: cbrURL)
+
+        let opened = try BookDocumentLoader.open(url: cbrURL, format: .cbr, fallbackTitle: "Comic")
+        XCTAssertEqual(opened.pageCount, 1)
+        XCTAssertTrue(opened.isFixedLayout)
+        if case let .cbr(book) = opened {
+            XCTAssertNotNil(book.image(at: 0))
+        } else {
+            XCTFail("Expected .cbr document")
+        }
+
+        let imported = try await store.importBook(from: cbrURL)
+        XCTAssertEqual(imported.format, BookFormat.cbr.name)
+        XCTAssertEqual(imported.pages, 1)
+
+        var compressedCbr = Data(rar4Header)
+        compressedCbr.append(makeRar4Entry(name: "page01.png", payload: png, method: 0x33))
+        let compURL = tempRoot.appending(path: "compressed.cbr")
+        try compressedCbr.write(to: compURL)
+        XCTAssertThrowsError(try BookDocumentLoader.open(url: compURL, format: .cbr)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("UnRAR"))
+        }
+    }
+
+    func testCustomFontImportAndCssInjection() throws {
+        // Minimal valid SFNT/TTF signature + padding (>= 32 bytes) to verify validation and @font-face generation.
+        var fontBytes = Data([0x00, 0x01, 0x00, 0x00])
+        fontBytes.append(Data(repeating: 0x00, count: 64))
+        let fontURL = tempRoot.appending(path: "MySerif-Regular.ttf")
+        try fontBytes.write(to: fontURL)
+
+        let imported = try CustomFontStore.importFonts(from: [fontURL], into: tempRoot)
+        XCTAssertEqual(imported.name, "MySerif")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: imported.regularPath))
+        XCTAssertEqual(imported.faces.count, 1)
+
+        let style = FlowTypographyStyle(
+            fontSize: 20,
+            fontFamily: "custom",
+            fontWeight: "400",
+            lineHeight: 1.5,
+            margin: 32,
+            align: "left",
+            hyphenate: false,
+            indent: 0,
+            paragraphSpacing: 0.6,
+            letterSpacing: 0,
+            ignorePublisher: false,
+            background: "doc",
+            night: false,
+            verticalRTL: false,
+            customFontName: imported.name,
+            customFontPath: imported.regularPath,
+            customFacesJson: imported.facesJson
+        )
+        let css = style.buildCssText()
+        XCTAssertTrue(css.contains("@font-face"))
+        XCTAssertTrue(css.contains("'FumihaCustom'"))
+        XCTAssertTrue(css.contains("font/ttf;base64,"))
+
+        let badURL = tempRoot.appending(path: "bad.ttf")
+        try Data("not a font file at all 12345678901234567890".utf8).write(to: badURL)
+        XCTAssertThrowsError(try CustomFontStore.importFonts(from: [badURL], into: tempRoot))
+    }
+
+    func testReaderNotesAndInkPdfExport() throws {
+        let book = Book(id: "b1", filename: "test.pdf", format: "PDF", title: "Deneme Kitap", author: "Yazar", pages: 12)
+        let mark1 = CatalogAnnotationRecord(id: "m1", fields: [
+            "page": 3,
+            "text": "Önemli alıntı",
+            "note": "Kenar notum",
+            "chapter": "Bölüm 1",
+            "createdAt": Int64(1_700_000_000_000),
+            "hlc": 0,
+        ])
+        let mark2 = CatalogAnnotationRecord(id: "m2", fields: [
+            "page": 8,
+            "text": "İkinci cümle",
+            "note": "",
+            "createdAt": Int64(1_700_000_100_000),
+            "style": "underline",
+        ])
+        let inkBySlot = [
+            "4": "[{\"w\":4,\"c\":\"#1E1D1B\",\"kind\":\"pen\",\"pts\":\"100,120 350,240 500,300\",\"paperAspect\":0.707},{\"w\":12,\"c\":\"#2E5E8E\",\"kind\":\"textbox\",\"pts\":\"80,80\",\"text\":\"Başlık notu\"}]",
+            "notebook": "[{\"w\":3,\"c\":\"#3D7051\",\"kind\":\"marker\",\"pts\":\"50,50 400,50\"}]",
+        ]
+
+        let md = ReaderNotesExporter.renderMarkdown(
+            book: book,
+            annotations: [mark1, mark2],
+            inkBySlot: inkBySlot,
+            notebookText: "Defter özeti",
+            chapters: [],
+            options: NotesExportOptions(includeChapter: true, includeTime: false, includePage: true, selectedIds: nil)
+        )
+        XCTAssertTrue(md.contains("# Deneme Kitap"))
+        XCTAssertTrue(md.contains("> Önemli alıntı"))
+        XCTAssertTrue(md.contains("Kenar notum"))
+        XCTAssertTrue(md.contains("Defter özeti"))
+        XCTAssertTrue(md.contains("<svg"))
+
+        let selectedOnlyTxt = ReaderNotesExporter.renderPlainText(
+            book: book,
+            annotations: [mark1, mark2],
+            inkBySlot: inkBySlot,
+            notebookText: "Defter özeti",
+            chapters: [],
+            options: NotesExportOptions(selectedIds: ["m2"])
+        )
+        XCTAssertTrue(selectedOnlyTxt.contains("İkinci cümle"))
+        XCTAssertFalse(selectedOnlyTxt.contains("Önemli alıntı"))
+        XCTAssertFalse(selectedOnlyTxt.contains("Defter özeti"))
+
+        let notesPdf = ReaderNotesExporter.renderNotesPdfData(
+            book: book,
+            annotations: [mark1],
+            inkBySlot: inkBySlot,
+            notebookText: "Defter özeti",
+            chapters: [],
+            options: NotesExportOptions()
+        )
+        XCTAssertTrue(notesPdf.starts(with: Data("%PDF-1.".utf8)))
+
+        let inkPdf = try XCTUnwrap(ReaderNotesExporter.renderInkPdfData(title: book.title, inkBySlot: inkBySlot))
+        XCTAssertTrue(inkPdf.starts(with: Data("%PDF-1.".utf8)))
+    }
+
+    @MainActor
+    func testLicensesAndPreferencesPersistenceActions() throws {
+        let suiteName = "fumiha.test.prefs.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let bridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        bridge.controller.dispatch(action: "showLicenses:fumiha")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "licenses")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.licenseKind", default: ""), "fumiha")
+        bridge.controller.dispatch(action: "dismissTool")
+
+        bridge.controller.dispatch(action: "set:r.f.size:23")
+        bridge.controller.dispatch(action: "set:r.f.family:sans")
+        bridge.controller.dispatch(action: "set:opt.exp:md")
+        bridge.persistPreferences()
+
+        let reloadedBridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(reloadedBridge) {} }
+        XCTAssertEqual(reloadedBridge.controller.currentState().n(path: "r.f.size", default: 0), 23, accuracy: 0.1)
+        XCTAssertEqual(reloadedBridge.controller.currentState().s(path: "r.f.family", default: ""), "sans")
+        XCTAssertEqual(reloadedBridge.controller.currentState().s(path: "opt.exp", default: ""), "md")
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

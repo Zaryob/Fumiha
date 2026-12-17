@@ -11,6 +11,7 @@ kotlin {
         target.binaries.framework {
             baseName = "FumihaKit"
             isStatic = true
+            binaryOption("bundleId", "io.github.zaryob.fumiha")
             export(project(":engine"))
             export(project(":data"))
             export(project(":core-ui"))

@@ -316,7 +316,7 @@ private fun FumihaIosAppRoot(
                             }
                         },
                     )
-                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · TXT · FB2 · MOBI · DJVU")
+                    else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
                 controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
@@ -633,3 +633,11 @@ private fun PdfThumbnailGrid(
 @Throws(io.github.zaryob.fumiha.djvu.DjvuFormatException::class)
 fun openDjvuFromBytes(bytes: ByteArray): io.github.zaryob.fumiha.djvu.DjvuFile =
     io.github.zaryob.fumiha.djvu.DjvuFile(io.github.zaryob.fumiha.djvu.ByteArrayDjvuSource(bytes))
+
+@Throws(io.github.zaryob.fumiha.comic.CompressedRarArchiveException::class, IllegalStateException::class)
+fun openRarFromSource(source: io.github.zaryob.fumiha.comic.RarSource): io.github.zaryob.fumiha.comic.RarArchive =
+    io.github.zaryob.fumiha.comic.RarArchive.open(source)
+
+@Throws(io.github.zaryob.fumiha.comic.CompressedRarArchiveException::class)
+fun readRarPageBytes(archive: io.github.zaryob.fumiha.comic.RarArchive, index: Int): ByteArray? =
+    archive.readPageBytes(index)

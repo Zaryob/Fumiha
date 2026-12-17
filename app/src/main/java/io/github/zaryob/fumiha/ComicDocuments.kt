@@ -8,6 +8,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.LruCache
 import android.util.Xml
+import io.github.zaryob.fumiha.comic.CompressedRarArchiveException
+import io.github.zaryob.fumiha.comic.RarArchive
+import io.github.zaryob.fumiha.comic.RarSource
 import io.github.zaryob.fumiha.data.Metadata
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import kotlinx.coroutines.ensureActive
@@ -201,19 +204,18 @@ internal class ComicInfo(val metadata: Metadata = Metadata(), val rightToLeft: B
 internal fun openComicArchive(file: File): ComicArchive {
     val header = ByteArray(8)
     val read = file.inputStream().use { it.read(header) }
-    return when {
-        read >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
-            header[2] == 0x03.toByte() && header[3] == 0x04.toByte() -> ZipComicArchive(ZipFile(file))
-        read >= 7 && header.matchesPrefix(RAR4_SIGNATURE) -> RarComicArchive.openRar4(file)
-        read >= 8 && header.matchesPrefix(RAR5_SIGNATURE) -> RarComicArchive.openRar5(file)
-        else -> ZipComicArchive(ZipFile(file))
+    val sig = header.copyOf(read.coerceAtLeast(0))
+    return if (RarArchive.isRarSignature(sig)) {
+        RarComicArchive.open(file)
+    } else {
+        ZipComicArchive(ZipFile(file))
     }
 }
 
 private class ZipComicArchive(private val zip: ZipFile) : ComicArchive {
     private val imageEntries = zip.entries().asSequence()
-        .filter { !it.isDirectory && isComicImagePath(it.name) }
-        .sortedWith { a, b -> compareNaturalPaths(a.name, b.name) }
+        .filter { !it.isDirectory && RarArchive.isComicImagePath(it.name) }
+        .sortedWith { a, b -> RarArchive.compareNaturalPaths(a.name, b.name) }
         .toList()
 
     override val pageCount get() = imageEntries.size
@@ -237,147 +239,52 @@ private class ZipComicArchive(private val zip: ZipFile) : ComicArchive {
     override fun close() = zip.close()
 }
 
-private class RarComicArchive(
-    private val raf: RandomAccessFile,
-    private val pages: List<RarEntry>,
-    private val infoEntry: RarEntry?,
-) : ComicArchive {
-    data class RarEntry(val name: String, val offset: Long, val size: Int, val stored: Boolean)
+private class RafRarSource(private val raf: RandomAccessFile) : RarSource {
+    override val length: Long get() = raf.length()
 
-    override val pageCount get() = pages.size
+    override fun readAt(offset: Long, length: Int): ByteArray {
+        if (length <= 0) return ByteArray(0)
+        val avail = (this.length - offset).coerceIn(0L, length.toLong()).toInt()
+        if (avail <= 0) return ByteArray(0)
+        raf.seek(offset)
+        val buf = ByteArray(avail)
+        raf.readFully(buf)
+        return buf
+    }
 
-    override fun readPageBytes(index: Int): ByteArray? {
-        val entry = pages.getOrNull(index) ?: return null
-        if (!entry.stored) throw CompressedRarUnsupportedException()
-        if (entry.size <= 0 || entry.size > MAX_IMAGE_BYTES) return null
-        raf.seek(entry.offset)
-        val out = ByteArray(entry.size)
-        raf.readFully(out)
-        return out
+    override fun close() = raf.close()
+}
+
+private class RarComicArchive(private val archive: RarArchive) : ComicArchive {
+    override val pageCount get() = archive.pageCount
+
+    override fun readPageBytes(index: Int): ByteArray? = try {
+        archive.readPageBytes(index)
+    } catch (_: CompressedRarArchiveException) {
+        throw CompressedRarUnsupportedException()
     }
 
     override fun readInfo(): ComicInfo {
-        val info = infoEntry?.takeIf { it.stored && it.size in 1..XML_LIMIT }?.let { entry ->
-            runCatching {
-                raf.seek(entry.offset)
-                val data = ByteArray(entry.size)
-                raf.readFully(data)
-                data.inputStream().use(::parseComicInfoXml)
-            }.getOrNull()
+        val info = archive.readComicInfoBytes()?.let { bytes ->
+            runCatching { bytes.inputStream().use(::parseComicInfoXml) }.getOrNull()
         } ?: ComicInfo()
         return ComicInfo(info.metadata.copy(pages = pageCount.takeIf { it > 0 }), info.rightToLeft)
     }
 
-    override fun close() = raf.close()
+    override fun close() = archive.close()
 
     companion object {
-        fun openRar4(file: File): RarComicArchive {
+        fun open(file: File): RarComicArchive {
             val raf = RandomAccessFile(file, "r")
-            try {
-                val length = raf.length()
-                var pos = 7L
-                val entries = mutableListOf<RarEntry>()
-                while (pos + 7 <= length) {
-                    raf.seek(pos)
-                    val header = ByteArray(7)
-                    raf.readFully(header)
-                    val headType = header[2].toInt() and 0xFF
-                    val flags = le16(header, 3)
-                    val headSize = le16(header, 5)
-                    if (headSize < 7 || pos + headSize > length) break
-                    val hasAddSize = headType == 0x74 || (flags and 0x8000) != 0
-                    val fullHeader = ByteArray(headSize)
-                    System.arraycopy(header, 0, fullHeader, 0, 7)
-                    if (headSize > 7) raf.readFully(fullHeader, 7, headSize - 7)
-
-                    val addSizeLow = if (hasAddSize && headSize >= 11) le32(fullHeader, 7) else 0L
-                    var dataSize = addSizeLow
-                    if (headType == 0x74 && headSize >= 32) {
-                        val isDir = (flags and 0x00E0) == 0x00E0
-                        val large = (flags and 0x0100) != 0
-                        val method = fullHeader[25].toInt() and 0xFF
-                        val nameSize = le16(fullHeader, 26)
-                        val nameOffset = if (large) 40 else 32
-                        if (large && headSize >= 40) {
-                            val high = le32(fullHeader, 32)
-                            dataSize = (high shl 32) or addSizeLow
-                        }
-                        if (!isDir && nameOffset + nameSize <= headSize) {
-                            val rawName = decodeRar4Name(fullHeader, nameOffset, nameSize, (flags and 0x0200) != 0)
-                            val dataOffset = pos + headSize
-                            if (dataSize in 0..MAX_IMAGE_BYTES.toLong() && dataOffset + dataSize <= length) {
-                                entries += RarEntry(rawName, dataOffset, dataSize.toInt(), stored = method == 0x30)
-                            }
-                        }
-                    }
-                    val nextPos = pos + headSize + dataSize
-                    if (nextPos <= pos || headType == 0x7B) break
-                    pos = nextPos
-                }
-                return finalizeRar(raf, entries)
-            } catch (error: Exception) {
+            return try {
+                RarComicArchive(RarArchive.open(RafRarSource(raf)))
+            } catch (_: CompressedRarArchiveException) {
                 raf.close()
-                throw error
-            }
-        }
-
-        fun openRar5(file: File): RarComicArchive {
-            val raf = RandomAccessFile(file, "r")
-            try {
-                val length = raf.length()
-                var pos = 8L
-                val entries = mutableListOf<RarEntry>()
-                while (pos + 6 <= length) {
-                    raf.seek(pos)
-                    raf.skipBytes(4) // CRC32
-                    val headerSize = readVint(raf) ?: break
-                    val headerStart = raf.filePointer
-                    if (headerSize <= 0 || headerStart + headerSize > length) break
-                    val headerType = readVint(raf) ?: break
-                    val headerFlags = readVint(raf) ?: break
-                    if ((headerFlags and 0x0001L) != 0L) readVint(raf) ?: break // extra area size
-                    val dataSize = if ((headerFlags and 0x0002L) != 0L) readVint(raf) ?: break else 0L
-                    if (headerType == 2L) {
-                        val fileFlags = readVint(raf) ?: break
-                        readVint(raf) ?: break // unpacked size
-                        readVint(raf) ?: break // attributes
-                        if ((fileFlags and 0x0002L) != 0L) raf.skipBytes(4) // mtime
-                        if ((fileFlags and 0x0004L) != 0L) raf.skipBytes(4) // crc32
-                        val compInfo = readVint(raf) ?: break
-                        val method = ((compInfo ushr 7) and 0x07L).toInt()
-                        readVint(raf) ?: break // host OS
-                        val nameLen = (readVint(raf) ?: break).toInt()
-                        val isDir = (fileFlags and 0x0001L) != 0L
-                        if (!isDir && nameLen in 1..4096 && raf.filePointer + nameLen <= headerStart + headerSize) {
-                            val nameBytes = ByteArray(nameLen)
-                            raf.readFully(nameBytes)
-                            val name = String(nameBytes, Charsets.UTF_8)
-                            val dataOffset = headerStart + headerSize
-                            if (dataSize in 0..MAX_IMAGE_BYTES.toLong() && dataOffset + dataSize <= length) {
-                                entries += RarEntry(name, dataOffset, dataSize.toInt(), stored = method == 0)
-                            }
-                        }
-                    }
-                    val nextPos = headerStart + headerSize + dataSize
-                    if (nextPos <= pos || headerType == 5L) break
-                    pos = nextPos
-                }
-                return finalizeRar(raf, entries)
-            } catch (error: Exception) {
-                raf.close()
-                throw error
-            }
-        }
-
-        private fun finalizeRar(raf: RandomAccessFile, entries: List<RarEntry>): RarComicArchive {
-            val imageEntries = entries
-                .filter { isComicImagePath(it.name) }
-                .sortedWith { a, b -> compareNaturalPaths(a.name, b.name) }
-            if (imageEntries.isNotEmpty() && imageEntries.none { it.stored }) {
                 throw CompressedRarUnsupportedException()
+            } catch (error: Throwable) {
+                raf.close()
+                throw error
             }
-            val comicInfo = entries.firstOrNull { it.name.substringAfterLast('/').equals("ComicInfo.xml", ignoreCase = true) }
-            return RarComicArchive(raf, imageEntries, comicInfo)
         }
     }
 }
@@ -473,82 +380,6 @@ internal fun computeComicContentBounds(bitmap: Bitmap?, fullPage: RectF): RectF 
     )
 }
 
-private fun isComicImagePath(path: String): Boolean {
-    val clean = path.replace('\\', '/')
-    if (clean.startsWith("__MACOSX/", ignoreCase = true)) return false
-    val file = clean.substringAfterLast('/')
-    if (file.startsWith(".")) return false
-    val ext = file.substringAfterLast('.', "").lowercase()
-    return ext in COMIC_IMAGE_EXTENSIONS
-}
-
-private fun compareNaturalPaths(a: String, b: String): Int {
-    val pa = a.lowercase()
-    val pb = b.lowercase()
-    var ia = 0
-    var ib = 0
-    while (ia < pa.length && ib < pb.length) {
-        val ca = pa[ia]
-        val cb = pb[ib]
-        if (ca.isDigit() && cb.isDigit()) {
-            var ea = ia
-            while (ea < pa.length && pa[ea].isDigit()) ea++
-            var eb = ib
-            while (eb < pb.length && pb[eb].isDigit()) eb++
-            val na = pa.substring(ia, ea).trimStart('0')
-            val nb = pb.substring(ib, eb).trimStart('0')
-            if (na.length != nb.length) return na.length.compareTo(nb.length)
-            val cmp = na.compareTo(nb)
-            if (cmp != 0) return cmp
-            ia = ea
-            ib = eb
-        } else {
-            if (ca != cb) return ca.compareTo(cb)
-            ia++
-            ib++
-        }
-    }
-    return pa.length.compareTo(pb.length)
-}
-
-private fun ByteArray.matchesPrefix(prefix: ByteArray): Boolean =
-    size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
-
-private fun le16(buf: ByteArray, off: Int): Int =
-    (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8)
-
-private fun le32(buf: ByteArray, off: Int): Long =
-    (buf[off].toLong() and 0xFFL) or
-        ((buf[off + 1].toLong() and 0xFFL) shl 8) or
-        ((buf[off + 2].toLong() and 0xFFL) shl 16) or
-        ((buf[off + 3].toLong() and 0xFFL) shl 24)
-
-private fun readVint(raf: RandomAccessFile): Long? {
-    var result = 0L
-    var shift = 0
-    repeat(10) {
-        val next = raf.read()
-        if (next < 0) return null
-        result = result or ((next.toLong() and 0x7FL) shl shift)
-        if ((next and 0x80) == 0) return result
-        shift += 7
-    }
-    return null
-}
-
-private fun decodeRar4Name(buf: ByteArray, off: Int, len: Int, unicode: Boolean): String {
-    if (!unicode) return String(buf, off, len, Charsets.UTF_8)
-    var zero = -1
-    for (i in 0 until len) {
-        if (buf[off + i] == 0.toByte()) {
-            zero = i
-            break
-        }
-    }
-    val end = if (zero > 0) zero else len
-    return String(buf, off, end, Charsets.UTF_8)
-}
-
 private fun InputStream.readBytesLimit(limit: Int): ByteArray? {
     val buffer = ByteArray(16 * 1024)
     val out = java.io.ByteArrayOutputStream()
@@ -563,8 +394,5 @@ private fun InputStream.readBytesLimit(limit: Int): ByteArray? {
     return out.toByteArray()
 }
 
-private val COMIC_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
-private val RAR4_SIGNATURE = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)
-private val RAR5_SIGNATURE = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)
 private const val MAX_IMAGE_BYTES = 24 * 1024 * 1024
 private const val XML_LIMIT = 2 * 1024 * 1024L

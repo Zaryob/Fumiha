@@ -12,10 +12,11 @@ The `:engine` and `:data` modules supply the document and catalog models, ink da
 
 | Source | Responsibility |
 | --- | --- |
-| `BookDocument.swift` and `ZipArchive.swift` | Open PDF, EPUB, FB2, zipped FB2, MOBI/PalmDOC, TXT, CBZ and DjVu. The shared DjVu decoder supplies pixels for a `CGImage`. |
-| `FlowWebReaderView.swift` and `PdfPageRenderer.swift` | Display reflowable text in WebKit with CSS, vertical Japanese and ruby support. Render fixed pages with PDFKit and Core Image, including filters, cropping, spreads and reading regions. |
+| `BookDocument.swift`, `ZipArchive.swift` and `RarArchive.kt` | Open PDF, EPUB, FB2, zipped FB2, MOBI/PalmDOC, TXT, CBZ, stored RAR4/RAR5 CBR (compressed RAR rejected with a GPLv3 UnRAR notice) and DjVu. The shared `:engine` module decodes DjVu pages and uncompressed RAR archives. |
+| `FlowWebReaderView.swift` and `PdfPageRenderer.swift` | Display reflowable text in WebKit with CSS, custom TTF/OTF `@font-face` fonts (`importFont`), vertical Japanese and ruby support. Render fixed pages with PDFKit and Core Image, including filters, cropping, spreads and reading regions. |
+| `ReaderExport.swift` | Export highlights, notes, study notebooks and handwritten ink strokes to A4 PDF, Markdown (with SVG sketches) or plain text (`exportNotes`, `exportSelectedNotes`, `exportInkPdf`). |
 | `CatalogDatabase.swift` and `BookStore.swift` | Store books, shelves, positions, attachments, sessions, coverage and study notebooks in SQLite schema v10. Deduplicate files with SHA-256 and import or export v2 JSON backups. |
-| `PDFTextSource.swift` and `BookSpeaker.swift` | Recognize text locally with Vision, retain OCR coverage and read aloud with `AVSpeechSynthesizer` and `MPNowPlayingInfoCenter`. |
+| `PDFTextSource.swift` and `BookSpeaker.swift` | Recognize text locally with Vision, retain OCR coverage and read aloud with `AVSpeechSynthesizer` (all-language Premium / Siri Neural / Enhanced voice ranking + optional on-device Apple Intelligence `FoundationModels` narration prep), `MPNowPlayingInfoCenter` and sentence-by-sentence highlighting. |
 | `IosTranslator.swift` and `DictionaryStore.swift` | Use Apple Translation, imported local dictionaries and `UIReferenceLibraryViewController`. |
 | `CalibreClient.swift` | Browse OPDS feeds and download books using `URLSession` and `XMLParser`. |
 | `PencilInput.ios.kt` | Collect Apple Pencil force, tilt and coalesced samples through UIKit. Predicted samples affect only the preview. Compose draws the shared ink format, and page strokes are stored locally and included in v2 backups. |

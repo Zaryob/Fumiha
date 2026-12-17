@@ -1,7 +1,186 @@
+import CoreText
 import Foundation
 import FumihaKit
 import UIKit
 import WebKit
+
+struct CustomFontFace: Equatable, Sendable {
+    let path: String
+    let weight: Int
+    let italic: Bool
+}
+
+enum CustomFontStore {
+    struct ImportedFamily: Equatable, Sendable {
+        let name: String
+        let regularPath: String
+        let facesJson: String
+        let faces: [CustomFontFace]
+    }
+
+    nonisolated(unsafe) private static let fontDataCache = NSCache<NSString, NSString>()
+
+    static func decodeFaces(json: String, legacyPath: String) -> [CustomFontFace] {
+        var result: [CustomFontFace] = []
+        if let data = json.data(using: .utf8),
+           let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            for obj in arr {
+                guard let path = obj["path"] as? String,
+                      let weight = obj["weight"] as? Int,
+                      (1...1000).contains(weight),
+                      FileManager.default.fileExists(atPath: path) else { continue }
+                let italic = obj["italic"] as? Bool ?? false
+                result.append(CustomFontFace(path: path, weight: weight, italic: italic))
+            }
+        }
+        if result.isEmpty, !legacyPath.isEmpty, FileManager.default.fileExists(atPath: legacyPath) {
+            result.append(CustomFontFace(path: legacyPath, weight: 400, italic: false))
+        }
+        return result
+    }
+
+    static func importFonts(from urls: [URL], into root: URL) throws -> ImportedFamily {
+        let uniqueUrls = urls.reduce(into: [URL]()) { acc, url in
+            if !acc.contains(url) { acc.append(url) }
+        }
+        guard !uniqueUrls.isEmpty else {
+            throw BookDocumentError.unreadable("No font files selected")
+        }
+        let files = FileManager.default
+        let fontsRoot = root.appending(path: "fonts", directoryHint: .isDirectory)
+        try files.createDirectory(at: fontsRoot, withIntermediateDirectories: true)
+        let familyDir = fontsRoot.appending(path: "family-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try files.createDirectory(at: familyDir, withIntermediateDirectories: true)
+
+        do {
+            var imported: [(stem: String, detectedFamily: String?, face: CustomFontFace)] = []
+            for (index, url) in uniqueUrls.enumerated() {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let rawData = try Data(contentsOf: url)
+                guard isSupportedFontData(rawData) else {
+                    throw BookDocumentError.unreadable("Unsupported font format: \(url.lastPathComponent)")
+                }
+                let ext = url.pathExtension.lowercased() == "otf" ? "otf" : "ttf"
+                let dest = familyDir.appending(path: "face-\(index).\(ext)")
+                try rawData.write(to: dest, options: .atomic)
+                let meta = inspectFontData(rawData)
+                let face = CustomFontFace(path: dest.path, weight: meta.weight, italic: meta.italic)
+                let stem = url.deletingPathExtension().lastPathComponent
+                imported.append((stem, meta.family, face))
+            }
+
+            var seen = Set<String>()
+            var uniqueFaces: [CustomFontFace] = []
+            for item in imported {
+                let key = "\(item.face.weight):\(item.face.italic)"
+                if seen.insert(key).inserted {
+                    uniqueFaces.append(item.face)
+                }
+            }
+            guard let regular = uniqueFaces.min(by: {
+                (abs($0.weight - 400) + ($0.italic ? 1000 : 0)) < (abs($1.weight - 400) + ($1.italic ? 1000 : 0))
+            }) else {
+                throw BookDocumentError.unreadable("No valid font faces")
+            }
+            let regularItem = imported.first { $0.face == regular } ?? imported[0]
+            let rawName = (regularItem.detectedFamily?.isEmpty == false ? regularItem.detectedFamily! : regularItem.stem)
+            let cleanedName = cleanFamilyName(rawName)
+            let encodedArray = uniqueFaces.map { face -> [String: Any] in
+                ["path": face.path, "weight": face.weight, "italic": face.italic]
+            }
+            let jsonData = try JSONSerialization.data(withJSONObject: encodedArray, options: [])
+            let facesJson = String(data: jsonData, encoding: .utf8) ?? "[]"
+            return ImportedFamily(name: cleanedName, regularPath: regular.path, facesJson: facesJson, faces: uniqueFaces)
+        } catch {
+            try? files.removeItem(at: familyDir)
+            throw error
+        }
+    }
+
+    static func fontFaceCss(faces: [CustomFontFace], familyAlias: String = "FumihaCustom") -> String {
+        guard !faces.isEmpty else { return "" }
+        var rules = ""
+        for face in faces {
+            guard let base64 = cachedBase64(for: face.path) else { continue }
+            let isOtf = face.path.lowercased().hasSuffix(".otf")
+            let mime = isOtf ? "font/otf" : "font/ttf"
+            let format = isOtf ? "opentype" : "truetype"
+            let style = face.italic ? "italic" : "normal"
+            rules += """
+            @font-face {
+                font-family: '\(familyAlias)';
+                src: url('data:\(mime);base64,\(base64)') format('\(format)');
+                font-weight: \(face.weight);
+                font-style: \(style);
+                font-display: swap;
+            }
+            """
+        }
+        return rules
+    }
+
+    private static func cachedBase64(for path: String) -> String? {
+        if let cached = fontDataCache.object(forKey: path as NSString) {
+            return cached as String
+        }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        let encoded = data.base64EncodedString()
+        fontDataCache.setObject(encoded as NSString, forKey: path as NSString)
+        return encoded
+    }
+
+    private static func isSupportedFontData(_ data: Data) -> Bool {
+        guard data.count >= 32 else { return false }
+        let head = Array(data.prefix(4))
+        if head == [0x00, 0x01, 0x00, 0x00] { return true }
+        if let ascii = String(bytes: head, encoding: .ascii), ["OTTO", "true", "ttcf"].contains(ascii) {
+            return true
+        }
+        return false
+    }
+
+    private static func inspectFontData(_ data: Data) -> (family: String?, weight: Int, italic: Bool) {
+        guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor],
+              let desc = descriptors.first else {
+            return (nil, 400, false)
+        }
+        let family = CTFontDescriptorCopyAttribute(desc, kCTFontFamilyNameAttribute) as? String
+        let traits = (CTFontDescriptorCopyAttribute(desc, kCTFontTraitsAttribute) as? [CFString: Any]) ?? [:]
+        let rawSymbolic = (traits[kCTFontSymbolicTrait] as? NSNumber)?.uint32Value ?? 0
+        let symbolic = CTFontSymbolicTraits(rawValue: rawSymbolic)
+        let italic = symbolic.contains(.traitItalic)
+        let ctWeight = (traits[kCTFontWeightTrait] as? NSNumber)?.doubleValue
+        let cssWeight: Int = {
+            if let w = ctWeight {
+                // CoreText weights map roughly -1.0 (100) .. 0.0 (400) .. +0.4 (700) .. +0.62 (900).
+                if w <= -0.7 { return 100 }
+                if w <= -0.45 { return 200 }
+                if w <= -0.2 { return 300 }
+                if w < 0.15 { return 400 }
+                if w < 0.3 { return 500 }
+                if w < 0.38 { return 600 }
+                if w < 0.52 { return 700 }
+                if w < 0.72 { return 800 }
+                return 900
+            }
+            return symbolic.contains(.traitBold) ? 700 : 400
+        }()
+        return (family, cssWeight, italic)
+    }
+
+    private static func cleanFamilyName(_ raw: String) -> String {
+        var name = raw.replacingOccurrences(
+            of: #"(?i)[ _-]+(regular|normal|book|bold|italic|bolditalic|oblique)$"#,
+            with: "",
+            options: .regularExpression
+        )
+        name = name.replacingOccurrences(of: #"[^\p{L}\p{N}. _-]"#, with: " ", options: .regularExpression)
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.count > 36 { name = String(name.prefix(36)).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return name.isEmpty ? "Fumiha Font" : name
+    }
+}
 
 struct FlowTypographyStyle: Equatable {
     let fontSize: Double
@@ -18,6 +197,9 @@ struct FlowTypographyStyle: Equatable {
     let background: String
     let night: Bool
     let verticalRTL: Bool
+    let customFontName: String
+    let customFontPath: String
+    let customFacesJson: String
 
     static let `default` = FlowTypographyStyle(
         fontSize: 18,
@@ -33,7 +215,10 @@ struct FlowTypographyStyle: Equatable {
         ignorePublisher: false,
         background: "paper",
         night: false,
-        verticalRTL: false
+        verticalRTL: false,
+        customFontName: "",
+        customFontPath: "",
+        customFacesJson: ""
     )
 
     init(
@@ -50,7 +235,10 @@ struct FlowTypographyStyle: Equatable {
         ignorePublisher: Bool,
         background: String,
         night: Bool,
-        verticalRTL: Bool
+        verticalRTL: Bool,
+        customFontName: String = "",
+        customFontPath: String = "",
+        customFacesJson: String = ""
     ) {
         self.fontSize = fontSize
         self.fontFamily = fontFamily
@@ -66,6 +254,9 @@ struct FlowTypographyStyle: Equatable {
         self.background = background
         self.night = night
         self.verticalRTL = verticalRTL
+        self.customFontName = customFontName
+        self.customFontPath = customFontPath
+        self.customFacesJson = customFacesJson
     }
 
     init(state: UiState, verticalRTL: Bool) {
@@ -83,6 +274,14 @@ struct FlowTypographyStyle: Equatable {
         self.background = state.readingBackground()
         self.night = state.b(path: "r.night", default: false)
         self.verticalRTL = verticalRTL
+        self.customFontName = state.s(path: "r.f.customName", default: "")
+        self.customFontPath = state.s(path: "r.f.customPath", default: "")
+        self.customFacesJson = state.s(path: "r.f.customFaces", default: "")
+    }
+
+    var customFaces: [CustomFontFace] {
+        guard fontFamily.lowercased() == "custom", !customFontName.isEmpty else { return [] }
+        return CustomFontStore.decodeFaces(json: customFacesJson, legacyPath: customFontPath)
     }
 
     var colors: (bg: String, fg: String, link: String) {
@@ -111,6 +310,11 @@ struct FlowTypographyStyle: Equatable {
             return "-apple-system, 'Helvetica Neue', sans-serif"
         case "mono", "monospace":
             return "ui-monospace, Menlo, monospace"
+        case "custom":
+            if !customFaces.isEmpty {
+                return "'FumihaCustom', Georgia, 'Iowan Old Style', serif"
+            }
+            return "Georgia, 'Iowan Old Style', serif"
         default:
             return "Georgia, 'Iowan Old Style', serif"
         }
@@ -118,6 +322,7 @@ struct FlowTypographyStyle: Equatable {
 
     func buildCssText() -> String {
         let palette = colors
+        let customCss = CustomFontStore.fontFaceCss(faces: customFaces)
         let imp = ignorePublisher ? " !important" : ""
         let textAlign: String = {
             switch align.lowercased() {
@@ -134,6 +339,7 @@ struct FlowTypographyStyle: Equatable {
             : ""
 
         return """
+        \(customCss)
         :root {
             color-scheme: \(night || background.lowercased() == "night" || background.lowercased() == "oled" || background.lowercased() == "ink" ? "dark" : "light");
         }

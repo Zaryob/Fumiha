@@ -13,6 +13,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case importDictionary
         case restoreBackup
         case exportBackup(URL)
+        case importFonts
+        case exportFile(URL)
     }
 
     private let store: BookStore
@@ -208,7 +210,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let mb = Double(book.size) / (1024.0 * 1024.0)
             let openedMs = Int64((book.lastOpened.timeIntervalSince1970 * 1000.0).rounded())
             let fmt = book.format.uppercased()
-            let isFixed = fmt == "PDF" || fmt == "CBZ" || fmt == "DJVU"
+            let isFixed = fmt == "PDF" || fmt == "CBZ" || fmt == "CBR" || fmt == "DJVU"
             return DemoBook(
                 id: uiId,
                 t: book.title,
@@ -380,6 +382,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
             case "CBZ":
                 imageData = try? CbzBook(url: info.file).coverData()
+            case "CBR":
+                imageData = try? CbrBook(url: info.file).coverData()
             case "DJVU":
                 imageData = (try? DjvuBook(url: info.file).renderImage(at: 0, maxDimension: 360))?
                     .jpegData(compressionQuality: 0.85)
@@ -410,6 +414,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         case "CBZ":
             if let cbz = try? CbzBook(url: info.file), let img = cbz.image(at: idx) {
+                data = img.jpegData(compressionQuality: 0.78)
+            } else {
+                data = nil
+            }
+        case "CBR":
+            if let cbr = try? CbrBook(url: info.file), let img = cbr.image(at: idx) {
                 data = img.jpegData(compressionQuality: 0.78)
             } else {
                 data = nil
@@ -833,6 +843,88 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "ttsSleep":
             speaker.setSleep(Int(payload) ?? 0)
             return true
+        case "exportNotes", "exportSelectedNotes":
+            handleNotesExportAction(selectedOnly: command == "exportSelectedNotes", state: state)
+            return true
+
+        case "exportInkPdf":
+            handleInkPdfExportAction(state: state)
+            return true
+
+        case "openExportedFile":
+            let rawPath = state.s(path: "exportedFileUri", default: "")
+            controller.reduceAction(action: "set:exportedFileUri:")
+            if !rawPath.isEmpty, let url = URL(string: rawPath), FileManager.default.fileExists(atPath: url.path) {
+                presentShareSheet(for: url)
+            }
+            return true
+
+        case "showLicenses":
+            let kind = payload == "fumiha" ? "fumiha" : "thirdParty"
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.tool.mode": "licenses",
+                "r.tool.licenseKind": kind,
+                "r.tool.text": "",
+            ]))
+            return true
+
+        case "rotateScreen":
+            let windowScene = topViewController()?.view.window?.windowScene
+                ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let isLandscape = windowScene?.interfaceOrientation.isLandscape
+                ?? (UIScreen.main.bounds.width > UIScreen.main.bounds.height)
+            let targetOrientations: UIInterfaceOrientationMask = isLandscape ? .portrait : .landscapeRight
+            windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: targetOrientations)) { _ in }
+            controller.reduceAction(action: "set:r.menu:false")
+            return true
+
+        case "saveDefaultAppearance":
+            persistGlobalDefaults(from: state)
+            showMessage("Varsayılan görünüm kaydedildi.")
+            return true
+
+        case "resetBookAppearance":
+            if let book = bookById[activeBookUiId] {
+                defaults.removeObject(forKey: bookAppearanceKey(book))
+                var restored = defaultAppearanceFields()
+                restored["r.scope"] = "all"
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: restored))
+                persistAndSyncReaderState()
+            }
+            return true
+
+        case "savePdfFolderAppearance":
+            if let book = bookById[activeBookUiId] {
+                defaults.set(pdfAppearancePayload(from: state), forKey: pdfFolderKey(book))
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.pdf.folderProfile": true,
+                ]))
+                showMessage("Klasör PDF görünümü kaydedildi.")
+            }
+            return true
+
+        case "resetPdfFolderAppearance":
+            if let book = bookById[activeBookUiId] {
+                defaults.removeObject(forKey: pdfFolderKey(book))
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.pdf.folderProfile": false,
+                    "r.pdf.confirmReset": NSNull(),
+                ]))
+                persistAndSyncReaderState()
+            }
+            return true
+
+        case "importFont":
+            var fontTypes: [UTType] = [.font, .data]
+            if let ttf = UTType(filenameExtension: "ttf") { fontTypes.insert(ttf, at: 0) }
+            if let otf = UTType(filenameExtension: "otf") { fontTypes.insert(otf, at: 0) }
+            presentPicker(
+                UIDocumentPickerViewController(forOpeningContentTypes: fontTypes, asCopy: true),
+                allowsMultiple: true,
+                mode: .importFonts
+            )
+            return true
+
         case "ttsVoices":
             let preferred = Set(Locale.preferredLanguages.map { String($0.prefix(2)) })
             let filtered = AVSpeechSynthesisVoice.speechVoices().filter { voice in
@@ -966,6 +1058,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 finishReadingSession()
                 closeComparison(state: nextState)
                 cancelReaderTasks()
+                updateAwakeTimer(inReader: false, state: nextState)
                 activeBookUiId = 0
                 activeOpenedDocument = nil
                 refreshCatalog()
@@ -1037,7 +1130,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             chapters: chapters,
             isReflowable: !opened.isFixedLayout
         )
-        controller.replaceState(next: restoringPageRegions(for: book, in: next))
+        let withRegions = restoringPageRegions(for: book, in: next)
+        let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
+        controller.replaceState(next: withBookAppearance)
+        updateAwakeTimer(inReader: true, state: controller.currentState())
         syncBookAnnotations(for: book)
         controller.applyDictionarySources(sources: dictionaryStore.sources())
         do {
@@ -1894,14 +1990,45 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     func persistPreferences() {
         rememberPageRegions()
+        rememberBookAppearanceIfScoped()
         let state = controller.currentState()
-        let payload: [String: Any] = [
+        updateAwakeTimer(inReader: state.s(path: "screen", default: "") == "reader", state: state)
+        var payload: [String: Any] = [
             "hand": state.s(path: "hand", default: "right"),
             "labels": state.b(path: "labels", default: false),
             "lib.view": state.s(path: "lib.view", default: "cover"),
             "lib.sort": state.s(path: "lib.sort", default: "recent"),
+            "lib.asc": state.b(path: "lib.asc", default: false),
+            "notes.sort": state.s(path: "notes.sort", default: "recent"),
+            "opt.awake": state.b(path: "opt.awake", default: true),
+            "opt.sleep": Int(state.i(path: "opt.sleep", default: 15)),
+            "opt.sentence": state.b(path: "opt.sentence", default: true),
+            "opt.exp": state.s(path: "opt.exp", default: "pdf"),
+            "opt.expFolder": state.s(path: "opt.expFolder", default: "ask"),
+            "opt.expChapter": state.b(path: "opt.expChapter", default: true),
+            "opt.expTime": state.b(path: "opt.expTime", default: true),
+            "opt.expPage": state.b(path: "opt.expPage", default: true),
             "r.bg": state.s(path: "r.bg", default: "doc"),
+            "r.bgBeforeNight": state.s(path: "r.bgBeforeNight", default: "doc"),
             "r.night": state.b(path: "r.night", default: false),
+            "r.hlc": Int(state.i(path: "r.hlc", default: 0)),
+            "r.status": state.b(path: "r.status", default: true),
+            "r.adv": state.b(path: "r.adv", default: false),
+            "r.f.size": state.n(path: "r.f.size", default: 19.0),
+            "r.f.family": state.s(path: "r.f.family", default: "serif"),
+            "r.f.weight": state.n(path: "r.f.weight", default: 400.0),
+            "r.f.line": state.n(path: "r.f.line", default: 1.55),
+            "r.f.margin": state.n(path: "r.f.margin", default: 56.0),
+            "r.f.customPath": state.s(path: "r.f.customPath", default: ""),
+            "r.f.customName": state.s(path: "r.f.customName", default: ""),
+            "r.f.customFaces": state.s(path: "r.f.customFaces", default: ""),
+            "r.a.align": state.s(path: "r.a.align", default: "left"),
+            "r.a.hyph": state.b(path: "r.a.hyph", default: false),
+            "r.a.indent": state.n(path: "r.a.indent", default: 0.0),
+            "r.a.para": state.n(path: "r.a.para", default: 0.6),
+            "r.a.letter": state.n(path: "r.a.letter", default: 0.0),
+            "r.a.nopub": state.b(path: "r.a.nopub", default: false),
+            "r.a.enc": state.s(path: "r.a.enc", default: "UTF-8"),
             "r.pdf.layout": state.s(path: "r.pdf.layout", default: "page"),
             "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
             "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
@@ -1916,10 +2043,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pdf.contrast": Int(state.i(path: "r.pdf.contrast", default: 0)),
             "r.quick": state.b(path: "r.quick", default: false),
             "r.qb": state.strings(path: "r.qb"),
+            "r.qbStyle": state.s(path: "r.qbStyle", default: "v"),
+            "r.qbSize": Int(state.i(path: "r.qbSize", default: 100)),
+            "r.splitRatio": state.s(path: "r.splitRatio", default: "50"),
+            "r.splitSwap": state.b(path: "r.splitSwap", default: false),
+            "r.splitStyle": state.s(path: "r.splitStyle", default: "h"),
             "r.pen.tool": state.s(path: "r.pen.tool", default: "pen"),
             "r.pen.w": Int(state.i(path: "r.pen.w", default: 3)),
             "r.pen.color": state.s(path: "r.pen.color", default: "#1E1D1B"),
             "r.pen.palm": state.b(path: "r.pen.palm", default: false),
+            "r.pen.slotCount": Int(state.i(path: "r.pen.slotCount", default: 4)),
+            "r.pen.slot": Int(state.i(path: "r.pen.slot", default: 0)),
+            "r.pen.scribbleErase": state.b(path: "r.pen.scribbleErase", default: false),
+            "r.pen.circleHighlight": state.b(path: "r.pen.circleHighlight", default: true),
+            "r.pen.shape": state.s(path: "r.pen.shape", default: "line"),
+            "r.pen.dash": state.s(path: "r.pen.dash", default: "solid"),
             "zp": state.s(path: "zp", default: "classic"),
             "zones": state.strings(path: "zones"),
             "r.speed": state.n(path: "r.speed", default: 1.0),
@@ -1928,7 +2066,192 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.translate.src": state.s(path: "r.translate.src", default: "en"),
             "r.translate.dst": state.s(path: "r.translate.dst", default: "tr"),
         ]
+        let dock = state.s(path: "r.pen.dock", default: "")
+        if !dock.isEmpty {
+            payload["r.pen.dock"] = dock
+        }
         defaults.set(payload, forKey: Self.prefsStorageKey)
+    }
+
+    private static let globalDefaultsKey = "fumiha.global.appearance.v1"
+
+    private func bookAppearanceKey(_ book: Book) -> String { "fumiha.book.appearance.v1.\(book.id)" }
+    private func pdfFolderKey(_ book: Book) -> String {
+        let dir = (book.filename as NSString).deletingLastPathComponent
+        return "fumiha.pdf.folder.v1.\(dir.isEmpty ? book.format : dir)"
+    }
+
+    private func updateAwakeTimer(inReader: Bool, state: UiState) {
+        UIApplication.shared.isIdleTimerDisabled = inReader && state.b(path: "opt.awake", default: true)
+    }
+
+    private func persistGlobalDefaults(from state: UiState) {
+        let profile: [String: Any] = [
+            "r.f.size": state.n(path: "r.f.size", default: 19.0),
+            "r.f.family": state.s(path: "r.f.family", default: "serif"),
+            "r.f.weight": state.n(path: "r.f.weight", default: 400.0),
+            "r.f.line": state.n(path: "r.f.line", default: 1.55),
+            "r.f.margin": state.n(path: "r.f.margin", default: 56.0),
+            "r.a.align": state.s(path: "r.a.align", default: "left"),
+            "r.a.hyph": state.b(path: "r.a.hyph", default: false),
+            "r.a.indent": state.n(path: "r.a.indent", default: 0.0),
+            "r.a.para": state.n(path: "r.a.para", default: 0.6),
+            "r.a.letter": state.n(path: "r.a.letter", default: 0.0),
+            "r.a.nopub": state.b(path: "r.a.nopub", default: false),
+            "r.bg": state.s(path: "r.bg", default: "doc"),
+            "r.night": state.b(path: "r.night", default: false),
+        ]
+        defaults.set(profile, forKey: Self.globalDefaultsKey)
+    }
+
+    private func defaultAppearanceFields() -> [String: Any] {
+        defaults.dictionary(forKey: Self.globalDefaultsKey) ?? [
+            "r.f.size": 19.0,
+            "r.f.family": "serif",
+            "r.f.weight": 400.0,
+            "r.f.line": 1.55,
+            "r.f.margin": 56.0,
+            "r.a.align": "left",
+            "r.a.hyph": false,
+            "r.a.indent": 0.0,
+            "r.a.para": 0.6,
+            "r.a.letter": 0.0,
+            "r.a.nopub": false,
+            "r.bg": "doc",
+            "r.night": false,
+        ]
+    }
+
+    private func rememberBookAppearanceIfScoped() {
+        let state = controller.currentState()
+        guard state.s(path: "screen", default: "") == "reader",
+              state.s(path: "r.scope", default: "all") == "book",
+              let book = bookById[activeBookUiId] else { return }
+        let profile: [String: Any] = [
+            "r.f.size": state.n(path: "r.f.size", default: 19.0),
+            "r.f.family": state.s(path: "r.f.family", default: "serif"),
+            "r.f.weight": state.n(path: "r.f.weight", default: 400.0),
+            "r.f.line": state.n(path: "r.f.line", default: 1.55),
+            "r.f.margin": state.n(path: "r.f.margin", default: 56.0),
+            "r.a.align": state.s(path: "r.a.align", default: "left"),
+            "r.a.hyph": state.b(path: "r.a.hyph", default: false),
+            "r.a.indent": state.n(path: "r.a.indent", default: 0.0),
+            "r.a.para": state.n(path: "r.a.para", default: 0.6),
+            "r.a.letter": state.n(path: "r.a.letter", default: 0.0),
+            "r.a.nopub": state.b(path: "r.a.nopub", default: false),
+            "r.bg": state.s(path: "r.bg", default: "doc"),
+            "r.night": state.b(path: "r.night", default: false),
+        ]
+        defaults.set(profile, forKey: bookAppearanceKey(book))
+    }
+
+    private func pdfAppearancePayload(from state: UiState) -> [String: Any] {
+        [
+            "r.pdf.layout": state.s(path: "r.pdf.layout", default: "page"),
+            "r.pdf.zoom": state.s(path: "r.pdf.zoom", default: "fit"),
+            "r.pdf.manual": Int(state.i(path: "r.pdf.manual", default: 100)),
+            "r.pdf.spread": state.b(path: "r.pdf.spread", default: false),
+            "r.pdf.direction": state.s(path: "r.pdf.direction", default: "ltr"),
+            "r.pdf.crop": state.s(path: "r.pdf.crop", default: "auto"),
+            "r.pdf.odd": state.b(path: "r.pdf.odd", default: false),
+            "r.pdf.enh": Int(state.i(path: "r.pdf.enh", default: 0)),
+            "r.pdf.bleach": Int(state.i(path: "r.pdf.bleach", default: 0)),
+            "r.pdf.sharpen": Int(state.i(path: "r.pdf.sharpen", default: 0)),
+            "r.pdf.watermark": Int(state.i(path: "r.pdf.watermark", default: 0)),
+            "r.pdf.contrast": Int(state.i(path: "r.pdf.contrast", default: 0)),
+        ]
+    }
+
+    private func restoringBookAppearance(for book: Book, isFixed: Bool, in state: UiState) -> UiState {
+        var updates: [String: Any] = [:]
+        if isFixed {
+            let folderSaved = defaults.dictionary(forKey: pdfFolderKey(book))
+            updates["r.pdf.folderAvailable"] = true
+            updates["r.pdf.folderProfile"] = folderSaved != nil
+            if let folderSaved {
+                for (k, v) in folderSaved { updates[k] = v }
+            }
+        } else if let saved = defaults.dictionary(forKey: bookAppearanceKey(book)) {
+            for (k, v) in saved { updates[k] = v }
+            updates["r.scope"] = "book"
+        }
+        return updates.isEmpty ? state : FumihaIosRootKt.updateFieldsInState(state: state, updates: updates)
+    }
+
+    private func handleNotesExportAction(selectedOnly: Bool, state: UiState) {
+        guard let book = bookById[activeBookUiId],
+              let db = try? store.database() else { return }
+        let options = NotesExportOptions(state: state, selectedOnly: selectedOnly)
+        let inkBySlot = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
+        let notebookText = state.s(path: "r.splitText.\(activeBookUiId)", default: "")
+        let annotations = (try? db.annotations(bookId: book.id)) ?? []
+        guard ReaderNotesExporter.hasNotesToExport(
+            annotations: annotations,
+            inkBySlot: inkBySlot,
+            notebookText: notebookText,
+            selectedIds: options.selectedIds
+        ) else {
+            showMessage("Dışa aktarılacak vurgu veya not yok.")
+            return
+        }
+        let format = ["pdf", "md", "txt"].contains(state.s(path: "opt.exp", default: "pdf"))
+            ? state.s(path: "opt.exp", default: "pdf") : "pdf"
+        let filename = ReaderNotesExporter.notesFilename(book: book, format: format)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("export-\(UUID().uuidString)")
+            .appendingPathComponent(filename)
+        do {
+            try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let chapters = activeOpenedDocument?.chapters() ?? []
+            try ReaderNotesExporter.writeNotes(
+                to: tempURL,
+                format: format,
+                book: book,
+                annotations: annotations,
+                inkBySlot: inkBySlot,
+                notebookText: notebookText,
+                chapters: chapters,
+                options: options
+            )
+            if selectedOnly {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.notes.select": false,
+                    "r.notes.selected": [String](),
+                ]))
+            }
+            presentPicker(
+                UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
+                allowsMultiple: false,
+                mode: .exportFile(tempURL.deletingLastPathComponent())
+            )
+        } catch {
+            showMessage("Notlar dışa aktarılamadı: \(error.localizedDescription)")
+        }
+    }
+
+    private func handleInkPdfExportAction(state: UiState) {
+        guard let book = bookById[activeBookUiId],
+              let db = try? store.database() else { return }
+        let inkBySlot = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
+        let title = book.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? book.filename : book.title
+        guard let pdfData = ReaderNotesExporter.renderInkPdfData(title: title, inkBySlot: inkBySlot) else {
+            showMessage("Dışa aktarılacak el yazısı yok.")
+            return
+        }
+        let filename = ReaderNotesExporter.inkPdfFilename(book: book)
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("ink-\(UUID().uuidString)")
+        let tempURL = tempDir.appendingPathComponent(filename)
+        do {
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            try pdfData.write(to: tempURL, options: .atomic)
+            presentPicker(
+                UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
+                allowsMultiple: false,
+                mode: .exportFile(tempDir)
+            )
+        } catch {
+            showMessage("El yazısı PDF dışa aktarılamadı: \(error.localizedDescription)")
+        }
     }
 
     private func targetUiIds(in state: UiState) -> [Int32] {
@@ -2170,8 +2493,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        if case let .exportBackup(tempURL) = pickerMode {
+        switch pickerMode {
+        case let .exportBackup(tempURL), let .exportFile(tempURL):
             try? FileManager.default.removeItem(at: tempURL)
+        default:
+            break
         }
         pickerMode = nil
     }
@@ -2231,6 +2557,42 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             } catch {
                 showMessage(error.localizedDescription)
             }
+
+        case .importFonts:
+            let root = store.root
+            Task { @MainActor in
+                do {
+                    let family = try await Task.detached(priority: .userInitiated) {
+                        try CustomFontStore.importFonts(from: urls, into: root)
+                    }.value
+                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                        state: controller.currentState(),
+                        updates: [
+                            "r.f.customPath": family.regularPath,
+                            "r.f.customName": family.name,
+                            "r.f.customFaces": family.facesJson,
+                            "r.f.family": "custom",
+                        ]
+                    ))
+                    persistAndSyncReaderState()
+                    showMessage("Yazı tipi eklendi: \(family.name)")
+                } catch {
+                    showMessage("Yazı tipi dosyası açılamadı: \(error.localizedDescription)")
+                }
+            }
+
+        case .exportFile(let tempDir):
+            if let exported = urls.first {
+                let ext = exported.pathExtension.lowercased()
+                let mime = ReaderNotesExporter.mimeType(forFormat: ext)
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "exportedFileUri": exported.absoluteString,
+                    "exportedFileName": exported.lastPathComponent,
+                    "exportedFileMime": mime,
+                ]))
+                showMessage("Kaydedildi: \(exported.lastPathComponent)")
+            }
+            try? FileManager.default.removeItem(at: tempDir)
 
         case .exportBackup(let tempURL):
             try? FileManager.default.removeItem(at: tempURL)
