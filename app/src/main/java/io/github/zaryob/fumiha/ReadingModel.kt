@@ -154,6 +154,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pdfPreviewFirstPage = 1
     private val pdfTextReader = PdfPageTextReader(application, recognizedPages(application))
     private var pdfTextJob: Job? = null
+    private var pdfReflowJob: Job? = null
+    private var pdfReflowPrefetchJob: Job? = null
     private var pdfOcrJob: Job? = null
     private var pdfTextSize = preferences.getInt("pdf.textSize", 20).coerceIn(14, 32)
     private var pendingPosition: ReadingPosition? = null
@@ -543,6 +545,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         private set
     var pdfText by mutableStateOf<PdfTextSnapshot?>(null)
         private set
+    var pdfReflow by mutableStateOf<PdfReflowState?>(null)
+        private set
     var pdfOcr by mutableStateOf<PdfOcrSnapshot?>(null)
         private set
     var annotations by mutableStateOf(emptyList<ReaderAnnotation>())
@@ -867,6 +871,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 navigate("backpos")
             }
             "pdfText" -> showPdfText()
+            "pdfReflowOcr" -> loadPdfReflow(forceOcr = true)
+            "pdfReflowRetry" -> loadPdfReflow(forceOcr = false, forceReload = true)
+            "pdfReflowBack" -> dispatch("set:r.pdf.layout:${if (isPhoneScreen()) "crop" else "page"}")
             "pdfOcr" -> showPdfOcr()
             "pdfOcrScanPage" -> {
                 val page = state.i("r.page").coerceAtLeast(1)
@@ -2159,6 +2166,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 )
                 textFocus = focusTarget
                 if (opened is FixedPageDocument) pendingPdfReveal = focusTarget
+                if (opened is PdfDocument && state.s("r.pdf.layout") == "reflow") loadPdfReflow()
                 refreshBookScrapQuotes(book.id)
                 onOpened?.invoke()
                 updateReadingSession()
@@ -2416,6 +2424,67 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfTextJob?.cancel()
         pdfTextJob = null
         pdfText = null
+    }
+
+    private fun closePdfReflow() {
+        pdfReflowJob?.cancel()
+        pdfReflowJob = null
+        pdfReflowPrefetchJob?.cancel()
+        pdfReflowPrefetchJob = null
+        pdfReflow = null
+    }
+
+    private fun loadPdfReflow(forceOcr: Boolean = false, forceReload: Boolean = false) {
+        val active = document as? PdfDocument ?: return
+        val book = readingBook ?: return
+        if (state.s("r.pdf.layout") != "reflow" || state.i("r.pdf.grid") > 1) return
+        val page = state.i("r.page").coerceIn(1, active.timeline.pages)
+        val existing = pdfReflow
+        if (!forceOcr && !forceReload && existing?.page == page &&
+            (pdfReflowJob?.isActive == true || (existing.content != null && !existing.loading && !existing.failed))) {
+            return
+        }
+        pdfReflowJob?.cancel()
+        pdfReflow = PdfReflowState(
+            page = page,
+            pages = active.timeline.pages,
+            loading = !forceOcr,
+            ocrRunning = forceOcr,
+            content = if (forceOcr) existing?.content else null,
+        )
+        pdfReflowJob = viewModelScope.launch {
+            try {
+                val raw = if (forceOcr) {
+                    pdfTextReader.read(book, active, page)
+                } else {
+                    pdfTextReader.readEmbeddedOrCached(book, active, page)
+                }
+                val built = PdfReflow.buildReflowPage(page, raw)
+                if (document === active && state.s("r.pdf.layout") == "reflow" && state.i("r.page") == page) {
+                    pdfReflow = PdfReflowState(
+                        page = page,
+                        pages = active.timeline.pages,
+                        loading = false,
+                        ocrRunning = false,
+                        content = built,
+                    )
+                }
+                if (!forceOcr && raw != null && !raw.recognized && page < active.timeline.pages) {
+                    pdfReflowPrefetchJob?.cancel()
+                    pdfReflowPrefetchJob = viewModelScope.launch(Dispatchers.IO) {
+                        runCatching { pdfTextReader.readEmbeddedOrCached(book, active, page + 1) }
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (document === active && state.s("r.pdf.layout") == "reflow" && state.i("r.page") == page) {
+                    pdfReflow = PdfReflowState(page, active.timeline.pages, loading = false, ocrRunning = false, failed = true)
+                }
+            } finally {
+                updateCoverage()
+            }
+        }
     }
 
     private fun showPdfOcr() {
@@ -4595,6 +4664,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         if (before.s("r.pdf.layout") != state.s("r.pdf.layout") || before.b("r.pdf.splitRtl") != state.b("r.pdf.splitRtl")) {
             state = state.update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
+            if (state.s("r.pdf.layout") == "reflow" && state.b("r.pen.on")) {
+                state = state.update("r.pen.on" to false, "r.pen.sub" to null)
+            }
+        }
+        if (document is PdfDocument) {
+            if (state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1) {
+                if (before.s("r.pdf.layout") != "reflow" || before.i("r.page") != state.i("r.page") || before.i("r.pdf.grid") != state.i("r.pdf.grid")) {
+                    loadPdfReflow()
+                }
+            } else if (pdfReflow != null) {
+                closePdfReflow()
+            }
         }
         if (before.s("screen") != state.s("screen") && state.s("screen") in listOf("library", "search") && readingBook != null) {
             closeDocument()
@@ -5411,6 +5492,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfSelectionJob?.cancel()
         bookMap = null
         closePdfText()
+        closePdfReflow()
         closePdfOcr()
         searchJob?.cancel()
         searchHits = emptyList()

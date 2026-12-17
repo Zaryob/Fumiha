@@ -187,8 +187,9 @@ private fun ReadingScreen(
     var drawBoxEnd by remember { mutableStateOf<Offset?>(null) }
     val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
+    val reflowPdf = live && book.fixed && state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1
     // An EPUB page takes ink too, kept with the layout it was written in.
-    val penSupported = book.fixed || split == "ink" || (live && state.b("r.epub"))
+    val penSupported = (book.fixed && !reflowPdf) || split == "ink" || (live && state.b("r.epub"))
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
     val statusHeight = if (status) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
@@ -262,7 +263,7 @@ private fun ReadingScreen(
             // With the device's own pen engine a finger never draws, so the page keeps its taps, long
             // presses and swipes while the pen is out; only the pen's own touches are set aside.
             val fingerPage = pen && LocalNativeStylusInput.current
-            if (zoneEnabled && (!pen || fingerPage) && !state.liveNoteOpen() && (!live || !state.b("r.epub") || menu)) {
+            if (zoneEnabled && (!pen || fingerPage) && !state.liveNoteOpen() && (!live || (!state.b("r.epub") && !reflowPdf) || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
                 val penTouches = if (fingerPage) Modifier.pointerInput(Unit) {
                     // Seen before the page's gestures, so a pen touching down while its engine is
@@ -331,7 +332,7 @@ private fun ReadingScreen(
                                     dispatch("reader:$cmd:$l:$t:$r:$b")
                                 }
                                 state.b("r.pdf.select") -> dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
-                                state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") in listOf("columns", "comic", "custom") ->
+                                state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") in listOf("columns", "comic", "custom", "split") ->
                                     dispatch("reader:pan:${delta.x}:${delta.y}")
                                 kotlin.math.abs(delta.x) > size.width * .12f -> {
                                     val swipeDir = if (state.s("r.pdf.layout") == "comic") {

@@ -41,7 +41,7 @@ internal data class PdfReadingPosition(
             val parts = raw?.split(':', limit = 8) ?: return null
             if (parts.size != 8 || parts[0] !in setOf("pdf1", "pdf2")) return null
             val page = parts[1].toIntOrNull()?.takeIf { it >= 1 } ?: return null
-            val layout = parts[2].takeIf { it in listOf("page", "crop", "columns", "split", "comic", "custom") } ?: return null
+            val layout = parts[2].takeIf { it in listOf("page", "crop", "columns", "split", "comic", "custom", "reflow") } ?: return null
             val mode = parts[3].takeIf { it in listOf("fit", "width", "manual") } ?: return null
             val zoom = parts[4].toIntOrNull()?.takeIf { it in 100..250 } ?: return null
             val column = parts[5].toIntOrNull()?.takeIf { it >= 0 } ?: return null

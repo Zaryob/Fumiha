@@ -71,4 +71,11 @@ class PdfReflowTest {
         val en = PdfReflow.displayText("extraordinarily", hyphenate = true)
         assertFalse("English words must not be broken with Turkish rules", TurkishHyphens.SOFT_HYPHEN in en)
     }
+
+    @Test fun positionCodecSupportsReflowLayout() {
+        val encoded = PdfReadingPosition(7, "reflow", "fit", 100, 0, 0, 0).encode()
+        val decoded = PdfReadingPosition.decode(encoded)
+        assertEquals(7, decoded?.page)
+        assertEquals("reflow", decoded?.layout)
+    }
 }

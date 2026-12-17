@@ -436,7 +436,7 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
                     trailing = if (making) percent(state.i("r.prep.percent")) else "›",
                 )
             }
-            if (book.fixed || state.b("r.epub") || state.s("r.split") == "ink") {
+            if ((book.fixed && state.s("r.pdf.layout") != "reflow") || state.b("r.epub") || state.s("r.split") == "ink") {
                 MenuListRow(label = stringResource(R.string.reader_pen_mode), action = "penStart")
             }
             MenuListRow(label = stringResource(R.string.reader_notes_and_highlights), action = "readerIndex:notes")

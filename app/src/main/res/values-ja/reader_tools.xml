@@ -244,4 +244,10 @@
     <string name="tools_translate_copy">翻訳をコピー</string>
     <string name="tools_translate_retry">再試行</string>
     <string name="tools_notes_export_beside_unavailable">本のフォルダへの書き込み権限がありません。保存先を選択してください。</string>
+    <string name="tools_reflow_needs_ocr_title">スキャンされたページ</string>
+    <string name="tools_reflow_needs_ocr_body">このページには埋め込みテキストがありません。OCR を実行してテキストを再配置するか、元の表示に戻すことができます。</string>
+    <string name="tools_reflow_ocr_button">このページを認識 (OCR)</string>
+    <string name="tools_reflow_ocr_running">ページの文字を認識しています…</string>
+    <string name="tools_reflow_back_original">元の表示に戻る</string>
+    <string name="tools_reflow_empty_after_ocr">このページに読み取れるテキストが見つかりませんでした。</string>
 </resources>

@@ -508,6 +508,15 @@ class ReadingActivity : FragmentActivity() {
                                                     PdfPreview(document, state, modifier, { action ->
                                                         dispatch(action)
                                                     }, model::onPreviewFirstVisible)
+                                                document is PdfDocument && state.s("r.pdf.layout") == "reflow" ->
+                                                    PdfReflowPage(
+                                                        document = document,
+                                                        reflow = model.pdfReflow,
+                                                        state = state,
+                                                        dispatch = ::dispatch,
+                                                        onPageDisplayed = { onDisplayPage(document, state.i("r.page").toString()) },
+                                                        modifier = modifier,
+                                                    )
                                                 else -> PdfPage(document, state, modifier)
                                             }
                                             is EpubDocument -> EpubPage(document, state, modifier)

@@ -243,4 +243,10 @@
     <string name="tools_translate_copy">Copy translation</string>
     <string name="tools_translate_retry">Try again</string>
     <string name="tools_notes_export_beside_unavailable">No write access to the book’s folder; pick where to save.</string>
+    <string name="tools_reflow_needs_ocr_title">Scanned page</string>
+    <string name="tools_reflow_needs_ocr_body">This page has no embedded text layer. You can run OCR to read it as reflowed text, or switch back to the original page.</string>
+    <string name="tools_reflow_ocr_button">Recognize this page (OCR)</string>
+    <string name="tools_reflow_ocr_running">Recognizing page text…</string>
+    <string name="tools_reflow_back_original">Back to original page</string>
+    <string name="tools_reflow_empty_after_ocr">No readable text was found on this page.</string>
 </resources>

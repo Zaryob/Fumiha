@@ -145,6 +145,31 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     /** Drops the pages' text kept in memory; what was recognised stays in the files on disk. */
     fun trimMemory() = pages.evictAll()
 
+    /**
+     * Fast path for reflow: returns embedded PDF text or already-cached OCR text without running
+     * ML Kit on an unrecognized scanned page (returns null instead).
+     */
+    suspend fun readEmbeddedOrCached(book: Book, document: PdfDocument, page: Int): PdfPageText? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            activate(document)
+            pages.get(page)?.let { return@withLock it }
+            val embedded = document.embeddedLayout(page)
+            if (embedded != null && embedded.hasReadableText()) {
+                val raster = document.renderForText(page, edge = 384)
+                val layout = try {
+                    if (raster == null) embedded
+                    else document.splitEmbeddedColumns(page, embedded, embedded.columnGaps(raster)).withFigures(raster)
+                } finally {
+                    raster?.bitmap?.recycle()
+                }
+                return@withLock PdfPageText(layout.width, layout.height, orderPdfText(layout), recognized = false)
+                    .also { pages.put(page, it) }
+            }
+            val file = bookCache(book, document).resolve("$page.json")
+            readCache(file)?.also { pages.put(page, it) }
+        }
+    }
+
     suspend fun read(book: Book, document: PdfDocument, page: Int, batch: PdfOcrBatch? = null): PdfPageText = withContext(Dispatchers.IO) {
         mutex.withLock {
             activate(document)

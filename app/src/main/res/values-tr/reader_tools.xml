@@ -243,4 +243,10 @@
     <string name="tools_translate_copy">Çeviriyi kopyala</string>
     <string name="tools_translate_retry">Yeniden dene</string>
     <string name="tools_notes_export_beside_unavailable">Kitap klasörüne yazma izni yok; kaydetme yeri seçin.</string>
+    <string name="tools_reflow_needs_ocr_title">Taranmış sayfa</string>
+    <string name="tools_reflow_needs_ocr_body">Bu sayfada gömülü metin katmanı yok. Sayfayı metin olarak akıtmak için OCR çalıştırabilir veya orijinal görünüme dönebilirsiniz.</string>
+    <string name="tools_reflow_ocr_button">Bu sayfayı tara (OCR)</string>
+    <string name="tools_reflow_ocr_running">Sayfadaki metin tanınıyor…</string>
+    <string name="tools_reflow_back_original">Orijinal görünüme dön</string>
+    <string name="tools_reflow_empty_after_ocr">Bu sayfada okunabilir metin bulunamadı.</string>
 </resources>
