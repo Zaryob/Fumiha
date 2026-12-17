@@ -7,6 +7,13 @@ import org.junit.Assert.assertEquals
 class SpokenNamesCommonTest {
 
     @Test
+    fun savedPronunciationsKeepTheExactPunctuationBetweenWords() {
+        val names = SpokenNames(mapOf("D. H. Lawrence" to "David Herbert Lawrence", "O’Connor" to "O Connor"))
+        assertEquals("David Herbert Lawrence, O Connor.", names.apply("D. H. Lawrence, O’Connor.", "en"))
+        assertEquals("D, H, Lawrence", names.apply("D, H, Lawrence", "en"))
+    }
+
+    @Test
     fun appliesTurkishBuiltInAndCustomOverridesAcrossPlatforms() {
         val defaults = SpokenNames()
         assertEquals(

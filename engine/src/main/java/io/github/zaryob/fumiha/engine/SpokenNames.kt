@@ -30,7 +30,8 @@ class SpokenNames(val own: Map<String, String> = emptyMap()) {
             var replacement: String? = null
             val limit = minOf(spans.lastIndex, i + maxPhraseWords - 1)
             for (j in limit downTo i + 1) {
-                if (!phraseJoinedOnlyBySpacesOrHyphens(text, spans, i, j)) continue
+                // A saved pronunciation may include punctuation, as in "D. H. Lawrence".
+                if (corrected.isEmpty() && !phraseJoinedOnlyBySpacesOrHyphens(text, spans, i, j)) continue
                 val candidate = text.substring(startSpan.start, spans[j].end)
                 val hit = lookupPhraseOrWord(candidate, isTurkish)
                 if (hit != null) {
