@@ -42,6 +42,12 @@ expect fun percent(value: Int): String
 expect fun formatDatedTemplateDate(date: CalendarDate): String
 
 @Composable
+expect fun formatDatedTemplateFullDate(date: CalendarDate): String
+
+@Composable
+expect fun formatDatedTemplateWeekday(date: CalendarDate): String
+
+@Composable
 expect fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier: Modifier, tileUnitPx: Float? = null)
 
 expect fun prototypeBodyTextStyle(): TextStyle

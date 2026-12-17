@@ -19,7 +19,7 @@ The `:engine` and `:data` modules supply the document and catalog models, ink da
 | `PDFTextSource.swift` and `BookSpeaker.swift` | Recognize text locally with Vision, extract ink-mark / lasso regions (`inkMarks`, `inkMarkOcr`, `lassoRect`), retain OCR coverage, show `SharedBookMap` and read aloud with `AVSpeechSynthesizer` (all-language Premium / Siri Neural / Enhanced voice ranking + optional on-device Apple Intelligence `FoundationModels` narration prep), `MPNowPlayingInfoCenter` and sentence-by-sentence highlighting. |
 | `IosTranslator.swift` and `DictionaryStore.swift` | Use Apple Translation, imported local dictionaries and `UIReferenceLibraryViewController`. |
 | `CalibreClient.swift` | Browse OPDS feeds and download books using `URLSession` and `XMLParser`. |
-| `PencilInput.ios.kt` | Collect Apple Pencil force, tilt and coalesced samples through UIKit. Predicted samples affect only the preview. Compose draws the shared ink format, and page strokes are stored locally and included in v2 backups. |
+| `PencilInput.ios.kt` and `CommonSoftwareInk.kt` | Collect Apple Pencil force, tilt and coalesced samples through UIKit. Predicted samples affect only the preview. Shared Compose draws the software pen tips (`pen`, `brush`, `pencil`, `charcoal`, `marker`, `calligraphy`), isometric/hexagonal/dated paper templates (`tileUnitPx` aware), and stores page strokes locally for v2 backups. |
 
 ## Reader and library behavior
 

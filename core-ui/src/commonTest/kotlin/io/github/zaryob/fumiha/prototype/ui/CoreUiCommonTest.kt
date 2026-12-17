@@ -2,8 +2,10 @@ package io.github.zaryob.fumiha.prototype.ui
 
 import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
+import io.github.zaryob.fumiha.engine.CalendarDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CoreUiCommonTest {
     @Test
@@ -22,5 +24,20 @@ class CoreUiCommonTest {
         assertEquals("Noktalı 1", paperTemplateLabel("dot"))
         assertEquals("Özel Ad", paperTemplateLabel("custom:1") { "Özel Ad" })
         assertEquals("Özel Şablon", paperTemplateLabel("custom:1"))
+    }
+
+    @Test
+    fun calendarDateWeekdayAndTiledGapScalingWorkAcrossTargets() {
+        // 2026-12-17 is a Thursday (4); 2026-12-19 is Saturday (6); 2026-12-20 is Sunday (7).
+        assertEquals(4, CalendarDate(2026, 12, 17).dayOfWeekIso())
+        assertEquals(6, CalendarDate(2026, 12, 19).dayOfWeekIso())
+        assertEquals(7, CalendarDate(2026, 12, 20).dayOfWeekIso())
+
+        // Tiled steps obey explicit tileUnitPx (off-page scale) and fall back to width / 1000f.
+        assertEquals(20f, tiledPaperGapPx("isometric", width = 600f, tileUnitPx = 0.5f))
+        assertEquals(15f, tiledPaperGapPx("hexagon", width = 600f, tileUnitPx = 0.5f))
+        assertEquals(48f, tiledPaperGapPx("dot", width = 1000f, tileUnitPx = null))
+        assertNull(tiledPaperGapPx("cornell", width = 1000f, tileUnitPx = 0.5f))
+        assertNull(tiledPaperGapPx("week@2026-12-14", width = 1000f, tileUnitPx = 0.5f))
     }
 }

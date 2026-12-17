@@ -107,6 +107,22 @@ actual fun formatDatedTemplateDate(date: CalendarDate): String {
 }
 
 @Composable
+actual fun formatDatedTemplateFullDate(date: CalendarDate): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(date, locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(date.toLocalDate())
+    }
+}
+
+@Composable
+actual fun formatDatedTemplateWeekday(date: CalendarDate): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(date, locale) {
+        date.toLocalDate().dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, locale)
+    }
+}
+
+@Composable
 actual fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier: Modifier, tileUnitPx: Float?) {
     val bmp = if (isCustomTemplateId(template)) {
         LocalCustomTemplateImageBitmap.current(template)?.asAndroidBitmap()

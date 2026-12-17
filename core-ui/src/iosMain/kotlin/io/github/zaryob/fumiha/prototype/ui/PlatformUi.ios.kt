@@ -4,20 +4,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.engine.CalendarDate
-import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.cinterop.BetaInteropApi
@@ -26,6 +23,7 @@ import kotlinx.cinterop.useContents
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSDateComponents
 import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSDateFormatterFullStyle
 import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
@@ -114,86 +112,52 @@ actual fun formatDatedTemplateDate(date: CalendarDate): String = remember(date) 
 }
 
 @Composable
+actual fun formatDatedTemplateFullDate(date: CalendarDate): String = remember(date) {
+    val components = NSDateComponents().apply {
+        year = date.year.toLong()
+        month = date.month.toLong()
+        day = date.day.toLong()
+    }
+    val nsDate = NSCalendar.currentCalendar.dateFromComponents(components)
+    if (nsDate != null) {
+        NSDateFormatter().apply {
+            dateStyle = NSDateFormatterFullStyle
+            timeStyle = NSDateFormatterNoStyle
+        }.stringFromDate(nsDate)
+    } else {
+        date.toString()
+    }
+}
+
+@Composable
+actual fun formatDatedTemplateWeekday(date: CalendarDate): String = remember(date) {
+    val components = NSDateComponents().apply {
+        year = date.year.toLong()
+        month = date.month.toLong()
+        day = date.day.toLong()
+    }
+    val nsDate = NSCalendar.currentCalendar.dateFromComponents(components)
+    if (nsDate != null) {
+        NSDateFormatter().apply {
+            dateFormat = "EEEE"
+        }.stringFromDate(nsDate)
+    } else {
+        ""
+    }
+}
+
+@Composable
 actual fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier: Modifier, tileUnitPx: Float?) {
+    val words = rememberCommonTemplateWords(template)
+    val textMeasurer = rememberTextMeasurer()
     Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 0f || h <= 0f) return@Canvas
-        val guideColor = Ink.copy(alpha = 0.24f)
-        val strokeWidth = 1.dp.toPx()
-
-        if (isCoverTemplateId(template)) {
-            val inset = 12.dp.toPx()
-            drawRect(
-                color = Ink.copy(alpha = 0.45f),
-                topLeft = Offset(inset, inset),
-                size = Size((w - inset * 2f).coerceAtLeast(0f), (h - inset * 2f).coerceAtLeast(0f)),
-                style = Stroke(width = strokeWidth),
-            )
-            return@Canvas
-        }
-
-        when (template) {
-            "blank" -> Unit
-            "dot", "dot-tight" -> {
-                val spacing = (if (template == "dot-tight") 16.dp else 24.dp).toPx()
-                val radius = 1.dp.toPx()
-                var y = spacing
-                while (y < h) {
-                    var x = spacing
-                    while (x < w) {
-                        drawCircle(color = guideColor, radius = radius, center = Offset(x, y))
-                        x += spacing
-                    }
-                    y += spacing
-                }
-            }
-            "grid", "grid-small", "mm-paper" -> {
-                val spacing = (if (template == "grid") 24.dp else 16.dp).toPx()
-                var x = spacing
-                while (x < w) {
-                    drawLine(guideColor, Offset(x, 0f), Offset(x, h), strokeWidth)
-                    x += spacing
-                }
-                var y = spacing
-                while (y < h) {
-                    drawLine(guideColor, Offset(0f, y), Offset(w, y), strokeWidth)
-                    y += spacing
-                }
-            }
-            "vertical" -> {
-                val spacing = 24.dp.toPx()
-                var x = spacing
-                while (x < w) {
-                    drawLine(guideColor, Offset(x, 0f), Offset(x, h), strokeWidth)
-                    x += spacing
-                }
-            }
-            "cornell" -> {
-                val cueX = w * 0.28f
-                val summaryY = h * 0.82f
-                drawLine(Ink.copy(alpha = 0.4f), Offset(cueX, 0f), Offset(cueX, summaryY), strokeWidth)
-                drawLine(Ink.copy(alpha = 0.4f), Offset(0f, summaryY), Offset(w, summaryY), strokeWidth)
-                val spacing = 24.dp.toPx()
-                var y = spacing
-                while (y < summaryY) {
-                    drawLine(guideColor, Offset(cueX, y), Offset(w, y), strokeWidth)
-                    y += spacing
-                }
-            }
-            else -> {
-                val spacing = when (template) {
-                    "ruled-wide" -> 30.dp.toPx()
-                    "ruled-narrow" -> 18.dp.toPx()
-                    else -> 24.dp.toPx()
-                }
-                var y = spacing
-                while (y < h) {
-                    drawLine(guideColor, Offset(0f, y), Offset(w, y), strokeWidth)
-                    y += spacing
-                }
-            }
-        }
+        drawPaperTemplateCompose(
+            templateId = template,
+            surfaceColor = surfaceColor,
+            tileUnitPx = tileUnitPx ?: 0.5.dp.toPx(),
+            words = words,
+            textMeasurer = textMeasurer,
+        )
     }
 }
 
