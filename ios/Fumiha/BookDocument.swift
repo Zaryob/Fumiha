@@ -468,7 +468,12 @@ enum BookDocumentLoader {
         }
     }
 
-    static func open(url: URL, format: BookFormat, fallbackTitle: String? = nil) throws -> OpenedBookDocument {
+    static func open(
+        url: URL,
+        format: BookFormat,
+        fallbackTitle: String? = nil,
+        textEncoding: String? = nil
+    ) throws -> OpenedBookDocument {
         let baseTitle = fallbackTitle ?? Self.cleanBaseTitle(url)
         switch format {
         case .pdf:
@@ -479,7 +484,7 @@ enum BookDocumentLoader {
         case .epub:
             return .flow(try EpubParser.parse(url: url, extractResourcesToCache: true, fallbackTitle: baseTitle))
         case .txt:
-            return .flow(try TxtParser.parse(url: url, fallbackTitle: baseTitle))
+            return .flow(try TxtParser.parse(url: url, fallbackTitle: baseTitle, encoding: textEncoding))
         case .fb2:
             return .flow(try Fb2Parser.parse(url: url, fallbackTitle: baseTitle))
         case .mobi:
@@ -985,10 +990,10 @@ private enum EpubParser {
 
 // MARK: - TXT Parser
 
-private enum TxtParser {
-    static func parse(url: URL, fallbackTitle: String) throws -> FlowBook {
+enum TxtParser {
+    static func parse(url: URL, fallbackTitle: String, encoding: String? = nil) throws -> FlowBook {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let decoded = decodeTextData(data)
+        let decoded = decodeTextData(data, preferredEncoding: encoding)
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
         let paragraphs = decoded.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -1016,7 +1021,23 @@ private enum TxtParser {
         )
     }
 
-    static func decodeTextData(_ data: Data) -> String {
+    static func decodeTextData(_ data: Data, preferredEncoding: String? = nil) -> String {
+        if let preferred = preferredEncoding?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+           !preferred.isEmpty {
+            switch preferred {
+            case "UTF-8", "UTF8":
+                let clean = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : Data(data)
+                if let s = String(data: clean, encoding: .utf8) { return s }
+            case "WINDOWS-1254", "CP1254":
+                if let s = String(data: data, encoding: .windowsCP1254) { return s }
+            case "ISO-8859-9":
+                let cfEnc = CFStringEncoding(CFStringEncodings.isoLatin5.rawValue)
+                let nsEnc = CFStringConvertEncodingToNSStringEncoding(cfEnc)
+                if let s = String(data: data, encoding: String.Encoding(rawValue: nsEnc)) { return s }
+            default:
+                break
+            }
+        }
         if data.starts(with: [0xEF, 0xBB, 0xBF]), let s = String(data: data.dropFirst(3), encoding: .utf8) {
             return s
         }

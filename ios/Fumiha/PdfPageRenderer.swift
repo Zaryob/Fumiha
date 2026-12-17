@@ -645,27 +645,11 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             flowWebView.isHidden = false
             flowWebView.onTap = onTap
             flowWebView.onSelectionChange = onFlowSelection
-            let style = FlowTypographyStyle(
-                fontSize: flowStyle.fontSize,
-                fontFamily: flowStyle.fontFamily,
-                fontWeight: flowStyle.fontWeight,
-                lineHeight: flowStyle.lineHeight,
-                margin: flowStyle.margin,
-                align: flowStyle.align,
-                hyphenate: flowStyle.hyphenate,
-                indent: flowStyle.indent,
-                paragraphSpacing: flowStyle.paragraphSpacing,
-                letterSpacing: flowStyle.letterSpacing,
-                ignorePublisher: flowStyle.ignorePublisher,
-                background: flowStyle.background,
-                night: flowStyle.night,
-                verticalRTL: flowBook.isVerticalRTL
-            )
             flowWebView.load(
                 book: flowBook,
                 chapterIndex: max(0, Int(page) - 1),
                 cacheKey: "book-\(bookId)",
-                style: style
+                style: flowStyle
             )
             backgroundColor = flowWebView.backgroundColor
             return

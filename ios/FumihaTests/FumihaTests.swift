@@ -2059,6 +2059,207 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(reloadedBridge.controller.currentState().s(path: "opt.exp", default: ""), "md")
     }
 
+    @MainActor
+    func testBookMapOpenSeekEntryAndReturn() async throws {
+        let pdfURL = try makeSamplePDF(named: "map.pdf", pageCount: 14, title: "Harita Kitabı", author: "Test")
+        let imported = try await store.importBook(from: pdfURL)
+        var bookWithBookmark = imported
+        bookWithBookmark.bookmarks = [5]
+        try store.save(bookWithBookmark)
+        let db = try store.database()
+        try db.saveAnnotation(
+            CatalogAnnotationRecord(id: "m-bm", fields: [
+                "page": 9, "text": "Önemli satır", "note": "Notum", "createdAt": Int64(100), "hlc": 0, "style": "highlight",
+            ]),
+            bookId: imported.id
+        )
+
+        let suite = "fumiha.test.map.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        bridge.controller.dispatch(action: "ink:3:#1E1D1B:100,100 300,100")
+
+        bridge.controller.dispatch(action: "bookMap")
+        let snapshot = try XCTUnwrap(bridge.controller.currentBookMap())
+        XCTAssertEqual(snapshot.title, "Harita Kitabı")
+        XCTAssertFalse(snapshot.canReturn)
+        XCTAssertTrue(snapshot.entries.contains { $0.kind == SharedMapMark.pages })
+        XCTAssertTrue(snapshot.entries.contains { $0.kind == SharedMapMark.bookmark && $0.page == 5 })
+        XCTAssertTrue(snapshot.entries.contains { $0.kind == SharedMapMark.note && $0.page == 9 })
+        XCTAssertTrue(snapshot.entries.contains { $0.kind == SharedMapMark.ink && $0.page == 1 })
+
+        bridge.controller.dispatch(action: "bookMapSeek:8")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 8)
+        XCTAssertEqual(bridge.controller.currentBookMap()?.canReturn, true)
+
+        bridge.controller.dispatch(action: "bookMapReturn")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 1)
+        XCTAssertEqual(bridge.controller.currentBookMap()?.canReturn, false)
+
+        if let bmIndex = snapshot.entries.firstIndex(where: { $0.kind == SharedMapMark.bookmark }) {
+            bridge.controller.dispatch(action: "bookMapEntry:\(bmIndex)")
+            XCTAssertNil(bridge.controller.currentBookMap())
+            XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 5)
+        }
+        bridge.controller.dispatch(action: "bookMap")
+        bridge.controller.dispatch(action: "closeBookMap")
+        XCTAssertNil(bridge.controller.currentBookMap())
+    }
+
+    @MainActor
+    func testInkMarksInkGoLassoAndLiveOpen() async throws {
+        let pdfURL = try makeSamplePDF(named: "inkmarks.pdf", pageCount: 4, title: "İşaret Kitabı", author: nil)
+        _ = try await store.importBook(from: pdfURL)
+
+        let suite = "fumiha.test.inkmarks.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        bridge.controller.dispatch(action: "penTool:marker")
+        bridge.controller.dispatch(action: "ink:14:#D4A017:100,100 500,100:marker")
+
+        bridge.controller.dispatch(action: "inkMarks")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "inkMarks")
+
+        bridge.controller.dispatch(action: "inkMark:0")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "inkMark")
+        for _ in 0..<50 where bridge.controller.currentState().b(path: "r.tool.inkLoading", default: true) {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.tool.inkLoading", default: true))
+        bridge.controller.dispatch(action: "dismissTool")
+
+        bridge.controller.dispatch(action: "inkGo:3")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 3)
+
+        bridge.controller.dispatch(action: "inkGo:notebook")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.split", default: ""), "ink")
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.pen.on", default: false))
+
+        bridge.controller.dispatch(action: "lassoRect:0:0:950:300")
+        for _ in 0..<50 where !bridge.controller.currentState().liveNoteOpen() {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(bridge.controller.currentState().liveNoteOpen())
+        XCTAssertTrue(bridge.controller.currentState().s(path: "r.live.quote", default: "").contains("Page 3"))
+        bridge.controller.dispatch(action: "liveClose")
+
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(),
+            updates: ["r.tool.mode": "footnote", "r.tool.text": "Seçili alıntı"]
+        ))
+        bridge.controller.dispatch(action: "liveOpen")
+        XCTAssertTrue(bridge.controller.currentState().liveNoteOpen())
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.live.quote", default: ""), "Seçili alıntı")
+    }
+
+    @MainActor
+    func testScrapAddToastOpenAndUndo() async throws {
+        let pdfURL = try makeSamplePDF(named: "scrap.pdf", pageCount: 2, title: "Karalama", author: nil)
+        _ = try await store.importBook(from: pdfURL)
+
+        let suite = "fumiha.test.scrap.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(),
+            updates: ["r.tool.mode": "selection", "r.tool.text": "Deftere giden cümle"]
+        ))
+        bridge.controller.dispatch(action: "scrapAdd:full")
+        let toastItemId = bridge.controller.currentState().s(path: "r.scrapToast.itemId", default: "")
+        let toastNoteId = bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "")
+        XCTAssertFalse(toastItemId.isEmpty)
+        XCTAssertFalse(toastNoteId.isEmpty)
+        XCTAssertEqual(try store.database().studyEntries(notebookId: toastNoteId).count, 1)
+
+        bridge.controller.dispatch(action: "scrapToastUndo")
+        XCTAssertTrue(bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "").isEmpty)
+        XCTAssertEqual(try store.database().studyEntries(notebookId: toastNoteId).count, 0)
+
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(),
+            updates: ["r.tool.mode": "selection", "r.tool.text": "İkinci cümle"]
+        ))
+        bridge.controller.dispatch(action: "scrapAdd:full")
+        bridge.controller.dispatch(action: "scrapToastOpen")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "notes")
+        XCTAssertTrue(bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "").isEmpty)
+    }
+
+    @MainActor
+    func testCustomThemesAndPenPresetsPersistence() throws {
+        let suite = "fumiha.test.themes.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.controller.dispatch(action: "set:r.bg:sepia")
+        bridge.controller.dispatch(action: "themeSave:0:Akşam Okuma")
+        bridge.controller.dispatch(action: "penPick:1")
+        bridge.controller.dispatch(action: "set:r.pen.w:7")
+        bridge.controller.dispatch(action: "set:r.pen.color:#2E5E8E")
+        bridge.controller.dispatch(action: "fab:0.1:0.35")
+        bridge.persistPreferences()
+
+        let reloaded = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(reloaded) {} }
+        let st = reloaded.controller.currentState()
+        XCTAssertEqual(FumihaIosRootKt.customThemeName(state: st, slot: 0), "Akşam Okuma")
+        XCTAssertTrue(FumihaIosRootKt.customThemeSaved(state: st, slot: 0))
+        XCTAssertEqual(st.i(path: "r.pen.presets.1.w", default: 0), 7)
+        XCTAssertEqual(st.s(path: "r.pen.presets.1.color", default: ""), "#2E5E8E")
+        XCTAssertEqual(st.fabX(), 0.0, accuracy: 0.01)
+        XCTAssertEqual(st.fabY(), 0.35, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testTxtEncodingDecodeAndReload() async throws {
+        let turkishSample = "Türkçe metin: ğüşöçı İĞÜŞÖÇ."
+        let cp1254Data = try XCTUnwrap(turkishSample.data(using: .windowsCP1254))
+        XCTAssertEqual(TxtParser.decodeTextData(cp1254Data, preferredEncoding: "Windows-1254"), turkishSample)
+        let cfEnc = CFStringEncoding(CFStringEncodings.isoLatin5.rawValue)
+        let latin5Enc = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEnc))
+        let iso9Data = try XCTUnwrap(turkishSample.data(using: latin5Enc))
+        XCTAssertEqual(TxtParser.decodeTextData(iso9Data, preferredEncoding: "ISO-8859-9"), turkishSample)
+
+        let txtURL = tempRoot.appending(path: "turkce.txt")
+        try cp1254Data.write(to: txtURL)
+        _ = try await store.importBook(from: txtURL)
+
+        let suite = "fumiha.test.txtenc.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+        bridge.controller.dispatch(action: "set:r.a.enc:Windows-1254")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.a.enc", default: ""), "Windows-1254")
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

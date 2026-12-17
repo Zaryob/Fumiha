@@ -54,6 +54,7 @@ import androidx.compose.ui.viewinterop.UIKitView
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
@@ -66,6 +67,7 @@ import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.inkFields
+import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
@@ -78,6 +80,10 @@ import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.reader.SharedBookMap
+import io.github.zaryob.fumiha.prototype.reader.SharedBookMapEntry
+import io.github.zaryob.fumiha.prototype.reader.SharedBookMapSnapshot
+import io.github.zaryob.fumiha.prototype.reader.SharedExportedFileBanner
 import io.github.zaryob.fumiha.prototype.reader.SharedReaderToolDialog
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
@@ -127,6 +133,9 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         if (voices != null && (action == "dismissTool" || action == "back")) {
             voices = null
             return
+        }
+        if (action == "closeBookMap" || action.startsWith("pdfPreview:")) {
+            bookMap = null
         }
         if (action.startsWith("pdfTextSize:")) {
             textSize = (textSize + action.substringAfter(':').toInt()).coerceIn(14, 32)
@@ -202,6 +211,41 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     internal var ocr by mutableStateOf<PdfOcrSnapshot?>(null)
     internal var pageText by mutableStateOf<PageText?>(null)
     internal var textSize by mutableStateOf(18)
+    internal var bookMap by mutableStateOf<SharedBookMapSnapshot?>(null)
+
+    fun currentBookMap(): SharedBookMapSnapshot? = bookMap
+
+    fun showBookMap(
+        title: String,
+        progress: Int,
+        page: Int,
+        pages: Int,
+        epub: Boolean,
+        canReturn: Boolean,
+        entries: List<SharedBookMapEntry>,
+        visitedPages: List<Int>,
+    ) {
+        val ranges = mutableListOf<IntRange>()
+        visitedPages.distinct().sorted().forEach { idx ->
+            if (ranges.lastOrNull()?.last == idx - 1) {
+                ranges[ranges.lastIndex] = ranges.last().first..idx
+            } else {
+                ranges.add(idx..idx)
+            }
+        }
+        bookMap = SharedBookMapSnapshot(
+            title = title,
+            progress = progress,
+            page = page,
+            pages = pages.coerceAtLeast(1),
+            epub = epub,
+            canReturn = canReturn,
+            entries = entries,
+            visited = ranges,
+        )
+    }
+
+    fun closeBookMap() { bookMap = null }
 
     fun showOcr() {
         ocr = PdfOcrSnapshot(state.i("r.page"), state.document.pages)
@@ -319,6 +363,7 @@ private fun FumihaIosAppRoot(
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
                 controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
+                controller.bookMap?.let { SharedBookMap(it, controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
                 controller.pageText?.let {
                     PdfTextDialog(it.page, state.document.pages, controller.textSize, it.text,
@@ -350,6 +395,16 @@ private fun FumihaIosAppRoot(
                         },
                         onBack = { controller.dispatch("calibreBack") },
                         onClose = { controller.dispatch("calibreClose") },
+                    )
+                }
+                val exportedUri = state.s("exportedFileUri")
+                if (exportedUri.isNotEmpty()) {
+                    val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
+                    SharedExportedFileBanner(
+                        fileName = exportedName,
+                        onOpen = { controller.dispatch("openExportedFile") },
+                        onDismiss = { controller.dispatch("set:exportedFileUri:") },
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
@@ -641,3 +696,26 @@ fun openRarFromSource(source: io.github.zaryob.fumiha.comic.RarSource): io.githu
 @Throws(io.github.zaryob.fumiha.comic.CompressedRarArchiveException::class)
 fun readRarPageBytes(archive: io.github.zaryob.fumiha.comic.RarArchive, index: Int): ByteArray? =
     archive.readPageBytes(index)
+
+fun refreshDocumentTimelineInState(
+    state: UiState,
+    pages: Int,
+    chapters: List<DocumentChapter>,
+): UiState {
+    val safePages = pages.coerceAtLeast(1)
+    val safePage = state.i("r.page", 1).coerceIn(1, safePages)
+    val progress = ((safePage * 100f) / safePages).toInt().coerceIn(0, 100)
+    return state
+        .withDocument(DocumentTimeline(pages = safePages, chapters = chapters, passages = emptyList()))
+        .update("r.page" to safePage, "r.progress" to progress, "r.search.results" to emptyList<ReaderResult>(), "r.search.status" to "")
+}
+
+fun customThemeSlotCount(): Int = CUSTOM_THEME_COUNT
+
+fun customThemeName(state: UiState, slot: Int): String = state.customTheme(slot).name
+
+fun customThemeSaved(state: UiState, slot: Int): Boolean = state.customTheme(slot).saved
+
+fun customThemeValues(state: UiState, slot: Int): Map<String, Any?> = state.customTheme(slot).values
+
+fun penPresetKeys(): List<String> = readerPenPresetKeys

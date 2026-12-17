@@ -113,6 +113,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private var sessionBookId: String?
     private var sessionStartedAt: Date?
+    private var visitedPagesByBook: [String: Set<Int>] = [:]
+    private var bookMapReturnPage: Int?
+    private var bookMapEntries: [SharedBookMapEntry] = []
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
     private static let calibreAddressKey = "fumiha.calibre.address.v1"
@@ -801,8 +804,31 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "markSelection", "noteTool", "saveMark", "annotationInspect", "annotationEdit",
              "annotationGo", "annotationDelete", "annotationDeleteBatch",
-             "copySelection", "findSelection", "shareSelection", "scrapAdd", "dismissTool":
+             "copySelection", "findSelection", "shareSelection", "scrapAdd",
+             "scrapToastOpen", "scrapToastUndo", "scrapToastDismiss", "dismissTool":
             return handleAnnotationAction(command: command, payload: payload, state: state)
+
+        case "bookMap", "bookMapSeek", "bookMapEntry", "bookMapReturn", "closeBookMap":
+            return handleBookMapAction(command: command, payload: payload, state: state)
+
+        case "inkGo":
+            handleInkGoAction(payload: payload, state: state)
+            return true
+
+        case "inkMarks", "inkMark", "inkMarkOcr":
+            return handleInkMarkAction(command: command, payload: payload, state: state)
+
+        case "lassoRect", "lassoNote", "liveOpen":
+            return handleLassoAndLiveAction(command: command, payload: payload, state: state)
+
+        case "set":
+            if payload.hasPrefix("r.a.enc:") {
+                let enc = String(payload.dropFirst("r.a.enc:".count))
+                controller.reduceAction(action: action)
+                reloadTxtEncoding(enc)
+                return true
+            }
+            return false
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
              "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
@@ -1085,7 +1111,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ?? .pdf
         let opened: OpenedBookDocument
         do {
-            opened = try BookDocumentLoader.open(url: fileURL, format: resolvedFormat, fallbackTitle: book.title)
+            let textEnc = controller.currentState().s(path: "r.a.enc", default: "UTF-8")
+            opened = try BookDocumentLoader.open(
+                url: fileURL,
+                format: resolvedFormat,
+                fallbackTitle: book.title,
+                textEncoding: textEnc
+            )
         } catch {
             showMessage(error.localizedDescription)
             return
@@ -1133,6 +1165,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let withRegions = restoringPageRegions(for: book, in: next)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
         controller.replaceState(next: withBookAppearance)
+        visitedPagesByBook[book.id, default: []].insert(Int(page))
         updateAwakeTimer(inReader: true, state: controller.currentState())
         syncBookAnnotations(for: book)
         controller.applyDictionarySources(sources: dictionaryStore.sources())
@@ -1929,6 +1962,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard let saved = defaults.dictionary(forKey: Self.prefsStorageKey), !saved.isEmpty else { return }
         var updates: [String: Any] = [:]
         for (key, value) in saved {
+            if key.hasPrefix("r.customThemes."), let rawJson = value as? String,
+               let data = rawJson.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let slot = String(key.dropFirst("r.customThemes.".count))
+                let defaultName = slot == "0" ? "Özel 1" : "Özel 2"
+                let name = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                updates["r.customThemes.\(slot).name"] = (name?.isEmpty == false) ? name! : defaultName
+                updates["r.customThemes.\(slot).saved"] = (obj["saved"] as? Bool) ?? false
+                if let valsObj = obj["values"] as? [String: Any] {
+                    updates["r.customThemes.\(slot).values"] = valsObj
+                }
+                continue
+            }
             if let numVal = value as? NSNumber {
                 if CFBooleanGetTypeID() == CFGetTypeID(numVal) {
                     updates[key] = numVal.boolValue
@@ -2069,6 +2115,36 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let dock = state.s(path: "r.pen.dock", default: "")
         if !dock.isEmpty {
             payload["r.pen.dock"] = dock
+        }
+        if let fx = state.value(path: "r.fab.x") as? NSNumber { payload["r.fab.x"] = fx.doubleValue }
+        if let fy = state.value(path: "r.fab.y") as? NSNumber { payload["r.fab.y"] = fy.doubleValue }
+        for presetKey in FumihaIosRootKt.penPresetKeys() {
+            if let str = state.value(path: presetKey) as? String {
+                payload[presetKey] = str
+            } else if let num = state.value(path: presetKey) as? NSNumber {
+                payload[presetKey] = num.intValue
+            }
+        }
+        let slotCount = Int(FumihaIosRootKt.customThemeSlotCount())
+        for slot in 0..<slotCount {
+            let name = FumihaIosRootKt.customThemeName(state: state, slot: Int32(slot))
+            let saved = FumihaIosRootKt.customThemeSaved(state: state, slot: Int32(slot))
+            let rawVals = FumihaIosRootKt.customThemeValues(state: state, slot: Int32(slot))
+            var cleanVals: [String: Any] = [:]
+            for (k, v) in rawVals {
+                if let str = v as? String {
+                    cleanVals[k] = str
+                } else if let b = v as? Bool {
+                    cleanVals[k] = b
+                } else if let n = v as? NSNumber {
+                    cleanVals[k] = n
+                }
+            }
+            let obj: [String: Any] = ["name": name, "saved": saved, "values": cleanVals]
+            if let data = try? JSONSerialization.data(withJSONObject: obj, options: []),
+               let encoded = String(data: data, encoding: .utf8) {
+                payload["r.customThemes.\(slot)"] = encoded
+            }
         }
         defaults.set(payload, forKey: Self.prefsStorageKey)
     }
@@ -2301,6 +2377,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         book.bookmarks = bookmarks
         book.lastOpened = Date()
         bookById[uiId] = book
+        visitedPagesByBook[book.id, default: []].insert(page)
         try? store.save(book)
     }
 
@@ -2867,10 +2944,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !quote.isEmpty, let db = try? store.database() else { return true }
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
             let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
+            let notebooks = (try? db.studyNotebooks(binned: false)) ?? []
+            let noteTitle = notebooks.first(where: { $0.id == activeId })?.title ?? "Not Defteri"
             let count = (try? db.studyEntries(notebookId: activeId).count) ?? 0
             let page = Int(state.i(path: "r.page", default: 1))
+            let entryId = "entry-\(UUID().uuidString.lowercased())"
             try? db.saveStudyEntry(CatalogStudyEntry(
-                id: "entry-\(UUID().uuidString.lowercased())",
+                id: entryId,
                 notebookId: activeId,
                 kind: "quote",
                 body: "",
@@ -2889,19 +2969,444 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.split": "text",
                     "r.tool.mode": "",
                     "r.tool.text": "",
+                    "r.scrapToast": NSNull(),
                 ]))
             } else {
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                     "r.tool.mode": "",
                     "r.tool.text": "",
+                    "r.scrapToast": [
+                        "noteId": activeId,
+                        "noteTitle": noteTitle,
+                        "page": Int32(max(0, page - 1)),
+                        "itemId": entryId,
+                    ],
                 ]))
-                controller.reduceAction(action: "noteOpen:\(activeId)")
+            }
+            return true
+
+        case "scrapToastDismiss":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.scrapToast": NSNull()]))
+            return true
+
+        case "scrapToastUndo":
+            let noteId = state.s(path: "r.scrapToast.noteId", default: "")
+            let itemId = state.s(path: "r.scrapToast.itemId", default: "")
+            if !itemId.isEmpty, let db = try? store.database() {
+                try? db.deleteStudyEntry(id: itemId)
+                refreshStudyNotebooks(preferredActiveId: noteId.isEmpty ? nil : noteId)
+                showMessage("Geri alındı.")
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: ["r.scrapToast": NSNull()]))
+            return true
+
+        case "scrapToastOpen":
+            let parts = payload.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            let argNote = parts.first.map(String.init) ?? ""
+            let targetNote = argNote.isEmpty ? state.s(path: "r.scrapToast.noteId", default: "") : argNote
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.scrapToast": NSNull(),
+                "r.panel": NSNull(),
+                "r.menu": false,
+            ]))
+            if !targetNote.isEmpty, let db = try? store.database() {
+                if let targetNb = (try? db.studyNotebooks(binned: false))?.first(where: { $0.id == targetNote }) {
+                    controller.reduceAction(action: "noteOpen:\(targetNb.id)")
+                    refreshStudyNotebooks(preferredActiveId: targetNb.id)
+                }
             }
             return true
 
         default:
             return false
         }
+    }
+
+    // MARK: - Book Map, Ink Marks, Lasso & TXT Encoding
+
+    private func reloadTxtEncoding(_ encoding: String) {
+        guard let book = bookById[activeBookUiId],
+              book.format.uppercased() == "TXT",
+              let opened = try? BookDocumentLoader.open(
+                  url: store.bookFile(book),
+                  format: .txt,
+                  fallbackTitle: book.title,
+                  textEncoding: encoding
+              ) else { return }
+        activeOpenedDocument = opened
+        activeHostView?.flowWebView.invalidateChapter()
+        let current = controller.currentState()
+        let updated = FumihaIosRootKt.refreshDocumentTimelineInState(
+            state: current,
+            pages: Int32(opened.pageCount),
+            chapters: opened.chapters()
+        )
+        controller.replaceState(next: updated)
+        persistAndSyncReaderState()
+    }
+
+    private func handleBookMapAction(command: String, payload: String, state: UiState) -> Bool {
+        switch command {
+        case "bookMap":
+            openBookMap(state: state, preserveReturn: false)
+            return true
+        case "bookMapSeek":
+            if let value = Int(payload) {
+                let pages = max(1, Int(state.document.pages))
+                let isFlow = activeOpenedDocument?.isFixedLayout == false
+                let targetPage = isFlow
+                    ? max(1, min(pages, Int((Double(max(0, min(100, value))) / 100.0 * Double(pages - 1)).rounded()) + 1))
+                    : max(1, min(pages, value))
+                currentRegionIndex = 0
+                controller.reduceAction(action: "jump:\(targetPage)")
+                persistAndSyncReaderState()
+                openBookMap(state: controller.currentState(), preserveReturn: true)
+            }
+            return true
+        case "bookMapReturn":
+            if let ret = bookMapReturnPage {
+                currentRegionIndex = 0
+                controller.reduceAction(action: "jump:\(ret)")
+                persistAndSyncReaderState()
+                openBookMap(state: controller.currentState(), preserveReturn: true)
+            }
+            return true
+        case "bookMapEntry":
+            if let idx = Int(payload), bookMapEntries.indices.contains(idx) {
+                let entry = bookMapEntries[idx]
+                closeBookMapState()
+                currentRegionIndex = 0
+                controller.reduceAction(action: "jump:\(max(1, Int(entry.page)))")
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.menu": false,
+                    "r.panel": NSNull(),
+                ]))
+                persistAndSyncReaderState()
+            }
+            return true
+        case "closeBookMap":
+            closeBookMapState()
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func closeBookMapState() {
+        controller.closeBookMap()
+        bookMapReturnPage = nil
+        bookMapEntries = []
+    }
+
+    private func openBookMap(state: UiState, preserveReturn: Bool) {
+        guard let book = bookById[activeBookUiId], let opened = activeOpenedDocument else { return }
+        let pages = max(1, opened.pageCount)
+        let currentPage = max(1, min(pages, Int(state.i(path: "r.page", default: 1))))
+        let isFlow = !opened.isFixedLayout
+        let progress = Int(state.i(path: "r.progress", default: Int32((currentPage * 100) / pages)))
+        if !preserveReturn || bookMapReturnPage == nil {
+            bookMapReturnPage = currentPage
+        }
+        let returnPage = bookMapReturnPage ?? currentPage
+
+        func normProgress(_ page: Int) -> Double {
+            guard pages > 1 else { return 0.0 }
+            return Double(max(1, min(pages, page)) - 1) / Double(pages - 1)
+        }
+
+        var entries: [SharedBookMapEntry] = []
+        let chapters = opened.chapters()
+        if !chapters.isEmpty {
+            for ch in chapters {
+                let p = max(1, min(pages, Int(ch.page) + 1))
+                entries.append(SharedBookMapEntry(
+                    kind: .section,
+                    progress: normProgress(p),
+                    page: Int32(p),
+                    label: ch.title,
+                    endPage: Int32(p)
+                ))
+            }
+        } else if pages > 1 {
+            var start = 1
+            while start <= pages {
+                let end = min(pages, start + 9)
+                entries.append(SharedBookMapEntry(
+                    kind: .pages,
+                    progress: normProgress(start),
+                    page: Int32(start),
+                    label: "",
+                    endPage: Int32(end)
+                ))
+                start += 10
+            }
+        }
+
+        for bm in book.bookmarks.sorted() where bm >= 1 && bm <= pages {
+            entries.append(SharedBookMapEntry(
+                kind: .bookmark,
+                progress: normProgress(bm),
+                page: Int32(bm),
+                label: "",
+                endPage: Int32(bm)
+            ))
+        }
+
+        for row in annotations {
+            let p = max(1, min(pages, Int(row.page)))
+            let kind: SharedMapMark = row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .highlight : .note
+            let label = row.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? row.quote : row.note
+            entries.append(SharedBookMapEntry(
+                kind: kind,
+                progress: normProgress(p),
+                page: Int32(p),
+                label: label,
+                endPage: Int32(p)
+            ))
+        }
+
+        if let inkSlots = try? store.database().readerAttachments(bookId: book.id, kind: "ink") {
+            for (slot, raw) in inkSlots where slot != "notebook" {
+                guard let rawInt = Int(slot), rawInt > 0,
+                      !ReaderNotesExporter.decodeInk(raw).isEmpty else { continue }
+                let p = max(1, min(pages, Int(UiStateKt.inkSheetPage(sheet: Int32(rawInt)))))
+                entries.append(SharedBookMapEntry(
+                    kind: .ink,
+                    progress: normProgress(p),
+                    page: Int32(p),
+                    label: "",
+                    endPage: Int32(p)
+                ))
+            }
+        }
+
+        entries.sort { a, b in
+            if a.page != b.page { return a.page < b.page }
+            return a.kind.ordinal < b.kind.ordinal
+        }
+        bookMapEntries = entries
+
+        let visitedSet = visitedPagesByBook[book.id] ?? [currentPage]
+        let visitedSlots: [KotlinInt] = visitedSet.map { p -> KotlinInt in
+            if isFlow {
+                let slot = min(99, max(0, ((p - 1) * 100) / pages))
+                return KotlinInt(value: Int32(slot))
+            }
+            return KotlinInt(value: Int32(max(0, p - 1)))
+        }
+
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.menu": false,
+            "r.panel": NSNull(),
+        ]))
+        controller.showBookMap(
+            title: book.title.isEmpty ? book.filename : book.title,
+            progress: Int32(progress),
+            page: Int32(currentPage),
+            pages: Int32(pages),
+            epub: isFlow,
+            canReturn: currentPage != returnPage,
+            entries: entries,
+            visitedPages: visitedSlots
+        )
+    }
+
+    private func handleInkGoAction(payload: String, state: UiState) {
+        if payload == "notebook" {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.split": "ink",
+                "r.pen.on": true,
+                "r.menu": false,
+                "r.panel": NSNull(),
+            ]))
+            return
+        }
+        guard let rawInt = Int32(payload), rawInt > 0 else { return }
+        let pages = max(1, state.document.pages)
+        let page = max(1, min(pages, UiStateKt.inkSheetPage(sheet: rawInt)))
+        currentRegionIndex = 0
+        controller.reduceAction(action: "jump:\(page)")
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "r.pdf.layout": "page",
+            "r.pdf.zoom": "fit",
+            "r.pdf.column": 0,
+            "r.pdf.grid": 1,
+            "r.pdf.panX": 0.0,
+            "r.pdf.panY": 0.0,
+            "r.menu": false,
+            "r.panel": NSNull(),
+        ]))
+        persistAndSyncReaderState()
+    }
+
+    private func handleInkMarkAction(command: String, payload: String, state: UiState) -> Bool {
+        if command == "inkMarks" {
+            guard activeOpenedDocument?.isFixedLayout == true else { return true }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.menu": false,
+                "r.panel": NSNull(),
+                "r.pen.on": false,
+                "r.tool.mode": "inkMarks",
+                "r.tool.text": "",
+            ]))
+            return true
+        }
+        guard let idx = Int(payload) else { return true }
+        let strokes = state.ink(split: false)
+        guard idx >= 0, idx < strokes.count else { return true }
+        let stroke = strokes[idx]
+        guard ["marker", "underline", "strike"].contains(stroke.kind) else { return true }
+        let forceOcr = command == "inkMarkOcr"
+        let page = Int(state.i(path: "r.page", default: 1))
+        let inkW = CGFloat(UiStateKt.READER_INK_WIDTH)
+        let inkH = CGFloat(UiStateKt.READER_INK_HEIGHT)
+        let pts = InkSamplesKt.parseInkSamples(encoded: stroke.pts)
+        let minX = CGFloat(pts.map(\.x).min() ?? 0) / inkW
+        let maxX = CGFloat(pts.map(\.x).max() ?? Float(inkW)) / inkW
+        let minY = CGFloat(pts.map(\.y).min() ?? 0) / inkH
+        let maxY = CGFloat(pts.map(\.y).max() ?? Float(inkH)) / inkH
+        let normRect = CGRect(
+            x: max(0, minX - 0.01),
+            y: max(0, minY - 0.018),
+            width: min(1, max(0.02, maxX - minX + 0.02)),
+            height: min(1, max(0.03, maxY - minY + 0.035))
+        )
+
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.menu": false,
+            "r.panel": NSNull(),
+            "r.pen.on": false,
+            "r.tool.mode": "inkMark",
+            "r.tool.inkIndex": Int32(idx),
+            "r.tool.inkKind": stroke.kind,
+            "r.tool.text": "",
+            "r.tool.inkLoading": true,
+            "r.tool.inkOcr": forceOcr,
+        ]))
+
+        selectionTask?.cancel()
+        selectionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await self.extractPdfText(normalizedTopRect: normRect, page: page, forceOcr: forceOcr)
+            let nowState = self.controller.currentState()
+            guard nowState.i(path: "r.page", default: 1) == Int32(page),
+                  nowState.s(path: "r.tool.mode", default: "") == "inkMark" else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: nowState, updates: [
+                "r.tool.text": String(result.text.prefix(4_000)),
+                "r.tool.inkLoading": false,
+                "r.tool.inkOcr": result.usedOcr,
+            ]))
+        }
+        return true
+    }
+
+    private func handleLassoAndLiveAction(command: String, payload: String, state: UiState) -> Bool {
+        let page = max(1, Int(state.i(path: "r.page", default: 1)))
+        if command == "lassoRect" {
+            let coords = payload.split(separator: ":").compactMap { Double($0) }
+            guard coords.count >= 4, activePdfDocument != nil else {
+                openLiveNote(mode: "ink", quote: "Kement bölgesi · S. \(page)", page: page, state: state)
+                return true
+            }
+            let inkW = Double(UiStateKt.READER_INK_WIDTH)
+            let inkH = Double(UiStateKt.READER_INK_HEIGHT)
+            let x1 = max(0, min(1, coords[0] / inkW))
+            let y1 = max(0, min(1, coords[1] / inkH))
+            let x2 = max(x1, min(1, coords[2] / inkW))
+            let y2 = max(y1, min(1, coords[3] / inkH))
+            let normRect = CGRect(x: x1, y: y1, width: max(0.01, x2 - x1), height: max(0.01, y2 - y1))
+            selectionTask?.cancel()
+            selectionTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let extracted = await self.extractPdfText(normalizedTopRect: normRect, page: page, forceOcr: false)
+                let cleaned = extracted.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                self.openLiveNote(
+                    mode: cleaned.isEmpty ? "ink" : "text",
+                    quote: cleaned.isEmpty ? "Kement bölgesi · S. \(page)" : String(cleaned.prefix(4_000)),
+                    page: page,
+                    state: self.controller.currentState()
+                )
+            }
+            return true
+        }
+        if command == "lassoNote" {
+            let trimmed = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            openLiveNote(mode: "ink", quote: trimmed.isEmpty ? "Kement bölgesi · S. \(page)" : trimmed, page: page, state: state)
+            return true
+        }
+        let quote = payload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            : payload.trimmingCharacters(in: .whitespacesAndNewlines)
+        openLiveNote(mode: "text", quote: quote, page: page, state: state)
+        return true
+    }
+
+    private func openLiveNote(mode: String, quote: String, page: Int, state: UiState) {
+        clearTextSelection()
+        let book = bookById[activeBookUiId]
+        var next = FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.tool.mode": "",
+            "r.tool.id": "",
+            "r.tool.text": "",
+            "r.sel": NSNull(),
+            "r.pen.on": false,
+            "r.live": [
+                "open": true,
+                "mode": mode,
+                "quote": quote,
+                "text": "",
+                "page": Int32(page),
+                "location": "",
+                "bookId": activeBookUiId,
+                "bookTitle": book?.title ?? "",
+                "ink": [Any](),
+            ],
+        ])
+        if let db = try? store.database() {
+            let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+            let activeId = ensureBookNotebookId(in: db, book: book, state: next, nowMs: nowMs)
+            next = FumihaIosRootKt.updateFieldsInState(state: next, updates: ["notes.active": activeId])
+            refreshStudyNotebooks(preferredActiveId: activeId)
+        }
+        controller.replaceState(next: next)
+    }
+
+    private func extractPdfText(normalizedTopRect norm: CGRect, page pageNumber: Int, forceOcr: Bool) async -> (text: String, usedOcr: Bool) {
+        guard let pdfDoc = activePdfDocument, let pdfPage = pdfDoc.page(at: pageNumber - 1) else {
+            return ("", false)
+        }
+        let crop = pdfPage.bounds(for: .cropBox)
+        let transform = pdfPage.transform(for: .cropBox)
+        let displayed = crop.applying(transform)
+        let displayedRect = CGRect(
+            x: displayed.minX + norm.minX * displayed.width,
+            y: displayed.maxY - norm.maxY * displayed.height,
+            width: max(8, norm.width * displayed.width),
+            height: max(10, norm.height * displayed.height)
+        )
+        let targetRect = displayedRect.applying(transform.inverted()).intersection(crop)
+        guard !targetRect.isEmpty else { return ("", false) }
+
+        if !forceOcr, let embedded = pdfPage.selection(for: targetRect)?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !embedded.isEmpty {
+            return (embedded, false)
+        }
+        guard let source = pdfTextSource,
+              let words = try? await source.read(pageNumber, recognizeIfNeeded: true) else {
+            return ("", true)
+        }
+        let fragments = words.fragments(on: pdfPage)
+        let nsText = words.text as NSString
+        let hitWords = fragments.compactMap { fragment -> String? in
+            guard fragment.rect.intersects(targetRect),
+                  NSMaxRange(fragment.range) <= nsText.length else { return nil }
+            let word = nsText.substring(with: fragment.range).trimmingCharacters(in: .whitespacesAndNewlines)
+            return word.isEmpty ? nil : word
+        }
+        if !hitWords.isEmpty {
+            return (hitWords.joined(separator: " "), true)
+        }
+        return (pdfPage.selection(for: targetRect)?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", true)
     }
 
     // MARK: - Translation

@@ -475,6 +475,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaSelection")
     }
 
+    func invalidateChapter() {
+        loadedChapterKey = nil
+    }
+
     func load(book: FlowBook, chapterIndex: Int, cacheKey: String, style: FlowTypographyStyle) {
         let safeIndex = max(0, min(chapterIndex, book.chapters.count - 1))
         let fullKey = "\(cacheKey)#\(safeIndex)"
