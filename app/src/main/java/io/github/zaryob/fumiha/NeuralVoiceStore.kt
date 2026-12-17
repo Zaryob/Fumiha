@@ -4,6 +4,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
@@ -26,33 +27,56 @@ import kotlinx.coroutines.withContext
 
 /**
  * The files of the natural voice, Supertonic 3 by Supertone (OpenRAIL-M licence). They are fetched
- * once, when the reader asks for them, from the publisher's own page at one fixed revision, and
- * each is checked before it is used. After that the voice needs no network: no text ever leaves
- * the device.
+ * once, when the reader asks for them, and each is checked before it is used. Most come from the
+ * publisher's own page at one fixed revision; the two heavy networks come from Fumiha's own
+ * release, changed to run on all of a phone's cores (see [FAST_SOURCE]). After that the voice
+ * needs no network: no text ever leaves the device.
  */
 internal class NeuralVoiceStore(context: Context) {
     private val root = File(context.noBackupFilesDir, "voices/supertonic-3")
 
-    private class Part(val path: String, val size: Long, val sha256: String? = null)
+    private class Part(val path: String, val size: Long, val sha256: String? = null, val url: String = "$SOURCE/$path")
 
     private val parts = listOf(
         Part("onnx/tts.json", 8_253),
         Part("onnx/unicode_indexer.json", 277_676),
         Part("onnx/duration_predictor.onnx", 3_700_147, "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db"),
         Part("onnx/text_encoder.onnx", 36_416_150, "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff"),
-        Part("onnx/vocoder.onnx", 101_424_195, "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba"),
-        Part("onnx/vector_estimator.onnx", 256_534_781, "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c"),
+        Part(FAST_SHAPING, 80_465_688, "c24ace658cc41b088d05b98b422b89837e78a1e3513b6369218421c5ed8f9533", "$FAST_SOURCE/vector_estimator.int8.onnx"),
+        Part(FAST_SOUND, 101_430_711, "ca48c1389aec91bfb2dfe5e320f27bac19521c2760ceed8e6d0a5e4088f25f9d", "$FAST_SOURCE/vocoder.matmul.onnx"),
         Part("voice_styles/F1.json", 292_046), Part("voice_styles/F2.json", 292_423), Part("voice_styles/F3.json", 290_794),
         Part("voice_styles/F4.json", 291_808), Part("voice_styles/F5.json", 291_479), Part("voice_styles/M1.json", 291_748),
         Part("voice_styles/M2.json", 292_055), Part("voice_styles/M3.json", 290_198), Part("voice_styles/M4.json", 291_522),
         Part("voice_styles/M5.json", 291_469),
+    )
+    /** The networks as the publisher made them, which versions before 0.3.4 fetched; kept until the fast ones are here. */
+    private val earlier = listOf(
+        Part("onnx/vector_estimator.onnx", 256_534_781),
+        Part("onnx/vocoder.onnx", 101_424_195),
     )
     val downloadBytes = parts.sumOf { it.size }
 
     fun file(path: String) = File(root, path)
 
     /** A file only takes its name once it is whole and checked, so being there is enough. */
-    val installed: Boolean get() = supported && parts.all { file(it.path).length() == it.size }
+    private fun whole(part: Part) = file(part.path).length() == part.size
+
+    /** Everything this version fetches is here. */
+    val current: Boolean get() = supported && parts.all(::whole)
+
+    /** The voice can speak: with the fast networks, or still with the publisher's own. */
+    val installed: Boolean get() = current ||
+        supported && parts.filter { it.path !in fast }.all(::whole) && earlier.all(::whole)
+
+    /** The file of one of the four networks, the fast one once it is here. */
+    fun network(name: String): File {
+        val faster = when (name) {
+            "vector_estimator" -> FAST_SHAPING
+            "vocoder" -> FAST_SOUND
+            else -> return file("onnx/$name.onnx")
+        }
+        return file(faster).takeIf { it.length() > 0 } ?: file("onnx/$name.onnx")
+    }
 
     /** How much of it is on the device, with what a broken download left behind. */
     val arrivedBytes: Long get() = parts.sumOf { part ->
@@ -73,6 +97,8 @@ internal class NeuralVoiceStore(context: Context) {
             done += part.size
             tell(0)
         }
+        // What an earlier version fetched in their place is not needed any more.
+        if (current) earlier.forEach { file(it.path).delete() }
     }
 
     private suspend fun fetch(part: Part, target: File, tell: (Long) -> Unit) {
@@ -80,7 +106,7 @@ internal class NeuralVoiceStore(context: Context) {
         val partial = File(target.path + ".part")
         if (partial.length() >= part.size) partial.delete()
         val from = partial.length()
-        val connection = URL("$SOURCE/${part.path}").openConnection() as HttpURLConnection
+        val connection = URL(part.url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 20_000
             connection.readTimeout = 30_000
@@ -129,10 +155,12 @@ internal class NeuralVoiceStore(context: Context) {
         root.deleteRecursively()
     }
 
-    private val simplified get() = File(root, "optimized-$ENGINE")
+    /** Simplified apart for the fast networks and the publisher's, which an earlier version fetched. */
+    private val simplified get() = File(root, "optimized-$ENGINE" + if (current) "-fast" else "")
 
     /** What the voice takes up, with the networks as they were simplified for this device. */
-    val keptBytes: Long get() = arrivedBytes + simplified.walkBottomUp().filter(File::isFile).sumOf(File::length)
+    val keptBytes: Long get() = arrivedBytes + earlier.sumOf { file(it.path).length() } +
+        simplified.walkBottomUp().filter(File::isFile).sumOf(File::length)
 
     /** The folder of the simplified networks, which open in half the time; null while there are none. */
     fun optimized(): File? = simplified.takeIf { folder -> networks.all { File(folder, "$it.onnx").length() > 0 } }
@@ -153,7 +181,7 @@ internal class NeuralVoiceStore(context: Context) {
                     options.setIntraOpNumThreads(1)
                     options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
                     options.setOptimizedModelFilePath(partial.path)
-                    environment.createSession(file("onnx/$name.onnx").path, options).close()
+                    environment.createSession(network(name).path, options).close()
                 }
                 if (!partial.renameTo(File(simplified, "$name.onnx"))) throw IOException("Could not keep $name")
             }
@@ -165,6 +193,17 @@ internal class NeuralVoiceStore(context: Context) {
 
     companion object {
         private val networks = listOf("duration_predictor", "text_encoder", "vector_estimator", "vocoder")
+
+        /**
+         * The two heaviest networks, from Fumiha's own release: their 1×1 convolutions are matrix
+         * products there, which ONNX Runtime spreads over every core, and the vector estimator's are
+         * in 8 bits. A phone made a second of speech in 1.85 s with the publisher's and in 0.6 s with
+         * these. How they were made is told in the release, with the script that made them.
+         */
+        private const val FAST_SOURCE = "https://github.com/Zaryob/Fumiha/releases/download/voice-supertonic3-1"
+        private const val FAST_SHAPING = "onnx/vector_estimator.int8.onnx"
+        private const val FAST_SOUND = "onnx/vocoder.matmul.onnx"
+        private val fast = setOf(FAST_SHAPING, FAST_SOUND)
 
         /** The version of ONNX Runtime; what one simplified is not for another. */
         private const val ENGINE = "1.32.0"
@@ -221,6 +260,24 @@ internal object VoiceDownload {
     /** Goes on with a download the app was closed on. */
     fun resume(store: NeuralVoiceStore, preferences: SharedPreferences) {
         if (preferences.getBoolean(WANTED, false)) start(store, preferences)
+    }
+
+    /**
+     * Fetches the fast networks for a voice an earlier version fetched, without a word: the voice
+     * speaks with the old ones meanwhile, and the one chosen stays chosen. Only over a network that
+     * is not paid for by the megabyte; otherwise it is tried again the next time the app opens.
+     */
+    fun upgrade(store: NeuralVoiceStore, context: Context) {
+        if (job?.isActive == true || !store.installed || store.current) return
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
+        if (connectivity.activeNetwork == null || connectivity.isActiveNetworkMetered) return
+        job = scope.launch {
+            try {
+                store.download { }
+            } catch (error: IOException) {
+                Log.w("Fumiha", "The faster voice could not be fetched yet", error)
+            }
+        }
     }
 
     fun stop(preferences: SharedPreferences) {

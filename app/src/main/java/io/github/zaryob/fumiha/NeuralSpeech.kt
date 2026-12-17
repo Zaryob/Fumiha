@@ -231,7 +231,7 @@ internal class NeuralSpeech(
             options.addConfigEntry("session.intra_op.allow_spinning", "0")
             if (fast) options.addXnnpack(mapOf("intra_op_num_threads" to "$threads"))
             if (lean != null) options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
-            fun one(name: String) = environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.file("onnx/$name.onnx").path, options).also { networks += it }
+            fun one(name: String) = environment.createSession(lean?.resolve("$name.onnx")?.path ?: store.network(name).path, options).also { networks += it }
             durationNet = one("duration_predictor")
             textNet = one("text_encoder")
             shapingNet = one("vector_estimator")

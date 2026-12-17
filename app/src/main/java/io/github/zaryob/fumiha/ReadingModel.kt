@@ -554,6 +554,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         viewModelScope.launch { repository.library.collect(::updateCatalog) }
         loadSpokenNames()
         VoiceDownload.resume(neuralVoice, preferences)
+        VoiceDownload.upgrade(neuralVoice, getApplication())
         followVoiceDownload()
         followPreparing()
         viewModelScope.launch {
@@ -1068,6 +1069,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 stopSampling()
                 if (narration?.isActive == true && speaksNaturally()) stopSpeech()
                 stopPreparing()
+                // A faster network may be arriving behind the reader's back; it would leave a file behind.
+                VoiceDownload.stop(preferences)
                 neuralVoice.remove()
                 preparedSpeech(getApplication()).clear()
                 preferences.edit { remove(SPEECH_VOICE).remove(NATURAL_VOICE) }
