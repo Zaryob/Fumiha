@@ -177,6 +177,7 @@ struct FlowTypographyStyle: Equatable {
         ::highlight(fumiha-underline) { text-decoration: underline; }
         ::highlight(fumiha-strike) { text-decoration: line-through; }
         ::highlight(fumiha-wavy) { text-decoration: underline wavy; }
+        ::highlight(fumiha-speech) { background-color: #FFD60A66; }
         """
     }
 }
@@ -201,6 +202,12 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         let offset: Int
         let style: String
 
+        init(spokenText: String, offset: Int) {
+            quote = spokenText
+            self.offset = offset
+            style = "speech"
+        }
+
         init(_ row: CatalogAnnotationRecord) {
             quote = row.quote
             offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
@@ -210,6 +217,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
 
     private var marks: [Mark] = []
+    private var speech: Mark?
 
     private var loadedChapterKey: String?
     private var currentStyle: FlowTypographyStyle = .default
@@ -274,6 +282,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             return
         }
 
+        speech = nil
         loadedChapterKey = fullKey
         isPageLoaded = false
         applyBackgroundColor(style)
@@ -292,6 +301,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         isPageLoaded = true
         applyStyle(currentStyle)
         if !marks.isEmpty { renderMarks() }
+        if speech != nil { renderMarks(speechOnly: true) }
     }
 
     func setMarks(_ next: [Mark]) {
@@ -300,16 +310,24 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         if isPageLoaded { renderMarks() }
     }
 
+    func setSpeech(_ next: Mark?) {
+        guard speech != next else { return }
+        speech = next
+        if isPageLoaded { renderMarks(speechOnly: true) }
+    }
+
     func clearSelection() {
         webView.evaluateJavaScript("window.getSelection()?.removeAllRanges()", completionHandler: nil)
     }
 
-    private func renderMarks() {
+    private func renderMarks(speechOnly: Bool = false) {
         // Keep the document's text nodes intact so selection offsets survive font and layout changes.
-        let rows: [[String: Any]] = marks.map { ["quote": $0.quote, "offset": $0.offset, "style": $0.style] }
+        let active = speechOnly ? [speech].compactMap { $0 } : marks
+        let rows: [[String: Any]] = active.map { ["quote": $0.quote, "offset": $0.offset, "style": $0.style] }
         webView.callAsyncJavaScript("""
             if (!CSS.highlights || !document.body) return;
-            for (const key of ['0', '1', '2', '3', 'underline', 'strike', 'wavy']) {
+            const keys = speechOnly ? ['speech'] : ['0', '1', '2', '3', 'underline', 'strike', 'wavy'];
+            for (const key of keys) {
                 CSS.highlights.delete('fumiha-' + key);
             }
             if (!rows.length) return;
@@ -326,7 +344,15 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 let start = offset;
                 if (start < 0 || !text.startsWith(quote, start)) {
                     start = text.indexOf(quote);
-                    if (start < 0 || text.indexOf(quote, start + 1) >= 0) continue;
+                    if (start < 0) continue;
+                    if (speechOnly) {
+                        // Chapter offsets can differ from plain text around inline tags and breaks.
+                        let next = text.indexOf(quote, start + 1);
+                        while (next >= 0 && Math.abs(next - offset) < Math.abs(start - offset)) {
+                            start = next;
+                            next = text.indexOf(quote, start + 1);
+                        }
+                    } else if (text.indexOf(quote, start + 1) >= 0) continue;
                 }
                 const end = start + quote.length;
                 const a = nodes.find(item => item.start + item.node.length > start);
@@ -338,8 +364,15 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 const key = 'fumiha-' + style;
                 if (!CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
                 CSS.highlights.get(key).add(range);
+                if (speechOnly) {
+                    const rect = range.getClientRects()[0];
+                    if (rect && (rect.top < 0 || rect.bottom > innerHeight || rect.left < 0 || rect.right > innerWidth)) {
+                        window.scrollBy(rect.left + rect.width / 2 - innerWidth / 2,
+                                        rect.top + rect.height / 2 - innerHeight / 2);
+                    }
+                }
             }
-            """, arguments: ["rows": rows], in: nil, in: .defaultClient, completionHandler: nil)
+            """, arguments: ["rows": rows, "speechOnly": speechOnly], in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     func applyStyle(_ style: FlowTypographyStyle) {

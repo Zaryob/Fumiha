@@ -1353,6 +1353,32 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testFlowSpeechFollowsTextWithoutChangingSavedHighlights() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 460))
+        let html = "<p>Listen.</p><p style='margin-top:1200px'><b>Listen.</b> Read on.</p>"
+        let chapter = FlowChapter(index: 0, title: "A", html: html, plainText: "Listen.\n\nListen. Read on.",
+                                  baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "Demo", author: "", language: "en", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "speech", style: .default)
+        view.setMarks([.init(CatalogAnnotationRecord(id: "note", fields: ["text": "Read on.", "style": "underline"]))])
+        view.setSpeech(.init(spokenText: "Listen.", offset: 9))
+        for _ in 0..<200 where view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        let result = try await view.webView.callAsyncJavaScript("""
+            const range = Array.from(CSS.highlights.get('fumiha-speech'))[0];
+            return range.startContainer.parentElement.tagName + ':' + range.toString();
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? String, "B:Listen.")
+        view.setSpeech(nil)
+        let saved = try await view.webView.callAsyncJavaScript("""
+            return !CSS.highlights.has('fumiha-speech') &&
+                Array.from(CSS.highlights.get('fumiha-underline'))[0].toString() === 'Read on.';
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(saved as? Bool, true)
+    }
+
+    @MainActor
     func testFlowSelectionHighlightsTheCorrectOccurrenceAcrossTextNodes() async throws {
         let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
         let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap 📚 <em>ki</em>tap</p>",

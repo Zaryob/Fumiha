@@ -1936,12 +1936,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func showSentence(_ number: Int, words: PageWords, range: NSRange?) {
         speechTarget = nil
         defer { activeHostView?.showHighlights(selection: pdfSelection, speech: speechTarget) }
-        guard let range, NSMaxRange(range) <= words.text.utf16.count else { return }
+        guard let range, NSMaxRange(range) <= words.text.utf16.count else {
+            activeHostView?.flowWebView.setSpeech(nil)
+            return
+        }
         let state = controller.currentState()
         if number != state.i(path: "r.page", default: 1) {
             currentRegionIndex = 0
             controller.replaceState(next: FumihaIosRootKt.updatePageInState(state: state, page: Int32(number), bookmarks: nil))
             persistAndSyncReaderState()
+        }
+        if case .flow = activeOpenedDocument {
+            let sentence = (words.text as NSString).substring(with: range)
+            activeHostView?.flowWebView.setSpeech(.init(spokenText: sentence, offset: range.location))
+            return
         }
         guard let page = activePdfDocument?.page(at: number - 1) else { return }
         if words.recognized {
