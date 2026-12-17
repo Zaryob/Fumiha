@@ -42,6 +42,7 @@ struct FumihaApp: App {
         WindowGroup {
             FumihaComposeView(bridge: bridge)
                 .background { DeviceTranslationHost(translator: bridge.translator) }
+                .onOpenURL { url in bridge.handleIncomingURL(url) }
                 .ignoresSafeArea()
                 .preferredColorScheme(.light)
         }

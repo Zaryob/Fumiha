@@ -1,4 +1,5 @@
 import Foundation
+import FumihaKit
 import PDFKit
 import Vision
 
@@ -198,10 +199,41 @@ actor PDFTextSource: BookTextReading {
             }
         }
         try Task.checkCancellation()
-        let words = PageWords(lines: lines)
+        let repairedLines = Self.repairRecognizedLines(lines, automaton: Self.bundledTurkishAutomaton)
+        let words = PageWords(lines: repairedLines)
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try JSONEncoder().encode(words).write(to: cache.appending(path: "\(number).json"), options: .atomic)
         return words
+    }
+
+    private nonisolated(unsafe) static let bundledTurkishAutomaton: TurkishWordAutomaton? = {
+        guard let url = Bundle.main.url(forResource: "tr", withExtension: "dawg") else { return nil }
+        return FumihaIosRootKt.loadTurkishOcrAutomatonFromFile(path: url.path)
+    }()
+
+    static func repairRecognizedLines(_ lines: [PageWords.Line], automaton: TurkishWordAutomaton? = nil) -> [PageWords.Line] {
+        let rawTexts = lines.map(\.text)
+        guard FumihaIosRootKt.looksLikeTurkishOcr(lines: rawTexts) else { return lines }
+        let fixedTexts = FumihaIosRootKt.repairTurkishOcrLines(lines: rawTexts, automaton: automaton)
+        guard fixedTexts.count == lines.count else { return lines }
+        return zip(lines, fixedTexts).map { line, repaired in
+            guard repaired != line.text else { return line }
+            guard let oldWords = line.words, !oldWords.isEmpty else {
+                return PageWords.Line(text: repaired, box: line.box, words: line.words)
+            }
+            let newRanges = Self.wordRanges(in: repaired)
+            let updatedWords: [PageWords.Word]
+            if newRanges.count == oldWords.count {
+                updatedWords = zip(newRanges, oldWords).map { range, oldWord in
+                    PageWords.Word(range: NSRange(range, in: repaired), box: oldWord.box)
+                }
+            } else {
+                updatedWords = newRanges.map { range in
+                    PageWords.Word(range: NSRange(range, in: repaired), box: line.box)
+                }
+            }
+            return PageWords.Line(text: repaired, box: line.box, words: updatedWords)
+        }
     }
 
     private static func wordRanges(in value: String) -> [Range<String.Index>] {

@@ -12,4 +12,9 @@ if [ -z "${JAVA_HOME:-}" ]; then
     fi
 fi
 
+if [ -n "${TARGET_BUILD_DIR:-}" ] && [ -n "${UNLOCALIZED_RESOURCES_FOLDER_PATH:-}" ] && [ -f "app/src/main/assets/dictionaries/tr.dawg" ]; then
+    mkdir -p "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
+    cp -f "app/src/main/assets/dictionaries/tr.dawg" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/tr.dawg"
+fi
+
 exec ./gradlew --console=plain -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" :shared:embedAndSignAppleFrameworkForXcode

@@ -2341,6 +2341,41 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "inkMark")
     }
 
+    @MainActor
+    func testIncomingURLTurkishOcrAndLibraryPositionLabel() async throws {
+        let externalURL = try makeSamplePDF(named: "incoming.pdf", pageCount: 6, title: "Gelen Kitap", author: nil)
+        let suite = "fumiha.test.openin.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+
+        bridge.handleIncomingURL(externalURL)
+        for _ in 0..<120 where bridge.controller.currentState().s(path: "screen", default: "") != "reader" {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.book", default: 0), 1)
+
+        let unread = Book(id: "u1", filename: "u.pdf", format: "PDF", title: "Yeni", pages: 20, page: 1, progress: nil)
+        XCTAssertEqual(FumihaIosBridge.libraryPositionLabel(for: unread, isFixed: true), "")
+        let readingPdf = Book(id: "p1", filename: "p.pdf", format: "PDF", title: "Okunan", pages: 20, page: 7, progress: 35)
+        XCTAssertEqual(FumihaIosBridge.libraryPositionLabel(for: readingPdf, isFixed: true), "7 / 20")
+        let readingEpub = Book(id: "e1", filename: "e.epub", format: "EPUB", title: "Akış", pages: 10, page: 4, progress: 40)
+        XCTAssertFalse(FumihaIosBridge.libraryPositionLabel(for: readingEpub, isFixed: false).isEmpty)
+
+        // Turkish OCR repair restores digit 1 -> ı, Hungarian ű/ő -> ü/ö, and dotless ı via tr.dawg when present.
+        let dawgURL = Bundle.main.url(forResource: "tr", withExtension: "dawg")
+        let automaton = dawgURL.flatMap { FumihaIosRootKt.loadTurkishOcrAutomatonFromFile(path: $0.path) }
+        XCTAssertNotNil(automaton, "tr.dawg should be bundled into Fumiha.app")
+        let sampleLines = [
+            PageWords.Line(text: "Türkçe ışıklı şafak çağrısı", box: CGRect(x: 0, y: 0.2, width: 1, height: 0.1), words: nil),
+            PageWords.Line(text: "k1sa őzet gűnübirlik kisim", box: CGRect(x: 0, y: 0.4, width: 1, height: 0.1), words: nil),
+        ]
+        let repaired = PDFTextSource.repairRecognizedLines(sampleLines, automaton: automaton)
+        XCTAssertEqual(repaired[1].text, "kısa özet günübirlik kısım")
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

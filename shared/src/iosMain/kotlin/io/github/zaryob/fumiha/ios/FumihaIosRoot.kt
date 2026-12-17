@@ -54,6 +54,10 @@ import androidx.compose.ui.viewinterop.UIKitView
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
+import io.github.zaryob.fumiha.engine.TurkishWordAutomaton
+import io.github.zaryob.fumiha.engine.loadTurkishWordAutomaton
+import io.github.zaryob.fumiha.engine.looksLikeTurkishOcrPage
+import io.github.zaryob.fumiha.engine.restoreTurkishOcrText
 import io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
@@ -93,11 +97,18 @@ import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
+import platform.Foundation.NSData
+import platform.Foundation.dataWithContentsOfFile
 import platform.UIKit.UIView
 import platform.UIKit.UIViewController
+import platform.posix.memcpy
 
 interface FumihaIosPlatform {
     fun handleAction(action: String, state: UiState): Boolean
@@ -737,3 +748,18 @@ fun makeCatalogNoteResult(
     }
     return CatalogNoteResult(id = id, book = book, page = page, kind = resolvedKind, quote = quote, note = note)
 }
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+fun loadTurkishOcrAutomatonFromFile(path: String): TurkishWordAutomaton? {
+    val data = NSData.dataWithContentsOfFile(path) ?: return null
+    val len = data.length.toInt()
+    if (len <= 0 || data.bytes == null) return null
+    val bytes = ByteArray(len)
+    bytes.usePinned { pinned -> memcpy(pinned.addressOf(0), data.bytes, data.length) }
+    return loadTurkishWordAutomaton(bytes)
+}
+
+fun looksLikeTurkishOcr(lines: List<String>): Boolean = looksLikeTurkishOcrPage(lines)
+
+fun repairTurkishOcrLines(lines: List<String>, automaton: TurkishWordAutomaton?): List<String> =
+    lines.map { restoreTurkishOcrText(it, automaton) }

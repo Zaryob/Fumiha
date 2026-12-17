@@ -170,6 +170,40 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.makeViewController()
     }
 
+    static func libraryPositionLabel(for book: Book, isFixed: Bool) -> String {
+        if book.pages > 0, book.progress != nil, isFixed {
+            let page = max(1, min(book.pages, book.page))
+            return "\(page) / \(book.pages)"
+        }
+        if let progress = book.progress, progress > 0 {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .percent
+            formatter.maximumFractionDigits = 0
+            return formatter.string(from: NSNumber(value: Double(progress) / 100.0)) ?? "\(progress)%"
+        }
+        return ""
+    }
+
+    func handleIncomingURL(_ url: URL) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let imported = try await self.store.importBook(from: url)
+                self.refreshCatalog()
+                for _ in 0..<100 where self.idByBookKey[imported.id] == nil {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+                if let uiId = self.idByBookKey[imported.id] {
+                    self.openBook(uiId: uiId)
+                }
+            } catch {
+                self.showMessage(error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - Catalog Sync
 
     func refreshCatalog() {
@@ -211,7 +245,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         func toDemoBook(_ book: Book) -> DemoBook {
             let uiId = uiIdForBookId[book.id] ?? 0
-            let progress = Int32(book.progress ?? CatalogDatabase.progressForPage(book.page, total: book.pages))
+            let progress = Int32(book.progress ?? 0)
             let mb = Double(book.size) / (1024.0 * 1024.0)
             let openedMs = Int64((book.lastOpened.timeIntervalSince1970 * 1000.0).rounded())
             let fmt = book.format.uppercased()
@@ -236,13 +270,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 folderIds: Set<String>(),
                 openedAt: openedMs,
                 addedAt: book.added,
-                positionLabel: "\(book.page) / \(max(1, book.pages))"
+                positionLabel: Self.libraryPositionLabel(for: book, isFixed: isFixed)
             )
         }
 
         let demoBooks = books.map(toDemoBook)
         let demoRecent = openedOrder.filter {
-            let pct = $0.progress ?? CatalogDatabase.progressForPage($0.page, total: $0.pages)
+            let pct = $0.progress ?? 0
             return (1...99).contains(pct)
         }.prefix(12).map(toDemoBook)
 
