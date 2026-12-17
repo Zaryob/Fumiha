@@ -8,6 +8,8 @@
     <string name="paper_tpl_ruled_narrow">Ruled with header</string>
     <string name="paper_tpl_grid">Large grid</string>
     <string name="paper_tpl_grid_small">Small grid</string>
+    <string name="paper_tpl_isometric">Isometric</string>
+    <string name="paper_tpl_hexagon">Hexagonal</string>
     <string name="paper_tpl_vertical">Vertical lines</string>
     <string name="paper_tpl_cornell">Cornell</string>
     <string name="paper_tpl_planner">Weekly plan</string>

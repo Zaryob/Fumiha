@@ -31,8 +31,61 @@ private const val PAGE_SHAPE_TOLERANCE = 0.01f
 /** The line spacing, in page units, of the papers that simply repeat. */
 private val TILED_STEPS = mapOf(
     "dot" to 48f, "dot-tight" to 30f, "ruled" to 44f, "ruled-wide" to 70f, "ruled-narrow" to 43.5f,
-    "grid" to 50f, "grid-small" to 30f, "vertical" to 55f,
+    "grid" to 50f, "grid-small" to 30f, "vertical" to 55f, "isometric" to 40f, "hexagon" to 30f,
 )
+
+private const val TAN_30 = 0.57735026f
+private const val SQRT_3 = 1.7320508f
+
+/**
+ * A grid of triangles: upright lines [gap] apart, crossed by lines rising and falling at 30°,
+ * the way an isometric drawing is laid out.
+ */
+private fun drawIsometricLines(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, gap: Float, paint: Paint) {
+    val save = canvas.save()
+    canvas.clipRect(left, top, right, bottom)
+    var x = left
+    while (x <= right) {
+        canvas.drawLine(x, top, x, bottom, paint)
+        x += gap
+    }
+    val rise = (right - left) * TAN_30
+    val step = gap * 2f * TAN_30
+    var y = top - rise
+    while (y <= bottom + rise) {
+        canvas.drawLine(left, y, right, y + rise, paint)
+        canvas.drawLine(left, y, right, y - rise, paint)
+        y += step
+    }
+    canvas.restoreToCount(save)
+}
+
+/** Flat-topped hexagons with sides [side] long, fitted edge to edge. */
+private fun drawHexagons(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, side: Float, paint: Paint, path: Path) {
+    val save = canvas.save()
+    canvas.clipRect(left, top, right, bottom)
+    val rowHeight = side * SQRT_3
+    path.reset()
+    var column = 0
+    var cx = left + side / 2f
+    while (cx - side <= right) {
+        var cy = top + (if (column % 2 == 1) rowHeight / 2f else 0f)
+        while (cy - rowHeight / 2f <= bottom) {
+            path.moveTo(cx + side, cy)
+            path.lineTo(cx + side / 2f, cy + rowHeight / 2f)
+            path.lineTo(cx - side / 2f, cy + rowHeight / 2f)
+            path.lineTo(cx - side, cy)
+            path.lineTo(cx - side / 2f, cy - rowHeight / 2f)
+            path.lineTo(cx + side / 2f, cy - rowHeight / 2f)
+            path.close()
+            cy += rowHeight
+        }
+        cx += side * 1.5f
+        column++
+    }
+    canvas.drawPath(path, paint)
+    canvas.restoreToCount(save)
+}
 
 private val SWOT_LABELS = arrayOf("S", "W", "O", "T")
 
@@ -162,6 +215,14 @@ private fun drawTiled(
     s.linePaint.color = COLOR_SECONDARY
     s.linePaint.strokeWidth = max(1f, 1.4f * unit)
     s.linePaint.pathEffect = null
+    if (id == "isometric") {
+        drawIsometricLines(canvas, 0f, 0f, width, height, gap, s.linePaint)
+        return
+    }
+    if (id == "hexagon") {
+        drawHexagons(canvas, 0f, 0f, width, height, gap, s.linePaint, s.path)
+        return
+    }
     if (id != "vertical") {
         var y = first
         while (y < height) {
@@ -270,6 +331,8 @@ private class TemplateViewport(
             "ruled-narrow" -> drawRuledNarrow()
             "grid" -> drawSquareGrid(step = 50f, cols = 18, rows = 24)
             "grid-small" -> drawSquareGrid(step = 30f, cols = 30, rows = 40)
+            "isometric" -> drawIsometricLines(canvas, x(48f), y(60f), x(952f), y(1273f), 40f * scale, stroke(COLOR_SECONDARY, secondaryStroke))
+            "hexagon" -> drawHexagons(canvas, x(48f), y(60f), x(952f), y(1273f), 30f * scale, stroke(COLOR_SECONDARY, secondaryStroke), s.path)
             "vertical" -> drawVertical()
             "cornell" -> drawCornell()
             "planner" -> drawPlanner()

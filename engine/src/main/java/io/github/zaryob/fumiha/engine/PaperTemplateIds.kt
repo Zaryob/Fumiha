@@ -21,6 +21,8 @@ val BuiltInPaperTemplateIds: Set<String> = setOf(
     "ruled-narrow",
     "grid",
     "grid-small",
+    "isometric",
+    "hexagon",
     "vertical",
     "cornell",
     "planner",

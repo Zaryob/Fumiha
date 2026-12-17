@@ -23,7 +23,7 @@ data class PaperTemplateEntry(
 )
 
 val BuiltInPaperTemplateCatalog: List<PaperTemplateEntry> = listOf(
-    // General (12)
+    // General (14)
     PaperTemplateEntry("blank", R.string.paper_tpl_blank, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("dot", R.string.paper_tpl_dot, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("dot-tight", R.string.paper_tpl_dot_tight, PaperTemplateCategory.GENERAL),
@@ -32,6 +32,8 @@ val BuiltInPaperTemplateCatalog: List<PaperTemplateEntry> = listOf(
     PaperTemplateEntry("ruled-narrow", R.string.paper_tpl_ruled_narrow, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("grid", R.string.paper_tpl_grid, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("grid-small", R.string.paper_tpl_grid_small, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("isometric", R.string.paper_tpl_isometric, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("hexagon", R.string.paper_tpl_hexagon, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("vertical", R.string.paper_tpl_vertical, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("cornell", R.string.paper_tpl_cornell, PaperTemplateCategory.GENERAL),
     PaperTemplateEntry("planner", R.string.paper_tpl_planner, PaperTemplateCategory.GENERAL),

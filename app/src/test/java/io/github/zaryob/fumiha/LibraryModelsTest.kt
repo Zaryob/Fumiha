@@ -89,7 +89,7 @@ class LibraryModelsTest {
         assertEquals(NotePaperTemplate.GRID, NotePaperTemplate.fromId("grid"))
         assertEquals("custom:abc-123", NotePaperTemplate.fromId("custom:abc-123").id)
         assertEquals("cornell", NotePaperTemplate.fromId("cornell").id)
-        assertEquals(31, BuiltInPaperTemplateCatalog.size)
+        assertEquals(33, BuiltInPaperTemplateCatalog.size)
         assertEquals(BuiltInPaperTemplateIds, BuiltInPaperTemplateCatalog.map { it.id }.toSet() - COVER_NONE_ID)
         // Every paper has a name of its own, in each language.
         assertEquals(BuiltInPaperTemplateCatalog.size, BuiltInPaperTemplateCatalog.map { it.label }.toSet().size)

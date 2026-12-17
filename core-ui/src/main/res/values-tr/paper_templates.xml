@@ -8,6 +8,8 @@
     <string name="paper_tpl_ruled_narrow">Başlıklı çizgili</string>
     <string name="paper_tpl_grid">Büyük kareli</string>
     <string name="paper_tpl_grid_small">Küçük kareli</string>
+    <string name="paper_tpl_isometric">İzometrik</string>
+    <string name="paper_tpl_hexagon">Altıgen</string>
     <string name="paper_tpl_vertical">Dikey çizgili</string>
     <string name="paper_tpl_cornell">Cornell</string>
     <string name="paper_tpl_planner">Haftalık plan</string>

@@ -8,6 +8,8 @@
     <string name="paper_tpl_ruled_narrow">見出し付き罫線</string>
     <string name="paper_tpl_grid">方眼（大）</string>
     <string name="paper_tpl_grid_small">方眼（小）</string>
+    <string name="paper_tpl_isometric">アイソメトリック</string>
+    <string name="paper_tpl_hexagon">六角形</string>
     <string name="paper_tpl_vertical">縦罫</string>
     <string name="paper_tpl_cornell">コーネル</string>
     <string name="paper_tpl_planner">週間プラン</string>
