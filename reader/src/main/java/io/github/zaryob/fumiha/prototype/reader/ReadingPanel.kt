@@ -1749,6 +1749,7 @@ private fun LayoutPanel(state: UiState) {
         LabeledSegment(state, stringResource(R.string.tools_pdf_direction), "r.pdf.direction",
             "system" to stringResource(R.string.tools_device_default), "portrait" to stringResource(R.string.tools_pdf_portrait),
             "landscape" to stringResource(R.string.tools_pdf_landscape))
+        LabeledSegment(state, "Sayfa yönü", "r.pdf.turn", "auto" to "Otomatik", "ltr" to "Soldan", "rtl" to "Sağdan")
         Option(stringResource(R.string.tools_pdf_facing), Modifier.fillMaxWidth()) { Toggle("r.pdf.spread", state.b("r.pdf.spread")) }
         // Resetting also throws away crop boxes and regions drawn by hand, so it asks first; the
         // question takes the buttons' place and is forgotten when the panel is left.

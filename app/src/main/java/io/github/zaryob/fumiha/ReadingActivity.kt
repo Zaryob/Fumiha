@@ -1396,8 +1396,9 @@ class ReadingActivity : FragmentActivity() {
                 val facing = pages.facing
                 if (spread && facing != null) {
                     Row(Modifier.fillMaxSize()) {
-                        PdfSurface(state, pages.first, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen)
-                        PdfSurface(state, facing, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen)
+                        // A right-to-left book opens with its earlier page on the right.
+                        val sides = if (state.rightToLeft) listOf(facing, pages.first) else listOf(pages.first, facing)
+                        sides.forEach { PdfSurface(state, it, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen) }
                     }
                 } else if (!spread && facing == null) {
                     PdfSurface(state, pages.first, filter, false, Modifier.fillMaxSize(), sharpen = sharpen)

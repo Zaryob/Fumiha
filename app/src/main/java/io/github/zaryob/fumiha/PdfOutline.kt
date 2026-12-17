@@ -32,6 +32,28 @@ internal fun readPdfOutline(size: Long, bytes: PdfBytes, budgetMillis: Long = 2_
     emptyList()
 }
 
+/** What a PDF says of itself beyond its pages: its bookmarks, and whether it is read towards the left. */
+internal class PdfBookStructure(val outline: List<PdfOutlineEntry> = emptyList(), val rightToLeft: Boolean = false)
+
+/**
+ * The bookmarks of a PDF as [readPdfOutline] gives them, together with the reading direction its
+ * viewer preferences ask for. Either is left at its default when it cannot be read.
+ */
+internal fun readPdfStructure(size: Long, bytes: PdfBytes, budgetMillis: Long = 2_500): PdfBookStructure {
+    val structure = PdfStructure(size, bytes, System.nanoTime() + budgetMillis * 1_000_000)
+    fun <T> read(fallback: T, part: () -> T) = try {
+        part()
+    } catch (_: Exception) {
+        fallback
+    } catch (_: StackOverflowError) {
+        fallback
+    } catch (_: OutOfMemoryError) {
+        fallback
+    }
+    val rightToLeft = read(false) { structure.rightToLeft() }
+    return PdfBookStructure(read(emptyList()) { structure.outline() }, rightToLeft)
+}
+
 /**
  * The bookmarks as the reader's chapters. Only the top of the tree is taken, since the chapter list
  * is flat and a technical book's every subsection would bury its chapters; a tree whose top is a
@@ -97,6 +119,15 @@ private class PdfStructure(private val size: Long, private val bytes: PdfBytes, 
     private val objects = HashMap<Int, Any?>()
     private val objectStreams = HashMap<Int, Pair<ByteArray, Map<Int, Int>>>()
 
+    private var mapped = false
+
+    /** Whether the viewer preferences set the pages out from right to left. */
+    fun rightToLeft(): Boolean {
+        readCrossReferences()
+        val preferences = dict(dict(trailer["Root"])?.get("ViewerPreferences")) ?: return false
+        return (preferences["Direction"] as? PdfName)?.value == "R2L"
+    }
+
     fun outline(): List<PdfOutlineEntry> {
         readCrossReferences()
         if (trailer["Encrypt"] != null) return emptyList()
@@ -119,6 +150,12 @@ private class PdfStructure(private val size: Long, private val bytes: PdfBytes, 
     // Cross-references
 
     private fun readCrossReferences() {
+        if (mapped) return
+        mapCrossReferences()
+        mapped = true
+    }
+
+    private fun mapCrossReferences() {
         val tailStart = (size - 2048).coerceAtLeast(0)
         val tail = String(bytes.read(tailStart, (size - tailStart).toInt()), Charsets.ISO_8859_1)
         val marker = tail.lastIndexOf("startxref")

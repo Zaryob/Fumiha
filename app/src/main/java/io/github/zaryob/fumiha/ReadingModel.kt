@@ -2162,7 +2162,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
-                    "r.rtl" to ((opened as? EpubDocument)?.rightToLeft == true),
+                    "r.rtl" to rightToLeft(opened),
                     "r.flowChoice" to ((opened as? EpubDocument)?.flowChoice == true),
                     // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
                     "r.paceMs" to pace?.first,
@@ -4751,6 +4751,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         readingBook?.takeIf {
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
+        if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
         val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep",
             "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
@@ -4839,6 +4840,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "r.pdf.zoom" to defaultPdfZoom(isPdf, phone, hasFolder),
                 "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.confirmReset" to null,
             )
+        state = state.update("r.rtl" to rightToLeft(document))
         savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
     }
 
@@ -4856,12 +4858,24 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val layout = state.s("r.pdf.layout")
         pdfAppearance.resetFolder(folder)
         state = pdfAppearance.restore(state, book.id).update("r.pdf.folderProfile" to false, "r.pdf.confirmReset" to null)
+        state = state.update("r.rtl" to rightToLeft(document))
         if (state.s("r.pdf.layout") == layout) return
         state = state.update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
         savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
     }
 
     private fun typographyPrefix(book: Book) = "${book.id.digest()}:"
+
+    /** Whether the next page of [open] lies to the left: the reader's own choice for it, or else what the book says. */
+    private fun rightToLeft(open: ReadingDocument?) = when (open) {
+        is EpubDocument -> open.rightToLeft
+        is FixedPageDocument -> when (state.s("r.pdf.turn")) {
+            "rtl" -> true
+            "ltr" -> false
+            else -> open.rightToLeft
+        }
+        else -> false
+    }
 
     /** Lays the open book in vertical lines or in rows as the reader just chose, and remembers it. */
     private fun turnEpubFlow(book: Book) {

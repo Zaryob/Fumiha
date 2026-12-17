@@ -4,6 +4,7 @@ import io.github.zaryob.fumiha.engine.DocumentChapter
 import java.io.ByteArrayOutputStream
 import java.util.zip.Deflater
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,6 +162,23 @@ class PdfOutlineTest {
         // Bookmarks that point at each other in a ring end.
         val ring = book + (16 to "<< /Title (Site) /Parent 11 0 R /Dest [3 0 R /Fit] /Next 12 0 R >>")
         assertEquals(6, outline(classic(ring)).size)
+    }
+
+    @Test fun readsTheDirectionABookIsReadIn() {
+        fun structure(file: ByteArray) = readPdfStructure(file.size.toLong(), { position, length ->
+            val from = position.toInt().coerceIn(0, file.size)
+            file.copyOfRange(from, (from + length).coerceAtMost(file.size))
+        })
+        val manga = book + (1 to "<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R /Names << /Dests 20 0 R >> " +
+            "/Dests 21 0 R /ViewerPreferences 30 0 R >>") + (30 to "<< /Direction /R2L >>")
+        for (file in listOf(classic(manga), packed(manga))) {
+            assertTrue(structure(file).rightToLeft)
+            // The bookmarks are read as before.
+            assertEquals(expected, structure(file).outline)
+        }
+        assertFalse(structure(classic(book)).rightToLeft)
+        assertFalse(structure(classic(manga + (30 to "<< /Direction /L2R >>"))).rightToLeft)
+        assertFalse(structure(ByteArray(64)).rightToLeft)
     }
 
     @Test fun chaptersComeFromTheTopOfTheTree() {

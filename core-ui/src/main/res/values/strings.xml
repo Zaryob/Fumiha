@@ -481,4 +481,5 @@
     <string name="p_belgeler">"Documents"</string>
     <string name="p_isaretler">"Marks"</string>
     <string name="p_kitap">"Book"</string>
+    <string name="p_sayfa_yonu">"Page direction"</string>
 </resources>

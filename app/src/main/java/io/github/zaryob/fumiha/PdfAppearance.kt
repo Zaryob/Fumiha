@@ -19,6 +19,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
         return state.update(
             LAYOUT to preferences.getString(key(LAYOUT), defaultLayout),
             DIRECTION to preferences.getString(key(DIRECTION), "system"),
+            TURN to preferences.getString(key(TURN), "auto"),
             SPREAD to preferences.getBoolean(key(SPREAD), false),
             CONTRAST to preferences.getInt(key(CONTRAST), 0),
             ENH to preferences.getInt(key(ENH), 0),
@@ -72,6 +73,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
     private companion object {
         const val LAYOUT = "r.pdf.layout"
         const val DIRECTION = "r.pdf.direction"
+        const val TURN = "r.pdf.turn"
         const val SPREAD = "r.pdf.spread"
         const val CONTRAST = "r.pdf.contrast"
         const val ENH = "r.pdf.enh"
@@ -84,7 +86,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
         const val CROP_RECT = "r.pdf.cropRect"
         const val CROP_RECT_ODD = "r.pdf.cropRectOdd"
         const val REGIONS = "r.pdf.regions"
-        val FIELDS = listOf(LAYOUT, DIRECTION, SPREAD, CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK, CROP_MODE, ODD, SPLIT_RTL, CROP_RECT, CROP_RECT_ODD, REGIONS)
+        val FIELDS = listOf(LAYOUT, DIRECTION, TURN, SPREAD, CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK, CROP_MODE, ODD, SPLIT_RTL, CROP_RECT, CROP_RECT_ODD, REGIONS)
     }
 }
 

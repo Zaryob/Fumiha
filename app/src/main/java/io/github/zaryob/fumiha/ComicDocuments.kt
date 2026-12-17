@@ -30,6 +30,7 @@ internal class ComicDocument private constructor(
     private val ownedTempFile: File?,
 ) : FixedPageDocument {
     override val timeline = DocumentTimeline(archive.pageCount, emptyList(), emptyList())
+    override val rightToLeft = archive.readInfo().rightToLeft
     private var closed = false
     private val frames = object : LruCache<PdfViewport, PdfFrame>(24 * 1024 * 1024) {
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
@@ -190,8 +191,12 @@ internal class ComicDocument private constructor(
 internal interface ComicArchive : Closeable {
     val pageCount: Int
     fun readPageBytes(index: Int): ByteArray?
-    fun readMetadata(): Metadata
+    fun readInfo(): ComicInfo
+    fun readMetadata(): Metadata = readInfo().metadata
 }
+
+/** What a comic's ComicInfo.xml says of it. A manga names itself one that is read towards the left. */
+internal class ComicInfo(val metadata: Metadata = Metadata(), val rightToLeft: Boolean = false)
 
 internal fun openComicArchive(file: File): ComicArchive {
     val header = ByteArray(8)
@@ -219,14 +224,14 @@ private class ZipComicArchive(private val zip: ZipFile) : ComicArchive {
         return zip.getInputStream(entry).use { it.readBytesLimit(MAX_IMAGE_BYTES) }
     }
 
-    override fun readMetadata(): Metadata {
+    override fun readInfo(): ComicInfo {
         val infoEntry = zip.entries().asSequence().firstOrNull {
             !it.isDirectory && it.name.substringAfterLast('/').equals("ComicInfo.xml", ignoreCase = true)
         }
         val base = infoEntry?.takeIf { it.size in 1..XML_LIMIT }?.let { entry ->
             runCatching { zip.getInputStream(entry).use(::parseComicInfoXml) }.getOrNull()
-        } ?: Metadata()
-        return base.copy(pages = pageCount.takeIf { it > 0 })
+        } ?: ComicInfo()
+        return ComicInfo(base.metadata.copy(pages = pageCount.takeIf { it > 0 }), base.rightToLeft)
     }
 
     override fun close() = zip.close()
@@ -251,7 +256,7 @@ private class RarComicArchive(
         return out
     }
 
-    override fun readMetadata(): Metadata {
+    override fun readInfo(): ComicInfo {
         val info = infoEntry?.takeIf { it.stored && it.size in 1..XML_LIMIT }?.let { entry ->
             runCatching {
                 raf.seek(entry.offset)
@@ -259,8 +264,8 @@ private class RarComicArchive(
                 raf.readFully(data)
                 data.inputStream().use(::parseComicInfoXml)
             }.getOrNull()
-        } ?: Metadata()
-        return info.copy(pages = pageCount.takeIf { it > 0 })
+        } ?: ComicInfo()
+        return ComicInfo(info.metadata.copy(pages = pageCount.takeIf { it > 0 }), info.rightToLeft)
     }
 
     override fun close() = raf.close()
@@ -377,7 +382,7 @@ private class RarComicArchive(
     }
 }
 
-private fun parseComicInfoXml(stream: InputStream): Metadata {
+internal fun parseComicInfoXml(stream: InputStream): ComicInfo {
     val parser = Xml.newPullParser().apply {
         setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
@@ -389,6 +394,7 @@ private fun parseComicInfoXml(stream: InputStream): Metadata {
     var series = ""
     var seriesIndex = 0
     val tags = linkedSetOf<String>()
+    var manga = ""
     while (parser.next() != XmlPullParser.END_DOCUMENT) {
         if (parser.eventType != XmlPullParser.START_TAG) continue
         when (parser.name.lowercase()) {
@@ -399,19 +405,21 @@ private fun parseComicInfoXml(stream: InputStream): Metadata {
             "number" -> if (seriesIndex == 0) {
                 seriesIndex = parser.nextText().trim().toDoubleOrNull()?.roundToInt()?.coerceAtLeast(0) ?: 0
             }
+            "manga" -> manga = parser.nextText().trim()
             "genre", "tags" -> {
                 parser.nextText().split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
                     .forEach { if (tags.size < 8) tags.add(it.take(48)) }
             }
         }
     }
-    return Metadata(
+    val metadata = Metadata(
         title = title.take(512),
         author = writer.ifEmpty { penciller }.take(512),
         series = series.take(256),
         seriesIndex = seriesIndex,
         tags = tags.toList(),
     )
+    return ComicInfo(metadata, manga.equals("YesAndRightToLeft", ignoreCase = true))
 }
 
 private fun decodeSampledBitmap(encoded: ByteArray, targetWidth: Int, targetHeight: Int): Bitmap? {
