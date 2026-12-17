@@ -53,7 +53,12 @@ internal val EPUB_PAGE_SCRIPT = """
     }
     return {text:text,nodes:nodes,offsets:offsets};
   }
-  function onPage(r){return r.left>=-1&&r.left<window.innerWidth-1&&r.bottom>0&&r.top<window.innerHeight-1;}
+  // A book of vertical lines cuts its own pages, narrower than the screen and laid right to left.
+  function onPage(r){
+    var pages=window.__fumihaPages;
+    if(pages)return pages.side(r)===0;
+    return r.left>=-1&&r.left<window.innerWidth-1&&r.bottom>0&&r.top<window.innerHeight-1;
+  }
   F.firstSeen=function(selector){
     var all=letters(selector);
     if(!all)return 0;
@@ -95,6 +100,7 @@ internal val EPUB_PAGE_SCRIPT = """
     var here=Math.min(last,best+offset),r=rect(here);
     if(!r)return 'missing';
     if(!onPage(r)){
+      if(window.__fumihaPages)return window.__fumihaPages.side(r)>0?'forward':'backward';
       var rtl=getComputedStyle(document.documentElement).direction==='rtl';
       var ahead=r.top>=window.innerHeight-1||(rtl?r.left< -1:r.left>=window.innerWidth-1);
       return ahead?'forward':'backward';

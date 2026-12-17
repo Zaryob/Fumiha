@@ -1573,16 +1573,9 @@ class ReadingActivity : FragmentActivity() {
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
     @OptIn(ExperimentalReadiumApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
-    /**
-     * Lets a vertical Japanese or Chinese page use the screen's full height. Readium keeps such a
-     * book scrolling and caps its column at a horizontal line's length, which left the text a band
-     * across the middle of the screen.
-     */
-    private fun fillVerticalPage() {
-        val navigator = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull() ?: return
-        lifecycleScope.launch {
-            runCatching { navigator.evaluateJavascript(FILL_VERTICAL_PAGE) }
-        }
+    /** Cuts the loaded chapters into pages of whole vertical lines; see [VERTICAL_PAGES_SCRIPT]. */
+    private fun pageVerticalLines() {
+        supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull()?.pageVerticalLines()
     }
 
     /** Lays the page's marks over their words again, now and whenever the words move. */
@@ -1606,7 +1599,7 @@ class ReadingActivity : FragmentActivity() {
             smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp,
             minTwoColumnDp = TWO_COLUMN_WIDTH,
         )
-        val preferences = epubPreferences(state, landscape = landscape, vertical = document.publication.isVerticalCjk(), keepJustified = document.publication.keepsJustified())
+        val preferences = epubPreferences(state, landscape = landscape, vertical = document.vertical, keepJustified = document.publication.keepsJustified())
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
@@ -1641,7 +1634,7 @@ class ReadingActivity : FragmentActivity() {
             if (before.width == 0) return@LaunchedEffect
             val place = document.current ?: return@LaunchedEffect
             delay(EPUB_RESHAPE_MS)
-            model.epubNavigator?.go(place, false)
+            model.goEpub(place)
             settleEpubMarks()
         }
         val host = container ?: return
@@ -1692,19 +1685,20 @@ class ReadingActivity : FragmentActivity() {
                             override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
                                 if (context !is HyperlinkNavigator.FootnoteContext) {
                                     model.onEpubLink()
-                                    return true
+                                    // Readium would not bring the linked place into view on a page of vertical lines.
+                                    val place = if (document.vertical) document.publication.locatorFromLink(link) else null
+                                    return place == null || !model.goEpub(place)
                                 }
                                 model.showFootnote(context.noteContent)
                                 return false
                             }
                         },
                         paginationListener = object : EpubNavigatorFragment.PaginationListener {
-                            val vertical = document.publication.isVerticalCjk()
                             override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) {
-                                if (vertical) fillVerticalPage()
+                                if (document.vertical) pageVerticalLines()
                             }
                             override fun onPageLoaded() {
-                                if (vertical) fillVerticalPage()
+                                if (document.vertical) pageVerticalLines()
                                 settleEpubMarks()
                             }
                         },

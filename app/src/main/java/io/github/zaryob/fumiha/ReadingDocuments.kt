@@ -703,6 +703,9 @@ internal class EpubDocument private constructor(
         .mapTo(hashSetOf()) { it.url() }
     var current: Locator? = null
 
+    /** Whether the book is laid out in vertical lines, which the reader pages itself. */
+    val vertical = publication.isVerticalCjk()
+
     fun progressFraction(locator: Locator): Double {
         val locations = locator.locations
         val resource = resourcePositions[locator.href]

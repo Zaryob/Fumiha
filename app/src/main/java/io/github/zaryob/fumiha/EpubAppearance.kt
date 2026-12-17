@@ -105,12 +105,3 @@ internal fun org.readium.r2.shared.publication.Publication.isRightToLeft(): Bool
 /** Whether Readium lays [this] out in vertical lines: a right-to-left Japanese or Chinese book. */
 internal fun org.readium.r2.shared.publication.Publication.isVerticalCjk(): Boolean =
     isRightToLeft() && metadata.languages.any { it.startsWith("ja") || it.startsWith("zh") }
-
-/** Script that lifts Readium's line-length cap from a vertical page's column; safe to run twice. */
-internal const val FILL_VERTICAL_PAGE = """(function () {
-  if (document.getElementById('fumiha-vertical')) return;
-  var style = document.createElement('style');
-  style.id = 'fumiha-vertical';
-  style.textContent = 'html body { max-height: none !important; height: 100vh !important; }';
-  document.head.appendChild(style);
-})();"""

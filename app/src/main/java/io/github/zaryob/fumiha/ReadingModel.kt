@@ -2224,7 +2224,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun retrace(forward: Boolean) {
         val now = here() ?: return
         val place = (if (forward) trail.forward(now) else trail.back(now)) ?: return
-        if (place.locator != null) epubNavigator?.go(place.locator, false)
+        if (place.locator != null) goEpub(place.locator)
         else {
             state = state.update("r.page" to place.page.coerceIn(1, state.document.pages),
                 "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.column" to 0)
@@ -2252,7 +2252,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (epub != null) {
             val navigator = epubNavigator ?: return
             when (command) {
-                "turn" -> if (delta > 0) navigator.goForward(false) else navigator.goBackward(false)
+                "turn" -> when {
+                    epub.vertical -> viewModelScope.launch { navigator.turnVerticalPage(forward = delta > 0) }
+                    delta > 0 -> navigator.goForward(false)
+                    else -> navigator.goBackward(false)
+                }
                 else -> {
                     val target = when (command) {
                         "bookmarkGo" -> epub.restore(bookmarks[delta])
@@ -2324,8 +2328,21 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun jumpEpub(epub: EpubDocument, target: Locator, seeking: Boolean = false): Boolean {
         val from = epub.current?.let { Place(state.i("r.page"), it) }
-        if (epubNavigator?.go(target, false) != true) return false
+        if (!goEpub(target)) return false
         leavePlace(from, seeking)
+        return true
+    }
+
+    private var verticalReveal: Job? = null
+
+    /** Sends the book to [target]; a page of vertical lines is asked to show the place itself. */
+    fun goEpub(target: Locator): Boolean {
+        val navigator = epubNavigator ?: return false
+        if (!navigator.go(target, false)) return false
+        if ((document as? EpubDocument)?.vertical == true) {
+            verticalReveal?.cancel()
+            verticalReveal = viewModelScope.launch { navigator.revealVerticalPlace(target) }
+        }
         return true
     }
 
@@ -4205,9 +4222,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             offset = nextOffset
                             next = Int.MAX_VALUE
                         }
-                        answer == "forward" -> navigator.goForward(false)
-                        answer == "backward" -> navigator.goBackward(false)
-                        !sent && (!here || attempt >= 3) -> sent = navigator.go(target, false)
+                        answer == "forward" || answer == "backward" -> {
+                            val forward = answer == "forward"
+                            when {
+                                (document as? EpubDocument)?.vertical == true -> navigator.turnVerticalPage(forward)
+                                forward -> navigator.goForward(false)
+                                else -> navigator.goBackward(false)
+                            }
+                        }
+                        !sent && (!here || attempt >= 3) -> sent = goEpub(target)
                     }
                     delay(180)
                 }
