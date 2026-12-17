@@ -555,6 +555,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         loadSpokenNames()
         VoiceDownload.resume(neuralVoice, preferences)
         VoiceDownload.upgrade(neuralVoice, getApplication())
+        offerFasterVoice()
         followVoiceDownload()
         followPreparing()
         viewModelScope.launch {
@@ -1064,6 +1065,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "ttsDownload" -> VoiceDownload.start(neuralVoice, preferences)
             "ttsDownloadStop" -> VoiceDownload.stop(preferences)
+            "ttsUpgrade" -> VoiceDownload.upgrade(neuralVoice, getApplication(), asked = true)
             "ttsRemoveAsk" -> state = state.update("r.voice.removing" to payload.toBoolean())
             "ttsRemove" -> {
                 stopSampling()
@@ -3045,6 +3047,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.voice.fetching" to (fetch.bytes != null),
             "r.voice.failed" to fetch.failed,
             "r.voice.kept" to megabytes(neuralVoice.keptBytes),
+            "r.voice.upgrade" to (installed && !neuralVoice.current),
+            "r.voice.metered" to (installed && !neuralVoice.current && VoiceDownload.paidByTheMegabyte(app)),
+            "r.voice.upgradeMb" to megabytes(neuralVoice.downloadBytes - neuralVoice.arrivedBytes),
             "r.voice.soft" to softVoice(),
             "r.voice.ratio" to (voicePace.cost?.ratio?.toDouble() ?: 0.0),
             "r.prep.offered" to speaksNaturally(),
@@ -3139,11 +3144,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    /**
+     * Where the faster voice cannot come by itself, as the connection is paid for by the
+     * megabyte, says once what it is and what it costs, and leaves it to the reader.
+     */
+    private fun offerFasterVoice() {
+        val app = getApplication<Application>()
+        if (!neuralVoice.installed || neuralVoice.current || preferences.getBoolean(FASTER_VOICE_OFFERED, false)) return
+        if (!VoiceDownload.paidByTheMegabyte(app)) return
+        preferences.edit { putBoolean(FASTER_VOICE_OFFERED, true) }
+        report(app.getString(R.string.tools_voice_faster_offer, ((neuralVoice.downloadBytes - neuralVoice.arrivedBytes) / 1_000_000).toInt()))
+    }
+
     private fun followVoiceDownload() = viewModelScope.launch {
         var fetching = false
         VoiceDownload.now.collect { fetch ->
             state = state.update(*voiceFields())
-            if (fetch.finished && fetching) {
+            if (fetch.finished && fetching && fetch.faster) {
+                report(getApplication<Application>().getString(R.string.tools_voice_faster_ready))
+            } else if (fetch.finished && fetching) {
                 report(getApplication<Application>().getString(R.string.tools_voice_ready))
                 // A book being read in the device's voice goes on in the one that has just arrived.
                 if (narration?.isActive == true && speechEngine !is NeuralSpeech && !speechPaused.value) {
@@ -6154,3 +6173,6 @@ private const val SEEK_SETTLE_MS = 4_000L
 
 /** How long a page paper is spared after it is made, while its notebook may not be stored yet. */
 private const val PAGE_PAPER_GRACE_MS = 60 * 60 * 1000L
+
+/** The faster voice was offered once on a connection paid for by the megabyte. */
+private const val FASTER_VOICE_OFFERED = "speech.fasterOffered"

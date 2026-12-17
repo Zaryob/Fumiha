@@ -216,7 +216,11 @@ internal class NeuralVoiceStore(context: Context) {
 }
 
 /** Where the fetching of the natural voice stands: [bytes] here while it runs, null while it does not. */
-internal data class VoiceFetch(val bytes: Long? = null, val failed: Boolean = false, val finished: Boolean = false)
+internal data class VoiceFetch(
+    val bytes: Long? = null, val failed: Boolean = false, val finished: Boolean = false,
+    /** What is fetched is the faster networks for a voice already here. */
+    val faster: Boolean = false,
+)
 
 /**
  * Fetches the natural voice for the whole app, not for the page it was asked on: closing that page
@@ -263,21 +267,30 @@ internal object VoiceDownload {
     }
 
     /**
-     * Fetches the fast networks for a voice an earlier version fetched, without a word: the voice
-     * speaks with the old ones meanwhile, and the one chosen stays chosen. Only over a network that
-     * is not paid for by the megabyte; otherwise it is tried again the next time the app opens.
+     * Fetches the fast networks for a voice an earlier version fetched: the voice speaks with the
+     * old ones meanwhile, and the one chosen stays chosen. Unless the reader [asked] for them, it
+     * starts only over a network not paid for by the megabyte; on another one the reader is told
+     * what it would cost and decides. It shows how far it is, as a download does.
      */
-    fun upgrade(store: NeuralVoiceStore, context: Context) {
+    fun upgrade(store: NeuralVoiceStore, context: Context, asked: Boolean = false) {
         if (job?.isActive == true || !store.installed || store.current) return
-        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
-        if (connectivity.activeNetwork == null || connectivity.isActiveNetworkMetered) return
+        if (!asked && paidByTheMegabyte(context)) return
+        now.value = VoiceFetch(bytes = store.arrivedBytes, faster = true)
         job = scope.launch {
             try {
-                store.download { }
+                store.download { bytes -> now.update { if (it.bytes == null) it else it.copy(bytes = bytes) } }
+                now.value = VoiceFetch(finished = true, faster = true)
             } catch (error: IOException) {
                 Log.w("Fumiha", "The faster voice could not be fetched yet", error)
+                now.value = VoiceFetch(failed = true, faster = true)
             }
         }
+    }
+
+    /** Whether the connection is mobile data, or Wi-Fi marked as paid for by the megabyte, or none. */
+    fun paidByTheMegabyte(context: Context): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        return connectivity.activeNetwork == null || connectivity.isActiveNetworkMetered
     }
 
     fun stop(preferences: SharedPreferences) {

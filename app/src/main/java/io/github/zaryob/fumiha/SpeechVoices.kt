@@ -149,6 +149,21 @@ private fun NaturalVoices(state: UiState, dispatch: (String) -> Unit) {
                         else -> stringResource(R.string.voice_speed, "%.1f".format(ratio))
                     })
                     SheetRow(stringResource(R.string.tools_voice_soft), chosen = state.b("r.voice.soft"), tag = "voice-soft") { dispatch("ttsSoft") }
+                    // A voice an earlier version fetched, while the faster networks are not here yet.
+                    if (state.b("r.voice.upgrade")) {
+                        if (state.b("r.voice.fetching")) {
+                            Words(stringResource(R.string.tools_voice_downloading, arrived, whole), strong = true)
+                            Arrived(arrived, whole)
+                        } else {
+                            Words(stringResource(R.string.tools_voice_upgrade_hint))
+                            // On mobile data or a Wi-Fi marked as such, the reader decides.
+                            if (state.b("r.voice.metered")) {
+                                Words(stringResource(R.string.tools_voice_upgrade_metered, state.i("r.voice.upgradeMb")), strong = true)
+                            }
+                            if (state.b("r.voice.failed")) Words(stringResource(R.string.tools_voice_download_failed))
+                            T(stringResource(R.string.tools_voice_upgrade, state.i("r.voice.upgradeMb")), "ttsUpgrade", selected = true)
+                        }
+                    }
                     val made = state.i("r.prep.megabytes")
                     if (made > 0) T(stringResource(R.string.prepare_clear, made), "ttsPreparedClear")
                     if (state.b("r.voice.removing")) {
