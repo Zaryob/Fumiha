@@ -377,7 +377,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         options: PdfOcrOptions = PdfOcrOptions(),
     ): PdfPageText = recognizeAsIs(document, page, batch, options).withTurkishLetters(turkishWords())
 
-    private fun turkishWords() = TurkishWords.get(application)
+    private fun turkishWords() = TurkishDictionary.get(application)
 
     private suspend fun recognizeAsIs(
         document: FixedPageDocument, page: Int, batch: PdfOcrBatch?, options: PdfOcrOptions,
