@@ -118,12 +118,16 @@ struct PDFTextTarget {
     let text: String
     let bounds: [CGRect]
     let offset: Int?
+    let textRange: NSRange?
+    let scan: PageWords?
 
-    init(page: Int, text: String, bounds: [CGRect], offset: Int?) {
+    init(page: Int, text: String, bounds: [CGRect], offset: Int?, textRange: NSRange? = nil, scan: PageWords? = nil) {
         self.page = page
         self.text = text
         self.bounds = bounds
         self.offset = offset
+        self.textRange = textRange
+        self.scan = scan
     }
 
     init?(selection: PDFSelection, on page: PDFPage, number: Int) {
@@ -135,8 +139,24 @@ struct PDFTextTarget {
             return box.isEmpty ? nil : box
         }
         guard !rects.isEmpty else { return nil }
-        let offset = selection.numberOfTextRanges(on: page) > 0 ? selection.range(at: 0, on: page).location : nil
-        self.init(page: number, text: text, bounds: rects, offset: offset)
+        let count = selection.numberOfTextRanges(on: page)
+        let range = count > 0 ? NSUnionRange(selection.range(at: 0, on: page), selection.range(at: count - 1, on: page)) : nil
+        self.init(page: number, text: text, bounds: rects, offset: range?.location, textRange: range)
+    }
+
+    func movingHandle(start: Bool, to point: CGPoint, on pdf: PDFPage) -> PDFTextTarget? {
+        if let scan, let fixed = start ? bounds.last : bounds.first {
+            return scan.selection(on: pdf, number: page, start: CGPoint(x: fixed.midX, y: fixed.midY), end: point)
+        }
+        guard let textRange, textRange.length > 0, let text = pdf.string as NSString? else { return nil }
+        let index = pdf.characterIndex(at: point)
+        guard index >= 0, index < text.length else { return nil }
+        let character = text.rangeOfComposedCharacterSequence(at: index)
+        let lower = start ? min(character.location, NSMaxRange(textRange) - 1) : textRange.location
+        let upper = start ? NSMaxRange(textRange) : max(NSMaxRange(character), lower + 1)
+        let range = text.rangeOfComposedCharacterSequences(for: NSRange(location: lower, length: upper - lower))
+        guard let selected = pdf.selection(for: range) else { return nil }
+        return PDFTextTarget(selection: selected, on: pdf, number: page)
     }
 
     func boxes(in page: PDFPage) -> [[Double]] {
@@ -523,6 +543,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         }
     }
     var onProjectPage: ((Int, CGRect) -> Void)?
+    var onSelectionEdges: ((CGRect, CGRect) -> Void)?
 
     private var currentBookId: Int32 = 0
     private var currentPage: Int32 = 1
@@ -797,28 +818,37 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {
         let custom = !scrollView.isHidden
         let surface = custom ? imageView : self
-        func update(_ layer: CAShapeLayer, _ target: PDFTextTarget?) {
-            guard let target else {
+        func project(_ target: PDFTextTarget) -> [CGRect] {
+            if custom, let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) {
+                return target.bounds.map { $0.applying(placement.pageToImage) }
+            }
+            if !pdfView.isHidden, let page = pdfView.document?.page(at: target.page - 1), page === pdfView.currentPage {
+                return target.bounds.map { pdfView.convert($0, from: page) }
+            }
+            return []
+        }
+        func update(_ layer: CAShapeLayer, _ rects: [CGRect]) {
+            guard !rects.isEmpty else {
                 layer.removeFromSuperlayer()
                 layer.path = nil
                 return
             }
             let path = CGMutablePath()
-            if custom, let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) {
-                for rect in target.bounds { path.addRect(rect.applying(placement.pageToImage)) }
-            } else if !pdfView.isHidden, let page = pdfView.document?.page(at: target.page - 1),
-                      page === pdfView.currentPage {
-                for rect in target.bounds { path.addRect(pdfView.convert(rect, from: page)) }
-            }
+            for rect in rects { path.addRect(rect) }
             if layer.superlayer !== surface.layer { surface.layer.addSublayer(layer) }
             layer.frame = surface.bounds
             layer.path = path
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // Embedded text already has native selection handles and tint in PDFView.
-        update(selectionLayer, custom || pdfView.currentSelection == nil ? selection : nil)
-        update(speechLayer, speech)
+        let rects = selection.map(project) ?? []
+        update(selectionLayer, custom || pdfView.currentSelection == nil ? rects : [])
+        update(speechLayer, speech.map(project) ?? [])
+        if let first = rects.first, let last = rects.last {
+            onSelectionEdges?(surface.convert(first, to: self), surface.convert(last, to: self))
+        } else {
+            onSelectionEdges?(.zero, .zero)
+        }
         CATransaction.commit()
     }
 

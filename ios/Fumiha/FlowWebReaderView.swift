@@ -339,22 +339,34 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 if (node.length) nodes.push({node, start: text.length});
                 text += node.data;
             }
+            const norm = s => s.replace(/\\s+/g, ' ').trim();
             for (const {quote, offset, style} of rows) {
                 if (!quote) continue;
                 let start = offset;
+                let matchLen = quote.length;
                 if (start < 0 || !text.startsWith(quote, start)) {
                     start = text.indexOf(quote);
+                    if (start < 0 && norm(quote)) {
+                        // Fallback for DOM nodes whose whitespace/line-breaks differ from plainText.
+                        const escaped = norm(quote).replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/ /g, '\\\\s+');
+                        const rx = new RegExp(escaped);
+                        const m = rx.exec(text);
+                        if (m) {
+                            start = m.index;
+                            matchLen = m[0].length;
+                        }
+                    }
                     if (start < 0) continue;
-                    if (speechOnly) {
+                    if (speechOnly && text.indexOf(quote) >= 0) {
                         // Chapter offsets can differ from plain text around inline tags and breaks.
                         let next = text.indexOf(quote, start + 1);
                         while (next >= 0 && Math.abs(next - offset) < Math.abs(start - offset)) {
                             start = next;
                             next = text.indexOf(quote, start + 1);
                         }
-                    } else if (text.indexOf(quote, start + 1) >= 0) continue;
+                    } else if (!speechOnly && text.indexOf(quote, start + 1) >= 0 && matchLen === quote.length) continue;
                 }
-                const end = start + quote.length;
+                const end = start + matchLen;
                 const a = nodes.find(item => item.start + item.node.length > start);
                 const b = nodes.find(item => item.start + item.node.length >= end);
                 if (!a || !b) continue;

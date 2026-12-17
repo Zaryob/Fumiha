@@ -538,6 +538,80 @@ final class FumihaTests: XCTestCase {
         XCTAssertNil(words.selection(on: page, number: 1, start: .zero, end: nil))
     }
 
+    @MainActor
+    func testDeviceVoicePrefersInstalledQualityInTheBooksLanguage() {
+        typealias Voice = BookSpeaker.VoiceOption
+        let base = Voice(id: "default", language: "tr-TR", quality: .default)
+        let other = Voice(id: "english", language: "en-US", quality: .premium)
+        let enhanced = Voice(id: "enhanced", language: "tr-TR", quality: .enhanced)
+        let premium = Voice(id: "premium", language: "tr-TR", quality: .premium)
+        XCTAssertEqual(BookSpeaker.preferredVoice(for: "tr", among: [base, other, enhanced, premium]), "premium")
+        XCTAssertEqual(BookSpeaker.preferredVoice(for: "tr-TR", among: [base, other, enhanced]), "enhanced")
+        XCTAssertNil(BookSpeaker.preferredVoice(for: "tr", among: [base, other]))
+        XCTAssertNil(BookSpeaker.preferredVoice(for: "ja-JP", among: []))
+    }
+
+    func testPDFSpeechKeepsWrappedLinesInOneSentenceWithOriginalOffsets() {
+        let text = "Sabahın ilk vapuru\niskeleden ayrıldı. 📚 Martılar bir\r\nsüre peşinden geldi."
+        let ranges = BookSpeaker.sentences(in: text, joinWrappedLines: true)
+        XCTAssertEqual(ranges.map { (text as NSString).substring(with: $0) },
+                       ["Sabahın ilk vapuru\niskeleden ayrıldı.", "📚 Martılar bir\r\nsüre peşinden geldi."])
+    }
+
+    func testBookSpeakerCleansHyphensAndValidatesIntelligenceRewrites() {
+        XCTAssertEqual(BookSpeaker.cleanSpokenSentence("Vapur iske-\nleden ayrıldı.\nMartılar geldi.Gökyüzü açıldı."),
+                       "Vapur iskeleden ayrıldı. Martılar geldi. Gökyüzü açıldı.")
+        XCTAssertTrue(BookSpeaker.isValidSpokenRewrite("Vapur iskeleden ayrıldı.", original: "Vapur iskeleden ayrıldı."))
+        XCTAssertFalse(BookSpeaker.isValidSpokenRewrite("", original: "Kısa cümle."))
+        XCTAssertFalse(BookSpeaker.isValidSpokenRewrite(String(repeating: "uzun ", count: 40), original: "Kısa cümle."))
+    }
+
+    @MainActor
+    func testAppleIntelligenceSpeechPreparerTracksExactPageRangesAndFallsBack() async throws {
+        let suiteName = "fumiha.test.tts.ai.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let pdfURL = try makeSamplePDF(named: "speech-ai.pdf", pageCount: 1, title: "Sesli Test", author: nil)
+        let source = PDFTextSource(url: pdfURL)
+
+        final class Box: @unchecked Sendable {
+            private let lock = NSLock()
+            private var items: [String] = []
+            func append(_ s: String) { lock.lock(); items.append(s); lock.unlock() }
+            func snapshot() -> [String] { lock.lock(); defer { lock.unlock() }; return items }
+        }
+        let preparedInputs = Box()
+        let aiSpeaker = BookSpeaker(defaults: testDefaults) { cleaned, _ in
+            preparedInputs.append(cleaned)
+            return "\(cleaned) (hazır)"
+        }
+        var focusedRanges: [NSRange] = []
+        aiSpeaker.focus = { _, _, range in
+            if let range { focusedRanges.append(range) }
+        }
+        aiSpeaker.start(source: source, page: 1, pages: 1, title: "Sesli Test")
+        for _ in 0..<80 where focusedRanges.isEmpty || preparedInputs.snapshot().isEmpty {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertFalse(focusedRanges.isEmpty)
+        XCTAssertFalse(preparedInputs.snapshot().isEmpty)
+        aiSpeaker.stop()
+
+        // Unavailable / nil Apple Intelligence falls back cleanly to standard sentence-by-sentence mode.
+        let fallbackSpeaker = BookSpeaker(defaults: testDefaults) { _, _ in nil }
+        var fallbackFocused: [NSRange] = []
+        fallbackSpeaker.focus = { _, _, range in
+            if let range { fallbackFocused.append(range) }
+        }
+        fallbackSpeaker.start(source: source, page: 1, pages: 1, title: "Sesli Test")
+        for _ in 0..<80 where fallbackFocused.isEmpty {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertFalse(fallbackFocused.isEmpty)
+        fallbackSpeaker.stop()
+    }
+
     func testSpeechSegmentsUsePDFKitOffsets() {
         let text = "Fumiha 📖. Yeni bir sayfa açıldı!\n次のページです。"
         let ranges = BookSpeaker.sentences(in: text)
@@ -1346,6 +1420,15 @@ final class FumihaTests: XCTestCase {
             let highlight = try XCTUnwrap(host.layer.sublayers?.compactMap { $0 as? CAShapeLayer }
                 .first { $0.path?.contains(point) == true })
             XCTAssertEqual(pdf.convert(page.bounds(for: .cropBox), from: page), pageFrame)
+            @MainActor func adjust(_ side: String, _ index: Int) {
+                let rect = page.characterBounds(at: index)
+                let hit = pdf.convert(CGPoint(x: rect.midX, y: rect.midY), from: page)
+                controller.dispatch(action: "reader:adjust:\(side):\(hit.x * scale):\(hit.y * scale)")
+            }
+            adjust("end", 10)
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: ""), "Ada yolunda")
+            adjust("start", 4)
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: ""), "yolunda")
             controller.dispatch(action: "noteTool")
             XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "selectionNote")
             try await capture("Note")

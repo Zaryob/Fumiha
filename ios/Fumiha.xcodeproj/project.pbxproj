@@ -18,6 +18,7 @@
 		E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */; };
 		E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */; };
 		29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
+		AF4032597ECFFDCB09BEE878 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		297CB644B3722394DBB607A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		3138FAD41A834B35AC435424 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5FB77F27E9AE36515868FC75 /* Localizable.strings */; };
 		424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C871F0C7871D25C8F81753D9 /* BookStore.swift */; };
@@ -25,6 +26,7 @@
 		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
 		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
 		F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */; };
+		32BA4F4161A298701C177C98 /* FumihaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -35,10 +37,18 @@
 			remoteGlobalIDString = 8A2A30FF576852AA2A795DAE;
 			remoteInfo = Fumiha;
 		};
+		C805B6D373623CB7F39D1DA3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F74FDB41C4C4DE73C05D38B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8A2A30FF576852AA2A795DAE;
+			remoteInfo = Fumiha;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaTests.swift; sourceTree = "<group>"; };
+		3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaUITests.swift; sourceTree = "<group>"; };
 		249815DC50CF80FBD7E502BC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		4943E1A1807A9F65EBF24CC6 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		5CAD617420567A52568D6E63 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -47,6 +57,7 @@
 		B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CatalogDatabase.swift; sourceTree = "<group>"; };
 		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaIosBridge.swift; sourceTree = "<group>"; };
 		EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookSpeaker.swift; sourceTree = "<group>"; };
 		B323F5911C2E189A442B06BC /* PDFTextSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PDFTextSource.swift; sourceTree = "<group>"; };
@@ -68,6 +79,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07C7D197552AD2B9EC5D07CA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AF4032597ECFFDCB09BEE878 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -114,11 +133,21 @@
 			path = FumihaTests;
 			sourceTree = "<group>";
 		};
+		5B88D0B8E0375F2780241871 /* FumihaUITests */ = {
+			isa = PBXGroup;
+			children = (
+				3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */,
+			);
+			name = FumihaUITests;
+			path = FumihaUITests;
+			sourceTree = "<group>";
+		};
 		808EC0FEACEA4527A789862B /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				D4C14198C271D63EB70AEBAC /* Fumiha.app */,
 				EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */,
+				6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -147,6 +176,7 @@
 				FDA320824D7CDF2559A0A4D6 /* build-shared.sh */,
 				2692CE8E2FEBF29FA41BD090 /* Fumiha */,
 				5E550DD8612550D01ED5C8F5 /* FumihaTests */,
+				5B88D0B8E0375F2780241871 /* FumihaUITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -170,6 +200,24 @@
 			productName = FumihaTests;
 			productReference = EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		EEFE3F345E68DF75BA345221 /* FumihaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 541403B40CE477480969B083 /* Build configuration list for PBXNativeTarget "FumihaUITests" */;
+			buildPhases = (
+				93E5C91E0C42C09B4244AE2F /* Sources */,
+				07C7D197552AD2B9EC5D07CA /* Frameworks */,
+				8C84D4F810510019F0CEBB9E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BA4DB08D40169F22A764DF7C /* PBXTargetDependency */,
+			);
+			name = FumihaUITests;
+			productName = FumihaUITests;
+			productReference = 6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		8A2A30FF576852AA2A795DAE /* Fumiha */ = {
 			isa = PBXNativeTarget;
@@ -217,12 +265,20 @@
 			targets = (
 				8A2A30FF576852AA2A795DAE /* Fumiha */,
 				4F38C7127C629797D9B09865 /* FumihaTests */,
+				EEFE3F345E68DF75BA345221 /* FumihaUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		9650367616A75D609B69CEF3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8C84D4F810510019F0CEBB9E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -291,6 +347,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		93E5C91E0C42C09B4244AE2F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				32BA4F4161A298701C177C98 /* FumihaUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -299,6 +363,12 @@
 			name = Fumiha;
 			target = 8A2A30FF576852AA2A795DAE /* Fumiha */;
 			targetProxy = 180A3CC2E84EDFF620AB4267 /* PBXContainerItemProxy */;
+		};
+		BA4DB08D40169F22A764DF7C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Fumiha;
+			target = 8A2A30FF576852AA2A795DAE /* Fumiha */;
+			targetProxy = C805B6D373623CB7F39D1DA3 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -419,6 +489,22 @@
 			};
 			name = Debug;
 		};
+		CC1D7FE7A6E59B491E73BCAC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumihauitests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Fumiha;
+			};
+			name = Debug;
+		};
 		62438638C4B7FA1002D7419A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -531,6 +617,23 @@
 			};
 			name = Release;
 		};
+		3BBBC59C6F9790D3FAEB74E1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumihauitests;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Fumiha;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -557,6 +660,15 @@
 			buildConfigurations = (
 				DCCB67F7EBDAD8D8DEA1FFF4 /* Release */,
 				5B1292B28B9A3B1A26377BF7 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		541403B40CE477480969B083 /* Build configuration list for PBXNativeTarget "FumihaUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3BBBC59C6F9790D3FAEB74E1 /* Release */,
+				CC1D7FE7A6E59B491E73BCAC /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -1,6 +1,19 @@
 package io.github.zaryob.fumiha.ios
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,6 +104,14 @@ interface FumihaIosPlatform {
 class FumihaIosController(private val platform: FumihaIosPlatform) {
     var state: UiState by mutableStateOf(initialIosState())
     var coverRevision: Long by mutableLongStateOf(0L)
+
+    internal var handles by mutableStateOf<PdfHandles?>(null)
+
+    fun projectSelection(x1: Float, top: Float, height1: Float, x2: Float, bottom: Float, height2: Float) {
+        handles = if (height1 > 0 && height2 > 0) {
+            PdfHandles(Offset(x1, top), height1, Offset(x2, bottom), height2)
+        } else null
+    }
 
     fun currentState(): UiState = state
 
@@ -244,6 +265,8 @@ private fun FumihaIosAppRoot(
     platform: FumihaIosPlatform,
 ) {
     val state = controller.state
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+    var pageOrigin by remember { mutableStateOf(Offset.Zero) }
     val covers = remember(controller.coverRevision, platform) {
         CatalogCovers(controller.coverRevision) { id ->
             withContext(Dispatchers.Default) {
@@ -262,6 +285,7 @@ private fun FumihaIosAppRoot(
                     .fillMaxSize()
                     .background(Paper)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .onGloballyPositioned { rootOrigin = it.positionInRoot() }
                     .onSizeChanged { controller.updateOrientation(it.width > it.height) },
             ) {
                 when (state.s("screen")) {
@@ -287,7 +311,7 @@ private fun FumihaIosAppRoot(
                                 UIKitView(
                                     factory = { platform.createReaderPageView(bookId, page) },
                                     update = { view -> platform.updateReaderPageView(view, state) },
-                                    modifier = mod,
+                                    modifier = mod.onGloballyPositioned { pageOrigin = it.positionInRoot() },
                                 )
                             }
                         },
@@ -301,7 +325,14 @@ private fun FumihaIosAppRoot(
                         it.recognized, it.failed, controller::dispatch)
                 }
                 if (state.s("r.tool.mode").isNotEmpty()) {
-                    SharedReaderToolDialog(state = state, dispatch = controller::dispatch)
+                    val handles = controller.handles?.takeIf { state.s("r.tool.mode") == "selection" }
+                    val origin = pageOrigin - rootOrigin
+                    SharedReaderToolDialog(state = state, dispatch = controller::dispatch,
+                        selectionBottomPx = handles?.let { origin.y + it.end.y })
+                    if (handles != null) {
+                        PdfHandle(controller, origin, handles.start, handles.firstHeight, start = true)
+                        PdfHandle(controller, origin, handles.end, handles.lastHeight, start = false)
+                    }
                 }
                 if (controller.calibreState.visible) {
                     val calibre = controller.calibreState
@@ -326,13 +357,43 @@ private fun FumihaIosAppRoot(
     }
 }
 
+internal data class PdfHandles(val start: Offset, val firstHeight: Float, val end: Offset, val lastHeight: Float)
+
+/** Keep the hit targets above the menu's dismissal surface. Deltas stay relative to the
+ * original text edge even as PDFKit snaps the visible handle to the nearest character. */
+@Composable
+private fun PdfHandle(controller: FumihaIosController, origin: Offset, edge: Offset, height: Float, start: Boolean) {
+    val direction = if (start) -1f else 1f
+    val side = if (start) "start" else "end"
+    val anchor by rememberUpdatedState(edge - Offset(0f, direction * height / 2f))
+    Canvas(
+        Modifier.offset {
+            val center = origin + edge + Offset(0f, direction * 6.dp.toPx())
+            IntOffset(center.x.roundToInt() - 22.dp.roundToPx(), center.y.roundToInt() - 22.dp.roundToPx())
+        }.size(44.dp).testTag("pdf-handle-$side").pointerInput(controller, side) {
+            var point = Offset.Zero
+            detectDragGestures(
+                onDragStart = { point = anchor },
+            ) { change, delta ->
+                change.consume()
+                point += delta
+                controller.dispatch("reader:adjust:$side:${point.x}:${point.y}")
+            }
+        },
+    ) {
+        val blue = Color(0xFF007AFF)
+        drawLine(blue, center, center - Offset(0f, direction * (height + 6.dp.toPx())), 2.dp.toPx())
+        drawCircle(blue, radius = 6.dp.toPx())
+    }
+}
+
 private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
     Image.makeFromEncoded(bytes).toComposeImageBitmap()
 }.getOrNull()
 
 fun initialIosState(): UiState = initialCatalogState()
     .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0"))
-    .update("screen" to "library", "lib.view" to "cover")
+    .update("screen" to "library", "lib.view" to "cover", "r.quick" to false)
 
 fun applyCatalogSnapshot(
     state: UiState,

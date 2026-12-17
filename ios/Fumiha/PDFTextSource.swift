@@ -61,7 +61,7 @@ struct PageWords: Codable, Sendable {
         let range = NSUnionRange(items[indices.lowerBound].range, items[indices.upperBound].range)
         guard NSMaxRange(range) <= text.utf16.count else { return nil }
         return PDFTextTarget(page: number, text: (text as NSString).substring(with: range),
-                             bounds: items[indices].map(\.rect), offset: range.location)
+                             bounds: items[indices].map(\.rect), offset: range.location, scan: self)
     }
 
     init(embedded text: String) {

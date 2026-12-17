@@ -1,13 +1,20 @@
 import AVFoundation
 import MediaPlayer
 import NaturalLanguage
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 /// One sentence at a time, like Sift. A page is fetched only when speech reaches it.
+/// Uses Apple Intelligence (`FoundationModels`) to prepare natural spoken sentences when available,
+/// and falls back seamlessly to Sift's assistive/neural `AVSpeechSynthesizer` pipeline sentence-by-sentence.
 @MainActor
 final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
     private var utterance: AVSpeechUtterance?
     private var pending: Task<Void, Never>?
+    private var prepareTask: Task<Void, Never>?
+    private var prefetchTask: Task<Void, Never>?
     private var timer: Task<Void, Never>?
     private var source: (any BookTextReading)?
     private var page = 0
@@ -16,23 +23,37 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var words = PageWords(embedded: "")
     private var sentences: [NSRange] = []
     private var index = 0
+    private var detectedLanguage = Locale.preferredLanguages.first ?? "en-US"
+    private var preparedSentences: [Int: String] = [:]
+    private var playbackToken = 0
     private var voice: AVSpeechSynthesisVoice?
+    private var fallback: AVSpeechSynthesisVoice?
+    private var canRetry = false
+    private let defaults: UserDefaults
+    private let customIntelligencePreparer: (@Sendable (String, String) async -> String?)?
+    var voiceName: String { voice?.name ?? "" }
     private var commands: [(MPRemoteCommand, Any)] = []
     private var sessionActive = false
     private(set) var paused = false
     private(set) var sleepMinutes = 0
     private(set) var speed = 1.0
-    private(set) var voiceID = UserDefaults.standard.string(forKey: "speech.voice") ?? "device"
+    private(set) var voiceID: String
     var active: Bool { source != nil }
     var waiting: Bool { pending != nil }
     var changed: () -> Void = {}
     var focus: (Int, PageWords, NSRange?) -> Void = { _, _, _ in }
     var failed: (String) -> Void = { _ in }
 
-    override init() {
+    init(
+        defaults: UserDefaults = .standard,
+        intelligencePreparer: (@Sendable (String, String) async -> String?)? = nil
+    ) {
+        self.defaults = defaults
+        self.customIntelligencePreparer = intelligencePreparer
+        voiceID = defaults.string(forKey: "speech.voice") ?? "device"
         super.init()
         synthesizer.delegate = self
-        let saved = UserDefaults.standard.double(forKey: "speech.speed")
+        let saved = defaults.double(forKey: "speech.speed")
         if (0.5...3).contains(saved) { speed = saved }
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted),
             name: AVAudioSession.interruptionNotification, object: nil)
@@ -92,8 +113,13 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func cancelSentence() {
+        playbackToken &+= 1
         pending?.cancel()
         pending = nil
+        prepareTask?.cancel()
+        prepareTask = nil
+        prefetchTask?.cancel()
+        prefetchTask = nil
         utterance = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
@@ -101,6 +127,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private func load(_ number: Int, backwards: Bool = false, from selection: StartPosition? = nil) {
         guard let source else { return }
         cancelSentence()
+        preparedSentences.removeAll(keepingCapacity: false)
         sentences = []
         page = number
         pending = Task {
@@ -109,7 +136,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                 while (1...pages).contains(target) {
                     let result = try await source.read(target)
                     try Task.checkCancellation()
-                    let parts = Self.sentences(in: result.text)
+                    let parts = Self.sentences(in: result.text, joinWrappedLines: source is PDFTextSource)
                     if !parts.isEmpty {
                         page = target
                         words = result
@@ -121,7 +148,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                             let origin = max(start, parts[i].location)
                             sentences[i] = NSRange(location: origin, length: NSMaxRange(parts[i]) - origin)
                         }
-                        voice = selectedVoice(for: result.text)
+                        chooseVoice(for: result.text)
                         pending = nil
                         play()
                         return
@@ -168,6 +195,9 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func cancelCurrentUtterance() {
+        playbackToken &+= 1
+        prepareTask?.cancel()
+        prepareTask = nil
         utterance = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
@@ -175,14 +205,14 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     func setSpeed(_ value: Double) {
         guard value.isFinite else { return }
         speed = (min(3, max(0.5, value)) * 10).rounded() / 10
-        UserDefaults.standard.set(speed, forKey: "speech.speed")
+        defaults.set(speed, forKey: "speech.speed")
         restartSentence()
     }
 
     func setVoice(_ id: String) {
         voiceID = id
-        UserDefaults.standard.set(id, forKey: "speech.voice")
-        voice = selectedVoice(for: words.text)
+        defaults.set(id, forKey: "speech.voice")
+        chooseVoice(for: words.text)
         restartSentence()
     }
 
@@ -207,8 +237,11 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private func play() {
         guard active, sentences.indices.contains(index) else { return }
         let range = sentences[index]
-        focus(page, words, range)
-        guard !paused else { changed(); return }
+        if paused {
+            focus(page, words, range)
+            changed()
+            return
+        }
         if !sessionActive {
             do {
                 let audio = AVAudioSession.sharedInstance()
@@ -222,14 +255,79 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                 return
             }
         }
-        let sentence = AVSpeechUtterance(string: (words.text as NSString).substring(with: range))
+        let rawText = (words.text as NSString).substring(with: range)
+        let cleaned = Self.cleanSpokenSentence(rawText)
+        let useIntelligence = customIntelligencePreparer != nil || Self.isAppleIntelligenceReady(for: detectedLanguage)
+        if useIntelligence {
+            if let cached = preparedSentences[index] {
+                speakPrepared(cached, range: range)
+                prefetchNextSentence(after: index)
+                return
+            }
+            let currentIdx = index
+            let token = playbackToken
+            let lang = detectedLanguage
+            focus(page, words, range)
+            prepareTask?.cancel()
+            prepareTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let prepared = await self.prepareSpokenSentence(rawText, cleaned: cleaned, language: lang)
+                guard !Task.isCancelled, self.active, !self.paused, self.playbackToken == token, self.index == currentIdx else { return }
+                self.preparedSentences[currentIdx] = prepared
+                self.prepareTask = nil
+                self.speakPrepared(prepared, range: range)
+                self.prefetchNextSentence(after: currentIdx)
+            }
+            publish()
+            return
+        }
+        speakPrepared(cleaned, range: range)
+    }
+
+    private func speakPrepared(_ spokenText: String, range: NSRange) {
+        guard active, !paused, sentences.indices.contains(index) else { return }
+        let sentence = AVSpeechUtterance(string: spokenText)
+        let useAssistive = voice == nil && voiceID == "device"
         sentence.voice = voice
-        sentence.prefersAssistiveTechnologySettings = voiceID == "device" && speed == 1 && voice == nil
-        sentence.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
-        sentence.postUtteranceDelay = 0.12
+        sentence.prefersAssistiveTechnologySettings = useAssistive
+        // Leave rate untouched at 1.0x when using system assistive/Siri/Personal voice, matching Sift's ArticleSpeaker.
+        if !useAssistive || abs(speed - 1.0) >= 0.01 {
+            sentence.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
+        }
+        sentence.preUtteranceDelay = index == 0 ? 0 : 0.04
+        let next = sentences.indices.contains(index + 1) ? sentences[index + 1].location : words.text.utf16.count
+        let gap = NSRange(location: NSMaxRange(range), length: max(0, next - NSMaxRange(range)))
+        let paragraphEnd = (words.text as NSString).rangeOfCharacter(from: .newlines, options: [], range: gap).location != NSNotFound
+        sentence.postUtteranceDelay = paragraphEnd ? 0.28 : 0.12
         utterance = sentence
         synthesizer.speak(sentence)
         publish()
+    }
+
+    private func prefetchNextSentence(after currentIdx: Int) {
+        let nextIdx = currentIdx + 1
+        guard sentences.indices.contains(nextIdx), preparedSentences[nextIdx] == nil else { return }
+        let nextRange = sentences[nextIdx]
+        let raw = (words.text as NSString).substring(with: nextRange)
+        let cleaned = Self.cleanSpokenSentence(raw)
+        let lang = detectedLanguage
+        let pageNum = page
+        prefetchTask?.cancel()
+        prefetchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let prepared = await self.prepareSpokenSentence(raw, cleaned: cleaned, language: lang)
+            guard !Task.isCancelled, self.active, self.page == pageNum else { return }
+            self.preparedSentences[nextIdx] = prepared
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard let current = self.utterance, ObjectIdentifier(current) == id,
+                  self.sentences.indices.contains(self.index) else { return }
+            self.focus(self.page, self.words, self.sentences[self.index])
+        }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
@@ -247,6 +345,15 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         let id = ObjectIdentifier(utterance)
         Task { @MainActor in
             guard let current = self.utterance, ObjectIdentifier(current) == id else { return }
+            // Intentional pauses, skips, speed changes and stops already retired their utterance.
+            if self.canRetry || self.voice != nil {
+                self.canRetry = false
+                self.voice = self.fallback
+                self.fallback = nil
+                self.utterance = nil
+                self.play()
+                return
+            }
             self.stop()
         }
     }
@@ -285,7 +392,19 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     /// UTF-16 offsets line up with PDFKit selections, including Japanese and supplementary characters.
-    nonisolated static func sentences(in text: String) -> [NSRange] {
+    nonisolated static func sentences(in original: String, joinWrappedLines: Bool = false) -> [NSRange] {
+        // PDFKit and Vision insert line breaks inside sentences. Replace only soft breaks,
+        // preserving the original UTF-16 offsets used to paint the matching glyphs.
+        var text = original
+        if joinWrappedLines {
+            let breaks = try! NSRegularExpression(pattern: #"(?<=[\p{L}\p{M}\p{N},;])\h*(\r\n|\r|\n)\h*(?=[\p{Ll}\p{N}])"#)
+            let buffer = NSMutableString(string: original)
+            for match in breaks.matches(in: original, range: NSRange(location: 0, length: buffer.length)) {
+                let newline = match.range(at: 1)
+                buffer.replaceCharacters(in: newline, with: String(repeating: " ", count: newline.length))
+            }
+            text = buffer as String
+        }
         var parts: [NSRange] = []
         text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
             guard let start = text[range].firstIndex(where: { !$0.isWhitespace }),
@@ -298,14 +417,141 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         return parts
     }
 
-    private func selectedVoice(for text: String) -> AVSpeechSynthesisVoice? {
-        if voiceID != "device", let chosen = AVSpeechSynthesisVoice(identifier: voiceID) { return chosen }
-        guard let language = NLLanguageRecognizer.dominantLanguage(for: String(text.prefix(2000)))?.rawValue,
-              Locale.current.language.languageCode?.identifier != language else { return nil }
-        let matching = AVSpeechSynthesisVoice.speechVoices().filter {
-            Locale.Language(identifier: $0.language).languageCode?.identifier == language
+    struct VoiceOption {
+        let id: String
+        let language: String
+        let quality: AVSpeechSynthesisVoiceQuality
+    }
+
+    /// Prefer installed voices of the book's language, even when it matches the device language.
+    static func preferredVoice(for language: String, among options: [VoiceOption]) -> String? {
+        let requested = Locale.Language(identifier: language)
+        let matching = options.filter {
+            let candidate = Locale.Language(identifier: $0.language)
+            return candidate.languageCode == requested.languageCode && candidate.script == requested.script
         }
-        return matching.first { $0.quality == .premium } ?? matching.first { $0.quality == .enhanced }
-            ?? AVSpeechSynthesisVoice(language: language)
+        for quality in [AVSpeechSynthesisVoiceQuality.premium, .enhanced] {
+            let tier = matching.filter { $0.quality == quality }
+            if let choice = tier.first(where: { Locale.Language(identifier: $0.language).region == requested.region }) ?? tier.first {
+                return choice.id
+            }
+        }
+        return nil
+    }
+
+    private func chooseVoice(for text: String) {
+        canRetry = false
+        fallback = nil
+        if voiceID != "device", let chosen = AVSpeechSynthesisVoice(identifier: voiceID) {
+            voice = chosen
+            canRetry = true
+            detectedLanguage = chosen.language
+            return
+        }
+        let system = Locale.preferredLanguages.first ?? AVSpeechSynthesisVoice.currentLanguageCode()
+        let detected = NLLanguageRecognizer.dominantLanguage(for: String(text.prefix(2000)))?.rawValue ?? system
+        let same = Locale.Language(identifier: system).isEquivalent(to: Locale.Language(identifier: detected))
+        let language = same ? system : detected
+        detectedLanguage = language
+        let available = AVSpeechSynthesisVoice.speechVoices().filter {
+            !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice)
+        }
+        let options = available.map { VoiceOption(id: $0.identifier, language: $0.language, quality: $0.quality) }
+        let preferred = Self.preferredVoice(for: language, among: options)
+        let standard = available.first {
+            $0.quality == .default && Locale.Language(identifier: $0.language).isEquivalent(to: Locale.Language(identifier: language))
+        }
+        fallback = same ? nil : standard ?? AVSpeechSynthesisVoice(language: language)
+        if same {
+            // Like Sift's ArticleSpeaker: keep voice nil on the device's system language unless a
+            // .premium neural voice is explicitly installed, so Personal Voice / Siri Spoken Content applies.
+            if let preferred, let installed = AVSpeechSynthesisVoice(identifier: preferred), installed.quality == .premium {
+                voice = installed
+                canRetry = true
+            } else {
+                voice = nil
+            }
+        } else if let preferred, let installed = AVSpeechSynthesisVoice(identifier: preferred) {
+            voice = installed
+            canRetry = installed.identifier != fallback?.identifier
+        } else {
+            voice = fallback
+        }
+    }
+
+    // MARK: - Apple Intelligence & Rule-Based Spoken Text Preparation
+
+    nonisolated static func cleanSpokenSentence(_ raw: String) -> String {
+        var text = raw.replacingOccurrences(
+            of: #"(\p{L})-\s*(\r\n|\r|\n)\s*(\p{Ll})"#,
+            with: "$1$3",
+            options: .regularExpression
+        )
+        text = text.components(separatedBy: .newlines).joined(separator: " ")
+        text = text.replacingOccurrences(
+            of: #"(\p{Ll}{2,}[.!?…])(\p{Lu})"#,
+            with: "$1 $2",
+            options: .regularExpression
+        )
+        return text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    private func prepareSpokenSentence(_ raw: String, cleaned: String, language: String) async -> String {
+        guard !cleaned.isEmpty else { return cleaned }
+        let result: String?
+        if let customIntelligencePreparer {
+            result = await customIntelligencePreparer(cleaned, language)
+        } else {
+            result = await Self.prepareWithAppleIntelligence(cleaned, language: language)
+        }
+        guard let candidate = result?.trimmingCharacters(in: .whitespacesAndNewlines),
+              Self.isValidSpokenRewrite(candidate, original: cleaned)
+        else {
+            return cleaned
+        }
+        return candidate
+    }
+
+    nonisolated static func isValidSpokenRewrite(_ candidate: String, original: String) -> Bool {
+        guard !candidate.isEmpty else { return false }
+        let minLen = max(1, Int(Double(original.count) * 0.4))
+        let maxLen = max(original.count + 48, Int(Double(original.count) * 2.2))
+        return candidate.count >= minLen && candidate.count <= maxLen
+    }
+
+    nonisolated static func isAppleIntelligenceReady(for language: String) -> Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let model = SystemLanguageModel.default
+            guard model.availability == .available else { return false }
+            let locale = Locale(identifier: language)
+            return model.supportsLocale(locale)
+        }
+        #endif
+        return false
+    }
+
+    nonisolated private static func prepareWithAppleIntelligence(_ sentence: String, language: String) async -> String? {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let model = SystemLanguageModel.default
+            guard model.availability == .available, model.supportsLocale(Locale(identifier: language)) else {
+                return nil
+            }
+            do {
+                let session = LanguageModelSession(instructions: """
+                    You prepare a single extracted book sentence for natural text-to-speech playback.
+                    Keep the exact meaning, names, numbers, and original language (\(language)).
+                    Fix split words, PDF line breaks, OCR spacing errors, or awkward punctuation for natural speech.
+                    Never add new facts, explanations, quotes, or commentary. Return only the spoken sentence.
+                    """)
+                let response = try await session.respond(to: sentence)
+                return response.content
+            } catch {
+                return nil
+            }
+        }
+        #endif
+        return nil
     }
 }

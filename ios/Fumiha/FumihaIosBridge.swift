@@ -96,7 +96,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var calibreHistory: [CalibreUiFeed] = []
     private var dictionaryPendingRemoval: DictionarySource?
     private var stopScan = false
-    private let speaker = BookSpeaker()
+    private let speaker: BookSpeaker
     private let dictionaryStore: DictionaryStore
     private var annotations: [CatalogAnnotationRecord] = []
     private var pageMarks: [PDFAnnotation] = []
@@ -118,6 +118,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     init(store: BookStore = BookStore(), defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
+        self.speaker = BookSpeaker(defaults: defaults)
         self.dictionaryStore = DictionaryStore(root: store.root)
         super.init()
         restorePreferences()
@@ -459,6 +460,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(pageNumber),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
+        }
+
+        host.onSelectionEdges = { [weak self, weak host] first, last in
+            guard let self, let host, self.activeHostView === host else { return }
+            let scale = host.traitCollection.displayScale
+            self.controller.projectSelection(x1: Float(first.minX * scale), top: Float(first.minY * scale),
+                height1: Float(first.height * scale), x2: Float(last.maxX * scale), bottom: Float(last.maxY * scale),
+                height2: Float(last.height * scale))
         }
 
         host.onFlowSelection = { [weak self, weak host] text, offset in
@@ -1561,6 +1570,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
+        case "adjust":
+            let parts = arg.split(separator: ":")
+            guard parts.count == 3, parts[0] == "start" || parts[0] == "end",
+                  let x = Double(parts[1]), let y = Double(parts[2]), x.isFinite, y.isFinite,
+                  state.s(path: "r.tool.mode", default: "") == "selection",
+                  let host = activeHostView, let selection = pdfSelection, let document = activePdfDocument else { return true }
+            let scale = max(host.traitCollection.displayScale, 1)
+            let point = CGPoint(x: x / scale, y: y / scale)
+            guard let hit = host.pdfPoints(from: point, to: nil), hit.page.document === document,
+                  document.index(for: hit.page) + 1 == selection.page,
+                  let target = selection.movingHandle(start: parts[0] == "start", to: hit.start, on: hit.page)
+            else { return true }
+            if host.pdfView.currentSelection != nil { host.pdfView.clearSelection() }
+            presentSelection(target)
+            return true
+
         case "select":
             selectionTask?.cancel()
             let coords = arg.split(separator: ":").compactMap { Double($0) }
@@ -1876,6 +1901,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "r.pdf.sharpen": Int(state.i(path: "r.pdf.sharpen", default: 0)),
             "r.pdf.watermark": Int(state.i(path: "r.pdf.watermark", default: 0)),
             "r.pdf.contrast": Int(state.i(path: "r.pdf.contrast", default: 0)),
+            "r.quick": state.b(path: "r.quick", default: false),
+            "r.qb": state.strings(path: "r.qb"),
             "r.pen.tool": state.s(path: "r.pen.tool", default: "pen"),
             "r.pen.w": Int(state.i(path: "r.pen.w", default: 3)),
             "r.pen.color": state.s(path: "r.pen.color", default: "#1E1D1B"),
@@ -1967,7 +1994,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func syncSpeech() {
-        let name = speaker.voiceID == "device" ? "" : AVSpeechSynthesisVoice(identifier: speaker.voiceID)?.name ?? ""
+        let name = speaker.voiceName
         controller.speechState(active: speaker.active, paused: speaker.paused, waiting: speaker.waiting,
                                speed: speaker.speed, sleep: Int32(speaker.sleepMinutes), voice: speaker.voiceID, name: name)
     }
@@ -2000,9 +2027,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } else {
             let original = (page.string ?? "") as NSString
             let offset = original.range(of: words.text).location
-            guard offset != NSNotFound, let selection = page.selection(for:
-                NSRange(location: offset + range.location, length: range.length)) else { return }
-            speechTarget = PDFTextTarget(selection: selection, on: page, number: number)
+            if offset != NSNotFound,
+               let selection = page.selection(for: NSRange(location: offset + range.location, length: range.length)),
+               let target = PDFTextTarget(selection: selection, on: page, number: number)
+            {
+                speechTarget = target
+            } else {
+                let rawSlice = (words.text as NSString).substring(with: range)
+                let cleanedSlice = BookSpeaker.cleanSpokenSentence(rawSlice)
+                let directRange = original.range(of: rawSlice.trimmingCharacters(in: .whitespacesAndNewlines))
+                if directRange.location != NSNotFound,
+                   let selection = page.selection(for: directRange),
+                   let target = PDFTextTarget(selection: selection, on: page, number: number)
+                {
+                    speechTarget = target
+                } else if !cleanedSlice.isEmpty,
+                          let match = activePdfDocument?.findString(cleanedSlice, withOptions: .caseInsensitive)
+                              .first(where: { $0.pages.contains(page) }),
+                          let target = PDFTextTarget(selection: match, on: page, number: number)
+                {
+                    speechTarget = target
+                }
+            }
         }
     }
 
