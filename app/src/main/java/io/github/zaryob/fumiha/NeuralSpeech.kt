@@ -46,7 +46,7 @@ private fun neuralVoice(preferred: String) = preferred.removePrefix(NEURAL_VOICE
 
 /** How many letters of [texts] are still to be made in full quality; the rest was prepared before. */
 internal fun PreparedSpeech.lettersLeft(texts: List<String>, preferred: String, locale: Locale): Int = texts.sumOf { text ->
-    val parts = breaths(text)
+    val parts = breaths(text, breathLetters(locale))
     parts.withIndex().sumOf { (index, part) ->
         val last = index == parts.lastIndex
         if (has(key(neuralVoice(preferred), neuralPrompt(part, locale, continuing = !last), last))) 0 else part.length
@@ -68,12 +68,23 @@ internal fun neuralPrompt(text: String, locale: Locale, continuing: Boolean = fa
         .replace(Regex("""[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}♥☆♡©\\]"""), "")
         .replace(Regex("""\s+([,.!?;:'])"""), "$1")
         .replace(Regex("""\s+"""), " ").trim()
+        // Two kana of the old spelling the voice was never taught; they sound like these.
+        .replace('ゑ', 'え').replace('ヱ', 'エ')
     if (plain.isEmpty()) return ""
-    if (continuing && plain.last().isLetterOrDigit()) plain += ","
-    if (plain.last() !in ".!?;:,'\")}…。」』】〉》") plain += "."
+    if (continuing && plain.last().isLetterOrDigit()) plain += if (locale.language == "ja") "、" else ","
+    if (plain.last() !in ".!?;:,'\")}…。、」』】〉》") plain += "."
     val language = locale.language.let { if (it in neuralLanguages) it else "na" }
     return "<$language>$plain</$language>"
 }
+
+/** The numbers the voice knows the letters of [prompt] by, in [known]. What it was never taught has none and is left out. */
+internal fun neuralLetters(prompt: String, known: LongArray): LongArray =
+    prompt.codePoints().toArray().map { known.getOrElse(it) { -1L } }.filter { it >= 0 }.toLongArray()
+
+/** The letters of [prompt] the voice was never taught, each once: they leave a gap in what it says. */
+internal fun untaughtLetters(prompt: String, known: LongArray): String =
+    prompt.codePoints().toArray().filter { Character.isLetterOrDigit(it) && known.getOrElse(it) { -1L } < 0 }.distinct()
+        .joinToString("") { String(Character.toChars(it)) }
 
 /**
  * Reads aloud with a voice made on the device by a small neural network. While one sentence sounds
@@ -168,7 +179,6 @@ internal class NeuralSpeech(
     @Volatile private var quiet = true
     /** When a sentence was asked for in silence; 0 once it is heard. */
     @Volatile private var askedAt = 0L
-
     override suspend fun voices(): List<OfflineVoice> = emptyList()
 
     override suspend fun prepare(locale: Locale, preferred: String): Boolean = scope.async {
@@ -362,7 +372,7 @@ internal class NeuralSpeech(
             try {
                 if (entry.dropped) continue
                 making = entry
-                val parts = breaths(entry.text)
+                val parts = breaths(entry.text, breathLetters(locale))
                 var offset = 0
                 for ((index, part) in parts.withIndex()) {
                     if (entry.dropped) break
@@ -420,7 +430,7 @@ internal class NeuralSpeech(
         val caller = currentCoroutineContext()
         opening?.await()
         for ((index, text) in texts.withIndex()) {
-            val parts = breaths(text)
+            val parts = breaths(text, breathLetters(locale))
             for ((at, part) in parts.withIndex()) {
                 caller.ensureActive()
                 scope.async {
@@ -442,8 +452,9 @@ internal class NeuralSpeech(
      */
     private fun wave(text: String, last: Boolean, steps: Int, measured: Boolean, dropped: () -> Boolean): ShortArray? {
         val voice = checkNotNull(style)
-        val ids = neuralPrompt(text, locale, continuing = !last).codePoints().toArray()
-            .map { letters.getOrElse(it) { -1L } }.filter { it >= 0 }.toLongArray()
+        val prompt = neuralPrompt(text, locale, continuing = !last)
+        val ids = neuralLetters(prompt, letters)
+        untaughtLetters(prompt, letters).takeIf { it.isNotEmpty() }?.let { android.util.Log.w("Fumiha", "The voice cannot say: $it") }
         if (ids.isEmpty()) return ShortArray(0)
         val began = System.nanoTime()
         val opened = mutableListOf<AutoCloseable>()

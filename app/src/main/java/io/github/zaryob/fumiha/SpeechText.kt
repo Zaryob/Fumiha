@@ -56,6 +56,8 @@ internal fun speechSegments(text: String, locale: Locale): Sequence<SpeechSegmen
             if (last == '.' && continuesAfterPeriod(flat.substring(maxOf(start, to - 32), to), flat[end])) continue
             // “Geldin mi?” diye sordu.
             if (last in "”’»\"" && flat[end].isLowerCase()) continue
+            // 「何だ？」と聞いた。 What was said is followed by the particle that quotes it.
+            if (last in "」』" && flat[end] in "とっ") continue
         }
         while (start < to) {
             while (start < to && text[start].isWhitespace()) start++
@@ -76,6 +78,15 @@ private val conjunctions = setOf("ve", "veya", "ama", "fakat", "ancak", "çünk�
 private val attachedWords = setOf("de", "da", "ki", "mi", "mı", "mu", "mü", "ile", "için", "gibi", "kadar")
 private val titlesBeforeName = setOf("Profesör", "Doktor", "Doçent", "Sayın")
 
+// Japanese and Chinese are written without spaces: a breath ends after one of these, and never
+// before one of them or before a closing bracket.
+private const val WIDE_STOPS = "、。，．！？；：…‥"
+private const val WIDE_CLOSERS = "」』）〕］｝〉》】〙〗’”)]}"
+
+/** Whether a word is likely to begin with [next] after [before]: Japanese particles and endings are written in hiragana. */
+private fun wordSeam(before: Char, next: Char) =
+    before in '\u3041'..'\u3096' && (next in '\u30a1'..'\u30fa' || next in '\u4e00'..'\u9fff' || next in '\u3400'..'\u4dbf')
+
 /** Prefer a clause, then a conjunction, then a word boundary. Never split decimal numbers or times. */
 private fun speechCut(text: String, start: Int, end: Int, limit: Int, preferred: Int = limit): Int {
     val last = minOf(start + limit, end - 1)
@@ -85,8 +96,18 @@ private fun speechCut(text: String, start: Int, end: Int, limit: Int, preferred:
     var join = -1
     var word = -1
     var space = -1
+    var seam = -1
     for (i in start + 1..last) {
-        if (!text[i].isWhitespace() || text[i - 1].isWhitespace()) continue
+        if (!text[i].isWhitespace()) {
+            if (i - start < minimum || end - i < minimum) continue
+            if (text[i - 1] in WIDE_STOPS) {
+                if (text[i] !in WIDE_STOPS && text[i] !in WIDE_CLOSERS && (clause < 0 || i <= target)) clause = i
+            } else if (i >= start + limit / 2 && wordSeam(text[i - 1], text[i])) {
+                seam = i
+            }
+            continue
+        }
+        if (text[i - 1].isWhitespace()) continue
         space = i
         if (i - start < minimum || end - i < minimum) continue
         if (text[i - 1] in ",;:—–") {
@@ -111,7 +132,8 @@ private fun speechCut(text: String, start: Int, end: Int, limit: Int, preferred:
         join > start -> join
         word > start -> word
         space > start -> space
-        // A run without spaces (for example CJK text) still has to fit the engine.
+        seam > start -> seam
+        // A run without spaces or stops still has to fit the engine.
         text[last].isLowSurrogate() -> last - 1
         else -> last
     }
@@ -122,7 +144,7 @@ private fun speechCut(text: String, start: Int, end: Int, limit: Int, preferred:
  * sooner sounds broken. Only one longer than the voice can take at once, [limit] letters, is said
  * in breaths, cut where the sentence itself pauses wherever it can be.
  */
-internal fun breaths(text: String, limit: Int = 260): List<String> = buildList {
+internal fun breaths(text: String, limit: Int = BREATH_LETTERS): List<String> = buildList {
     require(limit >= 2)
     val end = text.trimEnd().length
     var start = 0
@@ -135,6 +157,16 @@ internal fun breaths(text: String, limit: Int = 260): List<String> = buildList {
     }
 }
 
+/** How many letters a breath holds at most, in a language written with an alphabet. */
+internal const val BREATH_LETTERS = 260
+
+/**
+ * How many letters a breath of [locale] holds at most. A letter of Japanese or Korean says as much
+ * as two or three of an alphabet, and the voice was taught on breaths that much shorter.
+ */
+internal fun breathLetters(locale: Locale) = if (locale.language in denseLanguages) 120 else BREATH_LETTERS
+
+private val denseLanguages = setOf("ja", "ko", "zh")
 /** The engine counts characters in the pronunciation, while page boundaries refer to printed text. */
 internal fun speechOffset(text: String, offset: Int, locale: Locale): Int {
     // Include the first letter on the new page. It can change the pronunciation of a

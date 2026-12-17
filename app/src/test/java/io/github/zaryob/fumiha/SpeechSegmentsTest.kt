@@ -154,4 +154,57 @@ class SpeechSegmentsTest {
         assertEquals(text, chunks.joinToString(""))
         assertTrue(chunks.all { it.length <= 260 && !it.first().isLowSurrogate() && !it.last().isHighSurrogate() })
     }
+
+    @Test fun japaneseSentencesEndAtTheirOwnStops() {
+        val text = "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。「何だ、これは？」と聞いた。"
+        assertEquals(
+            listOf("吾輩は猫である。", "名前はまだ無い。", "どこで生れたかとんと見当がつかぬ。", "「何だ、これは？」と聞いた。"),
+            speechSentences(text, Locale.JAPANESE).toList(),
+        )
+    }
+
+    @Test fun aLongJapaneseSentenceIsCutAfterItsCommas() {
+        val clauses = "山路を登りながら、こう考えた、智に働けば角が立つ、情に棹させば流される、意地を通せば窮屈だ、"
+        val text = clauses.repeat(6) + "とかくに人の世は住みにくい。"
+        val limit = breathLetters(Locale.JAPANESE)
+        assertEquals(120, limit)
+        assertEquals(120, breathLetters(Locale.KOREAN))
+        assertEquals(260, breathLetters(Locale.forLanguageTag("tr")))
+        val parts = breaths(text, limit)
+        assertTrue(parts.size >= 3)
+        assertEquals(text, parts.joinToString(""))
+        assertTrue(parts.toString(), parts.all { it.length <= limit })
+        assertTrue(parts.toString(), parts.dropLast(1).all { it.endsWith("、") })
+        // A quotation is not parted from the stop that closes it.
+        val quoted = "彼は「そうだ、それでいいのだ、きっとそうなのだ。」と" + "静かに何度も何度も繰り返して".repeat(4) + "言った。"
+        breaths(quoted, 40).drop(1).forEach { part -> assertTrue(part, part.first() !in "」。、") }
+    }
+
+    @Test fun japaneseWithoutStopsIsCutWhereAWordBegins() {
+        val text = "これは句読点のない長い文でどこにも切れ目がなく".repeat(12)
+        val parts = breaths(text, breathLetters(Locale.JAPANESE))
+        assertEquals(text, parts.joinToString(""))
+        assertTrue(parts.all { it.length <= 120 })
+        parts.zipWithNext { before, next ->
+            assertTrue("$before | $next", before.last() in 'ぁ'..'ゖ' && next.first() !in 'ぁ'..'ゖ')
+        }
+    }
+
+    @Test fun theNaturalVoiceHearsAJapaneseBreathEndInItsOwnComma() {
+        val japanese = Locale.JAPANESE
+        fun taught(text: String) = "<ja>" + java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKD) + "</ja>"
+        assertEquals(taught("吾輩は猫である、"), neuralPrompt("吾輩は猫である", japanese, continuing = true))
+        assertEquals(taught("こう考えた、"), neuralPrompt("こう考えた、", japanese, continuing = true))
+        assertEquals(taught("名前はまだ無い。"), neuralPrompt("名前はまだ無い。", japanese))
+        assertEquals(taught("こえをきく."), neuralPrompt("こゑをきく", japanese))
+    }
+
+    @Test fun lettersTheVoiceWasNeverTaughtAreLeftOutAndTold() {
+        val known = LongArray(0x3100) { -1L }
+        "<ja>/ねこ。".forEachIndexed { index, letter -> known[letter.code] = index + 1L }
+        assertEquals(listOf(1L, 2L, 3L, 4L, 6L, 7L, 8L, 1L, 5L, 2L, 3L, 4L), neuralLetters("<ja>ねこ。</ja>", known).toList())
+        assertEquals("", untaughtLetters("<ja>ねこ。</ja>", known))
+        assertEquals(listOf(6L, 7L, 8L), neuralLetters("ね鑢こ𠮟。", known).toList())
+        assertEquals("鑢𠮟", untaughtLetters("ね鑢こ鑢𠮟。", known))
+    }
 }
