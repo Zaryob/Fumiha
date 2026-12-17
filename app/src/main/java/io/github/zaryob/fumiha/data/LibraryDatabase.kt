@@ -577,6 +577,14 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         arrayOf(notebookId),
     ) { getInt(0) to getString(1) }
 
+    /** Every paper the user brought that a page of any notebook, in the bin too, stands on. */
+    fun customTemplatesOnPages(): Set<String> = readableDatabase.rows(
+        "SELECT payload FROM study_pages WHERE instr(payload, ?) > 0",
+        arrayOf("\"template\":\"custom:"),
+    ) { getString(0) }.flatMapTo(HashSet()) { payload ->
+        CUSTOM_TEMPLATE_ON_PAGE.findAll(payload).map { it.groupValues[1] }.asIterable()
+    }
+
     fun allStudyPages(): List<Triple<String, Int, String>> = readableDatabase.rows(
         "SELECT notebook_id, page, payload FROM study_pages " +
             "WHERE notebook_id IN (SELECT id FROM study_notebooks WHERE deleted_at = 0) ORDER BY notebook_id ASC, page ASC",
@@ -906,3 +914,5 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         }
     }
 }
+
+private val CUSTOM_TEMPLATE_ON_PAGE = Regex(""""template":"(custom:[^"]+)"""")

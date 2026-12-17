@@ -344,6 +344,10 @@ class LibraryRepository private constructor(private val context: Context) {
         mutex.withLock { database.studyPages(notebookId) }
     }
 
+    internal suspend fun customTemplatesOnPages(): Set<String> = withContext(Dispatchers.IO) {
+        mutex.withLock { database.customTemplatesOnPages() }
+    }
+
     internal suspend fun allStudyPages(): List<Triple<String, Int, String>> = withContext(Dispatchers.IO) {
         mutex.withLock { database.allStudyPages() }
     }

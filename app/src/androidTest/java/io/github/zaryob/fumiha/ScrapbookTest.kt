@@ -984,12 +984,22 @@ class ScrapbookTest {
             val pngs = papers.map { File(context.filesDir, "templates/${it.removePrefix("custom:")}.png") }
             assertTrue(pngs.all(File::isFile))
 
+            // A page given other paper lets its PDF page go, once nothing can bring it back.
+            withContext(Dispatchers.Main) {
+                model.scrapbook.goTo(0)
+                model.applyTemplateToCurrentPage("dot")
+                model.scrapbook.awaitWrites()
+                model.sweepPagePapers(System.currentTimeMillis() + 60_000L)
+            }
+            assertFalse(pngs[0].exists())
+            assertTrue(pngs[1].isFile && pngs[2].isFile)
+
             withContext(Dispatchers.Main) {
                 val id = checkNotNull(createdId)
                 model.dispatch("noteDelete:$id")
                 model.dispatch("notePurge:$id")
                 createdId = null
-                withTimeout(5_000) { while (pngs.any(File::exists)) delay(25) }
+                withTimeout(5_000) { while (pngs.drop(1).any(File::exists)) delay(25) }
             }
         } finally {
             createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }

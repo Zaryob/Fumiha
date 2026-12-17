@@ -198,6 +198,16 @@ internal class CustomPaperTemplateStore(
     /** Deletes the papers among [ids] that were made for pages, once the notebook they belonged to is gone. */
     suspend fun deletePagePapers(ids: Set<String>) = withContext(Dispatchers.IO) { forgetPagePapers(ids) }
 
+    /**
+     * Deletes the papers made for pages that no page stands on any more, such as one whose page was
+     * given other paper or taken out. Only those made before [madeBefore] go, so a PDF being made
+     * into a notebook right now keeps the pages it has not stored yet.
+     */
+    suspend fun sweepPagePapers(inUse: Set<String>, madeBefore: Long) = withContext(Dispatchers.IO) {
+        val unused = list().filter { it.forPage && it.createdAt < madeBefore && it.id !in inUse }
+        forgetPagePapers(unused.mapTo(HashSet()) { it.id })
+    }
+
     private fun forgetPagePapers(ids: Set<String>) {
         if (ids.isEmpty()) return
         val gone = synchronized(indexLock) {

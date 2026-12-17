@@ -423,6 +423,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    /** Deletes the pages of PDFs made before [madeBefore] that no notebook page stands on any more. */
+    internal suspend fun sweepPagePapers(madeBefore: Long) {
+        if (withContext(Dispatchers.IO) { customTemplateStore.list() }.none { it.forPage }) return
+        runCatching { customTemplateStore.sweepPagePapers(repository.customTemplatesOnPages(), madeBefore) }
+    }
+
     fun dismissPdfTemplateChoice() {
         pendingPdfTemplate = null
         pendingPdfTemplateCallback = null
@@ -552,12 +558,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         followPreparing()
         viewModelScope.launch {
             val warmed = withContext(Dispatchers.IO) {
-                customTemplateStore.list().also { list ->
+                customTemplateStore.list().filterNot { it.forPage }.also { list ->
                     list.take(2).forEach { customTemplateStore.bitmap(it.id) }
                 }
             }
-            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list().filterNot { it.forPage } }
+            customTemplates = warmed
             if (warmed.isNotEmpty()) templateBitmapRevision++
+            // Nothing can be undone yet, so a page paper no page stands on is of no more use.
+            sweepPagePapers(System.currentTimeMillis() - PAGE_PAPER_GRACE_MS)
         }
         scan {
             repository.load()
@@ -6140,3 +6148,6 @@ private const val NOTEBOOK_OF_BOOK = "notes.book."
 
 /** Moves of the progress rail closer together than this are one drag, and one step back. */
 private const val SEEK_SETTLE_MS = 4_000L
+
+/** How long a page paper is spared after it is made, while its notebook may not be stored yet. */
+private const val PAGE_PAPER_GRACE_MS = 60 * 60 * 1000L
