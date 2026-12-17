@@ -1,7 +1,11 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.engine.firstLetterIsSmall
+import io.github.zaryob.fumiha.engine.mayOpenWithSmallI
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TurkishOcrTest {
@@ -51,5 +55,47 @@ class TurkishOcrTest {
     @Test fun wordsTheDictionaryKnowsOrThatAreNotTurkishAreLeftAlone() {
         val text = "Paul, Jessica ve Arrakis; iki kişi bir ilin içinde. Duke Leto Atreides, Kuisatz Haderah."
         assertEquals(text, turkishOcrFixes(text, words))
+    }
+
+    @Test fun turkishLettersReadWithoutTheirMarksAreRestored() {
+        assertEquals("Ağaçların gölgesinde oturan şoför, şoför.", turkishOcrFixes("Ağaçların gölgesinde oturan şofoor, şofor.", words))
+        assertEquals("GÖĞE YÜKSELDİ, döküyordu, sürüsünü, camlarına, yaşlı", turkishOcrFixes("GÜĞE YÜKSELDİ, dökiiyordu, süriüsünü, camlarnna, yaşh", words))
+        assertEquals("üzüm, güneşin, şoför, gözlüğünü", turkishOcrFixes("üzũm, güneșin, şofồr, gözlūğünü", words))
+    }
+
+    @Test fun aDotlessIIsLookedForBeforeAnyOtherLetter() {
+        // With one more letter changed "kaldrmda" could also be "kaldırında"; with only the ı it is one word.
+        assertEquals("kaldırımda", turkishOcrFixes("kaldrmda", words))
+    }
+
+    @Test fun aWordThatBeginsWithACapitalIsOnlyGivenItsDotlessI() {
+        assertEquals("Duke Leto ve Sut", turkishOcrFixes("Duke Leto ve Sut", words))
+    }
+
+    @Test fun aCapitalIMayBeADotlessIOnlyInsideASentenceAndInATurkishWord() {
+        assertTrue(mayOpenWithSmallI("Islak", "Çocuklar", words))
+        assertTrue(mayOpenWithSmallI("Ilık,", "bir", words))
+        assertFalse(mayOpenWithSmallI("Islak", "durdu.", words))
+        assertFalse(mayOpenWithSmallI("Islak", "dedi: «", words))
+        assertFalse(mayOpenWithSmallI("Islak", null, words))
+        assertFalse(mayOpenWithSmallI("Isparta'dan", "Dün", words))
+        assertFalse(mayOpenWithSmallI("ISLAK", "bir", words))
+        assertFalse(mayOpenWithSmallI("Islak", "bir", null))
+    }
+
+    /** A line of print 40 pixels high, small letters from row 16 and capitals from row 4, to row 34. */
+    private fun printed(firstTop: Int): (Int, Int) -> Boolean {
+        val letters = buildList {
+            add(Triple(10, 14, firstTop))
+            for (x in 20 until 200 step 12) add(Triple(x, x + 8, if (x % 60 == 20) 4 else 16))
+        }
+        val specks = setOf(5 to 30, 150 to 2)
+        return { x, y -> (x to y) in specks || letters.any { (from, to, top) -> x in from until to && y in top until 34 } }
+    }
+
+    @Test fun theHeightOfTheFirstLetterTellsADotlessIFromACapital() {
+        assertTrue(firstLetterIsSmall(printed(16), 0, 40, 0, 200, 9, 60))
+        assertFalse(firstLetterIsSmall(printed(4), 0, 40, 0, 200, 9, 60))
+        assertFalse(firstLetterIsSmall(printed(16), 0, 6, 0, 200, 9, 60))
     }
 }

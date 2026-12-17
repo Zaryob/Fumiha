@@ -2,8 +2,8 @@ package io.github.zaryob.fumiha.engine
 
 /**
  * Pure-Kotlin Turkish Hunspell word automaton (`tr.dawg`, magic `0x46445731`) shared across
- * Android and iOS to restore dotless `ı`, swapped `ű`/`ő`, digit `1`, and uppercase OCR errors
- * on scanned Turkish pages.
+ * Android and iOS to restore dotless `ı`, misread `ö`, `ü`, `ş`, `ç` and `ğ`, digit `1`, and
+ * uppercase OCR errors on scanned Turkish pages.
  */
 class TurkishWordAutomaton(private val bytes: ByteArray) {
     private val alphabet: String
@@ -59,15 +59,23 @@ class TurkishWordAutomaton(private val bytes: ByteArray) {
     }
 
     /**
-     * Restores a single Turkish word whose dotless `ı` was omitted or misread as `i`, or vice
-     * versa, within 1 or 2 edits when unambiguous in the dictionary.
+     * Restores a single Turkish word the recognition misread, where only one dictionary word can
+     * have been meant. A dotless `ı` that was not seen, or seen as an `i`, is looked for first, at
+     * most twice; only where that finds no word, one other letter read the way Turkish letters are
+     * misread, such as `ö` as `o` or `oo`, `ş` as `s`, or `ın` as `m`, with at most one `ı` besides.
+     * A word with only its first letter in capitals is more often a name than a misread word, and
+     * only its `ı` is looked for.
      */
-    fun restoreDotlessI(word: String): String? {
+    fun restoreLetters(word: String): String? {
         if (word.length < 3 || word.any { !it.isLetter() }) return null
         val lower = word.lowercaseTurkish()
         if (lower.any { alphabet.indexOf(it) < 0 } || has(lower)) return null
-        val near = changes(lower)
-        val found = near.filter(::has).toSet().ifEmpty { near.flatMap(::changes).filter(::has).toSet() }
+        val name = word.first().isUpperCase() && word.drop(1).none { it.isUpperCase() }
+        val dotless = changes(lower)
+        val misread = if (name) emptyList() else misreadings(lower)
+        val found = sequenceOf(
+            { dotless }, { dotless.flatMap(::changes) }, { misread }, { misread.flatMap(::changes) },
+        ).map { tier -> tier().filter(::has).toSet() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         val meant = found.singleOrNull() ?: return null
         return when {
             word.all { !it.isLetter() || it.isUpperCase() } -> meant.uppercaseTurkish()
@@ -84,8 +92,24 @@ class TurkishWordAutomaton(private val bytes: ByteArray) {
         for (i in 0..word.length) add(word.substring(0, i) + 'ı' + word.substring(i))
     }
 
+    private fun misreadings(word: String): List<String> = buildList {
+        for (i in word.indices) {
+            for (meant in MISREAD_LETTERS[word[i]].orEmpty()) add(word.substring(0, i) + meant + word.substring(i + 1))
+            if (word[i] == 'i' || word[i] == 'ı') add(word.removeRange(i, i + 1))
+            for ((seen, meant) in MISREAD_PAIRS) if (word.startsWith(seen, i)) add(word.replaceRange(i, i + seen.length, meant))
+        }
+    }
+
     private companion object {
         private const val MAGIC = 0x46445731
+
+        /** Letters read without their cedilla, breve or dots, or with the wrong dots. */
+        private val MISREAD_LETTERS = mapOf(
+            'o' to "ö", 'u' to "ü", 'c' to "ç", 's' to "ş", 'g' to "ğ", 'ü' to "ö", 'ö' to "ü", 'i' to "ü",
+        )
+
+        /** Letters seen as two, and two letters seen as one. */
+        private val MISREAD_PAIRS = listOf("oo" to "ö", "uu" to "ü", "ii" to "ü", "nn" to "ın", "m" to "ın", "h" to "lı")
     }
 }
 
@@ -124,16 +148,18 @@ fun looksLikeTurkishOcrPage(texts: List<String>): Boolean =
 fun restoreTurkishOcrText(text: String, words: TurkishWordAutomaton? = null): String {
     val letters = text.map {
         when (it) {
-            'ű' -> 'ü'
-            'ő' -> 'ö'
-            'Ű' -> 'Ü'
-            'Ő' -> 'Ö'
+            'ű', 'ũ', 'ū' -> 'ü'
+            'ő', 'õ', 'ō', 'ồ', 'ố' -> 'ö'
+            'Ű', 'Ũ', 'Ū' -> 'Ü'
+            'Ő', 'Õ', 'Ō' -> 'Ö'
+            'ș' -> 'ş'
+            'Ș' -> 'Ş'
             else -> it
         }
     }.joinToString("")
     return ocrTokenRegex.replace(letters) { found ->
         val word = repairTurkishToken(found.value)
-        words?.restoreDotlessI(word) ?: word
+        words?.restoreLetters(word) ?: word
     }
 }
 
@@ -153,4 +179,58 @@ private fun repairTurkishToken(word: String): String {
         fixed = fixed.substring(0, first) + fixed[first].uppercaseTurkish() + fixed.substring(first + 1)
     }
     return fixed
+}
+
+/**
+ * Whether [word], which follows [before] on the page, may be a word that opens with a dotless `ı`
+ * read as a capital `I`: it goes on in small letters, it does not begin a sentence, and with an `ı`
+ * it is a Turkish word. Whether it is can only be told by the height of its first letter.
+ */
+fun mayOpenWithSmallI(word: String, before: String?, words: TurkishWordAutomaton?): Boolean {
+    if (words == null || before == null || word.length < 3 || word[0] != 'I' || !word[1].isLowerCase()) return false
+    if (before.trimEnd().lastOrNull { !it.isWhitespace() && it !in "\"'‘’“”«»()" } in setOf('.', '!', '?', '…', ':', null)) return false
+    val letters = word.takeWhile { it.isLetter() }
+    return letters.length >= 3 && letters.drop(1).all { it.isLowerCase() } && words.has("ı" + letters.substring(1).lowercaseTurkish())
+}
+
+/**
+ * Whether the first letter of a printed word is no taller than a small letter. Text recognition
+ * reads a dotless `ı` that opens a word as a capital `I`, and only its height tells the two apart.
+ * [ink] says whether the pixel at x, y is printed. The line runs from [top] to [bottom]; the word
+ * from [wordLeft] to [wordRight], and the letters around it it is measured against from [left] to
+ * [right], all in pixels.
+ */
+fun firstLetterIsSmall(
+    ink: (x: Int, y: Int) -> Boolean, top: Int, bottom: Int, left: Int, right: Int, wordLeft: Int, wordRight: Int,
+): Boolean {
+    val height = bottom - top
+    if (height < 8 || right - left < height || wordRight - wordLeft < 4) return false
+    // Only ink that runs down for a few pixels is a letter's; a speck of dirt is not.
+    val printed = Array(right - left) { column ->
+        val x = left + column
+        val dark = BooleanArray(height) { ink(x, top + it) }
+        val kept = BooleanArray(height)
+        var start = 0
+        while (start < height) {
+            if (!dark[start]) { start++; continue }
+            var end = start
+            while (end < height && dark[end]) end++
+            if (end - start >= 3) for (y in start until end) kept[y] = true
+            start = end
+        }
+        kept
+    }
+    // Most of the ink lies between the top of the small letters and the baseline; above them stand
+    // only the capitals and the letters that reach up.
+    val rows = IntArray(height) { y -> printed.count { it[y] } }
+    val most = rows.max()
+    if (most == 0) return false
+    val tallest = rows.indexOfFirst { it >= maxOf(2, most / 10) }
+    val small = rows.indexOfFirst { it >= most * 2 / 5 }
+    if (small - tallest < 3) return false
+    val first = (wordLeft until wordRight).firstOrNull { x -> x in left until right && printed[x - left].any { it } } ?: return false
+    // The first few columns hold the stem of the first letter and nothing of the next.
+    val stem = (first until minOf(right, first + maxOf(2, height / 8)))
+    val letterTop = (0 until height).firstOrNull { y -> stem.any { printed[it - left][y] } } ?: return false
+    return letterTop > (tallest + small) / 2
 }

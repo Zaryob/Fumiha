@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.RectF
 import android.util.AtomicFile
 import android.util.LruCache
@@ -13,6 +14,9 @@ import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.digest
+import io.github.zaryob.fumiha.engine.firstLetterIsSmall
+import io.github.zaryob.fumiha.engine.looksLikeTurkishOcrPage
+import io.github.zaryob.fumiha.engine.mayOpenWithSmallI
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -434,13 +438,27 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
         fun scaled(bounds: android.graphics.Rect?) = bounds?.let {
             PageBox(left + it.left * scaleX, it.top * scaleY, left + it.right * scaleX, it.bottom * scaleY)
         }
+        val dictionary = if (looksLikeTurkishOcrPage(result.textBlocks.flatMap { it.lines }.map { it.text })) turkishWords() else null
         return result.textBlocks.flatMap { block ->
+            // A block begins a paragraph, and so a sentence.
+            var before: String? = null
             if (block.lines.isEmpty()) listOf(PdfTextLine(block.text.trim(), scaled(block.boundingBox)))
             else block.lines.map { line ->
+                var text = line.text
+                var from = 0
                 val words = line.elements.mapNotNull { word ->
-                    scaled(word.boundingBox)?.let { PdfTextWord(word.text, it) }
+                    var seen = word.text
+                    val at = text.indexOf(seen, from)
+                    val previous = before
+                    before = seen
+                    if (at >= 0 && mayOpenWithSmallI(seen, previous, dictionary) && bitmap.firstLetterIsSmall(line.boundingBox, word.boundingBox)) {
+                        seen = "ı" + seen.substring(1)
+                        text = text.substring(0, at) + seen + text.substring(at + seen.length)
+                    }
+                    if (at >= 0) from = at + seen.length
+                    scaled(word.boundingBox)?.let { PdfTextWord(seen, it) }
                 }
-                PdfTextLine(line.text.trim(), scaled(line.boundingBox), words = words)
+                PdfTextLine(text.trim(), scaled(line.boundingBox), words = words)
             }
         }
     }
@@ -490,4 +508,25 @@ internal fun groupPdfPages(sortedPages: List<Int>): List<IntRange> = buildList {
         if (previous != null && page == previous.last + 1) set(lastIndex, previous.first..page)
         else add(page..page)
     }
+}
+
+/** Whether a word's first letter is as low as a small letter, measured in the scan's pixels. */
+internal fun Bitmap.firstLetterIsSmall(line: android.graphics.Rect?, word: android.graphics.Rect?): Boolean {
+    if (line == null || word == null) return false
+    val top = line.top.coerceIn(0, height)
+    val bottom = line.bottom.coerceIn(top, height)
+    // Close to the word, so that a page scanned a little askew still has its letters level.
+    val reach = (bottom - top) * 3
+    val left = maxOf(line.left, word.left - reach).coerceIn(0, width)
+    val right = minOf(line.right, word.right + reach).coerceIn(left, width)
+    val span = right - left
+    if (span <= 0 || bottom <= top) return false
+    val pixels = IntArray(span * (bottom - top))
+    getPixels(pixels, 0, span, left, top, span, bottom - top)
+    val light = IntArray(pixels.size) { val c = pixels[it]; (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 }
+    val cut = (light.min() + light.max()) / 2
+    return firstLetterIsSmall(
+        { x, y -> light[(y - top) * span + x - left] < cut },
+        top, bottom, left, right, word.left.coerceIn(left, right), word.right.coerceIn(left, right),
+    )
 }
