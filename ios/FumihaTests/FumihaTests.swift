@@ -1092,6 +1092,16 @@ final class FumihaTests: XCTestCase {
         try await awaitPage(1)
         XCTAssertEqual(first.annotations.count, 1)
         XCTAssertEqual(try XCTUnwrap(first.annotations.first).bounds.midY, box.midY, accuracy: 1)
+
+        let row = try XCTUnwrap(controller.currentState().list(path: "r.annotations").first as? ReaderResult)
+        controller.dispatch(action: "annotationInspect:\(row.id)")
+        controller.dispatch(action: "markSelection:wavy")
+        XCTAssertEqual(first.annotations.count, 1)
+        let wave = try XCTUnwrap(first.annotations.first?.paths?.first)
+        XCTAssertEqual(wave.bounds.width, box.width, accuracy: 1)
+        XCTAssertGreaterThan(wave.bounds.height, 0)
+        controller.dispatch(action: "annotationDelete:\(row.id)")
+        XCTAssertTrue(first.annotations.isEmpty)
     }
 
     @MainActor
@@ -1193,6 +1203,43 @@ final class FumihaTests: XCTestCase {
         let dictionaries = DictionaryStore(root: tempRoot)
         XCTAssertThrowsError(try dictionaries.importFiles([url]))
         XCTAssertTrue(dictionaries.sources().isEmpty)
+    }
+
+    @MainActor
+    func testCalibreAndDictionaryActionsUseSharedDialogState() throws {
+        let tsv = tempRoot.appending(path: "local.tsv")
+        try "kitap\tbook".write(to: tsv, atomically: true, encoding: .utf8)
+        let dictionaries = DictionaryStore(root: store.root)
+        let added = try dictionaries.importFiles([tsv])
+        let suite = "fumiha.dialogs.\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        controller.dispatch(action: "openCalibre")
+        XCTAssertTrue(controller.calibreState.visible)
+        controller.updateCalibreState(next: CalibreDialogState(
+            visible: true, address: "bad address", username: "user", password: "temporary", feed: nil,
+            busy: false, canGoBack: false, status: .none, detailMessage: ""))
+        controller.dispatch(action: "calibreConnect")
+        XCTAssertEqual(controller.calibreState.status, .invalidAddress)
+        controller.dispatch(action: "calibreClose")
+        XCTAssertFalse(controller.calibreState.visible)
+        XCTAssertTrue(controller.calibreState.password.isEmpty)
+
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["r.tool.mode": "selection", "r.tool.text": "kitap"]))
+        controller.dispatch(action: "dictionarySource:\(added.id)")
+        XCTAssertEqual(controller.currentState().s(path: "r.tool.definition", default: ""), "book")
+        controller.dispatch(action: "dismissTool")
+        controller.dispatch(action: "dictionaryRemoveRequest:\(added.id)")
+        controller.dispatch(action: "dictionaryRemoveCancel")
+        XCTAssertEqual(dictionaries.sources().count, 1)
+        controller.dispatch(action: "dictionaryRemoveRequest:\(added.id)")
+        controller.dispatch(action: "dictionaryRemoveConfirm")
+        XCTAssertTrue(dictionaries.sources().isEmpty)
+        XCTAssertTrue(controller.currentState().list(path: "dictionarySources").isEmpty)
     }
 
     func testCalibreClientParsesOpdsAtomFeedOffline() throws {

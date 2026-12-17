@@ -2115,20 +2115,39 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pageMarks = []
         markedPage = page
         let crop = page.bounds(for: .cropBox)
-        let colors: [UIColor] = [.systemYellow, .systemBlue, .systemGreen, .systemPink]
+        // Match the shared selection menu's ochre, blue, green and pink swatches.
+        let colors: [UIColor] = [0xD4A017, 0x2E5E8E, 0x3D7051, 0xB5527A].map { rgb in
+            UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                    blue: CGFloat(rgb & 255) / 255, alpha: 0.45)
+        }
         for row in annotations where row.page == number + 1 {
             let kind: PDFAnnotationSubtype = switch row.style {
             case "strike": .strikeOut
-            case "underline", "wavy": .underline
+            case "underline": .underline
+            case "wavy": .ink
             default: .highlight
             }
-            let color = colors.indices.contains(Int(row.colorIndex)) ? colors[Int(row.colorIndex)] : .systemYellow
+            let color = colors.indices.contains(Int(row.colorIndex)) ? colors[Int(row.colorIndex)] : colors[0]
             for box in row.boxes where box.count == 4 && box.allSatisfy(\.isFinite) {
                 let bounds = CGRect(x: crop.minX + box[0], y: crop.maxY - box[3],
                                     width: box[2] - box[0], height: box[3] - box[1]).intersection(crop)
                 guard !bounds.isEmpty else { continue }
                 let mark = PDFAnnotation(bounds: bounds, forType: kind, withProperties: nil)
-                mark.color = kind == .highlight ? color.withAlphaComponent(0.4) : .label
+                mark.color = kind == .highlight ? color : .black
+                if kind == .ink {
+                    // PDFKit has no squiggly subtype. Its ink paths are local to the annotation box.
+                    let path = UIBezierPath()
+                    let amplitude = min(1.25, bounds.height / 4)
+                    path.move(to: CGPoint(x: 0, y: amplitude))
+                    let waves = max(1, min(1_024, (bounds.width / 5).rounded()))
+                    let step = bounds.width / (waves * 2)
+                    for i in 0..<Int(waves * 2) {
+                        let x = CGFloat(i) * step
+                        path.addQuadCurve(to: CGPoint(x: x + step, y: amplitude),
+                                          controlPoint: CGPoint(x: x + step / 2, y: i.isMultiple(of: 2) ? 2 * amplitude : 0))
+                    }
+                    mark.add(path)
+                }
                 mark.contents = row.note
                 page.addAnnotation(mark)
                 pageMarks.append(mark)
