@@ -760,12 +760,20 @@ private fun PenSlotButton(state: UiState, index: Int, onPick: (() -> Unit)? = nu
         val fg = if (selected) Paper else Ink
         Text("${preset.width}", color = fg, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Icon(penTipIcon(preset.tool), Modifier.size(24.dp), fg)
-        // A short sample stroke on paper carries the slot's colour and thickness onto the bar.
-        Canvas(Modifier.padding(top = 1.dp).clip(RoundedCornerShape(3.dp)).background(Paper).size(width = 34.dp, height = 9.dp)) {
-            val stroke = penToolWidth(preset.tool, preset.width.toFloat()).dp.toPx().coerceIn(1.5.dp.toPx(), size.height)
-            val inset = stroke / 2f
-            drawLine(lineColor, Offset(inset, size.height / 2f), Offset(size.width - inset, size.height / 2f),
-                strokeWidth = stroke, cap = StrokeCap.Round)
+        // Invert dark ink on the selected tile and outline pale ink on paper.
+        val strokeColor = if (selected && lineColor.luminance() < 0.045f) Paper else lineColor
+        val outlineWhite = !selected && lineColor.luminance() > 0.82f
+        Canvas(Modifier.padding(top = 1.dp).size(width = 34.dp, height = 9.dp)) {
+            val outlinePx = if (outlineWhite) 1.5.dp.toPx() else 0f
+            val maxStroke = (size.height - outlinePx).coerceAtLeast(1.5.dp.toPx())
+            val stroke = penToolWidth(preset.tool, preset.width.toFloat()).dp.toPx().coerceIn(1.5.dp.toPx(), maxStroke)
+            val inset = (stroke + outlinePx) / 2f
+            val start = Offset(inset, size.height / 2f)
+            val end = Offset(size.width - inset, size.height / 2f)
+            if (outlineWhite) {
+                drawLine(InkTertiary, start, end, strokeWidth = stroke + outlinePx, cap = StrokeCap.Round)
+            }
+            drawLine(strokeColor, start, end, strokeWidth = stroke, cap = StrokeCap.Round)
         }
     }
 }
