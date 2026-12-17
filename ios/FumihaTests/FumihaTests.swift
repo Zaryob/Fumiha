@@ -1106,6 +1106,73 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    private func withPDFHost(file: URL, _ check: @MainActor (FumihaIosController, ReaderPageHostView) async throws -> Void) async throws {
+        _ = try await store.importPDF(from: file)
+        let suite = "Fumiha-host-\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = bridge.makeViewController()
+        window.windowLevel = .normal + 1
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let book = try XCTUnwrap(controller.currentState().books.first)
+        controller.dispatch(action: "open:\(book.id)")
+        func findHost(in view: UIView) -> ReaderPageHostView? {
+            if let host = view as? ReaderPageHostView { return host }
+            for child in view.subviews {
+                if let host = findHost(in: child) { return host }
+            }
+            return nil
+        }
+        for _ in 0..<140 where controller.currentState().i(path: "r.inkPage", default: 0) != 1 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await check(controller, XCTUnwrap(findHost(in: window)))
+    }
+
+    @MainActor
+    func testFilteredCropSelectionAndSavedHighlightStayOnThePage() async throws {
+        let file = try makeSamplePDF(named: "filtered.pdf", pageCount: 2, title: nil, author: nil)
+        try await withPDFHost(file: file) { controller, host in
+            let first = try XCTUnwrap(host.pdfView.currentPage)
+            let word = try XCTUnwrap(first.selection(for: NSRange(location: 0, length: 4)))
+            let box = word.bounds(for: first)
+            controller.dispatch(action: "set:r.pdf.contrast:20")
+            controller.dispatch(action: "reader:cropRect:0.05:0.04:0.60:0.50")
+            XCTAssertTrue(host.pdfView.isHidden)
+            let projection = try XCTUnwrap(controller.currentState().value(path: "r.inkProjection") as? InkProjection)
+            let x = CGFloat(projection.left) + CGFloat(projection.width) * box.midX / 300
+            let y = CGFloat(projection.top) + CGFloat(projection.height) * (1 - box.midY / 420)
+            let scale = host.traitCollection.displayScale
+            let hit = try XCTUnwrap(host.pdfPoints(from: CGPoint(x: x / scale, y: y / scale), to: nil))
+            XCTAssertEqual(hit.start.x, box.midX, accuracy: 0.25)
+            XCTAssertEqual(hit.start.y, box.midY, accuracy: 0.25)
+            let scroll = try XCTUnwrap(host.subviews.compactMap { $0 as? UIScrollView }.first { !$0.isHidden })
+            let image = try XCTUnwrap(scroll.subviews.compactMap { $0 as? UIImageView }.first { $0.image != nil })
+            let before = try XCTUnwrap(image.image)
+            controller.dispatch(action: "pdfSelect")
+            controller.dispatch(action: "reader:select:\(x):\(y)")
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: ""), "Page")
+            controller.dispatch(action: "markSelection:highlight")
+            for _ in 0..<100 where image.image === before { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertFalse(image.image === before)
+            XCTAssertEqual(first.annotations.count, 1)
+            XCTAssertEqual(try XCTUnwrap(first.annotations.first).bounds.midY, box.midY, accuracy: 1)
+            controller.dispatch(action: "resetPdfAppearance")
+            XCTAssertFalse(host.pdfView.isHidden)
+            XCTAssertEqual(first.annotations.count, 1)
+        }
+    }
+
+    @MainActor
     func testPDFSelectionRestoresMarkedLineAfterPageTurn() async throws {
         let file = try makeSamplePDF(named: "selected.pdf", pageCount: 2, title: nil, author: nil)
         _ = try await store.importPDF(from: file)

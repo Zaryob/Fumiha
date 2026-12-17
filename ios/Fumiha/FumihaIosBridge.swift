@@ -101,7 +101,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var speechMarks: [PDFAnnotation] = []
     private var annotations: [CatalogAnnotationRecord] = []
     private var pageMarks: [PDFAnnotation] = []
-    private weak var markedPage: PDFPage?
+    private var markedPages: [Int] = []
+    private var pdfSelection: PDFTextTarget?
+    private var speechTarget: PDFTextTarget?
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
@@ -442,7 +444,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let scale = pdfView.traitCollection.displayScale
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
-            self.updatePageMarks()
+            self.updatePageMarks(numbers: [number + 1])
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
@@ -502,18 +504,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             queue: .main
         ) { [weak self, weak pdfView] _ in
             Task { @MainActor in
-                guard let self, let pdfView else { return }
-                let text = pdfView.currentSelection?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                guard !text.isEmpty else { return }
-                let state = self.controller.currentState()
-                let mode = state.s(path: "r.tool.mode", default: "")
-                if mode.isEmpty || mode == "selection" {
-                    self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                        "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false,
-                        "r.tool.ink": [Any](), "r.tool.undo": [Any](),
-                        "r.tool.text": text,
-                    ]))
-                }
+                guard let self, let pdfView, pdfView === self.activePdfView, !pdfView.isHidden,
+                      let doc = self.activePdfDocument, doc === pdfView.document,
+                      let page = pdfView.currentPage, let selected = pdfView.currentSelection,
+                      let target = PDFTextTarget(selection: selected, on: page, number: doc.index(for: page) + 1)
+                else { return }
+                self.presentSelection(target)
             }
         }
 
@@ -535,6 +531,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if case let .flow(flow) = doc { return flow.isVerticalRTL }
             return false
         }()
+        if case .pdf = doc {
+            updatePageMarks(numbers: options.spread ? [Int(page), Int(page) + 1] : [Int(page)])
+        }
         let flowStyle = FlowTypographyStyle(state: state, verticalRTL: verticalRTL)
         host.update(
             openedDocument: doc,
@@ -545,6 +544,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowStyle: flowStyle,
             isSyncingPage: &isSyncingPage
         )
+        host.showCustomHighlights(selection: pdfSelection, speech: speechTarget)
         if case .flow = doc {
             host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
         }
@@ -1550,15 +1550,24 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "select":
             let coords = arg.split(separator: ":").compactMap { Double($0) }
             guard [2, 4].contains(coords.count), coords.allSatisfy(\.isFinite),
-                  let view = activePdfView, !view.isHidden, let page = view.currentPage else { return true }
-            let scale = max(view.traitCollection.displayScale, 1)
+                  let host = activeHostView, let document = activePdfDocument else { return true }
+            let scale = max(host.traitCollection.displayScale, 1)
             func point(_ i: Int) -> CGPoint {
-                view.convert(CGPoint(x: coords[i] / scale, y: coords[i + 1] / scale), to: page)
+                CGPoint(x: coords[i] / scale, y: coords[i + 1] / scale)
             }
-            let selected = coords.count == 4
-                ? page.selection(from: point(0), to: point(2))
-                : page.selectionForWord(at: point(0))
-            if let selected { view.setCurrentSelection(selected, animate: false) }
+            guard let hit = host.pdfPoints(from: point(0), to: coords.count == 4 ? point(2) : nil),
+                  hit.page.document === document else { return true }
+            let number = document.index(for: hit.page) + 1
+            let selected: PDFSelection?
+            if let end = hit.end {
+                selected = hit.page.selection(from: hit.start, to: end)
+            } else {
+                selected = hit.page.selectionForWord(at: hit.start)
+            }
+            if let selected, let target = PDFTextTarget(selection: selected, on: hit.page, number: number) {
+                if !host.pdfView.isHidden { host.pdfView.setCurrentSelection(selected, animate: false) }
+                presentSelection(target)
+            }
             return true
 
         case "cropRect", "customRegion":
@@ -1936,8 +1945,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func cancelReaderTasks() {
         speaker.stop()
+        clearTextSelection()
+        for mark in pageMarks { mark.page?.removeAnnotation(mark) }
         pageMarks.removeAll()
-        markedPage = nil
+        markedPages = []
         annotations.removeAll()
         textTask?.cancel()
         searchTask?.cancel()
@@ -2115,34 +2126,44 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     // MARK: - Annotations & Selection Tools
 
-    // Shared PDF rectangles use page points from the top left. PDFKit uses the bottom left.
-    private func selectedLineBoxes(page number: Int) -> [[Double]] {
-        guard let page = activePdfDocument?.page(at: number - 1),
-              let selection = activePdfView?.currentSelection else { return [] }
-        let crop = page.bounds(for: .cropBox)
-        return selection.selectionsByLine().compactMap { line in
-            guard line.pages.contains(page) else { return nil }
-            let box = line.bounds(for: page).intersection(crop)
-            guard !box.isEmpty else { return nil }
-            return [box.minX - crop.minX, crop.maxY - box.maxY, box.maxX - crop.minX, crop.maxY - box.minY]
-        }
+    private func presentSelection(_ target: PDFTextTarget) {
+        let state = controller.currentState()
+        let mode = state.s(path: "r.tool.mode", default: "")
+        guard mode.isEmpty || mode == "selection" else { return }
+        pdfSelection = target
+        activeHostView?.showCustomHighlights(selection: target, speech: speechTarget)
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false,
+            "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.tool.text": target.text,
+        ]))
     }
 
-    private func updatePageMarks() {
-        guard let document = activePdfDocument, let view = activePdfView, view.document === document,
-              let page = view.currentPage, markedPage !== page else { return }
-        let number = document.index(for: page)
-        guard number < document.pageCount else { return }
+    private func clearTextSelection() {
+        pdfSelection = nil
+        activeHostView?.showCustomHighlights(selection: nil, speech: speechTarget)
+        activePdfView?.clearSelection()
+        if case .flow = activeOpenedDocument { activeHostView?.flowWebView.clearSelection() }
+    }
+
+    private func selectedLineBoxes(page number: Int) -> [[Double]] {
+        guard let target = pdfSelection, target.page == number,
+              let page = activePdfDocument?.page(at: number - 1) else { return [] }
+        return target.boxes(in: page)
+    }
+
+    private func updatePageMarks(numbers: [Int]) {
+        guard let document = activePdfDocument, numbers != markedPages else { return }
         for mark in pageMarks { mark.page?.removeAnnotation(mark) }
         pageMarks = []
-        markedPage = page
-        let crop = page.bounds(for: .cropBox)
+        markedPages = numbers
         // Match the shared selection menu's ochre, blue, green and pink swatches.
         let colors: [UIColor] = [0xD4A017, 0x2E5E8E, 0x3D7051, 0xB5527A].map { rgb in
             UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                     blue: CGFloat(rgb & 255) / 255, alpha: 0.45)
         }
-        for row in annotations where row.page == number + 1 {
+        for row in annotations where numbers.contains(Int(row.page)) {
+            guard let page = document.page(at: Int(row.page) - 1) else { continue }
+            let crop = page.bounds(for: .cropBox)
             let kind: PDFAnnotationSubtype = switch row.style {
             case "strike": .strikeOut
             case "underline": .underline
@@ -2194,8 +2215,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             )
         }
         controller.applyAnnotations(annotations: mapped)
-        markedPage = nil
-        updatePageMarks()
+        markedPages = []
+        let state = controller.currentState()
+        let page = Int(state.i(path: "r.page", default: 1))
+        updatePageMarks(numbers: PdfRenderOptions(state: state).spread ? [page, page + 1] : [page])
+        activeHostView?.invalidateMarks()
     }
 
     private func saveMark(_ record: CatalogAnnotationRecord, book: Book) {
@@ -2214,8 +2238,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "dismissTool":
             let wasTranslating = state.s(path: "r.tool.mode", default: "") == "translate"
             if wasTranslating { translateTask?.cancel() }
-            activePdfView?.clearSelection()
-            if case .flow = activeOpenedDocument { activeHostView?.flowWebView.clearSelection() }
+            clearTextSelection()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.tool.mode": "",
                 "r.tool.text": "",
@@ -2244,7 +2267,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let existingId = state.s(path: "r.tool.id", default: "")
             let style = command == "saveMark" ? "highlight" : (payload.isEmpty ? "highlight" : payload)
             let colorIndex = style == "highlight" && state.color ? state.i(path: "r.hlc", default: 0) : -1
-            let page = state.i(path: "r.page", default: 1)
+            let page = pdfSelection.map { Int32($0.page) } ?? state.i(path: "r.page", default: 1)
             let chapter = state.document.chapters.last(where: { $0.page <= page })?.title ?? ""
             var record: CatalogAnnotationRecord
             if !existingId.isEmpty {
@@ -2324,6 +2347,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return handleAnnotationAction(command: "dismissTool", payload: "", state: state)
 
         case "findSelection":
+            clearTextSelection()
             let text = state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.tool.mode": "",
@@ -2350,6 +2374,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "scrapAdd":
+            clearTextSelection()
             let quote = state.s(path: "r.tool.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !quote.isEmpty, let db = try? store.database() else { return true }
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())

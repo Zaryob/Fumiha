@@ -111,6 +111,41 @@ struct PdfRenderOptions: Equatable {
     }
 }
 
+/// Keep selection geometry in PDF coordinates. It survives a layout change or a hidden PDFView.
+struct PDFTextTarget {
+    let page: Int
+    let text: String
+    let bounds: [CGRect]
+    let offset: Int?
+
+    init(page: Int, text: String, bounds: [CGRect], offset: Int?) {
+        self.page = page
+        self.text = text
+        self.bounds = bounds
+        self.offset = offset
+    }
+
+    init?(selection: PDFSelection, on page: PDFPage, number: Int) {
+        guard let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let crop = page.bounds(for: .cropBox)
+        let rects = selection.selectionsByLine().compactMap { line -> CGRect? in
+            guard line.pages.contains(page) else { return nil }
+            let box = line.bounds(for: page).intersection(crop)
+            return box.isEmpty ? nil : box
+        }
+        guard !rects.isEmpty else { return nil }
+        let offset = selection.numberOfTextRanges(on: page) > 0 ? selection.range(at: 0, on: page).location : nil
+        self.init(page: number, text: text, bounds: rects, offset: offset)
+    }
+
+    func boxes(in page: PDFPage) -> [[Double]] {
+        let crop = page.bounds(for: .cropBox)
+        return bounds.map { box in
+            [box.minX - crop.minX, crop.maxY - box.maxY, box.maxX - crop.minX, crop.maxY - box.minY]
+        }
+    }
+}
+
 enum PdfPageRenderer {
     private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private static let cropLock = NSLock()
@@ -471,6 +506,9 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     let pdfView = ReaderPDFView()
     private let scrollView = UIScrollView()
     private let imageView = UIImageView()
+    private let selectionLayer = CAShapeLayer()
+    private let speechLayer = CAShapeLayer()
+    private var refreshImage = false
     let flowWebView = FlowWebReaderView()
 
     var onTap: ((CGPoint, CGSize) -> Void)? {
@@ -524,6 +562,11 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         addSubview(scrollView)
 
         imageView.contentMode = .scaleAspectFit
+        imageView.clipsToBounds = true
+        selectionLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.28).cgColor
+        speechLayer.fillColor = UIColor.systemYellow.withAlphaComponent(0.38).cgColor
+        imageView.layer.addSublayer(speechLayer)
+        imageView.layer.addSublayer(selectionLayer)
         scrollView.addSubview(imageView)
 
         flowWebView.isHidden = true
@@ -662,7 +705,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         let size = bounds.size
         guard size.width > 4, size.height > 4 else { return }
         let sig = "\(currentBookId):\(currentPage):\(currentRegion):\(Int(size.width))x\(Int(size.height)):\(currentOptions)"
-        if sig == lastRenderSignature, imageView.image != nil {
+        if sig == lastRenderSignature, imageView.image != nil, !refreshImage {
             projectCustomFrame()
             return
         }
@@ -708,6 +751,12 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             return
         }
 
+        refreshImage = false
+        if lastRenderSignature == sig && rendered.size == imageView.image?.size {
+            // A saved mark changed. Keep the reader's scroll position and pinch zoom.
+            imageView.image = rendered
+            return
+        }
         lastRenderSignature = sig
         scrollView.setZoomScale(1, animated: false)
         imageView.image = rendered
@@ -723,6 +772,44 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         centerImage()
         scrollView.contentOffset = CGPoint(x: -scrollView.contentInset.left, y: -scrollView.contentInset.top)
         projectCustomFrame()
+    }
+
+    func invalidateMarks() {
+        refreshImage = true
+    }
+
+    /// Convert from the visible viewport, including centering, pinch zoom and scrolling.
+    func pdfPoints(from start: CGPoint, to end: CGPoint?) -> (page: PDFPage, start: CGPoint, end: CGPoint?)? {
+        guard bounds.contains(start) else { return nil }
+        if !pdfView.isHidden, let page = pdfView.currentPage {
+            let point = pdfView.convert(start, to: page)
+            guard page.bounds(for: .cropBox).contains(point) else { return nil }
+            return (page, point, end.map { pdfView.convert($0, to: page) })
+        }
+        let local = imageView.convert(start, from: self)
+        guard !scrollView.isHidden, imageView.bounds.contains(local),
+              let placement = pdfLayout?.placements.first(where: { $0.frame.contains(local) }) else { return nil }
+        let transform = placement.pageToImage.inverted()
+        return (placement.page, local.applying(transform), end.map {
+            imageView.convert($0, from: self).applying(transform)
+        })
+    }
+
+    func showCustomHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {
+        func path(_ target: PDFTextTarget?) -> CGPath? {
+            guard !scrollView.isHidden, let target,
+                  let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) else { return nil }
+            let path = CGMutablePath()
+            for rect in target.bounds {
+                path.addRect(rect.applying(placement.pageToImage))
+            }
+            return path
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        selectionLayer.path = path(selection)
+        speechLayer.path = path(speech)
+        CATransaction.commit()
     }
 
     private func projectCustomFrame() {
