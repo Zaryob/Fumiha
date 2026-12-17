@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -863,8 +867,27 @@ private fun PenStylePanel(state: UiState, twoColumns: Boolean) {
 /** The pen's tips, and under the fountain pen its nibs. */
 @Composable
 private fun PenTips(tool: String) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal").chunked(3).forEach { rowTips ->
+    // A name is never broken inside a word. Where three tips to a row leave too little room for
+    // the longest word, as on a phone, the tips stand two to a row; their names are written a
+    // little smaller, down to nine points, only as far as that still needs.
+    val tips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal")
+    val words = (tips + fountainPenNibs).flatMap { penTipLabel(it).split(' ') }
+    var room by remember { mutableIntStateOf(0) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    val (perRow, labelSize) = remember(words, room) {
+        if (room <= 0) return@remember 3 to 12
+        fun fits(columns: Int, size: Int): Boolean {
+            val cell = (room - with(density) { ((columns - 1) * 6 + columns * 8).dp.toPx() }) / columns
+            return words.all { word ->
+                measurer.measure(word, TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), maxLines = 1).size.width <= cell
+            }
+        }
+        listOf(3, 2, 1).firstNotNullOfOrNull { columns -> (12 downTo 9).firstOrNull { fits(columns, it) }?.let { columns to it } }
+            ?: (1 to 9)
+    }
+    Column(Modifier.fillMaxWidth().onSizeChanged { room = it.width }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        tips.chunked(perRow).forEach { rowTips ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 rowTips.forEach { tip ->
                     val label = penTipLabel(tip)
@@ -885,18 +908,21 @@ private fun PenTips(tool: String) {
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
                         Icon(penTipIcon(tip), Modifier.size(22.dp), Ink)
-                        Text(label, color = Ink, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        Text(label, color = Ink, fontSize = labelSize.sp, lineHeight = (labelSize + 1).sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
+                // A short last row keeps its tips the width of the others.
+                repeat(perRow - rowTips.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
     if (tool in fountainPenNibs) {
         // The fountain pen's nibs, as on the device's own pen bar: round, or square for calligraphy.
         PanelLabel(stringResource(R.string.reader_pen_nib))
+        fountainPenNibs.chunked(perRow).forEach { rowNibs ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            fountainPenNibs.forEach { nib ->
+            rowNibs.forEach { nib ->
                 val label = penTipLabel(nib)
                 val active = tool == nib
                 Column(
@@ -915,10 +941,12 @@ private fun PenTips(tool: String) {
                     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 ) {
                     Icon(penTipIcon(nib), Modifier.size(22.dp), Ink)
-                    Text(label, color = Ink, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    Text(label, color = Ink, fontSize = labelSize.sp, lineHeight = (labelSize + 1).sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
+            repeat(perRow - rowNibs.size) { Spacer(Modifier.weight(1f)) }
+        }
         }
     }
 }
