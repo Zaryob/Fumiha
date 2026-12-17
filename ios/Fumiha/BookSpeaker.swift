@@ -38,12 +38,37 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             name: AVAudioSession.interruptionNotification, object: nil)
     }
 
-    func start(source: any BookTextReading, page: Int, pages: Int, title: String) {
+    struct StartPosition: Sendable {
+        let quote: String
+        let offset: Int?
+
+        // PDFKit uses the untrimmed page, WebKit counts DOM text, and Vision uses its cached lines.
+        // Resolve the closest occurrence in the text the synthesizer actually receives.
+        func location(in text: String) -> Int? {
+            let raw = text as NSString
+            let phrase = quote.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !phrase.isEmpty else { return nil }
+            let hint = min(raw.length, max(0, offset ?? 0))
+            var start = 0
+            var nearest: Int?
+            while start < raw.length {
+                let result = raw.range(of: phrase, options: [], range: NSRange(location: start, length: raw.length - start))
+                if result.location == NSNotFound { break }
+                if let nearest, abs(nearest - hint) <= abs(result.location - hint) { break }
+                nearest = result.location
+                if result.location >= hint { break }
+                start = NSMaxRange(result)
+            }
+            return nearest
+        }
+    }
+
+    func start(source: any BookTextReading, page: Int, pages: Int, title: String, from selection: StartPosition? = nil) {
         stop()
         self.source = source
         self.pages = pages
         self.title = title
-        load(page)
+        load(page, from: selection)
     }
 
     func stop() {
@@ -73,7 +98,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         synthesizer.stopSpeaking(at: .immediate)
     }
 
-    private func load(_ number: Int, backwards: Bool = false) {
+    private func load(_ number: Int, backwards: Bool = false, from selection: StartPosition? = nil) {
         guard let source else { return }
         cancelSentence()
         sentences = []
@@ -90,6 +115,12 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                         words = result
                         sentences = parts
                         index = backwards ? parts.count - 1 : 0
+                        if target == number, let selection, let start = selection.location(in: result.text),
+                           let i = parts.firstIndex(where: { NSMaxRange($0) > start }) {
+                            index = i
+                            let origin = max(start, parts[i].location)
+                            sentences[i] = NSRange(location: origin, length: NSMaxRange(parts[i]) - origin)
+                        }
                         voice = selectedVoice(for: result.text)
                         pending = nil
                         play()

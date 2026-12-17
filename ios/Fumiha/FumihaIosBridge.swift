@@ -98,7 +98,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var stopScan = false
     private let speaker = BookSpeaker()
     private let dictionaryStore: DictionaryStore
-    private var speechMarks: [PDFAnnotation] = []
     private var annotations: [CatalogAnnotationRecord] = []
     private var pageMarks: [PDFAnnotation] = []
     private var markedPages: [Int] = []
@@ -468,7 +467,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let mode = state.s(path: "r.tool.mode", default: "")
             if mode.isEmpty || mode == "selection" {
                 self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                    "r.tool.mode": "selection", "r.tool.id": "", "r.tool.flowOffset": offset,
+                    "r.tool.mode": "selection", "r.tool.id": "", "r.tool.flowOffset": offset, "r.ttsHere": true,
                     "r.tool.ink": [Any](), "r.tool.undo": [Any](),
                     "r.tool.text": text,
                 ]))
@@ -801,6 +800,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "tts":
             controller.reduceAction(action: "tts")
             toggleSpeech()
+            return true
+        case "ttsHere":
+            guard let source = anyTextSource, let book = bookById[activeBookUiId] else { return true }
+            let text = state.s(path: "r.tool.text", default: "")
+            guard !text.isEmpty else { return true }
+            let page = pdfSelection?.page ?? Int(state.i(path: "r.page", default: 1))
+            let offset = pdfSelection?.offset ?? Int(state.i(path: "r.tool.flowOffset", default: 0))
+            let position = BookSpeaker.StartPosition(quote: text, offset: offset)
+            _ = handleAnnotationAction(command: "dismissTool", payload: "", state: state)
+            speaker.start(source: source, page: page, pages: Int(state.document.pages),
+                          title: book.title, from: position)
             return true
         case "ttsPause":
             speaker.togglePause()
@@ -1924,38 +1934,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func showSentence(_ number: Int, words: PageWords, range: NSRange?) {
-        for mark in speechMarks { mark.page?.removeAnnotation(mark) }
-        speechMarks.removeAll()
-        activePdfView?.highlightedSelections = nil
-        guard let range else { return }
+        speechTarget = nil
+        defer { activeHostView?.showHighlights(selection: pdfSelection, speech: speechTarget) }
+        guard let range, NSMaxRange(range) <= words.text.utf16.count else { return }
         let state = controller.currentState()
         if number != state.i(path: "r.page", default: 1) {
+            currentRegionIndex = 0
             controller.replaceState(next: FumihaIosRootKt.updatePageInState(state: state, page: Int32(number), bookmarks: nil))
             persistAndSyncReaderState()
         }
-        guard let view = activePdfView, let page = view.document?.page(at: number - 1) else { return }
-        if !words.recognized {
+        guard let page = activePdfDocument?.page(at: number - 1) else { return }
+        if words.recognized {
+            let rects = words.fragments(on: page).compactMap { fragment in
+                NSIntersectionRange(fragment.range, range).length > 0 ? fragment.rect : nil
+            }
+            speechTarget = PDFTextTarget(page: number, text: (words.text as NSString).substring(with: range),
+                                         bounds: rects, offset: range.location)
+        } else {
             let original = (page.string ?? "") as NSString
             let offset = original.range(of: words.text).location
             guard offset != NSNotFound, let selection = page.selection(for:
                 NSRange(location: offset + range.location, length: range.length)) else { return }
-            selection.color = UIColor.systemYellow.withAlphaComponent(0.38)
-            view.highlightedSelections = [selection]
-            return
-        }
-        let bounds = view.convert(page.bounds(for: .cropBox), from: page)
-        var offset = 0
-        for line in words.lines {
-            let length = (line.text as NSString).length
-            defer { offset += length + 1 }
-            guard NSIntersectionRange(range, NSRange(location: offset, length: length)).length > 0 else { continue }
-            let rect = CGRect(x: bounds.minX + line.box.minX * bounds.width,
-                              y: bounds.minY + (1 - line.box.maxY) * bounds.height,
-                              width: line.box.width * bounds.width, height: line.box.height * bounds.height)
-            let mark = PDFAnnotation(bounds: view.convert(rect, to: page), forType: .highlight, withProperties: nil)
-            mark.color = UIColor.systemYellow.withAlphaComponent(0.38)
-            page.addAnnotation(mark)
-            speechMarks.append(mark)
+            speechTarget = PDFTextTarget(selection: selection, on: page, number: number)
         }
     }
 
@@ -2151,7 +2151,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pdfSelection = target
         activeHostView?.showHighlights(selection: target, speech: speechTarget)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-            "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false,
+            "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false, "r.ttsHere": true,
             "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.tool.text": target.text,
         ]))
     }

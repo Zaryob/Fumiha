@@ -548,6 +548,61 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testReadFromSelectionChoosesRepeatedTextAndContinuesAtNextSentence() async throws {
+        let body = "Start reading here. 📚 Then start reading again. Finally, the end."
+        let source = StaticBookTextSource { _ in body }
+        let offset = (body as NSString).range(of: "reading", options: .backwards).location
+        let anchor = BookSpeaker.StartPosition(quote: "reading", offset: offset + 1)
+        let speaker = BookSpeaker()
+        defer { speaker.stop() }
+        var heard: [String] = []
+        speaker.focus = { _, words, range in
+            if let range { heard.append((words.text as NSString).substring(with: range)) }
+        }
+        speaker.start(source: source, page: 1, pages: 1, title: "Selected", from: anchor)
+        speaker.togglePause()
+        for _ in 0..<100 where speaker.waiting { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(speaker.paused)
+        XCTAssertEqual(heard, ["reading again."])
+        speaker.skip(1)
+        XCTAssertEqual(heard.last, "Finally, the end.")
+        XCTAssertNil(BookSpeaker.StartPosition(quote: "unknown", offset: nil).location(in: body))
+    }
+
+    @MainActor
+    func testReadFromSelectionUsesTheSharedMenuAndClearsFocusWhenStopped() async throws {
+        let file = try makeSamplePDF(named: "narrate.pdf", pageCount: 2, title: nil, author: nil)
+        try await withPDFHost(file: file) { controller, host in
+            let page = try XCTUnwrap(host.pdfView.currentPage)
+            let word = try XCTUnwrap(page.selection(for: NSRange(location: 5, length: 1)))
+            let box = word.bounds(for: page)
+            controller.dispatch(action: "reader:cropRect:0.05:0.04:0.60:0.50")
+            let projection = try XCTUnwrap(controller.currentState().value(path: "r.inkProjection") as? InkProjection)
+            let x = CGFloat(projection.left) + CGFloat(projection.width) * box.midX / 300
+            let y = CGFloat(projection.top) + CGFloat(projection.height) * (1 - box.midY / 420)
+            controller.dispatch(action: "reader:select:\(x):\(y)")
+            XCTAssertTrue(controller.currentState().b(path: "r.ttsHere", default: false))
+            controller.dispatch(action: "ttsHere")
+            controller.dispatch(action: "ttsPause")
+            for _ in 0..<100 where controller.currentState().b(path: "r.ttsWaiting", default: true) {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "")
+            XCTAssertTrue(controller.currentState().b(path: "r.ttsPaused", default: false))
+            let scroll = try XCTUnwrap(host.subviews.compactMap { $0 as? UIScrollView }.first { !$0.isHidden })
+            let image = try XCTUnwrap(scroll.subviews.compactMap { $0 as? UIImageView }.first { $0.image != nil })
+            let focus = try XCTUnwrap(image.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+            let target = try XCTUnwrap(host.pdfLayout?.placements.first)
+            let rect = try XCTUnwrap(focus.path).boundingBoxOfPath
+            XCTAssertEqual(rect.midX, box.applying(target.pageToImage).midX, accuracy: 1)
+            controller.dispatch(action: "tts")
+            XCTAssertNil(focus.superlayer)
+            XCTAssertFalse(controller.currentState().b(path: "r.tts", default: true))
+            XCTAssertTrue(page.annotations.isEmpty)
+        }
+    }
+
+    @MainActor
     func testPausedSpeechMovesBetweenPagesAndCancels() async throws {
         let url = try makeSamplePDF(named: "speech.pdf", pageCount: 2, title: nil, author: nil)
         let speaker = BookSpeaker()
