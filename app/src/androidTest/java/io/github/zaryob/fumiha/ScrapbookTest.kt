@@ -37,6 +37,7 @@ import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -825,6 +826,77 @@ class ScrapbookTest {
                 importedTemplate?.let(model::deleteCustomTemplate)
                 createdId?.let { id -> model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) }
             }
+        }
+    }
+
+    @Test fun aPdfBecomesANotebookOfItsPagesAndTheyGoWithIt(): Unit = runBlocking {
+        val name = "Planlayici-${UUID.randomUUID()}"
+        val pdfFile = files.newFile("$name.pdf")
+        val doc = AndroidPdfDocument()
+        try {
+            repeat(3) { idx ->
+                val p = doc.startPage(AndroidPdfDocument.PageInfo.Builder(300, 400, idx + 1).create())
+                p.canvas.drawRect(30f, 30f + idx * 60f, 150f, 90f + idx * 60f, Paint().apply { color = AndroidColor.BLACK })
+                doc.finishPage(p)
+            }
+            pdfFile.outputStream().use(doc::writeTo)
+        } finally {
+            doc.close()
+        }
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
+            }
+        }
+        var createdId: String? = null
+        try {
+            compose.setContent {
+                PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                    CompositionLocalProvider(
+                        LocalPickCustomTemplateFile provides { onImported ->
+                            model.importCustomTemplate(Uri.fromFile(pdfFile), onImported)
+                        },
+                    ) {
+                        ScrapbookPane(model, model.state, "full", Modifier.size(800.dp, 1000.dp), model::dispatch)
+                    }
+                }
+            }
+            compose.onNodeWithTag("scrapbook-more").performClick()
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-tab-custom").performClick()
+            compose.onNodeWithTag("template-custom-add").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("template-pdf-as-notebook")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("template-pdf-as-notebook").performClick()
+            val papers = withContext(Dispatchers.Main) {
+                withTimeout(15_000) {
+                    while (true) {
+                        val id = model.state.studyNotebooks().firstOrNull { it.title == name }?.id
+                        if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded && model.scrapbook.pages.size == 3) break
+                        delay(25)
+                    }
+                }
+                createdId = model.scrapbook.notebookId
+                val papers = model.scrapbook.pages.map { checkNotNull(it.template) }
+                assertTrue(papers.all { it.startsWith("custom:") })
+                assertEquals(3, papers.toSet().size)
+                // The pages are the notebook's, not papers to pick from.
+                assertTrue(model.customTemplates.none { it.id in papers })
+                papers
+            }
+            val pngs = papers.map { File(context.filesDir, "templates/${it.removePrefix("custom:")}.png") }
+            assertTrue(pngs.all(File::isFile))
+
+            withContext(Dispatchers.Main) {
+                val id = checkNotNull(createdId)
+                model.dispatch("noteDelete:$id")
+                model.dispatch("notePurge:$id")
+                createdId = null
+                withTimeout(5_000) { while (pngs.any(File::exists)) delay(25) }
+            }
+        } finally {
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }
         }
     }
 

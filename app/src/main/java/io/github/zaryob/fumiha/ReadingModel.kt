@@ -293,7 +293,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         reduce("noteOpen:$id")
     }
 
-    fun createNotebook(title: String, paperTemplate: String, coverTemplate: String? = null, linkToBook: Boolean = true, cloth: String = ""): String {
+    fun createNotebook(
+        title: String,
+        paperTemplate: String,
+        coverTemplate: String? = null,
+        linkToBook: Boolean = true,
+        cloth: String = "",
+        pageTemplates: List<String> = emptyList(),
+    ): String {
         val now = maxOf(System.currentTimeMillis(), lastCreatedNotebookMs + 1L)
         lastCreatedNotebookMs = now
         val id = "nb-$now"
@@ -308,7 +315,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (isCustomTemplateId(paper)) warmCustomTemplateBitmap(paper)
         write {
             repository.createStudyNotebook(id, cleanTitle, NotePaperTemplate(paper), bookKey, cloth)
-            if (cover != null) {
+            if (pageTemplates.isNotEmpty()) {
+                repository.saveStudyPages(id, pageTemplates.mapIndexed { index, template -> index to ScrapPage(template = template).encode() })
+            } else if (cover != null) {
                 repository.saveStudyPages(id, listOf(0 to ScrapPage(template = cover).encode()))
             }
             refreshStudyNotebooks(id, reload = true)
@@ -346,7 +355,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 is CustomTemplateImportResult.Imported -> {
                     pendingPdfTemplate = null
                     pendingPdfTemplateCallback = null
-                    customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+                    customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list().filterNot { it.forPage } }
                     templateBitmapRevision++
                     onImported?.invoke(result.template.id)
                 }
@@ -371,11 +380,41 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         viewModelScope.launch {
             val imported = customTemplateStore.importPdfPage(pending.uri, pending.displayName, pageIndex)
             if (imported != null) {
-                customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+                customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list().filterNot { it.forPage } }
                 templateBitmapRevision++
                 savedCallback?.invoke(imported.id)
             } else {
                 report("Şablon içe aktarılamadı")
+            }
+        }
+    }
+
+    /** How many pages of a PDF are made into a notebook so far, and of how many; null when none is being made. */
+    var pdfNotebookProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
+    /** Makes a notebook whose pages are the pages of the PDF waiting for a choice, and opens it. */
+    fun makeNotebookFromPdf(onMade: () -> Unit = {}) {
+        val pending = pendingPdfTemplate ?: return
+        if (pdfNotebookProgress != null) return
+        pendingPdfTemplate = null
+        pendingPdfTemplateCallback = null
+        val total = minOf(pending.pageCount, PDF_NOTEBOOK_MAX_PAGES)
+        pdfNotebookProgress = 0 to total
+        viewModelScope.launch {
+            try {
+                val papers = customTemplateStore.importPdfPages(pending.uri, pending.displayName) { done ->
+                    viewModelScope.launch { if (pdfNotebookProgress != null) pdfNotebookProgress = done to total }
+                }
+                if (papers == null) {
+                    report(getApplication<Application>().getString(R.string.scrap_pdf_notebook_failed))
+                    return@launch
+                }
+                templateBitmapRevision++
+                createNotebook(pending.displayName, state.noteTemplate(), linkToBook = false, pageTemplates = papers.map { it.id })
+                onMade()
+            } finally {
+                pdfNotebookProgress = null
             }
         }
     }
@@ -394,7 +433,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         viewModelScope.launch {
             customTemplateStore.delete(id)
-            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list().filterNot { it.forPage } }
             templateBitmapRevision++
         }
     }
@@ -513,7 +552,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     list.take(2).forEach { customTemplateStore.bitmap(it.id) }
                 }
             }
-            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list() }
+            customTemplates = withContext(Dispatchers.IO) { customTemplateStore.list().filterNot { it.forPage } }
             if (warmed.isNotEmpty()) templateBitmapRevision++
         }
         scan {
@@ -1174,7 +1213,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "notePurge" -> {
                 scrapbook.forget(payload)
                 write {
+                    // The pages of a PDF made into this notebook are of no use once it is gone.
+                    val papers = repository.studyPages(payload).mapNotNullTo(HashSet()) { (_, raw) ->
+                        raw.takeIf { it.isNotEmpty() }?.let { runCatching { decodeScrapPage(it).template }.getOrNull() }
+                            ?.takeIf(::isCustomTemplateId)
+                    }
                     repository.deleteStudyNotebook(payload)
+                    customTemplateStore.deletePagePapers(papers)
                     loadNotebookBin()
                 }
             }

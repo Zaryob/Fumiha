@@ -158,6 +158,7 @@ internal fun NewNotebookCreatorPane(
             onPick = { paper = it },
             onAddCustom = { onRequestCustomImport { paper = it } },
             onDeleted = { if (paper == it) paper = "dot" },
+            onNotebookMade = onCreated,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
     }
@@ -238,6 +239,7 @@ internal fun NotebookTemplatePickerPane(
             onAddCustom = { onRequestCustomImport { apply(it, toNotebook) } },
             onDeleted = {},
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            onNotebookMade = onClose,
         )
     }
 }
@@ -254,6 +256,7 @@ private fun TemplateCatalog(
     onAddCustom: () -> Unit,
     onDeleted: (String) -> Unit,
     modifier: Modifier,
+    onNotebookMade: () -> Unit = {},
 ) {
     var deleting by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
@@ -326,7 +329,14 @@ private fun TemplateCatalog(
             }
         }
     }
-    model.pendingPdfTemplate?.let { PdfPageDialog(model, it) }
+    model.pendingPdfTemplate?.let { PdfPageDialog(model, it, onNotebookMade) }
+    model.pdfNotebookProgress?.let { (done, total) ->
+        Dialog(onDismissRequest = {}) {
+            Text(stringResource(R.string.scrap_pdf_notebook_progress, (done + 1).coerceAtMost(total), total),
+                Modifier.background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("template-pdf-notebook-progress"),
+                color = Ink, fontSize = 16.sp)
+        }
+    }
 }
 
 /** Custom papers inside are drawn from their small copies. */
@@ -412,8 +422,13 @@ private fun AddCustomCard(modifier: Modifier, onClick: () -> Unit) {
 
 /** Which page of a PDF becomes the paper. Pages are drawn only as they scroll into view. */
 @Composable
-private fun PdfPageDialog(model: ReadingModel, pending: CustomTemplateImportResult.NeedsPdfPageChoice) {
+private fun PdfPageDialog(model: ReadingModel, pending: CustomTemplateImportResult.NeedsPdfPageChoice, onNotebookMade: () -> Unit) {
     PickerDialog(stringResource(R.string.scrap_pdf_pick_page), model::dismissPdfTemplateChoice) {
+        // A planner or a workbook: each of its pages becomes a page of a new notebook.
+        PickerButton(null, stringResource(R.string.scrap_pdf_as_notebook, minOf(pending.pageCount, PDF_NOTEBOOK_MAX_PAGES)),
+            modifier = Modifier.fillMaxWidth().testTag("template-pdf-as-notebook"), emphasized = true) {
+            model.makeNotebookFromPdf(onNotebookMade)
+        }
         LazyVerticalGrid(
             GridCells.Adaptive(110.dp),
             Modifier.fillMaxWidth().heightIn(max = 420.dp),

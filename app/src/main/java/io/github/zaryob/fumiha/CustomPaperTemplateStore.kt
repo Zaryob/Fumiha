@@ -33,7 +33,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class CustomPaperTemplate(val id: String, val name: String, val createdAt: Long)
+/** A paper the user brought. One made [forPage] is a page of a PDF turned into a notebook, and is not offered in the picker. */
+data class CustomPaperTemplate(val id: String, val name: String, val createdAt: Long, val forPage: Boolean = false)
 
 sealed interface CustomTemplateImportResult {
     data class Imported(val template: CustomPaperTemplate) : CustomTemplateImportResult
@@ -49,6 +50,8 @@ private const val PAPER_BG_COLOR = 0xFFFAF8F4.toInt()
 private const val TEMPLATE_CACHE_BYTES = 24 * 1024 * 1024
 private const val THUMBNAIL_CACHE_BYTES = 12 * 1024 * 1024
 private const val THUMBNAIL_SAMPLE = 4
+/** The most pages of a PDF made into one notebook. */
+internal const val PDF_NOTEBOOK_MAX_PAGES = 300
 private val PDF_MAGIC = byteArrayOf('%'.code.toByte(), 'P'.code.toByte(), 'D'.code.toByte(), 'F'.code.toByte(), '-'.code.toByte())
 
 internal class CustomPaperTemplateStore(
@@ -152,6 +155,56 @@ internal class CustomPaperTemplateStore(
             throw e
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * Makes every page of a PDF, up to [PDF_NOTEBOOK_MAX_PAGES], a paper of its own for a page of a
+     * notebook, in order. [onProgress] hears how many are done. Null if the file cannot be read.
+     */
+    suspend fun importPdfPages(uri: Uri, displayName: String, onProgress: (Int) -> Unit = {}): List<CustomPaperTemplate>? =
+        withContext(Dispatchers.IO) {
+            val made = mutableListOf<CustomPaperTemplate>()
+            try {
+                val pfd = openPdfDescriptor(uri) ?: return@withContext null
+                pfd.use { descriptor ->
+                    val renderer = PdfRenderer(descriptor)
+                    try {
+                        val count = min(renderer.pageCount, PDF_NOTEBOOK_MAX_PAGES)
+                        for (index in 0 until count) {
+                            val rendered = renderPdfPageToTemplateBitmap(renderer, index)
+                            made += persistTemplateBitmap(rendered, "$displayName · ${index + 1}", forPage = true)
+                            rendered.recycle()
+                            onProgress(index + 1)
+                        }
+                    } finally {
+                        renderer.close()
+                    }
+                }
+                made.takeIf { it.isNotEmpty() }
+            } catch (e: Exception) {
+                // Half a notebook is no use: what was made is taken away again.
+                forgetPagePapers(made.mapTo(HashSet()) { it.id })
+                if (e is CancellationException) throw e
+                null
+            }
+        }
+
+    /** Deletes the papers among [ids] that were made for pages, once the notebook they belonged to is gone. */
+    suspend fun deletePagePapers(ids: Set<String>) = withContext(Dispatchers.IO) { forgetPagePapers(ids) }
+
+    private fun forgetPagePapers(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val gone = synchronized(indexLock) {
+            val entries = readIndexLocked()
+            val gone = entries.filter { it.forPage && it.id in ids }.map { it.id }.toSet()
+            if (gone.isNotEmpty()) writeIndexLocked(entries.filterNot { it.id in gone })
+            gone
+        }
+        gone.forEach { id ->
+            bitmapCache.remove(id)
+            thumbnailCache.remove(id)
+            pngFile(id)?.delete()
         }
     }
 
@@ -306,7 +359,7 @@ internal class CustomPaperTemplateStore(
         return rotated
     }
 
-    private fun persistTemplateBitmap(bmp: Bitmap, name: String): CustomPaperTemplate {
+    private fun persistTemplateBitmap(bmp: Bitmap, name: String, forPage: Boolean = false): CustomPaperTemplate {
         val uuid = UUID.randomUUID().toString()
         val id = "$CUSTOM_TEMPLATE_PREFIX$uuid"
         rootDir.mkdirs()
@@ -323,12 +376,14 @@ internal class CustomPaperTemplateStore(
                 id = id,
                 name = name,
                 createdAt = System.currentTimeMillis(),
+                forPage = forPage,
             )
             synchronized(indexLock) {
                 val updated = readIndexLocked() + created
                 writeIndexLocked(updated)
             }
-            bitmapCache.put(id, bmp)
+            // The pages of a PDF are many; they are read back as each is drawn.
+            if (!forPage) bitmapCache.put(id, bmp)
             return created
         } catch (e: Exception) {
             tmpPng.delete()
@@ -347,7 +402,7 @@ internal class CustomPaperTemplateStore(
                 val name = obj.optString("name").trim()
                 val createdAt = obj.optLong("createdAt", 0L)
                 if (isCustomTemplateId(id) && name.isNotEmpty() && pngFile(id)?.isFile == true) {
-                    add(CustomPaperTemplate(id = id, name = name, createdAt = createdAt))
+                    add(CustomPaperTemplate(id = id, name = name, createdAt = createdAt, forPage = obj.optBoolean("forPage", false)))
                 }
             }
         }
@@ -361,7 +416,8 @@ internal class CustomPaperTemplateStore(
                 JSONObject()
                     .put("id", entry.id)
                     .put("name", entry.name)
-                    .put("createdAt", entry.createdAt),
+                    .put("createdAt", entry.createdAt)
+                    .apply { if (entry.forPage) put("forPage", true) },
             )
         }
         val tmp = File(rootDir, "index.json.tmp")
