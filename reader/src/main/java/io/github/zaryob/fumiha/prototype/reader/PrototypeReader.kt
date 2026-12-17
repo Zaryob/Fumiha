@@ -253,7 +253,9 @@ private fun ReadingScreen(
             if (pageContent != null) pageContent(documentSurface.registerOverlayBounds("inkViewport"))
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
-            if (status) {
+            // Keep the page inset fixed while a tool card covers the footer and pen controls.
+            val toolOpen = state.s("r.tool.mode").isNotEmpty()
+            if (status && !toolOpen) {
                 ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             }
             // With the device's own pen engine a finger never draws, so the page keeps its taps, long
@@ -476,7 +478,7 @@ private fun ReadingScreen(
                 val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
                 // The pen button stays on the page whenever it can be used, so the pen and the tool
                 // bar are one tap away.
-                val showFloating = (penAllowed || state.b("r.quick")) && !hideCollapsedSphere &&
+                val showFloating = !toolOpen && (penAllowed || state.b("r.quick")) && !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
                 if (showFloating && expanded && penAllowed && !sideDock) {
