@@ -303,4 +303,7 @@
     <string name="reader_translate_download_any">Allow mobile data</string>
     <string name="reader_translate_same_lang">Source and target languages are both %1$s. Pick a different target language.</string>
     <string name="reader_translate_unsupported_lang">Book language (%1$s) is not among supported translation languages; choose a source language manually.</string>
+    <string name="reader_pdf_layout_split">Split pages</string>
+    <string name="reader_pdf_split_rtl">Right-to-left</string>
+    <string name="reader_pdf_split_hint">Splits wide two-page scans into separate halves.</string>
 </resources>

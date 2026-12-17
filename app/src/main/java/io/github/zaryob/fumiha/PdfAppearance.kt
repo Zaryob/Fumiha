@@ -27,6 +27,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
             WATERMARK to preferences.getInt(key(WATERMARK), 0),
             CROP_MODE to (preferences.getString(key(CROP_MODE), "auto") ?: "auto"),
             ODD to preferences.getBoolean(key(ODD), false),
+            SPLIT_RTL to preferences.getBoolean(key(SPLIT_RTL), false),
             CROP_RECT to preferences.getString(key(CROP_RECT), "").orEmpty(),
             CROP_RECT_ODD to preferences.getString(key(CROP_RECT_ODD), "").orEmpty(),
             REGIONS to regions,
@@ -44,7 +45,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
     private fun save(prefix: String, state: UiState, fields: List<String>) {
         preferences.edit {
             for (field in fields) when (field) {
-                SPREAD, ODD -> putBoolean(prefix + field, state.b(field))
+                SPREAD, ODD, SPLIT_RTL -> putBoolean(prefix + field, state.b(field))
                 CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK -> putInt(prefix + field, state.n(field).roundToInt())
                 REGIONS -> putString(prefix + field, JSONArray(state.strings(field)).toString())
                 else -> putString(prefix + field, state.s(field))
@@ -79,10 +80,11 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
         const val WATERMARK = "r.pdf.watermark"
         const val CROP_MODE = "r.pdf.crop"
         const val ODD = "r.pdf.odd"
+        const val SPLIT_RTL = "r.pdf.splitRtl"
         const val CROP_RECT = "r.pdf.cropRect"
         const val CROP_RECT_ODD = "r.pdf.cropRectOdd"
         const val REGIONS = "r.pdf.regions"
-        val FIELDS = listOf(LAYOUT, DIRECTION, SPREAD, CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK, CROP_MODE, ODD, CROP_RECT, CROP_RECT_ODD, REGIONS)
+        val FIELDS = listOf(LAYOUT, DIRECTION, SPREAD, CONTRAST, ENH, BLEACH, SHARPEN, WATERMARK, CROP_MODE, ODD, SPLIT_RTL, CROP_RECT, CROP_RECT_ODD, REGIONS)
     }
 }
 

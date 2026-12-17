@@ -84,6 +84,7 @@ internal fun resolveViewportFrame(
     trimMargins: Boolean,
     cachedBounds: () -> RectF?,
     computeBounds: () -> RectF,
+    computeSplitBounds: ((halfIndex: Int, rtl: Boolean) -> RectF)? = null,
 ): ResolvedViewportFrame {
     val manualRegion = viewport.cropRect.takeIf { it.isNotEmpty() }
         ?.let { parseNormalizedRegion(it, fullPage.width(), fullPage.height()) }
@@ -113,6 +114,19 @@ internal fun resolveViewportFrame(
                 if (viewport.column % 2 == 0) base.left = center else base.right = center
             }
             base
+        }
+        "split" -> {
+            if (computeSplitBounds != null) {
+                computeSplitBounds(viewport.column, viewport.splitRtl)
+            } else {
+                val base = RectF(cachedBounds() ?: computeBounds())
+                if (PdfSpreadSplit.isSpreadPage(fullPage.width(), fullPage.height())) {
+                    val center = base.centerX()
+                    val wantRight = (viewport.column % 2 == 1) xor viewport.splitRtl
+                    if (wantRight) base.left = center else base.right = center
+                }
+                base
+            }
         }
         else -> RectF(manualRegion ?: cachedBounds() ?: computeBounds())
     }
@@ -166,6 +180,7 @@ internal data class PdfViewport(
     val cropRect: String = "",
     val customRegions: List<String> = emptyList(),
     val columnRegions: List<String> = emptyList(),
+    val splitRtl: Boolean = false,
 )
 
 internal const val PDF_PIXEL_BUDGET = 4_000_000
@@ -259,6 +274,7 @@ internal class PdfDocument private constructor(
         override fun sizeOf(key: PdfViewport, value: PdfFrame) = value.byteCount
     }
     private val pageBounds = LruCache<Int, RectF>(128)
+    private val splitBounds = LruCache<Triple<Int, Int, Boolean>, RectF>(128)
     private val figures = object : LruCache<Pair<Int, PageBox>, Bitmap>(4 * 1024 * 1024) {
         override fun sizeOf(key: Pair<Int, PageBox>, value: Bitmap) = value.allocationByteCount
     }
@@ -282,6 +298,19 @@ internal class PdfDocument private constructor(
                 trimMargins = trimMargins,
                 cachedBounds = { pageBounds.get(viewport.page) },
                 computeBounds = { page.contentBounds().also { pageBounds.put(viewport.page, it) } },
+                computeSplitBounds = { halfIndex, rtl ->
+                    val normalizedHalf = halfIndex % 2
+                    splitBounds.get(Triple(viewport.page, normalizedHalf, rtl)) ?: run {
+                        val (pixels, sw, sh) = page.renderSample()
+                        val half0 = PdfSpreadSplit.splitHalfBounds(pixels, sw, sh, fullPage.width(), fullPage.height(), 0, rtl)
+                        val half1 = PdfSpreadSplit.splitHalfBounds(pixels, sw, sh, fullPage.width(), fullPage.height(), 1, rtl)
+                        val r0 = RectF(half0.left, half0.top, half0.right, half0.bottom)
+                        val r1 = RectF(half1.left, half1.top, half1.right, half1.bottom)
+                        splitBounds.put(Triple(viewport.page, 0, rtl), r0)
+                        splitBounds.put(Triple(viewport.page, 1, rtl), r1)
+                        if (normalizedHalf == 0) r0 else r1
+                    }
+                },
             )
             val matrix = Matrix().apply {
                 setScale(layout.scale * layout.density, layout.scale * layout.density)
@@ -576,6 +605,8 @@ internal class PdfDocument private constructor(
         frames.evictAll()
         thumbnails.evictAll()
         figures.evictAll()
+        pageBounds.evictAll()
+        splitBounds.evictAll()
         scratch.release()
     }
 
@@ -587,6 +618,7 @@ internal class PdfDocument private constructor(
         thumbnails.evictAll()
         figures.evictAll()
         pageBounds.evictAll()
+        splitBounds.evictAll()
         scratch.release()
         pdfium?.close()
         source.close()
@@ -631,7 +663,9 @@ internal class PdfDocument private constructor(
     }
 }
 
-private fun PdfRenderer.Page.contentBounds(): RectF {
+private data class PageSample(val pixels: IntArray, val width: Int, val height: Int)
+
+private fun PdfRenderer.Page.renderSample(): PageSample {
     val factor = 192f / maxOf(width, height)
     val sampleWidth = (width * factor).roundToInt().coerceAtLeast(1)
     val sampleHeight = (height * factor).roundToInt().coerceAtLeast(1)
@@ -644,6 +678,11 @@ private fun PdfRenderer.Page.contentBounds(): RectF {
     } finally {
         sample.recycle()
     }
+    return PageSample(pixels, sampleWidth, sampleHeight)
+}
+
+private fun PdfRenderer.Page.contentBounds(): RectF {
+    val (pixels, sampleWidth, sampleHeight) = renderSample()
     val box = PdfAutoCrop.detectContentBounds(pixels, sampleWidth, sampleHeight, width.toFloat(), height.toFloat())
     return RectF(box.left, box.top, box.right, box.bottom)
 }

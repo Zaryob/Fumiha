@@ -303,4 +303,7 @@
     <string name="reader_translate_download_any">Mobil veriyle de indir</string>
     <string name="reader_translate_same_lang">Kaynak ve hedef dil aynı (%1$s). Hedef dili değiştirin.</string>
     <string name="reader_translate_unsupported_lang">Kitap dili (%1$s) desteklenen çeviri dilleri arasında değil; kaynak dili elle seçin.</string>
+    <string name="reader_pdf_layout_split">Çift sayfa böl</string>
+    <string name="reader_pdf_split_rtl">Sağdan sola</string>
+    <string name="reader_pdf_split_hint">Geniş çift sayfa taramalarını iki ayrı yarım sayfaya böler.</string>
 </resources>

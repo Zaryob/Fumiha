@@ -2265,7 +2265,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 return
             }
             val layout = state.s("r.pdf.layout", "page")
-            val steppedLayout = layout in listOf("columns", "comic", "custom")
+            val steppedLayout = layout in listOf("columns", "comic", "custom", "split")
             val zoomedScroll = state.s("r.pdf.zoom") == "width" || (state.s("r.pdf.zoom") == "manual" && state.n("r.pdf.manual") > 100.0)
             val verticalStepped = steppedLayout || (shownPdf?.frame?.maxPanY ?: 0) > 0
             if (command == "turn" && verticalStepped && moveColumn(delta)) return
@@ -2496,7 +2496,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun pdfRegionCount(frame: PdfFrame?): Int = when (state.s("r.pdf.layout", "page")) {
         "columns" -> state.strings("r.pdf.columnRegions").size.takeIf { it > 0 } ?: 2
-        "comic" -> if (frame != null && frame.pageWidth > frame.pageHeight * 1.05f) 2 else 1
+        "comic", "split" -> if (frame != null && PdfSpreadSplit.isSpreadPage(frame.pageWidth, frame.pageHeight)) 2 else 1
         "custom" -> state.strings("r.pdf.regions").size.coerceAtLeast(1)
         else -> 1
     }
@@ -4593,7 +4593,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             state = state.update("r.pen.on" to false)
             flushNotebook()
         }
-        if (before.s("r.pdf.layout") != state.s("r.pdf.layout")) {
+        if (before.s("r.pdf.layout") != state.s("r.pdf.layout") || before.b("r.pdf.splitRtl") != state.b("r.pdf.splitRtl")) {
             state = state.update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
         }
         if (before.s("screen") != state.s("screen") && state.s("screen") in listOf("library", "search") && readingBook != null) {

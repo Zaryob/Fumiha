@@ -1628,15 +1628,33 @@ internal fun LabeledChoices(label: String, content: @Composable (Modifier) -> Un
 }
 
 @Composable
+private fun PdfLayoutChoices(mode: String) {
+    val splitLabel = stringResource(R.string.reader_pdf_layout_split)
+    val choices = listOf(
+        Choice("Orijinal", "set:r.pdf.layout:page", mode == "page"),
+        Choice("Kenar kırpma", "set:r.pdf.layout:crop", mode == "crop"),
+        Choice(splitLabel, "set:r.pdf.layout:split", mode == "split"),
+        Choice("Sütun", "set:r.pdf.layout:columns", mode == "columns"),
+        Choice("Çizgi roman", "set:r.pdf.layout:comic", mode == "comic"),
+        Choice("Özel bölgeler", "set:r.pdf.layout:custom", mode == "custom"),
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 500.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Segment(choices.subList(0, 3), Modifier.fillMaxWidth())
+                Segment(choices.subList(3, 6), Modifier.fillMaxWidth())
+            }
+        } else {
+            Segment(choices, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
 private fun LookFixed(state: UiState) {
     if (state.catalog != null) {
         val mode = state.s("r.pdf.layout", "page")
-        StateSegment(
-            "r.pdf.layout", mode,
-            "page" to "Orijinal", "crop" to "Kenar kırpma", "columns" to "Sütun",
-            "comic" to "Çizgi roman", "custom" to "Özel bölgeler",
-            modifier = Modifier.fillMaxWidth(),
-        )
+        PdfLayoutChoices(mode)
         LayoutModeOptions(state, mode)
         LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
         if (state.s("r.pdf.zoom") == "manual") {
@@ -1674,6 +1692,12 @@ private fun LayoutModeOptions(state: UiState, mode: String) {
             }
         }
         "comic" -> Caption(tr("Paneller ve sayfa çevirme sağdan sola sıralanır."))
+        "split" -> {
+            MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Caption(stringResource(R.string.reader_pdf_split_hint), Modifier.weight(1f))
+                T(stringResource(R.string.reader_pdf_split_rtl), "tog:r.pdf.splitRtl", selected = state.b("r.pdf.splitRtl"))
+            }
+        }
         "custom" -> {
             val regionCount = state.strings("r.pdf.regions").size
             MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1741,6 +1765,12 @@ private fun LayoutPanel(state: UiState) {
                 T("Bölgeleri düzenle", "stub:Bölge sayısı ve okuma sırası seçilir")
             }
             "comic" -> Caption(tr("Paneller ve sayfa çevirme sağdan sola sıralanır."))
+        "split" -> {
+            MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Caption(stringResource(R.string.reader_pdf_split_hint), Modifier.weight(1f))
+                T(stringResource(R.string.reader_pdf_split_rtl), "tog:r.pdf.splitRtl", selected = state.b("r.pdf.splitRtl"))
+            }
+        }
             "custom" -> {
                 Caption(tr("3 bölge tanımlı"), Modifier.weight(1f))
                 T("Bölge çiz", "stub:Sayfa üstünde dikdörtgen çizilir")
