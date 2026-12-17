@@ -84,7 +84,9 @@
     <string name="tools_voice_upgrade">より速い声をダウンロード（%1$d MB）</string>
     <string name="tools_voice_upgrade_hint">より速い自然な声を使えます。端末のすべてのコアで動き、文の間で待たずに読み上げます。選んだ声は変わりません。</string>
     <string name="tools_voice_upgrade_metered">この接続は従量制です（モバイルデータ、または従量制に設定されたWi-Fi）。ダウンロードに%1$d MB使います。</string>
-    <string name="tools_voice_faster_offer">より速い自然な声があります（%1$d MB）。接続が従量制のため自動ではダウンロードしません。「声」から入手できます。</string>
+    <string name="tools_voice_faster_offer">自然な声が文の間で待たずに読み上げられるようになりました。より速い版は端末のすべてのコアで動きます。接続が従量制（モバイルデータ、または従量制に設定されたWi-Fi）のため、自動ではダウンロードしていません。%1$d MBです。</string>
+    <string name="tools_voice_faster_title">より速い自然な声</string>
+    <string name="tools_voice_faster_later">後で</string>
     <string name="tools_voice_faster_ready">より速い声の準備ができました。</string>
     <string name="tools_voice_remove_ask">削除しますか？もう一度使うには最初からダウンロードが必要です。</string>
     <string name="tools_voice_remove_yes">削除</string>

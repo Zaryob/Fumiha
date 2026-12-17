@@ -83,7 +83,9 @@
     <string name="tools_voice_upgrade">Daha hızlı sesi indir (%1$d MB)</string>
     <string name="tools_voice_upgrade_hint">Daha hızlı bir doğal ses hazır: cihazın bütün çekirdeklerinde çalışıyor ve cümle aralarında beklemeden okuyor. Seçtiğin ses aynı kalır.</string>
     <string name="tools_voice_upgrade_metered">Bu bağlantı kotalı (mobil veri ya da kotalı olarak işaretlenmiş Wi-Fi). İndirmek %1$d MB kullanır.</string>
-    <string name="tools_voice_faster_offer">Daha hızlı bir doğal ses var (%1$d MB). Bağlantın kotalı olduğu için kendiliğinden inmiyor; Sesler sayfasından indirebilirsin.</string>
+    <string name="tools_voice_faster_offer">Doğal ses artık cümle aralarında beklemeden okuyabiliyor: daha hızlı sürümü cihazın bütün çekirdeklerinde çalışıyor. Bağlantın kotalı (mobil veri ya da kotalı olarak işaretlenmiş Wi-Fi), bu yüzden kendiliğinden inmedi. %1$d MB tutuyor.</string>
+    <string name="tools_voice_faster_title">Daha hızlı doğal ses</string>
+    <string name="tools_voice_faster_later">Sonra</string>
     <string name="tools_voice_faster_ready">Daha hızlı ses hazır.</string>
     <string name="tools_voice_remove_ask">Kaldırılsın mı? Yeniden kullanmak için baştan indirmek gerekir.</string>
     <string name="tools_voice_remove_yes">Kaldır</string>

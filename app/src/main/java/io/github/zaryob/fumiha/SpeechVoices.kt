@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -285,6 +286,33 @@ internal fun SpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
             T(stringResource(if (state.b("r.voice.sampling")) R.string.tools_voice_sampling else R.string.tools_name_try), "ttsNameTry:$reading", disabled = reading.isBlank())
             if (state.b("r.tool.nameOwn")) T(stringResource(R.string.tools_name_forget), "ttsNameSave:")
             T(stringResource(R.string.tools_close), "dismissTool", outlined = false)
+        }
+    }
+}
+
+/**
+ * Asks once whether to fetch the faster networks for a voice an earlier version fetched, where the
+ * connection is paid for by the megabyte and they do not come by themselves.
+ */
+@Composable
+internal fun FasterVoiceDialog(state: UiState, dispatch: (String) -> Unit) {
+    val megabytes = state.i("r.voice.offer")
+    if (megabytes <= 0) return
+    androidx.compose.ui.window.Dialog(onDismissRequest = { dispatch("ttsUpgradeLater") }) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp)
+                .testTag("faster-voice-offer"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                stringResource(R.string.tools_voice_faster_title),
+                color = Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(stringResource(R.string.tools_voice_faster_offer, megabytes), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                DialogButton(stringResource(R.string.tools_voice_faster_later), strong = false) { dispatch("ttsUpgradeLater") }
+                DialogButton(stringResource(R.string.tools_voice_upgrade, megabytes), strong = true) { dispatch("ttsUpgrade") }
+            }
         }
     }
 }

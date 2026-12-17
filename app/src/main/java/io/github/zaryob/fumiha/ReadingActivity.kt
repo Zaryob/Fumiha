@@ -597,6 +597,7 @@ class ReadingActivity : FragmentActivity() {
                         }
                         CalibreCatalogDialog(calibre)
                         LegacyFolderDialog(state, ::dispatch)
+                        FasterVoiceDialog(state, ::dispatch)
                     }
                 }
             }

@@ -107,7 +107,7 @@ internal fun LegacyFolderDialog(state: UiState, dispatch: (String) -> Unit) {
 }
 
 @Composable
-private fun DialogButton(label: String, strong: Boolean, onClick: () -> Unit) {
+internal fun DialogButton(label: String, strong: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = 48.dp)

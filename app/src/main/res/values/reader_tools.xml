@@ -83,7 +83,9 @@
     <string name="tools_voice_upgrade">Download the faster voice (%1$d MB)</string>
     <string name="tools_voice_upgrade_hint">A faster natural voice is ready: it runs on all of this device\'s cores and reads without stopping to wait. Your chosen voice stays the same.</string>
     <string name="tools_voice_upgrade_metered">This connection is metered (mobile data, or Wi-Fi marked as metered). Downloading uses %1$d MB.</string>
-    <string name="tools_voice_faster_offer">A faster natural voice is available (%1$d MB). Your connection is metered, so it is not downloaded on its own: you can download it under Voices.</string>
+    <string name="tools_voice_faster_offer">The natural voice can now read without stopping to wait between sentences: a faster version runs on all of this device\'s cores. Your connection is metered (mobile data, or Wi-Fi marked as metered), so it was not downloaded on its own. It takes %1$d MB.</string>
+    <string name="tools_voice_faster_title">A faster natural voice</string>
+    <string name="tools_voice_faster_later">Later</string>
     <string name="tools_voice_faster_ready">The faster voice is ready.</string>
     <string name="tools_voice_remove_ask">Remove them? To use them again they must be downloaded from the start.</string>
     <string name="tools_voice_remove_yes">Remove</string>
