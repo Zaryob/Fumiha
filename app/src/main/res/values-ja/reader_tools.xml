@@ -70,6 +70,7 @@
     <string name="tools_voice_man">男性 %1$d</string>
     <string name="tools_voice_downloading">ダウンロード中：%1$d / %2$d MB</string>
     <string name="tools_voice_downloading_short">ダウンロード中 %1$d%%</string>
+    <string name="tools_voice_footer">声をダウンロード中：%1$d / %2$d MB</string>
     <string name="tools_voice_download_stays">このページを閉じてもダウンロードは続きます。終わるとお知らせします。</string>
     <string name="tools_voice_download_paused">中断中：%1$d / %2$d MB</string>
     <string name="tools_voice_resume">再開</string>

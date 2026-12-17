@@ -3049,6 +3049,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.voice.megabytes" to megabytes(neuralVoice.downloadBytes),
             "r.voice.arrived" to megabytes(fetch.bytes ?: neuralVoice.arrivedBytes),
             "r.voice.fetching" to (fetch.bytes != null),
+            "lib.voiceStatus" to fetch.bytes?.let { app.getString(R.string.tools_voice_footer, megabytes(it), megabytes(neuralVoice.downloadBytes)) }.orEmpty(),
             "r.voice.failed" to fetch.failed,
             "r.voice.kept" to megabytes(neuralVoice.keptBytes),
             "r.voice.upgrade" to (installed && !neuralVoice.current),

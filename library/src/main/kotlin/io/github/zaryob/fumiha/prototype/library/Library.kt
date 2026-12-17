@@ -600,7 +600,12 @@ private fun LibraryHome(state: UiState, modifier: Modifier) {
                             .onSizeChanged { measuredFooterHeight = it.height }
                             .padding(horizontal = dimensions.pad),
                     ) {
-                        if (tiles == null) LibraryText(bookCount(items.size), size = 13, color = InkSecondary)
+                        // A voice being fetched says how far it is here, where it is seen without opening anything.
+                        val status = listOfNotNull(
+                            bookCount(items.size).takeIf { tiles == null },
+                            state.s("lib.voiceStatus").takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ")
+                        if (status.isNotEmpty()) LibraryText(status, size = 13, color = InkSecondary)
                         Spacer(Modifier.weight(1f))
                         if (!live || pageCount > 1) Pager("lpage", page, pageCount)
                     }

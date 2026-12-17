@@ -69,6 +69,7 @@
     <string name="tools_voice_man">Man %1$d</string>
     <string name="tools_voice_downloading">Downloading: %1$d of %2$d MB</string>
     <string name="tools_voice_downloading_short">Downloading, %1$d%%</string>
+    <string name="tools_voice_footer">Voice downloading: %1$d of %2$d MB</string>
     <string name="tools_voice_download_stays">You can close this page. The download goes on, and you will be told when it is done.</string>
     <string name="tools_voice_download_paused">Stopped at %1$d of %2$d MB</string>
     <string name="tools_voice_resume">Go on</string>
