@@ -722,10 +722,11 @@ private fun DrawScope.drawStrokeEntry(
         drawIntoCanvas { drawn = renderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
         if (drawn) return
     }
+    val blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver
     if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
-        drawPath(pressureOutline(displayed, displayWidth), color)
+        drawPath(pressureOutline(displayed, displayWidth), color, blendMode = blendMode)
     } else if (displayed.size == 1) {
-        drawCircle(color, displayWidth / 2f, displayed.first().first)
+        drawCircle(color, displayWidth / 2f, displayed.first().first, blendMode = blendMode)
     } else {
         val line = Path().apply {
             displayed.forEachIndexed { index, (point, _) ->
@@ -737,7 +738,7 @@ private fun DrawScope.drawStrokeEntry(
             color,
             style = Stroke(width = displayWidth, cap = StrokeCap.Round,
                 join = StrokeJoin.Round, pathEffect = effect ?: shapeDash),
-            blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
+            blendMode = blendMode,
         )
     }
 }

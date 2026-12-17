@@ -49,7 +49,7 @@ internal class PdfInkMark(stroke: DemoStroke, width: Float, height: Float) {
     }
 }
 
-internal data class PdfTextWord(val text: String, val bounds: PageBox)
+internal typealias PdfTextWord = io.github.zaryob.fumiha.prototype.data.PdfTextWord
 
 internal fun PdfPageText.wordsUnder(mark: PdfInkMark): List<PdfTextWord> = wordsUnder(listOf(mark))
 
