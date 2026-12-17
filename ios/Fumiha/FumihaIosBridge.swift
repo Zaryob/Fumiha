@@ -15,10 +15,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case exportBackup(URL)
         case importFonts
         case exportFile(URL)
+        case importCustomTemplate
     }
 
     private let store: BookStore
     private let defaults: UserDefaults
+    private let customTemplateStore: IosCustomPaperTemplateStore
     private(set) lazy var controller = FumihaIosController(platform: Platform(self))
 
     // Keep the weak link on the ARC side so the catalog closes even if Kotlin GC runs later.
@@ -121,14 +123,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
     private static let calibreAddressKey = "fumiha.calibre.address.v1"
+    private static let recentTemplatesKey = "fumiha.notes.recentTemplates.v1"
 
     init(store: BookStore = BookStore(), defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
+        self.customTemplateStore = IosCustomPaperTemplateStore(
+            rootDir: store.root.appendingPathComponent("custom_templates", isDirectory: true)
+        )
         self.speaker = BookSpeaker(defaults: defaults)
         self.dictionaryStore = DictionaryStore(root: store.root)
         super.init()
         restorePreferences()
+        controller.attachNotebookBackend(backend: NotebookBackend(self, customTemplateStore: customTemplateStore))
         controller.applyDictionarySources(sources: dictionaryStore.sources())
         if let savedCalibre = defaults.string(forKey: Self.calibreAddressKey), !savedCalibre.isEmpty {
             controller.updateCalibreState(next: CalibreDialogState(
@@ -369,6 +376,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             preferredActiveId: preferredActiveId
         )
         controller.replaceState(next: next)
+        controller.refreshNotebookPreviews()
+        let resolvedActive = next.s(path: "notes.active", default: "")
+        if !resolvedActive.isEmpty &&
+            (!next.b(path: "notes.browse", default: true) || next.s(path: "r.split", default: "") == "text" || next.b(path: "r.scrap.full", default: false)) {
+            controller.openScrapbook(notebookId: resolvedActive, reload: false)
+        }
     }
 
     private func applyStats(_ stats: CatalogReadingStatsSnapshot, to state: UiState) -> UiState {
@@ -825,14 +838,29 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return handleDictionaryAction(command: command, payload: payload, state: state)
 
         case "split":
-            guard payload == "translate" || state.s(path: "r.split", default: "") == "translate" else { return false }
-            controller.reduceAction(action: action)
-            if controller.currentState().s(path: "r.split", default: "") == "translate" {
-                translateCurrentPage(allowDownload: false)
-            } else {
-                translateTask?.cancel()
+            if payload == "translate" || state.s(path: "r.split", default: "") == "translate" {
+                controller.reduceAction(action: action)
+                if controller.currentState().s(path: "r.split", default: "") == "translate" {
+                    translateCurrentPage(allowDownload: false)
+                } else {
+                    translateTask?.cancel()
+                }
+                return true
             }
-            return true
+            if payload == "text" || state.s(path: "r.split", default: "") == "text" {
+                let wasText = state.s(path: "r.split", default: "") == "text"
+                if wasText { controller.flushScrapbook() }
+                controller.reduceAction(action: action)
+                let isTextNow = controller.currentState().s(path: "r.split", default: "") == "text"
+                if isTextNow, let db = try? store.database() {
+                    let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                    let activeId = ensureBookNotebookId(in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs)
+                    refreshStudyNotebooks(preferredActiveId: activeId)
+                    controller.openScrapbook(notebookId: activeId, reload: false)
+                }
+                return true
+            }
+            return false
 
         case "translatePage", "translateSelection", "translateSwap", "translateLang",
              "translateDownload", "translateSelDownload", "copyTranslation":
@@ -1206,10 +1234,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
 
         rememberPageRegions()
+        controller.flushScrapbook()
         finishReadingSession()
         cancelReaderTasks()
         PdfPageRenderer.clearAutoCropCache()
         activeBookUiId = uiId
+        controller.setActiveBookKey(key: book.id)
         activeOpenedDocument = opened
         if case .pdf = opened {
             let pdfSrc = PDFTextSource(url: fileURL)
@@ -1476,6 +1506,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "noteDelete":
             let id = payload.isEmpty ? state.s(path: "notes.active", default: "") : payload
             guard !id.isEmpty else { return true }
+            if controller.scrapbookNotebookId() == id {
+                controller.closeScrapbook()
+            }
             try? db.softDeleteStudyNotebook(id: id, deletedAt: nowMs)
             controller.reduceAction(action: "noteDelete:\(id)")
             refreshStudyNotebooks()
@@ -1489,40 +1522,32 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "notePurge":
             guard !payload.isEmpty else { return true }
+            controller.forgetScrapbook(notebookId: payload)
             try? db.permanentlyDeleteStudyNotebook(id: payload)
             refreshStudyNotebooks()
             return true
 
-        case "noteSelect", "noteOpen", "notesIndex":
+        case "noteSelect", "noteOpen":
             controller.reduceAction(action: "\(command)\(payload.isEmpty ? "" : ":\(payload)")")
-            refreshStudyNotebooks(preferredActiveId: (command == "noteSelect" || command == "noteOpen") ? payload : nil)
+            refreshStudyNotebooks(preferredActiveId: payload.isEmpty ? nil : payload)
+            let resolved = controller.currentState().s(path: "notes.active", default: "")
+            if !resolved.isEmpty {
+                controller.openScrapbook(notebookId: resolved, reload: false)
+            }
+            return true
+
+        case "notesIndex":
+            controller.flushScrapbook()
+            controller.reduceAction(action: "notesIndex")
+            refreshStudyNotebooks()
             return true
 
         case "notebookOpen":
             let activeBook = bookById[activeBookUiId]
-            let byBook = (state.value(path: "notes.byBook") as? [String: String]) ?? [:]
-            let targetId: String
-            if let existing = byBook["\(activeBookUiId)"], !existing.isEmpty {
-                targetId = existing
-            } else if let existingRow = try? db.studyNotebooks(binned: false).first(where: { $0.bookId == activeBook?.id }) {
-                targetId = existingRow.id
-            } else {
-                let id = "nb-\(UUID().uuidString.lowercased())"
-                let title = activeBook?.title ?? "Defter"
-                let nb = CatalogStudyNotebook(
-                    id: id,
-                    title: title,
-                    template: state.s(path: "notes.template", default: "dot"),
-                    bookId: activeBook?.id,
-                    updatedAt: nowMs,
-                    cover: "",
-                    deletedAt: 0
-                )
-                try? db.saveStudyNotebook(nb)
-                targetId = id
-            }
-            refreshStudyNotebooks(preferredActiveId: targetId)
+            let targetId = ensureBookNotebookId(in: db, book: activeBook, state: state, nowMs: nowMs)
             controller.reduceAction(action: "noteOpen:\(targetId)")
+            refreshStudyNotebooks(preferredActiveId: targetId)
+            controller.openScrapbook(notebookId: targetId, reload: false)
             return true
 
         case "noteAddEntry":
@@ -1665,16 +1690,31 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "noteReturn":
+            let returnMap = state.value(path: "r.returnNote") as? [String: Any]
+            let returnOverlay = (returnMap?["returnToOverlay"] as? NSNumber)?.boolValue ?? false
+            let noteId = returnMap?["noteId"] as? String ?? ""
+            let scrapPage = (returnMap?["scrapPage"] as? NSNumber)?.int32Value ?? 0
+            let entryId = returnMap?["entryId"] as? String ?? ""
+            if returnOverlay && !noteId.isEmpty {
+                controller.requestScrapSelection(notebookId: noteId, page: scrapPage, itemId: entryId)
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.scrap.full": true,
+                    "r.returnNote": NSNull(),
+                ]))
+                controller.openScrapbook(notebookId: noteId, reload: false)
+                return true
+            }
             controller.reduceAction(action: "go:notes")
-            if let returnMap = state.value(path: "r.returnNote") as? [String: Any],
-               let noteId = returnMap["noteId"] as? String, !noteId.isEmpty {
+            if !noteId.isEmpty {
+                controller.requestScrapSelection(notebookId: noteId, page: scrapPage, itemId: entryId)
                 controller.reduceAction(action: "noteOpen:\(noteId)")
-                if let entryId = returnMap["entryId"] as? String, !entryId.isEmpty {
+                if !entryId.isEmpty {
                     controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                         "notes.focusEntry": entryId,
                     ]))
                 }
                 refreshStudyNotebooks(preferredActiveId: noteId)
+                controller.openScrapbook(notebookId: noteId, reload: false)
             }
             return true
 
@@ -1725,14 +1765,24 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let activeId = state.s(path: "notes.active", default: "")
             guard !activeId.isEmpty,
                   let notebooks = try? db.studyNotebooks(binned: false),
-                  let notebook = notebooks.first(where: { $0.id == activeId }),
-                  let entries = try? db.studyEntries(notebookId: activeId) else { return true }
+                  let notebook = notebooks.first(where: { $0.id == activeId }) else { return true }
             var md = "# \(notebook.title)\n\n"
-            for entry in entries {
-                if !entry.quote.isEmpty { md += "> \(entry.quote)\n\n" }
-                if !entry.body.isEmpty { md += "\(entry.body)\n\n" }
-                if let page = entry.page, page > 0 {
-                    md += "*\(entry.bookTitle.isEmpty ? "Sayfa" : entry.bookTitle) · s. \(page)*\n\n"
+            let exportViews = controller.currentScrapExportViews(notebookId: activeId)
+            if !exportViews.isEmpty {
+                for entry in exportViews {
+                    if !entry.quote.isEmpty { md += "> \(entry.quote)\n\n" }
+                    if !entry.body.isEmpty { md += "\(entry.body)\n\n" }
+                    if entry.page > 0 {
+                        md += "*\(entry.bookTitle.isEmpty ? "Sayfa" : entry.bookTitle) · s. \(entry.page)*\n\n"
+                    }
+                }
+            } else if let entries = try? db.studyEntries(notebookId: activeId) {
+                for entry in entries {
+                    if !entry.quote.isEmpty { md += "> \(entry.quote)\n\n" }
+                    if !entry.body.isEmpty { md += "\(entry.body)\n\n" }
+                    if let page = entry.page, page > 0 {
+                        md += "*\(entry.bookTitle.isEmpty ? "Sayfa" : entry.bookTitle) · s. \(page)*\n\n"
+                    }
                 }
             }
             let safeName = notebook.title.replacingOccurrences(of: "/", with: "-")
@@ -2756,6 +2806,24 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case .exportBackup(let tempURL):
             try? FileManager.default.removeItem(at: tempURL)
+
+        case .importCustomTemplate:
+            guard let url = urls.first else { return }
+            let storeRef = customTemplateStore
+            Task { @MainActor [weak self] in
+                let result = await Task.detached(priority: .userInitiated) {
+                    storeRef.inspectOrImport(url: url)
+                }.value
+                guard let self else { return }
+                switch result {
+                case .imported(let template):
+                    self.controller.notifyCustomTemplateImported(templateId: template.id)
+                case let .needsPdfPageChoice(path, displayName, pageCount):
+                    self.controller.notifyPendingPdfTemplate(handle: path, displayName: displayName, pageCount: Int32(pageCount))
+                case .failed:
+                    self.showMessage("Şablon içe aktarılamadı.")
+                }
+            }
         }
     }
 
@@ -3027,43 +3095,40 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !quote.isEmpty, let db = try? store.database() else { return true }
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
             let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
-            let notebooks = (try? db.studyNotebooks(binned: false)) ?? []
-            let noteTitle = notebooks.first(where: { $0.id == activeId })?.title ?? "Not Defteri"
-            let count = (try? db.studyEntries(notebookId: activeId).count) ?? 0
-            let page = Int(state.i(path: "r.page", default: 1))
-            let entryId = "entry-\(UUID().uuidString.lowercased())"
-            try? db.saveStudyEntry(CatalogStudyEntry(
-                id: entryId,
-                notebookId: activeId,
-                kind: "quote",
-                body: "",
-                quote: quote,
-                bookId: book?.id,
+            refreshStudyNotebooks(preferredActiveId: activeId)
+            controller.openScrapbook(notebookId: activeId, reload: false)
+            let page = Int32(max(1, state.i(path: "r.page", default: 1)))
+            let pageLabel = state.b(path: "r.epub", default: false) ? "\(page)" : "s. \(page)"
+            controller.stageScrapQuote(
+                id: "q-\(UUID().uuidString.lowercased())",
+                text: quote,
+                bookKey: book?.id ?? "",
                 bookTitle: book?.title ?? "",
                 page: page,
-                location: nil,
-                inkPayload: nil,
-                createdAt: nowMs,
-                sortOrder: count
-            ))
-            refreshStudyNotebooks(preferredActiveId: activeId)
+                location: "",
+                pageLabel: pageLabel
+            )
             if payload == "split" {
+                let style = state.s(path: "r.splitStyle", default: "h")
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                     "r.split": "text",
+                    "r.splitStyle": style.isEmpty ? "h" : style,
+                    "r.scrap.highlights": false,
+                    "r.pen.on": false,
+                    "r.menu": false,
+                    "r.panel": NSNull(),
                     "r.tool.mode": "",
                     "r.tool.text": "",
                     "r.scrapToast": NSNull(),
                 ]))
             } else {
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                    "r.scrap.full": true,
+                    "r.pen.on": false,
+                    "r.menu": false,
+                    "r.panel": NSNull(),
                     "r.tool.mode": "",
                     "r.tool.text": "",
-                    "r.scrapToast": [
-                        "noteId": activeId,
-                        "noteTitle": noteTitle,
-                        "page": Int32(max(0, page - 1)),
-                        "itemId": entryId,
-                    ],
                 ]))
             }
             return true
@@ -3074,8 +3139,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "scrapToastUndo":
             let noteId = state.s(path: "r.scrapToast.noteId", default: "")
+            let pageIdx = state.i(path: "r.scrapToast.page", default: 0)
             let itemId = state.s(path: "r.scrapToast.itemId", default: "")
-            if !itemId.isEmpty, let db = try? store.database() {
+            if controller.undoOpenScrapbookIfMatching(notebookId: noteId, pageIndex: pageIdx) {
+                showMessage("Defter eklemesi geri alındı")
+            } else if !itemId.isEmpty, let db = try? store.database() {
                 try? db.deleteStudyEntry(id: itemId)
                 refreshStudyNotebooks(preferredActiveId: noteId.isEmpty ? nil : noteId)
                 showMessage("Geri alındı.")
@@ -3087,6 +3155,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let parts = payload.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
             let argNote = parts.first.map(String.init) ?? ""
             let targetNote = argNote.isEmpty ? state.s(path: "r.scrapToast.noteId", default: "") : argNote
+            let targetPage = parts.count >= 2 ? (Int32(parts[1]) ?? state.i(path: "r.scrapToast.page", default: 0)) : state.i(path: "r.scrapToast.page", default: 0)
+            let targetItem = parts.count >= 3 ? String(parts[2]) : state.s(path: "r.scrapToast.itemId", default: "")
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.scrapToast": NSNull(),
                 "r.panel": NSNull(),
@@ -3094,8 +3164,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
             if !targetNote.isEmpty, let db = try? store.database() {
                 if let targetNb = (try? db.studyNotebooks(binned: false))?.first(where: { $0.id == targetNote }) {
+                    controller.requestScrapSelection(notebookId: targetNb.id, page: targetPage, itemId: targetItem)
+                    defaults.set(Int(targetPage), forKey: "notes.page.\(targetNb.id)")
                     controller.reduceAction(action: "noteOpen:\(targetNb.id)")
                     refreshStudyNotebooks(preferredActiveId: targetNb.id)
+                    controller.openScrapbook(notebookId: targetNb.id, reload: false)
                 }
             }
             return true
@@ -3349,10 +3422,30 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         let notebooks = (try? db.studyNotebooks(binned: false)) ?? []
         let notebookById = Dictionary(uniqueKeysWithValues: notebooks.map { ($0.id, $0) })
-        let entries = (try? db.allStudyEntries()) ?? []
         var notebookHits: [[String: Any]] = []
+        var matchedPageNotes = Set<String>()
+        let studyPages = (try? db.allStudyPages()) ?? []
+        for row in studyPages {
+            guard let nb = notebookById[row.notebookId], !row.payload.isEmpty else { continue }
+            let page = ScrapbookKt.decodeScrapPage(raw: row.payload)
+            for item in page.items {
+                let haystack = "\(nb.title) \(item.bookTitle) \(item.text)"
+                guard !haystack.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      terms.allSatisfy({ haystack.localizedCaseInsensitiveContains($0) }) else { continue }
+                matchedPageNotes.insert(nb.id)
+                notebookHits.append([
+                    "noteId": nb.id,
+                    "title": nb.title,
+                    "scrapPage": Int32(row.page),
+                    "itemId": item.id,
+                    "snippet": String(item.text.prefix(160)),
+                    "bookTitle": item.bookTitle,
+                ])
+            }
+        }
+        let entries = (try? db.allStudyEntries()) ?? []
         for item in entries {
-            guard let nb = notebookById[item.notebookId] else { continue }
+            guard let nb = notebookById[item.notebookId], !matchedPageNotes.contains(nb.id) else { continue }
             let snippet = item.body.isEmpty ? item.quote : item.body
             let haystack = "\(nb.title) \(item.bookTitle) \(snippet)"
             guard !haystack.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -3990,6 +4083,294 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         default:
             return false
+        }
+    }
+
+    // MARK: - Shared Notebook Backend
+
+    private final class NotebookBackend: NSObject, FumihaIosNotebookBackend {
+        weak var bridge: FumihaIosBridge?
+        let customTemplateStore: IosCustomPaperTemplateStore
+
+        init(_ bridge: FumihaIosBridge, customTemplateStore: IosCustomPaperTemplateStore) {
+            self.bridge = bridge
+            self.customTemplateStore = customTemplateStore
+        }
+
+        private struct SendableBox<Value>: @unchecked Sendable {
+            let value: Value
+        }
+
+        private func onMain<T>(_ work: @MainActor (FumihaIosBridge) -> T) -> T? {
+            if Thread.isMainThread {
+                return MainActor.assumeIsolated { [weak bridge] in
+                    bridge.map { SendableBox(value: work($0)) }
+                }?.value
+            }
+            return DispatchQueue.main.sync { [weak bridge] in
+                MainActor.assumeIsolated {
+                    bridge.map { SendableBox(value: work($0)) }
+                }
+            }?.value
+        }
+
+        func loadStudyPages(notebookId: String) -> [IosStudyPageSnapshot] {
+            onMain { bridge in
+                let rows = (try? bridge.store.database().studyPages(notebookId: notebookId)) ?? []
+                return rows.map { IosStudyPageSnapshot(page: Int32($0.page), payload: $0.payload) }
+            } ?? []
+        }
+
+        func loadAllStudyPages() -> [IosStudyNotebookPagesSnapshot] {
+            onMain { bridge in
+                let rows = (try? bridge.store.database().allStudyPages()) ?? []
+                let grouped = Dictionary(grouping: rows, by: \.notebookId)
+                return grouped.map { key, list in
+                    IosStudyNotebookPagesSnapshot(
+                        notebookId: key,
+                        pages: list.map { IosStudyPageSnapshot(page: Int32($0.page), payload: $0.payload) }
+                    )
+                }
+            } ?? []
+        }
+
+        func loadLegacyStudyEntries(notebookId: String) -> [IosStudyEntrySnapshot] {
+            onMain { bridge in
+                let rows = (try? bridge.store.database().studyEntries(notebookId: notebookId)) ?? []
+                return rows.map { row in
+                    let uiId: KotlinInt? = row.bookId.flatMap { bridge.idByBookKey[$0] }.map { KotlinInt(value: $0) }
+                    return IosStudyEntrySnapshot(
+                        id: row.id,
+                        noteId: row.notebookId,
+                        kind: row.kind,
+                        body: row.body,
+                        quote: row.quote,
+                        bookId: uiId,
+                        bookKey: row.bookId,
+                        bookTitle: row.bookTitle,
+                        page: Int32(row.page ?? 0),
+                        citation: "",
+                        location: row.location ?? "",
+                        inkPayload: row.inkPayload ?? ""
+                    )
+                }
+            } ?? []
+        }
+
+        func saveStudyPages(notebookId: String, pages: [IosStudyPageSnapshot]) {
+            let tuples = pages.map { (Int($0.page), $0.payload) }
+            _ = onMain { bridge in
+                let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                try? bridge.store.database().saveStudyPages(notebookId: notebookId, pages: tuples, updatedAt: nowMs)
+            }
+        }
+
+        func loadNotebookPagePosition(notebookId: String) -> Int32 {
+            onMain { bridge in
+                Int32(bridge.defaults.integer(forKey: "notes.page.\(notebookId)"))
+            } ?? 0
+        }
+
+        func saveNotebookPagePosition(notebookId: String, page: Int32) {
+            _ = onMain { bridge in
+                bridge.defaults.set(Int(page), forKey: "notes.page.\(notebookId)")
+            }
+        }
+
+        func createNotebook(
+            title: String,
+            paperTemplate: String,
+            cloth: String,
+            firstPages: [String],
+            landscape: Bool
+        ) -> String {
+            onMain { bridge in
+                bridge.createNotebookFromShared(
+                    title: title,
+                    paperTemplate: paperTemplate,
+                    cloth: cloth,
+                    firstPages: firstPages,
+                    landscape: landscape
+                )
+            } ?? ""
+        }
+
+        func loadRecentTemplates() -> [String] {
+            onMain { bridge in
+                bridge.defaults.stringArray(forKey: FumihaIosBridge.recentTemplatesKey) ?? []
+            } ?? []
+        }
+
+        func saveRecentTemplates(templates: [String]) {
+            _ = onMain { bridge in
+                bridge.defaults.set(templates, forKey: FumihaIosBridge.recentTemplatesKey)
+            }
+        }
+
+        func listCustomTemplates() -> [IosCustomTemplateSnapshot] {
+            customTemplateStore.list().map {
+                IosCustomTemplateSnapshot(id: $0.id, name: $0.name, createdAt: $0.createdAt, forPage: $0.forPage)
+            }
+        }
+
+        func deleteCustomTemplate(id: String) {
+            customTemplateStore.delete(id: id)
+        }
+
+        func loadCustomTemplateBytes(id: String, thumbnail: Bool) -> KotlinByteArray? {
+            customTemplateStore.imageData(id: id, thumbnail: thumbnail)?.kotlinBytes()
+        }
+
+        func requestCustomTemplateImport() {
+            _ = onMain { bridge in
+                bridge.presentPicker(
+                    UIDocumentPickerViewController(forOpeningContentTypes: [.image, .pdf], asCopy: true),
+                    allowsMultiple: false,
+                    mode: .importCustomTemplate
+                )
+            }
+        }
+
+        func renderPdfTemplateThumbBytes(handle: String, pageIndex: Int32) -> KotlinByteArray? {
+            customTemplateStore.renderPdfPageThumbnail(path: handle, pageIndex: Int(pageIndex))?.kotlinBytes()
+        }
+
+        func importPdfTemplatePage(handle: String, displayName: String, pageIndex: Int32) -> String? {
+            customTemplateStore.importPdfPage(path: handle, displayName: displayName, pageIndex: Int(pageIndex))?.id
+        }
+
+        func importPdfPagesAsync(handle: String, displayName: String, observer: IosPdfImportObserver) {
+            let storeRef = customTemplateStore
+            DispatchQueue.global(qos: .userInitiated).async {
+                let imported = storeRef.importPdfPages(path: handle, displayName: displayName) { done, total in
+                    observer.onProgress(done: Int32(done), total: Int32(total))
+                }
+                let snapshots = imported?.map { item in
+                    IosPdfPagePaperSnapshot(templateId: item.template.id, sideways: item.sideways)
+                }
+                observer.onComplete(pages: snapshots)
+            }
+        }
+
+        func currentBookHighlights() -> [IosScrapHighlightSnapshot] {
+            onMain { bridge in
+                guard let book = bridge.bookById[bridge.activeBookUiId] else { return [] }
+                return bridge.annotations.compactMap { row in
+                    let quote = row.quote.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !quote.isEmpty else { return nil }
+                    let page = max(1, Int(row.page))
+                    return IosScrapHighlightSnapshot(
+                        id: row.id,
+                        text: quote,
+                        bookKey: book.id,
+                        bookTitle: book.title,
+                        page: Int32(page),
+                        location: "",
+                        pageLabel: "s. \(page)"
+                    )
+                }
+            } ?? []
+        }
+
+        func allLibraryHighlights() -> [IosScrapHighlightSnapshot] {
+            onMain { bridge in
+                guard let db = try? bridge.store.database() else { return [] }
+                let all = (try? db.allAnnotations()) ?? []
+                return all.compactMap { pair in
+                    let quote = pair.record.quote.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !quote.isEmpty else { return nil }
+                    let bookTitle = pair.bookId.isEmpty ? "" : (bridge.idByBookKey[pair.bookId].flatMap { bridge.bookById[$0]?.title } ?? "")
+                    let page = max(1, Int(pair.record.page))
+                    return IosScrapHighlightSnapshot(
+                        id: pair.record.id,
+                        text: quote,
+                        bookKey: pair.bookId,
+                        bookTitle: bookTitle,
+                        page: Int32(page),
+                        location: "",
+                        pageLabel: "s. \(page)"
+                    )
+                }
+            } ?? []
+        }
+
+        func onScrapQuotePlaced(notebookId: String, pageIndex: Int32, itemId: String) {
+            // Toast is already set directly in Kotlin state; nothing additional required here.
+        }
+
+        func openScrapSource(bookKey: String, bookTitle: String, page: Int32, location: String) {
+            _ = onMain { bridge in
+                bridge.openScrapSourceInReader(bookKey: bookKey, page: Int(page))
+            }
+        }
+    }
+
+    private func createNotebookFromShared(
+        title: String,
+        paperTemplate: String,
+        cloth: String,
+        firstPages: [String],
+        landscape: Bool
+    ) -> String {
+        guard let db = try? store.database() else { return "" }
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        let id = "nb-\(nowMs)-\(UUID().uuidString.prefix(4).lowercased())"
+        let activeCount = (try? db.studyNotebooks(binned: false).count) ?? 0
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTitle: String
+        if !trimmed.isEmpty {
+            cleanTitle = trimmed
+        } else {
+            let lang = Bundle.main.preferredLocalizations.first ?? "en"
+            if lang.hasPrefix("tr") {
+                cleanTitle = "Çalışma Defteri \(activeCount + 1)"
+            } else if lang.hasPrefix("ja") {
+                cleanTitle = "ノート \(activeCount + 1)"
+            } else {
+                cleanTitle = "Notebook \(activeCount + 1)"
+            }
+        }
+        let notebook = CatalogStudyNotebook(
+            id: id,
+            title: cleanTitle,
+            template: paperTemplate.isEmpty ? "dot" : paperTemplate,
+            bookId: nil,
+            updatedAt: nowMs,
+            cover: cloth,
+            deletedAt: 0
+        )
+        try? db.saveStudyNotebook(notebook)
+        if !firstPages.isEmpty {
+            let tuples = firstPages.enumerated().map { ($0.offset, $0.element) }
+            try? db.saveStudyPages(notebookId: id, pages: tuples, updatedAt: nowMs)
+        } else if landscape {
+            let pageZero = ScrapPage(items: [], strokes: [], template: nil, landscape: true).encode()
+            try? db.saveStudyPages(notebookId: id, pages: [(0, pageZero)], updatedAt: nowMs)
+        }
+        defaults.set(0, forKey: "notes.page.\(id)")
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "notes.template": notebook.template,
+            "notes.view": NSNull(),
+            "notes.menu": NSNull(),
+            "notes.browse": false,
+        ]))
+        refreshStudyNotebooks(preferredActiveId: id)
+        return id
+    }
+
+    private func openScrapSourceInReader(bookKey: String, page: Int) {
+        if let uiId = idByBookKey[bookKey] {
+            if uiId != activeBookUiId || controller.currentState().s(path: "screen", default: "") != "reader" {
+                openBook(uiId: uiId, initialPage: page)
+            } else {
+                controller.reduceAction(action: "jump:\(page)")
+                persistAndSyncReaderState()
+            }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.scrap.full": false,
+            ]))
+        } else {
+            showMessage("Bu alıntının kaynağı kitaplıkta yok.")
         }
     }
 

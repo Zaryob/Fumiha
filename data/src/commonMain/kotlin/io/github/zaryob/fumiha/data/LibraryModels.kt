@@ -148,6 +148,9 @@ fun List<Book>.matching(query: String, format: BookFormat?, order: SortOrder): L
     }.sortedWith(comparator)
 }
 
+/** How long a deleted notebook can be brought back. */
+const val NOTEBOOK_BIN_DAYS = 30
+
 data class NotePaperTemplate(val id: String) {
     companion object {
         val DOT = NotePaperTemplate("dot")

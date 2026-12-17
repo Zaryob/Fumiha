@@ -12,9 +12,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.engine.CalendarDate
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.cinterop.BetaInteropApi
@@ -148,9 +151,26 @@ actual fun formatDatedTemplateWeekday(date: CalendarDate): String = remember(dat
 
 @Composable
 actual fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier: Modifier, tileUnitPx: Float?) {
+    val customBmp = if (isCustomTemplateId(template)) LocalCustomTemplateImageBitmap.current(template) else null
     val words = rememberCommonTemplateWords(template)
     val textMeasurer = rememberTextMeasurer()
     Canvas(modifier) {
+        if (customBmp != null && customBmp.width > 0 && customBmp.height > 0 && size.width > 0f && size.height > 0f) {
+            drawRect(surfaceColor)
+            val bw = customBmp.width.toFloat()
+            val bh = customBmp.height.toFloat()
+            val fit = min(size.width / bw, size.height / bh)
+            val dstW = (bw * fit).roundToInt().coerceAtLeast(1)
+            val dstH = (bh * fit).roundToInt().coerceAtLeast(1)
+            val left = ((size.width - dstW) / 2f).roundToInt()
+            val top = ((size.height - dstH) / 2f).roundToInt()
+            drawImage(
+                image = customBmp,
+                dstOffset = IntOffset(left, top),
+                dstSize = IntSize(dstW, dstH),
+            )
+            return@Canvas
+        }
         drawPaperTemplateCompose(
             templateId = template,
             surfaceColor = surfaceColor,

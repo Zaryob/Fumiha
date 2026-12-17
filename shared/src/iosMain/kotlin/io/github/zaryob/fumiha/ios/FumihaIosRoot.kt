@@ -52,11 +52,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.UIKitView
 import androidx.compose.ui.window.ComposeUIViewController
+import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.engine.TurkishWordAutomaton
+import io.github.zaryob.fumiha.engine.isCoverTemplateId
+import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
 import io.github.zaryob.fumiha.engine.loadTurkishWordAutomaton
 import io.github.zaryob.fumiha.engine.looksLikeTurkishOcrPage
+import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
 import io.github.zaryob.fumiha.engine.restoreTurkishOcrText
 import io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
@@ -68,6 +73,7 @@ import io.github.zaryob.fumiha.prototype.data.DemoShelf
 import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
+import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
@@ -79,20 +85,38 @@ import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.library.SharedCalibreCatalogDialog
+import io.github.zaryob.fumiha.prototype.reader.CustomPaperTemplate
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
+import io.github.zaryob.fumiha.prototype.reader.NotebookHost
+import io.github.zaryob.fumiha.prototype.reader.NotebookPreview
+import io.github.zaryob.fumiha.prototype.reader.PDF_NOTEBOOK_MAX_PAGES
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
+import io.github.zaryob.fumiha.prototype.reader.PendingPdfTemplate
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.reader.ScrapItem
+import io.github.zaryob.fumiha.prototype.reader.ScrapPage
+import io.github.zaryob.fumiha.prototype.reader.ScrapbookController
+import io.github.zaryob.fumiha.prototype.reader.ScrapbookDragHandle
+import io.github.zaryob.fumiha.prototype.reader.ScrapbookPane
 import io.github.zaryob.fumiha.prototype.reader.SharedBookMap
 import io.github.zaryob.fumiha.prototype.reader.SharedBookMapEntry
 import io.github.zaryob.fumiha.prototype.reader.SharedBookMapSnapshot
 import io.github.zaryob.fumiha.prototype.reader.SharedExportedFileBanner
 import io.github.zaryob.fumiha.prototype.reader.SharedReaderToolDialog
+import io.github.zaryob.fumiha.prototype.reader.appendEntryToPages
+import io.github.zaryob.fumiha.prototype.reader.decodeScrapPage
+import io.github.zaryob.fumiha.prototype.reader.decodeScrapPages
+import io.github.zaryob.fumiha.prototype.reader.encode
+import io.github.zaryob.fumiha.prototype.reader.notebookPreview
+import io.github.zaryob.fumiha.prototype.reader.toStudyExportViews
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateImageBitmap
+import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTint
@@ -101,7 +125,10 @@ import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
 import platform.Foundation.NSData
@@ -120,11 +147,254 @@ interface FumihaIosPlatform {
     fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
 }
 
+data class IosStudyPageSnapshot(val page: Int, val payload: String)
+
+data class IosStudyNotebookPagesSnapshot(val notebookId: String, val pages: List<IosStudyPageSnapshot>)
+
+data class IosCustomTemplateSnapshot(val id: String, val name: String, val createdAt: Long, val forPage: Boolean)
+
+data class IosScrapHighlightSnapshot(
+    val id: String,
+    val text: String,
+    val bookKey: String,
+    val bookTitle: String,
+    val page: Int,
+    val location: String,
+    val pageLabel: String,
+) {
+    internal fun toScrapItem(): ScrapItem = ScrapItem(
+        id = id,
+        kind = "quote",
+        x = 0f,
+        y = 0f,
+        w = if (text.length > 330) 880f else 460f,
+        text = text,
+        bookKey = bookKey,
+        bookTitle = bookTitle,
+        page = page,
+        location = location,
+        pageLabel = pageLabel,
+    )
+}
+
+data class IosPdfPagePaperSnapshot(val templateId: String, val sideways: Boolean)
+
+interface IosPdfImportObserver {
+    fun onProgress(done: Int, total: Int)
+    fun onComplete(pages: List<IosPdfPagePaperSnapshot>?)
+}
+
+interface FumihaIosNotebookBackend {
+    fun loadStudyPages(notebookId: String): List<IosStudyPageSnapshot>
+    fun loadAllStudyPages(): List<IosStudyNotebookPagesSnapshot>
+    fun loadLegacyStudyEntries(notebookId: String): List<IosStudyEntrySnapshot>
+    fun saveStudyPages(notebookId: String, pages: List<IosStudyPageSnapshot>)
+    fun loadNotebookPagePosition(notebookId: String): Int
+    fun saveNotebookPagePosition(notebookId: String, page: Int)
+    fun createNotebook(
+        title: String,
+        paperTemplate: String,
+        cloth: String,
+        firstPages: List<String>,
+        landscape: Boolean,
+    ): String
+    fun loadRecentTemplates(): List<String>
+    fun saveRecentTemplates(templates: List<String>)
+    fun listCustomTemplates(): List<IosCustomTemplateSnapshot>
+    fun deleteCustomTemplate(id: String)
+    fun loadCustomTemplateBytes(id: String, thumbnail: Boolean): ByteArray?
+    fun requestCustomTemplateImport()
+    fun renderPdfTemplateThumbBytes(handle: String, pageIndex: Int): ByteArray?
+    fun importPdfTemplatePage(handle: String, displayName: String, pageIndex: Int): String?
+    fun importPdfPagesAsync(handle: String, displayName: String, observer: IosPdfImportObserver)
+    fun currentBookHighlights(): List<IosScrapHighlightSnapshot>
+    fun allLibraryHighlights(): List<IosScrapHighlightSnapshot>
+    fun onScrapQuotePlaced(notebookId: String, pageIndex: Int, itemId: String)
+    fun openScrapSource(bookKey: String, bookTitle: String, page: Int, location: String)
+}
+
 class FumihaIosController(private val platform: FumihaIosPlatform) {
     var state: UiState by mutableStateOf(initialIosState())
     var coverRevision: Long by mutableLongStateOf(0L)
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var notebookBackend: FumihaIosNotebookBackend? = null
+    internal val notebookHost = IosNotebookHost(scope, this) { notebookBackend }
+
     internal var handles by mutableStateOf<PdfHandles?>(null)
+
+    fun attachNotebookBackend(backend: FumihaIosNotebookBackend) {
+        notebookBackend = backend
+        notebookHost.recentTemplates = backend.loadRecentTemplates()
+        refreshCustomTemplates()
+        refreshNotebookPreviews()
+    }
+
+    fun openScrapbook(notebookId: String, reload: Boolean = false) {
+        notebookHost.scrapbook.open(notebookId, reload = reload)
+    }
+
+    fun closeScrapbook() {
+        notebookHost.scrapbook.close()
+    }
+
+    fun forgetScrapbook(notebookId: String) {
+        notebookHost.scrapbook.forget(notebookId)
+    }
+
+    fun flushScrapbook() {
+        notebookHost.scrapbook.finishEditing()
+        notebookHost.scrapbook.flush()
+    }
+
+    fun refreshNotebookPreviews() {
+        notebookHost.refreshNotebookPreviews()
+    }
+
+    fun refreshCustomTemplates() {
+        notebookHost.refreshCustomTemplates()
+    }
+
+    fun stageScrapQuote(
+        id: String,
+        text: String,
+        bookKey: String,
+        bookTitle: String,
+        page: Int,
+        location: String,
+        pageLabel: String,
+    ) {
+        val clean = text.trim().take(1_200)
+        if (clean.isEmpty()) return
+        val item = ScrapItem(
+            id = id,
+            kind = "quote",
+            x = 0f,
+            y = 0f,
+            w = if (clean.length > 330) 880f else 460f,
+            text = clean,
+            bookKey = bookKey,
+            bookTitle = bookTitle,
+            page = page.coerceAtLeast(1),
+            location = location,
+            pageLabel = pageLabel,
+        )
+        notebookHost.stageScrapQuote(item)
+        notebookHost.scrapbook.mode = "select"
+    }
+
+    fun requestScrapSelection(notebookId: String, page: Int, itemId: String) {
+        notebookHost.scrapbook.requestSelection(notebookId, page, itemId)
+    }
+
+    fun addEntryToOpenScrapbook(entry: IosStudyEntrySnapshot): Int {
+        val book = notebookHost.scrapbook
+        if (!book.loaded || book.notebookId != entry.noteId) return -1
+        book.addEntry(entry.toStudyNoteEntry())
+        book.flush()
+        return book.pageIndex
+    }
+
+    fun undoOpenScrapbookIfMatching(notebookId: String, pageIndex: Int): Boolean {
+        val book = notebookHost.scrapbook
+        if (!book.loaded || book.notebookId != notebookId || book.pageIndex != pageIndex || !book.canUndo) return false
+        book.finishEditing()
+        book.undo()
+        book.flush()
+        return true
+    }
+
+    fun scrapbookPlaceAuto(): Boolean {
+        val book = notebookHost.scrapbook
+        if (!book.loaded || book.pending == null) return false
+        book.placeAuto()
+        book.flush()
+        return true
+    }
+
+    fun scrapbookAddPage() {
+        notebookHost.scrapbook.addPage()
+        notebookHost.scrapbook.flush()
+    }
+
+    fun scrapbookAddText(x: Float, y: Float, text: String) {
+        val book = notebookHost.scrapbook
+        if (!book.loaded) return
+        val id = book.addText(x, y)
+        book.edit(remember = false) { current ->
+            current.copy(items = current.items.map { if (it.id == id) it.copy(text = text) else it })
+        }
+        book.finishEditing()
+        book.flush()
+    }
+
+    fun scrapbookCommitPenStroke(tool: String, width: Float, color: String, pointsFlat: List<Float>) {
+        val book = notebookHost.scrapbook
+        if (!book.loaded || pointsFlat.size < 2) return
+        val samples = pointsFlat.chunked(2).mapNotNull { pair ->
+            if (pair.size == 2) io.github.zaryob.fumiha.engine.InkSample(pair[0], pair[1]) else null
+        }
+        book.commitPenStroke(samples, tool, width, color, eraseMode = null, scribbleErase = false)
+        book.flush()
+    }
+
+    fun scrapbookDuplicatePage() {
+        notebookHost.scrapbook.duplicatePage()
+        notebookHost.scrapbook.flush()
+    }
+
+    fun scrapbookMovePage(from: Int, to: Int) {
+        notebookHost.scrapbook.movePage(from, to)
+        notebookHost.scrapbook.flush()
+    }
+
+    fun scrapbookDeletePage() {
+        notebookHost.scrapbook.deletePage()
+        notebookHost.scrapbook.flush()
+    }
+
+    fun scrapbookUndo() {
+        notebookHost.scrapbook.finishEditing()
+        notebookHost.scrapbook.undo()
+        notebookHost.scrapbook.flush()
+    }
+
+    fun scrapbookRedo() {
+        notebookHost.scrapbook.finishEditing()
+        notebookHost.scrapbook.redo()
+        notebookHost.scrapbook.flush()
+    }
+
+    fun scrapbookLoaded(): Boolean = notebookHost.scrapbook.loaded
+    fun scrapbookNotebookId(): String = notebookHost.scrapbook.notebookId
+    fun scrapbookActivePageCount(): Int = notebookHost.scrapbook.pages.size
+    fun scrapbookCurrentPageIndex(): Int = notebookHost.scrapbook.pageIndex
+    fun scrapbookCurrentTemplate(): String? = notebookHost.scrapbook.page.template
+    fun scrapbookCurrentLandscape(): Boolean = notebookHost.scrapbook.page.landscape
+    fun scrapbookCurrentItemCount(): Int = notebookHost.scrapbook.page.items.size
+    fun scrapbookCurrentStrokeCount(): Int = notebookHost.scrapbook.page.strokes.size
+
+    fun notifyCustomTemplateImported(templateId: String) {
+        notebookHost.onCustomTemplateImported(templateId)
+    }
+
+    fun notifyPendingPdfTemplate(handle: String, displayName: String, pageCount: Int) {
+        notebookHost.onPendingPdfTemplate(PendingPdfTemplate(handle, displayName, pageCount))
+    }
+
+    fun currentScrapExportViews(notebookId: String): List<StudyEntryView> {
+        val book = notebookHost.scrapbook
+        val pages = if (notebookId == book.notebookId && book.loaded) {
+            book.finishEditing()
+            book.flush()
+            book.pages.toList()
+        } else {
+            val rows = notebookBackend?.loadStudyPages(notebookId).orEmpty().map { it.page to it.payload }
+            if (rows.isEmpty()) return emptyList()
+            decodeScrapPages(rows)
+        }
+        return pages.toStudyExportViews(notebookId)
+    }
 
     fun projectSelection(x1: Float, top: Float, height1: Float, x2: Float, bottom: Float, height2: Float) {
         handles = if (height1 > 0 && height2 > 0) {
@@ -155,6 +425,55 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
             return
         }
         if (action == "closePdfText") pageText = null
+        when (action.substringBefore(':')) {
+            "scrapUndo" -> {
+                notebookHost.scrapbook.finishEditing()
+                notebookHost.scrapbook.undo()
+                return
+            }
+            "scrapRedo" -> {
+                notebookHost.scrapbook.finishEditing()
+                notebookHost.scrapbook.redo()
+                return
+            }
+            "scrapClearInk" -> {
+                notebookHost.scrapbook.edit { it.copy(strokes = emptyList()) }
+                return
+            }
+            "scrapHighlights" -> {
+                if (state.s("r.tool.mode").isNotEmpty()) platform.handleAction("dismissTool", state)
+                state = state.update("r.scrap.highlights" to !state.b("r.scrap.highlights"))
+                return
+            }
+            "scrapClose" -> {
+                notebookHost.scrapbook.pending = null
+                notebookHost.scrapbook.cancelDrag()
+                notebookHost.scrapbook.finishEditing()
+                notebookHost.scrapbook.flush()
+                state = state.update("r.scrap.full" to false, "r.scrap.highlights" to false)
+                return
+            }
+            "scrapSource" -> {
+                val itemId = action.substringAfter(':', "")
+                val item = notebookHost.scrapbook.page.items.firstOrNull { it.id == itemId && it.isQuote }
+                if (item != null && item.bookKey.isNotEmpty()) {
+                    notebookHost.scrapbook.finishEditing()
+                    notebookHost.scrapbook.flush()
+                    state = state.update(
+                        "r.returnNote" to mapOf(
+                            "noteId" to notebookHost.scrapbook.notebookId,
+                            "noteTitle" to (state.studyNotebooks().firstOrNull { it.id == notebookHost.scrapbook.notebookId }?.title ?: ""),
+                            "page" to item.page,
+                            "entryId" to item.id,
+                            "scrapPage" to notebookHost.scrapbook.pageIndex,
+                            "returnToOverlay" to state.b("r.scrap.full"),
+                        ),
+                    )
+                    notebookBackend?.openScrapSource(item.bookKey, item.bookTitle, item.page.coerceAtLeast(1), item.location)
+                }
+                return
+            }
+        }
         if (!platform.handleAction(action, state)) {
             state = state.reduce(action)
         }
@@ -309,6 +628,13 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
             "r.search.status" to status, "r.tocPage" to 0)
     }
 
+    var activeBookKey: String = ""
+        private set
+
+    fun setActiveBookKey(key: String) {
+        activeBookKey = key
+    }
+
     fun makeViewController(): UIViewController = ComposeUIViewController {
         FumihaIosAppRoot(controller = this, platform = platform)
     }
@@ -336,7 +662,15 @@ private fun FumihaIosAppRoot(
         leftHand = state.leftHand,
         dispatch = controller::dispatch,
     ) {
-        CompositionLocalProvider(LocalCatalogCovers provides covers) {
+        CompositionLocalProvider(
+            LocalCatalogCovers provides covers,
+            LocalNotebookPane provides { mod, placement ->
+                ScrapbookPane(controller.notebookHost, state, placement, mod, controller::dispatch)
+            },
+            LocalCustomTemplateImageBitmap provides { id ->
+                controller.notebookHost.customTemplateBitmap(id)
+            },
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -385,8 +719,54 @@ private fun FumihaIosAppRoot(
                 if (state.s("r.tool.mode").isNotEmpty()) {
                     val handles = controller.handles?.takeIf { state.s("r.tool.mode") == "selection" }
                     val origin = pageOrigin - rootOrigin
-                    SharedReaderToolDialog(state = state, dispatch = controller::dispatch,
-                        selectionBottomPx = handles?.let { origin.y + it.end.y })
+                    val dragQuote = remember(
+                        state.s("r.tool.mode"),
+                        state.s("r.tool.text"),
+                        state.s("r.tool.id"),
+                        state.s("r.split"),
+                        state.b("r.scrap.full"),
+                        state.i("r.book"),
+                        state.i("r.page", 1),
+                    ) {
+                        val toolMode = state.s("r.tool.mode")
+                        val rawText = state.s("r.tool.text").trim().take(1_200)
+                        if (toolMode in listOf("selection", "annotation") &&
+                            state.s("r.split") == "text" &&
+                            !state.b("r.scrap.full") &&
+                            rawText.isNotEmpty()
+                        ) {
+                            val activeUiBook = state.i("r.book")
+                            val book = state.books.firstOrNull { it.id == activeUiBook }
+                            val pg = state.i("r.page", 1).coerceAtLeast(1)
+                            ScrapItem(
+                                id = state.s("r.tool.id").ifEmpty { "selection" },
+                                kind = "quote",
+                                x = 0f,
+                                y = 0f,
+                                w = if (rawText.length > 330) 880f else 460f,
+                                text = rawText,
+                                bookKey = controller.activeBookKey,
+                                bookTitle = book?.t ?: state.s("r.title"),
+                                page = pg,
+                                pageLabel = if (state.b("r.epub")) "$pg" else "s. $pg",
+                            )
+                        } else null
+                    }
+                    SharedReaderToolDialog(
+                        state = state,
+                        dispatch = controller::dispatch,
+                        selectionBottomPx = handles?.let { origin.y + it.end.y },
+                        dragHandle = dragQuote?.let { quote ->
+                            {
+                                ScrapbookDragHandle(
+                                    controller.notebookHost.scrapbook,
+                                    quote,
+                                    onClick = { controller.dispatch("scrapAdd:split") },
+                                    onDrop = { controller.dispatch("dismissTool") },
+                                )
+                            }
+                        },
+                    )
                     if (handles != null) {
                         PdfHandle(controller, origin, handles.start, handles.firstHeight, start = true)
                         PdfHandle(controller, origin, handles.end, handles.lastHeight, start = false)
@@ -763,3 +1143,267 @@ fun looksLikeTurkishOcr(lines: List<String>): Boolean = looksLikeTurkishOcrPage(
 
 fun repairTurkishOcrLines(lines: List<String>, automaton: TurkishWordAutomaton?): List<String> =
     lines.map { restoreTurkishOcrText(it, automaton) }
+
+private fun IosStudyEntrySnapshot.toStudyNoteEntry(): StudyNoteEntry = StudyNoteEntry(
+    id = id,
+    notebookId = noteId,
+    kind = kind,
+    body = body,
+    quote = quote,
+    bookId = bookKey,
+    bookTitle = bookTitle,
+    page = page.takeIf { it > 0 },
+    location = location.takeIf { it.isNotEmpty() },
+    inkPayload = inkPayload.takeIf { it.isNotEmpty() },
+    createdAt = 0L,
+    sortOrder = 0,
+)
+
+internal class IosNotebookHost(
+    private val scope: CoroutineScope,
+    private val controller: FumihaIosController,
+    private val backendProvider: () -> FumihaIosNotebookBackend?,
+) : NotebookHost {
+    override var notebookPreviews by mutableStateOf<Map<String, NotebookPreview>>(emptyMap())
+        private set
+    override var customTemplates by mutableStateOf<List<CustomPaperTemplate>>(emptyList())
+        private set
+    override var recentTemplates by mutableStateOf<List<String>>(emptyList())
+        internal set
+    override var templateBitmapRevision by mutableStateOf(0)
+        private set
+    override var pendingPdfTemplate by mutableStateOf<PendingPdfTemplate?>(null)
+        private set
+    override var pdfNotebookProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
+    private var pendingCustomCallback: ((String) -> Unit)? = null
+    private val fullBitmaps = mutableMapOf<String, ImageBitmap>()
+    private val thumbBitmaps = mutableMapOf<String, ImageBitmap>()
+
+    override val scrapbook: ScrapbookController = ScrapbookController(
+        scope = scope,
+        loadPages = { id -> backendProvider()?.loadStudyPages(id).orEmpty().map { it.page to it.payload } },
+        loadLegacy = { id -> backendProvider()?.loadLegacyStudyEntries(id).orEmpty().map { it.toStudyNoteEntry() } },
+        savePages = { id, pages ->
+            backendProvider()?.saveStudyPages(id, pages.map { (p, payload) -> IosStudyPageSnapshot(p, payload) })
+            refreshNotebookPreviews()
+        },
+        loadPosition = { id -> backendProvider()?.loadNotebookPagePosition(id) ?: 0 },
+        savePosition = { id, page -> backendProvider()?.saveNotebookPagePosition(id, page) },
+        onStorageError = { error ->
+            controller.state = setMessageInState(controller.state, error.message ?: "Defter kaydedilemedi.")
+        },
+        onPlaced = { noteId, pageIdx, item ->
+            val title = controller.state.studyNotebooks().firstOrNull { it.id == noteId }?.title.orEmpty()
+            controller.state = controller.state.update(
+                "r.scrapToast" to mapOf(
+                    "noteId" to noteId,
+                    "noteTitle" to title,
+                    "page" to pageIdx,
+                    "itemId" to item.id,
+                ),
+            )
+            backendProvider()?.onScrapQuotePlaced(noteId, pageIdx, item.id)
+        },
+        onPagesRearranged = { _ -> refreshNotebookPreviews() },
+    )
+
+    fun refreshNotebookPreviews() {
+        val backend = backendProvider() ?: return
+        val pagesById = backend.loadAllStudyPages().associate { entry ->
+            entry.notebookId to entry.pages.map { it.page to it.payload }
+        }
+        val activeIds = controller.state.studyNotebooks().map { it.id }
+        val previews = buildMap {
+            for (id in activeIds) {
+                val raw = pagesById[id].orEmpty()
+                put(id, notebookPreview(decodeScrapPages(raw)))
+            }
+            pagesById.forEach { (id, raw) ->
+                if (id !in this) put(id, notebookPreview(decodeScrapPages(raw)))
+            }
+        }
+        notebookPreviews = previews
+    }
+
+    fun refreshCustomTemplates() {
+        val backend = backendProvider() ?: return
+        customTemplates = backend.listCustomTemplates()
+            .filterNot { it.forPage }
+            .map { CustomPaperTemplate(it.id, it.name, it.createdAt, it.forPage) }
+    }
+
+    fun customTemplateBitmap(id: String): ImageBitmap? {
+        if (!isCustomTemplateId(id)) return null
+        fullBitmaps[id]?.let { return it }
+        val bytes = backendProvider()?.loadCustomTemplateBytes(id, thumbnail = false) ?: return null
+        return decodeCoverBitmap(bytes)?.also { fullBitmaps[id] = it }
+    }
+
+    override fun customTemplateThumbnail(id: String): ImageBitmap? {
+        if (!isCustomTemplateId(id)) return null
+        thumbBitmaps[id]?.let { return it }
+        val bytes = backendProvider()?.loadCustomTemplateBytes(id, thumbnail = true) ?: return null
+        return decodeCoverBitmap(bytes)?.also { thumbBitmaps[id] = it }
+    }
+
+    private fun recordRecentTemplate(template: String) {
+        val clean = template.trim()
+        if (clean.isEmpty() || isCoverTemplateId(clean) || !isValidPaperTemplateId(clean)) return
+        val updated = (listOf(clean) + recentTemplates.filterNot { it == clean }).take(8)
+        if (updated != recentTemplates) {
+            recentTemplates = updated
+            backendProvider()?.saveRecentTemplates(updated)
+        }
+    }
+
+    override fun createNotebook(
+        title: String,
+        paperTemplate: String,
+        cloth: String,
+        firstPages: List<ScrapPage>,
+        landscape: Boolean,
+    ) {
+        val backend = backendProvider() ?: return
+        val paper = normalizePaperTemplateId(paperTemplate)
+        val firstPayloads = firstPages.map { it.encode() }
+        val createdId = backend.createNotebook(title, paper, cloth, firstPayloads, landscape)
+        recordRecentTemplate(paper)
+        refreshNotebookPreviews()
+        if (createdId.isNotEmpty()) {
+            scrapbook.open(createdId, reload = true)
+        }
+    }
+
+    override fun applyTemplateToCurrentPage(template: String?) {
+        if (template != null) {
+            val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
+            scrapbook.setPageTemplate(clean)
+            recordRecentTemplate(clean)
+        } else {
+            scrapbook.setPageTemplate(null)
+        }
+        refreshNotebookPreviews()
+    }
+
+    override fun applyTemplateToNotebook(template: String, everyPage: Boolean) {
+        val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
+        controller.dispatch("noteTemplate:$clean")
+        recordRecentTemplate(clean)
+        if (everyPage) {
+            scrapbook.clearPageTemplates()
+        }
+        refreshNotebookPreviews()
+    }
+
+    override fun deleteCustomTemplate(id: String) {
+        if (!isCustomTemplateId(id)) return
+        if (id in recentTemplates) {
+            val filtered = recentTemplates.filterNot { it == id }
+            recentTemplates = filtered
+            backendProvider()?.saveRecentTemplates(filtered)
+        }
+        fullBitmaps.remove(id)
+        thumbBitmaps.remove(id)
+        backendProvider()?.deleteCustomTemplate(id)
+        refreshCustomTemplates()
+        templateBitmapRevision++
+    }
+
+    override suspend fun renderPdfTemplateThumb(handle: String, pageIndex: Int): ImageBitmap? =
+        withContext(Dispatchers.Default) {
+            backendProvider()?.renderPdfTemplateThumbBytes(handle, pageIndex)?.let(::decodeCoverBitmap)
+        }
+
+    override fun confirmPdfTemplatePage(pageIndex: Int) {
+        val pending = pendingPdfTemplate ?: return
+        val savedCallback = pendingCustomCallback
+        pendingPdfTemplate = null
+        pendingCustomCallback = null
+        val backend = backendProvider() ?: return
+        scope.launch {
+            val importedId = withContext(Dispatchers.Default) {
+                backend.importPdfTemplatePage(pending.handle, pending.displayName, pageIndex)
+            }
+            if (!importedId.isNullOrEmpty()) {
+                refreshCustomTemplates()
+                templateBitmapRevision++
+                savedCallback?.invoke(importedId)
+            }
+        }
+    }
+
+    override fun makeNotebookFromPdf(onMade: () -> Unit) {
+        val pending = pendingPdfTemplate ?: return
+        if (pdfNotebookProgress != null) return
+        pendingPdfTemplate = null
+        pendingCustomCallback = null
+        val backend = backendProvider() ?: return
+        val total = minOf(pending.pageCount, PDF_NOTEBOOK_MAX_PAGES)
+        pdfNotebookProgress = 0 to total
+        backend.importPdfPagesAsync(
+            pending.handle,
+            pending.displayName,
+            object : IosPdfImportObserver {
+                override fun onProgress(done: Int, total: Int) {
+                    scope.launch {
+                        if (pdfNotebookProgress != null) pdfNotebookProgress = done to total
+                    }
+                }
+
+                override fun onComplete(pages: List<IosPdfPagePaperSnapshot>?) {
+                    scope.launch {
+                        pdfNotebookProgress = null
+                        if (!pages.isNullOrEmpty()) {
+                            templateBitmapRevision++
+                            createNotebook(
+                                title = pending.displayName,
+                                paperTemplate = controller.state.noteTemplate(),
+                                cloth = "",
+                                firstPages = pages.map { ScrapPage(template = it.templateId, landscape = it.sideways) },
+                                landscape = false,
+                            )
+                            onMade()
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    override fun dismissPdfTemplateChoice() {
+        pendingPdfTemplate = null
+        pendingCustomCallback = null
+    }
+
+    override fun requestCustomTemplateImport(onImported: (String) -> Unit) {
+        pendingCustomCallback = onImported
+        backendProvider()?.requestCustomTemplateImport()
+    }
+
+    fun onCustomTemplateImported(templateId: String) {
+        pendingPdfTemplate = null
+        val callback = pendingCustomCallback
+        pendingCustomCallback = null
+        refreshCustomTemplates()
+        templateBitmapRevision++
+        callback?.invoke(templateId)
+    }
+
+    fun onPendingPdfTemplate(pending: PendingPdfTemplate) {
+        pendingPdfTemplate = pending
+    }
+
+    override fun currentScrapHighlights(): List<ScrapItem> =
+        backendProvider()?.currentBookHighlights().orEmpty().map { it.toScrapItem() }
+
+    override suspend fun libraryScrapHighlights(): List<ScrapItem> = withContext(Dispatchers.Default) {
+        backendProvider()?.allLibraryHighlights().orEmpty().map { it.toScrapItem() }
+    }
+
+    override fun stageScrapQuote(item: ScrapItem) {
+        scrapbook.finishEditing()
+        scrapbook.pending = item
+    }
+}

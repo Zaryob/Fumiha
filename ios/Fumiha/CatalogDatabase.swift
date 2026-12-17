@@ -1,7 +1,9 @@
 import CryptoKit
 import Foundation
 import FumihaKit
+import PDFKit
 import SQLite3
+import UIKit
 
 private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -811,6 +813,55 @@ final class CatalogDatabase: @unchecked Sendable {
                 "DELETE FROM study_pages WHERE notebook_id = ? AND page = ?",
                 bindings: [.text(notebookId), .int64(Int64(page))]
             )
+        }
+    }
+
+    func allStudyPages() throws -> [CatalogStudyPage] {
+        try queue.sync {
+            try query(
+                """
+                SELECT notebook_id, page, payload, updated_at
+                FROM study_pages
+                ORDER BY notebook_id ASC, page ASC
+                """
+            ) { stmt in
+                CatalogStudyPage(
+                    notebookId: columnText(stmt, 0) ?? "",
+                    page: Int(sqlite3_column_int(stmt, 1)),
+                    payload: columnText(stmt, 2) ?? "",
+                    updatedAt: sqlite3_column_int64(stmt, 3)
+                )
+            }
+        }
+    }
+
+    func saveStudyPages(notebookId: String, pages: [(Int, String)], updatedAt: Int64) throws {
+        guard !pages.isEmpty else { return }
+        try queue.sync {
+            try transaction {
+                for (page, payload) in pages {
+                    if payload.isEmpty {
+                        try execute(
+                            "DELETE FROM study_pages WHERE notebook_id = ? AND page = ?",
+                            bindings: [.text(notebookId), .int64(Int64(page))]
+                        )
+                    } else {
+                        try execute(
+                            "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
+                            bindings: [
+                                .text(notebookId),
+                                .int64(Int64(page)),
+                                .text(payload),
+                                .int64(updatedAt),
+                            ]
+                        )
+                    }
+                }
+                try execute(
+                    "UPDATE study_notebooks SET updated_at = ? WHERE id = ?",
+                    bindings: [.int64(updatedAt), .text(notebookId)]
+                )
+            }
         }
     }
 
@@ -1640,5 +1691,208 @@ final class CatalogDatabase: @unchecked Sendable {
         let bytes = sqlite3_column_bytes(stmt, col)
         guard bytes > 0, let ptr = sqlite3_column_blob(stmt, col) else { return Data() }
         return Data(bytes: ptr, count: Int(bytes))
+    }
+}
+
+struct IosCustomPaperTemplate: Codable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let createdAt: Int64
+    let forPage: Bool
+}
+
+final class IosCustomPaperTemplateStore: @unchecked Sendable {
+    enum ImportResult {
+        case imported(IosCustomPaperTemplate)
+        case needsPdfPageChoice(path: String, displayName: String, pageCount: Int)
+        case failed
+    }
+
+    static let maxPdfPages = 300
+    private static let paperBg = UIColor(red: 250.0 / 255.0, green: 248.0 / 255.0, blue: 244.0 / 255.0, alpha: 1.0)
+    private static let templateLongSide: CGFloat = 2000.0
+    private static let thumbnailLongSide: CGFloat = 420.0
+
+    let rootDir: URL
+    private let lock = NSLock()
+    private var indexURL: URL { rootDir.appendingPathComponent("index.json", isDirectory: false) }
+    private var pendingPdfURL: URL { rootDir.appendingPathComponent("pending.pdf", isDirectory: false) }
+
+    init(rootDir: URL) {
+        self.rootDir = rootDir
+        try? FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+    }
+
+    func list() -> [IosCustomPaperTemplate] {
+        lock.lock()
+        defer { lock.unlock() }
+        return readIndexLocked()
+    }
+
+    func imageData(id: String, thumbnail: Bool) -> Data? {
+        let key = id.hasPrefix("custom:") ? String(id.dropFirst("custom:".count)) : id
+        guard !key.isEmpty, !key.contains("/") else { return nil }
+        let primary = rootDir.appendingPathComponent(thumbnail ? "\(key).thumb.png" : "\(key).png", isDirectory: false)
+        if let data = try? Data(contentsOf: primary) { return data }
+        if thumbnail {
+            let fallback = rootDir.appendingPathComponent("\(key).png", isDirectory: false)
+            return try? Data(contentsOf: fallback)
+        }
+        return nil
+    }
+
+    func delete(id: String) {
+        let key = id.hasPrefix("custom:") ? String(id.dropFirst("custom:".count)) : id
+        lock.lock()
+        defer { lock.unlock() }
+        let updated = readIndexLocked().filter { $0.id != id }
+        writeIndexLocked(updated)
+        try? FileManager.default.removeItem(at: rootDir.appendingPathComponent("\(key).png"))
+        try? FileManager.default.removeItem(at: rootDir.appendingPathComponent("\(key).thumb.png"))
+    }
+
+    func inspectOrImport(url: URL) -> ImportResult {
+        try? FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let displayName = url.deletingPathExtension().lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty ? "Özel Şablon" : url.deletingPathExtension().lastPathComponent
+
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else {
+            return .failed
+        }
+
+        let isPdf = url.pathExtension.lowercased() == "pdf" || data.starts(with: Data("%PDF-".utf8))
+        if isPdf {
+            do {
+                try data.write(to: pendingPdfURL, options: .atomic)
+            } catch {
+                return .failed
+            }
+            guard let doc = PDFDocument(url: pendingPdfURL), doc.pageCount > 0 else {
+                return .failed
+            }
+            if doc.pageCount == 1 {
+                if let imported = importPdfPage(path: pendingPdfURL.path, displayName: displayName, pageIndex: 0) {
+                    return .imported(imported)
+                }
+                return .failed
+            }
+            return .needsPdfPageChoice(path: pendingPdfURL.path, displayName: displayName, pageCount: doc.pageCount)
+        }
+
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else {
+            return .failed
+        }
+        let persisted = persistTemplateImage(image, name: displayName, forPage: false)
+        return .imported(persisted)
+    }
+
+    func renderPdfPageThumbnail(path: String, pageIndex: Int) -> Data? {
+        guard let doc = PDFDocument(url: URL(fileURLWithPath: path)),
+              let page = doc.page(at: pageIndex) else { return nil }
+        let rendered = renderPdfPageImage(page, maxSide: 320.0)
+        return rendered.pngData()
+    }
+
+    func importPdfPage(path: String, displayName: String, pageIndex: Int) -> IosCustomPaperTemplate? {
+        guard let doc = PDFDocument(url: URL(fileURLWithPath: path)),
+              let page = doc.page(at: pageIndex) else { return nil }
+        let rendered = renderPdfPageImage(page, maxSide: Self.templateLongSide)
+        return persistTemplateImage(rendered, name: displayName, forPage: false)
+    }
+
+    func importPdfPages(
+        path: String,
+        displayName: String,
+        onProgress: @escaping (Int, Int) -> Void
+    ) -> [(template: IosCustomPaperTemplate, sideways: Bool)]? {
+        guard let doc = PDFDocument(url: URL(fileURLWithPath: path)), doc.pageCount > 0 else { return nil }
+        let total = min(doc.pageCount, Self.maxPdfPages)
+        var results: [(template: IosCustomPaperTemplate, sideways: Bool)] = []
+        results.reserveCapacity(total)
+        for index in 0..<total {
+            guard let page = doc.page(at: index) else { continue }
+            let box = page.bounds(for: .cropBox)
+            let rotated = abs(page.rotation) == 90 || abs(page.rotation) == 270
+            let effectiveWidth = rotated ? box.height : box.width
+            let effectiveHeight = rotated ? box.width : box.height
+            let sideways = effectiveWidth > effectiveHeight
+            let rendered = renderPdfPageImage(page, maxSide: Self.templateLongSide)
+            let saved = persistTemplateImage(rendered, name: "\(displayName) · \(index + 1)", forPage: true)
+            results.append((saved, sideways))
+            onProgress(index + 1, total)
+        }
+        return results.isEmpty ? nil : results
+    }
+
+    private func renderPdfPageImage(_ page: PDFPage, maxSide: CGFloat) -> UIImage {
+        let box = page.bounds(for: .cropBox)
+        let rotated = abs(page.rotation) == 90 || abs(page.rotation) == 270
+        let rawW = max(1.0, rotated ? box.height : box.width)
+        let rawH = max(1.0, rotated ? box.width : box.height)
+        let scale = maxSide / max(rawW, rawH)
+        let targetSize = CGSize(width: max(1, (rawW * scale).rounded()), height: max(1, (rawH * scale).rounded()))
+        let thumb = page.thumbnail(of: targetSize, for: .cropBox)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: targetSize, format: format).image { ctx in
+            Self.paperBg.setFill()
+            ctx.fill(CGRect(origin: .zero, size: targetSize))
+            thumb.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+    }
+
+    private func persistTemplateImage(_ image: UIImage, name: String, forPage: Bool) -> IosCustomPaperTemplate {
+        try? FileManager.default.createDirectory(at: rootDir, withIntermediateDirectories: true)
+        let uuid = UUID().uuidString.lowercased()
+        let id = "custom:\(uuid)"
+        let full = normalizeImage(image, maxSide: Self.templateLongSide)
+        let thumb = normalizeImage(full, maxSide: Self.thumbnailLongSide)
+        if let fullData = full.pngData() {
+            try? fullData.write(to: rootDir.appendingPathComponent("\(uuid).png"), options: .atomic)
+        }
+        if let thumbData = thumb.pngData() {
+            try? thumbData.write(to: rootDir.appendingPathComponent("\(uuid).thumb.png"), options: .atomic)
+        }
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        let created = IosCustomPaperTemplate(id: id, name: name, createdAt: nowMs, forPage: forPage)
+        lock.lock()
+        var current = readIndexLocked()
+        current.insert(created, at: 0)
+        writeIndexLocked(current)
+        lock.unlock()
+        return created
+    }
+
+    private func normalizeImage(_ image: UIImage, maxSide: CGFloat) -> UIImage {
+        let w = max(1.0, image.size.width)
+        let h = max(1.0, image.size.height)
+        let scale = min(1.0, maxSide / max(w, h))
+        let target = CGSize(width: max(1.0, (w * scale).rounded()), height: max(1.0, (h * scale).rounded()))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: target, format: format).image { ctx in
+            Self.paperBg.setFill()
+            ctx.fill(CGRect(origin: .zero, size: target))
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
+
+    private func readIndexLocked() -> [IosCustomPaperTemplate] {
+        guard let data = try? Data(contentsOf: indexURL),
+              let decoded = try? JSONDecoder().decode([IosCustomPaperTemplate].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    private func writeIndexLocked(_ entries: [IosCustomPaperTemplate]) {
+        guard let encoded = try? JSONEncoder().encode(entries) else { return }
+        try? encoded.write(to: indexURL, options: .atomic)
     }
 }

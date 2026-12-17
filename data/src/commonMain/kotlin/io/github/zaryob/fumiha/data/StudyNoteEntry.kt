@@ -15,5 +15,3 @@ data class StudyNoteEntry(
     val sortOrder: Int = 0,
 )
 
-/** How long a deleted notebook can be brought back. */
-const val NOTEBOOK_BIN_DAYS = 30

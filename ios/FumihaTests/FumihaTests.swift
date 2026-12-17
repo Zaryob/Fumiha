@@ -2186,23 +2186,31 @@ final class FumihaTests: XCTestCase {
             updates: ["r.tool.mode": "selection", "r.tool.text": "Deftere giden cümle"]
         ))
         bridge.controller.dispatch(action: "scrapAdd:full")
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.scrap.full", default: false))
+        XCTAssertTrue(bridge.controller.scrapbookLoaded())
+        XCTAssertTrue(bridge.controller.scrapbookPlaceAuto())
+
         let toastItemId = bridge.controller.currentState().s(path: "r.scrapToast.itemId", default: "")
         let toastNoteId = bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "")
         XCTAssertFalse(toastItemId.isEmpty)
         XCTAssertFalse(toastNoteId.isEmpty)
-        XCTAssertEqual(try store.database().studyEntries(notebookId: toastNoteId).count, 1)
+        XCTAssertEqual(bridge.controller.scrapbookCurrentItemCount(), 1)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertGreaterThanOrEqual(try store.database().studyPages(notebookId: toastNoteId).count, 1)
 
         bridge.controller.dispatch(action: "scrapToastUndo")
         XCTAssertTrue(bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "").isEmpty)
-        XCTAssertEqual(try store.database().studyEntries(notebookId: toastNoteId).count, 0)
+        XCTAssertEqual(bridge.controller.scrapbookCurrentItemCount(), 0)
 
         bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
             state: bridge.controller.currentState(),
             updates: ["r.tool.mode": "selection", "r.tool.text": "İkinci cümle"]
         ))
         bridge.controller.dispatch(action: "scrapAdd:full")
+        XCTAssertTrue(bridge.controller.scrapbookPlaceAuto())
         bridge.controller.dispatch(action: "scrapToastOpen")
         XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "notes")
+        XCTAssertFalse(bridge.controller.currentState().b(path: "notes.browse", default: true))
         XCTAssertTrue(bridge.controller.currentState().s(path: "r.scrapToast.noteId", default: "").isEmpty)
     }
 
@@ -2374,6 +2382,171 @@ final class FumihaTests: XCTestCase {
         ]
         let repaired = PDFTextSource.repairRecognizedLines(sampleLines, automaton: automaton)
         XCTAssertEqual(repaired[1].text, "kısa özet günübirlik kısım")
+    }
+
+    @MainActor
+    func testSharedScrapbookPagesPersistenceUndoRedoAndDatedPlanner() async throws {
+        let suite = "fumiha.test.sharedscrap.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        let db = try store.database()
+        let nbId = "nb-shared-\(UUID().uuidString.prefix(6))"
+        try db.saveStudyNotebook(CatalogStudyNotebook(
+            id: nbId,
+            title: "Günlük Plan",
+            template: "dot",
+            bookId: nil,
+            updatedAt: nowMs,
+            cover: "band:#2E5E8E",
+            deletedAt: 0
+        ))
+        let page0 = ScrapPage(items: [], strokes: [], template: "day@2026-12-31", landscape: true)
+        try db.saveStudyPages(notebookId: nbId, pages: [(0, page0.encode())], updatedAt: nowMs)
+
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.controller.dispatch(action: "noteOpen:\(nbId)")
+        XCTAssertTrue(bridge.controller.scrapbookLoaded())
+        XCTAssertEqual(bridge.controller.scrapbookCurrentTemplate(), "day@2026-12-31")
+        XCTAssertTrue(bridge.controller.scrapbookCurrentLandscape())
+
+        // Adding a page advances the dated planner and preserves landscape orientation.
+        bridge.controller.scrapbookAddPage()
+        XCTAssertEqual(bridge.controller.scrapbookActivePageCount(), 2)
+        XCTAssertEqual(bridge.controller.scrapbookCurrentPageIndex(), 1)
+        XCTAssertEqual(bridge.controller.scrapbookCurrentTemplate(), "day@2027-01-01")
+        XCTAssertTrue(bridge.controller.scrapbookCurrentLandscape())
+
+        // Add typed text and pen stroke, verify undo/redo and duplicate/move/delete page.
+        bridge.controller.scrapbookAddText(x: 100, y: 120, text: "İstanbul notu")
+        bridge.controller.scrapbookCommitPenStroke(tool: "pen", width: 3.0, color: "#1E1D1B", pointsFlat: [80, 200, 280, 240])
+        XCTAssertEqual(bridge.controller.scrapbookCurrentItemCount(), 1)
+        XCTAssertEqual(bridge.controller.scrapbookCurrentStrokeCount(), 1)
+
+        bridge.controller.scrapbookUndo()
+        XCTAssertEqual(bridge.controller.scrapbookCurrentStrokeCount(), 0)
+        bridge.controller.scrapbookRedo()
+        XCTAssertEqual(bridge.controller.scrapbookCurrentStrokeCount(), 1)
+
+        bridge.controller.scrapbookDuplicatePage()
+        XCTAssertEqual(bridge.controller.scrapbookActivePageCount(), 3)
+        bridge.controller.scrapbookMovePage(from: 2, to: 1)
+        XCTAssertEqual(bridge.controller.scrapbookCurrentPageIndex(), 1)
+        bridge.controller.scrapbookDeletePage()
+        XCTAssertEqual(bridge.controller.scrapbookActivePageCount(), 2)
+        bridge.controller.flushScrapbook()
+        try await Task.sleep(for: .milliseconds(80))
+
+        // Reopen inside a fresh bridge instance and verify SQLite study_pages persistence.
+        let reloaded = FumihaIosBridge(store: store, defaults: prefs)
+        reloaded.controller.dispatch(action: "noteOpen:\(nbId)")
+        XCTAssertTrue(reloaded.controller.scrapbookLoaded())
+        XCTAssertEqual(reloaded.controller.scrapbookActivePageCount(), 2)
+        XCTAssertEqual(reloaded.controller.scrapbookCurrentTemplate(), "day@2027-01-01")
+        XCTAssertTrue(reloaded.controller.scrapbookCurrentLandscape())
+        XCTAssertEqual(reloaded.controller.scrapbookCurrentItemCount(), 1)
+        XCTAssertEqual(reloaded.controller.scrapbookCurrentStrokeCount(), 1)
+    }
+
+    func testCustomPaperTemplateStoreImageAndPdfNotebook() throws {
+        let tplRoot = tempRoot.appendingPathComponent("custom_templates_test", isDirectory: true)
+        let tplStore = IosCustomPaperTemplateStore(rootDir: tplRoot)
+
+        // 1. PNG image import
+        let pngURL = tempRoot.appendingPathComponent("grid-custom.png")
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 320)).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 240, height: 320))
+            UIColor.black.setStroke()
+            ctx.stroke(CGRect(x: 20, y: 20, width: 200, height: 280))
+        }
+        try XCTUnwrap(img.pngData()).write(to: pngURL)
+
+        guard case .imported(let pngTemplate) = tplStore.inspectOrImport(url: pngURL) else {
+            return XCTFail("Expected PNG to import directly as template")
+        }
+        XCTAssertTrue(pngTemplate.id.hasPrefix("custom:"))
+        XCTAssertFalse(pngTemplate.forPage)
+        XCTAssertNotNil(tplStore.imageData(id: pngTemplate.id, thumbnail: false))
+        XCTAssertNotNil(tplStore.imageData(id: pngTemplate.id, thumbnail: true))
+
+        // 2. Multi-page PDF with portrait (page 0) and landscape (page 1)
+        let pdfURL = tempRoot.appendingPathComponent("mixed-planner.pdf")
+        let pdfData = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 400)).pdfData { ctx in
+            ctx.beginPage(withBounds: CGRect(x: 0, y: 0, width: 300, height: 400), pageInfo: [:])
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 40, y: 40, width: 100, height: 40))
+            ctx.beginPage(withBounds: CGRect(x: 0, y: 0, width: 400, height: 300), pageInfo: [:])
+            ctx.fill(CGRect(x: 40, y: 40, width: 140, height: 40))
+        }
+        try pdfData.write(to: pdfURL)
+
+        guard case let .needsPdfPageChoice(handle, displayName, pageCount) = tplStore.inspectOrImport(url: pdfURL) else {
+            return XCTFail("Expected 2-page PDF to ask page choice / notebook conversion")
+        }
+        XCTAssertEqual(displayName, "mixed-planner")
+        XCTAssertEqual(pageCount, 2)
+        XCTAssertNotNil(tplStore.renderPdfPageThumbnail(path: handle, pageIndex: 1))
+
+        let singlePage = try XCTUnwrap(tplStore.importPdfPage(path: handle, displayName: displayName, pageIndex: 0))
+        XCTAssertFalse(singlePage.forPage)
+
+        var progressCalls: [(Int, Int)] = []
+        let notebookPages = try XCTUnwrap(tplStore.importPdfPages(path: handle, displayName: displayName) { done, total in
+            progressCalls.append((done, total))
+        })
+        XCTAssertEqual(notebookPages.count, 2)
+        XCTAssertEqual(notebookPages.map(\.sideways), [false, true])
+        XCTAssertTrue(notebookPages.allSatisfy { $0.template.forPage })
+        XCTAssertEqual(progressCalls.last?.0, 2)
+        XCTAssertEqual(progressCalls.last?.1, 2)
+
+        tplStore.delete(id: pngTemplate.id)
+        XCTAssertNil(tplStore.imageData(id: pngTemplate.id, thumbnail: false))
+        XCTAssertFalse(tplStore.list().contains(where: { $0.id == pngTemplate.id }))
+    }
+
+    @MainActor
+    func testNotebookShelfCoverBinAndScrapExport() async throws {
+        let suite = "fumiha.test.shelf.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.controller.dispatch(action: "noteCreate:Deneme Defteri")
+        let nbId = bridge.controller.currentState().s(path: "notes.active", default: "")
+        XCTAssertFalse(nbId.isEmpty)
+
+        bridge.controller.dispatch(action: "noteOpen:\(nbId)")
+        bridge.controller.scrapbookAddText(x: 80, y: 100, text: "Huzur romanından arama notu")
+        bridge.controller.scrapbookCommitPenStroke(tool: "marker", width: 8, color: "#2E5E8E", pointsFlat: [60, 80, 300, 80])
+        bridge.controller.flushScrapbook()
+        try await Task.sleep(for: .milliseconds(80))
+
+        // Cover, rename, delete -> bin -> restore -> purge.
+        bridge.controller.dispatch(action: "noteCover:\(nbId):band:#3D7051")
+        XCTAssertEqual(bridge.controller.currentState().studyNotebooks().first(where: { $0.id == nbId })?.cover, "band:#3D7051")
+        bridge.controller.dispatch(action: "noteRename:\(nbId):Yeni Başlık")
+        XCTAssertEqual(bridge.controller.currentState().studyNotebooks().first(where: { $0.id == nbId })?.title, "Yeni Başlık")
+
+        // Export views from ScrapPage include both typed text and sketch ink strokes.
+        let exportViews = bridge.controller.currentScrapExportViews(notebookId: nbId)
+        XCTAssertTrue(exportViews.contains(where: { $0.body == "Huzur romanından arama notu" }))
+        XCTAssertTrue(exportViews.contains(where: { $0.hasInk }))
+
+        // Library search q.notebooks finds text written in ScrapPages.
+        bridge.controller.dispatch(action: "set:q.text:Huzur")
+        let hits = bridge.controller.currentState().list(path: "q.notebooks")
+        XCTAssertFalse(hits.isEmpty)
+
+        bridge.controller.dispatch(action: "noteDelete:\(nbId)")
+        XCTAssertEqual(bridge.controller.currentState().deletedNotebooks().first?.id, nbId)
+        bridge.controller.dispatch(action: "noteRestore:\(nbId)")
+        XCTAssertTrue(bridge.controller.currentState().studyNotebooks().contains(where: { $0.id == nbId }))
+        bridge.controller.dispatch(action: "noteDelete:\(nbId)")
+        bridge.controller.dispatch(action: "notePurge:\(nbId)")
+        XCTAssertFalse(bridge.controller.currentState().deletedNotebooks().contains(where: { $0.id == nbId }))
     }
 
     private func makeSamplePDF(
