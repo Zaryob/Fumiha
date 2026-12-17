@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -195,6 +196,8 @@ internal fun NewNotebookCreatorPane(
             onDeleted = { if (paper == it) paper = "dot" },
             onNotebookMade = onCreated,
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            // The papers are seen the way round the notebook will be.
+            landscape = landscape,
         )
     }
 }
@@ -284,6 +287,7 @@ internal fun NotebookTemplatePickerPane(
             onDeleted = {},
             modifier = Modifier.weight(1f).fillMaxWidth(),
             onNotebookMade = onClose,
+            landscape = !wholeNotebook && book.page.landscape,
         )
     }
 }
@@ -301,6 +305,8 @@ private fun TemplateCatalog(
     onDeleted: (String) -> Unit,
     modifier: Modifier,
     onNotebookMade: () -> Unit = {},
+    /** The papers are shown on a page lying on its side. */
+    landscape: Boolean = false,
 ) {
     var deleting by remember { mutableStateOf<String?>(null) }
     Column(modifier) {
@@ -343,13 +349,14 @@ private fun TemplateCatalog(
                     Row(horizontalArrangement = Arrangement.spacedBy(TEMPLATE_CARD_GAP)) {
                         row.forEach { id ->
                             if (id == null) {
-                                AddCustomCard(Modifier.weight(1f), onAddCustom)
+                                AddCustomCard(Modifier.weight(1f), landscape, onAddCustom)
                             } else {
                                 ThumbnailTemplates(model) { TemplateCard(
                                     id = id,
                                     label = templateName(model, id),
                                     selected = isSelected(id),
                                     onDelete = if (tab == PaperTemplateCategory.CUSTOM) ({ deleting = id }) else null,
+                                    landscape = landscape,
                                     modifier = Modifier.weight(1f),
                                 ) { onPick(id) } }
                             }
@@ -402,11 +409,12 @@ private fun TemplateCard(
     selected: Boolean,
     onDelete: (() -> Unit)?,
     modifier: Modifier,
+    landscape: Boolean = false,
     onClick: () -> Unit,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
-            val face = Modifier.fillMaxWidth().aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT)
+            val face = Modifier.fillMaxWidth().aspectRatio(sheetAspect(landscape))
                 .border(if (selected) 2.5.dp else 1.dp, if (selected) Ink else Ink)
                 .testTag("scrapbook-template-$id")
                 .semantics { this.selected = selected; contentDescription = label }
@@ -416,7 +424,11 @@ private fun TemplateCard(
                     Text(label, color = InkSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
             } else {
-                PaperTemplateSurface(id, face) {}
+                // A repeating paper keeps the spacing it has on the page it stands for.
+                BoxWithConstraints {
+                    val unit = with(LocalDensity.current) { maxWidth.toPx() } / (if (landscape) SCRAP_HEIGHT else SCRAP_WIDTH)
+                    PaperTemplateSurface(id, face, tileUnitPx = unit) {}
+                }
             }
             if (selected) {
                 Box(
@@ -443,9 +455,9 @@ private fun TemplateCard(
 }
 
 @Composable
-private fun AddCustomCard(modifier: Modifier, onClick: () -> Unit) {
+private fun AddCustomCard(modifier: Modifier, landscape: Boolean, onClick: () -> Unit) {
     Column(
-        modifier.aspectRatio(SCRAP_WIDTH / SCRAP_HEIGHT)
+        modifier.aspectRatio(sheetAspect(landscape))
             .drawBehind {
                 drawRoundRect(
                     InkSecondary,
@@ -550,6 +562,9 @@ private fun PickerButton(
         else Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
+
+/** Width over height of a page, upright or on its side. */
+private fun sheetAspect(landscape: Boolean): Float = if (landscape) SCRAP_HEIGHT / SCRAP_WIDTH else SCRAP_WIDTH / SCRAP_HEIGHT
 
 private const val PLANNER_DAYS = 31
 private const val PLANNER_WEEKS = 52

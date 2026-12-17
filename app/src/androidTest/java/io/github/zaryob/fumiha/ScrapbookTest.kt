@@ -756,6 +756,9 @@ class ScrapbookTest {
             compose.onNodeWithTag("notebook-index-new").performClick()
             compose.onNodeWithTag("notebook-create-title").performTextInput(title)
             compose.onNodeWithTag("notebook-orientation-landscape").performClick()
+            // The papers to choose from are shown the way round the notebook will be.
+            val card = compose.onNodeWithTag("scrapbook-template-dot").fetchSemanticsNode().boundsInRoot
+            assertTrue("A paper for a sideways notebook lies on its side: $card", card.width > card.height)
             compose.onNodeWithTag("notebook-create-confirm").performClick()
             compose.waitForIdle()
             withContext(Dispatchers.Main) {
