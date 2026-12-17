@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +77,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -251,11 +253,10 @@ internal fun ScrapbookPane(
         }
         if (moreMenu) {
             val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
-            androidx.compose.ui.window.Popup(
+            NotebookPopup(
                 alignment = Alignment.TopEnd,
                 offset = IntOffset(0, below),
                 onDismissRequest = { moreMenu = false },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
                 Column(Modifier.width(300.dp).background(Paper).border(1.5.dp, Ink).padding(horizontal = 16.dp, vertical = 4.dp).testTag("scrapbook-more-menu")) {
                     if (placement != "split") SheetRow(stringResource(R.string.scrap_highlights), chosen = highlights) { moreMenu = false; highlights = !highlights }
@@ -276,11 +277,10 @@ internal fun ScrapbookPane(
             val swapped = state.b("r.splitSwap")
             // Opens over the page, as the notebook list does, so the page keeps its size and place.
             val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
-            androidx.compose.ui.window.Popup(
+            NotebookPopup(
                 alignment = Alignment.TopEnd,
                 offset = IntOffset(0, below),
                 onDismissRequest = { layoutMenu = false },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
                 FlowRow(
                     Modifier.widthIn(max = 340.dp).background(Paper).border(1.5.dp, Ink).padding(10.dp).testTag("scrapbook-layout-menu"),
@@ -306,10 +306,9 @@ internal fun ScrapbookPane(
         // The notebook list opens over the page instead of replacing it, so the page keeps its place.
         if (choosing) {
             val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
-            androidx.compose.ui.window.Popup(
+            NotebookPopup(
                 offset = IntOffset(0, below),
                 onDismissRequest = { choosing = false },
-                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
                 Box(
                     Modifier
@@ -409,11 +408,10 @@ internal fun ScrapbookPane(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     if (pageMenu) {
                         val above = with(LocalDensity.current) { 56.dp.roundToPx() }
-                        androidx.compose.ui.window.Popup(
+                        NotebookPopup(
                             alignment = Alignment.BottomCenter,
                             offset = IntOffset(0, -above),
                             onDismissRequest = { pageMenu = false },
-                            properties = androidx.compose.ui.window.PopupProperties(focusable = true),
                         ) {
                             PageMenu(book, overviewOpen = pagesOverview, onOverview = {
                                 pageMenu = false
@@ -1158,3 +1156,45 @@ private fun PagesOverview(
 }
 
 private val PAGE_THUMB_MIN = 120.dp
+
+/**
+ * A menu over the notebook, in a window of its own. Android shows the bars it hides whenever such
+ * a window takes the focus, over the page and the notebook's own bottom row; the menu asks for
+ * them hidden as the notebook's window under it does.
+ */
+@Composable
+private fun NotebookPopup(
+    alignment: Alignment = Alignment.TopStart,
+    offset: IntOffset,
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val host = LocalView.current
+    androidx.compose.ui.window.Popup(
+        alignment = alignment,
+        offset = offset,
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    ) {
+        val menu = LocalView.current
+        DisposableEffect(menu) {
+            hideBarsAsUnder(host, menu.rootView)
+            onDispose {}
+        }
+        content()
+    }
+}
+
+private fun hideBarsAsUnder(host: android.view.View, menu: android.view.View) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val shown = host.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.systemBars()) ?: true
+        if (shown) return
+        menu.windowInsetsController?.apply {
+            systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(android.view.WindowInsets.Type.systemBars())
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        menu.systemUiVisibility = host.rootView.systemUiVisibility
+    }
+}
