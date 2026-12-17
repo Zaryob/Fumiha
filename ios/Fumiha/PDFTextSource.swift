@@ -3,15 +3,66 @@ import PDFKit
 import Vision
 
 struct PageWords: Codable, Sendable {
+    struct Word: Codable, Sendable {
+        let range: NSRange
+        let box: CGRect
+    }
+
     struct Line: Codable, Sendable {
         let text: String
         /// Normalized to the displayed crop box, with Vision's lower-left origin.
         let box: CGRect
+        // Older ocr-v1 caches only have line rectangles. Their text stays selectable as a line.
+        var words: [Word]? = nil
     }
 
     let text: String
     let lines: [Line]
     let recognized: Bool
+
+    /// Ranges in Vision results are relative to the individual line, including in split scans.
+    func fragments(on page: PDFPage) -> [(range: NSRange, rect: CGRect)] {
+        let transform = page.transform(for: .cropBox)
+        let displayed = page.bounds(for: .cropBox).applying(transform)
+        let inverse = transform.inverted()
+        var offset = 0
+        var output: [(NSRange, CGRect)] = []
+        for line in lines {
+            let length = line.text.utf16.count
+            defer { offset += length + 1 }
+            let words = line.words ?? []
+            let fragments = words.isEmpty ? [Word(range: NSRange(location: 0, length: length), box: line.box)] : words
+            for fragment in fragments {
+                let range = fragment.range
+                guard range.location >= 0, range.length > 0, range.location <= length,
+                      range.length <= length - range.location else { continue }
+                let normalized = fragment.box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+                guard !normalized.isEmpty else { continue }
+                let rect = CGRect(x: displayed.minX + normalized.minX * displayed.width,
+                                  y: displayed.minY + normalized.minY * displayed.height,
+                                  width: normalized.width * displayed.width, height: normalized.height * displayed.height)
+                output.append((NSRange(location: offset + range.location, length: range.length), rect.applying(inverse)))
+            }
+        }
+        return output
+    }
+
+    func selection(on page: PDFPage, number: Int, start: CGPoint, end: CGPoint?) -> PDFTextTarget? {
+        let items = fragments(on: page)
+        func distance(_ p: CGPoint, _ rect: CGRect) -> CGFloat {
+            hypot(max(0, rect.minX - p.x, p.x - rect.maxX), max(0, rect.minY - p.y, p.y - rect.maxY))
+        }
+        func closest(_ p: CGPoint) -> Int? {
+            items.indices.min { distance(p, items[$0].rect) < distance(p, items[$1].rect) }
+        }
+        guard let first = closest(start), distance(start, items[first].rect) <= 6 else { return nil }
+        let last = end.flatMap(closest) ?? first
+        let indices = min(first, last)...max(first, last)
+        let range = NSUnionRange(items[indices.lowerBound].range, items[indices.upperBound].range)
+        guard NSMaxRange(range) <= text.utf16.count else { return nil }
+        return PDFTextTarget(page: number, text: (text as NSString).substring(with: range),
+                             bounds: items[indices].map(\.rect), offset: range.location)
+    }
 
     init(embedded text: String) {
         self.text = text
@@ -132,11 +183,18 @@ actor PDFTextSource: BookTextReading {
             if !languages.isEmpty { request.recognitionLanguages = languages }
             try VNImageRequestHandler(cgImage: crop).perform([request])
             for observation in request.results ?? [] {
-                guard let value = observation.topCandidates(1).first?.string, !value.isEmpty else { continue }
-                var box = observation.boundingBox
-                box.origin.x = region.minX + box.minX * region.width
-                box.size.width *= region.width
-                lines.append(PageWords.Line(text: value, box: box))
+                guard let candidate = observation.topCandidates(1).first, !candidate.string.isEmpty else { continue }
+                let value = candidate.string
+                func onPage(_ box: CGRect) -> CGRect {
+                    CGRect(x: region.minX + box.minX * region.width, y: region.minY + box.minY * region.height,
+                           width: box.width * region.width, height: box.height * region.height)
+                }
+                var words: [PageWords.Word] = []
+                for range in Self.wordRanges(in: value) {
+                    guard let rect = try? candidate.boundingBox(for: range), !rect.boundingBox.isEmpty else { continue }
+                    words.append(.init(range: NSRange(range, in: value), box: onPage(rect.boundingBox)))
+                }
+                lines.append(.init(text: value, box: onPage(observation.boundingBox), words: words.isEmpty ? nil : words))
             }
         }
         try Task.checkCancellation()
@@ -144,6 +202,14 @@ actor PDFTextSource: BookTextReading {
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try JSONEncoder().encode(words).write(to: cache.appending(path: "\(number).json"), options: .atomic)
         return words
+    }
+
+    private static func wordRanges(in value: String) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        value.enumerateSubstrings(in: value.startIndex..., options: [.byWords, .substringNotRequired]) { _, range, _, _ in
+            ranges.append(range)
+        }
+        return ranges
     }
 
     private static func render(_ page: PDFPage) throws -> CGImage {

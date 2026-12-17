@@ -102,6 +102,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var annotations: [CatalogAnnotationRecord] = []
     private var pageMarks: [PDFAnnotation] = []
     private var markedPages: [Int] = []
+    private var selectionTask: Task<Void, Never>?
     private var pdfSelection: PDFTextTarget?
     private var speechTarget: PDFTextTarget?
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
@@ -445,6 +446,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
             self.updatePageMarks(numbers: [number + 1])
+            host.showHighlights(selection: self.pdfSelection, speech: self.speechTarget)
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(number + 1),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
@@ -544,7 +546,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowStyle: flowStyle,
             isSyncingPage: &isSyncingPage
         )
-        host.showCustomHighlights(selection: pdfSelection, speech: speechTarget)
+        host.showHighlights(selection: pdfSelection, speech: speechTarget)
         if case .flow = doc {
             host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
         }
@@ -1548,6 +1550,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "select":
+            selectionTask?.cancel()
             let coords = arg.split(separator: ":").compactMap { Double($0) }
             guard [2, 4].contains(coords.count), coords.allSatisfy(\.isFinite),
                   let host = activeHostView, let document = activePdfDocument else { return true }
@@ -1567,6 +1570,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let selected, let target = PDFTextTarget(selection: selected, on: hit.page, number: number) {
                 if !host.pdfView.isHidden { host.pdfView.setCurrentSelection(selected, animate: false) }
                 presentSelection(target)
+            } else if let source = pdfTextSource {
+                // An image-only PDF has no PDFKit text ranges. Use Vision, with the existing per-page cache.
+                selectionTask = Task { [weak self, weak host] in
+                    do {
+                        let words = try await source.read(number)
+                        guard !Task.isCancelled, words.recognized, let self, let host, self.activeHostView === host,
+                              self.pdfTextSource === source, self.controller.currentState().i(path: "r.page", default: 0) == number,
+                              let target = words.selection(on: hit.page, number: number, start: hit.start, end: hit.end)
+                        else { return }
+                        self.presentSelection(target)
+                    } catch {
+                        if !Task.isCancelled { self?.showMessage(error.localizedDescription) }
+                    }
+                }
             }
             return true
 
@@ -1863,6 +1880,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard uiId > 0, var book = bookById[uiId] else { return }
         let page = max(1, Int(state.i(path: "r.page", default: Int32(book.page))))
         let bookmarks = Set(state.ints(path: "r.bms").map { Int($0.int32Value) })
+        if book.page != page { selectionTask?.cancel() }
         if book.page != page && state.s(path: "r.split", default: "") == "translate" {
             translateCurrentPage(allowDownload: false)
         }
@@ -2131,7 +2149,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let mode = state.s(path: "r.tool.mode", default: "")
         guard mode.isEmpty || mode == "selection" else { return }
         pdfSelection = target
-        activeHostView?.showCustomHighlights(selection: target, speech: speechTarget)
+        activeHostView?.showHighlights(selection: target, speech: speechTarget)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
             "r.tool.mode": "selection", "r.tool.id": "", "r.pdf.select": false,
             "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.tool.text": target.text,
@@ -2139,8 +2157,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func clearTextSelection() {
+        selectionTask?.cancel()
+        selectionTask = nil
         pdfSelection = nil
-        activeHostView?.showCustomHighlights(selection: nil, speech: speechTarget)
+        activeHostView?.showHighlights(selection: nil, speech: speechTarget)
         activePdfView?.clearSelection()
         if case .flow = activeOpenedDocument { activeHostView?.flowWebView.clearSelection() }
     }

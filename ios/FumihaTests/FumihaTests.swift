@@ -482,6 +482,62 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(coverage, [1])
     }
 
+    @MainActor
+    func testVisionSelectsWordsAndSavesNotesOnScannedPDF() async throws {
+        let rect = CGRect(x: 0, y: 0, width: 540, height: 720)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bitmap = UIGraphicsImageRenderer(bounds: rect, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(rect)
+            ("Library Reading" as NSString).draw(at: CGPoint(x: 45, y: 130),
+                                                 withAttributes: [.font: UIFont.systemFont(ofSize: 55)])
+        }
+        let file = tempRoot.appending(path: "words.pdf")
+        try UIGraphicsPDFRenderer(bounds: rect).writePDF(to: file) { context in
+            context.beginPage()
+            bitmap.draw(in: rect)
+        }
+        try await withPDFHost(file: file) { controller, host in
+            let pdf = host.pdfView
+            let page = try XCTUnwrap(pdf.currentPage)
+            XCTAssertTrue((page.string ?? "").isEmpty)
+            let scale = host.traitCollection.displayScale
+            let at = pdf.convert(CGPoint(x: 330, y: 557), from: page)
+            controller.dispatch(action: "reader:select:\(at.x * scale):\(at.y * scale)")
+            for _ in 0..<300 where controller.currentState().s(path: "r.tool.mode", default: "") != "selection" {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: "").lowercased(), "reading")
+            controller.dispatch(action: "saveMark:Vision")
+            let mark = try XCTUnwrap(page.annotations.first)
+            XCTAssertTrue(mark.bounds.contains(CGPoint(x: 330, y: 557)))
+            XCTAssertGreaterThan(mark.bounds.minX, 200)
+            let left = pdf.convert(CGPoint(x: 110, y: 557), from: page)
+            controller.dispatch(action: "reader:select:\(at.x * scale):\(at.y * scale):\(left.x * scale):\(left.y * scale)")
+            for _ in 0..<100 where controller.currentState().s(path: "r.tool.mode", default: "") != "selection" {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: "").lowercased(), "library reading")
+        }
+    }
+
+    func testLegacyOCRLineSelectionUsesRotatedCropBox() throws {
+        let file = try makeSamplePDF(named: "legacy.pdf", pageCount: 1, title: nil, author: nil)
+        let doc = try XCTUnwrap(PDFDocument(url: file))
+        let page = try XCTUnwrap(doc.page(at: 0))
+        page.rotation = 90
+        page.setBounds(CGRect(x: 10, y: 20, width: 280, height: 380), for: .cropBox)
+        let json = #"{"text":"📖\nEski kayıt","recognized":true,"lines":[{"text":"📖","box":[[0.1,0.8],[0.4,0.1]]},{"text":"Eski kayıt","box":[[0.1,0.5],[0.6,0.1]]}]}"#
+        let words = try JSONDecoder().decode(PageWords.self, from: Data(json.utf8))
+        let center = CGPoint(x: 152, y: 154).applying(page.transform(for: .cropBox).inverted())
+        let target = try XCTUnwrap(words.selection(on: page, number: 1, start: center, end: nil))
+        XCTAssertEqual(target.text, "Eski kayıt")
+        XCTAssertEqual(target.offset, 3)
+        XCTAssertEqual(target.bounds.first?.width ?? 0, 28, accuracy: 0.01)
+        XCTAssertNil(words.selection(on: page, number: 1, start: .zero, end: nil))
+    }
+
     func testSpeechSegmentsUsePDFKitOffsets() {
         let text = "Fumiha 📖. Yeni bir sayfa açıldı!\n次のページです。"
         let ranges = BookSpeaker.sentences(in: text)

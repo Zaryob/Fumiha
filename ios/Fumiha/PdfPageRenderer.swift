@@ -565,8 +565,6 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         imageView.clipsToBounds = true
         selectionLayer.fillColor = UIColor.systemBlue.withAlphaComponent(0.28).cgColor
         speechLayer.fillColor = UIColor.systemYellow.withAlphaComponent(0.38).cgColor
-        imageView.layer.addSublayer(speechLayer)
-        imageView.layer.addSublayer(selectionLayer)
         scrollView.addSubview(imageView)
 
         flowWebView.isHidden = true
@@ -795,20 +793,31 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         })
     }
 
-    func showCustomHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {
-        func path(_ target: PDFTextTarget?) -> CGPath? {
-            guard !scrollView.isHidden, let target,
-                  let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) else { return nil }
-            let path = CGMutablePath()
-            for rect in target.bounds {
-                path.addRect(rect.applying(placement.pageToImage))
+    func showHighlights(selection: PDFTextTarget?, speech: PDFTextTarget?) {
+        let custom = !scrollView.isHidden
+        let surface = custom ? imageView : self
+        func update(_ layer: CAShapeLayer, _ target: PDFTextTarget?) {
+            guard let target else {
+                layer.removeFromSuperlayer()
+                layer.path = nil
+                return
             }
-            return path
+            let path = CGMutablePath()
+            if custom, let placement = pdfLayout?.placements.first(where: { $0.number == target.page }) {
+                for rect in target.bounds { path.addRect(rect.applying(placement.pageToImage)) }
+            } else if !pdfView.isHidden, let page = pdfView.document?.page(at: target.page - 1),
+                      page === pdfView.currentPage {
+                for rect in target.bounds { path.addRect(pdfView.convert(rect, from: page)) }
+            }
+            if layer.superlayer !== surface.layer { surface.layer.addSublayer(layer) }
+            layer.frame = surface.bounds
+            layer.path = path
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        selectionLayer.path = path(selection)
-        speechLayer.path = path(speech)
+        // Embedded text already has native selection handles and tint in PDFView.
+        update(selectionLayer, custom || pdfView.currentSelection == nil ? selection : nil)
+        update(speechLayer, speech)
         CATransaction.commit()
     }
 
