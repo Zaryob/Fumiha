@@ -82,7 +82,7 @@ struct PdfRenderOptions: Equatable {
         self.layout = state.s(path: "r.pdf.layout", default: "page")
         self.zoom = state.s(path: "r.pdf.zoom", default: "fit")
         self.manualZoom = state.i(path: "r.pdf.manual", default: 100)
-        self.spread = state.b(path: "r.pdf.spread", default: false)
+        self.spread = state.pdfSpread() && state.i(path: "r.page", default: 1) < state.document.pages
         self.direction = state.s(path: "r.pdf.direction", default: "ltr")
         self.background = state.readingBackground()
         self.cropMode = state.s(path: "r.pdf.crop", default: "auto")
@@ -137,7 +137,7 @@ enum PdfPageRenderer {
             if let hit { return hit }
         }
 
-        let bounds = page.bounds(for: .cropBox)
+        let bounds = page.bounds(for: .cropBox).applying(page.transform(for: .cropBox))
         let full = CGRect(x: 0, y: 0, width: 1, height: 1)
         guard bounds.width > 1, bounds.height > 1 else { return full }
 
@@ -163,7 +163,6 @@ enum PdfPageRenderer {
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
         ctx.saveGState()
         ctx.scaleBy(x: CGFloat(width) / bounds.width, y: CGFloat(height) / bounds.height)
-        ctx.translateBy(x: -bounds.minX, y: -bounds.minY)
         page.draw(with: .cropBox, to: ctx)
         ctx.restoreGState()
 
@@ -249,42 +248,104 @@ enum PdfPageRenderer {
         }
     }
 
-    static func render(
-        document: PDFDocument,
-        pageOneBased: Int,
-        regionIndex: Int,
-        options: PdfRenderOptions,
-        viewportSize: CGSize,
-        scale: CGFloat = 2.0
-    ) -> UIImage? {
+    /// Frame is the entire displayed crop box, even if only one column is in the image.
+    /// Keep the same transform for the renderer, selection hit testing and ink projection.
+    struct Placement {
+        let page: PDFPage
+        let number: Int
+        let frame: CGRect
+
+        var drawingTransform: CGAffineTransform {
+            let size = displayedSize(page)
+            return CGAffineTransform(translationX: frame.minX, y: frame.maxY)
+                .scaledBy(x: frame.width / size.width, y: -frame.height / size.height)
+        }
+
+        var pageToImage: CGAffineTransform {
+            page.transform(for: .cropBox).concatenating(drawingTransform)
+        }
+    }
+
+    struct Layout {
+        let size: CGSize
+        let placements: [Placement]
+
+        func render(options: PdfRenderOptions, scale: CGFloat) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = min(scale, placements.count > 1 ? 2 : 2.5)
+            format.opaque = true
+            let base = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+                let context = renderer.cgContext
+                context.setFillColor(UIColor.white.cgColor)
+                context.fill(CGRect(origin: .zero, size: size))
+                for placement in placements {
+                    context.saveGState()
+                    context.clip(to: placement.frame)
+                    // PDFKit already applies the crop box origin and rotation when drawing.
+                    context.concatenate(placement.drawingTransform)
+                    placement.page.draw(with: .cropBox, to: context)
+                    context.restoreGState()
+                }
+            }
+            return applyFilters(to: base, options: options)
+        }
+    }
+
+    static func displayedSize(_ page: PDFPage) -> CGSize {
+        page.bounds(for: .cropBox).applying(page.transform(for: .cropBox)).size
+    }
+
+    static func layout(
+        document: PDFDocument, pageOneBased: Int, regionIndex: Int,
+        options: PdfRenderOptions, viewportSize: CGSize
+    ) -> Layout? {
         guard viewportSize.width > 4, viewportSize.height > 4 else { return nil }
         let idx = max(0, min(document.pageCount - 1, pageOneBased - 1))
         guard let primary = document.page(at: idx) else { return nil }
-
-        let zoomFactor: CGFloat = switch options.zoom {
-        case "manual": max(0.5, min(4.0, CGFloat(options.manualZoom) / 100.0))
-        default: 1.0
-        }
-
-        let targetImage: UIImage?
+        let zoom = options.zoom == "manual" ? max(0.5, min(4.0, CGFloat(options.manualZoom) / 100)) : 1
+        let first = displayedSize(primary)
+        guard first.width > 0, first.height > 0 else { return nil }
         if options.spread, idx + 1 < document.pageCount, let partner = document.page(at: idx + 1) {
+            let second = displayedSize(partner)
+            guard second.width > 0, second.height > 0 else { return nil }
+            let width = first.width + second.width
+            let height = max(first.height, second.height)
+            let fit = min(viewportSize.width / width, viewportSize.height / height) * zoom
+            let size = CGSize(width: max(1, (width * fit).rounded()), height: max(1, (height * fit).rounded()))
+            var x: CGFloat = 0
             let pages = options.direction == "rtl" ? [partner, primary] : [primary, partner]
-            targetImage = renderSpread(pages: pages, viewportSize: viewportSize, zoomFactor: zoomFactor, scale: scale)
-        } else {
-            let regions = regionRects(for: primary, pageNumber: idx + 1, options: options)
-            let safeIdx = max(0, min(regions.count - 1, regionIndex))
-            targetImage = renderSingle(
-                page: primary,
-                region: regions[safeIdx],
-                fitWidth: options.zoom == "width",
-                viewportSize: viewportSize,
-                zoomFactor: zoomFactor,
-                scale: scale
-            )
+            let placements = pages.map { page in
+                let dims = displayedSize(page)
+                let frame = CGRect(x: x, y: (size.height - dims.height * fit) / 2,
+                                   width: dims.width * fit, height: dims.height * fit)
+                x = frame.maxX
+                return Placement(page: page, number: document.index(for: page) + 1, frame: frame)
+            }
+            return Layout(size: size, placements: placements)
         }
+        let regions = regionRects(for: primary, pageNumber: idx + 1, options: options)
+        let region = regions[max(0, min(regions.count - 1, regionIndex))]
+        let w = first.width * region.width
+        let h = first.height * region.height
+        let sx = viewportSize.width / w
+        let fit = (options.zoom == "width" ? sx : min(sx, viewportSize.height / h)) * zoom
+        let size = CGSize(width: max(1, (w * fit).rounded()), height: max(1, (h * fit).rounded()))
+        let frame = fullFrame(region: region, size: size)
+        return Layout(size: size, placements: [Placement(page: primary, number: idx + 1, frame: frame)])
+    }
 
-        guard let baseImage = targetImage else { return nil }
-        return applyFilters(to: baseImage, options: options)
+    static func fullFrame(region: CGRect, size: CGSize) -> CGRect {
+        let width = size.width / region.width
+        let height = size.height / region.height
+        return CGRect(x: -region.minX * width, y: -region.minY * height, width: width, height: height)
+    }
+
+    static func render(
+        document: PDFDocument, pageOneBased: Int, regionIndex: Int,
+        options: PdfRenderOptions, viewportSize: CGSize, scale: CGFloat = 2
+    ) -> UIImage? {
+        layout(document: document, pageOneBased: pageOneBased, regionIndex: regionIndex,
+               options: options, viewportSize: viewportSize)?.render(options: options, scale: scale)
     }
 
     static func render(
@@ -335,87 +396,6 @@ enum PdfPageRenderer {
             UIImage(cgImage: croppedCg).draw(in: CGRect(origin: .zero, size: outSize))
         }
         return applyFilters(to: scaled, options: options)
-    }
-
-    private static func renderSingle(
-        page: PDFPage,
-        region: CGRect,
-        fitWidth: Bool,
-        viewportSize: CGSize,
-        zoomFactor: CGFloat,
-        scale: CGFloat
-    ) -> UIImage? {
-        let box = page.bounds(for: .cropBox)
-        let regionWidthPt = max(1, box.width * region.width)
-        let regionHeightPt = max(1, box.height * region.height)
-
-        let baseWidth: CGFloat
-        let baseHeight: CGFloat
-        if fitWidth {
-            baseWidth = viewportSize.width * zoomFactor
-            baseHeight = baseWidth * (regionHeightPt / regionWidthPt)
-        } else {
-            let fitScale = min(viewportSize.width / regionWidthPt, viewportSize.height / regionHeightPt)
-            baseWidth = regionWidthPt * fitScale * zoomFactor
-            baseHeight = regionHeightPt * fitScale * zoomFactor
-        }
-
-        let size = CGSize(width: max(1, baseWidth.rounded()), height: max(1, baseHeight.rounded()))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = min(scale, 2.5)
-        format.opaque = true
-        return UIGraphicsImageRenderer(size: size, format: format).image { rendererCtx in
-            let ctx = rendererCtx.cgContext
-            ctx.setFillColor(UIColor.white.cgColor)
-            ctx.fill(CGRect(origin: .zero, size: size))
-
-            // CoreGraphics Y runs bottom-up while normalized region.minY runs top-down.
-            let cropOriginX = box.minX + region.minX * box.width
-            let cropOriginY = box.minY + (1.0 - region.maxY) * box.height
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: size.height)
-            ctx.scaleBy(x: size.width / regionWidthPt, y: -(size.height / regionHeightPt))
-            ctx.translateBy(x: -cropOriginX, y: -cropOriginY)
-            page.draw(with: .cropBox, to: ctx)
-            ctx.restoreGState()
-        }
-    }
-
-    private static func renderSpread(
-        pages: [PDFPage],
-        viewportSize: CGSize,
-        zoomFactor: CGFloat,
-        scale: CGFloat
-    ) -> UIImage? {
-        let boxes = pages.map { $0.bounds(for: .cropBox) }
-        let totalW = boxes.reduce(0) { $0 + max(1, $1.width) }
-        let maxH = boxes.map { max(1, $0.height) }.max() ?? 1
-        let fitScale = min(viewportSize.width / totalW, viewportSize.height / maxH) * zoomFactor
-        let size = CGSize(width: max(1, (totalW * fitScale).rounded()), height: max(1, (maxH * fitScale).rounded()))
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = min(scale, 2.0)
-        format.opaque = true
-        return UIGraphicsImageRenderer(size: size, format: format).image { rendererCtx in
-            let ctx = rendererCtx.cgContext
-            ctx.setFillColor(UIColor.white.cgColor)
-            ctx.fill(CGRect(origin: .zero, size: size))
-
-            var xOffset: CGFloat = 0
-            for (page, box) in zip(pages, boxes) {
-                let drawW = box.width * fitScale
-                let drawH = box.height * fitScale
-                let yOffset = (size.height - drawH) * 0.5
-                ctx.saveGState()
-                ctx.clip(to: CGRect(x: xOffset, y: yOffset, width: drawW, height: drawH))
-                ctx.translateBy(x: xOffset, y: yOffset + drawH)
-                ctx.scaleBy(x: fitScale, y: -fitScale)
-                ctx.translateBy(x: -box.minX, y: -box.minY)
-                page.draw(with: .cropBox, to: ctx)
-                ctx.restoreGState()
-                xOffset += drawW
-            }
-        }
     }
 
     private static func applyFilters(to image: UIImage, options: PdfRenderOptions) -> UIImage {
@@ -513,6 +493,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     private var currentOpenedDocument: OpenedBookDocument?
     private weak var currentPdfDocument: PDFDocument?
     private var lastRenderSignature: String = ""
+    private(set) var pdfLayout: PdfPageRenderer.Layout?
+    private var fullPageFrame: CGRect = .zero
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -646,6 +628,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             pdfView.isHidden = useCustom
             scrollView.isHidden = !useCustom
             if useCustom {
+                if pdfLayout?.placements.first?.page.document !== pdfDoc { lastRenderSignature = "" }
                 renderCustomIfNeeded(document: openedDocument)
                 return
             }
@@ -683,19 +666,13 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             projectCustomFrame()
             return
         }
-        lastRenderSignature = sig
-
+        pdfLayout = nil
         let rendered: UIImage?
         switch document {
         case let .pdf(pdfDoc):
-            rendered = PdfPageRenderer.render(
-                document: pdfDoc,
-                pageOneBased: Int(currentPage),
-                regionIndex: currentRegion,
-                options: currentOptions,
-                viewportSize: size,
-                scale: traitCollection.displayScale
-            )
+            pdfLayout = PdfPageRenderer.layout(document: pdfDoc, pageOneBased: Int(currentPage),
+                                               regionIndex: currentRegion, options: currentOptions, viewportSize: size)
+            rendered = pdfLayout?.render(options: currentOptions, scale: traitCollection.displayScale)
         case let .cbz(cbz):
             let idx = max(0, min(cbz.pageCount - 1, Int(currentPage) - 1))
             rendered = cbz.image(at: idx).flatMap {
@@ -724,27 +701,45 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         case .flow:
             rendered = nil
         }
-        guard let rendered else { return }
+        guard let rendered else {
+            imageView.image = nil
+            fullPageFrame = .zero
+            lastRenderSignature = ""
+            return
+        }
 
-        scrollView.setZoomScale(1.0, animated: false)
+        lastRenderSignature = sig
+        scrollView.setZoomScale(1, animated: false)
         imageView.image = rendered
-
-        let contentW = max(rendered.size.width, size.width)
-        let contentH = max(rendered.size.height, size.height)
-        imageView.frame = CGRect(
-            x: max(0, (size.width - rendered.size.width) * 0.5),
-            y: max(0, (size.height - rendered.size.height) * 0.5),
-            width: rendered.size.width,
-            height: rendered.size.height
-        )
-        scrollView.contentSize = CGSize(width: max(contentW, imageView.frame.maxX), height: max(contentH, imageView.frame.maxY))
+        imageView.frame = CGRect(origin: .zero, size: rendered.size)
+        scrollView.contentSize = rendered.size
+        if let layout = pdfLayout {
+            fullPageFrame = layout.placements.first(where: { $0.number == currentPage })?.frame ?? .zero
+        } else {
+            let regions = PdfPageRenderer.regionRects(for: nil, pageNumber: Int(currentPage), options: currentOptions)
+            fullPageFrame = PdfPageRenderer.fullFrame(region: regions[max(0, min(currentRegion, regions.count - 1))],
+                                                       size: rendered.size)
+        }
+        centerImage()
+        scrollView.contentOffset = CGPoint(x: -scrollView.contentInset.left, y: -scrollView.contentInset.top)
         projectCustomFrame()
     }
 
     private func projectCustomFrame() {
-        let frameInSelf = convert(imageView.frame, from: scrollView)
-        guard !frameInSelf.isEmpty, frameInSelf.minX.isFinite, frameInSelf.minY.isFinite else { return }
-        onProjectPage?(Int(currentPage), frameInSelf)
+        guard !scrollView.isHidden, !fullPageFrame.isEmpty else { return }
+        let frame = imageView.convert(fullPageFrame, to: self)
+        guard !frame.isEmpty, frame.minX.isFinite, frame.minY.isFinite else { return }
+        onProjectPage?(Int(currentPage), frame)
+    }
+
+    func pan(by delta: CGPoint) {
+        guard !scrollView.isHidden else { return }
+        let limit = scrollView.contentSize
+        let inset = scrollView.contentInset
+        let point = scrollView.contentOffset
+        scrollView.contentOffset = CGPoint(
+            x: max(-inset.left, min(limit.width - bounds.width + inset.right, point.x - delta.x)),
+            y: max(-inset.top, min(limit.height - bounds.height + inset.bottom, point.y - delta.y)))
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? {
@@ -752,12 +747,16 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centerImage()
+        projectCustomFrame()
+    }
+
+    private func centerImage() {
         let size = scrollView.bounds.size
         let contentSize = scrollView.contentSize
         let offsetX = max(0, (size.width - contentSize.width) * 0.5)
         let offsetY = max(0, (size.height - contentSize.height) * 0.5)
         scrollView.contentInset = UIEdgeInsets(top: offsetY, left: offsetX, bottom: offsetY, right: offsetX)
-        projectCustomFrame()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

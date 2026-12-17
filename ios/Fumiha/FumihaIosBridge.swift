@@ -867,6 +867,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "turn":
             let delta = Int32(payload) ?? 0
+            if state.pdfSpread(), activePdfDocument != nil {
+                let page = Int(state.i(path: "r.page", default: 1))
+                let count = Int(state.document.pages)
+                if delta > 0 && page + 1 >= count { return true }
+                controller.reduceAction(action: "jump:\(max(1, min(count, page + 2 * Int(delta))))")
+                persistAndSyncReaderState()
+                return true
+            }
             if delta != 0 && stepRegionOrTurn(delta: delta, state: state) {
                 persistAndSyncReaderState()
                 return true
@@ -878,6 +886,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "jump", "ch", "backpos", "forwardpos", "bm", "zone", "zact":
+            if (command == "zone" || command == "zact") && state.pdfSpread() && activePdfDocument != nil {
+                let zones = state.strings(path: "zones")
+                let index = Int(payload) ?? -1
+                let name = command == "zact" ? payload : (zones.indices.contains(index) ? zones[index] : "")
+                if name == "next" || name == "prev" {
+                    // Let the reducer consume a menu dismissal or locked touch before turning a spread.
+                    let next = state.reduce(action: action)
+                    if next.i(path: "r.page", default: 1) != state.i(path: "r.page", default: 1) {
+                        controller.dispatch(action: name == "next" ? "turn:1" : "turn:-1")
+                    } else {
+                        controller.replaceState(next: next)
+                    }
+                    return true
+                }
+            }
             if command == "jump" || command == "ch" { currentRegionIndex = 0 }
             controller.reduceAction(action: action)
             if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
@@ -942,6 +965,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         finishReadingSession()
         cancelReaderTasks()
+        PdfPageRenderer.clearAutoCropCache()
         activeBookUiId = uiId
         activeOpenedDocument = opened
         if case .pdf = opened {
@@ -1543,11 +1567,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "pan":
             let parts = arg.split(separator: ":").compactMap { Double($0) }
-            if parts.count == 2 {
-                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                    "r.pdf.panX": parts[0],
-                    "r.pdf.panY": parts[1],
-                ]))
+            if parts.count == 2, parts.allSatisfy(\.isFinite), let host = activeHostView {
+                let scale = max(1, host.traitCollection.displayScale)
+                host.pan(by: CGPoint(x: parts[0] / scale, y: parts[1] / scale))
             }
             return true
 
@@ -1805,8 +1827,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func handlePdfPageChanged() {
         guard !isSyncingPage,
-              let pdfView = activePdfView,
-              let doc = pdfView.document,
+              let pdfView = activePdfView, !pdfView.isHidden,
+              let doc = pdfView.document, doc === activePdfDocument,
               let currentPage = pdfView.currentPage else { return }
         let pageOneBased = Int32(doc.index(for: currentPage) + 1)
         let currentState = controller.currentState()

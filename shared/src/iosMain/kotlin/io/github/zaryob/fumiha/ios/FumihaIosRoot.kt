@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,6 +115,10 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         if (!platform.handleAction(action, state)) {
             state = state.reduce(action)
         }
+    }
+
+    fun updateOrientation(landscape: Boolean) {
+        if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
     }
 
     fun bumpCovers() {
@@ -256,7 +261,8 @@ private fun FumihaIosAppRoot(
                 Modifier
                     .fillMaxSize()
                     .background(Paper)
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .onSizeChanged { controller.updateOrientation(it.width > it.height) },
             ) {
                 when (state.s("screen")) {
                     "reader", "zones", "qbset" -> PrototypeReader(

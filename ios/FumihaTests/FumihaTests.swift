@@ -588,6 +588,76 @@ final class FumihaTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testLandscapePDFTurnsSpreadsAndDisablesThemForInkAndSelection() async throws {
+        let url = try makeSamplePDF(named: "spread.pdf", pageCount: 5, title: nil, author: nil)
+        _ = try await store.importPDF(from: url)
+        let suite = "Fumiha-spread-\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.dispatch(action: "open:\(id)")
+        controller.dispatch(action: "set:r.pdf.spread:true")
+        XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
+        controller.updateOrientation(landscape: true)
+        XCTAssertTrue(PdfRenderOptions(state: controller.currentState()).spread)
+        controller.dispatch(action: "zact:next")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 3)
+        controller.dispatch(action: "turn:1")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 5)
+        XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
+        controller.dispatch(action: "turn:-1")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 3)
+        controller.dispatch(action: "pdfSelect")
+        XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
+        controller.dispatch(action: "dismissTool")
+        controller.dispatch(action: "set:r.pen.on:true")
+        XCTAssertFalse(PdfRenderOptions(state: controller.currentState()).spread)
+    }
+
+    func testPDFLayoutUsesFullPageForCroppedInkAndRotatedSpreads() throws {
+        let url = try makeSamplePDF(named: "placement.pdf", pageCount: 2, title: nil, author: nil)
+        let document = try XCTUnwrap(PDFDocument(url: url))
+        let page = try XCTUnwrap(document.page(at: 0))
+        let viewport = CGSize(width: 600, height: 840)
+        func layout(_ mode: String, region: Int = 0, spread: Bool = false) throws -> PdfPageRenderer.Layout {
+            let options = PdfRenderOptions(
+                layout: mode, zoom: "fit", manualZoom: 100, spread: spread, direction: "rtl",
+                background: "doc", cropMode: "manual", cropOdd: false, cropRect: "0.1,0.2,0.6,0.7",
+                cropRectOdd: "", regions: [], contrast: 0, enhance: 0, bleach: 0, sharpen: 0, watermark: 0)
+            return try XCTUnwrap(PdfPageRenderer.layout(document: document, pageOneBased: 1, regionIndex: region,
+                                                       options: options, viewportSize: viewport))
+        }
+        let cropped = try layout("crop")
+        let placement = try XCTUnwrap(cropped.placements.first)
+        XCTAssertEqual(placement.frame.minX, -120, accuracy: 0.01)
+        XCTAssertEqual(placement.frame.minY, -336, accuracy: 0.01)
+        XCTAssertEqual(placement.frame.width, 1200, accuracy: 0.01)
+        XCTAssertEqual(placement.frame.height, 1680, accuracy: 0.01)
+        let origin = CGPoint.zero.applying(placement.pageToImage.inverted())
+        XCTAssertEqual(origin.x, 30, accuracy: 0.01)
+        XCTAssertEqual(origin.y, 336, accuracy: 0.01)
+        XCTAssertLessThan(try XCTUnwrap(layout("columns").placements.first).frame.minX, 0)
+        XCTAssertEqual(try XCTUnwrap(layout("columns", region: 1).placements.first).frame.minX, 0)
+        page.setBounds(CGRect(x: 12, y: 28, width: 270, height: 370), for: .cropBox)
+        for rotation in [0, 90, 180, 270] {
+            page.rotation = rotation
+            let spread = try layout("page", spread: true)
+            XCTAssertEqual(spread.placements.map(\.number), [2, 1])
+            let right = try XCTUnwrap(spread.placements.last)
+            let mapped = page.bounds(for: .cropBox).applying(right.pageToImage)
+            XCTAssertEqual(mapped.minX, right.frame.minX, accuracy: 0.01)
+            XCTAssertEqual(mapped.minY, right.frame.minY, accuracy: 0.01)
+            XCTAssertEqual(mapped.width / mapped.height, rotation % 180 == 0 ? 270.0 / 370 : 370.0 / 270, accuracy: 0.01)
+        }
+    }
+
     func testPdfPageRendererAutoCropRegionsAndFilters() throws {
         let url = try makeSamplePDF(named: "crop.pdf", pageCount: 2, title: "Crop Test", author: nil)
         let doc = try XCTUnwrap(PDFDocument(url: url))
