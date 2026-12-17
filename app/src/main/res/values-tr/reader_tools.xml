@@ -112,7 +112,7 @@
     <string name="tools_dictionary_empty">Henüz çevrimdışı sözlük eklenmedi.</string>
     <string name="tools_dictionary_lookup_error">Çevrimdışı sözlük okunamadı.</string>
     <string name="tools_dictionary_import_error">Sözlük okunamadı. Dosyayı kontrol edip yeniden dene.</string>
-    <string name="tools_dictionary_unsupported">Bu arşivde StarDict, GCIDE veya TSV sözlüğü bulunamadı.</string>
+    <string name="tools_dictionary_unsupported">Bu arşivde StarDict, Yomitan, GCIDE veya TSV sözlüğü bulunamadı.</string>
     <string name="tools_dictionary_missing">Tanım bulunamadı.</string>
     <string name="tools_footnote">Dipnot</string>
     <string name="tools_voice_unavailable">Android sesli okuma ayarlarından çevrimdışı bir %1$s sesi yükle.</string>
@@ -181,7 +181,7 @@
     <string name="tools_underline_selected_text">Metnin altını çiz</string>
     <string name="tools_add_quote">Nota ekle</string>
     <string name="tools_stardict_import_error">Bir StarDict arşivi seç veya aynı sözlüğe ait .ifo, .idx ya da .idx.gz ve .dict ya da .dict.dz dosyalarını birlikte seç.</string>
-    <string name="tools_dictionary_import_help">StarDict sözlüğü, GCIDE arşivi veya UTF-8 TSV dosyası ekle.</string>
+    <string name="tools_dictionary_import_help">StarDict ya da Yomitan sözlüğü, GCIDE arşivi veya UTF-8 TSV dosyası ekle.</string>
     <string name="tools_dictionary_imported">Sözlük eklendi.</string>
     <string name="tools_dictionary_removing">Sözlük kaldırılıyor…</string>
     <string name="tools_dictionary_removed">Sözlük kaldırıldı.</string>

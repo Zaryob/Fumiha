@@ -146,6 +146,20 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                     }
                 }
             }
+            val banks = files.keys.filter(::isYomitanTermBank).sortedBy(::yomitanBankNumber)
+            if (banks.isNotEmpty()) {
+                val title = files.entries.firstOrNull { it.key.substringAfterLast('/') == "index.json" }
+                    ?.let { index -> runCatching { index.value.bufferedReader().use(::yomitanTitle) }.getOrNull() }
+                    ?: name.substringAfterLast('/').substringBeforeLast('.')
+                return replace(title, source, merge = true) { add ->
+                    val terms = YomitanTerms(add)
+                    for ((index, bank) in banks.withIndex()) {
+                        files.getValue(bank).bufferedReader().use { terms.read(it, job::ensureActive) }
+                        if (index < banks.lastIndex) onProgress((index + 1) * 100 / banks.size)
+                    }
+                    terms.finish()
+                }
+            }
             val text = files.keys.singleOrNull { it.endsWith(".tsv") || it.endsWith(".tsv.gz") }
                 ?: throw UnsupportedDictionary()
             return importText(files.getValue(text).inputStream(), text.substringAfterLast('/'), source)
@@ -212,7 +226,17 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
         }
     }
 
-    private fun replace(name: String, source: String, html: Boolean = false, read: ((String, String) -> Unit) -> Unit): Long {
+    /**
+     * Fills the dictionary named [name] anew with what [read] adds. With [merge], words added more than
+     * once keep all their entries, as words that are written or read alike need; otherwise the last wins.
+     */
+    private fun replace(
+        name: String,
+        source: String,
+        html: Boolean = false,
+        merge: Boolean = false,
+        read: ((String, String) -> Unit) -> Unit,
+    ): Long {
         val db = writableDatabase
         db.beginTransactionNonExclusive()
         try {
@@ -224,6 +248,7 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
             }
             db.delete("definitions", "dictionary = ?", arrayOf(dictionary.toString()))
             var entries = 0
+            val append = if (merge) db.compileStatement(MERGE_DEFINITION).also { it.bindLong(2, dictionary) } else null
             db.compileStatement("INSERT OR REPLACE INTO definitions VALUES (?, ?, ?)").use { insert ->
                 insert.bindLong(1, dictionary)
                 read { word, raw ->
@@ -231,14 +256,20 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
                     if (definition.isNotBlank()) {
                         for (term in listOf(word.key(TURKISH), word.key(Locale.ROOT)).distinct()) {
                             if (term.isBlank() || term.length > 160) continue
+                            entries++
+                            if (append != null) {
+                                append.bindString(1, definition)
+                                append.bindString(3, term)
+                                if (append.executeUpdateDelete() > 0) continue
+                            }
                             insert.bindString(2, term)
                             insert.bindString(3, definition)
                             insert.execute()
-                            entries++
                         }
                     }
                 }
             }
+            append?.close()
             if (entries == 0) throw IOException("No dictionary entries")
             db.setTransactionSuccessful()
             return dictionary
@@ -252,6 +283,9 @@ internal class LocalDictionary(private val context: Context, name: String = "dic
 
     private companion object {
         const val MAX_DEFINITION_CHARS = 8_000
+        // An entry that has grown long takes no more: the panel is no place for pages of homophones.
+        const val MERGE_DEFINITION = "UPDATE definitions SET definition = CASE WHEN length(definition) < 6000 " +
+            "THEN definition || char(10) || char(10) || ?1 ELSE definition END WHERE dictionary = ?2 AND term = ?3"
         val TURKISH = Locale.forLanguageTag("tr")
         val starDictSuffixes = listOf(".ifo", ".idx", ".idx.gz", ".dict", ".dict.dz", ".dict.gz", ".syn")
     }

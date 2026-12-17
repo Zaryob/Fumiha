@@ -112,7 +112,7 @@
     <string name="tools_dictionary_empty">No offline dictionary has been added yet.</string>
     <string name="tools_dictionary_lookup_error">Could not read the offline dictionary.</string>
     <string name="tools_dictionary_import_error">Could not read the dictionary. Check the file and try again.</string>
-    <string name="tools_dictionary_unsupported">No StarDict, GCIDE, or TSV dictionary was found in this archive.</string>
+    <string name="tools_dictionary_unsupported">No StarDict, Yomitan, GCIDE, or TSV dictionary was found in this archive.</string>
     <string name="tools_dictionary_missing">No definition found.</string>
     <string name="tools_footnote">Footnote</string>
     <string name="tools_voice_unavailable">Install an offline %1$s voice in Android’s text-to-speech settings.</string>
@@ -181,7 +181,7 @@
     <string name="tools_underline_selected_text">Underline text</string>
     <string name="tools_add_quote">Add to note</string>
     <string name="tools_stardict_import_error">Choose a StarDict archive or select the matching .ifo, .idx or .idx.gz, and .dict or .dict.dz files together.</string>
-    <string name="tools_dictionary_import_help">Add a StarDict dictionary, a GCIDE archive, or a UTF-8 TSV file.</string>
+    <string name="tools_dictionary_import_help">Add a StarDict or Yomitan dictionary, a GCIDE archive, or a UTF-8 TSV file.</string>
     <string name="tools_dictionary_imported">Dictionary added.</string>
     <string name="tools_dictionary_removing">Removing dictionary…</string>
     <string name="tools_dictionary_removed">Dictionary removed.</string>

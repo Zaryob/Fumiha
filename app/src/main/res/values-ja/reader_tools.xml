@@ -113,7 +113,7 @@
     <string name="tools_dictionary_empty">オフライン辞書はまだ追加されていません。</string>
     <string name="tools_dictionary_lookup_error">オフライン辞書を読み込めませんでした。</string>
     <string name="tools_dictionary_import_error">辞書を読み込めませんでした。ファイルを確認して、もう一度お試しください。</string>
-    <string name="tools_dictionary_unsupported">このアーカイブに StarDict、GCIDE、TSV の辞書が見つかりませんでした。</string>
+    <string name="tools_dictionary_unsupported">このアーカイブに StarDict、Yomitan、GCIDE、TSV の辞書が見つかりませんでした。</string>
     <string name="tools_dictionary_missing">定義が見つかりませんでした。</string>
     <string name="tools_footnote">脚注</string>
     <string name="tools_voice_unavailable">Android のテキスト読み上げ設定で、%1$s のオフライン音声をインストールしてください。</string>
@@ -182,7 +182,7 @@
     <string name="tools_underline_selected_text">テキストに下線</string>
     <string name="tools_add_quote">メモに追加</string>
     <string name="tools_stardict_import_error">StarDict アーカイブを選ぶか、対応する .ifo、.idx または .idx.gz、.dict または .dict.dz ファイルをまとめて選択してください。</string>
-    <string name="tools_dictionary_import_help">StarDict 辞書、GCIDE アーカイブ、または UTF-8 の TSV ファイルを追加できます。</string>
+    <string name="tools_dictionary_import_help">StarDict や Yomitan の辞書、GCIDE アーカイブ、または UTF-8 の TSV ファイルを追加できます。</string>
     <string name="tools_dictionary_imported">辞書を追加しました。</string>
     <string name="tools_dictionary_removing">辞書を削除しています…</string>
     <string name="tools_dictionary_removed">辞書を削除しました。</string>
