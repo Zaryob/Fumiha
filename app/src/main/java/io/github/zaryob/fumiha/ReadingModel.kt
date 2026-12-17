@@ -2027,7 +2027,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
-            "r.exitConfirm" to false, "r.rtl" to false,
+            "r.exitConfirm" to false, "r.rtl" to false, "r.flow" to "auto", "r.flowChoice" to false,
             "r.translate.srcAuto" to true, "r.translate.unsupportedLang" to "", "r.translate.status" to "", "r.translate.text" to "",
             "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
@@ -2041,7 +2041,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (flowText) {
             val prefix = typographyPrefix(book)
             val custom = epubAppearanceDefaults.keys.any { preferences.contains(prefix + it) }
-            state = state.update("r.scope" to "book")
+            state = state.update("r.scope" to "book", "r.flow" to preferences.getString(prefix + EPUB_FLOW_KEY, "auto").orEmpty())
             loadTypography(book.takeIf { custom })
         }
         bookmarks.clear()
@@ -2078,6 +2078,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     created = engine.open(AndroidBookSource(uri, encoding), book.format)
                 }
                 val opened = checkNotNull(created)
+                (opened as? EpubDocument)?.flow = state.s("r.flow", "auto")
                 val marks = savedMarks.mapNotNull { (key, raw) -> ReaderAnnotation.decode(key, raw) }
                 val mark = note?.mark?.let { requested -> marks.firstOrNull { it.id == requested.id } }
                 val focusTarget = mark?.target ?: citationTarget
@@ -2156,7 +2157,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.split" to if (note?.kind == "notebook") "text" else null,
                     "r.loading" to false,
                     "r.epub" to (opened is EpubDocument),
-                    "r.rtl" to ((opened as? EpubDocument)?.publication?.isRightToLeft() == true),
+                    "r.rtl" to ((opened as? EpubDocument)?.rightToLeft == true),
+                    "r.flowChoice" to ((opened as? EpubDocument)?.flowChoice == true),
                     // The pace is taken once, as the book opens: time spent in it over how much of it has been seen.
                     "r.paceMs" to pace?.first,
                     // Until enough of the book is read the time is the usual one, and says so.
@@ -2339,11 +2341,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun goEpub(target: Locator): Boolean {
         val navigator = epubNavigator ?: return false
         if (!navigator.go(target, false)) return false
-        if ((document as? EpubDocument)?.vertical == true) {
-            verticalReveal?.cancel()
-            verticalReveal = viewModelScope.launch { navigator.revealVerticalPlace(target) }
-        }
+        settleEpubPlace(target)
         return true
+    }
+
+    /**
+     * Brings [target] into view in a book the reader lays out against Readium's own measure: pages of
+     * vertical lines, or rows in a book written in vertical lines.
+     */
+    fun settleEpubPlace(target: Locator) {
+        val navigator = epubNavigator ?: return
+        val epub = document as? EpubDocument ?: return
+        verticalReveal?.cancel()
+        verticalReveal = viewModelScope.launch { settleEpubPlace(navigator, epub, target) }
+    }
+
+    private suspend fun settleEpubPlace(navigator: EpubNavigatorFragment, epub: EpubDocument, target: Locator) {
+        when {
+            epub.vertical -> navigator.revealVerticalPlace(target)
+            epub.horizontalOverride -> navigator.settleHorizontalPlace(target)
+        }
     }
 
     private fun showBookMap() {
@@ -4700,6 +4717,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             it.format.isReflowable
         }
         if (flowBook != null) {
+            if (before.s("r.flow") != state.s("r.flow")) turnEpubFlow(flowBook)
             if (before.s("r.scope") != state.s("r.scope")) loadTypography(flowBook.takeIf { state.s("r.scope") == "book" })
             else if (action.startsWith("theme:")) saveTypography(flowBook, epubAppearanceDefaults.keys)
             else {
@@ -4836,6 +4854,25 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun typographyPrefix(book: Book) = "${book.id.digest()}:"
+
+    /** Lays the open book in vertical lines or in rows as the reader just chose, and remembers it. */
+    private fun turnEpubFlow(book: Book) {
+        val flow = state.s("r.flow", "auto")
+        preferences.edit { putString(typographyPrefix(book) + EPUB_FLOW_KEY, flow) }
+        val epub = document as? EpubDocument ?: return
+        val place = epub.current
+        // Set before the page is drawn again: its layout is read from the document.
+        epub.flow = flow
+        state = state.update("r.rtl" to epub.rightToLeft)
+        verticalReveal?.cancel()
+        val navigator = epubNavigator
+        if (navigator == null || place == null) return
+        // Readium loads the chapters afresh for the new layout, and only then can the place be found.
+        verticalReveal = viewModelScope.launch {
+            delay(EPUB_FLOW_SETTLE_MS)
+            settleEpubPlace(navigator, epub, place)
+        }
+    }
 
     private fun persistCustomThemes() {
         preferences.edit {
@@ -6136,6 +6173,8 @@ internal const val DEFAULT_SLEEP_MINUTES = 30
 
 /** How far from a pen mark on an EPUB page, in view pixels, a finger may tap and still open it. */
 private const val EPUB_MARK_SLOP_PX = 18f
+private const val EPUB_FLOW_KEY = "r.flow"
+private const val EPUB_FLOW_SETTLE_MS = 600L
 
 /**
  * Extracts only the text currently visible inside the paginated EPUB WebView viewport

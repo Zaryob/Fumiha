@@ -52,7 +52,8 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
   var ended = offset() > 1 && offset() >= view.scrollWidth - width() - 1;
   var style = document.createElement('style');
   style.id = 'fumiha-vertical';
-  style.textContent = 'html body{max-height:none!important;height:100vh!important}' +
+  style.textContent = 'html,body{writing-mode:vertical-rl!important;-webkit-writing-mode:vertical-rl!important}' +
+    'html body{max-height:none!important;height:100vh!important}' +
     'html{touch-action:none!important;overscroll-behavior:none!important}' +
     '.fumiha-page-mask{position:absolute;top:0;height:100vh;width:0;z-index:2147483647}' +
     '#fumiha-page-room{position:absolute;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;display:none}';
@@ -330,16 +331,48 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
  * are paged before they are turned to: only then does a chapter know that Readium sent it to its
  * start or its end.
  */
-internal fun EpubNavigatorFragment.pageVerticalLines() {
-    fun page(view: View) {
+internal fun EpubNavigatorFragment.pageVerticalLines() = eachChapter { chapter ->
+    chapter.evaluateJavascript(VERTICAL_PAGES_PRESENT) { present ->
+        if (present != "1") chapter.evaluateJavascript(VERTICAL_PAGES_SCRIPT, null)
+    }
+}
+
+/**
+ * Lays every chapter the navigator holds in rows, whatever its own styles say: for a book written in
+ * vertical lines that is read in rows.
+ */
+internal fun EpubNavigatorFragment.layHorizontalLines() = eachChapter { chapter ->
+    chapter.evaluateJavascript(HORIZONTAL_LINES_SCRIPT, null)
+}
+
+/**
+ * Brings [target] back into view once its chapter lies in rows. Readium went there while the chapter
+ * still had its own vertical styles, so by a measure that no longer holds.
+ */
+@OptIn(ExperimentalReadiumApi::class)
+internal suspend fun EpubNavigatorFragment.settleHorizontalPlace(target: Locator) {
+    repeat(VERTICAL_REVEAL_TRIES) {
+        val laid = if (currentLocator.value.href == target.href) {
+            runCatching { evaluateJavascript(HORIZONTAL_LINES_SCRIPT) }.getOrNull()
+        } else {
+            null
+        }
+        if (laid != null && laid != "0") {
+            go(target, false)
+            return
+        }
+        delay(VERTICAL_REVEAL_WAIT_MS)
+    }
+}
+
+private fun EpubNavigatorFragment.eachChapter(act: (WebView) -> Unit) {
+    fun visit(view: View) {
         when (view) {
-            is WebView -> view.evaluateJavascript(VERTICAL_PAGES_PRESENT) { present ->
-                if (present != "1") view.evaluateJavascript(VERTICAL_PAGES_SCRIPT, null)
-            }
-            is ViewGroup -> view.children.forEach(::page)
+            is WebView -> act(view)
+            is ViewGroup -> view.children.forEach(::visit)
         }
     }
-    view?.let(::page)
+    view?.let(::visit)
 }
 
 /**
@@ -374,6 +407,20 @@ private suspend fun EpubNavigatorFragment.askVerticalPages(call: String): String
     if (!answer.isNullOrEmpty()) return answer
     return runCatching { evaluateJavascript("$VERTICAL_PAGES_SCRIPT\n$ask") }.getOrNull()?.trim('"')?.ifEmpty { null }
 }
+
+/** Overrules a chapter's vertical styles once, and does nothing in a chapter that is still loading. */
+private const val HORIZONTAL_LINES_SCRIPT = """(function () {
+  if (!document.body || document.readyState === 'loading') return 0;
+  if (document.getElementById('fumiha-horizontal')) return 1;
+  var view = document.scrollingElement || document.documentElement;
+  var share = view.scrollWidth > 0 ? Math.abs(view.scrollLeft) / view.scrollWidth : 0;
+  var style = document.createElement('style');
+  style.id = 'fumiha-horizontal';
+  style.textContent = 'html,body{writing-mode:horizontal-tb!important;-webkit-writing-mode:horizontal-tb!important}';
+  (document.head || document.documentElement).appendChild(style);
+  if (window.readium && share > 0 && share < 1) window.readium.scrollToPosition(share);
+  return 2;
+})();"""
 
 private const val VERTICAL_PAGES_PRESENT = "window.__fumihaPages ? 1 : 0"
 private const val VERTICAL_REVEAL_TRIES = 20

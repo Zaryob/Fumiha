@@ -691,6 +691,7 @@ internal class EpubDocument private constructor(
     private val chapters: Map<Int, Locator>,
     val mapChapters: List<Pair<String, Locator>>,
     override val timeline: DocumentTimeline,
+    private val flows: WritingFlows,
 ) : ReadingDocument {
     private val resourcePositions = buildMap {
         var start = 0
@@ -703,8 +704,36 @@ internal class EpubDocument private constructor(
         .mapTo(hashSetOf()) { it.url() }
     var current: Locator? = null
 
+    private val fixed = publication.metadata.presentation.layout == EpubLayout.FIXED
+    private val cjk = publication.isCjk()
+
+    // The style sheets say how the book is written; one that says nothing is judged by its spine.
+    private val ownVertical = !fixed && flows.vertical >= flows.horizontal &&
+        (flows.vertical > 0 || publication.isVerticalCjk())
+
+    /** The reader's choice for this book: "vertical", "horizontal", or anything else to follow the book. */
+    var flow = "auto"
+
     /** Whether the book is laid out in vertical lines, which the reader pages itself. */
-    val vertical = publication.isVerticalCjk()
+    val vertical get() = !fixed && when (flow) {
+        "vertical" -> true
+        "horizontal" -> false
+        else -> ownVertical
+    }
+
+    /** Whether the next page lies to the left. Vertical lines run that way; the same book in rows does not. */
+    val rightToLeft get() = when {
+        vertical -> true
+        fixed -> publication.isRightToLeft()
+        cjk || flows.vertical > 0 -> false
+        else -> publication.isRightToLeft()
+    }
+
+    /** Whether the book's own vertical styling has to be overruled to lay it in rows. */
+    val horizontalOverride get() = !fixed && !vertical && (flow == "horizontal" || flows.vertical > 0)
+
+    /** Whether the reader is offered the choice between vertical lines and rows. */
+    val flowChoice = !fixed && (cjk || flows.vertical > 0)
 
     fun progressFraction(locator: Locator): Double {
         val locations = locator.locations
@@ -790,6 +819,13 @@ internal class EpubDocument private constructor(
             try {
                 if (publication.isRestricted) throw IOException("EPUB is restricted")
                 val positions = publication.positions()
+                val flows = try {
+                    publication.writingFlows()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    WritingFlows()
+                }
                 if (positions.isEmpty()) throw IOException("EPUB has no reading positions")
                 val firstPosition = positions.asReversed().associateBy { it.href }
                 val chapterLinks = publication.tableOfContents.flatMap { it.withChildren() }.mapNotNull { link ->
@@ -803,6 +839,7 @@ internal class EpubDocument private constructor(
                     publication, positions, timelineChapters.associate { (chapter, locator) -> chapter.page to locator },
                     chapterLinks.map { (chapter, locator) -> chapter.title to locator },
                     DocumentTimeline(positions.size, timelineChapters.map { it.first }.sortedBy { it.page }, emptyList()),
+                    flows,
                 )
             } catch (error: Exception) {
                 publication.close()

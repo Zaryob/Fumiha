@@ -4,8 +4,12 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.navigator.preferences.ReadingProgression
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.ReadingProgression as PageProgression
+import org.readium.r2.shared.util.Language
 
 internal const val PHONE_MARGIN_DEFAULT = 24.0
 internal const val TABLET_MARGIN_DEFAULT = 56.0
@@ -51,14 +55,18 @@ internal fun epubThemeKey(state: UiState): String? = when (state.readingBackgrou
 /**
  * The EPUB look the reader's settings ask for. [landscape] is whether the book view is wider than
  * it is tall: there "auto" lays the text in two columns, and upright in one. Readium's own "auto"
- * went by width alone and set two columns upright on a large E Ink screen. [vertical] lays a
- * Japanese or Chinese book in vertical lines. [keepJustified] is a book whose "automatic" alignment
- * stays justified, see [EpubAutoAlignment.textAlign].
+ * went by width alone and set two columns upright on a large E Ink screen. [vertical] lays the book
+ * in vertical lines, [rightToLeft] is the side its pages turn to when the book or its reader
+ * settles that, [language] is the book's language where Readium would not know it, and
+ * [keepJustified] is a book whose "automatic" alignment stays justified, see
+ * [EpubAutoAlignment.textAlign].
  */
 internal fun epubPreferences(
     state: UiState,
     landscape: Boolean = false,
     vertical: Boolean = false,
+    rightToLeft: Boolean? = null,
+    language: Language? = null,
     keepJustified: Boolean = vertical,
 ) = EpubPreferences(
     fontFamily = when (state.s("r.f.family")) {
@@ -95,13 +103,42 @@ internal fun epubPreferences(
         "light" -> Theme.LIGHT
         else -> null
     },
-    verticalText = true.takeIf { vertical },
+    // Said outright either way: left unsaid, Readium guesses both from the book's language alone.
+    verticalText = vertical,
+    readingProgression = rightToLeft?.let { if (it) ReadingProgression.RTL else ReadingProgression.LTR },
+    language = language,
 )
 
-/** Whether [this] is read from right to left, so that its next page lies to the left. */
-internal fun org.readium.r2.shared.publication.Publication.isRightToLeft(): Boolean =
-    metadata.readingProgression == org.readium.r2.shared.publication.ReadingProgression.RTL
+/**
+ * Whether [this] is read from right to left, so that its next page lies to the left. A book that
+ * does not say is taken by its language, as Readium takes it.
+ */
+internal fun Publication.isRightToLeft(): Boolean = when (metadata.readingProgression) {
+    PageProgression.RTL -> true
+    PageProgression.LTR -> false
+    else -> metadata.languages.firstOrNull().orEmpty().replace('_', '-').lowercase().let {
+        it.substringBefore('-') in RIGHT_TO_LEFT_LANGUAGES || it == "zh-hant" || it == "zh-tw"
+    }
+}
 
-/** Whether Readium lays [this] out in vertical lines: a right-to-left Japanese or Chinese book. */
-internal fun org.readium.r2.shared.publication.Publication.isVerticalCjk(): Boolean =
-    isRightToLeft() && metadata.languages.any { it.startsWith("ja") || it.startsWith("zh") }
+/** Whether [this] is written in Japanese, Chinese or Korean. */
+internal fun Publication.isCjk(): Boolean = primaryLanguage() in CJK_LANGUAGES
+
+/** Whether [this] calls itself a right-to-left Japanese or Chinese book, which is set in vertical lines. */
+internal fun Publication.isVerticalCjk(): Boolean =
+    metadata.readingProgression == PageProgression.RTL && primaryLanguage().let { it == "ja" || it == "zh" }
+
+/**
+ * The language to tell Readium when the book names it with a region, as in "ja-JP": Readium knows
+ * Japanese and Korean by their bare codes only, and would set such a book as a Latin one.
+ */
+internal fun Publication.plainCjkLanguage(): Language? = primaryLanguage()
+    .takeIf { it == "ja" || it == "ko" }
+    ?.takeIf { metadata.languages.firstOrNull() != it }
+    ?.let(::Language)
+
+private fun Publication.primaryLanguage() =
+    metadata.languages.firstOrNull().orEmpty().replace('_', '-').substringBefore('-').lowercase()
+
+private val RIGHT_TO_LEFT_LANGUAGES = setOf("ar", "fa", "he")
+private val CJK_LANGUAGES = setOf("ja", "zh", "ko")

@@ -1573,9 +1573,16 @@ class ReadingActivity : FragmentActivity() {
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
     @OptIn(ExperimentalReadiumApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
-    /** Cuts the loaded chapters into pages of whole vertical lines; see [VERTICAL_PAGES_SCRIPT]. */
-    private fun pageVerticalLines() {
-        supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull()?.pageVerticalLines()
+    /**
+     * Lays the loaded chapters the way [document] is read: cut into pages of whole vertical lines, see
+     * [VERTICAL_PAGES_SCRIPT], or put in rows against the book's own vertical styles.
+     */
+    private fun layEpubLines(document: EpubDocument) {
+        val navigator = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull()
+        when {
+            document.vertical -> navigator?.pageVerticalLines()
+            document.horizontalOverride -> navigator?.layHorizontalLines()
+        }
     }
 
     /** Lays the page's marks over their words again, now and whenever the words move. */
@@ -1599,7 +1606,14 @@ class ReadingActivity : FragmentActivity() {
             smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp,
             minTwoColumnDp = TWO_COLUMN_WIDTH,
         )
-        val preferences = epubPreferences(state, landscape = landscape, vertical = document.vertical, keepJustified = document.publication.keepsJustified())
+        val preferences = epubPreferences(
+            state,
+            landscape = landscape,
+            vertical = document.vertical,
+            rightToLeft = document.rightToLeft,
+            language = document.publication.plainCjkLanguage(),
+            keepJustified = document.publication.keepsJustified(),
+        )
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
@@ -1686,7 +1700,7 @@ class ReadingActivity : FragmentActivity() {
                                 if (context !is HyperlinkNavigator.FootnoteContext) {
                                     model.onEpubLink()
                                     // Readium would not bring the linked place into view on a page of vertical lines.
-                                    val place = if (document.vertical) document.publication.locatorFromLink(link) else null
+                                    val place = if (document.vertical || document.horizontalOverride) document.publication.locatorFromLink(link) else null
                                     return place == null || !model.goEpub(place)
                                 }
                                 model.showFootnote(context.noteContent)
@@ -1695,10 +1709,14 @@ class ReadingActivity : FragmentActivity() {
                         },
                         paginationListener = object : EpubNavigatorFragment.PaginationListener {
                             override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) {
-                                if (document.vertical) pageVerticalLines()
+                                layEpubLines(document)
                             }
+                            // Readium found the opening place before the chapter was laid in rows.
+                            private var opening = document.current?.takeIf { document.horizontalOverride }
                             override fun onPageLoaded() {
-                                if (document.vertical) pageVerticalLines()
+                                layEpubLines(document)
+                                opening?.let(model::settleEpubPlace)
+                                opening = null
                                 settleEpubMarks()
                             }
                         },

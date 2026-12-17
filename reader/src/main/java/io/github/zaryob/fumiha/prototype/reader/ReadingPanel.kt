@@ -1473,6 +1473,9 @@ private fun LiveTextLayoutControls(state: UiState) {
     ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
     LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
     LabeledSegment(state, "Sütun", "r.a.cols", "auto" to "Otomatik", "1" to "Tek", "2" to "Çift")
+    if (state.b("r.flowChoice")) {
+        LabeledSegment(state, "Metin yönü", "r.flow", "auto" to "Otomatik", "vertical" to "Dikey", "horizontal" to "Yatay")
+    }
     Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
     Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
     Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
