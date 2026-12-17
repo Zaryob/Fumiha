@@ -103,6 +103,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.produceIn
@@ -3064,7 +3065,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private var gathering: Job? = null
 
-    /** Makes the speech from this page to the chapter's end in the voice and at the speed now chosen; asked again, it stops. */
+    /**
+     * Makes the speech of the chapter in view in the voice now chosen, from this page to its end first and then
+     * from its head to this page; asked again, it stops.
+     */
     private fun prepareChapter() {
         if (gathering?.isActive == true || VoicePrepare.now.value?.running == true) {
             stopPreparing()
@@ -3078,22 +3082,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val firstPage = state.i("r.page")
         // A book without contents is taken twenty pages at a time.
         val lastPage = state.document.chapters.firstOrNull { it.page > firstPage }?.let { it.page - 1 } ?: (firstPage + 19)
+        val chapterPage = state.document.chapters.lastOrNull { it.page <= firstPage }?.page ?: firstPage
         state = state.update("r.prep.running" to true, "r.prep.percent" to 0)
         gathering = viewModelScope.launch {
             val locale = learnSpeechLocale(active, firstPage)
             val texts = ArrayList<String>()
             var letters = 0
             var left = 0
-            var home: String? = null
-            try {
-                spokenSentences(active, locale, null, firstPage).takeWhile { sentence ->
+            suspend fun gather(sentences: Flow<Spoken>, lastPage: Int, until: String? = null) {
+                var home: String? = null
+                sentences.takeWhile { sentence ->
                     if (sentence.before) return@takeWhile true
                     val start = home ?: sentence.place.also { home = it }
-                    letters < PREPARED_LETTERS && (if (active is EpubDocument) sentence.place == start else (sentence.place.toIntOrNull() ?: 0) <= lastPage)
+                    sentence.text != until && letters < PREPARED_LETTERS &&
+                        (if (active is EpubDocument) sentence.place == start else (sentence.place.toIntOrNull() ?: 0) <= lastPage)
                 }.collect { sentence ->
                     if (sentence.before) return@collect
                     texts += sentence.text
                     letters += sentence.text.length
+                }
+            }
+            try {
+                gather(spokenSentences(active, locale, null, firstPage), lastPage)
+                // Then the chapter before this page, so going back to it finds the voice ready too.
+                val ahead = texts.toHashSet()
+                val until = texts.firstOrNull()
+                if (until != null && (active is EpubDocument || chapterPage < firstPage)) {
+                    val behind = texts.size
+                    gather(spokenSentences(active, locale, null, chapterPage, chapterTop = true), firstPage, until)
+                    texts.subList(behind, texts.size).removeAll(ahead)
                 }
                 // What an earlier start made is not made again.
                 left = withContext(Dispatchers.IO) { preparedSpeech(app).lettersLeft(texts, speechVoice(), locale) }
@@ -3771,7 +3788,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * The book from a place on as a row of sentences. Nothing is shown until one of them is spoken,
      * so the same row serves the reading and the making of a chapter ahead of it.
      */
-    private fun spokenSentences(active: ReadingDocument, locale: Locale, from: TextTarget?, firstPage: Int) = channelFlow<Spoken> {
+    private fun spokenSentences(
+        active: ReadingDocument, locale: Locale, from: TextTarget?, firstPage: Int, chapterTop: Boolean = false,
+    ) = channelFlow<Spoken> {
         suspend fun say(text: String, place: String, begin: Int = 0, onStart: (SpeechSegment) -> SpeechProgress?) {
             for (segment in speechSegments(text, locale)) {
                 send(Spoken(segment.text, locale, place, before = segment.start < begin) {
@@ -3861,7 +3880,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 } catch (_: Exception) {
                     null
                 }
-                val origin = visible ?: active.current
+                val seenFirst = visible ?: active.current
+                // [chapterTop] reads the chapter in view from its head instead.
+                val origin = if (chapterTop) seenFirst?.let(active::resourceStart) ?: seenFirst else seenFirst
                 var iterator = active.speechIterator(origin) ?: return@channelFlow
                 // The passage the reader chose, until the paragraph it stands in comes by. One
                 // that cannot be found again leaves the reading to start with the page.
@@ -3878,7 +3899,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         followSpeech(spoken, segment, locale, shown - segment.start)
                     }
                 val passed = ArrayList<Pair<String, Locator>>()
-                var first = true
+                var first = !chapterTop
                 while (true) {
                     val element = withContext(Dispatchers.IO) { iterator.nextOrNull() }
                     if (element == null && wanted == null) break
