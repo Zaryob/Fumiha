@@ -33,6 +33,10 @@
     <string name="paper_tpl_cover_spiral">スパイラル表紙</string>
     <string name="paper_tpl_cover_geometric">幾何学表紙</string>
     <string name="paper_tpl_cover_academic">学習用表紙</string>
+    <string name="paper_tpl_day">デイリー</string>
+    <string name="paper_tpl_week">ウィークリー</string>
+    <string name="paper_words_todo">やること</string>
+    <string name="paper_words_notes">メモ</string>
     <string name="paper_tpl_custom">カスタムテンプレート</string>
     <string-array name="paper_words_five_w">
         <item>誰が</item>

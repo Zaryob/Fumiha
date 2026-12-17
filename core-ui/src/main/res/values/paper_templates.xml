@@ -33,6 +33,10 @@
     <string name="paper_tpl_cover_spiral">Spiral cover</string>
     <string name="paper_tpl_cover_geometric">Geometric cover</string>
     <string name="paper_tpl_cover_academic">Academic cover</string>
+    <string name="paper_tpl_day">Daily</string>
+    <string name="paper_tpl_week">Weekly</string>
+    <string name="paper_words_todo">TO DO</string>
+    <string name="paper_words_notes">NOTES</string>
     <string name="paper_tpl_custom">Custom template</string>
     <string-array name="paper_words_five_w">
         <item>WHO</item>

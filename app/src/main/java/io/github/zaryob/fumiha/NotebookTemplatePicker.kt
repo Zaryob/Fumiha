@@ -61,10 +61,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
+import io.github.zaryob.fumiha.engine.DatedPlanner
+import io.github.zaryob.fumiha.engine.datedTemplates
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import java.time.temporal.WeekFields
+import java.util.Locale
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.prototype.data.NotebookCover
 import io.github.zaryob.fumiha.prototype.data.defaultNotebookCover
@@ -114,11 +121,15 @@ internal fun NewNotebookCreatorPane(
     var pattern by rememberSaveable { mutableStateOf(start.pattern) }
     var color by rememberSaveable { mutableStateOf(start.color) }
     var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
+    // A planner: its pages carry the days or weeks from now on.
+    var dated by rememberSaveable { mutableStateOf<DatedPlanner?>(null) }
+    val locale = LocalConfiguration.current.locales[0]
     BackHandler(onBack = onCancel)
     Column(modifier.background(Paper).consumeBackgroundTaps().imePadding().testTag("notebook-creator")) {
         ShelfScreenBar(stringResource(R.string.scrap_new_notebook), onCancel) {
             WordAction(stringResource(R.string.scrap_create), Modifier.testTag("notebook-create-confirm"), strong = true) {
-                model.createNotebook(title, paper, cloth = NotebookCover(pattern, color).encode())
+                model.createNotebook(title, paper, cloth = NotebookCover(pattern, color).encode(),
+                    pageTemplates = dated?.let { plannerPages(it, LocalDate.now(), locale) }.orEmpty())
                 onCreated()
             }
         }
@@ -142,6 +153,20 @@ internal fun NewNotebookCreatorPane(
                     }
                     CoverChoices(pattern, color, { pattern = it }, { color = it }, Modifier.fillMaxWidth(), swatch = 30.dp, rows = true)
                 }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.scrap_dated_heading), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            ScopeButton(stringResource(R.string.scrap_dated_none), dated == null, "notebook-dated-none") { dated = null }
+            ScopeButton(stringResource(R.string.scrap_dated_daily, PLANNER_DAYS), dated == DatedPlanner.DAY, "notebook-dated-day") {
+                dated = DatedPlanner.DAY
+            }
+            ScopeButton(stringResource(R.string.scrap_dated_weekly, PLANNER_WEEKS), dated == DatedPlanner.WEEK, "notebook-dated-week") {
+                dated = DatedPlanner.WEEK
             }
         }
         Text(stringResource(R.string.scrap_paper_heading, templateName(model, paper)),
@@ -505,6 +530,17 @@ private fun PickerButton(
         if (icon != null) Icon(icon, Modifier.size(20.dp), Ink)
         else Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
+}
+
+private const val PLANNER_DAYS = 31
+private const val PLANNER_WEEKS = 52
+
+/** The pages of a planner begun on [today]: a month of days, or a year of weeks from the start of this one. */
+internal fun plannerPages(kind: DatedPlanner, today: LocalDate, locale: Locale): List<String> = when (kind) {
+    DatedPlanner.DAY -> datedTemplates(kind, today, PLANNER_DAYS)
+    DatedPlanner.WEEK -> datedTemplates(
+        kind, today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek)), PLANNER_WEEKS,
+    )
 }
 
 @Composable

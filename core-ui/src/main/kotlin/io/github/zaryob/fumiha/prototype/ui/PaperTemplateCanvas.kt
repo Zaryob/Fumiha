@@ -7,7 +7,14 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import io.github.zaryob.fumiha.engine.DatedPlanner
+import io.github.zaryob.fumiha.engine.datedTemplate
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
 import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
 import kotlin.math.floor
 import kotlin.math.log10
@@ -93,6 +100,10 @@ private val SWOT_LABELS = arrayOf("S", "W", "O", "T")
 data class TemplateWords(
     val fiveW: List<String>,
     val academic: List<String>,
+    val todo: String = "TO DO",
+    val notes: String = "NOTES",
+    /** Dates and days of the week on planner pages are written for this place. */
+    val locale: Locale = Locale.ENGLISH,
 ) {
     companion object {
         val English = TemplateWords(
@@ -355,7 +366,12 @@ private class TemplateViewport(
             "cover-spiral" -> drawCoverSpiral()
             "cover-geometric" -> drawCoverGeometric()
             "cover-academic" -> drawCoverAcademic()
-            else -> drawDots(step = 48f, startX = 68f, endX = 932f, startY = 66.5f, endY = 1266.5f, radius = dotRadius)
+            else -> datedTemplate(id)?.let { dated ->
+                when (dated.kind) {
+                    DatedPlanner.DAY -> drawDay(dated.start)
+                    DatedPlanner.WEEK -> drawWeek(dated.start)
+                }
+            } ?: drawDots(step = 48f, startX = 68f, endX = 932f, startY = 66.5f, endY = 1266.5f, radius = dotRadius)
         }
     }
 
@@ -990,5 +1006,69 @@ private class TemplateViewport(
             hLine(156f, 844f, ly)
             ly += 60f
         }
+    }
+
+    /** One day: the hours down the left, things to do and notes on the right. */
+    private fun drawDay(date: LocalDate) {
+        fillBox(52f, 60f, 948f, 150f, COLOR_SHADE)
+        box(52f, 60f, 948f, 150f, COLOR_PRIMARY, primaryStroke)
+        drawLabel(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(words.locale).format(date),
+            80f, 118f, 34f)
+
+        val top = 180f
+        val bottom = 1273f
+        val hours = 7..22
+        val rowH = (bottom - top) / hours.count()
+        box(52f, top, 600f, bottom, COLOR_PRIMARY, primaryStroke)
+        vLine(140f, top, bottom, COLOR_ACCENT, accentStroke)
+        hours.forEachIndexed { i, hour ->
+            val rowTop = top + i * rowH
+            if (i > 0) hLine(52f, 600f, rowTop)
+            hLine(140f, 600f, rowTop + rowH / 2f, COLOR_FINE, 1f)
+            drawLabel("%02d".format(hour), 70f, rowTop + 34f, 24f, COLOR_SECONDARY)
+        }
+
+        box(630f, top, 948f, bottom, COLOR_PRIMARY, primaryStroke)
+        drawLabel(words.todo, 652f, top + 44f, 24f)
+        for (i in 0 until 10) {
+            val rowY = top + 110f + i * 54f
+            box(652f, rowY - 28f, 678f, rowY - 2f, COLOR_PRIMARY, secondaryStroke)
+            hLine(694f, 926f, rowY)
+        }
+        val notesTop = top + 110f + 10 * 54f + 20f
+        hLine(630f, 948f, notesTop, COLOR_PRIMARY, primaryStroke)
+        drawLabel(words.notes, 652f, notesTop + 44f, 24f)
+        var ly = notesTop + 104f
+        while (ly <= bottom - 30f) {
+            hLine(652f, 926f, ly)
+            ly += 50f
+        }
+    }
+
+    /** Seven days from [start], each with its name and date and lines to write on. */
+    private fun drawWeek(start: LocalDate) {
+        val end = start.plusDays(6)
+        val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(words.locale)
+        fillBox(52f, 60f, 948f, 150f, COLOR_SHADE)
+        box(52f, 60f, 948f, 150f, COLOR_PRIMARY, primaryStroke)
+        drawLabel("${format.format(start)} – ${format.format(end)}", 80f, 118f, 34f)
+
+        val top = 170f
+        val bottom = 1273f
+        val blockH = (bottom - top) / 7f
+        for (i in 0 until 7) {
+            val day = start.plusDays(i.toLong())
+            val blockTop = top + i * blockH
+            val weekend = day.dayOfWeek == java.time.DayOfWeek.SATURDAY || day.dayOfWeek == java.time.DayOfWeek.SUNDAY
+            fillBox(52f, blockTop, 250f, blockTop + blockH, if (weekend) COLOR_SHADE else 0x0C1E1D1B)
+            drawLabel(day.dayOfWeek.getDisplayName(TextStyle.FULL, words.locale), 70f, blockTop + 40f, 24f,
+                if (weekend) COLOR_ACCENT else COLOR_PRIMARY)
+            drawLabel(day.dayOfMonth.toString(), 70f, blockTop + 104f, 52f)
+            hLine(250f, 948f, blockTop + blockH / 3f)
+            hLine(250f, 948f, blockTop + 2f * blockH / 3f)
+            if (i > 0) hLine(52f, 948f, blockTop, COLOR_PRIMARY, primaryStroke)
+        }
+        box(52f, top, 948f, bottom, COLOR_PRIMARY, primaryStroke)
+        vLine(250f, top, bottom, COLOR_PRIMARY, primaryStroke)
     }
 }

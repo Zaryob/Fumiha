@@ -2,10 +2,14 @@ package io.github.zaryob.fumiha.prototype.data
 
 import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
+import io.github.zaryob.fumiha.engine.DatedPlanner
+import io.github.zaryob.fumiha.engine.datedTemplate
+import io.github.zaryob.fumiha.engine.datedTemplates
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
 import io.github.zaryob.fumiha.engine.normalizePaperTemplateId
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +25,21 @@ class PaperTemplateIdsTest {
         assertTrue(isCoverTemplateId("cover-spiral"))
         assertFalse(isCoverTemplateId(COVER_NONE_ID))
         assertFalse(isCoverTemplateId("cornell"))
+    }
+
+    @Test fun datedPlannerPagesNameARealDayAndFollowOneAnother() {
+        assertTrue(isValidPaperTemplateId("day@2026-12-17"))
+        assertTrue(isValidPaperTemplateId("week@2026-12-14"))
+        assertFalse(isValidPaperTemplateId("day@2026-02-30"))
+        assertFalse(isValidPaperTemplateId("month@2026-12-01"))
+        assertFalse(isValidPaperTemplateId("day@"))
+        assertEquals("week@2026-12-14", normalizePaperTemplateId("week@2026-12-14"))
+        assertEquals("day@2027-01-01", datedTemplate("day@2026-12-31")?.next()?.id)
+        assertEquals("week@2026-12-21", datedTemplate("week@2026-12-14")?.next()?.id)
+        assertEquals(
+            listOf("week@2026-12-28", "week@2027-01-04", "week@2027-01-11"),
+            datedTemplates(DatedPlanner.WEEK, LocalDate.of(2026, 12, 28), 3),
+        )
     }
 
     @Test fun customIdsRequireNonEmptySuffixAndNormalizeFallsBackToDot() {

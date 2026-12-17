@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.datedTemplate
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isValidPaperTemplateId
 import io.github.zaryob.fumiha.prototype.data.notebookInkColor
@@ -241,8 +242,12 @@ internal fun pagesFromEntries(entries: List<StudyNoteEntry>): List<ScrapPage> {
 }
 
 /** The page to put after these: on the same paper as the last one, except that a cover is not repeated. */
-internal fun List<ScrapPage>.followingPage(): ScrapPage =
-    ScrapPage(template = lastOrNull()?.template?.takeUnless(::isCoverTemplateId))
+internal fun List<ScrapPage>.followingPage(): ScrapPage {
+    val last = lastOrNull()?.template
+    // A planner goes on to the next day or week.
+    datedTemplate(last)?.let { return ScrapPage(template = it.next().id) }
+    return ScrapPage(template = last?.takeUnless(::isCoverTemplateId))
+}
 
 /** The pages with the one at [index] taken out. */
 internal fun List<ScrapPage>.withoutPage(index: Int): List<ScrapPage> = filterIndexed { at, _ -> at != index }

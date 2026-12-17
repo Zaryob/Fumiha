@@ -37,6 +37,8 @@ import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import io.github.zaryob.fumiha.engine.DatedPlanner
+import io.github.zaryob.fumiha.engine.datedTemplate
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -730,6 +732,46 @@ class ScrapbookTest {
                 model.dispatch("noteRestore:$id")
                 withTimeout(5_000) { while (model.state.studyNotebooks().none { it.id == id }) delay(25) }
                 assertEquals("leaf:#3D7051", model.state.studyNotebooks().first { it.id == id }.cover)
+            }
+        } finally {
+            createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }
+        }
+    }
+
+    @Test fun aWeeklyPlannerHasAPageForEachWeekAndGoesOn(): Unit = runBlocking {
+        val model = withContext(Dispatchers.Main) {
+            ReadingModel(context.applicationContext as Application, SavedStateHandle()).also { m ->
+                withTimeout(5_000) { while (!m.scrapbook.loaded) delay(25) }
+                m.dispatch("notesIndex")
+            }
+        }
+        val title = "Ajanda-${UUID.randomUUID()}"
+        var createdId: String? = null
+        try {
+            compose.setContent {
+                PrototypeTheme(labels = false, leftHand = false, dispatch = model::dispatch) {
+                    ScrapbookPane(model, model.state, "full", Modifier.size(900.dp, 1100.dp), model::dispatch)
+                }
+            }
+            compose.onNodeWithTag("notebook-index-new").performClick()
+            compose.onNodeWithTag("notebook-create-title").performTextInput(title)
+            compose.onNodeWithTag("notebook-dated-week").performClick()
+            compose.onNodeWithTag("notebook-create-confirm").performClick()
+            compose.waitForIdle()
+            withContext(Dispatchers.Main) {
+                withTimeout(5_000) {
+                    while (true) {
+                        val id = model.state.studyNotebooks().firstOrNull { it.title == title }?.id
+                        if (id != null && model.scrapbook.notebookId == id && model.scrapbook.loaded && model.scrapbook.pages.size == 52) break
+                        delay(25)
+                    }
+                }
+                createdId = model.scrapbook.notebookId
+                val weeks = model.scrapbook.pages.map { checkNotNull(datedTemplate(it.template)) }
+                assertTrue(weeks.all { it.kind == DatedPlanner.WEEK })
+                assertTrue(java.time.LocalDate.now() in weeks.first().start..weeks.first().start.plusDays(6))
+                model.scrapbook.addPage()
+                assertEquals(weeks.last().next().id, model.scrapbook.pages.last().template)
             }
         } finally {
             createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }

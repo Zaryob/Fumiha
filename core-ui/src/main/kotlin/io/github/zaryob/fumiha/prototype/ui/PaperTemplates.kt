@@ -33,7 +33,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -79,8 +81,11 @@ fun PaperTemplateSurface(
 fun rememberTemplateWords(): TemplateWords {
     val fiveW = stringArrayResource(R.array.paper_words_five_w)
     val academic = stringArrayResource(R.array.paper_words_academic)
-    return remember(fiveW.contentToString(), academic.contentToString()) {
-        TemplateWords(fiveW = fiveW.toList(), academic = academic.toList())
+    val todo = stringResource(R.string.paper_words_todo)
+    val notes = stringResource(R.string.paper_words_notes)
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(fiveW.contentToString(), academic.contentToString(), todo, notes, locale) {
+        TemplateWords(fiveW = fiveW.toList(), academic = academic.toList(), todo = todo, notes = notes, locale = locale)
     }
 }
 

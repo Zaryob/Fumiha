@@ -33,6 +33,10 @@
     <string name="paper_tpl_cover_spiral">Spiralli kapak</string>
     <string name="paper_tpl_cover_geometric">Geometrik kapak</string>
     <string name="paper_tpl_cover_academic">Akademik kapak</string>
+    <string name="paper_tpl_day">Günlük</string>
+    <string name="paper_tpl_week">Haftalık</string>
+    <string name="paper_words_todo">YAPILACAKLAR</string>
+    <string name="paper_words_notes">NOTLAR</string>
     <string name="paper_tpl_custom">Özel şablon</string>
     <string-array name="paper_words_five_w">
         <item>KİM</item>

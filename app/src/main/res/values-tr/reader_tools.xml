@@ -270,6 +270,10 @@
     <string name="scrap_notebooks">Defterler</string>
     <string name="scrap_cover">Kapak</string>
     <string name="scrap_cover_page">Kapak yerine son sayfayı göster</string>
+    <string name="scrap_dated_heading">Tarihli sayfalar</string>
+    <string name="scrap_dated_none">Yok</string>
+    <string name="scrap_dated_daily">Günlük, %1$d gün</string>
+    <string name="scrap_dated_weekly">Haftalık, %1$d hafta</string>
     <string name="scrap_paper_heading">Kâğıt: %1$s</string>
     <string name="scrap_bin">Silinen defterler</string>
     <string name="scrap_bin_open">Silinenler (%1$d)</string>

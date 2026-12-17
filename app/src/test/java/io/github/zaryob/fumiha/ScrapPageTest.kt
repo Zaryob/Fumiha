@@ -2,7 +2,10 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.data.notebookInkColor
 import io.github.zaryob.fumiha.data.StudyNoteEntry
+import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample
+import java.time.LocalDate
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -192,6 +195,24 @@ class ScrapPageTest {
         assertNull(listOf(ScrapPage(template = "cornell"), ScrapPage()).followingPage().template)
         assertNull(listOf(ScrapPage(template = "cover-band")).followingPage().template)
         assertNull(emptyList<ScrapPage>().followingPage().template)
+    }
+
+    @Test
+    fun aPlannerGoesOnToTheNextDayOrWeek() {
+        assertEquals("day@2027-01-01", listOf(ScrapPage(template = "day@2026-12-31")).followingPage().template)
+        assertEquals("week@2026-12-21", listOf(ScrapPage(template = "week@2026-12-14")).followingPage().template)
+    }
+
+    @Test
+    fun aWeeklyPlannerStartsOnTheFirstDayOfTheWeekWhereItIsUsed() {
+        val thursday = LocalDate.of(2026, 12, 17)
+        val turkish = plannerPages(DatedPlanner.WEEK, thursday, Locale.forLanguageTag("tr-TR"))
+        assertEquals(52, turkish.size)
+        assertEquals("week@2026-12-14", turkish.first())
+        assertEquals("week@2026-12-13", plannerPages(DatedPlanner.WEEK, thursday, Locale.US).first())
+        val daily = plannerPages(DatedPlanner.DAY, thursday, Locale.US)
+        assertEquals(31, daily.size)
+        assertEquals("day@2027-01-16", daily.last())
     }
 
     private val penSamples = listOf(

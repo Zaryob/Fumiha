@@ -3,7 +3,12 @@ package io.github.zaryob.fumiha.prototype.ui
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
+import io.github.zaryob.fumiha.engine.DatedPlanner
+import io.github.zaryob.fumiha.engine.datedTemplate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 
 enum class PaperTemplateCategory(val id: String) {
@@ -72,6 +77,11 @@ private val builtInTemplateLabelsById: Map<String, Int> by lazy {
 fun paperTemplateName(id: String, customLabel: (String) -> String? = { null }): String {
     if (isCustomTemplateId(id)) {
         return customLabel(id)?.takeIf { it.isNotBlank() } ?: stringResource(R.string.paper_tpl_custom)
+    }
+    datedTemplate(id)?.let { dated ->
+        val kind = stringResource(if (dated.kind == DatedPlanner.DAY) R.string.paper_tpl_day else R.string.paper_tpl_week)
+        val locale = LocalConfiguration.current.locales[0]
+        return "$kind · ${DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(dated.start)}"
     }
     return builtInTemplateLabelsById[id]?.let { stringResource(it) } ?: id
 }

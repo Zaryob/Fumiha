@@ -271,6 +271,10 @@
     <string name="scrap_notebooks">ノート</string>
     <string name="scrap_cover">表紙</string>
     <string name="scrap_cover_page">表紙の代わりに最後のページを表示</string>
+    <string name="scrap_dated_heading">日付入りページ</string>
+    <string name="scrap_dated_none">なし</string>
+    <string name="scrap_dated_daily">日別（%1$d日）</string>
+    <string name="scrap_dated_weekly">週別（%1$d週）</string>
     <string name="scrap_paper_heading">用紙: %1$s</string>
     <string name="scrap_bin">削除したノート</string>
     <string name="scrap_bin_open">削除済み (%1$d)</string>
