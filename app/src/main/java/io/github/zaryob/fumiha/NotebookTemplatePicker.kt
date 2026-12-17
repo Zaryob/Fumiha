@@ -88,7 +88,7 @@ import io.github.zaryob.fumiha.prototype.ui.PaperTemplateCategory
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.prototype.ui.PaperTint
 import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
-import io.github.zaryob.fumiha.prototype.ui.paperTemplateLabel
+import io.github.zaryob.fumiha.prototype.ui.paperTemplateName
 
 private val TEMPLATE_CARD_GAP = 14.dp
 
@@ -486,10 +486,8 @@ private fun PickerButton(
 }
 
 @Composable
-private fun templateName(model: ReadingModel, id: String): String {
-    val custom = stringResource(R.string.scrap_custom_template)
-    return paperTemplateLabel(id) { wanted -> model.customTemplates.firstOrNull { it.id == wanted }?.name ?: custom }
-}
+private fun templateName(model: ReadingModel, id: String): String =
+    paperTemplateName(id) { wanted -> model.customTemplates.firstOrNull { it.id == wanted }?.name }
 
 private fun categoryLabel(category: PaperTemplateCategory): Int = when (category) {
     PaperTemplateCategory.RECENT -> R.string.scrap_cat_recent

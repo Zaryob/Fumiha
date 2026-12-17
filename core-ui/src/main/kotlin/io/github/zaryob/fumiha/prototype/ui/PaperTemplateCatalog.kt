@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.prototype.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 
@@ -15,59 +18,62 @@ enum class PaperTemplateCategory(val id: String) {
 
 data class PaperTemplateEntry(
     val id: String,
-    val defaultLabel: String,
+    @StringRes val label: Int,
     val category: PaperTemplateCategory,
 )
 
 val BuiltInPaperTemplateCatalog: List<PaperTemplateEntry> = listOf(
     // General (12)
-    PaperTemplateEntry("blank", "Boş", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("dot", "Noktalı 1", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("dot-tight", "Noktalı 2", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("ruled", "Yatay Çizgili", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("ruled-wide", "Yatay Çizgiler 16", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("ruled-narrow", "Yatay Çizgili 26", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("grid", "Büyük Izgara", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("grid-small", "Küçük Izgara", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("vertical", "Dikey Çizgiler", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("cornell", "Cornell", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("planner", "Planlayıcı", PaperTemplateCategory.GENERAL),
-    PaperTemplateEntry("schedule", "Takvim", PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("blank", R.string.paper_tpl_blank, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("dot", R.string.paper_tpl_dot, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("dot-tight", R.string.paper_tpl_dot_tight, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("ruled", R.string.paper_tpl_ruled, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("ruled-wide", R.string.paper_tpl_ruled_wide, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("ruled-narrow", R.string.paper_tpl_ruled_narrow, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("grid", R.string.paper_tpl_grid, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("grid-small", R.string.paper_tpl_grid_small, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("vertical", R.string.paper_tpl_vertical, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("cornell", R.string.paper_tpl_cornell, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("planner", R.string.paper_tpl_planner, PaperTemplateCategory.GENERAL),
+    PaperTemplateEntry("schedule", R.string.paper_tpl_schedule, PaperTemplateCategory.GENERAL),
     // Work (4)
-    PaperTemplateEntry("todo", "Yapılacaklar Listesi", PaperTemplateCategory.WORK),
-    PaperTemplateEntry("mckinsey", "McKinsey", PaperTemplateCategory.WORK),
-    PaperTemplateEntry("swot", "SWOT Analizi", PaperTemplateCategory.WORK),
-    PaperTemplateEntry("five-w", "5N1K Analizi", PaperTemplateCategory.WORK),
+    PaperTemplateEntry("todo", R.string.paper_tpl_todo, PaperTemplateCategory.WORK),
+    PaperTemplateEntry("mckinsey", R.string.paper_tpl_mckinsey, PaperTemplateCategory.WORK),
+    PaperTemplateEntry("swot", R.string.paper_tpl_swot, PaperTemplateCategory.WORK),
+    PaperTemplateEntry("five-w", R.string.paper_tpl_five_w, PaperTemplateCategory.WORK),
     // Study (5)
-    PaperTemplateEntry("english-4line", "İngilizce", PaperTemplateCategory.STUDY),
-    PaperTemplateEntry("char-grid", "Karakter Karesi", PaperTemplateCategory.STUDY),
-    PaperTemplateEntry("music-staff", "Nota Sayfası", PaperTemplateCategory.STUDY),
-    PaperTemplateEntry("funnel", "Huni", PaperTemplateCategory.STUDY),
-    PaperTemplateEntry("pyramid", "Piramit", PaperTemplateCategory.STUDY),
+    PaperTemplateEntry("english-4line", R.string.paper_tpl_english_4line, PaperTemplateCategory.STUDY),
+    PaperTemplateEntry("char-grid", R.string.paper_tpl_char_grid, PaperTemplateCategory.STUDY),
+    PaperTemplateEntry("music-staff", R.string.paper_tpl_music_staff, PaperTemplateCategory.STUDY),
+    PaperTemplateEntry("funnel", R.string.paper_tpl_funnel, PaperTemplateCategory.STUDY),
+    PaperTemplateEntry("pyramid", R.string.paper_tpl_pyramid, PaperTemplateCategory.STUDY),
     // Other (4)
-    PaperTemplateEntry("mm-paper", "MM Kağıdı", PaperTemplateCategory.OTHER),
-    PaperTemplateEntry("semi-log", "Yarı Logaritmik Kağıt", PaperTemplateCategory.OTHER),
-    PaperTemplateEntry("log-log", "Çift Logaritmik Kağıt", PaperTemplateCategory.OTHER),
-    PaperTemplateEntry("storyboard-4", "Dörtlü Karikatür", PaperTemplateCategory.OTHER),
+    PaperTemplateEntry("mm-paper", R.string.paper_tpl_mm_paper, PaperTemplateCategory.OTHER),
+    PaperTemplateEntry("semi-log", R.string.paper_tpl_semi_log, PaperTemplateCategory.OTHER),
+    PaperTemplateEntry("log-log", R.string.paper_tpl_log_log, PaperTemplateCategory.OTHER),
+    PaperTemplateEntry("storyboard-4", R.string.paper_tpl_storyboard_4, PaperTemplateCategory.OTHER),
     // Cover (5 covers + selection-only cover-none)
-    PaperTemplateEntry(COVER_NONE_ID, "Kapaksız", PaperTemplateCategory.COVER),
-    PaperTemplateEntry("cover-minimal", "Klasik Kapak", PaperTemplateCategory.COVER),
-    PaperTemplateEntry("cover-band", "Bantlı Kapak", PaperTemplateCategory.COVER),
-    PaperTemplateEntry("cover-spiral", "Spiralli Kapak", PaperTemplateCategory.COVER),
-    PaperTemplateEntry("cover-geometric", "Geometrik Kapak", PaperTemplateCategory.COVER),
-    PaperTemplateEntry("cover-academic", "Akademik Kapak", PaperTemplateCategory.COVER),
+    PaperTemplateEntry(COVER_NONE_ID, R.string.paper_tpl_cover_none, PaperTemplateCategory.COVER),
+    PaperTemplateEntry("cover-minimal", R.string.paper_tpl_cover_minimal, PaperTemplateCategory.COVER),
+    PaperTemplateEntry("cover-band", R.string.paper_tpl_cover_band, PaperTemplateCategory.COVER),
+    PaperTemplateEntry("cover-spiral", R.string.paper_tpl_cover_spiral, PaperTemplateCategory.COVER),
+    PaperTemplateEntry("cover-geometric", R.string.paper_tpl_cover_geometric, PaperTemplateCategory.COVER),
+    PaperTemplateEntry("cover-academic", R.string.paper_tpl_cover_academic, PaperTemplateCategory.COVER),
 )
 
-private val builtInTemplateLabelsById: Map<String, String> by lazy {
-    BuiltInPaperTemplateCatalog.associate { it.id to it.defaultLabel }
+private val builtInTemplateLabelsById: Map<String, Int> by lazy {
+    BuiltInPaperTemplateCatalog.associate { it.id to it.label }
 }
 
-fun paperTemplateLabel(
-    id: String,
-    customLabel: ((String) -> String?)? = null,
-): String {
+/** The name of a paper in the language of the screen; [customLabel] names a paper the user brought. */
+@Composable
+fun paperTemplateName(id: String, customLabel: (String) -> String? = { null }): String {
     if (isCustomTemplateId(id)) {
-        return customLabel?.invoke(id)?.takeIf { it.isNotBlank() } ?: "Özel Şablon"
+        return customLabel(id)?.takeIf { it.isNotBlank() } ?: stringResource(R.string.paper_tpl_custom)
     }
-    return builtInTemplateLabelsById[id] ?: id
+    return builtInTemplateLabelsById[id]?.let { stringResource(it) } ?: id
 }
+
+/** The string naming a built-in paper, or null for a paper the user brought. */
+@StringRes
+fun paperTemplateLabelRes(id: String): Int? = builtInTemplateLabelsById[id]

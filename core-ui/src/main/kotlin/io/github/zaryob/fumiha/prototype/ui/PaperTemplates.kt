@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -57,6 +59,7 @@ fun PaperTemplateSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val bmp = if (isCustomTemplateId(template)) LocalCustomTemplateBitmap.current(template) else null
+    val words = rememberTemplateWords()
     Box(
         modifier
             .background(surfaceColor),
@@ -64,10 +67,20 @@ fun PaperTemplateSurface(
         Canvas(Modifier.matchParentSize()) {
             drawIntoCanvas {
                 // Off the page shape, one page unit is half a dp: dots 24dp apart whatever the pad's size.
-                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb(), 0.5.dp.toPx())
+                drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, bmp, surfaceColor.toArgb(), 0.5.dp.toPx(), words)
             }
         }
         content()
+    }
+}
+
+/** The words printed on papers, read from the screen's language. */
+@Composable
+fun rememberTemplateWords(): TemplateWords {
+    val fiveW = stringArrayResource(R.array.paper_words_five_w)
+    val academic = stringArrayResource(R.array.paper_words_academic)
+    return remember(fiveW.contentToString(), academic.contentToString()) {
+        TemplateWords(fiveW = fiveW.toList(), academic = academic.toList())
     }
 }
 

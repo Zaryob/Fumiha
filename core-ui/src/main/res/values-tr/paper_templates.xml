@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="paper_tpl_blank">Boş</string>
+    <string name="paper_tpl_dot">Noktalı</string>
+    <string name="paper_tpl_dot_tight">Sık noktalı</string>
+    <string name="paper_tpl_ruled">Çizgili</string>
+    <string name="paper_tpl_ruled_wide">Geniş çizgili</string>
+    <string name="paper_tpl_ruled_narrow">Başlıklı çizgili</string>
+    <string name="paper_tpl_grid">Büyük kareli</string>
+    <string name="paper_tpl_grid_small">Küçük kareli</string>
+    <string name="paper_tpl_vertical">Dikey çizgili</string>
+    <string name="paper_tpl_cornell">Cornell</string>
+    <string name="paper_tpl_planner">Haftalık plan</string>
+    <string name="paper_tpl_schedule">Ders programı</string>
+    <string name="paper_tpl_todo">Yapılacaklar</string>
+    <string name="paper_tpl_mckinsey">McKinsey</string>
+    <string name="paper_tpl_swot">SWOT analizi</string>
+    <string name="paper_tpl_five_w">5N1K</string>
+    <string name="paper_tpl_english_4line">Dört çizgili yazı</string>
+    <string name="paper_tpl_char_grid">Karakter karesi</string>
+    <string name="paper_tpl_music_staff">Nota kâğıdı</string>
+    <string name="paper_tpl_funnel">Huni</string>
+    <string name="paper_tpl_pyramid">Piramit</string>
+    <string name="paper_tpl_mm_paper">Milimetrik</string>
+    <string name="paper_tpl_semi_log">Yarı logaritmik</string>
+    <string name="paper_tpl_log_log">Çift logaritmik</string>
+    <string name="paper_tpl_storyboard_4">Dört kareli çizgi roman</string>
+    <string name="paper_tpl_cover_none">Kapaksız</string>
+    <string name="paper_tpl_cover_minimal">Klasik kapak</string>
+    <string name="paper_tpl_cover_band">Bantlı kapak</string>
+    <string name="paper_tpl_cover_spiral">Spiralli kapak</string>
+    <string name="paper_tpl_cover_geometric">Geometrik kapak</string>
+    <string name="paper_tpl_cover_academic">Akademik kapak</string>
+    <string name="paper_tpl_custom">Özel şablon</string>
+    <string-array name="paper_words_five_w">
+        <item>KİM</item>
+        <item>NE</item>
+        <item>NEREDE</item>
+        <item>NE ZAMAN</item>
+        <item>NEDEN</item>
+        <item>NASIL</item>
+    </string-array>
+    <string-array name="paper_words_academic">
+        <item>DERS</item>
+        <item>KONU</item>
+        <item>DÖNEM</item>
+        <item>AD</item>
+    </string-array>
+</resources>

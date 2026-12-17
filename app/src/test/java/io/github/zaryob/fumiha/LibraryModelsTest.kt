@@ -11,7 +11,7 @@ import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
 import io.github.zaryob.fumiha.prototype.ui.BuiltInPaperTemplateCatalog
-import io.github.zaryob.fumiha.prototype.ui.paperTemplateLabel
+import io.github.zaryob.fumiha.prototype.ui.paperTemplateLabelRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -91,9 +91,9 @@ class LibraryModelsTest {
         assertEquals("cornell", NotePaperTemplate.fromId("cornell").id)
         assertEquals(31, BuiltInPaperTemplateCatalog.size)
         assertEquals(BuiltInPaperTemplateIds, BuiltInPaperTemplateCatalog.map { it.id }.toSet() - COVER_NONE_ID)
-        assertEquals("Noktalı 1", paperTemplateLabel("dot"))
-        assertEquals("Özel Ad", paperTemplateLabel("custom:abc-123") { "Özel Ad" })
-        assertEquals("Özel Şablon", paperTemplateLabel("custom:abc-123"))
+        // Every paper has a name of its own, in each language.
+        assertEquals(BuiltInPaperTemplateCatalog.size, BuiltInPaperTemplateCatalog.map { it.label }.toSet().size)
+        assertEquals(null, paperTemplateLabelRes("custom:abc-123"))
     }
 
     @Test fun aTitleReadFromAFileNameLeavesOutWhatIsNotTheTitle() {

@@ -34,9 +34,20 @@ private val TILED_STEPS = mapOf(
     "grid" to 50f, "grid-small" to 30f, "vertical" to 55f,
 )
 
-private val FIVE_W_LABELS = arrayOf("KİM", "NE", "NEREDE", "NE ZAMAN", "NEDEN", "NASIL")
 private val SWOT_LABELS = arrayOf("S", "W", "O", "T")
-private val ACADEMIC_LABELS = arrayOf("DERS", "KONU", "DÖNEM", "AD")
+
+/** The words some papers carry printed on them, in the language of the screen. */
+data class TemplateWords(
+    val fiveW: List<String>,
+    val academic: List<String>,
+) {
+    companion object {
+        val English = TemplateWords(
+            fiveW = listOf("WHO", "WHAT", "WHERE", "WHEN", "WHY", "HOW"),
+            academic = listOf("COURSE", "TOPIC", "TERM", "NAME"),
+        )
+    }
+}
 private val SEMI_LOG_HALVES = intArrayOf(15, 25, 35, 45)
 private val LOG_LOG_HALVES = intArrayOf(15, 25, 35)
 
@@ -67,6 +78,7 @@ fun drawPaperTemplate(
     customBitmap: Bitmap? = null,
     backgroundColor: Int = DEFAULT_PAPER_BG,
     tileUnitPx: Float? = null,
+    words: TemplateWords = TemplateWords.English,
 ) {
     if (width <= 0f || height <= 0f) return
     val scratch = scratchLocal.get() ?: TemplateCanvasScratch()
@@ -104,14 +116,14 @@ fun drawPaperTemplate(
         val pageShaped = kotlin.math.abs(width / height - LOGICAL_WIDTH / LOGICAL_HEIGHT) <= PAGE_SHAPE_TOLERANCE
         val step = TILED_STEPS[resolvedId]
         when {
-            pageShaped -> TemplateViewport(canvas, width, height, backgroundColor, scratch).drawBuiltIn(resolvedId)
+            pageShaped -> TemplateViewport(canvas, width, height, backgroundColor, scratch, words).drawBuiltIn(resolvedId)
             // A note pad or an ink strip: repeat the paper over all of it, at one scale for both directions.
             step != null -> drawTiled(canvas, width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH), scratch)
             // A layout or a cover has one right shape: fit the whole page and centre it.
             else -> {
                 val fit = min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT)
                 canvas.translate((width - LOGICAL_WIDTH * fit) / 2f, (height - LOGICAL_HEIGHT * fit) / 2f)
-                TemplateViewport(canvas, LOGICAL_WIDTH * fit, LOGICAL_HEIGHT * fit, backgroundColor, scratch)
+                TemplateViewport(canvas, LOGICAL_WIDTH * fit, LOGICAL_HEIGHT * fit, backgroundColor, scratch, words)
                     .drawBuiltIn(resolvedId)
             }
         }
@@ -178,6 +190,7 @@ private class TemplateViewport(
     private val height: Float,
     private val backgroundColor: Int,
     private val s: TemplateCanvasScratch,
+    private val words: TemplateWords,
 ) {
     val sx: Float = width / LOGICAL_WIDTH
     val sy: Float = height / LOGICAL_HEIGHT
@@ -484,7 +497,7 @@ private class TemplateViewport(
                 }
                 box(l, t, r, b, COLOR_PRIMARY, primaryStroke)
                 hLine(l, r, t + 50f, COLOR_PRIMARY, primaryStroke)
-                drawLabel(FIVE_W_LABELS[idx], l + 24f, t + 35f, 24f)
+                drawLabel(words.fiveW.getOrElse(idx) { "" }, l + 24f, t + 35f, 24f)
                 idx++
             }
         }
@@ -905,7 +918,7 @@ private class TemplateViewport(
             if (i > 0) {
                 hLine(124f, 876f, rowTop, COLOR_PRIMARY, primaryStroke)
             }
-            drawLabel(ACADEMIC_LABELS[i], 148f, rowTop + 60f, 24f)
+            drawLabel(words.academic.getOrElse(i) { "" }, 148f, rowTop + 60f, 24f)
         }
 
         box(124f, 810f, 876f, 1175f, COLOR_SECONDARY, secondaryStroke)

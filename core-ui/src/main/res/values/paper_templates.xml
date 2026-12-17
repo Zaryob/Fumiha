@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="paper_tpl_blank">Blank</string>
+    <string name="paper_tpl_dot">Dotted</string>
+    <string name="paper_tpl_dot_tight">Fine dotted</string>
+    <string name="paper_tpl_ruled">Ruled</string>
+    <string name="paper_tpl_ruled_wide">Wide ruled</string>
+    <string name="paper_tpl_ruled_narrow">Ruled with header</string>
+    <string name="paper_tpl_grid">Large grid</string>
+    <string name="paper_tpl_grid_small">Small grid</string>
+    <string name="paper_tpl_vertical">Vertical lines</string>
+    <string name="paper_tpl_cornell">Cornell</string>
+    <string name="paper_tpl_planner">Weekly plan</string>
+    <string name="paper_tpl_schedule">Timetable</string>
+    <string name="paper_tpl_todo">To-do list</string>
+    <string name="paper_tpl_mckinsey">McKinsey</string>
+    <string name="paper_tpl_swot">SWOT</string>
+    <string name="paper_tpl_five_w">5W1H</string>
+    <string name="paper_tpl_english_4line">Four-line handwriting</string>
+    <string name="paper_tpl_char_grid">Character grid</string>
+    <string name="paper_tpl_music_staff">Music staff</string>
+    <string name="paper_tpl_funnel">Funnel</string>
+    <string name="paper_tpl_pyramid">Pyramid</string>
+    <string name="paper_tpl_mm_paper">Millimetre paper</string>
+    <string name="paper_tpl_semi_log">Semi-log</string>
+    <string name="paper_tpl_log_log">Log-log</string>
+    <string name="paper_tpl_storyboard_4">Four-panel comic</string>
+    <string name="paper_tpl_cover_none">No cover</string>
+    <string name="paper_tpl_cover_minimal">Classic cover</string>
+    <string name="paper_tpl_cover_band">Banded cover</string>
+    <string name="paper_tpl_cover_spiral">Spiral cover</string>
+    <string name="paper_tpl_cover_geometric">Geometric cover</string>
+    <string name="paper_tpl_cover_academic">Academic cover</string>
+    <string name="paper_tpl_custom">Custom template</string>
+    <string-array name="paper_words_five_w">
+        <item>WHO</item>
+        <item>WHAT</item>
+        <item>WHERE</item>
+        <item>WHEN</item>
+        <item>WHY</item>
+        <item>HOW</item>
+    </string-array>
+    <string-array name="paper_words_academic">
+        <item>COURSE</item>
+        <item>TOPIC</item>
+        <item>TERM</item>
+        <item>NAME</item>
+    </string-array>
+</resources>

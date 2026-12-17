@@ -322,7 +322,6 @@
     <string name="scrap_cat_custom">Custom</string>
     <string name="scrap_custom_add">+ Add</string>
     <string name="scrap_custom_hint">PDF and image files</string>
-    <string name="scrap_custom_template">Custom template</string>
     <string name="scrap_custom_delete_confirm">Delete “%1$s”?</string>
     <string name="scrap_pdf_pick_page">Choose the page to use as a template</string>
     <string name="scrap_no_recent_templates">Templates you use will appear here.</string>

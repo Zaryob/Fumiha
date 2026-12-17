@@ -320,7 +320,6 @@
     <string name="scrap_cat_custom">カスタム</string>
     <string name="scrap_custom_add">+ 追加</string>
     <string name="scrap_custom_hint">PDF と画像ファイル</string>
-    <string name="scrap_custom_template">カスタムテンプレート</string>
     <string name="scrap_custom_delete_confirm">「%1$s」を削除しますか？</string>
     <string name="scrap_pdf_pick_page">テンプレートとして使うページを選んでください</string>
     <string name="scrap_no_recent_templates">使用したテンプレートがここに表示されます。</string>

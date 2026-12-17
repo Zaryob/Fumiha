@@ -322,7 +322,6 @@
     <string name="scrap_cat_custom">Özel</string>
     <string name="scrap_custom_add">+ Ekle</string>
     <string name="scrap_custom_hint">PDF ve resim formatlarını destekler</string>
-    <string name="scrap_custom_template">Özel şablon</string>
     <string name="scrap_custom_delete_confirm">“%1$s” silinsin mi?</string>
     <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seçin</string>
     <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>
