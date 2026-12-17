@@ -430,6 +430,23 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    func allAnnotations() throws -> [(bookId: String, record: CatalogAnnotationRecord)] {
+        try queue.sync {
+            let rows = try query(
+                "SELECT book, slot, payload FROM reader_attachments WHERE kind = 'annotation' ORDER BY book, slot"
+            ) { stmt in
+                (columnText(stmt, 0) ?? "", columnText(stmt, 1) ?? "", columnText(stmt, 2) ?? "")
+            }
+            return rows.compactMap { bookId, key, payload in
+                guard !bookId.isEmpty,
+                      let fields = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { return nil }
+                let record = CatalogAnnotationRecord(id: key, fields: fields)
+                guard record.page > 0, !record.quote.isEmpty || !record.note.isEmpty else { return nil }
+                return (bookId: bookId, record: record)
+            }.sorted { $0.record.createdAt > $1.record.createdAt }
+        }
+    }
+
     func saveAnnotation(_ record: CatalogAnnotationRecord, bookId: String) throws {
         var fields = record.fields
         fields["text"] = record.quote

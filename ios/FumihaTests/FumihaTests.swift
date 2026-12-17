@@ -2260,6 +2260,87 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.a.enc", default: ""), "Windows-1254")
     }
 
+    @MainActor
+    func testGotoEpubSeekAndPdfTonePreview() async throws {
+        let pdfURL = try makeSamplePDF(named: "goto.pdf", pageCount: 11, title: "Git Kitabı", author: nil)
+        _ = try await store.importBook(from: pdfURL)
+
+        let suite = "fumiha.test.goto.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiBook = try XCTUnwrap(bridge.controller.currentState().books.first)
+        bridge.controller.dispatch(action: "open:\(uiBook.id)")
+
+        bridge.controller.dispatch(action: "gotoOpen")
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.goto", default: false))
+        bridge.controller.dispatch(action: "gotoClose")
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.goto", default: false))
+
+        bridge.controller.dispatch(action: "epubSeek:50")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 6)
+
+        bridge.controller.dispatch(action: "pdfTonePreview:contrast:42")
+        XCTAssertEqual(PdfRenderOptions(state: bridge.controller.currentState()).contrast, 42)
+        bridge.controller.dispatch(action: "pdfTonePreview:contrast:")
+        XCTAssertEqual(PdfRenderOptions(state: bridge.controller.currentState()).contrast, 0)
+    }
+
+    @MainActor
+    func testLibraryNotesSearchAndOpenNoteAndInkMarkTexts() async throws {
+        let pdfURL = try makeSamplePDF(named: "notes.pdf", pageCount: 4, title: "Notlu Kitap", author: "Yazar")
+        let imported = try await store.importBook(from: pdfURL)
+        let db = try store.database()
+        try db.saveAnnotation(
+            CatalogAnnotationRecord(id: "ann-find-1", fields: [
+                "page": 3, "text": "Özel arama cümlesi", "note": "Sayfa üç notu", "createdAt": Int64(200), "hlc": 1, "style": "underline",
+            ]),
+            bookId: imported.id
+        )
+
+        let suite = "fumiha.test.opennote.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        bridge.controller.dispatch(action: "go:search")
+        bridge.controller.dispatch(action: "set:q.tab:notes")
+        bridge.controller.dispatch(action: "set:q.text:özel arama")
+        let noteHits = bridge.controller.currentState().list(path: "q.notes").compactMap { $0 as? CatalogNoteResult }
+        XCTAssertEqual(noteHits.count, 1)
+        XCTAssertEqual(noteHits.first?.page?.intValue, 3)
+
+        let hitId = try XCTUnwrap(noteHits.first?.id)
+        bridge.controller.dispatch(action: "openNote:\(hitId)")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 3)
+
+        bridge.controller.dispatch(action: "jump:2")
+        bridge.controller.dispatch(action: "penTool:marker")
+        bridge.controller.dispatch(action: "ink:14:#D4A017:0,0 900,260:marker")
+        bridge.controller.dispatch(action: "inkMarkTexts")
+        for _ in 0..<60 {
+            let map = bridge.controller.currentState().value(path: "r.inkMarkText") as? [AnyHashable: Any]
+            if map?["2:0"] != nil { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let markTexts = bridge.controller.currentState().value(path: "r.inkMarkText") as? [AnyHashable: Any]
+        XCTAssertTrue((markTexts?["2:0"] as? String ?? "").contains("Page 2"))
+
+        bridge.controller.dispatch(action: "jump:1")
+        bridge.controller.dispatch(action: "inkMarkAt:2:0")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "inkMark")
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

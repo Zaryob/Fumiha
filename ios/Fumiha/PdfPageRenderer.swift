@@ -91,9 +91,9 @@ struct PdfRenderOptions: Equatable {
         self.cropRect = state.s(path: "r.pdf.cropRect", default: "")
         self.cropRectOdd = state.s(path: "r.pdf.cropRectOdd", default: "")
         self.regions = state.strings(path: "r.pdf.regions")
-        self.contrast = state.i(path: "r.pdf.contrast", default: 0)
-        self.enhance = state.i(path: "r.pdf.enh", default: 0)
-        self.bleach = state.i(path: "r.pdf.bleach", default: 0)
+        self.contrast = state.i(path: "r.tonePreview.contrast", default: state.i(path: "r.pdf.contrast", default: 0))
+        self.enhance = state.i(path: "r.tonePreview.enh", default: state.i(path: "r.pdf.enh", default: 0))
+        self.bleach = state.i(path: "r.tonePreview.bleach", default: state.i(path: "r.pdf.bleach", default: 0))
         self.sharpen = state.i(path: "r.pdf.sharpen", default: 0)
         self.watermark = state.i(path: "r.pdf.watermark", default: 0)
     }

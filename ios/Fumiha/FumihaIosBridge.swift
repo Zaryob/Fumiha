@@ -116,6 +116,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var visitedPagesByBook: [String: Set<Int>] = [:]
     private var bookMapReturnPage: Int?
     private var bookMapEntries: [SharedBookMapEntry] = []
+    private var inkMarkTextsTask: Task<Void, Never>?
+    private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int)] = [:]
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
     private static let calibreAddressKey = "fumiha.calibre.address.v1"
@@ -815,17 +817,57 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             handleInkGoAction(payload: payload, state: state)
             return true
 
-        case "inkMarks", "inkMark", "inkMarkOcr":
+        case "inkMarks", "inkMark", "inkMarkOcr", "inkMarkAt", "inkMarkTexts":
             return handleInkMarkAction(command: command, payload: payload, state: state)
 
         case "lassoRect", "lassoNote", "liveOpen":
             return handleLassoAndLiveAction(command: command, payload: payload, state: state)
+
+        case "gotoOpen":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.goto": true,
+                "r.menu": false,
+                "r.panel": NSNull(),
+            ]))
+            return true
+
+        case "gotoClose":
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.goto": false]))
+            return true
+
+        case "epubSeek":
+            let pct = max(0, min(100, Int(payload) ?? 0))
+            let total = max(1, Int(state.document.pages))
+            let targetPage = total <= 1 ? 1 : max(1, min(total, Int((Double(pct) / 100.0 * Double(total - 1)).rounded()) + 1))
+            controller.reduceAction(action: "jump:\(targetPage)")
+            controller.reduceAction(action: "set:r.goto:false")
+            controller.reduceAction(action: "set:r.menu:false")
+            persistAndSyncReaderState()
+            return true
+
+        case "openNote":
+            guard let target = catalogNoteTargets[payload] else { return true }
+            openBook(uiId: target.bookUiId, initialPage: target.page > 0 ? target.page : nil)
+            return true
+
+        case "pdfTonePreview":
+            let key = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            guard ["contrast", "enh", "bleach"].contains(key) else { return true }
+            let raw = payload.contains(":") ? String(payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? "") : ""
+            let preview: Any = Int32(raw).map { max(0, min(100, $0)) } ?? NSNull()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.tonePreview.\(key)": preview]))
+            return true
 
         case "set":
             if payload.hasPrefix("r.a.enc:") {
                 let enc = String(payload.dropFirst("r.a.enc:".count))
                 controller.reduceAction(action: action)
                 reloadTxtEncoding(enc)
+                return true
+            }
+            if payload.hasPrefix("q.text:") || payload.hasPrefix("q.tab:") {
+                controller.reduceAction(action: action)
+                refreshLibrarySearchResults(state: controller.currentState())
                 return true
             }
             return false
@@ -1060,6 +1102,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "go", "back", "tabclose", "lib", "libDirect", "exitDocumentConfirm":
+            if command == "back" && state.b(path: "r.goto", default: false) {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.goto": false]))
+                return true
+            }
             if command == "back" && (state.b(path: "r.pdf.cropSelect", default: false) || state.b(path: "r.pdf.regionSelect", default: false)) {
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                     "r.pdf.cropSelect": false,
@@ -1079,6 +1125,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if speaker.active && !nextState.b(path: "r.tts", default: false) { speaker.stop() }
             if nextState.s(path: "screen", default: "") == "stats" {
                 refreshReadingStats()
+            } else if nextState.s(path: "screen", default: "") == "search" {
+                refreshLibrarySearchResults(state: nextState)
             }
             if nextState.s(path: "screen", default: "library") == "library" {
                 finishReadingSession()
@@ -1103,7 +1151,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     // MARK: - Actions
 
-    private func openBook(uiId: Int32) {
+    private func openBook(uiId: Int32, initialPage: Int? = nil) {
         guard var book = bookById[uiId] else { return }
         let fileURL = store.bookFile(book)
         let resolvedFormat = BookFormat.companion.detect(name: fileURL.lastPathComponent, mime: "")
@@ -1150,7 +1198,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let totalCount = max(1, opened.pageCount)
         let chapters = opened.chapters()
         let totalPages = Int32(totalCount)
-        let page = Int32(max(1, min(totalCount, book.page)))
+        let page = Int32(max(1, min(totalCount, initialPage ?? book.page)))
         let bookmarks = book.bookmarks.sorted().map { KotlinInt(value: Int32($0)) }
 
         let next = FumihaIosRootKt.openBookInState(
@@ -2475,6 +2523,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         markedPages = []
         annotations.removeAll()
         textTask?.cancel()
+        inkMarkTextsTask?.cancel()
         searchTask?.cancel()
         translateTask?.cancel()
         pdfTextSource = nil
@@ -3239,6 +3288,58 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         persistAndSyncReaderState()
     }
 
+    private func refreshLibrarySearchResults(state: UiState) {
+        let query = state.s(path: "q.text", default: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = query.split(whereSeparator: { $0.isWhitespace }).map(String.init).filter { !$0.isEmpty }
+        guard let db = try? store.database() else { return }
+
+        let allNotes = (try? db.allAnnotations()) ?? []
+        catalogNoteTargets.removeAll()
+        var noteResults: [CatalogNoteResult] = []
+        for entry in allNotes {
+            guard let uiId = idByBookKey[entry.bookId] else { continue }
+            let bookTitle = bookById[uiId]?.title ?? ""
+            let haystack = "\(entry.record.quote) \(entry.record.note) \(bookTitle)"
+            guard terms.allSatisfy({ haystack.localizedCaseInsensitiveContains($0) }) else { continue }
+            let key = "\(uiId):\(entry.record.id)"
+            catalogNoteTargets[key] = (uiId, Int(entry.record.page))
+            noteResults.append(FumihaIosRootKt.makeCatalogNoteResult(
+                id: key,
+                book: uiId,
+                page: entry.record.page > 0 ? KotlinInt(value: Int32(entry.record.page)) : nil,
+                kind: entry.record.style,
+                quote: entry.record.quote,
+                note: entry.record.note
+            ))
+        }
+
+        let notebooks = (try? db.studyNotebooks(binned: false)) ?? []
+        let notebookById = Dictionary(uniqueKeysWithValues: notebooks.map { ($0.id, $0) })
+        let entries = (try? db.allStudyEntries()) ?? []
+        var notebookHits: [[String: Any]] = []
+        for item in entries {
+            guard let nb = notebookById[item.notebookId] else { continue }
+            let snippet = item.body.isEmpty ? item.quote : item.body
+            let haystack = "\(nb.title) \(item.bookTitle) \(snippet)"
+            guard !haystack.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  terms.allSatisfy({ haystack.localizedCaseInsensitiveContains($0) }) else { continue }
+            notebookHits.append([
+                "noteId": nb.id,
+                "title": nb.title,
+                "scrapPage": 0,
+                "itemId": item.id,
+                "snippet": String(snippet.prefix(160)),
+                "bookTitle": item.bookTitle,
+            ])
+        }
+
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "q.notes": noteResults,
+            "q.notesStatus": "",
+            "q.notebooks": notebookHits,
+        ]))
+    }
+
     private func handleInkMarkAction(command: String, payload: String, state: UiState) -> Bool {
         if command == "inkMarks" {
             guard activeOpenedDocument?.isFixedLayout == true else { return true }
@@ -3251,26 +3352,33 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
             return true
         }
+        if command == "inkMarkTexts" {
+            refreshInkMarkTexts(state: state)
+            return true
+        }
+        if command == "inkMarkAt" {
+            let parts = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2, let targetPage = Int(parts[0]), let targetIndex = Int(parts[1]) else { return true }
+            let clampedPage = max(1, min(Int(state.document.pages), targetPage))
+            if Int(state.i(path: "r.page", default: 1)) != clampedPage {
+                controller.reduceAction(action: "jump:\(clampedPage)")
+                persistAndSyncReaderState()
+            }
+            return handleInkMarkAction(command: "inkMark", payload: "\(targetIndex)", state: controller.currentState())
+        }
         guard let idx = Int(payload) else { return true }
         let strokes = state.ink(split: false)
         guard idx >= 0, idx < strokes.count else { return true }
         let stroke = strokes[idx]
         guard ["marker", "underline", "strike"].contains(stroke.kind) else { return true }
+        let groupIndices = (UiStateKt.inkMarkGroups(strokes: strokes).first { list in
+            list.contains { $0.intValue == idx }
+        } ?? [KotlinInt(value: Int32(idx))]).map { Int($0.intValue) }
+        guard let normRect = normalizedBoundsForInkStrokes(groupIndices.compactMap { i in
+            strokes.indices.contains(i) ? strokes[i] : nil
+        }) else { return true }
         let forceOcr = command == "inkMarkOcr"
         let page = Int(state.i(path: "r.page", default: 1))
-        let inkW = CGFloat(UiStateKt.READER_INK_WIDTH)
-        let inkH = CGFloat(UiStateKt.READER_INK_HEIGHT)
-        let pts = InkSamplesKt.parseInkSamples(encoded: stroke.pts)
-        let minX = CGFloat(pts.map(\.x).min() ?? 0) / inkW
-        let maxX = CGFloat(pts.map(\.x).max() ?? Float(inkW)) / inkW
-        let minY = CGFloat(pts.map(\.y).min() ?? 0) / inkH
-        let maxY = CGFloat(pts.map(\.y).max() ?? Float(inkH)) / inkH
-        let normRect = CGRect(
-            x: max(0, minX - 0.01),
-            y: max(0, minY - 0.018),
-            width: min(1, max(0.02, maxX - minX + 0.02)),
-            height: min(1, max(0.03, maxY - minY + 0.035))
-        )
 
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
             "r.menu": false,
@@ -3298,6 +3406,73 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
         }
         return true
+    }
+
+    private func normalizedBoundsForInkStrokes(_ group: [DemoStroke]) -> CGRect? {
+        let inkW = CGFloat(UiStateKt.READER_INK_WIDTH)
+        let inkH = CGFloat(UiStateKt.READER_INK_HEIGHT)
+        var minX = CGFloat.greatestFiniteMagnitude
+        var maxX = -CGFloat.greatestFiniteMagnitude
+        var minY = CGFloat.greatestFiniteMagnitude
+        var maxY = -CGFloat.greatestFiniteMagnitude
+        for s in group {
+            for pt in InkSamplesKt.parseInkSamples(encoded: s.pts) {
+                minX = min(minX, CGFloat(pt.x))
+                maxX = max(maxX, CGFloat(pt.x))
+                minY = min(minY, CGFloat(pt.y))
+                maxY = max(maxY, CGFloat(pt.y))
+            }
+        }
+        guard minX <= maxX, minY <= maxY else { return nil }
+        return CGRect(
+            x: max(0, minX / inkW - 0.01),
+            y: max(0, minY / inkH - 0.018),
+            width: min(1, max(0.02, (maxX - minX) / inkW + 0.02)),
+            height: min(1, max(0.03, (maxY - minY) / inkH + 0.035))
+        )
+    }
+
+    private func refreshInkMarkTexts(state: UiState) {
+        let bookUiId = state.i(path: "r.book", default: 0)
+        guard bookUiId > 0, activeOpenedDocument?.isFixedLayout == true else { return }
+        let totalPages = max(1, Int(state.document.pages))
+        var targets: [(key: String, page: Int, rect: CGRect)] = []
+        for page in 1...totalPages {
+            let pageInk = state.pageInk(page: Int32(page))
+            guard !pageInk.isEmpty else { continue }
+            for group in UiStateKt.inkMarkGroups(strokes: pageInk) {
+                guard let firstIdx = group.first?.intValue else { continue }
+                let groupStrokes = group.compactMap { i -> DemoStroke? in
+                    let idx = Int(i.intValue)
+                    return pageInk.indices.contains(idx) ? pageInk[idx] : nil
+                }
+                if let rect = normalizedBoundsForInkStrokes(groupStrokes) {
+                    targets.append(("\(page):\(firstIdx)", page, rect))
+                }
+            }
+        }
+        inkMarkTextsTask?.cancel()
+        if targets.isEmpty {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: ["r.inkMarkText": [String: String]()]))
+            return
+        }
+        inkMarkTextsTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var extractedMap: [String: String] = [:]
+            for item in targets {
+                guard !Task.isCancelled else { return }
+                let result = await self.extractPdfText(normalizedTopRect: item.rect, page: item.page, forceOcr: false)
+                let cleaned = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty {
+                    extractedMap[item.key] = String(cleaned.prefix(96))
+                }
+            }
+            let nowState = self.controller.currentState()
+            guard !Task.isCancelled, nowState.i(path: "r.book", default: 0) == bookUiId else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: nowState, updates: [
+                "r.inkMarkText": extractedMap,
+            ]))
+        }
     }
 
     private func handleLassoAndLiveAction(command: String, payload: String, state: UiState) -> Bool {

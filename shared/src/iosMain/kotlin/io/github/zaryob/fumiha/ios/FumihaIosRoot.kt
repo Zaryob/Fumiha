@@ -55,6 +55,8 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT
+import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
+import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
 import io.github.zaryob.fumiha.prototype.data.CatalogView
 import io.github.zaryob.fumiha.prototype.data.DemoBook
@@ -719,3 +721,19 @@ fun customThemeSaved(state: UiState, slot: Int): Boolean = state.customTheme(slo
 fun customThemeValues(state: UiState, slot: Int): Map<String, Any?> = state.customTheme(slot).values
 
 fun penPresetKeys(): List<String> = readerPenPresetKeys
+
+fun makeCatalogNoteResult(
+    id: String,
+    book: Int,
+    page: Int?,
+    kind: String,
+    quote: String,
+    note: String,
+): CatalogNoteResult {
+    val resolvedKind = when (kind) {
+        "underline" -> CatalogNoteKind.UNDERLINE
+        "notebook" -> CatalogNoteKind.NOTEBOOK
+        else -> CatalogNoteKind.HIGHLIGHT
+    }
+    return CatalogNoteResult(id = id, book = book, page = page, kind = resolvedKind, quote = quote, note = note)
+}
