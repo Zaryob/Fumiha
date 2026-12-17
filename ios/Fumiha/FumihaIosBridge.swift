@@ -145,6 +145,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var pdfTextLayoutCache: [PdfLayoutCacheKey: IosPdfTextLayoutSnapshot] = [:]
     private var pdfTextLayoutPrefetchTask: Task<Void, Never>?
     private var inkMarkTextsTask: Task<Void, Never>?
+    private var widgetSyncTask: Task<Void, Never>?
+    private var pendingDeepLinkURL: URL?
     private struct PendingRelink {
         let noteId: String
         let oldBookKey: String
@@ -230,6 +232,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     func handleIncomingURL(_ url: URL) {
+        if url.scheme?.lowercased() == "fumiha" {
+            routeDeepLink(url)
+            return
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -246,6 +252,72 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             } catch {
                 self.showMessage(error.localizedDescription)
             }
+        }
+    }
+
+    @discardableResult
+    func routeDeepLink(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "fumiha" else { return false }
+        let host = url.host?.lowercased() ?? ""
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let query: [String: String] = Dictionary(
+            (components?.queryItems ?? []).compactMap { item in
+                item.value.map { (item.name, $0) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        func leaveReaderIfNeeded() {
+            let screen = controller.currentState().s(path: "screen", default: "library")
+            if screen == "reader" || screen == "zones" || screen == "qbset" {
+                controller.dispatch(action: "libDirect")
+            }
+        }
+
+        switch host {
+        case "library":
+            pendingDeepLinkURL = nil
+            controller.dispatch(action: "libDirect")
+            return true
+
+        case "open":
+            let bookId = query["bookId"] ?? ""
+            guard !bookId.isEmpty else { return false }
+            let page = query["page"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
+            if let uiId = idByBookKey[bookId] {
+                pendingDeepLinkURL = nil
+                openBook(uiId: uiId, initialPage: page)
+            } else {
+                pendingDeepLinkURL = url
+            }
+            return true
+
+        case "notes":
+            pendingDeepLinkURL = nil
+            leaveReaderIfNeeded()
+            if url.path == "/new" {
+                let template = controller.currentState().s(path: "notes.template", default: "dot")
+                let createdId = createNotebookFromShared(
+                    title: "",
+                    paperTemplate: template,
+                    cloth: "",
+                    firstPages: [],
+                    landscape: false
+                )
+                if !createdId.isEmpty {
+                    controller.dispatch(action: "noteOpen:\(createdId)")
+                } else {
+                    controller.dispatch(action: "notesIndex")
+                }
+            } else if let targetId = query["id"], !targetId.isEmpty {
+                controller.dispatch(action: "noteOpen:\(targetId)")
+            } else {
+                controller.dispatch(action: "notesIndex")
+            }
+            return true
+
+        default:
+            return false
         }
     }
 
@@ -348,6 +420,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: next)
         refreshStudyNotebooks()
         controller.bumpCovers()
+        if let pendingURL = pendingDeepLinkURL {
+            pendingDeepLinkURL = nil
+            _ = routeDeepLink(pendingURL)
+        } else {
+            scheduleWidgetSnapshotSync(immediate: true)
+        }
     }
 
     func refreshStudyNotebooks(preferredActiveId: String? = nil) {
@@ -420,6 +498,55 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             (!next.b(path: "notes.browse", default: true) || next.s(path: "r.split", default: "") == "text" || next.b(path: "r.scrap.full", default: false)) {
             controller.openScrapbook(notebookId: resolvedActive, reload: false)
         }
+        scheduleWidgetSnapshotSync(immediate: false)
+    }
+
+    private func scheduleWidgetSnapshotSync(immediate: Bool) {
+        widgetSyncTask?.cancel()
+        widgetSyncTask = Task { @MainActor [weak self] in
+            if !immediate {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard !Task.isCancelled, let self else { return }
+            await self.syncWidgetSnapshotNow()
+        }
+    }
+
+    private func syncWidgetSnapshotNow() async {
+        let booksInput = bookById.values.map { book in
+            WidgetSnapshotStore.BookInput(
+                id: book.id,
+                title: book.title,
+                author: book.author ?? "",
+                progress: book.progress ?? 0,
+                format: book.format,
+                lastOpened: book.lastOpened,
+                added: Date(timeIntervalSince1970: TimeInterval(book.added) / 1000.0),
+                coverFileURL: store.cover(book),
+                bookFileURL: store.bookFile(book)
+            )
+        }
+        var notebooksInput: [WidgetSnapshotStore.NotebookInput] = []
+        if let db = try? store.database(),
+           let notebooks = try? db.studyNotebooks(binned: false) {
+            let pages = (try? db.allStudyPages()) ?? []
+            let grouped = Dictionary(grouping: pages, by: \.notebookId)
+            notebooksInput = notebooks.map { nb in
+                let nbPages = (grouped[nb.id] ?? []).sorted { $0.page < $1.page }
+                return WidgetSnapshotStore.NotebookInput(
+                    id: nb.id,
+                    title: nb.title,
+                    template: nb.template,
+                    cover: nb.cover,
+                    updatedAtMs: nb.updatedAt,
+                    pageCount: max(1, nbPages.count),
+                    firstPagePayload: nbPages.first?.payload
+                )
+            }
+        }
+        await Task.detached(priority: .utility) {
+            WidgetSnapshotStore.saveSnapshot(books: booksInput, notebooks: notebooksInput)
+        }.value
     }
 
     private func applyStats(_ stats: CatalogReadingStatsSnapshot, to state: UiState) -> UiState {
@@ -2671,6 +2798,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         bookById[uiId] = book
         visitedPagesByBook[book.id, default: []].insert(page)
         try? store.save(book)
+        scheduleWidgetSnapshotSync(immediate: false)
     }
 
     private func extractChapters(from root: PDFOutline?, in doc: PDFDocument, level: Int32) -> [DocumentChapter] {

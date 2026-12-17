@@ -2839,6 +2839,89 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(md.contains("Hayri İrdal"))
     }
 
+    @MainActor
+    func testWidgetSnapshotStoreAndDeepLinkRouting() async throws {
+        let widgetDir = tempRoot.appendingPathComponent("widget-cache", isDirectory: true)
+        let pdfA = try makeSamplePDF(named: "opened-late.pdf", pageCount: 2, title: "Son Açılan", author: "Yazar A")
+        let pdfB = try makeSamplePDF(named: "unopened-new.pdf", pageCount: 2, title: "Yeni Eklenen", author: "Yazar B")
+
+        let now = Date()
+        let booksInput = [
+            WidgetSnapshotStore.BookInput(
+                id: "b-unopened",
+                title: "Yeni Eklenen",
+                author: "Yazar B",
+                progress: 0,
+                format: "PDF",
+                lastOpened: Date(timeIntervalSince1970: 0),
+                added: now,
+                coverFileURL: tempRoot.appendingPathComponent("missing-b.png"),
+                bookFileURL: pdfB
+            ),
+            WidgetSnapshotStore.BookInput(
+                id: "b-opened",
+                title: "Son Açılan",
+                author: "Yazar A",
+                progress: 50,
+                format: "PDF",
+                lastOpened: now.addingTimeInterval(-60),
+                added: now.addingTimeInterval(-120),
+                coverFileURL: tempRoot.appendingPathComponent("missing-a.png"),
+                bookFileURL: pdfA
+            ),
+        ]
+        let sampleScrapPayload = ##"{"template":"dot","landscape":false,"items":[{"id":"q1","kind":"quote","x":40,"y":60,"w":460,"h":120,"text":"Alıntı"}],"strokes":[{"w":4,"c":"#1E1D1B","pts":"50,50 200,50","kind":"pen"}]}"##
+        let nbInput = [
+            WidgetSnapshotStore.NotebookInput(
+                id: "nb-1",
+                title: "Çalışma Notum",
+                template: "dot",
+                cover: "",
+                updatedAtMs: 5000,
+                pageCount: 2,
+                firstPagePayload: sampleScrapPayload
+            ),
+        ]
+        WidgetSnapshotStore.saveSnapshot(books: booksInput, notebooks: nbInput, baseURL: widgetDir, reloadTimelines: false)
+
+        let loaded = try XCTUnwrap(WidgetSnapshotStore.loadSnapshot(baseURL: widgetDir))
+        XCTAssertEqual(loaded.books.map(\.id), ["b-opened", "b-unopened"])
+        XCTAssertEqual(loaded.notebooks.first?.id, "nb-1")
+        XCTAssertNotNil(WidgetSnapshotStore.imageURL(filename: loaded.books.first?.coverFilename, baseURL: widgetDir))
+        XCTAssertNotNil(WidgetSnapshotStore.imageURL(filename: loaded.notebooks.first?.thumbFilename, baseURL: widgetDir))
+
+        // Deep-link routing checks in FumihaIosBridge.
+        let suite = "fumiha.test.deeplink.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let imported = try await store.importPDF(from: pdfA)
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        XCTAssertTrue(bridge.routeDeepLink(try XCTUnwrap(URL(string: "fumiha://open?bookId=\(imported.id)&page=2"))))
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
+
+        XCTAssertTrue(bridge.routeDeepLink(try XCTUnwrap(URL(string: "fumiha://library"))))
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "library")
+
+        XCTAssertTrue(bridge.routeDeepLink(try XCTUnwrap(URL(string: "fumiha://notes/new"))))
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "notes")
+        let createdNbId = bridge.controller.currentState().s(path: "notes.active", default: "")
+        XCTAssertFalse(createdNbId.isEmpty)
+
+        XCTAssertTrue(bridge.routeDeepLink(try XCTUnwrap(URL(string: "fumiha://notes"))))
+        XCTAssertTrue(bridge.controller.currentState().b(path: "notes.browse", default: false))
+
+        XCTAssertTrue(bridge.routeDeepLink(try XCTUnwrap(URL(string: "fumiha://notes?id=\(createdNbId)"))))
+        XCTAssertFalse(bridge.controller.currentState().b(path: "notes.browse", default: true))
+        XCTAssertEqual(bridge.controller.currentState().s(path: "notes.active", default: ""), createdNbId)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

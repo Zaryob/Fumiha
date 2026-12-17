@@ -18,6 +18,11 @@
 		E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */; };
 		E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */; };
 		E7F8091A2B3C4D5E6F7091A2 /* ReaderExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F708192A3B4C5D6E7F8091B2 /* ReaderExport.swift */; };
+		E8F90A1B2C3D4E5F60718293 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8091A2B3C4D5E6F708192A3 /* WidgetSnapshotStore.swift */; };
+		W1A2B3C4D5E6F708192A3B4C /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8091A2B3C4D5E6F708192A3 /* WidgetSnapshotStore.swift */; };
+		W2A2B3C4D5E6F708192A3B4D /* FumihaWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = W3A2B3C4D5E6F708192A3B4E /* FumihaWidgetsBundle.swift */; };
+		W4A2B3C4D5E6F708192A3B4F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
+		W5A2B3C4D5E6F708192A3B50 /* FumihaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = W6A2B3C4D5E6F708192A3B51 /* FumihaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		29310AE46C9846AF01682ED8 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		AF4032597ECFFDCB09BEE878 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
 		297CB644B3722394DBB607A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
@@ -45,7 +50,28 @@
 			remoteGlobalIDString = 8A2A30FF576852AA2A795DAE;
 			remoteInfo = Fumiha;
 		};
+		W7A2B3C4D5E6F708192A3B52 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F74FDB41C4C4DE73C05D38B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = W8A2B3C4D5E6F708192A3B53 /* FumihaWidgets */;
+			remoteInfo = FumihaWidgets;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		W9A2B3C4D5E6F708192A3B54 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				W5A2B3C4D5E6F708192A3B50 /* FumihaWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaTests.swift; sourceTree = "<group>"; };
@@ -70,6 +96,12 @@
 		F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DictionaryStore.swift; sourceTree = "<group>"; };
 		F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalibreClient.swift; sourceTree = "<group>"; };
 		F708192A3B4C5D6E7F8091B2 /* ReaderExport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReaderExport.swift; sourceTree = "<group>"; };
+		F8091A2B3C4D5E6F708192A3 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStore.swift; sourceTree = "<group>"; };
+		F90A1B2C3D4E5F60718293A4 /* Fumiha.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Fumiha.entitlements; sourceTree = "<group>"; };
+		W3A2B3C4D5E6F708192A3B4E /* FumihaWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaWidgetsBundle.swift; sourceTree = "<group>"; };
+		WAA2B3C4D5E6F708192A3B55 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		WBA2B3C4D5E6F708192A3B56 /* FumihaWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FumihaWidgets.entitlements; sourceTree = "<group>"; };
+		W6A2B3C4D5E6F708192A3B51 /* FumihaWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FumihaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F975B44F8ECC919B72E2A93D /* tr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FAD1C1CF3287966919AE215B /* FumihaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaApp.swift; sourceTree = "<group>"; };
 		FDA320824D7CDF2559A0A4D6 /* build-shared.sh */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.script.sh; path = "build-shared.sh"; sourceTree = "<group>"; };
@@ -100,6 +132,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		WCA2B3C4D5E6F708192A3B57 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				W4A2B3C4D5E6F708192A3B4F /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -120,6 +160,8 @@
 				F5061728394A5B6C7D8E9FB0 /* DictionaryStore.swift */,
 				F60718293A4B5C6D7E8F90B1 /* CalibreClient.swift */,
 				F708192A3B4C5D6E7F8091B2 /* ReaderExport.swift */,
+				F8091A2B3C4D5E6F708192A3 /* WidgetSnapshotStore.swift */,
+				F90A1B2C3D4E5F60718293A4 /* Fumiha.entitlements */,
 				5CAD617420567A52568D6E63 /* Assets.xcassets */,
 				5FB77F27E9AE36515868FC75 /* Localizable.strings */,
 			);
@@ -145,12 +187,24 @@
 			path = FumihaUITests;
 			sourceTree = "<group>";
 		};
+		WDA2B3C4D5E6F708192A3B58 /* FumihaWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				W3A2B3C4D5E6F708192A3B4E /* FumihaWidgetsBundle.swift */,
+				WAA2B3C4D5E6F708192A3B55 /* Info.plist */,
+				WBA2B3C4D5E6F708192A3B56 /* FumihaWidgets.entitlements */,
+			);
+			name = FumihaWidgets;
+			path = FumihaWidgets;
+			sourceTree = "<group>";
+		};
 		808EC0FEACEA4527A789862B /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				D4C14198C271D63EB70AEBAC /* Fumiha.app */,
 				EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */,
 				6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */,
+				W6A2B3C4D5E6F708192A3B51 /* FumihaWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -180,6 +234,7 @@
 				2692CE8E2FEBF29FA41BD090 /* Fumiha */,
 				5E550DD8612550D01ED5C8F5 /* FumihaTests */,
 				5B88D0B8E0375F2780241871 /* FumihaUITests */,
+				WDA2B3C4D5E6F708192A3B58 /* FumihaWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -230,15 +285,34 @@
 				DC234DBD3530F1BFB6E6EB06 /* Sources */,
 				FB193D1DA7E7202F6DDDD9A7 /* Frameworks */,
 				FBC2C803575CB47F92A22183 /* Resources */,
+				W9A2B3C4D5E6F708192A3B54 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				WEA2B3C4D5E6F708192A3B59 /* PBXTargetDependency */,
 			);
 			name = Fumiha;
 			productName = Fumiha;
 			productReference = D4C14198C271D63EB70AEBAC /* Fumiha.app */;
 			productType = "com.apple.product-type.application";
+		};
+		W8A2B3C4D5E6F708192A3B53 /* FumihaWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = WFA2B3C4D5E6F708192A3B5A /* Build configuration list for PBXNativeTarget "FumihaWidgets" */;
+			buildPhases = (
+				W0A2B3C4D5E6F708192A3B5B /* Sources */,
+				WCA2B3C4D5E6F708192A3B57 /* Frameworks */,
+				W1B2B3C4D5E6F708192A3B5C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FumihaWidgets;
+			productName = FumihaWidgets;
+			productReference = W6A2B3C4D5E6F708192A3B51 /* FumihaWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -269,6 +343,7 @@
 				8A2A30FF576852AA2A795DAE /* Fumiha */,
 				4F38C7127C629797D9B09865 /* FumihaTests */,
 				EEFE3F345E68DF75BA345221 /* FumihaUITests */,
+				W8A2B3C4D5E6F708192A3B53 /* FumihaWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -294,6 +369,13 @@
 			files = (
 				7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */,
 				3138FAD41A834B35AC435424 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		W1B2B3C4D5E6F708192A3B5C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -340,6 +422,16 @@
 				E5F60718293A4B5C6D7E8F90 /* DictionaryStore.swift in Sources */,
 				E6F708192A3B4C5D6E7F90A1 /* CalibreClient.swift in Sources */,
 				E7F8091A2B3C4D5E6F7091A2 /* ReaderExport.swift in Sources */,
+				E8F90A1B2C3D4E5F60718293 /* WidgetSnapshotStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		W0A2B3C4D5E6F708192A3B5B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				W1A2B3C4D5E6F708192A3B4C /* WidgetSnapshotStore.swift in Sources */,
+				W2A2B3C4D5E6F708192A3B4D /* FumihaWidgetsBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -373,6 +465,12 @@
 			name = Fumiha;
 			target = 8A2A30FF576852AA2A795DAE /* Fumiha */;
 			targetProxy = C805B6D373623CB7F39D1DA3 /* PBXContainerItemProxy */;
+		};
+		WEA2B3C4D5E6F708192A3B59 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = FumihaWidgets;
+			target = W8A2B3C4D5E6F708192A3B53 /* FumihaWidgets */;
+			targetProxy = W7A2B3C4D5E6F708192A3B52 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -456,6 +554,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = Fumiha/Fumiha.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -582,6 +681,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = Fumiha/Fumiha.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -638,6 +738,59 @@
 			};
 			name = Release;
 		};
+		W2B2B3C4D5E6F708192A3B5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = FumihaWidgets/FumihaWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FumihaWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		W3B2B3C4D5E6F708192A3B5E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = FumihaWidgets/FumihaWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FumihaWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -673,6 +826,15 @@
 			buildConfigurations = (
 				3BBBC59C6F9790D3FAEB74E1 /* Release */,
 				CC1D7FE7A6E59B491E73BCAC /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		WFA2B3C4D5E6F708192A3B5A /* Build configuration list for PBXNativeTarget "FumihaWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				W3B2B3C4D5E6F708192A3B5E /* Release */,
+				W2B2B3C4D5E6F708192A3B5D /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
