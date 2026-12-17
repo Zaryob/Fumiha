@@ -72,19 +72,15 @@ class SpeechSegmentsTest {
         assertEquals(listOf("Kısa."), breaths("Kısa."))
     }
 
-    @Test fun aSentenceThatWouldNotBeReadyInTimeBeginsShortAndGrows() {
+    @Test fun aSentenceTheVoiceCanTakeIsOneBreath() {
         val text = "DAVID HENRY THOREAU, Temmuz 1817'de Massachusetts eyaletine bağlı küçük bir kasaba olan Concord'da bir " +
             "kurşunkalem imalatçısının üçüncü çocuğu olarak dünyaya gelir ve hayatını orada geçirir."
-        // Nothing asked of it, a sentence is one breath.
         assertEquals(listOf(text), breaths(text))
-        // Behind a heading of a second and a half, only some thirty letters can be ready in time.
-        val parts = breaths(text, first = 30, growth = 2.5f)
-        assertEquals(text, parts.joinToString(" "))
-        assertEquals(true, parts.size > 2 && parts.first().length <= 30)
-        // Every breath can be made while the one before it sounds, with a word's slack.
-        parts.zipWithNext().forEach { (before, after) -> assertEquals("$before | $after", true, after.length <= maxOf(30, (before.length * 2.5f).toInt()) + 25) }
-        // A device that barely keeps up gains nothing from smaller breaths after the first.
-        assertEquals(2, breaths(text, first = 30, growth = .9f).size)
+        val long = "Yaşlı adam cebinden küçük bir defter çıkardı, sayfaları sararmış, kenarları kıvrılmıştı ve içinde " +
+            "yıllar boyunca gördüğü rüzgârların adları, estikleri günler, getirdikleri kum ve yağmurlar, bir de yanlarında " +
+            "taşıdıkları kokular yazılıydı."
+        assertTrue(long.length in 210..260)
+        assertEquals(listOf(long), breaths(long))
     }
 
     @Test fun aChosenWordIsFoundWhereItStandsAndNotWhereItStoodFirst() {
@@ -108,12 +104,14 @@ class SpeechSegmentsTest {
         assertEquals(null, passageStart("Ama kimse gelmedi o gün.", "Herkes bekledi. ", "Ama", " sonra kapı çaldı."))
     }
 
-    @Test fun aLongSentenceBeginsWithAShortBreathAndLosesNothing() {
+    @Test fun aSentenceLongerThanTheVoiceTakesIsCutWhereItPausesAndLosesNothing() {
         val text = "Bu çalışma, yukarıda da belirttiğimiz gibi, belli bir hayat akışı, belli bir fikrî gelişme süreci içinde, " +
             "Cemil Meriç’in düşüncelerinden, izlenimlerinden, duygularından, anılarından, en önemlisi, şuurlu bir kendini sigaya çekme gayretinden kaynaklanan yazılarıdır."
+        assertTrue(text.length > 260)
         val parts = breaths(text)
-        assertTrue(parts.first().length in 25..90)
-        assertTrue(parts.dropLast(1).all { it.last() == ',' })
+        assertEquals(2, parts.size)
+        assertTrue(parts.all { it.length <= 260 })
+        assertTrue(parts.first().last() == ',')
         assertEquals(text, parts.joinToString(" "))
     }
 

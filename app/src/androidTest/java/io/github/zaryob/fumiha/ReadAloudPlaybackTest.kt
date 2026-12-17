@@ -94,7 +94,7 @@ class ReadAloudPlaybackTest {
         prepared.clear()
     }
 
-    /** The sentences heard are those asked for, in that order, a long first one is begun with a short breath. */
+    /** The sentences heard are those asked for, in that order, a long first one whole. */
     @Test fun sentencesAreHeardInTheOrderTheyAreRead(): Unit = runBlocking {
         val store = NeuralVoiceStore(context)
         assumeTrue(store.installed)
@@ -102,7 +102,7 @@ class ReadAloudPlaybackTest {
         NeuralSpeech(store, VoicePace(context.getSharedPreferences("pace-test", 0)), kept).use { engine ->
             assertTrue(engine.prepare(Locale.forLanguageTag("tr"), NEURAL_VOICE + "M4"))
             val long = "Yaşlı adam cebinden küçük bir defter çıkardı, sayfaları sararmış, kenarları kıvrılmıştı ve içinde yıllar boyunca gördüğü rüzgârların adları yazılıydı."
-            assertTrue(breaths(long).size == 1 && breaths(long, urgent = true).first().length in 25..100)
+            assertTrue(breaths(long).size == 1)
             val texts = listOf(long, "Hayır.", "Sonra eve doğru yürüdü.", "Kapı açıktı.")
             val events = java.util.Collections.synchronizedList(mutableListOf<Pair<Int, Int>>())
             val queued = texts.mapIndexed { i, text -> engine.enqueue(text, 1.5f, { events += i to it }) { events += i to 0 } }

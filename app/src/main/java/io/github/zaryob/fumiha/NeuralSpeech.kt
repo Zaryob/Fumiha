@@ -123,7 +123,6 @@ internal class NeuralSpeech(
 
     /** Sentences handed over whose sound is not all made yet, and sounds made but not yet taken up by the player. */
     private val unmade = AtomicInteger()
-    private val lying = AtomicInteger()
 
     /** The last breaths made or heard, at hand without reading them; all that was made is in [prepared]. */
     private val recent: MutableMap<String, ShortArray> = Collections.synchronizedMap(object : LinkedHashMap<String, ShortArray>(32, .75f, true) {
@@ -169,20 +168,6 @@ internal class NeuralSpeech(
     @Volatile private var quiet = true
     /** When a sentence was asked for in silence; 0 once it is heard. */
     @Volatile private var askedAt = 0L
-
-    /** When all that was made so far will have been heard, as the clock goes. */
-    @Volatile private var heardBy = 0L
-
-    /**
-     * How long the next sentence's first breath may be: short when somebody waits in silence, and
-     * otherwise as long as can be made before what was made ahead of it has been heard; 0 for any.
-     */
-    private fun firstLetters(): Int {
-        if (quiet && lying.get() == 0) return URGENT_LETTERS
-        val ratio = pace.cost?.ratio ?: return 0
-        val ahead = (heardBy - SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1000f
-        return (ahead * speed * ratio * LETTERS_PER_SECOND * .7f).toInt().coerceIn(GROWN_LETTERS, 10_000)
-    }
 
     override suspend fun voices(): List<OfflineVoice> = emptyList()
 
@@ -322,7 +307,7 @@ internal class NeuralSpeech(
             if (queue.isEmpty()) queue += later.receiveCatching().getOrNull() ?: return
             while (true) queue += later.tryReceive().getOrNull() ?: break
             val (text, wanted) = queue.first()
-            val parts = partsOf(text, first = 0)
+            val parts = breaths(text)
             val at = parts.indices.firstOrNull { !has(parts[it], it == parts.lastIndex) }
             if (at == null || !wanted() || failures == 3) {
                 queue.removeFirst()
@@ -377,7 +362,7 @@ internal class NeuralSpeech(
             try {
                 if (entry.dropped) continue
                 making = entry
-                val parts = partsOf(entry.text, firstLetters())
+                val parts = breaths(entry.text)
                 var offset = 0
                 for ((index, part) in parts.withIndex()) {
                     if (entry.dropped) break
@@ -385,13 +370,7 @@ internal class NeuralSpeech(
                     var cost: Making? = null
                     val sound = kept(part, last) ?: made(part, last, { cost = it }) { entry.dropped } ?: break
                     offset = entry.text.indexOf(part, offset)
-                    if (!entry.dropped) {
-                        lying.incrementAndGet()
-                        spoken.send(Sound(entry, sound, offset, part.length, last, cost))
-                        val now = SystemClock.elapsedRealtime()
-                        val lasts = (sound.size.toFloat() / rate + if (last) PAUSE_SECONDS else 0f) / speed
-                        heardBy = maxOf(heardBy, now) + (lasts * 1000).toLong()
-                    }
+                    if (!entry.dropped) spoken.send(Sound(entry, sound, offset, part.length, last, cost))
                     offset += part.length
                 }
             } catch (error: CancellationException) {
@@ -404,21 +383,6 @@ internal class NeuralSpeech(
                 unmade.decrementAndGet()
             }
         }
-    }
-
-    /**
-     * The breaths [text] is spoken in. One asked for in silence, when [urgent], begins with a short
-     * one so that it is soon heard, and the rest in breaths that are each made while the one before
-     * sounds; so does one that would not be ready before what sounds now ends, its first breath no
-     * longer than [first] letters. As it was kept once it is taken again, however it was cut.
-     */
-    private fun partsOf(text: String, first: Int): List<String> {
-        val whole = breaths(text)
-        // With some room to spare: the measure is an average, and a breath of few words costs more.
-        val quick = breaths(text, growth = (pace.cost?.ratio ?: 0f) * .7f, first = first.takeIf { it > 0 } ?: URGENT_LETTERS)
-        if (quick == whole) return whole
-        fun at(parts: List<String>) = parts.withIndex().all { (index, part) -> has(part, index == parts.lastIndex) }
-        return if (at(whole)) whole else if (first > 0 || at(quick)) quick else whole
     }
 
     private fun key(part: String, last: Boolean) = prepared.key(voiceName, neuralPrompt(part, locale, continuing = !last), last)
@@ -603,7 +567,6 @@ internal class NeuralSpeech(
                     }
                 }
             }
-            lying.decrementAndGet()
             val entry = piece.entry
             if (entry.dropped) continue
             quiet = false
@@ -674,7 +637,6 @@ internal class NeuralSpeech(
             }
         }
         quiet = true
-        heardBy = 0L
         for (entry in cut) entry.done.complete(false)
     }
 
@@ -703,9 +665,6 @@ internal class NeuralSpeech(
 
         /** Added after a sentence. The voice itself leaves nearly a second silent between two. */
         const val PAUSE_SECONDS = 0.1f
-
-        /** How many letters the voice says in a second, on the whole, at its own pace. */
-        const val LETTERS_PER_SECOND = 13f
 
         /** The pace its makers let the voice speak at; the reader's speed counts from there. */
         const val NATURAL_PACE = 1.05f

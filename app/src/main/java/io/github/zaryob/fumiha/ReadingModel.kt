@@ -3975,14 +3975,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     val held = if (natural) 4 else 2
                     val handed = ArrayDeque<Pair<Deferred<Boolean>, Int>>()
                     var current: Spoken? = null
-                    // A device that makes speech more slowly than it speaks is never left idle: while a
-                    // sentence sounds, or the reading is paused, it makes the next ten minutes.
+                    // Sentences are made whole, so a long one is ready in time only when it was made well
+                    // before: about a minute ahead, and a device that makes speech more slowly than it
+                    // speaks is never left idle: while a sentence sounds, or the reading is paused, it
+                    // makes the next ten minutes.
                     makingAhead = if (speech is NeuralSpeech) launch {
                         var next = at
                         while (true) {
                             next = maxOf(next, at + held)
                             val letters = (at + held until minOf(next, met.size)).sumOf { met[it].text.length }
-                            if (!voicePace.behind || letters >= AHEAD_LETTERS) {
+                            if (letters >= if (voicePace.behind) AHEAD_LETTERS else SOON_LETTERS) {
                                 delay(1_000)
                                 continue
                             }
@@ -5962,6 +5964,9 @@ private const val NOTICE_MS = 9_000L
 
 /** Some ten minutes of speech. */
 private const val AHEAD_LETTERS = 9_000
+
+/** Some minute of speech. */
+private const val SOON_LETTERS = 1_000
 private const val SPOKEN_NAMES = "speech.names"
 
 /** How long the reading speed must stand still before the sentence is spoken again at it. */
