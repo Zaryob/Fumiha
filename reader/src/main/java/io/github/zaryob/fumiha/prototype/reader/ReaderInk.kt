@@ -506,8 +506,11 @@ internal fun InkLayer(
         val size = canvasSize
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
         val previous = baked
+        // The picture holds the ink up to the first white; see the drawing below for the rest.
+        val cut = bakedInkCount(strokes, nightMode)
         val next = withContext(InkBakery) {
-            bakeInk(previous, saved, strokes, InkBakeConfig(size, projection, colorScreen, nightMode, density.density), nativeRenderer)
+            bakeInk(previous, saved.subList(0, cut), strokes.subList(0, cut),
+                InkBakeConfig(size, projection, colorScreen, nightMode, density.density), nativeRenderer)
         }
         if (next !== previous) {
             baked = next
@@ -544,18 +547,20 @@ internal fun InkLayer(
                 // On light paper, Multiply keeps black print underneath highlighters crisp; on a dark
                 // night page Multiply would darken all ink into black, so SrcOver is used instead.
                 drawImage(layer.display, blendMode = if (nightMode) BlendMode.SrcOver else BlendMode.Multiply)
-                if (!nightMode && strokes.any { isWhiteInkHex(it.color) }) {
-                    clipToPaper {
-                        strokes.filter { isWhiteInkHex(it.color) }.forEach {
-                            drawEntry(it, isPreview = false, isLassoPreview = false)
-                        }
-                    }
-                }
                 // Strokes saved since the picture was made are drawn as they are until it catches up;
-                // after an erase or undo the earlier picture shows for that moment.
+                // after an erase or undo the earlier picture shows for that moment. White vanishes in a
+                // picture multiplied onto the page, so the picture stops at the first white, and the
+                // ink from there on is drawn in the order it was written: white covering what is under
+                // it, the rest multiplied as the picture is, so a colour written over white shows and
+                // print under it stays black.
                 val held = layer.strokes.size
                 if (saved.size > held && saved.subList(0, held) == layer.strokes) {
-                    clipToPaper { strokes.subList(held, strokes.size).forEach { drawEntry(it, isPreview = false, isLassoPreview = false) } }
+                    clipToPaper {
+                        strokes.subList(held, strokes.size).forEach {
+                            if (nightMode || isWhiteInkHex(it.color)) drawEntry(it, isPreview = false, isLassoPreview = false)
+                            else multiplied { drawEntry(it, isPreview = false, isLassoPreview = false) }
+                        }
+                    }
                 }
             } else {
                 val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
@@ -1217,4 +1222,18 @@ private suspend fun bakeInk(
     val display = runCatching { software.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull()
         ?: software.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
     return BakedInk(config, saved, software, display.asImageBitmap())
+}
+
+/** How many of [strokes] the baked picture holds: on light paper, those before the first white. */
+private fun bakedInkCount(strokes: List<StrokeData>, nightMode: Boolean): Int =
+    if (nightMode) strokes.size else strokes.indexOfFirst { isWhiteInkHex(it.color) }.takeIf { it >= 0 } ?: strokes.size
+
+/** Draws [block] as one group multiplied onto what is already there. */
+private fun DrawScope.multiplied(block: DrawScope.() -> Unit) {
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height),
+            androidx.compose.ui.graphics.Paint().apply { blendMode = BlendMode.Multiply })
+        block()
+        canvas.restore()
+    }
 }
