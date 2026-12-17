@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -34,7 +35,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** What is being read aloud, as the notification and a headset need to know it. */
-internal data class ReadAloudNow(val title: String, val author: String, val paused: Boolean)
+internal data class ReadAloudNow(
+    val title: String,
+    val author: String,
+    val paused: Boolean,
+    val cover: Bitmap? = null,
+)
 
 /**
  * The line between the reader, which narrates, and [ReadAloudService], which keeps the narration
@@ -65,6 +71,10 @@ internal object ReadAloud {
 
     fun paused(paused: Boolean) {
         now.value = now.value?.copy(paused = paused)
+    }
+
+    fun cover(cover: Bitmap?) {
+        now.value = now.value?.copy(cover = cover)
     }
 
     fun stop() {
@@ -198,11 +208,13 @@ internal class ReadAloudService : Service() {
     }
 
     private fun updateSession(now: ReadAloudNow) {
+        val cover = now.cover?.takeUnless { it.isRecycled }
         session?.apply {
             setMetadata(
                 MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_TITLE, now.title)
                     .putString(MediaMetadata.METADATA_KEY_ARTIST, now.author)
+                    .apply { if (cover != null) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover) }
                     .build(),
             )
             setPlaybackState(
@@ -314,8 +326,10 @@ internal class ReadAloudService : Service() {
             getString(ReaderR.string.tools_speech_finish),
             command(ACTION_STOP, 2),
         ).build()
+        val cover = now.cover?.takeUnless { it.isRecycled }
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_read_aloud)
+            .apply { if (cover != null) setLargeIcon(cover) }
             .setContentTitle(now.title)
             .setContentText(now.author.ifEmpty { getString(R.string.read_aloud_channel) })
             .setContentIntent(openReader)

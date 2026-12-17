@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument as AndroidPdfDocument
+import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -21,6 +22,8 @@ import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -408,6 +411,8 @@ class ReadAloudPlaybackTest {
                 val token = checkNotNull(notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION))
                 val controller = MediaController(context, token)
                 assertTrue(!controller.metadata?.description?.title.isNullOrBlank())
+                assertNull(notification.getLargeIcon())
+                assertNull(controller.metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART))
                 assertEquals(PlaybackState.STATE_PLAYING, controller.playbackState?.state)
                 if (screenOff) device.sleep() else device.pressHome()
                 await("First sentence was not started") { model.state.s("r.ttsSentence").isNotBlank() }
@@ -431,6 +436,64 @@ class ReadAloudPlaybackTest {
             }
         } finally {
             if (screenOff && !device.isScreenOn) device.wakeUp()
+            file.delete()
+        }
+    }
+
+    @Test fun readAloudNotificationShowsBookCoverWhenAvailable() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val preferences = context.getSharedPreferences("reading", Context.MODE_PRIVATE)
+        val beforeVoice = preferences.getString(SPEECH_VOICE, null)
+        val beforeEngine = preferences.getString(SPEECH_ENGINE, null)
+        val file = File.createTempFile("read-aloud-cover-", ".pdf", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        fun card() = notifications.activeNotifications.map { it.notification }.firstOrNull {
+            it.category == Notification.CATEGORY_TRANSPORT
+        }
+        try {
+            preferences.edit()
+                .putString(SPEECH_VOICE, SecondSpeechEngine.VOICE)
+                .putString(SPEECH_ENGINE, context.packageName + ".test")
+                .commit()
+            val pdf = AndroidPdfDocument()
+            try {
+                val page = pdf.startPage(AndroidPdfDocument.PageInfo.Builder(600, 800, 1).create())
+                page.canvas.drawText("Sokağın sonunda durdu. Yeni bir kitap aldı. Sonra eve doğru yürüdü.", 32f, 185f, Paint().apply { textSize = 24f })
+                pdf.finishPage(page)
+                file.outputStream().use(pdf::writeTo)
+            } finally {
+                pdf.close()
+            }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                await("PDF did not open") { model.state.b("r.ttsSupported") }
+                scenario.onActivity { model.dispatch("tts") }
+                await("Media notification cover did not appear") { card()?.getLargeIcon() != null }
+                val notification = checkNotNull(card())
+                assertNotNull(notification.getLargeIcon())
+                @Suppress("DEPRECATION")
+                val token = checkNotNull(notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION))
+                val controller = MediaController(context, token)
+                await("Media session artwork did not appear") {
+                    controller.metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) != null
+                }
+                assertNotNull(controller.metadata?.description?.iconBitmap)
+                controller.transportControls.stop()
+                await("Media notification was not removed") { !model.state.b("r.tts") && card() == null }
+                instrumentation.waitForIdleSync()
+            }
+        } finally {
+            preferences.edit()
+                .putString(SPEECH_VOICE, beforeVoice)
+                .putString(SPEECH_ENGINE, beforeEngine)
+                .commit()
             file.delete()
         }
     }

@@ -3949,15 +3949,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.tts" to true, "r.menu" to false, "r.panel" to null, "r.ttsOptions" to false, "r.speed" to state.n("r.speed", 1.0), "r.sleep" to 0)
         narration = viewModelScope.launch {
             var spoke = false
+            var coverLoad: Job? = null
             try {
                 // Start while the reader is visible, even if loading the voice takes several seconds.
-                val title = readingBook?.title.orEmpty().ifBlank { app.getString(R.string.read_aloud_channel) }
+                val book = readingBook
+                val title = book?.title.orEmpty().ifBlank { app.getString(R.string.read_aloud_channel) }
                 ReadAloud.start(
-                    app, ReadAloudNow(title, readingBook?.author.orEmpty(), paused = false),
+                    app, ReadAloudNow(title, book?.author.orEmpty(), paused = false),
                     skip = { if (run == narrationRun) skipSpeech(it) },
                 ) { paused ->
                     if (run != narrationRun) return@start
                     if (paused == null) stopSpeech() else setSpeechPaused(paused)
+                }
+                if (book != null) coverLoad = launch {
+                    val cover = try {
+                        repository.cover(book)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (run == narrationRun && cover != null) ReadAloud.cover(cover)
                 }
                 state = state.update("r.ttsWaiting" to speaksNaturally())
                 val locale = learnSpeechLocale(active, firstPage)
@@ -4071,6 +4083,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 android.util.Log.w("Fumiha", "Could not continue reading aloud", error)
                 report(app.getString(R.string.tools_speech_error))
             } finally {
+                coverLoad?.cancel()
                 if (run == narrationRun) {
                     makingAhead?.cancel()
                     ReadAloud.stop()
