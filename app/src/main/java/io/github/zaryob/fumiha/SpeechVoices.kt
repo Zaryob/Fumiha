@@ -4,6 +4,8 @@ import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import io.github.zaryob.fumiha.prototype.reader.SheetRow
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
 import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
+import io.github.zaryob.fumiha.prototype.reader.SharedOwnNamesSection
+import io.github.zaryob.fumiha.prototype.reader.SharedSpokenNameCard
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

@@ -1,4 +1,5 @@
 import AVFoundation
+import FumihaKit
 import MediaPlayer
 import NaturalLanguage
 #if canImport(FoundationModels)
@@ -31,6 +32,9 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var canRetry = false
     private let defaults: UserDefaults
     private let customIntelligencePreparer: (@Sendable (String, String) async -> String?)?
+    private let samplePlayer = SampleVoicePlayer()
+    var spokenNames: [String: String] = [:]
+    var currentLanguage: String { detectedLanguage }
     var voiceName: String { voice?.name ?? "" }
     private var commands: [(MPRemoteCommand, Any)] = []
     private var sessionActive = false
@@ -216,6 +220,37 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         restartSentence()
     }
 
+    func restartCurrentSentence() {
+        restartSentence()
+    }
+
+    func samplePronunciation(text: String, onFinished: @escaping @MainActor () -> Void) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            onFinished()
+            return
+        }
+        if active && !paused {
+            togglePause()
+        }
+        let chosenVoice: AVSpeechSynthesisVoice? = {
+            if voiceID != "device", let selected = AVSpeechSynthesisVoice(identifier: voiceID) {
+                return selected
+            }
+            if let voice { return voice }
+            let lang = detectedLanguage
+            return AVSpeechSynthesisVoice(language: lang)
+        }()
+        let useAssistive = chosenVoice == nil && voiceID == "device"
+        let utterance = AVSpeechUtterance(string: trimmed)
+        utterance.voice = chosenVoice
+        utterance.prefersAssistiveTechnologySettings = useAssistive
+        if !useAssistive || abs(speed - 1.0) >= 0.01 {
+            utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
+        }
+        samplePlayer.speak(utterance, onFinished: onFinished)
+    }
+
     private func restartSentence() {
         cancelCurrentUtterance()
         if !waiting { play() }
@@ -286,7 +321,8 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
 
     private func speakPrepared(_ spokenText: String, range: NSRange) {
         guard active, !paused, sentences.indices.contains(index) else { return }
-        let sentence = AVSpeechUtterance(string: spokenText)
+        let named = FumihaIosRootKt.applySpokenNames(text: spokenText, languageTag: detectedLanguage, own: spokenNames)
+        let sentence = AVSpeechUtterance(string: named)
         let useAssistive = voice == nil && voiceID == "device"
         sentence.voice = voice
         sentence.prefersAssistiveTechnologySettings = useAssistive
@@ -577,5 +613,56 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         }
         #endif
         return nil
+    }
+}
+
+@MainActor
+private final class SampleVoicePlayer: NSObject, AVSpeechSynthesizerDelegate {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var current: AVSpeechUtterance?
+    private var completion: (@MainActor () -> Void)?
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    func speak(_ utterance: AVSpeechUtterance, onFinished: @escaping @MainActor () -> Void) {
+        stop()
+        current = utterance
+        completion = onFinished
+        synthesizer.speak(utterance)
+    }
+
+    func stop() {
+        current = nil
+        let previous = completion
+        completion = nil
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        previous?()
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard let current = self.current, ObjectIdentifier(current) == id else { return }
+            self.current = nil
+            let done = self.completion
+            self.completion = nil
+            done?()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard let current = self.current, ObjectIdentifier(current) == id else { return }
+            self.current = nil
+            let done = self.completion
+            self.completion = nil
+            done?()
+        }
     }
 }

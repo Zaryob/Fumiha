@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.engine
 
+import kotlin.concurrent.Volatile
+
 
 /**
  * How names are said, for a voice that reads every word by the rules of the book's language: in a
@@ -65,6 +67,9 @@ class SpokenNames(val own: Map<String, String> = emptyMap()) {
     }
 
     companion object {
+        @Volatile
+        var current = SpokenNames()
+
         /** The name alone out of what was selected: no quotes, stops or endings after an apostrophe. Empty when it is no name but a passage. */
         fun named(selected: String): String {
             val collapsed = buildString {

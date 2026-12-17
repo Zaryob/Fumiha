@@ -59,6 +59,7 @@ import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DocumentChapter
 import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.SpokenNames
 import io.github.zaryob.fumiha.engine.TurkishWordAutomaton
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
@@ -120,6 +121,7 @@ import io.github.zaryob.fumiha.prototype.reader.SharedBookMap
 import io.github.zaryob.fumiha.prototype.reader.SharedBookMapEntry
 import io.github.zaryob.fumiha.prototype.reader.SharedBookMapSnapshot
 import io.github.zaryob.fumiha.prototype.reader.SharedExportedFileBanner
+import io.github.zaryob.fumiha.prototype.reader.SharedOwnNamesSection
 import io.github.zaryob.fumiha.prototype.reader.SharedReaderToolDialog
 import io.github.zaryob.fumiha.prototype.reader.appendEntryToPages
 import io.github.zaryob.fumiha.prototype.reader.decodeScrapPage
@@ -556,7 +558,9 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
 
     internal var voices by mutableStateOf<List<DeviceVoice>?>(null)
 
-    fun showVoices(options: List<DeviceVoice>) { voices = options }
+    fun showVoices(options: List<DeviceVoice>?) { voices = options }
+
+    fun hasOpenVoices(): Boolean = voices != null
 
     fun speechState(active: Boolean, paused: Boolean, waiting: Boolean, speed: Double,
                     sleep: Int, voice: String, name: String) {
@@ -839,7 +843,14 @@ private fun FumihaIosAppRoot(
                     )
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
-                controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
+                controller.voices?.let {
+                    DeviceVoicesPage(
+                        voices = it,
+                        selected = state.s("r.tool.voice"),
+                        dispatch = controller::dispatch,
+                        beforeVoices = { item { SharedOwnNamesSection(state, controller::dispatch) } },
+                    )
+                }
                 controller.bookMap?.let { SharedBookMap(it, controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
                 controller.pageText?.let { pageText ->
@@ -1605,3 +1616,15 @@ fun snapPdfMarkSamples(
     }
     return snapMarkToPdfTextLines(samples, tool, READER_INK_HEIGHT.toFloat(), converted)
 }
+
+fun spokenNameCandidate(selected: String): String =
+    SpokenNames.named(selected)
+
+fun spokenNameReading(name: String, languageTag: String, own: Map<String, String>): String? =
+    SpokenNames(own).reading(name, languageTag)
+
+fun applySpokenNames(text: String, languageTag: String, own: Map<String, String>): String =
+    SpokenNames(own).apply(text, languageTag)
+
+fun updateSpokenNameEntriesInState(state: UiState, own: Map<String, String>): UiState =
+    state.update("r.voice.names" to own.entries.sortedBy { it.key.lowercase() }.map { it.key to it.value })

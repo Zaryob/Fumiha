@@ -115,6 +115,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var dictionaryPendingRemoval: DictionarySource?
     private var stopScan = false
     private let speaker: BookSpeaker
+    private var spokenNames: [String: String] = [:]
+    private var nameFromVoices = false
     private let dictionaryStore: DictionaryStore
     private var annotations: [CatalogAnnotationRecord] = []
     private var removedBookId: String?
@@ -147,6 +149,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
     private static let calibreAddressKey = "fumiha.calibre.address.v1"
     private static let recentTemplatesKey = "fumiha.notes.recentTemplates.v1"
+    private static let spokenNamesKey = "fumiha.speech.spokenNames.v1"
 
     init(store: BookStore = BookStore(), defaults: UserDefaults = .standard) {
         self.store = store
@@ -157,7 +160,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         self.speaker = BookSpeaker(defaults: defaults)
         self.dictionaryStore = DictionaryStore(root: store.root)
         super.init()
+        loadSpokenNames()
         restorePreferences()
+        syncSpokenNameEntries()
         controller.attachNotebookBackend(backend: NotebookBackend(self, customTemplateStore: customTemplateStore))
         controller.applyDictionarySources(sources: dictionaryStore.sources())
         if let savedCalibre = defaults.string(forKey: Self.calibreAddressKey), !savedCalibre.isEmpty {
@@ -1095,29 +1100,54 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "ttsVoices":
-            let preferred = Set(Locale.preferredLanguages.map { String($0.prefix(2)) })
-            let filtered = AVSpeechSynthesisVoice.speechVoices().filter { voice in
-                !voice.voiceTraits.contains(.isNoveltyVoice) && !voice.identifier.contains(".super-compact.")
-            }
-            let options = filtered
-                .sorted { lhs, rhs in
-                    let lRank = BookSpeaker.qualityRank(id: lhs.identifier, quality: lhs.quality)
-                    let rRank = BookSpeaker.qualityRank(id: rhs.identifier, quality: rhs.quality)
-                    if lRank != rRank { return lRank > rRank }
-                    return BookSpeaker.voiceDisplayLabel(for: lhs)
-                        .localizedStandardCompare(BookSpeaker.voiceDisplayLabel(for: rhs)) == .orderedAscending
-                }
-                .map { voice in
-                    DeviceVoice(
-                        id: voice.identifier,
-                        label: BookSpeaker.voiceDisplayLabel(for: voice),
-                        preferred: preferred.contains(String(voice.language.prefix(2)))
-                    )
-                }
-            controller.showVoices(options: options)
+            openVoicesSheet()
             return true
         case "ttsVoice":
             speaker.setVoice(payload)
+            return true
+        case "ttsName":
+            let selected = payload.isEmpty ? state.s(path: "r.tool.text", default: "") : payload
+            let name = FumihaIosRootKt.spokenNameCandidate(selected: selected)
+            guard !name.isEmpty else { return true }
+            nameFromVoices = state.s(path: "r.tool.mode", default: "") == "voices" || controller.hasOpenVoices()
+            if nameFromVoices { controller.showVoices(options: nil) }
+            let reading = FumihaIosRootKt.spokenNameReading(name: name, languageTag: speaker.currentLanguage, own: spokenNames) ?? name
+            let isOwn = spokenNames.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.tool.mode": "name",
+                "r.tool.name": name,
+                "r.tool.reading": reading,
+                "r.tool.nameOwn": isOwn,
+            ]))
+            return true
+        case "ttsNameSave":
+            let name = state.s(path: "r.tool.name", default: "")
+            guard !name.isEmpty else { return true }
+            let reading = String(payload.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+            spokenNames = spokenNames.filter { $0.key.caseInsensitiveCompare(name) != .orderedSame }
+            if !reading.isEmpty {
+                spokenNames[name] = reading
+            }
+            persistSpokenNames()
+            speaker.spokenNames = spokenNames
+            _ = handleAnnotationAction(command: "dismissTool", payload: "", state: controller.currentState())
+            syncSpokenNameEntries()
+            if speaker.active && !speaker.paused {
+                speaker.restartCurrentSentence()
+            }
+            return true
+        case "ttsNameTry":
+            let sample = payload.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !sample.isEmpty else { return true }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.voice.sampling": true,
+            ]))
+            speaker.samplePronunciation(text: sample) { [weak self] in
+                guard let self else { return }
+                self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: self.controller.currentState(), updates: [
+                    "r.voice.sampling": false,
+                ]))
+            }
             return true
 
         case "pdfOcr":
@@ -3150,6 +3180,56 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
+    private func loadSpokenNames() {
+        guard let raw = defaults.string(forKey: Self.spokenNamesKey),
+              let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+            spokenNames = [:]
+            speaker.spokenNames = [:]
+            return
+        }
+        spokenNames = decoded
+        speaker.spokenNames = decoded
+    }
+
+    private func persistSpokenNames() {
+        if let data = try? JSONEncoder().encode(spokenNames),
+           let raw = String(data: data, encoding: .utf8) {
+            defaults.set(raw, forKey: Self.spokenNamesKey)
+        }
+    }
+
+    private func syncSpokenNameEntries() {
+        controller.replaceState(next: FumihaIosRootKt.updateSpokenNameEntriesInState(
+            state: controller.currentState(),
+            own: spokenNames
+        ))
+    }
+
+    private func openVoicesSheet() {
+        let preferred = Set(Locale.preferredLanguages.map { String($0.prefix(2)) })
+        let filtered = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+            !voice.voiceTraits.contains(.isNoveltyVoice) && !voice.identifier.contains(".super-compact.")
+        }
+        let options = filtered
+            .sorted { lhs, rhs in
+                let lRank = BookSpeaker.qualityRank(id: lhs.identifier, quality: lhs.quality)
+                let rRank = BookSpeaker.qualityRank(id: rhs.identifier, quality: rhs.quality)
+                if lRank != rRank { return lRank > rRank }
+                return BookSpeaker.voiceDisplayLabel(for: lhs)
+                    .localizedStandardCompare(BookSpeaker.voiceDisplayLabel(for: rhs)) == .orderedAscending
+            }
+            .map { voice in
+                DeviceVoice(
+                    id: voice.identifier,
+                    label: BookSpeaker.voiceDisplayLabel(for: voice),
+                    preferred: preferred.contains(String(voice.language.prefix(2)))
+                )
+            }
+        syncSpokenNameEntries()
+        controller.showVoices(options: options)
+    }
+
     private func syncBookAnnotations(for book: Book) {
         annotations = (try? store.database().annotations(bookId: book.id)) ?? []
         let mapped = annotations.map { row in
@@ -3188,7 +3268,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         switch command {
         case "dismissTool":
-            let wasTranslating = state.s(path: "r.tool.mode", default: "") == "translate"
+            let prevMode = state.s(path: "r.tool.mode", default: "")
+            let wasTranslating = prevMode == "translate"
             if wasTranslating { translateTask?.cancel() }
             clearTextSelection()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
@@ -3197,8 +3278,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.id": "",
                 "r.tool.note": "",
                 "r.tool.definition": "",
+                "r.tool.name": "",
+                "r.tool.reading": "",
+                "r.tool.nameOwn": false,
                 "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.pdf.select": false,
             ]))
+            if prevMode == "name" && nameFromVoices {
+                nameFromVoices = false
+                openVoicesSheet()
+            }
             if wasTranslating && state.s(path: "r.split", default: "") == "translate" {
                 translateCurrentPage(allowDownload: false)
             }

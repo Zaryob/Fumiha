@@ -2737,6 +2737,42 @@ final class FumihaTests: XCTestCase {
         bridge.controller.dispatch(action: "closePdfOcr")
     }
 
+    @MainActor
+    func testSpokenNamesEditorPersistenceAndRewrite() throws {
+        let suite = "fumiha.test.spokennames.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(FumihaIosRootKt.spokenNameCandidate(selected: " “Michael’ın "), "Michael")
+        XCTAssertEqual(
+            FumihaIosRootKt.applySpokenNames(text: "Saint-Simon ile René Descartes", languageTag: "tr-TR", own: [:]),
+            "Sen Simon ile Röne Dekart"
+        )
+
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.controller.dispatch(action: "ttsName:Michael")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "name")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.name", default: ""), "Michael")
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.tool.nameOwn", default: true))
+
+        bridge.controller.dispatch(action: "ttsNameSave:Mihael")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "")
+        XCTAssertEqual(
+            FumihaIosRootKt.spokenNameReading(name: "Michael", languageTag: "en-US", own: ["Michael": "Mihael"]),
+            "Mihael"
+        )
+
+        // Reload bridge with same UserDefaults to verify persistence + forget.
+        let reloaded = FumihaIosBridge(store: store, defaults: prefs)
+        reloaded.controller.dispatch(action: "ttsName:Michael")
+        XCTAssertEqual(reloaded.controller.currentState().s(path: "r.tool.reading", default: ""), "Mihael")
+        XCTAssertTrue(reloaded.controller.currentState().b(path: "r.tool.nameOwn", default: false))
+
+        reloaded.controller.dispatch(action: "ttsNameSave:")
+        reloaded.controller.dispatch(action: "ttsName:Michael")
+        XCTAssertFalse(reloaded.controller.currentState().b(path: "r.tool.nameOwn", default: true))
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
