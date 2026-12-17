@@ -2657,6 +2657,86 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(seg[1].x, line.bounds.right * sxInk, accuracy: 8.0)
     }
 
+    @MainActor
+    func testPdfFigureDetectionCropAndTextSelectAndOcrScanPage() async throws {
+        let suite = "fumiha.test.figures.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let pdfURL = tempRoot.appendingPathComponent("figure-and-text.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 480)).writePDF(to: pdfURL) { ctx in
+            ctx.beginPage()
+            ("Üstteki başlık metni" as NSString).draw(at: CGPoint(x: 28, y: 36), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 16),
+            ])
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 56, y: 200, width: 180, height: 110))
+            ("Alttaki açıklama metni" as NSString).draw(at: CGPoint(x: 28, y: 360), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 16),
+            ])
+        }
+
+        let pdfDoc = try XCTUnwrap(PDFDocument(url: pdfURL))
+        let page = try XCTUnwrap(pdfDoc.page(at: 0))
+        let layout = try XCTUnwrap(PDFTextSource.textLayoutSnapshot(for: page, ocrWords: nil))
+        let figures = PDFTextSource.findFigures(
+            on: page,
+            textBoxes: layout.lines.map(\.bounds),
+            pageWidth: CGFloat(layout.pageWidth),
+            pageHeight: CGFloat(layout.pageHeight)
+        )
+        XCTAssertEqual(figures.count, 1)
+        let fig = try XCTUnwrap(figures.first)
+        XCTAssertTrue(fig.top >= 170 && fig.bottom <= 340, "Unexpected figure bounds: \(fig)")
+        XCTAssertTrue(fig.left >= 30 && fig.right <= 265, "Unexpected figure X bounds: \(fig)")
+
+        let cropData = try XCTUnwrap(PDFTextSource.renderFigureCrop(
+            for: page,
+            box: CGRect(x: CGFloat(fig.left), y: CGFloat(fig.top), width: CGFloat(fig.right - fig.left), height: CGFloat(fig.bottom - fig.top))
+        ))
+        XCTAssertNotNil(UIImage(data: cropData))
+
+        let imported = try await store.importPDF(from: pdfURL)
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let bookUiId = try XCTUnwrap(bridge.controller.currentState().books.first(where: { $0.t == imported.title })?.id)
+        bridge.controller.dispatch(action: "open:\(bookUiId)")
+
+        // Test pdfText -> figure loading & showTextWithLayout -> pdfTextSelect.
+        var inputs = layout.lines.map {
+            IosPdfTextLineInput(text: $0.text, left: $0.bounds.left, top: $0.bounds.top, right: $0.bounds.right, bottom: $0.bounds.bottom, isFigure: false)
+        }
+        inputs.append(IosPdfTextLineInput(text: "", left: fig.left, top: fig.top, right: fig.right, bottom: fig.bottom, isFigure: true))
+        bridge.controller.showTextWithLayout(
+            page: 1,
+            text: "Üstteki başlık metni\nAlttaki açıklama metni",
+            recognized: true,
+            failed: false,
+            pageWidth: layout.pageWidth,
+            pageHeight: layout.pageHeight,
+            lines: inputs,
+            hasSelectableWords: true
+        )
+        XCTAssertTrue(bridge.controller.hasOpenPageText())
+        XCTAssertTrue(bridge.controller.canSelectPageText())
+        XCTAssertNotNil(bridge.loadPdfFigureBytes(page: 1, left: fig.left, top: fig.top, right: fig.right, bottom: fig.bottom))
+
+        bridge.controller.dispatch(action: "pdfTextSelect")
+        XCTAssertFalse(bridge.controller.hasOpenPageText())
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.pdf.select", default: false))
+
+        // Test pdfOcrScanPage starts OCR progress tracking and closes cleanly.
+        bridge.controller.dispatch(action: "pdfOcrScanPage")
+        for _ in 0..<80 {
+            try await Task.sleep(for: .milliseconds(25))
+            if bridge.controller.currentState().value(path: "r.ocr") != nil { break }
+        }
+        bridge.controller.dispatch(action: "closePdfOcr")
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

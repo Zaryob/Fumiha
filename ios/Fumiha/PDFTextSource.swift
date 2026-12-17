@@ -1,6 +1,7 @@
 import Foundation
 import FumihaKit
 import PDFKit
+import UIKit
 import Vision
 
 struct PageWords: Codable, Sendable {
@@ -166,7 +167,7 @@ actor PDFTextSource: BookTextReading {
                         bottom: Float(1.0 - wNorm.minY) * pageH
                     )
                 }
-                return IosPdfTextLineSnapshot(bounds: lineBox, words: wordBoxes)
+                return IosPdfTextLineSnapshot(bounds: lineBox, words: wordBoxes, text: line.text)
             }
             return lines.isEmpty ? nil : IosPdfTextLayoutSnapshot(pageWidth: pageW, pageHeight: pageH, lines: lines)
         }
@@ -192,9 +193,147 @@ actor PDFTextSource: BookTextReading {
                     }
                 }
             }
-            lines.append(IosPdfTextLineSnapshot(bounds: lineBox, words: wordBoxes))
+            let lineText = (lineSel.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            lines.append(IosPdfTextLineSnapshot(bounds: lineBox, words: wordBoxes, text: lineText))
         }
         return lines.isEmpty ? nil : IosPdfTextLayoutSnapshot(pageWidth: pageW, pageHeight: pageH, lines: lines)
+    }
+
+    struct DetectedPageFigure: Sendable {
+        let left: Float
+        let top: Float
+        let right: Float
+        let bottom: Float
+    }
+
+    /// Detects non-text graphic figure regions on [page] after masking out [textBoxes],
+    /// matching Android's `PdfFigures.kt` 4x4 tile connected-components detector.
+    nonisolated static func findFigures(
+        on page: PDFPage,
+        textBoxes: [IosPdfTextBox],
+        pageWidth: CGFloat,
+        pageHeight: CGFloat
+    ) -> [DetectedPageFigure] {
+        guard pageWidth > 0, pageHeight > 0 else { return [] }
+        let scale = min(1.0, 384.0 / max(pageWidth, pageHeight))
+        let width = max(1, Int((pageWidth * scale).rounded()))
+        let height = max(1, Int((pageHeight * scale).rounded()))
+        let thumb = page.thumbnail(of: CGSize(width: width, height: height), for: .cropBox)
+        guard let cg = thumb.cgImage else { return [] }
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let ok: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress,
+                  let ctx = CGContext(
+                    data: base,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: width,
+                    space: CGColorSpaceCreateDeviceGray(),
+                    bitmapInfo: CGImageAlphaInfo.none.rawValue
+                  ) else { return false }
+            ctx.setFillColor(gray: 1, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard ok else { return [] }
+
+        let sx = Double(width) / Double(pageWidth)
+        let sy = Double(height) / Double(pageHeight)
+        for box in textBoxes {
+            let left = max(0, min(width, Int(floor(Double(box.left) * sx)) - 2))
+            let right = max(left, min(width, Int(ceil(Double(box.right) * sx)) + 2))
+            let top = max(0, min(height, Int(floor(Double(box.top) * sy)) - 2))
+            let bottom = max(top, min(height, Int(ceil(Double(box.bottom) * sy)) + 2))
+            for y in top..<bottom {
+                let rowStart = y * width
+                for x in left..<right {
+                    pixels[rowStart + x] = 255
+                }
+            }
+        }
+
+        let tile = 4
+        let columns = (width + tile - 1) / tile
+        let rows = (height + tile - 1) / tile
+        guard width > tile * 2, height > tile * 2, columns > 0, rows > 0 else { return [] }
+        var occupied = [Bool](repeating: false, count: columns * rows)
+        for y in tile..<(height - tile) {
+            let row = y * width
+            let tileRow = (y / tile) * columns
+            for x in tile..<(width - tile) {
+                if pixels[row + x] < 185 {
+                    occupied[tileRow + x / tile] = true
+                }
+            }
+        }
+
+        var queue = [Int](repeating: 0, count: occupied.count)
+        var figures: [DetectedPageFigure] = []
+        for start in occupied.indices where occupied[start] {
+            var read = 0
+            var end = 1
+            queue[0] = start
+            occupied[start] = false
+            var left = columns
+            var right = 0
+            var top = rows
+            var bottom = 0
+            while read < end {
+                let index = queue[read]
+                read += 1
+                let x = index % columns
+                let y = index / columns
+                left = min(left, x)
+                right = max(right, x + 1)
+                top = min(top, y)
+                bottom = max(bottom, y + 1)
+                for ny in max(0, y - 1)...min(rows - 1, y + 1) {
+                    for nx in max(0, x - 1)...min(columns - 1, x + 1) {
+                        let neighbor = ny * columns + nx
+                        guard occupied[neighbor] else { continue }
+                        occupied[neighbor] = false
+                        queue[end] = neighbor
+                        end += 1
+                    }
+                }
+            }
+            let spanX = right - left
+            let spanY = bottom - top
+            if spanX < max(5, columns / 10) || spanY < 4 || end < 12 { continue }
+            if !textBoxes.isEmpty && Double(spanX * spanY) > Double(columns * rows) * 0.72 { continue }
+            figures.append(DetectedPageFigure(
+                left: Float(max(0, left * tile - tile)) / Float(sx),
+                top: Float(max(0, top * tile - tile)) / Float(sy),
+                right: Float(min(width, right * tile + tile)) / Float(sx),
+                bottom: Float(min(height, bottom * tile + tile)) / Float(sy)
+            ))
+        }
+        return figures
+    }
+
+    nonisolated static func renderFigureCrop(for page: PDFPage, box: CGRect) -> Data? {
+        let displayed = page.bounds(for: .cropBox).applying(page.transform(for: .cropBox))
+        guard displayed.width > 0, displayed.height > 0, box.width > 0, box.height > 0 else { return nil }
+        let scale = min(3.0, max(1.0, 960.0 / max(displayed.width, displayed.height)))
+        let thumb = page.thumbnail(
+            of: CGSize(width: max(1, (displayed.width * scale).rounded()), height: max(1, (displayed.height * scale).rounded())),
+            for: .cropBox
+        )
+        guard let cg = thumb.cgImage else { return nil }
+        let cw = CGFloat(cg.width)
+        let ch = CGFloat(cg.height)
+        let sx = cw / displayed.width
+        let sy = ch / displayed.height
+        let cropRect = CGRect(
+            x: (box.minX * sx).rounded(.down),
+            y: (box.minY * sy).rounded(.down),
+            width: max(1, (box.width * sx).rounded(.up)),
+            height: max(1, (box.height * sy).rounded(.up))
+        ).intersection(CGRect(x: 0, y: 0, width: cw, height: ch))
+        guard !cropRect.isEmpty, let cropped = cg.cropping(to: cropRect) else { return nil }
+        return UIImage(cgImage: cropped).pngData()
     }
 
     func coverage() throws -> [Int] {

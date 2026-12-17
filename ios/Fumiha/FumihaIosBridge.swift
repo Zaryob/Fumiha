@@ -58,6 +58,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }.value
         }
 
+        func loadPdfFigureBytes(page: Int32, left: Float, top: Float, right: Float, bottom: Float) -> KotlinByteArray? {
+            bridge?.loadPdfFigureBytes(page: page, left: left, top: top, right: right, bottom: bottom)
+        }
+
         func createReaderPageView(bookId: Int32, page: Int32) -> UIView {
             MainActor.assumeIsolated { [weak bridge] in bridge?.createReaderPageViewOnMain() ?? UIView() }
         }
@@ -1129,6 +1133,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 await refreshCoverage(source, preview: preview)
             }
             return true
+        case "pdfOcrScanPage":
+            guard pdfTextSource != nil else {
+                showMessage("OCR sadece PDF sayfalarında çalışır.")
+                return true
+            }
+            let currentPage = max(1, Int(state.i(path: "r.page", default: 1)))
+            controller.showOcr()
+            scanPages("\(currentPage):\(currentPage):AUTO:50:false")
+            return true
         case "pdfOcrStart":
             scanPages(payload)
             return true
@@ -1136,9 +1149,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             stopScan = true
             controller.stopOcr()
             return true
-        case "closePdfOcr", "closePdfText":
+        case "closePdfOcr":
             textTask?.cancel()
             controller.closeOcr()
+            return true
+        case "closePdfText":
+            textTask?.cancel()
+            controller.closeText()
+            return true
+        case "pdfTextSelect":
+            guard controller.canSelectPageText() else { return true }
+            controller.closeText()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.pdf.select": true,
+                "r.menu": false,
+                "r.panel": NSNull(),
+            ]))
             return true
         case "pdfText", "pdfTextTurn":
             if command == "pdfTextTurn" { controller.dispatch(action: "turn:\(payload)") }
@@ -2698,15 +2724,83 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.closeOcr()
     }
 
+    nonisolated func loadPdfFigureBytes(page: Int32, left: Float, top: Float, right: Float, bottom: Float) -> KotlinByteArray? {
+        let box = CGRect(x: CGFloat(left), y: CGFloat(top), width: CGFloat(right - left), height: CGFloat(bottom - top))
+        guard box.width > 0, box.height > 0 else { return nil }
+        let fileURL: URL? = if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                bookById[activeBookUiId].map { store.bookFile($0) }
+            }
+        } else {
+            DispatchQueue.main.sync {
+                bookById[activeBookUiId].map { store.bookFile($0) }
+            }
+        }
+        guard let fileURL,
+              let doc = PDFDocument(url: fileURL),
+              let pdfPage = doc.page(at: max(0, Int(page) - 1)),
+              let data = PDFTextSource.renderFigureCrop(for: pdfPage, box: box),
+              !data.isEmpty else { return nil }
+        return data.kotlinBytes()
+    }
+
     private func readPageText() {
         guard let source = anyTextSource else { return }
         let page = controller.currentState().i(path: "r.page", default: 1)
+        let pdfFileURL = activeBookUiId > 0 ? bookById[activeBookUiId].map { store.bookFile($0) } : nil
+        let isPdf = activePdfDocument != nil
         textTask?.cancel()
         controller.showText(page: page, text: nil, recognized: false, failed: false)
         textTask = Task {
             let words = try? await source.read(Int(page))
             guard !Task.isCancelled else { return }
-            controller.showText(page: page, text: words?.text, recognized: words?.recognized ?? false, failed: words == nil)
+            guard let words else {
+                controller.showText(page: page, text: nil, recognized: false, failed: true)
+                return
+            }
+            if isPdf, let pdfFileURL {
+                let pageIndex = max(0, Int(page) - 1)
+                let built: (Float, Float, [(String, Float, Float, Float, Float, Bool)], Bool)? = await Task.detached(priority: .userInitiated) {
+                    guard let doc = PDFDocument(url: pdfFileURL),
+                          let pdfPage = doc.page(at: pageIndex),
+                          let layout = PDFTextSource.textLayoutSnapshot(for: pdfPage, ocrWords: words.recognized ? words : nil) else {
+                        return nil
+                    }
+                    let textBoxes = layout.lines.map(\.bounds)
+                    let figures = PDFTextSource.findFigures(
+                        on: pdfPage,
+                        textBoxes: textBoxes,
+                        pageWidth: CGFloat(layout.pageWidth),
+                        pageHeight: CGFloat(layout.pageHeight)
+                    )
+                    var items: [(String, Float, Float, Float, Float, Bool)] = layout.lines.map { line in
+                        (line.text, line.bounds.left, line.bounds.top, line.bounds.right, line.bounds.bottom, false)
+                    }
+                    for fig in figures {
+                        items.append(("", fig.left, fig.top, fig.right, fig.bottom, true))
+                    }
+                    let hasWords = layout.lines.contains { !$0.words.isEmpty }
+                    return (layout.pageWidth, layout.pageHeight, items, hasWords)
+                }.value
+                guard !Task.isCancelled else { return }
+                if let (pw, ph, items, hasWords) = built {
+                    let inputs = items.map {
+                        IosPdfTextLineInput(text: $0.0, left: $0.1, top: $0.2, right: $0.3, bottom: $0.4, isFigure: $0.5)
+                    }
+                    controller.showTextWithLayout(
+                        page: page,
+                        text: words.text,
+                        recognized: words.recognized,
+                        failed: false,
+                        pageWidth: pw,
+                        pageHeight: ph,
+                        lines: inputs,
+                        hasSelectableWords: hasWords
+                    )
+                    return
+                }
+            }
+            controller.showText(page: page, text: words.text, recognized: words.recognized, failed: false)
         }
     }
 
@@ -2734,6 +2828,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if stopScan { break }
                 let result = try? await source.scan(number, mode: String(fields[2]), division: division, force: fields[4] == "true")
                 guard !Task.isCancelled else { return }
+                if result == .recognized {
+                    pdfTextLayoutCache[PdfLayoutCacheKey(bookId: activeBookUiId, page: Int32(number))] = nil
+                }
                 switch result {
                 case .recognized: recognized += 1
                 case .cached: cached += 1
@@ -2742,7 +2839,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 report(running: true)
             }
-            await refreshCoverage(source)
+            let preview = start == end ? (try? await source.preview(start)) : nil
+            await refreshCoverage(source, preview: preview)
             if !Task.isCancelled { report(running: false) }
         }
     }

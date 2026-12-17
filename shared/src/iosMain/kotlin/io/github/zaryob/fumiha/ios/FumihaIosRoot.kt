@@ -28,9 +28,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -85,6 +88,7 @@ import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
 import io.github.zaryob.fumiha.prototype.data.inkFields
+import io.github.zaryob.fumiha.prototype.data.orderPdfText
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.snapMarkToPdfTextLines
 import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
@@ -99,12 +103,14 @@ import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.prototype.reader.NotebookHost
 import io.github.zaryob.fumiha.prototype.reader.NotebookPreview
 import io.github.zaryob.fumiha.prototype.reader.PDF_NOTEBOOK_MAX_PAGES
+import io.github.zaryob.fumiha.prototype.reader.PdfFigureBox
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
 import io.github.zaryob.fumiha.prototype.reader.PendingPdfTemplate
 import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
+import io.github.zaryob.fumiha.prototype.reader.ReflowedText
 import io.github.zaryob.fumiha.prototype.reader.ScrapItem
 import io.github.zaryob.fumiha.prototype.reader.ScrapPage
 import io.github.zaryob.fumiha.prototype.reader.ScrapbookController
@@ -146,8 +152,16 @@ import platform.UIKit.UIViewController
 import platform.posix.memcpy
 
 data class IosPdfTextBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
-data class IosPdfTextLineSnapshot(val bounds: IosPdfTextBox, val words: List<IosPdfTextBox>)
+data class IosPdfTextLineSnapshot(val bounds: IosPdfTextBox, val words: List<IosPdfTextBox>, val text: String = "")
 data class IosPdfTextLayoutSnapshot(val pageWidth: Float, val pageHeight: Float, val lines: List<IosPdfTextLineSnapshot>)
+data class IosPdfTextLineInput(
+    val text: String,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val isFigure: Boolean,
+)
 
 interface FumihaIosPlatform {
     fun handleAction(action: String, state: UiState): Boolean
@@ -158,6 +172,7 @@ interface FumihaIosPlatform {
     fun loadCoverBytes(bookId: Int): ByteArray?
     fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
     fun currentPdfTextLayout(bookId: Int, page: Int): IosPdfTextLayoutSnapshot?
+    fun loadPdfFigureBytes(page: Int, left: Float, top: Float, right: Float, bottom: Float): ByteArray?
 }
 
 data class IosStudyPageSnapshot(val page: Int, val payload: String)
@@ -620,6 +635,82 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         pageText = PageText(page, text, recognized, failed)
     }
 
+    fun showTextWithLayout(
+        page: Int,
+        text: String?,
+        recognized: Boolean,
+        failed: Boolean,
+        pageWidth: Float,
+        pageHeight: Float,
+        lines: List<IosPdfTextLineInput>,
+        hasSelectableWords: Boolean,
+    ) {
+        if (text == null || lines.isEmpty() || pageWidth <= 0f || pageHeight <= 0f) {
+            pageText = PageText(
+                page = page,
+                text = text,
+                recognized = recognized,
+                failed = failed,
+                canSelect = recognized && hasSelectableWords,
+                blocks = emptyList(),
+            )
+            return
+        }
+        val ordered = orderPdfText(
+            PdfTextLayout(
+                width = pageWidth.roundToInt().coerceAtLeast(1),
+                height = pageHeight.roundToInt().coerceAtLeast(1),
+                lines = lines.map { line ->
+                    PdfTextLine(
+                        text = line.text,
+                        bounds = PageBox(line.left, line.top, line.right, line.bottom),
+                        isFigure = line.isFigure,
+                    )
+                },
+            ),
+        )
+        val blocks = ordered.map { block ->
+            val fig = block.figure
+            if (fig != null) {
+                IosPdfTextBlock(
+                    text = "",
+                    isFigure = true,
+                    left = fig.left,
+                    top = fig.top,
+                    right = fig.right,
+                    bottom = fig.bottom,
+                )
+            } else {
+                val box = block.bounds
+                IosPdfTextBlock(
+                    text = block.text,
+                    isFigure = false,
+                    left = box?.left ?: 0f,
+                    top = box?.top ?: 0f,
+                    right = box?.right ?: 0f,
+                    bottom = box?.bottom ?: 0f,
+                )
+            }
+        }
+        val combinedText = blocks.filterNot { it.isFigure }.joinToString("\n\n") { it.text }.ifBlank { text }
+        pageText = PageText(
+            page = page,
+            text = combinedText,
+            recognized = recognized,
+            failed = failed,
+            canSelect = recognized && (hasSelectableWords || blocks.any { !it.isFigure && it.width > 0f && it.height > 0f }),
+            blocks = blocks,
+        )
+    }
+
+    fun closeText() {
+        pageText = null
+    }
+
+    fun canSelectPageText(): Boolean = pageText?.canSelect == true
+
+    fun hasOpenPageText(): Boolean = pageText != null
+
     var calibreState by mutableStateOf(CalibreDialogState())
         internal set
 
@@ -653,7 +744,26 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 }
 
-internal data class PageText(val page: Int, val text: String?, val recognized: Boolean, val failed: Boolean)
+internal data class IosPdfTextBlock(
+    val text: String,
+    val isFigure: Boolean = false,
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 0f,
+    val bottom: Float = 0f,
+) {
+    val width: Float get() = right - left
+    val height: Float get() = bottom - top
+}
+
+internal data class PageText(
+    val page: Int,
+    val text: String?,
+    val recognized: Boolean,
+    val failed: Boolean,
+    val canSelect: Boolean = false,
+    val blocks: List<IosPdfTextBlock> = emptyList(),
+)
 
 @Composable
 private fun FumihaIosAppRoot(
@@ -732,9 +842,54 @@ private fun FumihaIosAppRoot(
                 controller.voices?.let { DeviceVoicesPage(it, state.s("r.tool.voice"), controller::dispatch) }
                 controller.bookMap?.let { SharedBookMap(it, controller::dispatch) }
                 controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
-                controller.pageText?.let {
-                    PdfTextDialog(it.page, state.document.pages, controller.textSize, it.text,
-                        it.recognized, it.failed, controller::dispatch)
+                controller.pageText?.let { pageText ->
+                    val hasFigures = pageText.blocks.any { it.isFigure }
+                    PdfTextDialog(
+                        page = pageText.page,
+                        pages = state.document.pages,
+                        fontSize = controller.textSize,
+                        text = pageText.text,
+                        recognized = pageText.recognized,
+                        failed = pageText.failed,
+                        dispatch = controller::dispatch,
+                        canSelect = pageText.canSelect,
+                        figures = if (!hasFigures) null else {
+                            {
+                                SelectionContainer {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(pageText.blocks) { block ->
+                                            if (!block.isFigure) {
+                                                ReflowedText(block.text, controller.textSize)
+                                            } else {
+                                                val figureBytes by produceState<ImageBitmap?>(
+                                                    null,
+                                                    pageText.page,
+                                                    block.left,
+                                                    block.top,
+                                                    block.right,
+                                                    block.bottom,
+                                                ) {
+                                                    value = withContext(Dispatchers.Default) {
+                                                        platform.loadPdfFigureBytes(
+                                                            pageText.page,
+                                                            block.left,
+                                                            block.top,
+                                                            block.right,
+                                                            block.bottom,
+                                                        )?.let(::decodeCoverBitmap)
+                                                    }
+                                                }
+                                                PdfFigureBox(
+                                                    aspectRatio = block.width / block.height,
+                                                    bitmap = figureBytes,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
                 }
                 if (state.s("r.tool.mode").isNotEmpty()) {
                     val handles = controller.handles?.takeIf { state.s("r.tool.mode") == "selection" }
