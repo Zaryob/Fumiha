@@ -103,6 +103,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private let speaker: BookSpeaker
     private let dictionaryStore: DictionaryStore
     private var annotations: [CatalogAnnotationRecord] = []
+    private var removedBookId: String?
+    private var removedMarks: [CatalogAnnotationRecord] = []
+    private var removedBookmarks: [Int] = []
     private var pageMarks: [PDFAnnotation] = []
     private var markedPages: [Int] = []
     private var selectionTask: Task<Void, Never>?
@@ -868,9 +871,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "markSelection", "noteTool", "saveMark", "annotationInspect", "annotationEdit",
              "annotationGo", "annotationDelete", "annotationDeleteBatch",
+             "removedRestore", "removedDismiss",
              "copySelection", "findSelection", "shareSelection", "scrapAdd",
              "scrapToastOpen", "scrapToastUndo", "scrapToastDismiss", "dismissTool":
             return handleAnnotationAction(command: command, payload: payload, state: state)
+
+        case "bmdel":
+            guard let book = bookById[activeBookUiId], let targetPage = Int(payload) else { return true }
+            let currentBms = state.ints(path: "r.bms").map { Int($0.int32Value) }
+            guard currentBms.contains(targetPage) else { return true }
+            let updatedBms = currentBms.filter { $0 != targetPage }.sorted()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.bms": updatedBms.map { KotlinInt(value: Int32($0)) },
+            ]))
+            persistAndSyncReaderState()
+            rememberRemoved(bookId: book.id, bookmarks: [targetPage])
+            return true
 
         case "bookMap", "bookMapSeek", "bookMapEntry", "bookMapReturn", "closeBookMap":
             return handleBookMapAction(command: command, payload: payload, state: state)
@@ -1194,6 +1210,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 finishReadingSession()
                 closeComparison(state: nextState)
                 cancelReaderTasks()
+                forgetRemoved()
                 updateAwakeTimer(inReader: false, state: nextState)
                 activeBookUiId = 0
                 activeOpenedDocument = nil
@@ -1237,6 +1254,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.flushScrapbook()
         finishReadingSession()
         cancelReaderTasks()
+        forgetRemoved()
         PdfPageRenderer.clearAutoCropCache()
         activeBookUiId = uiId
         controller.setActiveBookKey(key: book.id)
@@ -2914,6 +2932,61 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
+    private func rememberRemoved(bookId: String, marks: [CatalogAnnotationRecord] = [], bookmarks: [Int] = []) {
+        guard !marks.isEmpty || !bookmarks.isEmpty else { return }
+        removedBookId = bookId
+        removedMarks = marks
+        removedBookmarks = bookmarks
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "r.removed": [
+                "marks": Int32(marks.count),
+                "bookmarks": Int32(bookmarks.count),
+            ],
+        ]))
+    }
+
+    private func forgetRemoved() {
+        removedBookId = nil
+        removedMarks = []
+        removedBookmarks = []
+        let cur = controller.currentState()
+        if cur.value(path: "r.removed") != nil {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: cur, updates: [
+                "r.removed": NSNull(),
+            ]))
+        }
+    }
+
+    private func restoreRemoved() {
+        guard let book = bookById[activeBookUiId], removedBookId == book.id else {
+            forgetRemoved()
+            return
+        }
+        let marks = removedMarks
+        let bookmarksToRestore = removedBookmarks
+        forgetRemoved()
+        if !marks.isEmpty {
+            do {
+                let db = try store.database()
+                let existingIds = Set((try? db.annotations(bookId: book.id))?.map(\.id) ?? [])
+                for record in marks where !existingIds.contains(record.id) {
+                    try db.saveAnnotation(record, bookId: book.id)
+                }
+                syncBookAnnotations(for: book)
+            } catch {
+                showMessage(error.localizedDescription)
+            }
+        }
+        if !bookmarksToRestore.isEmpty {
+            let current = Set(controller.currentState().ints(path: "r.bms").map { Int($0.int32Value) })
+            let merged = current.union(bookmarksToRestore).sorted()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.bms": merged.map { KotlinInt(value: Int32($0)) },
+            ]))
+            persistAndSyncReaderState()
+        }
+    }
+
     private func syncBookAnnotations(for book: Book) {
         annotations = (try? store.database().annotations(bookId: book.id)) ?? []
         let mapped = annotations.map { row in
@@ -3046,6 +3119,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard let book else { return true }
             let ids = command == "annotationDeleteBatch" ? Array(state.visibleSelectedNoteIds()) : [payload]
             guard !ids.isEmpty else { return true }
+            let existing = (try? store.database().annotations(bookId: book.id)) ?? annotations
+            let idSet = Set(ids)
+            let removed = existing.filter { idSet.contains($0.id) }
             do {
                 try store.database().deleteAnnotations(ids: ids, bookId: book.id)
                 syncBookAnnotations(for: book)
@@ -3054,7 +3130,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.tool.ink": [Any](), "r.tool.undo": [Any](),
                     "r.notes.selected": [String](), "r.notes.select": false, "r.notes.confirmDelete": false,
                 ]))
+                rememberRemoved(bookId: book.id, marks: removed)
             } catch { showMessage(error.localizedDescription) }
+            return true
+
+        case "removedRestore":
+            restoreRemoved()
+            return true
+
+        case "removedDismiss":
+            forgetRemoved()
             return true
 
         case "copySelection":

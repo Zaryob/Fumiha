@@ -2549,6 +2549,64 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(bridge.controller.currentState().deletedNotebooks().contains(where: { $0.id == nbId }))
     }
 
+    @MainActor
+    func testRemovedRestoreAndDismissForAnnotationsAndBookmarks() async throws {
+        let suite = "fumiha.test.removed.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let pdf = try makeSamplePDF(named: "undo.pdf", pageCount: 3, title: "Geri Al", author: "Yazar")
+        let imported = try await store.importPDF(from: pdf)
+        let db = try store.database()
+        try db.saveAnnotation(
+            CatalogAnnotationRecord(id: "ann-1", fields: [
+                "page": 1,
+                "text": "Önemli cümle",
+                "note": "Notum",
+                "hlc": 0,
+                "underline": false,
+                "created": 1_000,
+            ]),
+            bookId: imported.id
+        )
+
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let bookUiId = try XCTUnwrap(bridge.controller.currentState().books.first?.id)
+        bridge.controller.dispatch(action: "open:\(bookUiId)")
+
+        XCTAssertEqual(bridge.controller.currentState().list(path: "r.annotations").count, 1)
+        bridge.controller.dispatch(action: "annotationDelete:ann-1")
+        XCTAssertEqual(bridge.controller.currentState().list(path: "r.annotations").count, 0)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.removed.marks", default: 0), 1)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.removed.bookmarks", default: 0), 0)
+
+        bridge.controller.dispatch(action: "removedRestore")
+        XCTAssertEqual(bridge.controller.currentState().list(path: "r.annotations").count, 1)
+        XCTAssertNil(bridge.controller.currentState().value(path: "r.removed"))
+
+        // Dismiss clears undo state so restore does nothing afterwards.
+        bridge.controller.dispatch(action: "annotationDelete:ann-1")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.removed.marks", default: 0), 1)
+        bridge.controller.dispatch(action: "removedDismiss")
+        XCTAssertNil(bridge.controller.currentState().value(path: "r.removed"))
+        bridge.controller.dispatch(action: "removedRestore")
+        XCTAssertEqual(bridge.controller.currentState().list(path: "r.annotations").count, 0)
+
+        // Bookmark delete + restore.
+        bridge.controller.dispatch(action: "bm")
+        XCTAssertEqual(bridge.controller.currentState().ints(path: "r.bms").map(\.int32Value), [1])
+        bridge.controller.dispatch(action: "bmdel:1")
+        XCTAssertTrue(bridge.controller.currentState().ints(path: "r.bms").isEmpty)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.removed.bookmarks", default: 0), 1)
+        bridge.controller.dispatch(action: "removedRestore")
+        XCTAssertEqual(bridge.controller.currentState().ints(path: "r.bms").map(\.int32Value), [1])
+        XCTAssertNil(bridge.controller.currentState().value(path: "r.removed"))
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
