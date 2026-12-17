@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 import org.json.JSONArray
 
 internal class PdfAppearance(private val preferences: SharedPreferences) {
-    fun restore(state: UiState, book: String? = null, folder: String? = null): UiState {
+    fun restore(state: UiState, book: String? = null, folder: String? = null, defaultLayout: String = "page"): UiState {
         val prefixes = listOfNotNull(book?.let(::bookPrefix), folder?.let(::folderPrefix))
         fun key(field: String) = prefixes.firstNotNullOfOrNull { (it + field).takeIf(preferences::contains) } ?: field
         val rawRegions = preferences.getString(key(REGIONS), null)
@@ -17,7 +17,7 @@ internal class PdfAppearance(private val preferences: SharedPreferences) {
             runCatching { JSONArray(raw).let { arr -> List(arr.length()) { arr.optString(it) }.filter { it.isNotEmpty() } } }.getOrNull()
         } ?: emptyList()
         return state.update(
-            LAYOUT to preferences.getString(key(LAYOUT), "page"),
+            LAYOUT to preferences.getString(key(LAYOUT), defaultLayout),
             DIRECTION to preferences.getString(key(DIRECTION), "system"),
             SPREAD to preferences.getBoolean(key(SPREAD), false),
             CONTRAST to preferences.getInt(key(CONTRAST), 0),

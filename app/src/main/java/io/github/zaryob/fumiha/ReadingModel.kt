@@ -2048,8 +2048,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val uri = file.uri.toUri()
                 if (fixedFormat) {
                     pdfFolder = file.takeUnless { it.source == OPENED_BOOKS }?.let { folderKey(it.source, it.folder) }
-                    state = pdfAppearance.restore(state, book.id, pdfFolder).update(
-                        "r.pdf.zoom" to "fit", "r.pdf.manual" to 100, "r.pdf.folderAvailable" to (pdfFolder != null),
+                    val isPdf = book.format == BookFormat.PDF
+                    val phone = isPhoneScreen()
+                    val hasSavedLayout = pdfAppearance.hasLayout(book.id, pdfFolder)
+                    state = pdfAppearance.restore(state, book.id, pdfFolder, defaultLayout = defaultPdfLayout(isPdf, phone)).update(
+                        "r.pdf.zoom" to defaultPdfZoom(isPdf, phone, hasSavedLayout),
+                        "r.pdf.manual" to 100,
+                        "r.pdf.folderAvailable" to (pdfFolder != null),
                         "r.pdf.folderProfile" to pdfAppearance.hasFolder(pdfFolder),
                     )
                 }
@@ -2261,7 +2266,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             val layout = state.s("r.pdf.layout", "page")
             val steppedLayout = layout in listOf("columns", "comic", "custom")
-            if (command == "turn" && steppedLayout && moveColumn(delta)) return
+            val zoomedScroll = state.s("r.pdf.zoom") == "width" || (state.s("r.pdf.zoom") == "manual" && state.n("r.pdf.manual") > 100.0)
+            val verticalStepped = steppedLayout || (shownPdf?.frame?.maxPanY ?: 0) > 0
+            if (command == "turn" && verticalStepped && moveColumn(delta)) return
             val page = state.i("r.page")
             val navigation = when {
                 command == "bookmarkGo" -> "jump:$delta"
@@ -2277,7 +2284,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val lastColumnIndex = (pdfRegionCount(shownPdf?.frame) - 1).coerceAtLeast(0)
             state = next.update(
                 "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"),
-                "r.pdf.panX" to 0, "r.pdf.panY" to if (steppedLayout && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
+                "r.pdf.panX" to 0,
+                "r.pdf.panY" to if ((steppedLayout || zoomedScroll || verticalStepped) && command == "turn" && delta < 0) Int.MAX_VALUE else 0,
                 "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
             )
             displayedCoverage = null
@@ -2498,10 +2506,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val count = pdfRegionCount(shown)
         val column = state.i("r.pdf.column").coerceIn(0, count - 1)
         val pan = state.i("r.pdf.panY").coerceIn(0, shown.maxPanY)
-        val step = (viewport.height * .9f).roundToInt().coerceAtLeast(1)
+        val nextPan = nextVerticalStep(pan, shown.maxPanY, viewport.height, direction)
         when {
-            direction > 0 && pan < shown.maxPanY -> state = state.update("r.pdf.panY" to (pan + step).coerceAtMost(shown.maxPanY))
-            direction < 0 && pan > 0 -> state = state.update("r.pdf.panY" to (pan - step).coerceAtLeast(0))
+            nextPan != null -> state = state.update("r.pdf.panY" to nextPan)
             direction > 0 && column + 1 < count -> state = state.update("r.pdf.column" to column + 1, "r.pdf.panY" to 0)
             direction < 0 && column > 0 -> state = state.update("r.pdf.column" to column - 1, "r.pdf.panY" to shown.maxPanY)
             else -> return false
@@ -4706,8 +4713,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (document !is FixedPageDocument) return
         val book = readingBook ?: return
         pdfAppearance.reset(book.id)
-        state = pdfAppearance.restore(state, folder = pdfFolder)
-            .update("r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.confirmReset" to null)
+        val isPdf = book.format == BookFormat.PDF
+        val phone = isPhoneScreen()
+        val hasFolder = pdfAppearance.hasFolder(pdfFolder)
+        state = pdfAppearance.restore(state, folder = pdfFolder, defaultLayout = defaultPdfLayout(isPdf, phone))
+            .update(
+                "r.pdf.zoom" to defaultPdfZoom(isPdf, phone, hasFolder),
+                "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.confirmReset" to null,
+            )
         savePdfPosition(PdfReadingPosition.atPageStart(state.pdfViewport(1, 1)))
     }
 

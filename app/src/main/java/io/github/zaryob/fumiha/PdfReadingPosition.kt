@@ -67,6 +67,27 @@ internal fun Book.pageReadTo(): Int? {
     return page.coerceIn(1, count)
 }
 
+internal fun defaultPdfLayout(isPdf: Boolean, isPhone: Boolean): String =
+    if (isPdf && isPhone) "crop" else "page"
+
+internal fun defaultPdfZoom(isPdf: Boolean, isPhone: Boolean, hasSavedLayout: Boolean): String =
+    if (isPdf && isPhone && !hasSavedLayout) "width" else "fit"
+
+/**
+ * Steps [panY] vertically by roughly 88% of [viewportHeight] (keeping ~12% overlap across taps)
+ * when content overflows [0..maxPanY], or returns null when at the boundary so the caller can
+ * advance to the next column or page.
+ */
+internal fun nextVerticalStep(panY: Int, maxPanY: Int, viewportHeight: Int, direction: Int): Int? {
+    if (maxPanY <= 0) return null
+    val step = (viewportHeight * 0.88f).roundToInt().coerceAtLeast(1)
+    return when {
+        direction > 0 && panY < maxPanY -> (panY + step).coerceAtMost(maxPanY)
+        direction < 0 && panY > 0 -> (panY - step).coerceAtLeast(0)
+        else -> null
+    }
+}
+
 internal fun UiState.pdfViewport(width: Int, height: Int): PdfViewport {
     val layout = s("r.pdf.layout", "page")
     val page = i("r.page")
