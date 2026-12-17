@@ -719,6 +719,36 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    func relinkStudyBook(
+        oldBookId: String?,
+        newBookId: String,
+        newBookTitle: String,
+        oldBookTitle: String,
+        entryId: String?
+    ) throws {
+        try queue.sync {
+            try transaction {
+                if let oldBookId, !oldBookId.isEmpty {
+                    try execute(
+                        "UPDATE study_entries SET book_id = ?, book_title = ? WHERE book_id = ?",
+                        bindings: [.text(newBookId), .text(newBookTitle), .text(oldBookId)]
+                    )
+                } else if !oldBookTitle.isEmpty {
+                    try execute(
+                        "UPDATE study_entries SET book_id = ?, book_title = ? WHERE book_title = ?",
+                        bindings: [.text(newBookId), .text(newBookTitle), .text(oldBookTitle)]
+                    )
+                }
+                if let entryId, !entryId.isEmpty {
+                    try execute(
+                        "UPDATE study_entries SET book_id = ?, book_title = ? WHERE id = ?",
+                        bindings: [.text(newBookId), .text(newBookTitle), .text(entryId)]
+                    )
+                }
+            }
+        }
+    }
+
     func reorderStudyEntries(notebookId: String, orderedIds: [String]) throws {
         try queue.sync {
             try transaction {

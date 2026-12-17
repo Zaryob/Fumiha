@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.reader.SharedReaderToolCard
+import io.github.zaryob.fumiha.prototype.reader.SharedRelinkDialog
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.Paper
@@ -88,7 +89,11 @@ internal fun ReaderToolDialog(
         VoicesPage(state, dispatch)
     } else if (tool == "name") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) { SharedSpokenNameCard(state, dispatch) }
-    } else if (tool == "licenses" || tool == "relink") {
+    } else if (tool == "relink") {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+            SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
+        }
+    } else if (tool == "licenses") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             AndroidDocumentDialogContent(
                 state = state,

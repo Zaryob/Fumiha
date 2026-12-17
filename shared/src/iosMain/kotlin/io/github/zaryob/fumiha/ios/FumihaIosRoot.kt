@@ -389,6 +389,28 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         notebookHost.scrapbook.flush()
     }
 
+    fun relinkScrapBookKey(oldKey: String, newKey: String, newTitle: String, entryId: String) {
+        val book = notebookHost.scrapbook
+        if (!book.loaded) return
+        val currentIdx = book.pageIndex
+        book.pages.forEachIndexed { idx, page ->
+            var changed = false
+            val updated = page.items.map { item ->
+                val matches = item.id == entryId || (oldKey.isNotEmpty() && item.bookKey == oldKey)
+                if (matches) {
+                    changed = true
+                    item.copy(bookKey = newKey, bookTitle = newTitle)
+                } else item
+            }
+            if (changed) {
+                book.goTo(idx)
+                book.edit(remember = false) { it.copy(items = updated) }
+            }
+        }
+        book.goTo(currentIdx)
+        book.flush()
+    }
+
     fun scrapbookRedo() {
         notebookHost.scrapbook.finishEditing()
         notebookHost.scrapbook.redo()
@@ -1628,3 +1650,41 @@ fun applySpokenNames(text: String, languageTag: String, own: Map<String, String>
 
 fun updateSpokenNameEntriesInState(state: UiState, own: Map<String, String>): UiState =
     state.update("r.voice.names" to own.entries.sortedBy { it.key.lowercase() }.map { it.key to it.value })
+
+fun openRelinkInState(
+    state: UiState,
+    missingTitle: String,
+    matchIds: List<String>,
+    matchTitles: List<String>,
+): UiState {
+    val matches = matchIds.zip(matchTitles)
+    val screen = if (state.s("screen") == "reader") "notes" else state.s("screen")
+    return state.update(
+        "r.loading" to false,
+        "r.err" to false,
+        "screen" to screen,
+        "r.returnNote" to null,
+        "r.tool.mode" to "relink",
+        "r.tool.text" to missingTitle.trim(),
+        "r.tool.relinkMatches" to matches,
+    )
+}
+
+fun relinkScrapPagesPayload(
+    payload: String,
+    oldKey: String,
+    newKey: String,
+    newTitle: String,
+    entryId: String,
+): String? {
+    val decoded = decodeScrapPage(payload)
+    var changed = false
+    val newItems = decoded.items.map { item ->
+        val matches = item.id == entryId || (oldKey.isNotEmpty() && item.bookKey == oldKey)
+        if (matches) {
+            changed = true
+            item.copy(bookKey = newKey, bookTitle = newTitle)
+        } else item
+    }
+    return if (changed) decoded.copy(items = newItems).encode() else null
+}

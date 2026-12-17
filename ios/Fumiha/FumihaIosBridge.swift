@@ -16,6 +16,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case importFonts
         case exportFile(URL)
         case importCustomTemplate
+        case relinkFile
     }
 
     private let store: BookStore
@@ -144,6 +145,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var pdfTextLayoutCache: [PdfLayoutCacheKey: IosPdfTextLayoutSnapshot] = [:]
     private var pdfTextLayoutPrefetchTask: Task<Void, Never>?
     private var inkMarkTextsTask: Task<Void, Never>?
+    private struct PendingRelink {
+        let noteId: String
+        let oldBookKey: String
+        let oldBookTitle: String
+        let page: Int
+        let entryId: String
+        let scrapPage: Int?
+    }
+    private var pendingRelink: PendingRelink?
     private var catalogNoteTargets: [String: (bookUiId: Int32, page: Int)] = [:]
 
     private static let prefsStorageKey = "fumiha.ui.prefs.v1"
@@ -918,6 +928,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "bookMap", "bookMapSeek", "bookMapEntry", "bookMapReturn", "closeBookMap":
             return handleBookMapAction(command: command, payload: payload, state: state)
+
+        case "relinkSelect":
+            relinkToBook(bookKey: payload)
+            return true
+
+        case "relinkPickFile":
+            let epubType = UTType(filenameExtension: "epub") ?? .data
+            presentPicker(
+                UIDocumentPickerViewController(
+                    forOpeningContentTypes: [.pdf, epubType, .plainText, .zip, .xml, .data, .item],
+                    asCopy: true
+                ),
+                allowsMultiple: false,
+                mode: .relinkFile
+            )
+            return true
 
         case "inkGo":
             handleInkGoAction(payload: payload, state: state)
@@ -1767,11 +1793,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let rawBook = String(parts[1])
             let page = Int32(parts[2]) ?? 1
             let entryId = parts.count >= 4 ? String(parts[3]) : ""
-            let targetUiId = Int32(rawBook) ?? idByBookKey[rawBook] ?? 0
-            if targetUiId > 0 {
-                openBook(uiId: targetUiId)
+            let resolvedUiId = Int32(rawBook) ?? idByBookKey[rawBook] ?? 0
+            if resolvedUiId > 0, let book = bookById[resolvedUiId],
+               FileManager.default.fileExists(atPath: store.bookFile(book).path) {
+                openBook(uiId: resolvedUiId)
                 controller.reduceAction(action: "jump:\(page)")
                 persistAndSyncReaderState()
+            } else {
+                let entryTitle = (try? db.studyEntries(notebookId: noteId))?.first(where: { $0.id == entryId })?.bookTitle ?? ""
+                let bookTitle = !entryTitle.isEmpty ? entryTitle : (bookById[resolvedUiId]?.title ?? "")
+                let oldKey = bookById[resolvedUiId]?.id ?? rawBook
+                openRelinkDialog(PendingRelink(
+                    noteId: noteId,
+                    oldBookKey: oldKey,
+                    oldBookTitle: bookTitle,
+                    page: max(1, Int(page)),
+                    entryId: entryId,
+                    scrapPage: nil
+                ))
+                return true
             }
             let noteTitle = (try? db.studyNotebooks(binned: false))?.first(where: { $0.id == noteId })?.title ?? ""
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
@@ -1861,29 +1901,54 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !activeId.isEmpty,
                   let notebooks = try? db.studyNotebooks(binned: false),
                   let notebook = notebooks.first(where: { $0.id == activeId }) else { return true }
-            var md = "# \(notebook.title)\n\n"
-            let exportViews = controller.currentScrapExportViews(notebookId: activeId)
-            if !exportViews.isEmpty {
-                for entry in exportViews {
-                    if !entry.quote.isEmpty { md += "> \(entry.quote)\n\n" }
-                    if !entry.body.isEmpty { md += "\(entry.body)\n\n" }
-                    if entry.page > 0 {
-                        md += "*\(entry.bookTitle.isEmpty ? "Sayfa" : entry.bookTitle) · s. \(entry.page)*\n\n"
-                    }
-                }
-            } else if let entries = try? db.studyEntries(notebookId: activeId) {
-                for entry in entries {
-                    if !entry.quote.isEmpty { md += "> \(entry.quote)\n\n" }
-                    if !entry.body.isEmpty { md += "\(entry.body)\n\n" }
-                    if let page = entry.page, page > 0 {
-                        md += "*\(entry.bookTitle.isEmpty ? "Sayfa" : entry.bookTitle) · s. \(page)*\n\n"
-                    }
+            var exportViews = controller.currentScrapExportViews(notebookId: activeId)
+            if exportViews.isEmpty, let legacy = try? db.studyEntries(notebookId: activeId) {
+                exportViews = legacy.map { row in
+                    let strokes = UiStateKt.decodeStudyInk(raw: row.inkPayload ?? "")
+                    return StudyEntryView(
+                        id: row.id,
+                        noteId: row.notebookId,
+                        kind: row.kind,
+                        body: row.body,
+                        quote: row.quote,
+                        bookId: nil,
+                        bookKey: row.bookId,
+                        bookTitle: row.bookTitle,
+                        page: Int32(row.page ?? 0),
+                        citation: "",
+                        location: row.location ?? "",
+                        hasInk: !strokes.isEmpty,
+                        inkStrokes: strokes
+                    )
                 }
             }
-            let safeName = notebook.title.replacingOccurrences(of: "/", with: "-")
-            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).md")
-            try? md.write(to: tempURL, atomically: true, encoding: .utf8)
-            presentShareSheet(for: tempURL)
+            guard !exportViews.isEmpty else {
+                showMessage("Bu defterde dışa aktarılacak kayıt yok.")
+                return true
+            }
+            let format = ["pdf", "md", "txt"].contains(state.s(path: "opt.exp", default: "pdf"))
+                ? state.s(path: "opt.exp", default: "pdf") : "pdf"
+            let filename = ReaderNotesExporter.studyNotebookFilename(title: notebook.title, format: format)
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("export-\(UUID().uuidString)")
+                .appendingPathComponent(filename)
+            do {
+                try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try ReaderNotesExporter.writeStudyNotebook(
+                    to: tempURL,
+                    format: format,
+                    title: notebook.title,
+                    entries: exportViews
+                )
+                presentPicker(
+                    UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
+                    allowsMultiple: false,
+                    mode: .exportFile(tempURL.deletingLastPathComponent())
+                )
+            } catch {
+                try? FileManager.default.removeItem(at: tempURL.deletingLastPathComponent())
+                showMessage(error.localizedDescription)
+            }
             return true
 
         default:
@@ -3035,6 +3100,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     self.showMessage("Şablon içe aktarılamadı.")
                 }
             }
+
+        case .relinkFile:
+            guard let url = urls.first else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let imported = try? await self.store.importBook(from: url) else {
+                    self.showMessage(BookError.unreadable.localizedDescription)
+                    return
+                }
+                self.refreshCatalog()
+                self.relinkToBook(bookKey: imported.id)
+            }
         }
     }
 
@@ -3270,6 +3347,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "dismissTool":
             let prevMode = state.s(path: "r.tool.mode", default: "")
             let wasTranslating = prevMode == "translate"
+            if prevMode == "relink" { pendingRelink = nil }
             if wasTranslating { translateTask?.cancel() }
             clearTextSelection()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
@@ -3281,6 +3359,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.tool.name": "",
                 "r.tool.reading": "",
                 "r.tool.nameOwn": false,
+                "r.tool.relinkMatches": [Any](),
                 "r.tool.ink": [Any](), "r.tool.undo": [Any](), "r.pdf.select": false,
             ]))
             if prevMode == "name" && nameFromVoices {
@@ -4638,7 +4717,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         func openScrapSource(bookKey: String, bookTitle: String, page: Int32, location: String) {
             _ = onMain { bridge in
-                bridge.openScrapSourceInReader(bookKey: bookKey, page: Int(page))
+                bridge.openScrapSourceInReader(bookKey: bookKey, bookTitle: bookTitle, page: Int(page))
             }
         }
     }
@@ -4696,8 +4775,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return id
     }
 
-    private func openScrapSourceInReader(bookKey: String, page: Int) {
-        if let uiId = idByBookKey[bookKey] {
+    private func openScrapSourceInReader(bookKey: String, bookTitle: String = "", page: Int) {
+        if let uiId = idByBookKey[bookKey],
+           let book = bookById[uiId],
+           FileManager.default.fileExists(atPath: store.bookFile(book).path) {
             if uiId != activeBookUiId || controller.currentState().s(path: "screen", default: "") != "reader" {
                 openBook(uiId: uiId, initialPage: page)
             } else {
@@ -4708,8 +4789,92 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.scrap.full": false,
             ]))
         } else {
-            showMessage("Bu alıntının kaynağı kitaplıkta yok.")
+            let returnInfo = controller.currentState().value(path: "r.returnNote") as? [String: Any]
+            let noteId = (returnInfo?["noteId"] as? String) ?? controller.scrapbookNotebookId()
+            let entryId = (returnInfo?["entryId"] as? String) ?? ""
+            let scrapPage = (returnInfo?["scrapPage"] as? Int) ?? Int(controller.scrapbookCurrentPageIndex())
+            openRelinkDialog(PendingRelink(
+                noteId: noteId,
+                oldBookKey: bookKey,
+                oldBookTitle: bookTitle,
+                page: max(1, page),
+                entryId: entryId,
+                scrapPage: scrapPage
+            ))
         }
+    }
+
+    private func openRelinkDialog(_ request: PendingRelink) {
+        pendingRelink = request
+        let needle = request.oldBookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let otherBooks = bookById.values.filter { $0.id != request.oldBookKey }
+        let matched = otherBooks.filter { candidate in
+            needle.isEmpty
+                || candidate.title.localizedCaseInsensitiveContains(needle)
+                || needle.localizedCaseInsensitiveContains(candidate.title)
+        }
+        let candidates = (matched.isEmpty ? Array(otherBooks) : matched)
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            .prefix(12)
+        let ids = candidates.map(\.id)
+        let titles = candidates.map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? $0.filename : $0.title }
+        controller.replaceState(next: FumihaIosRootKt.openRelinkInState(
+            state: controller.currentState(),
+            missingTitle: needle,
+            matchIds: ids,
+            matchTitles: titles
+        ))
+    }
+
+    private func relinkToBook(bookKey: String) {
+        guard let request = pendingRelink,
+              let uiId = idByBookKey[bookKey],
+              let chosen = bookById[uiId] else { return }
+        pendingRelink = nil
+        let resolvedTitle = chosen.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? chosen.filename : chosen.title
+        if let db = try? store.database() {
+            if request.scrapPage != nil {
+                let pages = (try? db.studyPages(notebookId: request.noteId)) ?? []
+                let updated: [(page: Int, payload: String)] = pages.compactMap { row in
+                    guard let nextPayload = FumihaIosRootKt.relinkScrapPagesPayload(
+                        payload: row.payload,
+                        oldKey: request.oldBookKey,
+                        newKey: chosen.id,
+                        newTitle: resolvedTitle,
+                        entryId: request.entryId
+                    ) else { return nil }
+                    return (page: row.page, payload: nextPayload)
+                }
+                if !updated.isEmpty {
+                    let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                    try? db.saveStudyPages(notebookId: request.noteId, pages: updated, updatedAt: nowMs)
+                }
+                controller.relinkScrapBookKey(oldKey: request.oldBookKey, newKey: chosen.id, newTitle: resolvedTitle, entryId: request.entryId)
+            }
+            try? db.relinkStudyBook(
+                oldBookId: request.oldBookKey.isEmpty ? nil : request.oldBookKey,
+                newBookId: chosen.id,
+                newBookTitle: resolvedTitle,
+                oldBookTitle: request.oldBookTitle,
+                entryId: request.entryId.isEmpty ? nil : request.entryId
+            )
+            refreshStudyNotebooks(preferredActiveId: request.noteId)
+        }
+        _ = handleAnnotationAction(command: "dismissTool", payload: "", state: controller.currentState())
+        let noteTitle = controller.currentState().studyNotebooks().first(where: { $0.id == request.noteId })?.title ?? ""
+        openBook(uiId: uiId, initialPage: request.page)
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "r.scrap.full": false,
+            "r.returnNote": [
+                "noteId": request.noteId,
+                "noteTitle": noteTitle,
+                "page": Int32(request.page),
+                "entryId": request.entryId,
+                "scrapPage": Int32(request.scrapPage ?? 0),
+                "returnToOverlay": false,
+            ],
+        ]))
+        showMessage("Kaynak kitap yeniden ilişkilendirildi.")
     }
 
     private func loadCalibreFeed(url: URL, rememberAddress: Bool) {

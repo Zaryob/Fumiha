@@ -2773,6 +2773,72 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(reloaded.controller.currentState().b(path: "r.tool.nameOwn", default: true))
     }
 
+    @MainActor
+    func testRelinkQuoteSourceAndStudyNotebookPdfExport() async throws {
+        let suite = "fumiha.test.relink.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let pdfURL = try makeSamplePDF(named: "tanpinar.pdf", pageCount: 3, title: "Saatleri Ayarlama Enstitüsü", author: "Ahmet Hamdi Tanpınar")
+        let imported = try await store.importPDF(from: pdfURL)
+
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        bridge.controller.dispatch(action: "noteCreate:Relink Defteri")
+        let nbId = bridge.controller.currentState().s(path: "notes.active", default: "")
+        bridge.controller.dispatch(action: "noteOpen:\(nbId)")
+        bridge.controller.stageScrapQuote(
+            id: "q-missing",
+            text: "Hayri İrdal konuşmaya başladı.",
+            bookKey: "missing-old-key",
+            bookTitle: "Saatleri Ayarlama Enstitüsü",
+            page: 2,
+            location: "",
+            pageLabel: "s. 2"
+        )
+        XCTAssertTrue(bridge.controller.scrapbookPlaceAuto())
+        bridge.controller.flushScrapbook()
+        try await Task.sleep(for: .milliseconds(60))
+
+        // Trigger scrapSource for the missing key -> opens relink dialog with fuzzy match.
+        bridge.controller.dispatch(action: "scrapSource:q-missing")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "relink")
+        let matches = bridge.controller.currentState().list(path: "r.tool.relinkMatches")
+        XCTAssertFalse(matches.isEmpty)
+
+        // Select the matching book -> updates study_pages bookKey & opens reader on page 2.
+        bridge.controller.dispatch(action: "relinkSelect:\(imported.id)")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.tool.mode", default: ""), "")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
+
+        let updatedPages = try store.database().studyPages(notebookId: nbId)
+        XCTAssertTrue(updatedPages.contains { $0.payload.contains(imported.id) })
+
+        // Render Study Notebook PDF/MD/TXT export.
+        bridge.controller.scrapbookAddText(x: 60, y: 120, text: "İhracat notu")
+        bridge.controller.scrapbookCommitPenStroke(tool: "pen", width: 3, color: "#1E1D1B", pointsFlat: [40, 200, 300, 200])
+        bridge.controller.flushScrapbook()
+        let views = bridge.controller.currentScrapExportViews(notebookId: nbId)
+        XCTAssertFalse(views.isEmpty)
+
+        let pdfData = ReaderNotesExporter.renderStudyNotebookPdfData(title: "Relink Defteri", entries: views)
+        let pdfDoc = try XCTUnwrap(PDFDocument(data: pdfData))
+        XCTAssertGreaterThanOrEqual(pdfDoc.pageCount, 1)
+        let extracted = (0..<pdfDoc.pageCount).compactMap { pdfDoc.page(at: $0)?.string }.joined(separator: "\n")
+        XCTAssertTrue(extracted.contains("Relink Defteri"))
+        XCTAssertTrue(extracted.contains("Hayri İrdal"))
+        XCTAssertTrue(extracted.contains("İhracat notu"))
+
+        let md = ReaderNotesExporter.renderStudyNotebookMarkdown(title: "Relink Defteri", entries: views)
+        XCTAssertTrue(md.contains("<svg"))
+        XCTAssertTrue(md.contains("Hayri İrdal"))
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
