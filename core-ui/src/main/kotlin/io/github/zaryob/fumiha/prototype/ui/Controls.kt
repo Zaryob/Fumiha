@@ -57,7 +57,7 @@ import androidx.compose.ui.window.PopupProperties
 import java.util.Locale
 
 // Match the browser system font's control-label widths with the device's sans serif.
-private val ControlTextMetrics = TextGeometricTransform(scaleX = 1.08f)
+val ControlTextMetrics = TextGeometricTransform(scaleX = 1.08f)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -71,6 +71,8 @@ fun B(
     disabled: Boolean = false,
     sub: String? = null,
     boxed: Boolean = false,
+    /** The label's size, smaller where its longest word would otherwise be broken in two. */
+    labelSize: Int = 14,
 ) {
     val dispatch = LocalDispatch.current
     val display = tr(label)
@@ -125,8 +127,8 @@ fun B(
                 color = foreground,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
-                fontSize = 14.sp,
-                lineHeight = 16.sp,
+                fontSize = labelSize.sp,
+                lineHeight = (labelSize + 2).sp,
                 style = textStyle,
             )
         }

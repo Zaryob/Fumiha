@@ -237,7 +237,7 @@ class LibraryFlowTest {
 
         tab("Library")
         bookMenu(pdfTitle)
-        click("Remove from library")
+        click("Remove")
         capture("23-remove-book")
         click("Remove book")
         waitFor("8 books")

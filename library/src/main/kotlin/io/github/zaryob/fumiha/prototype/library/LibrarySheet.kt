@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -419,7 +420,8 @@ private fun BookInfoSheet(
             InfoAction("done", stringResource(if (book.favorite) R.string.catalog_remove_favorite else R.string.catalog_favorite), "catalog:favorite:${book.id}"),
             InfoAction("done", if (book.p == 100) "Okunmadı yap" else "Bitti işaretle", "finish:${book.id}"),
             InfoAction("share", "Paylaş", "catalog:share:${book.id}"),
-            InfoAction("trash", "Kütüphaneden kaldır", "sheet:del"),
+            // The bin says where it goes, and the sheet it opens says the file stays.
+            InfoAction("trash", "Kaldır", "sheet:del"),
         ) else listOf(
             InfoAction("open", "Aç", "open:${book.id}"),
             InfoAction("share", "Birlikte aç", "stub:Birlikte aç: yüklü okuyucular listelenir"),
@@ -430,11 +432,32 @@ private fun BookInfoSheet(
             InfoAction("share", "Paylaş", "stub:Paylaş: Android paylaşım sayfası açılır"),
             InfoAction("trash", "Sil", "sheet:del"),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            actions.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item -> B(item.icon, item.label, item.action, Modifier.weight(1f), boxed = true) }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        // On a phone four to a row broke the longer labels mid-word. Three go to a row there,
+        // and when the longest word is still wider than its button every label is a little smaller.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val perRow = if (maxWidth < 420.dp) 3 else 4
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val words = actions.flatMap { tr(it.label).split(' ') }
+            // A button's own padding and border take 22 dp of its width.
+            val room = with(density) { ((maxWidth - 8.dp * (perRow - 1)) / perRow - 22.dp).toPx() }
+            // What the measure says just fits is still now and then wrapped by a rounding.
+            val slack = with(density) { 4.dp.toPx() }
+            val style = androidx.compose.material3.LocalTextStyle.current.copy(
+                textGeometricTransform = io.github.zaryob.fumiha.prototype.ui.ControlTextMetrics,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+            val size = remember(words, room) {
+                (14 downTo 11).firstOrNull { size ->
+                    words.all { measurer.measure(it, style.copy(fontSize = size.sp), maxLines = 1).size.width <= room - slack }
+                } ?: 11
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions.chunked(perRow).forEach { row ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { item -> B(item.icon, item.label, item.action, Modifier.weight(1f).fillMaxHeight(), boxed = true, labelSize = size) }
+                        repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
