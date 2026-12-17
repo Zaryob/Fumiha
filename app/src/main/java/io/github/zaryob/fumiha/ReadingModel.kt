@@ -4414,10 +4414,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "undo" -> history.undo(before) ?: before
             "redo" -> history.redo(before) ?: before
             "clearink" -> emptyList()
-            "eraseInkBatch" -> {
-                val removed = payload.substringAfter(':').split(',').mapNotNull { it.toIntOrNull() }.toSet()
-                before.filterIndexed { index, _ -> index !in removed }
-            }
             "eraseInkAt" -> {
                 val (updated, changed) = applyEraseInkAtPayload(before, payload, state.s("r.pen.erase", "stroke"))
                 if (changed) updated else before

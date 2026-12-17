@@ -414,6 +414,12 @@ internal class Reducer(private var state: UiState) {
                 val updated = before.filterIndexed { index, _ -> index != delta }
                 if (updated != before) commitInkEdit(splitMode, updated)
             }
+            "eraseInkBatch" -> {
+                val splitMode = first == "split"
+                val removed = second.split(',').mapNotNull(String::toIntOrNull).toSet()
+                val before = list(strokeKey(splitMode))
+                commitInkEdit(splitMode, before.filterIndexed { index, _ -> index !in removed })
+            }
             "eraseInkAt" -> {
                 val splitMode = first == "split"
                 val before = list(strokeKey(splitMode))

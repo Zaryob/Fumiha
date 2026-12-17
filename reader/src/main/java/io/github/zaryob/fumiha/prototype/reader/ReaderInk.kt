@@ -434,11 +434,8 @@ internal fun InkLayer(
                         if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
                             dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
-                        } else if (state.catalog != null) {
+                        } else if (gesture.erased.isNotEmpty()) {
                             dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
-                        } else {
-                            val key = if (split) "erasesplit" else "eraseink"
-                            gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
                         }
                     } else if (tool == "fill") {
                         val surface = if (split) "split" else "page"

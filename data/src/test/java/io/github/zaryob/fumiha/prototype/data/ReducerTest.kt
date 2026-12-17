@@ -31,6 +31,22 @@ class ReducerTest {
         assertEquals(1f, inkStrokeOpacity(fountain.kind, fountain.w))
     }
 
+    @Test fun oneEraserGestureIsOneUndoOnItsOwnSheet() {
+        var state = initialCatalogState().update("r.book" to 3, "r.page" to 2)
+        for (command in listOf("ink", "inksplit")) {
+            for (x in 1..3) state = state.reduce("$command:3:#1E1D1B:$x,20 $x,60:pen")
+        }
+        for (split in listOf(false, true)) {
+            val sheet = if (split) "split" else "page"
+            val erased = state.reduce("eraseInkBatch:$sheet:0,2,0")
+            assertEquals(listOf(state.ink(split)[1]), erased.ink(split))
+            assertEquals(state.ink(!split), erased.ink(!split))
+            val restored = erased.reduce("undo:$sheet")
+            assertEquals(state.ink(split), restored.ink(split))
+            assertEquals(erased.ink(split), restored.reduce("redo:$sheet").ink(split))
+        }
+    }
+
     @Test fun epubInkIsKeptWithTheLayoutItWasWrittenIn() {
         val small = epubInkLayout("fontSize=1.0|1404x1872")
         val large = epubInkLayout("fontSize=1.4|1404x1872")
