@@ -22,13 +22,31 @@ import org.readium.r2.shared.util.resource.TransformingResource
  * every saved highlight stop matching the page the moment hyphenation was turned on.
  *
  * The rules are [TurkishHyphens]'; this script repeats them in JavaScript and must be kept in step.
+ *
+ * The same script carries out [EpubAutoAlignment]: on automatic alignment it measures the page and
+ * adds the class `fh-justify` to the root element when justified text would look good, and again
+ * whenever Readium changes the page's settings or the page is resized.
  */
 internal fun epubHyphenationScript(bookLanguage: String?): String = EPUB_HYPHENATION_SCRIPT
-    .replace("/*BOOK*/", org.json.JSONObject.quote(bookLanguage.orEmpty()))
+    .replace("/*BOOK*/", jsQuote(bookLanguage.orEmpty()))
     .replace("/*VOWELS*/", jsString(TurkishHyphens.VOWELS))
     .replace("/*MIN_WORD*/", TurkishHyphens.MIN_WORD.toString())
     .replace("/*MIN_SIDE*/", TurkishHyphens.MIN_SIDE.toString())
-    .replace("/*URL*/", org.json.JSONObject.quote(TurkishHyphens.URL_LIKE.pattern))
+    .replace("/*URL*/", jsQuote(TurkishHyphens.URL_LIKE.pattern))
+    .replace("/*MIN_CHARS*/", EpubAutoAlignment.MIN_CHARS_PER_LINE.toString())
+
+/** [text] as a double-quoted JavaScript string, safe to put inside a script element too. */
+private fun jsQuote(text: String) = buildString {
+    append('"')
+    for (c in text) when {
+        c == '"' || c == '\\' -> append('\\').append(c)
+        c == '\n' -> append("\\n")
+        c == '\r' -> append("\\r")
+        c == '<' || c == '>' || c == '&' || c.code < 32 || c.code > 126 -> append("\\u%04x".format(c.code))
+        else -> append(c)
+    }
+    append('"')
+}
 
 private fun jsString(text: String) = text.map {
     if (it.code < 128) it.toString() else "\\u%04x".format(it.code)
@@ -39,19 +57,18 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
   var root = document.documentElement;
   if (book && !root.getAttribute('lang') && !root.getAttribute('xml:lang')) root.setAttribute('lang', book);
   var TURKISH = /^tr(?:[-_]|${'$'})/i;
-  function run() {
-    if (!document.body) return;
+  var SKIP = 'pre,code,kbd,samp,var,script,style,svg,math,textarea,title';
+  function turkish(el) {
+    for (; el && el.nodeType === 1; el = el.parentNode) {
+      var l = el.getAttribute('lang') || el.getAttribute('xml:lang');
+      if (l) return TURKISH.test(l);
+    }
+    return TURKISH.test(book);
+  }
+  function hyphenate() {
     if (!TURKISH.test(book) && !document.querySelector('[lang^="tr" i],[xml\\:lang^="tr" i]')) return;
     var VOWELS = /*VOWELS*/, MIN_WORD = /*MIN_WORD*/, MIN_SIDE = /*MIN_SIDE*/;
     var LATIN = /^\p{Script=Latin}+${'$'}/u, WORD = /[\p{L}\p{Nd}\p{Mn}]+/gu, URL_LIKE = new RegExp(/*URL*/, 'u');
-    var SKIP = 'pre,code,kbd,samp,var,script,style,svg,math,textarea,title';
-    function turkish(el) {
-      for (; el && el.nodeType === 1; el = el.parentNode) {
-        var l = el.getAttribute('lang') || el.getAttribute('xml:lang');
-        if (l) return TURKISH.test(l);
-      }
-      return TURKISH.test(book);
-    }
     function breaks(w) {
       if (w.length < MIN_WORD || !LATIN.test(w)) return [];
       var v = [], out = [], i;
@@ -104,6 +121,92 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
       frag.appendChild(document.createTextNode(n.data.slice(from)));
       n.parentNode.replaceChild(frag, n);
     });
+  }
+  var MIN_CHARS = /*MIN_CHARS*/, dictionary = false;
+  function blocks() {
+    var list = document.body.querySelectorAll('p,li,blockquote,dd,div'), out = [];
+    for (var i = 0; i < list.length && i < 400 && out.length < 12; i++) {
+      var el = list[i], text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (text.length < 80 || el.closest(SKIP) || el.querySelector('p,li,div,ul,ol,table,blockquote,section,pre')) continue;
+      var cs = getComputedStyle(el), width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (!(width > 0) || (cs.textAlign !== 'start' && cs.textAlign !== 'left' && cs.textAlign !== 'justify')) continue;
+      out.push({ el: el, cs: cs, text: text, width: width });
+    }
+    return out;
+  }
+  function charsPerLine(list) {
+    var probe = document.createElement('span'), found = [];
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;left:0;top:0;margin:0;padding:0;border:0';
+    root.appendChild(probe);
+    list.forEach(function (b) {
+      var sample = b.text.slice(0, 160), s = probe.style;
+      s.fontFamily = b.cs.fontFamily; s.fontSize = b.cs.fontSize; s.fontWeight = b.cs.fontWeight;
+      s.fontStyle = b.cs.fontStyle; s.letterSpacing = b.cs.letterSpacing; s.textTransform = b.cs.textTransform;
+      probe.textContent = sample;
+      var w = probe.getBoundingClientRect().width;
+      if (w > 0) found.push(b.width / (w / sample.length));
+    });
+    root.removeChild(probe);
+    found.sort(function (a, b) { return a - b; });
+    return found.length ? found[found.length >> 1] : 0;
+  }
+  function breaksNatively(list) {
+    if (dictionary) return true;
+    var lang = root.getAttribute('lang') || root.getAttribute('xml:lang') || book;
+    if (!lang) return false;
+    var seen = {}, words = [];
+    list.forEach(function (b) {
+      (b.text.match(/\p{L}{9,16}/gu) || []).forEach(function (w) {
+        w = w.toLowerCase();
+        if (!seen[w] && words.length < 10) { seen[w] = 1; words.push(w); }
+      });
+    });
+    if (!words.length) return false;
+    var probe = document.createElement('div'), s = probe.style;
+    probe.setAttribute('lang', lang);
+    s.cssText = 'position:absolute;visibility:hidden;left:0;top:0;width:3em;margin:0;padding:0;border:0;' +
+      'font-size:16px;line-height:1.2;overflow-wrap:normal;word-break:normal;text-align:left';
+    s.fontFamily = getComputedStyle(document.body).fontFamily;
+    probe.textContent = words.join(' ');
+    root.appendChild(probe);
+    s.hyphens = s.webkitHyphens = 'manual';
+    var plain = probe.offsetHeight;
+    s.hyphens = s.webkitHyphens = 'auto';
+    dictionary = probe.offsetHeight > plain;
+    root.removeChild(probe);
+    return dictionary;
+  }
+  function align() {
+    var inline = root.getAttribute('style') || '';
+    if (!document.body || !/readium-advanced-on/.test(inline) || !/--USER__textAlign:\s*start/.test(inline) ||
+        getComputedStyle(root).writingMode !== 'horizontal-tb' || getComputedStyle(root).direction !== 'ltr') {
+      root.classList.remove('fh-justify');
+      return;
+    }
+    var list = blocks();
+    if (!list.length) return;
+    var hyphenating = /--USER__bodyHyphens:\s*auto/.test(inline);
+    var breakable = hyphenating && (turkish(root) || breaksNatively(list));
+    root.classList.toggle('fh-justify', breakable || charsPerLine(list) >= MIN_CHARS);
+  }
+  function watch() {
+    var style = document.createElement('style');
+    style.textContent = 'body p,body li,body blockquote{text-wrap:pretty;hyphenate-limit-chars:6 3 2}' +
+      ':root.fh-justify{text-justify:inter-word}' +
+      ':root.fh-justify[style*="readium-advanced-on"][style*="--USER__textAlign"]{text-align:justify}';
+    document.head.appendChild(style);
+    var timer = 0;
+    function later() { clearTimeout(timer); timer = setTimeout(align, 30); }
+    new MutationObserver(later).observe(root, { attributes: true, attributeFilter: ['style'] });
+    window.addEventListener('resize', later);
+    window.addEventListener('load', later);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+    align();
+  }
+  function run() {
+    if (!document.body) return;
+    hyphenate();
+    watch();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();"""

@@ -4,7 +4,6 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
-import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.shared.ExperimentalReadiumApi
 
@@ -15,7 +14,7 @@ internal val epubAppearanceDefaults = mapOf(
     "r.f.weight" to 400.0,
     "r.f.line" to 1.55,
     "r.f.margin" to 56.0,
-    "r.a.align" to "justify",
+    "r.a.align" to EpubAutoAlignment.AUTO,
     "r.a.cols" to "auto",
     "r.a.hyph" to true,
     "r.a.indent" to false,
@@ -36,9 +35,15 @@ internal fun epubThemeKey(state: UiState): String? = when (state.readingBackgrou
  * The EPUB look the reader's settings ask for. [landscape] is whether the book view is wider than
  * it is tall: there "auto" lays the text in two columns, and upright in one. Readium's own "auto"
  * went by width alone and set two columns upright on a large E Ink screen. [vertical] lays a
- * Japanese or Chinese book in vertical lines.
+ * Japanese or Chinese book in vertical lines. [keepJustified] is a book whose "automatic" alignment
+ * stays justified, see [EpubAutoAlignment.textAlign].
  */
-internal fun epubPreferences(state: UiState, landscape: Boolean = false, vertical: Boolean = false) = EpubPreferences(
+internal fun epubPreferences(
+    state: UiState,
+    landscape: Boolean = false,
+    vertical: Boolean = false,
+    keepJustified: Boolean = vertical,
+) = EpubPreferences(
     fontFamily = when (state.s("r.f.family")) {
         "sans" -> FontFamily.SANS_SERIF
         "mono" -> FontFamily.MONOSPACE
@@ -54,7 +59,7 @@ internal fun epubPreferences(state: UiState, landscape: Boolean = false, vertica
     fontWeight = state.n("r.f.weight", 400.0).takeUnless { it == 400.0 }?.div(400.0),
     lineHeight = state.n("r.f.line", 1.55),
     pageMargins = state.n("r.f.margin", 56.0) / 56,
-    textAlign = if (state.s("r.a.align") == "left") TextAlign.LEFT else TextAlign.JUSTIFY,
+    textAlign = EpubAutoAlignment.textAlign(state.s("r.a.align"), keepJustified),
     columnCount = when (state.s("r.a.cols")) {
         "1" -> ColumnCount.ONE
         "2" -> ColumnCount.TWO

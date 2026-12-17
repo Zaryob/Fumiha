@@ -123,7 +123,7 @@ internal fun FlowPage(
         fontSize = fontPoints.sp,
         lineHeight = (fontPoints * state.n("r.f.line")).sp,
         fontWeight = FontWeight(state.i("r.f.weight", 400)),
-        textAlign = if (state.s("r.a.align") == "justify") TextAlign.Justify else TextAlign.Left,
+        textAlign = if (state.s("r.a.align") != "left") TextAlign.Justify else TextAlign.Left,
         textDirection = if (state.s("r.a.dir") == "rtl") TextDirection.Rtl else TextDirection.Ltr,
         hyphens = if (state.b("r.a.hyph")) Hyphens.Auto else Hyphens.None,
         letterSpacing = state.n("r.a.letter").sp,

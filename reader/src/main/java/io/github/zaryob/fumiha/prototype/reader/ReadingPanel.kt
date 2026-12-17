@@ -1412,7 +1412,7 @@ private fun LookFlow(state: UiState) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Option("Başlık yazı tipi", Modifier.weight(1f)) { StateSegment(state, "r.a.head", "serif" to "Serif", "sans" to "Sans") }
-                Option("Hizalama", Modifier.weight(1f)) { StateSegment(state, "r.a.align", "left" to "Sola", "justify" to "İki yana") }
+                Option("Hizalama", Modifier.weight(1f)) { StateSegment(state, "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana") }
             }
             MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Option("Heceleme", Modifier.weight(1f)) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
@@ -1457,7 +1457,7 @@ private fun LiveSpacingControls(state: UiState) {
 @Composable
 private fun LiveTextLayoutControls(state: UiState) {
     ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
-    LabeledSegment(state, "Hizalama", "r.a.align", "left" to "Sola", "justify" to "İki yana")
+    LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
     LabeledSegment(state, "Sütun", "r.a.cols", "auto" to "Otomatik", "1" to "Tek", "2" to "Çift")
     Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
     Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
