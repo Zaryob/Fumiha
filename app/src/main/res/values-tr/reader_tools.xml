@@ -311,6 +311,7 @@
     <string name="scrap_notebook_name">Defter adı</string>
     <string name="scrap_template_this_page">Bu sayfa</string>
     <string name="scrap_template_whole_notebook">Tüm defter</string>
+    <string name="scrap_template_every_page">Kendi kâğıdı olan sayfalar da</string>
     <string name="scrap_template_reset_default">Defter varsayılanına dön</string>
     <string name="scrap_template_summary">Kağıt: %1$s  ·  Kapak: %2$s</string>
     <string name="scrap_cat_recent">En Son</string>

@@ -174,6 +174,7 @@ internal fun NotebookTemplatePickerPane(
     modifier: Modifier = Modifier,
 ) {
     var wholeNotebook by rememberSaveable { mutableStateOf(false) }
+    var everyPage by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(PaperTemplateCategory.GENERAL) }
     val book = model.scrapbook
     // An import can finish after the user has turned the page or switched notebooks.
@@ -181,7 +182,7 @@ internal fun NotebookTemplatePickerPane(
     val currentOnClose by rememberUpdatedState(onClose)
     fun apply(id: String, toNotebook: Boolean) {
         if (book.notebookId != target.first) return
-        if (toNotebook) model.applyTemplateToNotebook(id)
+        if (toNotebook) model.applyTemplateToNotebook(id, everyPage = everyPage && book.hasOwnPapers)
         else if (book.pageIndex == target.second) model.applyTemplateToCurrentPage(id)
         currentOnClose()
     }
@@ -208,6 +209,12 @@ internal fun NotebookTemplatePickerPane(
             ScopeButton(stringResource(R.string.scrap_template_whole_notebook), wholeNotebook, "template-scope-notebook") {
                 wholeNotebook = true
                 if (tab == PaperTemplateCategory.COVER) tab = PaperTemplateCategory.GENERAL
+            }
+            // Pages given a paper of their own keep it, unless asked otherwise.
+            if (wholeNotebook && book.hasOwnPapers) {
+                ScopeButton(stringResource(R.string.scrap_template_every_page), everyPage, "template-scope-every-page") {
+                    everyPage = !everyPage
+                }
             }
             if (!wholeNotebook && pageTemplate != null) {
                 PickerButton(null, stringResource(R.string.scrap_template_reset_default),

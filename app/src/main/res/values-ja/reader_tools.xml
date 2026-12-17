@@ -309,6 +309,7 @@
     <string name="scrap_notebook_name">ノート名</string>
     <string name="scrap_template_this_page">このページ</string>
     <string name="scrap_template_whole_notebook">ノート全体</string>
+    <string name="scrap_template_every_page">個別の用紙のページも</string>
     <string name="scrap_template_reset_default">ノートの既定を使用</string>
     <string name="scrap_template_summary">用紙：%1$s  ·  表紙：%2$s</string>
     <string name="scrap_cat_recent">最近使用</string>

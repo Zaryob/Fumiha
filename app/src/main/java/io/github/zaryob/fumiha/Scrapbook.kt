@@ -708,6 +708,23 @@ internal class ScrapbookController(
         edit(remember = true) { it.copy(template = normalized) }
     }
 
+    /**
+     * Lets every page take the notebook's paper again: a page given a paper of its own loses it,
+     * as one step that can be undone. A cover stays, since it is not paper.
+     */
+    fun clearPageTemplates() {
+        if (!loaded) return
+        finishEditing()
+        val updated = pages.map { page ->
+            if (page.template != null && !isCoverTemplateId(page.template)) page.copy(template = null) else page
+        }
+        if (updated != pages.toList()) changeLayout(updated, pageIndex)
+    }
+
+    /** Whether some page has a paper of its own, other than a cover. */
+    val hasOwnPapers: Boolean
+        get() = pages.any { it.template != null && !isCoverTemplateId(it.template) }
+
     /** Keeps the page as it is now as one undo step, for an edit that then changes it many times. */
     fun checkpoint() {
         if (loaded && pageIndex in pages.indices) remember(pages[pageIndex])

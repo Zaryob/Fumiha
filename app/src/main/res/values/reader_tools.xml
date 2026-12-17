@@ -311,6 +311,7 @@
     <string name="scrap_notebook_name">Notebook name</string>
     <string name="scrap_template_this_page">This page</string>
     <string name="scrap_template_whole_notebook">Whole notebook</string>
+    <string name="scrap_template_every_page">Pages with their own paper too</string>
     <string name="scrap_template_reset_default">Use notebook default</string>
     <string name="scrap_template_summary">Paper: %1$s  ·  Cover: %2$s</string>
     <string name="scrap_cat_recent">Recent</string>

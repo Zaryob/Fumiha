@@ -661,6 +661,26 @@ class ScrapbookTest {
                 withTimeout(5_000) { while (model.state.noteTemplate() != "ruled") delay(25) }
                 assertEquals("ruled", model.state.noteTemplate())
             }
+
+            // A page with a paper of its own keeps it, unless every page is asked to change.
+            compose.onNodeWithTag("scrapbook-more").performClick()
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-scope-page").performClick()
+            compose.onNodeWithTag("scrapbook-template-cornell").performClick()
+            compose.waitForIdle()
+            assertEquals("cornell", model.scrapbook.page.template)
+            compose.onNodeWithTag("scrapbook-more").performClick()
+            compose.onNodeWithTag("scrapbook-template-button").performClick()
+            compose.onNodeWithTag("template-scope-notebook").performClick()
+            compose.onNodeWithTag("template-scope-every-page").performClick()
+            compose.onNodeWithTag("scrapbook-template-grid").performClick()
+            compose.waitForIdle()
+            withContext(Dispatchers.Main) {
+                withTimeout(5_000) { while (model.state.noteTemplate() != "grid") delay(25) }
+                assertNull(model.scrapbook.page.template)
+                model.scrapbook.undo()
+                assertEquals("cornell", model.scrapbook.page.template)
+            }
         } finally {
             createdId?.let { id -> withContext(Dispatchers.Main) { model.dispatch("noteDelete:$id"); model.dispatch("notePurge:$id"); delay(100) } }
         }

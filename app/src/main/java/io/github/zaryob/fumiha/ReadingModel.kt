@@ -329,10 +329,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         loadNotebookPreviews()
     }
 
-    fun applyTemplateToNotebook(template: String) {
+    /** Makes [template] the notebook's paper; with [everyPage], pages with a paper of their own take it too. */
+    fun applyTemplateToNotebook(template: String, everyPage: Boolean = false) {
         val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
         dispatch("noteTemplate:$clean")
         recordRecentTemplate(clean)
+        if (everyPage) {
+            scrapbook.clearPageTemplates()
+            loadNotebookPreviews()
+        }
     }
 
     fun importCustomTemplate(uri: Uri, onImported: ((String) -> Unit)? = null) {
