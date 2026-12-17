@@ -161,6 +161,13 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.sub", null)
             }
             "penSphere" -> penSphere()
+            "penStart" -> {
+                save("r.pen.on", true)
+                save("r.pen.expanded", true)
+                save("r.pen.sub", null)
+                save("r.quickOpen", false)
+                menu(false)
+            }
             // A touch on the page folds the pen's bars and panels back into the pen button.
             "penFold" -> penFold()
             "penDock" -> {

@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.TextStyle
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -159,6 +161,7 @@ internal fun BoxScope.FloatingTools(
     val tool = state.s("r.pen.tool")
     val sphereLabel = stringResource(R.string.reader_pen_sphere)
     val fillModeLabel = if (penOn && tool == "fill") stringResource(R.string.reader_pen_fill) else null
+    val compact = viewportWidth < 600.dp || LocalConfiguration.current.smallestScreenWidthDp < 600
     val upper = savedY < .5f
     // Where the button was last laid out, so a drag starts from it and ends as a saved fraction.
     val geometry = remember { IntArray(4) }
@@ -189,7 +192,8 @@ internal fun BoxScope.FloatingTools(
                             drag = (drag ?: Offset.Zero) + amount
                         }
                     }
-                    .padding(14.dp)
+                    .alpha(if (compact && !penOn && !open) 0.72f else 1f)
+                    .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(Paper)

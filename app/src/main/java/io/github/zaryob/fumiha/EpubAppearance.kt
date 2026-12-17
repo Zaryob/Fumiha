@@ -7,13 +7,17 @@ import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.shared.ExperimentalReadiumApi
 
-internal val epubAppearanceDefaults = mapOf(
+internal const val PHONE_MARGIN_DEFAULT = 24.0
+internal const val TABLET_MARGIN_DEFAULT = 56.0
+
+/** Default EPUB typography values; phones start with narrower margins so lines stay comfortable. */
+internal fun epubAppearanceDefaults(phone: Boolean = false): Map<String, Any> = mapOf(
     "r.theme" to "Varsayılan",
     "r.f.size" to 19.0,
     "r.f.family" to "serif",
     "r.f.weight" to 400.0,
     "r.f.line" to 1.55,
-    "r.f.margin" to 56.0,
+    "r.f.margin" to if (phone) PHONE_MARGIN_DEFAULT else TABLET_MARGIN_DEFAULT,
     "r.a.align" to EpubAutoAlignment.AUTO,
     "r.a.cols" to "auto",
     "r.a.hyph" to true,
@@ -22,6 +26,19 @@ internal val epubAppearanceDefaults = mapOf(
     "r.a.letter" to 0.0,
     "r.a.nopub" to true,
 )
+
+internal val epubAppearanceDefaults = epubAppearanceDefaults(phone = false)
+
+/** Whether automatic EPUB columns should split into two columns at this view size. */
+internal fun shouldUseTwoColumns(
+    widthPx: Int,
+    heightPx: Int,
+    density: Float,
+    smallestScreenWidthDp: Int,
+    minTwoColumnDp: Int = 700,
+): Boolean = smallestScreenWidthDp >= 600 &&
+    widthPx > heightPx &&
+    widthPx >= minTwoColumnDp * density
 
 internal fun epubThemeKey(state: UiState): String? = when (state.readingBackground()) {
     "night" -> "dark"

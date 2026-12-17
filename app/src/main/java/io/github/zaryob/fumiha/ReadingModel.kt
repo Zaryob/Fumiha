@@ -4643,9 +4643,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }.apply()
     }
 
+    private fun isPhoneScreen(): Boolean =
+        getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
+
     private fun loadTypography(book: Book?) {
         val prefix = book?.let(::typographyPrefix)
-        state = state.update(*epubAppearanceDefaults.map { (key, default) ->
+        val defaults = epubAppearanceDefaults(isPhoneScreen())
+        state = state.update(*defaults.map { (key, default) ->
             val global = preferences.getString(key, null)
             val raw = prefix?.let { preferences.getString(it + key, global) } ?: global
             key to when (default) {
@@ -4772,7 +4776,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val tools = preferences.getString("r.qb", null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
         }
-        val globalTypography = epubAppearanceDefaults.map { (key, default) ->
+        val phone = isPhoneScreen()
+        val globalTypography = epubAppearanceDefaults(phone).map { (key, default) ->
             val raw = preferences.getString(key, null)
             key to when (default) {
                 is Double -> raw?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: default
@@ -4816,7 +4821,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             *restoreCustomThemes(),
             "r.menuHint" to !preferences.getBoolean("readerMenuSeen", false),
             "r.adv" to preferences.getBoolean("r.adv", false),
-            "r.quick" to preferences.getBoolean("r.quick", true),
+            "r.quick" to preferences.getBoolean("r.quick", !phone),
             "r.qb" to (tools ?: defaults.strings("r.qb")).filter { it in liveReaderQuickTools }.distinct().take(QUICK_TOOL_LIMIT),
             "r.fab.x" to preferences.getFloat("r.fab.x", Float.NaN).takeIf { it.isFinite() }?.toDouble(),
             "r.fab.y" to preferences.getFloat("r.fab.y", Float.NaN).takeIf { it.isFinite() }?.toDouble(),
@@ -4827,7 +4832,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.splitSwap" to preferences.getBoolean("r.splitSwap", false),
             // On a phone two panes beside each other are each too narrow to read; one above the other is not.
             "r.splitStyle" to (preferences.getString("r.splitStyle", null)?.takeIf { it == "h" || it == "v" }
-                ?: if (getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600) "v" else "h"),
+                ?: if (phone) "v" else "h"),
             "r.pen.palm" to preferences.getBoolean("r.pen.palm", false),
             // On was the first build's default and was saved without being chosen, so it is dropped once.
             "r.pen.scribbleErase" to run {

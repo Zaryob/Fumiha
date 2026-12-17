@@ -62,6 +62,7 @@
     <string name="reader_return_to_note">%1$s Notuna Dön</string>
     <string name="reader_return_to_study_note">Çalışma Notuna Dön</string>
     <string name="reader_pen_sphere">Kalem araç çubuğu</string>
+    <string name="reader_pen_mode">Kalem</string>
     <string name="reader_pen_collapse">Kalem çubuğunu daralt</string>
     <string name="reader_pen_done">Bitti</string>
     <string name="reader_pen_palm_lock">Dokunma kilidi</string>

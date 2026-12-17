@@ -1586,7 +1586,14 @@ class ReadingActivity : FragmentActivity() {
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         var epubSize by remember { mutableStateOf(IntSize.Zero) }
-        val preferences = epubPreferences(state, landscape = epubSize.width > epubSize.height && epubSize.width >= TWO_COLUMN_WIDTH * resources.displayMetrics.density, vertical = document.publication.isVerticalCjk(), keepJustified = document.publication.keepsJustified())
+        val landscape = shouldUseTwoColumns(
+            widthPx = epubSize.width,
+            heightPx = epubSize.height,
+            density = resources.displayMetrics.density,
+            smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp,
+            minTwoColumnDp = TWO_COLUMN_WIDTH,
+        )
+        val preferences = epubPreferences(state, landscape = landscape, vertical = document.publication.isVerticalCjk(), keepJustified = document.publication.keepsJustified())
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {

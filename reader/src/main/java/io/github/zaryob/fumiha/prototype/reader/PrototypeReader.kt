@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -475,10 +476,13 @@ private fun ReadingScreen(
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
                 val penAllowed = penSupported || (!live && pen)
+                val compactScreen = LocalConfiguration.current.smallestScreenWidthDp < 600
                 val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
-                // The pen button stays on the page whenever it can be used, so the pen and the tool
-                // bar are one tap away.
-                val showFloating = !toolOpen && (penAllowed || state.b("r.quick")) && !hideCollapsedSphere &&
+                // The pen button stays on the page whenever it can be used on tablets; on phones
+                // we keep it off the text unless the pen is active or quick tools are turned on.
+                val showFloating = !toolOpen &&
+                    (if (compactScreen) (pen || state.b("r.quick")) else (penAllowed || state.b("r.quick"))) &&
+                    !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
                 if (showFloating && expanded && penAllowed && !sideDock) {
