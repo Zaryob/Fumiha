@@ -161,7 +161,6 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
         return try {
             OpenPdf(
                 PdfRenderer(descriptor), stamp = stat?.let { "${it.st_mtime}:${it.st_size}" },
-                revision = stat?.let { "${it.st_dev}:${it.st_ino}:${it.st_mtime}:${it.st_size}" },
                 reopen = { resolver.openFileDescriptor(uri, "r") },
             )
         } catch (_: IllegalArgumentException) {
@@ -223,12 +222,9 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
     }
 }
 
-/**
- * [stamp] tells one state of the file from another. [revision] did so before, but it holds the
- * device's number for the storage, which is another after every restart of the phone.
- */
+/** [stamp] tells one state of the file from another. */
 internal class OpenPdf(
-    val renderer: PdfRenderer, private val copy: File? = null, val stamp: String? = null, val revision: String? = null,
+    val renderer: PdfRenderer, private val copy: File? = null, val stamp: String? = null,
     /** The same file once more, for another reader of it. */
     val reopen: () -> ParcelFileDescriptor? = { null },
 ) : Closeable {

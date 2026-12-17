@@ -318,15 +318,15 @@ class ReaderToolsTest {
             val mark = ReaderAnnotation("scan-mark", selection, "", false)
             assertEquals(mark, ReaderAnnotation.decode(mark.id, mark.encode()))
 
-            val legacyCache = files.newFolder()
-            legacyCache.resolve("ocr1:${book.id}:${book.modified}:${book.size}:${pdf.sourceRevision}:1".digest() + ".txt")
-                .writeText(result.text)
-            val legacyReader = PdfPageTextReader(context, legacyCache)
-            val old = legacyReader.searchCached(book, pdf, "coast", emptyList(), 5).single()
-            assertTrue(old.needsOcrAnchor)
-            assertEquals(1, old.page)
-            legacyReader.ocrBatch().use { assertEquals(PdfOcrPage.Cached, legacyReader.prepareOcrPage(book, pdf, 1, it)) }
-            assertEquals(listOf(1..1), legacyReader.ocrCoverage(book, pdf))
+            // Pages an earlier version recognised are recognised again.
+            val earlierCache = files.newFolder()
+            val earlier = earlierCache.resolve("ocr4:" + "earlier".digest()).apply { mkdirs() }
+            cached.copyTo(earlier.resolve("1.json"))
+            val legacy = earlierCache.resolve("earlier".digest() + ".txt").apply { writeText(result.text) }
+            val earlierReader = PdfPageTextReader(context, earlierCache)
+            assertTrue(earlierReader.searchCached(book, pdf, "coast", emptyList(), 5).isEmpty())
+            assertFalse(earlier.exists() || legacy.exists())
+            assertEquals(emptyList<IntRange>(), earlierReader.ocrCoverage(book, pdf))
 
             reader.ocrBatch().use { batch ->
                 assertEquals(PdfOcrPage.Recognized, reader.prepareOcrPage(book, pdf, 2, batch))

@@ -240,7 +240,6 @@ internal data class TextTarget(
     val text: String,
     val locator: String? = null,
     val boxes: List<RectF> = emptyList(),
-    val needsOcrAnchor: Boolean = false,
 )
 
 internal fun PageBox.rect() = RectF(left, top, right, bottom)
@@ -254,7 +253,6 @@ internal class PdfDocument private constructor(
     private val source: OpenPdf,
     outline: List<PdfOutlineEntry>,
 ) : FixedPageDocument {
-    val sourceRevision get() = source.revision
     val sourceStamp get() = source.stamp
     val sessionCacheKey by lazy { java.util.UUID.randomUUID().toString() }
     override val timeline = DocumentTimeline(

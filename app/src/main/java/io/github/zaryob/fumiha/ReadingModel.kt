@@ -2712,7 +2712,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     state = state.update("r.pdf.layout" to "crop", "r.pdf.column" to 0, "r.pdf.panX" to 0, "r.pdf.panY" to 0)
                 }
                 focusPdfTarget(target)
-                if (target.needsOcrAnchor) resolveLegacyOcrAnchor(target)
             }
         }
         textFocus = target
@@ -2723,22 +2722,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         textFocus = target
         pendingPdfReveal = target.takeIf { it.boxes.isNotEmpty() }
         currentPdf(includePan = true)?.let { (viewport, frame) -> revealPdfAnchor(viewport, frame) }
-    }
-
-    private fun resolveLegacyOcrAnchor(target: TextTarget) {
-        val pdf = document as? PdfDocument ?: return
-        val book = readingBook ?: return
-        val query = state.s("r.find").trim()
-        pdfSelectionJob = viewModelScope.launch {
-            val anchor = try {
-                pdfTextReader.read(book, pdf, target.page).findText(target.page, query, 1).firstOrNull()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
-            if (anchor != null && document === pdf && textFocus === target) focusPdfTarget(anchor)
-        }
     }
 
     private fun revealPdfAnchor(viewport: PdfViewport, frame: PdfFrame): Boolean {
