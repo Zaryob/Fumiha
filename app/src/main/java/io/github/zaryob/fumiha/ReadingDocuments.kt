@@ -632,7 +632,6 @@ internal class PdfDocument private constructor(
 }
 
 private fun PdfRenderer.Page.contentBounds(): RectF {
-    val full = RectF(0f, 0f, width.toFloat(), height.toFloat())
     val factor = 192f / maxOf(width, height)
     val sampleWidth = (width * factor).roundToInt().coerceAtLeast(1)
     val sampleHeight = (height * factor).roundToInt().coerceAtLeast(1)
@@ -645,25 +644,8 @@ private fun PdfRenderer.Page.contentBounds(): RectF {
     } finally {
         sample.recycle()
     }
-    val rows = IntArray(sampleHeight)
-    val columns = IntArray(sampleWidth)
-    for (y in 0 until sampleHeight) for (x in 0 until sampleWidth) {
-        val pixel = pixels[y * sampleWidth + x]
-        if (Color.red(pixel) < 225 || Color.green(pixel) < 225 || Color.blue(pixel) < 225) {
-            rows[y]++
-            columns[x]++
-        }
-    }
-    val left = columns.indexOfFirst { it >= 2 }
-    val top = rows.indexOfFirst { it >= 2 }
-    if (left == -1 || top == -1) return full
-    val right = columns.indexOfLast { it >= 2 }
-    val bottom = rows.indexOfLast { it >= 2 }
-    if (right - left < 4 || bottom - top < 4) return full
-    return RectF(
-        ((left - 3) / factor).coerceAtLeast(0f), ((top - 3) / factor).coerceAtLeast(0f),
-        ((right + 4) / factor).coerceAtMost(full.right), ((bottom + 4) / factor).coerceAtMost(full.bottom),
-    )
+    val box = PdfAutoCrop.detectContentBounds(pixels, sampleWidth, sampleHeight, width.toFloat(), height.toFloat())
+    return RectF(box.left, box.top, box.right, box.bottom)
 }
 
 internal class EpubDocument private constructor(
