@@ -29,6 +29,7 @@ import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.StrokeInput
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
+import io.github.zaryob.fumiha.engine.recordsInkTilt
 import io.github.zaryob.fumiha.engine.usesPressureWidth
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
@@ -83,6 +84,10 @@ private class InkView(
 ) : View(context) {
     var onFingerTap: ((Offset) -> Unit)? = null
     private val pressurePen = usesPressureWidth(tool)
+    private val inkColor = color
+    // The tips the app draws itself, drawn while written exactly as they will be kept.
+    private val software = SoftwareInk.draws(tool)
+    private val leaning = recordsInkTilt(tool)
     private val brush = Brush.createWithColorIntArgb(
         if (pressurePen) StockBrushes.pressurePen() else StockBrushes.marker(), color, widthPx, 0.1f,
     )
@@ -157,7 +162,7 @@ private class InkView(
             elapsed = 0L
             moved = false
             leftPaper = false
-            record(origin.x, origin.y, event.getPressure(index), downTime)
+            record(origin.x, origin.y, event.getPressure(index), downTime, tilt(event, index, -1))
             if (samples.isNotEmpty() && (stylus || onFingerTap == null)) begin()
             return true
         }
@@ -177,9 +182,9 @@ private class InkView(
         if (drawing) {
             for (h in 0 until event.historySize) {
                 record(event.getHistoricalX(i, h), event.getHistoricalY(i, h),
-                    event.getHistoricalPressure(i, h), event.getHistoricalEventTime(h))
+                    event.getHistoricalPressure(i, h), event.getHistoricalEventTime(h), tilt(event, i, h))
             }
-            record(at.x, at.y, event.getPressure(i), event.eventTime)
+            record(at.x, at.y, event.getPressure(i), event.eventTime, tilt(event, i, -1))
             invalidate()
         }
         if (up) {
@@ -208,7 +213,20 @@ private class InkView(
         invalidate()
     }
 
-    private fun record(x: Float, y: Float, rawPressure: Float, time: Long) {
+    /**
+     * How far a stylus leans, as degrees along each side of the page, for the pencil and the
+     * charcoal, which lay a wider band when the pen is held at a slant. [h] is a past position, or -1.
+     */
+    private fun tilt(event: MotionEvent, i: Int, h: Int): Pair<Int, Int>? {
+        if (!leaning || event.getToolType(i) != MotionEvent.TOOL_TYPE_STYLUS) return null
+        val lean = if (h < 0) event.getAxisValue(MotionEvent.AXIS_TILT, i) else event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h)
+        val facing = if (h < 0) event.getAxisValue(MotionEvent.AXIS_ORIENTATION, i) else event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h)
+        if (!lean.isFinite() || !facing.isFinite() || lean <= 0f) return null
+        val degrees = Math.toDegrees(lean.toDouble())
+        return (degrees * kotlin.math.sin(facing.toDouble())).toInt() to (-degrees * kotlin.math.cos(facing.toDouble())).toInt()
+    }
+
+    private fun record(x: Float, y: Float, rawPressure: Float, time: Long, tilt: Pair<Int, Int>? = null) {
         if (leftPaper || !x.isFinite() || !y.isFinite()) return
         var px = (x - paper.left) / paper.width * READER_INK_WIDTH
         var py = (y - paper.top) / paper.height * READER_INK_HEIGHT
@@ -223,13 +241,26 @@ private class InkView(
         if (last != null && last.x == px && last.y == py) return
         val usePressure = pressurePen && type == InputToolType.STYLUS && !erasing
         val pressure = if (usePressure) normalizeInkPressure(rawPressure, 1f) ?: last?.pressure else null
-        samples.add(InkSample(px, py, pressure))
+        samples.add(InkSample(px, py, pressure, tilt?.first, tilt?.second))
         val sx = if (leftPaper) paper.left + px / READER_INK_WIDTH * paper.width else x
         val sy = if (leftPaper) paper.top + py / READER_INK_HEIGHT * paper.height else y
         elapsed = maxOf(elapsed, time - downTime)
         // Ink requires a consistent pressure channel even when the first stylus event reports zero.
         batch.add(type, sx, sy, elapsed, pressure = if (usePressure) pressure ?: 0.5f else StrokeInput.NO_PRESSURE)
         if (repaint != null) dirty.union(sx.toInt(), sy.toInt(), sx.toInt() + 1, sy.toInt() + 1)
+    }
+
+    private fun drawSoftware(canvas: Canvas) {
+        val packed = FloatArray(samples.size * NATIVE_SAMPLE_STRIDE)
+        samples.forEachIndexed { index, sample ->
+            val at = index * NATIVE_SAMPLE_STRIDE
+            packed[at] = paper.left + sample.x / READER_INK_WIDTH * paper.width
+            packed[at + 1] = paper.top + sample.y / READER_INK_HEIGHT * paper.height
+            packed[at + 2] = sample.pressure ?: -1f
+            packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+            packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
+        }
+        SoftwareInk.draw(canvas, tool, packed, widthPx, inkColor)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -241,11 +272,12 @@ private class InkView(
         }
         canvas.save()
         canvas.clipRect(paper.left, paper.top, paper.left + paper.width, paper.top + paper.height)
-        renderer.draw(canvas, stroke, identity)
+        if (software && !erasing && samples.size > 1) drawSoftware(canvas) else renderer.draw(canvas, stroke, identity)
         canvas.restore()
         if (repaint != null && !dirty.isEmpty) {
             getLocationInWindow(location)
-            val margin = widthPx.toInt() + 2
+            // A slanted nib reaches out to twice the pen's width.
+            val margin = (if (software) widthPx * 2f else widthPx).toInt() + 2
             dirty.inset(-margin, -margin)
             dirty.offset(location[0], location[1])
             repaint.onPreview(dirty)

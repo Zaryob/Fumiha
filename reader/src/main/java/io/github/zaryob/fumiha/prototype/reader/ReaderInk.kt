@@ -697,8 +697,11 @@ private fun DrawScope.drawStrokeEntry(
         )
         return
     }
+    // Without a device pen engine, the app draws the tips itself. A BOOX keeps its engine's drawing.
+    val renderer = nativeRenderer ?: SoftwareInk.takeIf { it.draws(entry.kind) }
     // In-progress marker paths change every frame and would fill the native bitmap cache.
-    if (nativeRenderer != null && !isLassoPreview && !(isPreview && entry.kind == "marker") && displayed.size > 1) {
+    val cached = renderer === nativeRenderer
+    if (renderer != null && !isLassoPreview && !(cached && isPreview && entry.kind == "marker") && displayed.size > 1) {
         val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
         displayed.forEachIndexed { index, (point, pressure) ->
             val at = index * NATIVE_SAMPLE_STRIDE
@@ -714,7 +717,7 @@ private fun DrawScope.drawStrokeEntry(
         // firmware drew them while the pen moved; fading them as well turned a stroke paler
         // the moment the pen lifted.
         val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
-        drawIntoCanvas { drawn = nativeRenderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
+        drawIntoCanvas { drawn = renderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
         if (drawn) return
     }
     if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {

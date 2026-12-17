@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.PathEffect
 import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
@@ -1063,6 +1066,8 @@ private fun PenColorRow(state: UiState) {
 private fun PenSampleStroke(tool: String, width: Int, color: Color) {
     val label = stringResource(R.string.reader_pen_sample)
     val marker = inkMultipliesOntoPage(tool)
+    // Without a device pen engine the sample is drawn as the app draws the pen on the page.
+    val software = LocalNativeStrokeRenderer.current == null && SoftwareInk.draws(tool)
     Box(Modifier.fillMaxWidth().height(60.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         // A marker is judged by the words under it; a pen by its own line.
         if (marker) Text(label, color = Ink, fontFamily = FontFamily.Serif, fontSize = 20.sp)
@@ -1074,6 +1079,24 @@ private fun PenSampleStroke(tool: String, width: Int, color: Color) {
             val line = Path().apply {
                 moveTo(edge, y)
                 cubicTo(size.width * 0.35f, y - bend, size.width * 0.65f, y + bend, size.width - edge, y)
+            }
+            if (software) {
+                // The same bend, as the points a pen would report along it.
+                val count = 48
+                val packed = FloatArray(count * NATIVE_SAMPLE_STRIDE)
+                for (i in 0 until count) {
+                    val t = i / (count - 1f)
+                    val u = 1f - t
+                    val x0 = edge; val x1 = size.width * 0.35f; val x2 = size.width * 0.65f; val x3 = size.width - edge
+                    val y1 = y - bend; val y2 = y + bend
+                    packed[i * NATIVE_SAMPLE_STRIDE] = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3
+                    packed[i * NATIVE_SAMPLE_STRIDE + 1] = u * u * u * y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y
+                    packed[i * NATIVE_SAMPLE_STRIDE + 2] = -1f
+                    packed[i * NATIVE_SAMPLE_STRIDE + 3] = Float.NaN
+                    packed[i * NATIVE_SAMPLE_STRIDE + 4] = Float.NaN
+                }
+                drawIntoCanvas { SoftwareInk.draw(it.nativeCanvas, tool, packed, stroke, color.toArgb()) }
+                return@Canvas
             }
             drawPath(
                 line,
