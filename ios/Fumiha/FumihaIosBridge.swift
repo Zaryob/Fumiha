@@ -147,6 +147,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var inkMarkTextsTask: Task<Void, Never>?
     private var widgetSyncTask: Task<Void, Never>?
     private var pendingDeepLinkURL: URL?
+    private let watchRemoteEnabled: Bool
     private struct PendingRelink {
         let noteId: String
         let oldBookKey: String
@@ -163,9 +164,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private static let recentTemplatesKey = "fumiha.notes.recentTemplates.v1"
     private static let spokenNamesKey = "fumiha.speech.spokenNames.v1"
 
-    init(store: BookStore = BookStore(), defaults: UserDefaults = .standard) {
+    init(store: BookStore = BookStore(), defaults: UserDefaults = .standard, enableWatchRemote: Bool = false) {
         self.store = store
         self.defaults = defaults
+        self.watchRemoteEnabled = enableWatchRemote
         self.customTemplateStore = IosCustomPaperTemplateStore(
             rootDir: store.root.appendingPathComponent("custom_templates", isDirectory: true)
         )
@@ -196,6 +198,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if let bridge = self {
                     bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
                 }
+            }
+        }
+        if enableWatchRemote {
+            WatchRemoteBridge.shared.activate { [weak self] command in
+                self?.handleWatchRemoteCommand(command) ?? .empty
             }
         }
         refreshCatalog()
@@ -1443,6 +1450,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 activeBookUiId = 0
                 activeOpenedDocument = nil
                 refreshCatalog()
+                publishWatchRemoteState()
             } else {
                 let nextBook = nextState.i(path: "r.book", default: 0)
                 if nextBook > 0 && nextBook != activeBookUiId {
@@ -1534,6 +1542,54 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } catch {
             showMessage(error.localizedDescription)
         }
+        publishWatchRemoteState()
+    }
+
+    func watchRemoteStatePayload() -> WatchReaderState {
+        let state = controller.currentState()
+        let inReader = state.s(path: "screen", default: "") == "reader"
+        let page = max(1, Int(state.i(path: "r.page", default: 1)))
+        let docPages = Int(state.document.pages)
+        let bookUiId = state.i(path: "r.book", default: activeBookUiId)
+        let activeBook = bookUiId > 0 ? bookById[bookUiId] : nil
+        let pages = docPages > 0 ? docPages : (activeBook?.pages ?? 0)
+        let title = (activeBook?.title ?? state.books.first(where: { $0.id == bookUiId })?.t ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let progress = pages > 0 ? min(100, max(0, (page * 100) / pages)) : 0
+        return WatchReaderState(
+            inReader: inReader,
+            title: title,
+            page: page,
+            pages: pages,
+            progress: progress,
+            canPrev: inReader && page > 1,
+            canNext: inReader && (pages <= 0 || page < pages)
+        )
+    }
+
+    @discardableResult
+    func handleWatchRemoteCommand(_ command: String) -> WatchReaderState {
+        let state = controller.currentState()
+        if state.s(path: "screen", default: "") == "reader" {
+            switch command {
+            case "next":
+                controller.dispatch(action: "turn:1")
+            case "prev":
+                controller.dispatch(action: "turn:-1")
+            default:
+                break
+            }
+        }
+        let latest = watchRemoteStatePayload()
+        if watchRemoteEnabled {
+            WatchRemoteBridge.shared.publishState(latest)
+        }
+        return latest
+    }
+
+    private func publishWatchRemoteState() {
+        guard watchRemoteEnabled else { return }
+        WatchRemoteBridge.shared.publishState(watchRemoteStatePayload())
     }
 
     private func handleCatalogAction(payload: String, state: UiState) -> Bool {
@@ -2771,6 +2827,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: next)
         persistCurrentBookPosition(from: next)
         speaker.move(to: Int(pageOneBased))
+        publishWatchRemoteState()
     }
 
     private func persistAndSyncReaderState() {
@@ -2780,6 +2837,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if let host = activeHostView {
             updateReaderPageViewOnMain(view: host, state: state)
         }
+        publishWatchRemoteState()
     }
 
     private func persistCurrentBookPosition(from state: UiState) {

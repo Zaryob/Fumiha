@@ -2922,6 +2922,52 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(bridge.controller.currentState().s(path: "notes.active", default: ""), createdNbId)
     }
 
+    @MainActor
+    func testWatchRemoteCommandTurnsPagesAndSyncsReaderState() async throws {
+        let pdfURL = try makeSamplePDF(named: "watch-remote.pdf", pageCount: 3, title: "Saatler", author: "Tanpınar")
+        let suite = "fumiha.test.watchremote.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        _ = try await store.importPDF(from: pdfURL)
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let initial = bridge.watchRemoteStatePayload()
+        XCTAssertFalse(initial.inReader)
+        XCTAssertFalse(initial.canNext)
+        XCTAssertFalse(initial.canPrev)
+
+        let bookUiId = try XCTUnwrap(bridge.controller.currentState().books.first).id
+        bridge.controller.dispatch(action: "open:\(bookUiId)")
+        let opened = bridge.handleWatchRemoteCommand("sync")
+        XCTAssertTrue(opened.inReader)
+        XCTAssertEqual(opened.page, 1)
+        XCTAssertEqual(opened.pages, 3)
+        XCTAssertFalse(opened.canPrev)
+        XCTAssertTrue(opened.canNext)
+
+        let page2 = bridge.handleWatchRemoteCommand("next")
+        XCTAssertEqual(page2.page, 2)
+        XCTAssertTrue(page2.canPrev)
+        XCTAssertTrue(page2.canNext)
+
+        let page3 = bridge.handleWatchRemoteCommand("next")
+        XCTAssertEqual(page3.page, 3)
+        XCTAssertTrue(page3.canPrev)
+        XCTAssertFalse(page3.canNext)
+
+        let backToPage2 = bridge.handleWatchRemoteCommand("prev")
+        XCTAssertEqual(backToPage2.page, 2)
+
+        bridge.controller.dispatch(action: "libDirect")
+        let exited = bridge.watchRemoteStatePayload()
+        XCTAssertFalse(exited.inReader)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

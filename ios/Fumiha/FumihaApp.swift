@@ -35,7 +35,7 @@ struct FumihaApp: App {
             return bridge
         }
         #endif
-        return FumihaIosBridge()
+        return FumihaIosBridge(enableWatchRemote: true)
     }
 
     var body: some Scene {
