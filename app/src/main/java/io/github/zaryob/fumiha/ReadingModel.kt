@@ -1552,10 +1552,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         return joined.take(400).takeIf { it.isNotEmpty() }
     }
 
-    fun selectEpub(locator: Locator) {
+    /** [run] holds the picked letters and the ones after them as the page prints them, without furigana. */
+    fun selectEpub(locator: Locator, run: Pair<String, String>? = null) {
         val text = locator.text.highlight?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        beginSelection(TextTarget(locator.locations.position ?: state.i("r.page"), text, locator.toJSON().toString()))
+        val target = TextTarget(locator.locations.position ?: state.i("r.page"), text, locator.toJSON().toString())
+        beginSelection(target)
+        pickedRun = run?.let { target to it }
     }
+
+    private var pickedRun: Pair<TextTarget, Pair<String, String>>? = null
 
     fun showFootnote(html: String) {
         if (document !is EpubDocument) return
@@ -3832,7 +3837,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val selection = draftSelection ?: return
         val text = selection.text.replace("\u00ad", "").replace(Regex("[\\s\\p{Z}]+"), " ").trim()
         val firstWord = text.splitToSequence(' ').firstOrNull { it.any(Char::isLetterOrDigit) } ?: return
-        val terms = listOf(text, firstWord).distinct()
+        // A Japanese word is looked for by its dictionary form, and may end past the picked letters.
+        val run = pickedRun?.takeIf { it.first === selection }?.second
+        val terms = (japaneseTerms(run?.first ?: text, run?.second.orEmpty()) + listOf(text, firstWord)).distinct()
         val app = getApplication<Application>()
         state = state.update(
             "r.tool.mode" to "dictionary", "r.tool.text" to text,

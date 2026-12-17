@@ -141,6 +141,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONTokener
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
@@ -1585,6 +1587,14 @@ class ReadingActivity : FragmentActivity() {
         }
     }
 
+    /** Reads the answer of [EPUB_PICKED_SCRIPT]: the picked letters and the ones after them. */
+    private fun pickedRun(answer: String?): Pair<String, String>? {
+        var value = JSONTokener(answer ?: return null).nextValue()
+        if (value is String) value = JSONTokener(value).nextValue()
+        val letters = value as? JSONArray ?: return null
+        return letters.optString(0).takeIf { it.isNotEmpty() }?.let { it to letters.optString(1) }
+    }
+
     /** Lays the page's marks over their words again, now and whenever the words move. */
     private fun settleEpubMarks() {
         lifecycleScope.launch { runCatching { model.epubNavigator?.evaluateJavascript(EPUB_PAGE_SCRIPT) } }
@@ -1890,7 +1900,14 @@ class ReadingActivity : FragmentActivity() {
                         grips = false,
                     )
                 }
-                model.selectEpub(selection.locator)
+                val run = try {
+                    pickedRun(navigator.evaluateJavascript(EPUB_PICKED_SCRIPT))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                model.selectEpub(selection.locator, run)
             }
         }
     }
