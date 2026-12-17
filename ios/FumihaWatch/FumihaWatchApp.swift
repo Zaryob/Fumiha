@@ -46,6 +46,8 @@ final class WatchRemoteModel: NSObject, ObservableObject {
     @Published var state = WatchReaderState.empty
     @Published var isReachable = false
     @Published var isSending = false
+    private var requestSequence: UInt64 = 0
+    private var appliedSequence: UInt64 = 0
 
     override init() {
         super.init()
@@ -71,13 +73,20 @@ final class WatchRemoteModel: NSObject, ObservableObject {
             }
             return
         }
+        requestSequence += 1
+        let seq = requestSequence
         isSending = true
         Self.sendCommand(cmd, on: session) { [weak self] nextState in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.isSending = false
+                if seq == self.requestSequence {
+                    self.isSending = false
+                }
                 if let nextState {
-                    self.state = nextState
+                    if seq >= self.appliedSequence {
+                        self.state = nextState
+                        self.appliedSequence = seq
+                    }
                 } else if cmd != "sync" {
                     WKInterfaceDevice.current().play(.failure)
                 }
@@ -150,6 +159,15 @@ extension WatchRemoteModel: WCSessionDelegate {
     }
 }
 
+private struct WatchRemoteButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .opacity(configuration.isPressed ? 0.82 : 1.0)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+
 struct WatchRemoteView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = WatchRemoteModel()
@@ -179,13 +197,18 @@ struct WatchRemoteView: View {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 18, weight: .semibold))
                             .frame(maxWidth: .infinity, minHeight: 50)
-                            .foregroundStyle(model.state.canPrev ? Color.white : Color(white: 0.42))
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(model.state.canPrev && model.isReachable ? Color(white: 0.16) : Color(white: 0.08))
+                            )
+                            .foregroundStyle(model.state.canPrev && model.isReachable ? Color.white : Color(white: 0.42))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(model.state.canPrev ? Color(white: 0.65) : Color(white: 0.25), lineWidth: 1.5)
+                                    .stroke(model.state.canPrev && model.isReachable ? Color(white: 0.65) : Color(white: 0.25), lineWidth: 1.5)
                             )
+                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(WatchRemoteButtonStyle())
                     .disabled(!model.state.canPrev || !model.isReachable)
                     .accessibilityLabel(Text(String(localized: "Previous page")))
 
@@ -238,14 +261,14 @@ struct WatchRemoteView: View {
                 if model.state.canPrev { model.send("prev") }
             }
         }
-        .gesture(
-            DragGesture(minimumDistance: 24)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 32)
                 .onEnded { value in
                     guard model.state.inReader, model.isReachable else { return }
                     guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                    if value.translation.width < -24, model.state.canNext {
+                    if value.translation.width < -32, model.state.canNext {
                         model.send("next")
-                    } else if value.translation.width > 24, model.state.canPrev {
+                    } else if value.translation.width > 32, model.state.canPrev {
                         model.send("prev")
                     }
                 }
@@ -281,8 +304,9 @@ struct WatchRemoteView: View {
                         .fill(model.state.canNext && model.isReachable ? Color.white : Color(white: 0.2))
                 )
                 .foregroundStyle(model.state.canNext && model.isReachable ? Color.black : Color(white: 0.48))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WatchRemoteButtonStyle())
         .disabled(!model.state.canNext || !model.isReachable)
         .accessibilityLabel(Text(String(localized: "Next page")))
 

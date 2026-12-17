@@ -40,6 +40,7 @@ final class WatchRemoteBridge: NSObject {
     private var onCommand: ((String) -> WatchReaderState)?
     private var lastPublished: WatchReaderState?
     private var didActivate = false
+    private var suppressInteractivePush = false
 
     private override init() {
         super.init()
@@ -66,21 +67,33 @@ final class WatchRemoteBridge: NSObject {
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else {
             return
         }
-        Self.pushState(state, on: session)
+        Self.pushState(state, on: session, sendInteractiveMessage: !suppressInteractivePush)
     }
 
-    private nonisolated static func pushState(_ state: WatchReaderState, on session: WCSession) {
+    private nonisolated static func pushState(
+        _ state: WatchReaderState,
+        on session: WCSession,
+        sendInteractiveMessage: Bool
+    ) {
         let payload = state.dictionary
         try? session.updateApplicationContext(payload)
-        if session.isReachable {
+        if sendInteractiveMessage && session.isReachable {
             session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
         }
     }
 
-    private nonisolated func dispatchCommand(_ cmd: String) async -> WatchReaderState {
+    private nonisolated func dispatchCommand(_ cmd: String, suppressInteractivePush: Bool) async -> WatchReaderState {
         await MainActor.run { [weak self] in
-            let state = self?.onCommand?(cmd) ?? .empty
-            self?.lastPublished = state
+            guard let self else { return .empty }
+            let previous = self.suppressInteractivePush
+            if suppressInteractivePush {
+                self.suppressInteractivePush = true
+            }
+            defer {
+                self.suppressInteractivePush = previous
+            }
+            let state = self.onCommand?(cmd) ?? .empty
+            self.lastPublished = state
             return state
         }
     }
@@ -115,7 +128,7 @@ extension WatchRemoteBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         let cmd = (message["cmd"] as? String) ?? "sync"
         Task {
-            _ = await dispatchCommand(cmd)
+            _ = await dispatchCommand(cmd, suppressInteractivePush: false)
         }
     }
 
@@ -134,7 +147,7 @@ extension WatchRemoteBridge: WCSessionDelegate {
     ) {
         let box = SendableReplyBox(replyHandler)
         Task {
-            let state = await dispatchCommand(cmd)
+            let state = await dispatchCommand(cmd, suppressInteractivePush: true)
             box.send(state.dictionary)
         }
     }
