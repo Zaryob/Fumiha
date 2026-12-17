@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 
 import android.text.Html
 import android.util.Xml
+import io.github.zaryob.fumiha.convert.AozoraToEpub
 import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.convert.MobiFile
 import io.github.zaryob.fumiha.convert.MobiToEpub
@@ -172,13 +173,33 @@ internal fun parseTxtBytes(bytes: ByteArray, explicitEncoding: String? = null): 
     val text = decodeTxtBytes(bytes, explicitEncoding)
     val paragraphs = splitTextIntoBlocks(text)
     val charCount = paragraphs.sumOf { it.text.length }
+    val (title, author) = if (isJapaneseText(text)) AozoraToEpub.names(text) else "" to ""
     return ParsedTextContent(
-        metadata = Metadata(pages = estimateTextPages(charCount)),
+        metadata = Metadata(title = title, author = author, pages = estimateTextPages(charCount)),
         blocks = paragraphs,
     )
 }
 
-private fun decodeTxtBytes(bytes: ByteArray, explicitEncoding: String?): String {
+/** The letters of [file] when it is a Japanese text, which is read as a book of vertical lines. */
+internal fun japaneseText(file: File, explicitEncoding: String?): String? {
+    val bytes = file.readBytesLimit(MAX_TEXT_FILE_BYTES) ?: return null
+    return decodeTxtBytes(bytes, explicitEncoding).takeIf(::isJapaneseText)
+}
+
+/** Whether [text] is Japanese: nothing else is written with this much hiragana. */
+internal fun isJapaneseText(text: String): Boolean {
+    val sample = text.take(JAPANESE_SAMPLE_CHARS)
+    val letters = sample.count(Char::isLetter)
+    return letters > 0 && sample.count { it in HIRAGANA } * 10 >= letters
+}
+
+/**
+ * Reads the letters of a text file. A byte order mark says how, and text that is sound UTF-8 is taken
+ * as that whatever the reader set, since no other encoding passes for it by chance. A Japanese file in
+ * one of its older encodings is told by the hiragana it yields; anything else is read as the reader
+ * set, or as Turkish.
+ */
+internal fun decodeTxtBytes(bytes: ByteArray, explicitEncoding: String?): String {
     if (bytes.isEmpty()) return ""
     if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) {
         return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
@@ -189,17 +210,36 @@ private fun decodeTxtBytes(bytes: ByteArray, explicitEncoding: String?): String 
     if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
         return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
     }
-    if (!explicitEncoding.isNullOrBlank()) {
-        val charset = runCatching { Charset.forName(explicitEncoding) }.getOrNull() ?: Charsets.UTF_8
-        return String(bytes, charset)
-    }
     val strict = Charsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)
         .onUnmappableCharacter(CodingErrorAction.REPORT)
-    return runCatching { strict.decode(ByteBuffer.wrap(bytes)).toString() }.getOrElse {
-        String(bytes, Charset.forName("Windows-1254"))
-    }
+    runCatching { strict.decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.let { return it }
+    japaneseCharset(bytes)?.let { return String(bytes, it) }
+    val charset = explicitEncoding?.takeIf { it.isNotBlank() }?.let { runCatching { Charset.forName(it) }.getOrNull() }
+    return String(bytes, charset ?: if (explicitEncoding.isNullOrBlank()) Charset.forName("Windows-1254") else Charsets.UTF_8)
 }
+
+/** The older Japanese encoding [bytes] are written in, or null when they are not Japanese text. */
+private fun japaneseCharset(bytes: ByteArray): Charset? {
+    val sample = ByteBuffer.wrap(bytes, 0, minOf(bytes.size, JAPANESE_SAMPLE_BYTES))
+    return JAPANESE_CHARSETS
+        .mapNotNull { name -> runCatching { Charset.forName(name) }.getOrNull() }
+        .mapNotNull { charset ->
+            val text = charset.decode(sample.duplicate()).toString()
+            val letters = text.count(Char::isLetter)
+            val kana = text.count { it in HIRAGANA }
+            // The sample may end inside a letter, which costs one broken sign at most.
+            val broken = text.count { it == '\uFFFD' }
+            (charset to kana).takeIf { kana * 100 >= letters && kana > 0 && (broken - 1) * 1000 <= text.length }
+        }
+        .maxByOrNull { it.second }
+        ?.first
+}
+
+private val HIRAGANA = '\u3041'..'\u3096'
+private val JAPANESE_CHARSETS = listOf("windows-31j", "EUC-JP")
+private const val JAPANESE_SAMPLE_BYTES = 64 * 1024
+private const val JAPANESE_SAMPLE_CHARS = 20_000
 
 internal fun parseFb2File(file: File): ParsedTextContent {
     val header = ByteArray(4)

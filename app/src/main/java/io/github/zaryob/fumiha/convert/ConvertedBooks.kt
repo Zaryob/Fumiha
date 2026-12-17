@@ -8,14 +8,15 @@ import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 /**
- * Keeps the EPUB made from each MOBI or FB2 book. The name comes from the book's bytes and the
- * converter version, so a changed file or a newer converter makes a new copy, while reading
+ * Keeps the EPUB made from each MOBI, FB2 or Japanese text book. The name comes from the book's bytes
+ * and the converter version, so a changed file or a newer converter makes a new copy, while reading
  * positions (which point into the EPUB) stay valid as long as both are unchanged.
  */
 internal class ConvertedBooks(private val directory: File, private val keep: Int = 12) {
     private val locks = hashMapOf<String, Any>()
 
-    suspend fun epub(source: File, format: BookFormat): File {
+    /** The EPUB of [source]. A text book is made from its [text], the letters already read from it. */
+    suspend fun epub(source: File, format: BookFormat, text: String? = null): File {
         val key = digest(source) + "-" + format.name.lowercase() + "-v" + VERSION
         val target = File(directory, "$key.epub")
         val lock = synchronized(locks) { locks.getOrPut(key) { Any() } }
@@ -32,6 +33,7 @@ internal class ConvertedBooks(private val directory: File, private val keep: Int
                     MobiToEpub.convert(source, target)
                 }
                 BookFormat.FB2 -> Fb2ToEpub.convert(source, target)
+                BookFormat.TXT -> AozoraToEpub.convert(text ?: throw IOException("No text to convert"), target)
                 else -> throw IOException("No converter for $format")
             }
         }

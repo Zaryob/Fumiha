@@ -23,15 +23,23 @@ internal class AndroidDocumentEngine(
         BookFormat.EPUB -> EpubDocument.open(context, source.uri)
         BookFormat.CBZ, BookFormat.CBR -> ComicDocument.openFile(localCopy(source.uri), deleteOnClose = true)
         BookFormat.DJVU -> DjvuDocument.openFile(localCopy(source.uri), deleteOnClose = true)
-        BookFormat.TXT -> PagedTextDocument.openFile(localCopy(source.uri), format, source.encoding, deleteOnClose = true)
-        BookFormat.FB2, BookFormat.MOBI -> openConverted(source, format)
+        BookFormat.TXT, BookFormat.FB2, BookFormat.MOBI -> openConverted(source, format)
     }
 
-    /** MOBI and FB2 are read as EPUBs; the plain-text reader remains for books the converter rejects. */
+    /**
+     * MOBI and FB2 are read as EPUBs, and so is a Japanese text file, which wants vertical lines and
+     * furigana. The plain-text reader remains for other text and for books the converter rejects.
+     */
     private suspend fun openConverted(source: AndroidBookSource, format: BookFormat): ReadingDocument {
         val local = localCopy(source.uri)
         try {
-            val epub = converted.epub(local, format)
+            val text = if (format == BookFormat.TXT) {
+                japaneseText(local, source.encoding)
+                    ?: return PagedTextDocument.openFile(local, format, source.encoding, deleteOnClose = true)
+            } else {
+                null
+            }
+            val epub = converted.epub(local, format, text)
             local.delete()
             return EpubDocument.open(context, Uri.fromFile(epub))
         } catch (error: CancellationException) {

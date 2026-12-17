@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.engine.BookFormat
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +76,31 @@ class FormatsAndMetadataTest {
         val hits = doc.search("kitapçıda")
         assertEquals(1, hits.size)
         doc.close()
+    }
+
+    @Test fun txtInAnOlderJapaneseEncodingIsReadWhateverTheSetting() {
+        val japanese = "草枕\n夏目漱石\n\n　山路《やまみち》を登りながら、こう考えた。智に働けば角が立つ。\n\n底本：「夏目漱石全集」"
+        for (name in listOf("Shift_JIS", "EUC-JP")) {
+            val bytes = japanese.toByteArray(java.nio.charset.Charset.forName(name))
+            for (setting in listOf("UTF-8", "Windows-1254", null)) {
+                assertEquals("$name read as $setting", japanese, decodeTxtBytes(bytes, setting))
+            }
+            val parsed = parseTxtBytes(bytes, "UTF-8")
+            assertEquals("草枕", parsed.metadata.title)
+            assertEquals("夏目漱石", parsed.metadata.author)
+        }
+        assertTrue(isJapaneseText(japanese))
+    }
+
+    @Test fun txtKeepsItsEncodingWhenItIsNotJapanese() {
+        val turkish = "Şehir dışındaki kitapçıda Türkçe özet bulundu. Çağdaş öykü, şiir ve ağıt."
+        val bytes = turkish.toByteArray(java.nio.charset.Charset.forName("Windows-1254"))
+        assertEquals(turkish, decodeTxtBytes(bytes, "Windows-1254"))
+        assertEquals(turkish, decodeTxtBytes(bytes, null))
+        // Sound UTF-8 is read as such even when the reader's setting names another encoding.
+        assertEquals(turkish, decodeTxtBytes(turkish.toByteArray(), "Windows-1254"))
+        assertFalse(isJapaneseText(turkish))
+        assertEquals("", parseTxtBytes(bytes, "Windows-1254").metadata.title)
     }
 
     private fun buildRar4Stored(entries: List<Pair<String, ByteArray>>, method: Int = 0x30): ByteArray {

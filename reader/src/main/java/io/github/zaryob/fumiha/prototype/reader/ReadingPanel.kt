@@ -1479,7 +1479,8 @@ private fun LiveTextLayoutControls(state: UiState) {
     Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
     Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }
     Option("Yayıncı stilini yok say", Modifier.fillMaxWidth()) { Toggle("r.a.nopub", state.b("r.a.nopub")) }
-    if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT") {
+    // A Japanese text file is read as a book, whose letters were told apart without the reader's help.
+    if (state.books.firstOrNull { it.id == state.i("r.book") }?.f == "TXT" && !state.b("r.epub")) {
         LabeledSegment(state, "Karakter kodlaması", "r.a.enc",
             "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
     }
