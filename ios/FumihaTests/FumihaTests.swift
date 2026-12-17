@@ -1308,6 +1308,51 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testReaderControlsOnDevice() async throws {
+        let url = tempRoot.appending(path: "demo.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 550)).writePDF(to: url) { ctx in
+            ctx.beginPage()
+            ("Ada yolunda" as NSString).draw(at: CGPoint(x: 24, y: 56),
+                withAttributes: [.font: UIFont.boldSystemFont(ofSize: 24)])
+            ("Sabahın ilk vapuru iskeleden ayrıldı.\nMartılar bir süre peşinden geldi.\nKıyıdaki evler küçüldükçe gökyüzü\nbiraz daha genişledi." as NSString)
+                .draw(in: CGRect(x: 24, y: 115, width: 272, height: 250),
+                      withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
+        }
+        try await withPDFHost(file: url) { controller, host in
+            let window = try XCTUnwrap(host.window)
+            @MainActor func capture(_ name: String) async throws {
+                try await Task.sleep(for: .milliseconds(650))
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 2
+                let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                let shot = XCTAttachment(image: image, quality: .original)
+                shot.name = name
+                shot.lifetime = .keepAlways
+                self.add(shot)
+            }
+            try await capture("Reader")
+            let pdf = host.pdfView
+            let page = try XCTUnwrap(pdf.currentPage)
+            let word = try XCTUnwrap(page.selection(for: NSRange(location: 0, length: 3)))
+            let box = word.bounds(for: page)
+            let point = pdf.convert(CGPoint(x: box.midX, y: box.midY), from: page)
+            let scale = host.traitCollection.displayScale
+            controller.dispatch(action: "reader:select:\(point.x * scale):\(point.y * scale)")
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: ""), "Ada")
+            try await capture("Selection")
+            controller.dispatch(action: "noteTool")
+            XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "selectionNote")
+            try await capture("Note")
+            controller.dispatch(action: "dismissTool")
+            controller.dispatch(action: "zact:menu")
+            XCTAssertTrue(controller.currentState().b(path: "r.menu", default: false))
+            try await capture("Menu")
+        }
+    }
+
+    @MainActor
     func testDrawingACropAfterZoomAndPanUsesPageCoordinates() async throws {
         let file = try makeSamplePDF(named: "draw.pdf", pageCount: 2, title: nil, author: nil)
         try await withPDFHost(file: file) { controller, host in
