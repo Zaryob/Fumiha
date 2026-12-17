@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -254,7 +255,7 @@ private fun SelectionMenu(state: UiState, existing: Boolean, dragHandle: @Compos
                     SelectionListRow(stringResource(R.string.tools_search_selection), "findSelection", dispatch)
                 }
                 if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
-                    SelectionListRow(stringResource(R.string.tools_name_fix), "ttsName", dispatch)
+                    SelectionListRow(stringResource(ReaderR.string.tools_name_fix), "ttsName", dispatch)
                 }
                 SelectionListRow(stringResource(R.string.tools_share_selection), "shareSelection", dispatch, lastRow = true)
             }

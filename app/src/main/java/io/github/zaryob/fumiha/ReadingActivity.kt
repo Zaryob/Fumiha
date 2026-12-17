@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -591,7 +592,7 @@ class ReadingActivity : FragmentActivity() {
                                         .padding(horizontal = 8.dp, vertical = 8.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(stringResource(R.string.tools_close), color = Color(0xFF5A5750), fontSize = 13.sp)
+                                    Text(stringResource(ReaderR.string.tools_close), color = Color(0xFF5A5750), fontSize = 13.sp)
                                 }
                             }
                         }

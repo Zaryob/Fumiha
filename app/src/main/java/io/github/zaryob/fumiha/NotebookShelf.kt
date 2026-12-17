@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.SheetRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -361,25 +362,6 @@ internal fun NotebookNameField(name: String, onName: (String) -> Unit, modifier:
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
         )
-    }
-}
-
-@Composable
-internal fun SheetRow(label: String, last: Boolean = false, chosen: Boolean = false, tag: String = "", enabled: Boolean = true, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            .then(if (last) Modifier else Modifier.drawBehind {
-                val line = 1.dp.toPx()
-                drawRect(Ink, Offset(0f, size.height - line), Size(size.width, line))
-            })
-            .then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
-            .semantics { if (chosen) selected = true }
-            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), color = if (enabled) Ink else InkTertiary, fontSize = 16.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-        // The choice in force is marked by a tick as well as by weight.
-        if (chosen) Text("✓", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 

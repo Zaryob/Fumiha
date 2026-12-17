@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -101,7 +102,7 @@ internal fun PdfPreview(
     Column(modifier.fillMaxSize().imePadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.tools_pdf_browser), Modifier.weight(1f), color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            T(stringResource(R.string.tools_close), "back")
+            T(stringResource(ReaderR.string.tools_close), "back")
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             T(stringResource(R.string.tools_pdf_browser_columns, 2), "pdfPreviewColumns:4", selected = columns == 2, horizontalPadding = 9.dp)

@@ -62,4 +62,21 @@
     <string name="reader_warm_light_up">暖色ライトを強く</string>
     <string name="reader_import_font_faces">フォントファイルを読み込む…</string>
     <string name="reader_front_light_temperature">色温度</string>
+
+    <string name="tools_pdf_figure">元のページの図</string>
+    <string name="tools_voice_sampling">声を準備しています…</string>
+    <string name="tools_close">閉じる</string>
+    <string name="tools_name_fix">読み方を直す</string>
+    <string name="tools_name_reading">読み方</string>
+    <string name="tools_name_hint">聞こえるとおりに書いてください。どの本でもこの読み方になります。ページの表記は変わりません。</string>
+    <string name="tools_name_save">保存</string>
+    <string name="tools_name_try">聴く</string>
+    <string name="tools_name_forget">削除</string>
+    <string name="tools_names">名前の読み方</string>
+    <string name="tools_names_hint">名前を直すには、本の中で選択し、···から「読み方を直す」に触れてください。</string>
+    <string name="tools_relink_title">引用元を再リンク</string>
+    <string name="tools_relink_missing">引用元の本「%1$s」は移動されたか、利用できません。ライブラリ内の候補を選ぶか、ファイルをもう一度選択してください。</string>
+    <string name="tools_relink_matches">ライブラリ内の候補</string>
+    <string name="tools_relink_choose_file">再リンク / ファイルを選択</string>
+    <string name="scrap_source">出典</string>
 </resources>

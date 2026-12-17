@@ -1,9 +1,11 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,43 +18,32 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import io.github.zaryob.fumiha.prototype.reader.NoteInkPad
-import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -62,19 +53,16 @@ import androidx.compose.ui.window.Dialog
 import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.penMarkTools
+import io.github.zaryob.fumiha.prototype.reader.NoteInkPad
+import io.github.zaryob.fumiha.prototype.reader.SharedRelinkDialog
+import io.github.zaryob.fumiha.prototype.reader.SharedSpokenNameCard
 import io.github.zaryob.fumiha.prototype.ui.CardShape
-import io.github.zaryob.fumiha.prototype.ui.ControlShape
-import io.github.zaryob.fumiha.prototype.ui.HairlineStrong
 import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
-import io.github.zaryob.fumiha.prototype.ui.InkTertiary
-import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.PaperLift
-import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
-import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
 
 @Composable
 internal fun ReaderToolDialog(
@@ -88,6 +76,13 @@ internal fun ReaderToolDialog(
         else -> mode
     }
     val text = state.s("r.tool.text")
+    if (tool == "name" || tool == "relink") {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+            if (tool == "name") SharedSpokenNameCard(state, dispatch)
+            else SharedRelinkDialog(state, text, dispatch)
+        }
+        return
+    }
     val title = when (tool) {
         "selection" -> R.string.tools_mark_selection
         "annotation" -> R.string.tools_saved_annotation
@@ -97,9 +92,7 @@ internal fun ReaderToolDialog(
         "translate" -> R.string.tools_translate
         "footnote" -> R.string.tools_footnote
         "voices" -> R.string.tools_offline_voices
-        "name" -> R.string.tools_name_fix
         "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") R.string.tools_license_title else R.string.tools_licenses_title
-        "relink" -> R.string.tools_relink_title
         else -> return
     }
     var note by remember(tool, text, state.s("r.tool.id")) {
@@ -111,9 +104,7 @@ internal fun ReaderToolDialog(
         // In the app's own window: over a dialog's the system draws its bar, which takes the touches meant for Back.
         androidx.activity.compose.BackHandler { dispatch("dismissTool") }
         VoicesPage(state, dispatch)
-    } else if (tool == "name") {
-        Dialog(onDismissRequest = { dispatch("dismissTool") }) { SpokenNameCard(state, dispatch) }
-    } else if (tool == "licenses" || tool == "relink") {
+    } else if (tool == "licenses") {
         Dialog(onDismissRequest = { dispatch("dismissTool") }) {
             ReaderToolCardContent(
                 state = state,
@@ -211,7 +202,7 @@ private fun ReaderToolCardContent(
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Bold,
             )
-            if (tool != "licenses" && tool != "relink" && text.isNotBlank()) {
+            if (tool != "licenses" && text.isNotBlank()) {
                 T(
                     stringResource(R.string.tools_add_quote),
                     if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
@@ -221,24 +212,7 @@ private fun ReaderToolCardContent(
                 )
             }
         }
-            if (tool == "relink") {
-                val missingLabel = text.ifBlank { stringResource(R.string.scrap_source) }
-                Text(stringResource(R.string.tools_relink_missing, missingLabel), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
-                val matches = (state.value("r.tool.relinkMatches") as? List<*>).orEmpty()
-                    .filterIsInstance<Pair<*, *>>()
-                if (matches.isNotEmpty()) {
-                    Text(stringResource(R.string.tools_relink_matches), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    LazyColumn(Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(matches) { (bookId, bookTitle) ->
-                            val id = bookId?.toString().orEmpty()
-                            val label = bookTitle?.toString().orEmpty()
-                            if (id.isNotEmpty() && label.isNotEmpty()) {
-                                T(label, "relinkSelect:$id", Modifier.fillMaxWidth())
-                            }
-                        }
-                    }
-                }
-            } else if (tool == "inkMarks") {
+            if (tool == "inkMarks") {
                 val strokes = state.ink().withIndex().filter { it.value.kind in penMarkTools }
                 if (strokes.isEmpty()) Text(stringResource(R.string.tools_no_ink_marks), color = InkSecondary)
                 strokes.forEachIndexed { order, stroke ->
@@ -438,11 +412,9 @@ private fun ReaderToolCardContent(
                     T(stringResource(R.string.tools_save_note), "annotationEdit:$note", selected = true)
                     T(stringResource(R.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
                     T(stringResource(R.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
-                } else if (tool == "relink") {
-                    T(stringResource(R.string.tools_relink_choose_file), "relinkPickFile", selected = true)
                 }
                 Spacer(Modifier.weight(1f))
-                T(stringResource(R.string.tools_close), "dismissTool")
+                T(stringResource(ReaderR.string.tools_close), "dismissTool")
             }
         }
     }

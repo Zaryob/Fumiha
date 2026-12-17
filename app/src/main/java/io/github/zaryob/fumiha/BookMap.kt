@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +103,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
                     Text(snapshot.title, color = Color.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                T(stringResource(R.string.tools_close), "closeBookMap")
+                T(stringResource(ReaderR.string.tools_close), "closeBookMap")
             }
             // The position on the left, its actions on the right, all on one line.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

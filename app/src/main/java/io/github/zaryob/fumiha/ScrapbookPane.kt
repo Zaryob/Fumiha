@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.prototype.reader.SheetRow
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -983,7 +985,7 @@ private fun QuoteCard(
                     .clickable(role = Role.Button, onClick = openSource).padding(vertical = unit(6f)),
                 horizontalArrangement = Arrangement.spacedBy(unit(8f)),
             ) {
-                Text(item.bookTitle.ifBlank { stringResource(R.string.scrap_source) }, Modifier.weight(1f),
+                Text(item.bookTitle.ifBlank { stringResource(ReaderR.string.scrap_source) }, Modifier.weight(1f),
                     color = InkSecondary, fontSize = font(22f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val pageBadge = item.pageLabel.ifBlank { if (item.page > 0) stringResource(R.string.scrap_page_short, item.page) else "" }
                 if (pageBadge.isNotEmpty()) {

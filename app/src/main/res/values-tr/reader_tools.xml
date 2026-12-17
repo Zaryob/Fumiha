@@ -19,7 +19,6 @@
     <string name="tools_ocr_coverage_pages">OCR metni olan sayfalar %1$s</string>
     <string name="tools_ocr_select">PDF üzerinde seç</string>
     <string name="tools_ocr_select_help">Tanınan metnin üzerinde sürükle. Taranmış sayfayı hazırlamak için önce Sayfayı metin olarak oku seçeneğini aç.</string>
-    <string name="tools_pdf_figure">Özgün sayfadaki görsel</string>
     <string name="tools_pdf_text_previous">Önceki sayfa</string>
     <string name="tools_pdf_text_next">Sonraki sayfa</string>
     <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
@@ -78,7 +77,6 @@
     <string name="tools_voice_download_failed">Bağlantı koptu. İnen kısım duruyor, kaldığı yerden sürdürebilirsin.</string>
     <string name="tools_voice_ready">Doğal ses hazır. Kitaplarını artık o okuyacak.</string>
     <string name="tools_voice_sample_hint">Dinlemek için bir sese dokun.</string>
-    <string name="tools_voice_sampling">Ses hazırlanıyor…</string>
     <string name="tools_voice_sample">Merhaba. Kitabını sana bu sesle okuyacağım.</string>
     <string name="tools_voice_remove">Doğal sesleri kaldır (%1$d MB)</string>
     <string name="tools_voice_upgrade">Daha hızlı sesi indir (%1$d MB)</string>
@@ -101,7 +99,6 @@
     <string name="tools_search_selection">Kitapta ara</string>
     <string name="tools_share_selection">Paylaş</string>
     <string name="tools_share_selection_error">Seçili metin paylaşılamadı.</string>
-    <string name="tools_close">Kapat</string>
     <string name="tools_opened_files">Açılan dosyalar</string>
     <string name="tools_open_file_loading">Kitap açılıyor…</string>
     <string name="tools_open_file_error">PDF veya EPUB dosyası açılamadı.</string>
@@ -130,14 +127,6 @@
     <string name="tools_voice_settings">Android’in ses ayarları</string>
     <string name="tools_no_readable_text">Bu konumda seslendirilebilir metin yok.</string>
     <string name="tools_speech_error">Sesli okumaya devam edilemedi.</string>
-    <string name="tools_name_fix">Okunuşu düzelt</string>
-    <string name="tools_name_reading">Nasıl okunsun</string>
-    <string name="tools_name_hint">Duyulduğu gibi yaz, örneğin Michael için Maykıl. Her kitapta böyle okunur; sayfadaki yazı değişmez.</string>
-    <string name="tools_name_save">Kaydet</string>
-    <string name="tools_name_try">Dinle</string>
-    <string name="tools_name_forget">Unut</string>
-    <string name="tools_names">Okunuşlar</string>
-    <string name="tools_names_hint">Bir adı düzeltmek için kitapta seç, ··· menüsünden “Okunuşu düzelt”e dokun.</string>
     <string name="prepare_channel">Ses hazırlama</string>
     <string name="prepare_running">Bölüm hazırlanıyor, %%%1$d</string>
     <string name="prepare_started">Bölüm hazırlanıyor. Kitabı kapatabilir, ekranı söndürebilirsin.</string>
@@ -181,10 +170,6 @@
     <string name="tools_shelf_deleted">Raf silindi.</string>
     <string name="tools_study_export_txt_filename">%1$s.txt</string>
     <string name="tools_study_export_saved_txt">Çalışma defteri düz metin olarak dışa aktarıldı.</string>
-    <string name="tools_relink_title">Alıntı kaynağını yeniden bağla</string>
-    <string name="tools_relink_missing">“%1$s” kitabı taşınmış, yeniden adlandırılmış veya silinmiş görünüyor. Kütüphaneden eşleşen bir kitap seçin veya dosyayı yeniden gösterin.</string>
-    <string name="tools_relink_matches">Kütüphane eşleşmeleri</string>
-    <string name="tools_relink_choose_file">Yeniden ilişkilendir / Dosya seç</string>
     <string name="tools_relink_success">Kaynak kitap yeniden ilişkilendirildi.</string>
     <string name="tools_ink_marks">Kalem işaretleri</string>
     <string name="tools_no_ink_marks">Bu sayfada kalemle yapılmış vurgu, alt çizgi veya üst çizgi yok.</string>
@@ -238,7 +223,6 @@
     <string name="scrap_add_page">Sayfa ekle</string>
     <string name="scrap_new_notebook">Yeni defter</string>
     <string name="scrap_create">Oluştur</string>
-    <string name="scrap_source">Kaynak</string>
     <string name="scrap_page_short">s. %1$d</string>
     <string name="scrap_add_to_notebook">Deftere ekle</string>
     <string name="scrap_more">Diğer</string>

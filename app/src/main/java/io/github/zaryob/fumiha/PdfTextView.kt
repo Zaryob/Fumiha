@@ -2,7 +2,6 @@ package io.github.zaryob.fumiha
 
 import android.graphics.Bitmap
 import android.view.View
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,8 +39,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.reader.PdfFigureBox
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
+import io.github.zaryob.fumiha.prototype.ui.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -153,10 +151,5 @@ private fun PdfFigure(bounds: PageBox, render: suspend (PageBox) -> Bitmap?) {
             }
         }
     }
-    Box(Modifier.fillMaxWidth().aspectRatio((bounds.width / bounds.height).coerceIn(.25f, 6f)),
-        contentAlignment = Alignment.Center) {
-        bitmap?.let {
-            Image(it.asImageBitmap(), stringResource(R.string.tools_pdf_figure), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
-    }
+    PdfFigureBox(bounds.width / bounds.height, bitmap?.asImageBitmap())
 }
