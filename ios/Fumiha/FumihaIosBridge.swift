@@ -1614,27 +1614,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
-    private func applyPdfDrawRect(_ coordsRaw: String, regionMode: BooleanLiteralType, state: UiState) {
-        let values = coordsRaw.split(separator: ":").compactMap { Double($0) }
-        guard values.count == 4 else {
+    private func applyPdfDrawRect(_ coordsRaw: String, regionMode: Bool, state: UiState) {
+        let values = coordsRaw.split(separator: ":", omittingEmptySubsequences: false).compactMap { Double($0) }
+        var region: CGRect?
+        if values.count == 4, values.allSatisfy(\.isFinite), values[2] > values[0], values[3] > values[1] {
+            let raw = CGRect(x: values[0], y: values[1], width: values[2] - values[0], height: values[3] - values[1])
+            let clipped = raw.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            let drawing = state.b(path: regionMode ? "r.pdf.regionSelect" : "r.pdf.cropSelect", default: false)
+            region = drawing ? activeHostView?.pageRegion(in: clipped) : clipped
+        }
+        guard let region, !region.isEmpty, region.width >= 0.05, region.height >= 0.05 else {
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                "r.pdf.cropSelect": false,
-                "r.pdf.regionSelect": false,
-                "msg": "",
+                "r.pdf.cropSelect": false, "r.pdf.regionSelect": false, "msg": "",
             ]))
             return
         }
-        let clamped = values.map { max(0.0, min(1.0, $0)) }
-        let l = clamped[0], t = clamped[1], r = clamped[2], b = clamped[3]
-        guard r - l >= 0.05, b - t >= 0.05 else {
-            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                "r.pdf.cropSelect": false,
-                "r.pdf.regionSelect": false,
-                "msg": "",
-            ]))
-            return
-        }
-        let spec = String(format: "%.3f,%.3f,%.3f,%.3f", locale: Locale(identifier: "en_US_POSIX"), l, t, r, b)
+        let spec = String(format: "%.3f,%.3f,%.3f,%.3f", locale: Locale(identifier: "en_US_POSIX"),
+                          region.minX, region.minY, region.maxX, region.maxY)
         currentRegionIndex = 0
         if regionMode {
             let existing = state.strings(path: "r.pdf.regions")

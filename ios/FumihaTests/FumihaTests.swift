@@ -1250,6 +1250,41 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testDrawingACropAfterZoomAndPanUsesPageCoordinates() async throws {
+        let file = try makeSamplePDF(named: "draw.pdf", pageCount: 2, title: nil, author: nil)
+        try await withPDFHost(file: file) { controller, host in
+            controller.dispatch(action: "set:r.pdf.manual:160")
+            controller.dispatch(action: "set:r.pdf.zoom:manual")
+            for _ in 0..<100 where !host.pdfView.isHidden { try await Task.sleep(for: .milliseconds(25)) }
+            let scale = host.traitCollection.displayScale
+            func frame() throws -> CGRect {
+                let projection = try XCTUnwrap(controller.currentState().value(path: "r.inkProjection") as? InkProjection)
+                return CGRect(x: CGFloat(projection.left) / scale, y: CGFloat(projection.top) / scale,
+                              width: CGFloat(projection.width) / scale, height: CGFloat(projection.height) / scale)
+            }
+            let initial = try frame()
+            XCTAssertGreaterThan(initial.height, host.bounds.height)
+            controller.dispatch(action: "reader:pan:-84:-126")
+            let moved = try frame()
+            XCTAssertLessThan(moved.minY, initial.minY)
+            let expected = CGRect(x: moved.minX + moved.width * 0.2, y: moved.minY + moved.height * 0.2,
+                                  width: moved.width * 0.3, height: moved.height * 0.3)
+            let rect = expected.applying(CGAffineTransform(scaleX: 1 / host.bounds.width, y: 1 / host.bounds.height))
+            XCTAssertTrue(CGRect(x: 0, y: 0, width: 1, height: 1).contains(rect))
+            controller.dispatch(action: "pdfCropSelect")
+            controller.dispatch(action: "reader:cropRect:\(rect.minX):\(rect.minY):\(rect.maxX):\(rect.maxY)")
+            XCTAssertEqual(controller.currentState().s(path: "r.pdf.cropRect", default: ""), "0.200,0.200,0.500,0.500")
+            XCTAssertFalse(controller.currentState().b(path: "r.pdf.cropSelect", default: true))
+            controller.dispatch(action: "pdfRegionSelect")
+            controller.dispatch(action: "reader:customRegion:0:0:1:1")
+            let spec = try XCTUnwrap(controller.currentState().strings(path: "r.pdf.regions").first)
+            let subregion = try XCTUnwrap(PdfPageRenderer.parseNormalizedRect(spec))
+            XCTAssertGreaterThanOrEqual(subregion.minX, 0.199)
+            XCTAssertLessThanOrEqual(subregion.maxY, 0.501)
+        }
+    }
+
+    @MainActor
     func testFilteredCropSelectionAndSavedHighlightStayOnThePage() async throws {
         let file = try makeSamplePDF(named: "filtered.pdf", pageCount: 2, title: nil, author: nil)
         try await withPDFHost(file: file) { controller, host in

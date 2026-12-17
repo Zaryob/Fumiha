@@ -83,6 +83,7 @@ struct PdfRenderOptions: Equatable {
         self.zoom = state.s(path: "r.pdf.zoom", default: "fit")
         self.manualZoom = state.i(path: "r.pdf.manual", default: 100)
         self.spread = state.pdfSpread() && state.i(path: "r.page", default: 1) < state.document.pages
+            && !state.b(path: "r.pdf.cropSelect", default: false) && !state.b(path: "r.pdf.regionSelect", default: false)
         self.direction = state.s(path: "r.pdf.direction", default: "ltr")
         self.background = state.readingBackground()
         self.cropMode = state.s(path: "r.pdf.crop", default: "auto")
@@ -826,6 +827,24 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         let frame = imageView.convert(fullPageFrame, to: self)
         guard !frame.isEmpty, frame.minX.isFinite, frame.minY.isFinite else { return }
         onProjectPage?(Int(currentPage), frame)
+    }
+
+    /// Compose measures the gesture against the viewport. Store the result against the whole page.
+    func pageRegion(in viewport: CGRect) -> CGRect? {
+        let page: CGRect
+        if !scrollView.isHidden {
+            page = imageView.convert(fullPageFrame, to: self)
+        } else if !pdfView.isHidden, let current = pdfView.currentPage {
+            page = pdfView.convert(current.bounds(for: .cropBox), from: current)
+        } else {
+            return nil
+        }
+        guard !page.isEmpty, !bounds.isEmpty else { return nil }
+        let gesture = viewport.applying(CGAffineTransform(scaleX: bounds.width, y: bounds.height))
+        let selected = gesture.intersection(page)
+        guard !selected.isEmpty else { return nil }
+        return CGRect(x: (selected.minX - page.minX) / page.width, y: (selected.minY - page.minY) / page.height,
+                      width: selected.width / page.width, height: selected.height / page.height)
     }
 
     func pan(by delta: CGPoint) {
