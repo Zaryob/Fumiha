@@ -111,6 +111,11 @@
     <string name="lib_stats_today">今日</string>
     <string name="lib_stats_week">今週</string>
     <string name="lib_stats_all">全期間</string>
+    <string name="lib_stats_goal">1日の読書目標</string>
+    <string name="lib_stats_goal_progress">%1$d / %2$d 分 (%3$d%%)</string>
+    <string name="lib_stats_goal_done">目標達成</string>
+    <string name="lib_stats_goal_decrease">目標を減らす</string>
+    <string name="lib_stats_goal_increase">目標を増やす</string>
     <string name="lib_filter_make_default">「%1$s」の既定にする</string>
     <string name="lib_file_row">ファイル：%1$s</string>
     <string name="lib_export_markdown">Markdown で書き出し</string>

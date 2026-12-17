@@ -53,6 +53,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MAX
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MIN
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_STEP
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
@@ -261,10 +265,20 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
         val books = state.books.associateBy { it.id }
         stats.booksMillis.mapNotNull { (id, duration) -> books[id]?.let { it to duration } }.take(6)
     }
+    val goalMinutes = state.i("opt.goal", DAILY_GOAL_DEFAULT).coerceIn(DAILY_GOAL_MIN, DAILY_GOAL_MAX)
+    val todayMinutes = ((stats?.todayMillis ?: (42 * 60_000L)) / 60_000L).toInt().coerceAtLeast(0)
     Column(modifier.fillMaxSize()) {
         LibraryHeader("Okuma istatistiği")
         if (live && (stats?.totalMillis ?: 0L) == 0L && perBook.isEmpty()) {
-            LibraryEmpty(stringResource(Res.string.lib_stats_empty))
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DailyGoalCard(todayMinutes = 0, goalMinutes = goalMinutes)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LibraryEmpty(stringResource(Res.string.lib_stats_empty))
+                }
+            }
             return
         }
         val content = Modifier.weight(1f).fillMaxWidth().clipToBounds()
@@ -303,6 +317,7 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                     }
                 }
             }
+            DailyGoalCard(todayMinutes = todayMinutes, goalMinutes = goalMinutes)
             Column {
                 UpperLabel("Günlük okuma süresi (dakika)")
                 Spacer(Modifier.height(10.dp))
@@ -348,6 +363,91 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
                         LibraryText(durationText(duration), bold = true)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
+    val fraction = (todayMinutes.toFloat() / goalMinutes.toFloat()).coerceIn(0f, 1f)
+    val percent = (fraction * 100f).toInt()
+    val canDec = goalMinutes > DAILY_GOAL_MIN
+    val canInc = goalMinutes < DAILY_GOAL_MAX
+    val decValue = (goalMinutes - DAILY_GOAL_STEP).coerceAtLeast(DAILY_GOAL_MIN)
+    val incValue = (goalMinutes + DAILY_GOAL_STEP).coerceAtMost(DAILY_GOAL_MAX)
+    val decLabel = stringResource(Res.string.lib_stats_goal_decrease)
+    val incLabel = stringResource(Res.string.lib_stats_goal_increase)
+    val progressLabel = buildString {
+        append(stringResource(Res.string.lib_stats_goal_progress, todayMinutes, goalMinutes, percent))
+        if (todayMinutes >= goalMinutes) {
+            append(" · ")
+            append(stringResource(Res.string.lib_stats_goal_done))
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(PaperLift)
+            .border(1.5.dp, Ink)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LibraryText(stringResource(Res.string.lib_stats_goal), bold = true)
+                LibraryText(progressLabel)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .width(36.dp)
+                        .height(36.dp)
+                        .border(1.5.dp, if (canDec) Ink else InkTertiary)
+                        .action("set:opt.goal:$decValue", enabled = canDec)
+                        .semantics { contentDescription = decLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibraryText("−", size = 18, bold = true, color = if (canDec) Ink else InkTertiary)
+                }
+                LibraryText(
+                    stringResource(Res.string.lib_minutes, goalMinutes),
+                    bold = true,
+                    serif = true,
+                )
+                Box(
+                    Modifier
+                        .width(36.dp)
+                        .height(36.dp)
+                        .border(1.5.dp, if (canInc) Ink else InkTertiary)
+                        .action("set:opt.goal:$incValue", enabled = canInc)
+                        .semantics { contentDescription = incLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibraryText("+", size = 18, bold = true, color = if (canInc) Ink else InkTertiary)
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .border(1.dp, Ink),
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction)
+                        .background(Ink),
+                )
             }
         }
     }

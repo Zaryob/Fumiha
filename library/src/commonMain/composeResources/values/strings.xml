@@ -119,6 +119,11 @@
     <string name="lib_stats_today">Today</string>
     <string name="lib_stats_week">This week</string>
     <string name="lib_stats_all">All time</string>
+    <string name="lib_stats_goal">Daily reading goal</string>
+    <string name="lib_stats_goal_progress">%1$d / %2$d min (%3$d%%)</string>
+    <string name="lib_stats_goal_done">Goal reached</string>
+    <string name="lib_stats_goal_decrease">Decrease daily goal</string>
+    <string name="lib_stats_goal_increase">Increase daily goal</string>
     <string name="lib_filter_make_default">Make default for “%1$s”</string>
     <string name="lib_file_row">File: %1$s</string>
     <string name="lib_export_markdown">Export as Markdown</string>

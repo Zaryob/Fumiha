@@ -1032,6 +1032,11 @@ fun restoreReaderTabs(
     return all.filter { it in kept } to recency.filter { it in kept }
 }
 
+const val DAILY_GOAL_DEFAULT = 30
+const val DAILY_GOAL_MIN = 5
+const val DAILY_GOAL_MAX = 240
+const val DAILY_GOAL_STEP = 5
+
 fun initialCatalogState(): UiState {
     val defaults = mapOf(
         "screen" to "library",
@@ -1042,6 +1047,7 @@ fun initialCatalogState(): UiState {
             "autoScan" to false,
             "volKeys" to true,
             "exitConfirm" to false,
+            "goal" to DAILY_GOAL_DEFAULT,
             "exp" to "pdf",
             "expFolder" to "ask",
             "expChapter" to true,

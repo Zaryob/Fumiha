@@ -4972,6 +4972,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             // The screen stays on while reading; untouched for this many minutes it may sleep (0: never).
             "opt.awake" to preferences.getBoolean("opt.awake", true),
             "opt.sleep" to preferences.getInt("opt.sleep", DEFAULT_SLEEP_MINUTES),
+            "opt.goal" to preferences.getInt("opt.goal", io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_DEFAULT)
+                .coerceIn(io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MIN, io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MAX),
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
             "opt.exp" to (preferences.getString("opt.exp", "pdf") ?: "pdf"),
             "opt.expFolder" to (preferences.getString("opt.expFolder", "ask") ?: "ask"),
