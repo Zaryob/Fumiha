@@ -142,6 +142,21 @@ class PaperTemplateCanvasTest {
         assertTrue((wide.height * 3 / 4 until wide.height).any { y -> (0 until wide.width).any { inked(it, y) } })
     }
 
+    @Test fun repeatingPaperUsesTheProvidedPageScaleInBothAxes() {
+        fun grid(unit: Float?): Bitmap = Bitmap.createBitmap(1000, 200, Bitmap.Config.ARGB_8888).also {
+            drawPaperTemplate(Canvas(it), 1000f, 200f, "dot", null, paperBg, tileUnitPx = unit)
+        }
+        // Dot spacing is 48 page units, with the first dot half a step from each edge.
+        val full = grid(null)
+        val half = grid(.5f)
+        assertTrue(full.getPixel(24, 24) != paperBg)
+        assertTrue(full.getPixel(72, 72) != paperBg)
+        assertEquals(paperBg, full.getPixel(12, 12))
+        assertTrue(half.getPixel(12, 12) != paperBg)
+        assertTrue(half.getPixel(36, 36) != paperBg)
+        assertEquals(paperBg, half.getPixel(24, 24))
+    }
+
     @Test fun aLayoutOnASurfaceThatIsNotPageShapedIsFittedAndCentred() {
         val wide = render("cornell", w = 1600, h = 400)
         // A 400px tall page is 300px wide, so nothing may be drawn outside the middle 300px.
