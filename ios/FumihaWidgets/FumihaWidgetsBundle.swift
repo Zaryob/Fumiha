@@ -85,6 +85,18 @@ private func relativeUpdatedLabel(ms: Int64) -> String {
     return formatter.localizedString(for: date, relativeTo: Date())
 }
 
+private func pageCountLabel(_ count: Int) -> String {
+    if count == 1 {
+        return String(localized: "1 page")
+    }
+    return String(format: NSLocalizedString("%lld pages", comment: ""), Int64(count))
+}
+
+private func notebookDetailLabel(_ notebook: WidgetNotebookItem) -> String {
+    let rel = relativeUpdatedLabel(ms: notebook.updatedAtMs)
+    return [pageCountLabel(notebook.pageCount), rel].filter { !$0.isEmpty }.joined(separator: " · ")
+}
+
 // MARK: - Shared Views
 
 private struct CoverThumbView: View {
@@ -172,13 +184,13 @@ struct FumihaLibraryWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             WidgetSectionHeader(
-                title: String(localized: "Kitaplık"),
+                title: String(localized: "Library"),
                 destination: fumihaURL("fumiha://library")
             )
             if entry.snapshot.books.isEmpty {
                 Spacer()
                 Link(destination: fumihaURL("fumiha://library")) {
-                    Text(String(localized: "Okumaya başlamak için bir kitap ekleyin."))
+                    Text(String(localized: "Add a book to begin reading."))
                         .font(.system(size: 12))
                         .foregroundStyle(WidgetTheme.inkSecondary)
                 }
@@ -274,8 +286,8 @@ struct FumihaLibraryWidget: Widget {
         StaticConfiguration(kind: kind, provider: FumihaWidgetProvider()) { entry in
             FumihaLibraryWidgetView(entry: entry)
         }
-        .configurationDisplayName("Kitaplık")
-        .description("Son açılan ve eklenen kitaplarınıza hızlıca dönün.")
+        .configurationDisplayName("Library")
+        .description("Jump back into your recently opened and added books.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -289,7 +301,7 @@ struct FumihaNotebooksWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             WidgetSectionHeader(
-                title: String(localized: "Defterler"),
+                title: String(localized: "Notebooks"),
                 destination: fumihaURL("fumiha://notes"),
                 trailingURL: fumihaURL("fumiha://notes/new"),
                 trailingSystemImage: "plus"
@@ -297,7 +309,7 @@ struct FumihaNotebooksWidgetView: View {
             if entry.snapshot.notebooks.isEmpty {
                 Spacer()
                 Link(destination: fumihaURL("fumiha://notes/new")) {
-                    Text(String(localized: "Yeni defter oluştur"))
+                    Text(String(localized: "New notebook"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(WidgetTheme.ink)
                         .padding(.horizontal, 10)
@@ -332,9 +344,7 @@ struct FumihaNotebooksWidgetView: View {
                                         .font(.system(size: family == .systemSmall ? 12 : 13, weight: .semibold, design: .serif))
                                         .foregroundStyle(WidgetTheme.ink)
                                         .lineLimit(family == .systemSmall ? 2 : 1)
-                                    let rel = relativeUpdatedLabel(ms: nb.updatedAtMs)
-                                    let detail = ["\(nb.pageCount) sayfa", rel].filter { !$0.isEmpty }.joined(separator: " · ")
-                                    Text(detail)
+                                    Text(notebookDetailLabel(nb))
                                         .font(.system(size: 10))
                                         .foregroundStyle(WidgetTheme.inkSecondary)
                                         .lineLimit(1)
@@ -363,8 +373,8 @@ struct FumihaNotebooksWidget: Widget {
         StaticConfiguration(kind: kind, provider: FumihaWidgetProvider()) { entry in
             FumihaNotebooksWidgetView(entry: entry)
         }
-        .configurationDisplayName("Defterler")
-        .description("Çalışma defterlerinizi açın veya doğrudan yeni bir sayfa başlatın.")
+        .configurationDisplayName("Notebooks")
+        .description("Open your study notebooks or start a new page right away.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -376,9 +386,9 @@ struct FumihaDeskWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            WidgetSectionHeader(title: String(localized: "Kitaplık"), destination: fumihaURL("fumiha://library"))
+            WidgetSectionHeader(title: String(localized: "Library"), destination: fumihaURL("fumiha://library"))
             if entry.snapshot.books.isEmpty {
-                Text(String(localized: "Henüz kitap yok"))
+                Text(String(localized: "No books yet"))
                     .font(.system(size: 11))
                     .foregroundStyle(WidgetTheme.inkSecondary)
             } else {
@@ -401,13 +411,13 @@ struct FumihaDeskWidgetView: View {
             Rectangle().fill(WidgetTheme.ink).frame(height: 1)
 
             WidgetSectionHeader(
-                title: String(localized: "Defterler"),
+                title: String(localized: "Notebooks"),
                 destination: fumihaURL("fumiha://notes"),
                 trailingURL: fumihaURL("fumiha://notes/new"),
                 trailingSystemImage: "plus"
             )
             if entry.snapshot.notebooks.isEmpty {
-                Text(String(localized: "Henüz defter yok"))
+                Text(String(localized: "No notebooks yet"))
                     .font(.system(size: 11))
                     .foregroundStyle(WidgetTheme.inkSecondary)
             } else {
@@ -421,9 +431,7 @@ struct FumihaDeskWidgetView: View {
                                         .font(.system(size: 12, weight: .semibold, design: .serif))
                                         .foregroundStyle(WidgetTheme.ink)
                                         .lineLimit(1)
-                                    let rel = relativeUpdatedLabel(ms: nb.updatedAtMs)
-                                    let detail = ["\(nb.pageCount) sayfa", rel].filter { !$0.isEmpty }.joined(separator: " · ")
-                                    Text(detail)
+                                    Text(notebookDetailLabel(nb))
                                         .font(.system(size: 10))
                                         .foregroundStyle(WidgetTheme.inkSecondary)
                                         .lineLimit(1)
@@ -449,8 +457,8 @@ struct FumihaDeskWidget: Widget {
         StaticConfiguration(kind: kind, provider: FumihaWidgetProvider()) { entry in
             FumihaDeskWidgetView(entry: entry)
         }
-        .configurationDisplayName("Kitaplık ve Defterler")
-        .description("Son kitaplarınız ile çalışma defterlerinize tek bakışta erişin.")
+        .configurationDisplayName("Library & Notebooks")
+        .description("See your recent books and study notebooks at a glance.")
         .supportedFamilies([.systemLarge])
     }
 }
