@@ -9,6 +9,42 @@ struct WatchReaderState: Sendable, Equatable {
     let progress: Int
     let canPrev: Bool
     let canNext: Bool
+    let todayMinutes: Int
+    let todayPages: Int
+    let dailyGoalMinutes: Int
+    let weekMinutes: Int
+    let streakDays: Int
+    let updatedAt: TimeInterval
+
+    init(
+        inReader: Bool,
+        title: String,
+        page: Int,
+        pages: Int,
+        progress: Int,
+        canPrev: Bool,
+        canNext: Bool,
+        todayMinutes: Int = 0,
+        todayPages: Int = 0,
+        dailyGoalMinutes: Int = 30,
+        weekMinutes: Int = 0,
+        streakDays: Int = 0,
+        updatedAt: TimeInterval = 0
+    ) {
+        self.inReader = inReader
+        self.title = title
+        self.page = page
+        self.pages = pages
+        self.progress = progress
+        self.canPrev = canPrev
+        self.canNext = canNext
+        self.todayMinutes = todayMinutes
+        self.todayPages = todayPages
+        self.dailyGoalMinutes = dailyGoalMinutes
+        self.weekMinutes = weekMinutes
+        self.streakDays = streakDays
+        self.updatedAt = updatedAt
+    }
 
     static let empty = WatchReaderState(
         inReader: false,
@@ -29,6 +65,12 @@ struct WatchReaderState: Sendable, Equatable {
             "progress": progress,
             "canPrev": canPrev,
             "canNext": canNext,
+            "todayMinutes": todayMinutes,
+            "todayPages": todayPages,
+            "dailyGoalMinutes": dailyGoalMinutes,
+            "weekMinutes": weekMinutes,
+            "streakDays": streakDays,
+            "updatedAt": updatedAt,
         ]
     }
 }
@@ -37,10 +79,20 @@ struct WatchReaderState: Sendable, Equatable {
 final class WatchRemoteBridge: NSObject {
     static let shared = WatchRemoteBridge()
 
+    private struct ComplicationDigest: Equatable {
+        let todayMinutes: Int
+        let todayPages: Int
+        let dailyGoalMinutes: Int
+        let title: String
+        let page: Int
+    }
+
     private var onCommand: ((String) -> WatchReaderState)?
     private var lastPublished: WatchReaderState?
     private var didActivate = false
     private var suppressInteractivePush = false
+    private var lastComplicationDigest: ComplicationDigest?
+    private var lastComplicationTransferAt: Date?
 
     private override init() {
         super.init()
@@ -59,26 +111,53 @@ final class WatchRemoteBridge: NSObject {
         }
     }
 
-    func publishState(_ state: WatchReaderState) {
+    func publishState(_ state: WatchReaderState, allowComplicationTransfer: Bool = false) {
         guard WCSession.isSupported() else { return }
-        guard lastPublished != state else { return }
-        lastPublished = state
+        let digest = ComplicationDigest(
+            todayMinutes: state.todayMinutes,
+            todayPages: state.todayPages,
+            dailyGoalMinutes: state.dailyGoalMinutes,
+            title: state.title,
+            page: state.page
+        )
         let session = WCSession.default
+        let now = Date()
+        let throttleElapsed = lastComplicationTransferAt == nil || now.timeIntervalSince(lastComplicationTransferAt!) >= 300
+        let wantsComplicationTransfer = allowComplicationTransfer && digest != lastComplicationDigest && throttleElapsed
+        let stateChanged = lastPublished != state
+        guard stateChanged || wantsComplicationTransfer else { return }
+        lastPublished = state
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else {
             return
         }
-        Self.pushState(state, on: session, sendInteractiveMessage: !suppressInteractivePush)
+        let willTransferComplication = wantsComplicationTransfer
+            && session.isComplicationEnabled
+            && session.remainingComplicationUserInfoTransfers > 0
+        if willTransferComplication {
+            lastComplicationDigest = digest
+            lastComplicationTransferAt = now
+        }
+        Self.pushState(
+            state,
+            on: session,
+            sendInteractiveMessage: stateChanged && !suppressInteractivePush,
+            transferComplication: willTransferComplication
+        )
     }
 
     private nonisolated static func pushState(
         _ state: WatchReaderState,
         on session: WCSession,
-        sendInteractiveMessage: Bool
+        sendInteractiveMessage: Bool,
+        transferComplication: Bool
     ) {
         let payload = state.dictionary
         try? session.updateApplicationContext(payload)
         if sendInteractiveMessage && session.isReachable {
             session.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        }
+        if transferComplication {
+            session.transferCurrentComplicationUserInfo(payload)
         }
     }
 

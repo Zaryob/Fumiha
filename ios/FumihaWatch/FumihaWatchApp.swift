@@ -2,48 +2,9 @@ import SwiftUI
 import WatchConnectivity
 import WatchKit
 
-struct WatchReaderState: Sendable, Equatable {
-    let inReader: Bool
-    let title: String
-    let page: Int
-    let pages: Int
-    let progress: Int
-    let canPrev: Bool
-    let canNext: Bool
-
-    static let empty = WatchReaderState(
-        inReader: false,
-        title: "",
-        page: 1,
-        pages: 0,
-        progress: 0,
-        canPrev: false,
-        canNext: false
-    )
-
-    nonisolated static func parse(from dictionary: [String: Any]) -> WatchReaderState? {
-        guard let inReader = dictionary["inReader"] as? Bool else { return nil }
-        let title = (dictionary["title"] as? String) ?? ""
-        let page = (dictionary["page"] as? Int) ?? 1
-        let pages = (dictionary["pages"] as? Int) ?? 0
-        let progress = (dictionary["progress"] as? Int) ?? 0
-        let canPrev = (dictionary["canPrev"] as? Bool) ?? (inReader && page > 1)
-        let canNext = (dictionary["canNext"] as? Bool) ?? (inReader && (pages <= 0 || page < pages))
-        return WatchReaderState(
-            inReader: inReader,
-            title: title,
-            page: page,
-            pages: pages,
-            progress: progress,
-            canPrev: canPrev,
-            canNext: canNext
-        )
-    }
-}
-
 @MainActor
 final class WatchRemoteModel: NSObject, ObservableObject {
-    @Published var state = WatchReaderState.empty
+    @Published var state = WatchStatsStore.loadState()
     @Published var isReachable = false
     @Published var isSending = false
     private var requestSequence: UInt64 = 0
@@ -56,7 +17,7 @@ final class WatchRemoteModel: NSObject, ObservableObject {
         session.delegate = self
         session.activate()
         if let cached = Self.parseInitialContext(from: session) {
-            state = cached
+            applyReceivedState(cached)
         }
         isReachable = session.isReachable
     }
@@ -68,7 +29,7 @@ final class WatchRemoteModel: NSObject, ObservableObject {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.isReachable else {
-            if cmd != "sync" {
+            if cmd != "sync" && !cmd.hasPrefix("setGoal:") {
                 WKInterfaceDevice.current().play(.failure)
             }
             return
@@ -84,14 +45,28 @@ final class WatchRemoteModel: NSObject, ObservableObject {
                 }
                 if let nextState {
                     if seq >= self.appliedSequence {
-                        self.state = nextState
+                        self.applyReceivedState(nextState)
                         self.appliedSequence = seq
                     }
-                } else if cmd != "sync" {
+                } else if cmd != "sync" && !cmd.hasPrefix("setGoal:") {
                     WKInterfaceDevice.current().play(.failure)
                 }
             }
         }
+    }
+
+    func adjustDailyGoal(by delta: Int) {
+        let next = min(240, max(5, state.dailyGoalMinutes + delta))
+        WKInterfaceDevice.current().play(.click)
+        state = WatchStatsStore.saveDailyGoalMinutes(next)
+        if WCSession.isSupported(), WCSession.default.isReachable {
+            send("setGoal:\(next)")
+        }
+    }
+
+    private func applyReceivedState(_ parsed: WatchReaderState) {
+        state = parsed
+        WatchStatsStore.saveState(parsed, reloadWidgets: true)
     }
 
     private nonisolated static func parseInitialContext(from session: WCSession) -> WatchReaderState? {
@@ -125,7 +100,7 @@ extension WatchRemoteModel: WCSessionDelegate {
         let reachable = session.isReachable
         Task { @MainActor [weak self] in
             guard let self else { return }
-            if let initial { self.state = initial }
+            if let initial { self.applyReceivedState(initial) }
             self.isReachable = reachable
             if activationState == .activated && reachable {
                 self.send("sync")
@@ -147,14 +122,21 @@ extension WatchRemoteModel: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         guard let parsed = WatchReaderState.parse(from: applicationContext) else { return }
         Task { @MainActor [weak self] in
-            self?.state = parsed
+            self?.applyReceivedState(parsed)
         }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         guard let parsed = WatchReaderState.parse(from: message) else { return }
         Task { @MainActor [weak self] in
-            self?.state = parsed
+            self?.applyReceivedState(parsed)
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard let parsed = WatchReaderState.parse(from: userInfo) else { return }
+        Task { @MainActor [weak self] in
+            self?.applyReceivedState(parsed)
         }
     }
 }
@@ -173,9 +155,14 @@ struct WatchRemoteView: View {
     @StateObject private var model = WatchRemoteModel()
     @State private var crownAccumulated = 0.0
     @State private var crownValue = 0.0
+    @State private var showStatsSheet = false
 
     var body: some View {
-        VStack(spacing: 10) {
+        let today = model.state.effectiveToday()
+        let minUnit = String(localized: "m")
+        let pageUnit = String(localized: "p.")
+
+        VStack(spacing: 8) {
             if model.state.inReader {
                 Text(model.state.title.isEmpty ? "Fumiha" : model.state.title)
                     .font(.system(.headline, design: .serif))
@@ -187,6 +174,28 @@ struct WatchRemoteView: View {
                 Text(pageCounterLabel)
                     .font(.system(.footnote, design: .monospaced))
                     .foregroundStyle(Color(white: 0.72))
+
+                Button {
+                    showStatsSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Text("\(today.minutes)/\(model.state.dailyGoalMinutes) \(minUnit) · \(today.pages) \(pageUnit)")
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(Color(white: 0.85))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Color(white: 0.14))
+                    )
+                }
+                .buttonStyle(WatchRemoteButtonStyle())
+                .accessibilityLabel(Text(String(localized: "Reading stats")))
 
                 Spacer(minLength: 2)
 
@@ -215,18 +224,41 @@ struct WatchRemoteView: View {
                     nextPageButton
                 }
             } else {
-                Spacer(minLength: 4)
-                Text("Fumiha")
-                    .font(.system(.title3, design: .serif).bold())
-                    .foregroundStyle(.white)
-                Text(String(localized: "Open a book on iPhone"))
-                    .font(.footnote)
-                    .foregroundStyle(Color(white: 0.72))
-                    .multilineTextAlignment(.center)
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
+                Button {
+                    showStatsSheet = true
+                } label: {
+                    VStack(spacing: 8) {
+                        Gauge(value: model.state.goalFraction()) {
+                            Image(systemName: "book.closed")
+                                .font(.caption2)
+                        } currentValueLabel: {
+                            Text("\(today.minutes)")
+                                .font(.system(.title3, design: .rounded).bold())
+                        }
+                        .gaugeStyle(.accessoryCircular)
+                        .tint(.white)
+
+                        Text("\(today.minutes)/\(model.state.dailyGoalMinutes) \(minUnit) · \(today.pages) \(pageUnit)")
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(WatchRemoteButtonStyle())
+                .accessibilityLabel(Text(String(localized: "Reading stats")))
+
+                Text(model.state.title.isEmpty ? String(localized: "Open a book on iPhone") : model.state.title)
+                    .font(.caption2)
+                    .foregroundStyle(Color(white: 0.68))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
             }
 
-            if !model.isReachable {
+            if !model.isReachable && model.state.inReader {
                 Text(String(localized: "iPhone not reachable"))
                     .font(.caption2)
                     .foregroundStyle(Color(white: 0.55))
@@ -237,6 +269,9 @@ struct WatchRemoteView: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
+        .sheet(isPresented: $showStatsSheet) {
+            WatchStatsSheet(model: model)
+        }
         .focusable(true)
         .digitalCrownRotation(
             $crownValue,
@@ -315,6 +350,118 @@ struct WatchRemoteView: View {
         } else {
             baseButton
         }
+    }
+}
+
+private struct WatchStatsSheet: View {
+    @ObservedObject var model: WatchRemoteModel
+
+    var body: some View {
+        let today = model.state.effectiveToday()
+        let minUnit = String(localized: "m")
+        let pageUnit = String(localized: "p.")
+        let dayUnit = String(localized: "d")
+
+        ScrollView {
+            VStack(spacing: 12) {
+                Gauge(value: model.state.goalFraction()) {
+                    Text("\(model.state.goalPercent())%")
+                        .font(.system(.caption2, design: .monospaced))
+                } currentValueLabel: {
+                    Text("\(today.minutes)")
+                        .font(.system(.title3, design: .rounded).bold())
+                }
+                .gaugeStyle(.accessoryCircular)
+                .tint(.white)
+
+                HStack(spacing: 8) {
+                    VStack(spacing: 2) {
+                        Text(String(localized: "Today"))
+                            .font(.caption2)
+                            .foregroundStyle(Color(white: 0.6))
+                        Text("\(today.minutes) \(minUnit)")
+                            .font(.system(.headline, design: .monospaced))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.14)))
+
+                    VStack(spacing: 2) {
+                        Text(String(localized: "Pages"))
+                            .font(.caption2)
+                            .foregroundStyle(Color(white: 0.6))
+                        Text("\(today.pages) \(pageUnit)")
+                            .font(.system(.headline, design: .monospaced))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.14)))
+                }
+
+                HStack(spacing: 8) {
+                    VStack(spacing: 2) {
+                        Text(String(localized: "Week"))
+                            .font(.caption2)
+                            .foregroundStyle(Color(white: 0.6))
+                        Text("\(model.state.weekMinutes) \(minUnit)")
+                            .font(.system(.subheadline, design: .monospaced))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.12)))
+
+                    VStack(spacing: 2) {
+                        Text(String(localized: "Streak"))
+                            .font(.caption2)
+                            .foregroundStyle(Color(white: 0.6))
+                        Text("\(model.state.streakDays) \(dayUnit)")
+                            .font(.system(.subheadline, design: .monospaced))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.12)))
+                }
+
+                VStack(spacing: 6) {
+                    Text(String(localized: "Daily goal"))
+                        .font(.caption2)
+                        .foregroundStyle(Color(white: 0.65))
+                    HStack(spacing: 10) {
+                        Button {
+                            model.adjustDailyGoal(by: -5)
+                        } label: {
+                            Image(systemName: "minus")
+                                .font(.system(size: 14, weight: .bold))
+                                .frame(width: 40, height: 34)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(white: 0.2)))
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(WatchRemoteButtonStyle())
+                        .disabled(model.state.dailyGoalMinutes <= 5)
+
+                        Text("\(model.state.dailyGoalMinutes) \(minUnit)")
+                            .font(.system(.headline, design: .monospaced))
+                            .frame(minWidth: 54)
+
+                        Button {
+                            model.adjustDailyGoal(by: 5)
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 14, weight: .bold))
+                                .frame(width: 40, height: 34)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(white: 0.2)))
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(WatchRemoteButtonStyle())
+                        .disabled(model.state.dailyGoalMinutes >= 240)
+                    }
+                }
+                .padding(.top, 2)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+        }
+        .navigationTitle(Text(String(localized: "Reading stats")))
     }
 }
 

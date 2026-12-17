@@ -163,6 +163,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private static let calibreAddressKey = "fumiha.calibre.address.v1"
     private static let recentTemplatesKey = "fumiha.notes.recentTemplates.v1"
     private static let spokenNamesKey = "fumiha.speech.spokenNames.v1"
+    private static let dailyPagesKey = "fumiha.stats.dailyPages.v1"
+    private static let dailyGoalMinutesKey = "fumiha.stats.dailyGoalMinutes.v1"
 
     init(store: BookStore = BookStore(), defaults: UserDefaults = .standard, enableWatchRemote: Bool = false) {
         self.store = store
@@ -1545,6 +1547,62 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         publishWatchRemoteState()
     }
 
+    private func localDayKey(for date: Date = Date()) -> String {
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
+    }
+
+    private func recordVisitedPageToday(bookId: String, page: Int, now: Date = Date()) {
+        guard !bookId.isEmpty, page > 0 else { return }
+        let day = localDayKey(for: now)
+        var seen = Set<String>()
+        if let dict = defaults.dictionary(forKey: Self.dailyPagesKey),
+           (dict["day"] as? String) == day,
+           let saved = dict["seen"] as? [String] {
+            seen = Set(saved)
+        }
+        let key = "\(bookId):\(page)"
+        if seen.insert(key).inserted || defaults.dictionary(forKey: Self.dailyPagesKey)?["day"] as? String != day {
+            defaults.set(["day": day, "seen": Array(seen)], forKey: Self.dailyPagesKey)
+        }
+    }
+
+    private func todayPagesReadCount(now: Date = Date()) -> Int {
+        let day = localDayKey(for: now)
+        guard let dict = defaults.dictionary(forKey: Self.dailyPagesKey),
+              (dict["day"] as? String) == day else { return 0 }
+        return (dict["seen"] as? [String])?.count ?? 0
+    }
+
+    func dailyReadingGoalMinutes() -> Int {
+        let raw = defaults.integer(forKey: Self.dailyGoalMinutesKey)
+        if raw <= 0 { return 30 }
+        return min(240, max(5, raw))
+    }
+
+    func setDailyReadingGoalMinutes(_ minutes: Int) {
+        let clamped = min(240, max(5, minutes))
+        defaults.set(clamped, forKey: Self.dailyGoalMinutesKey)
+    }
+
+    private func readingStreakDays(from daysMillis: [Int64], activeTodayExtraMs: Int64) -> Int {
+        guard !daysMillis.isEmpty else { return activeTodayExtraMs > 0 ? 1 : 0 }
+        var adjusted = daysMillis
+        if adjusted.count == 7 {
+            adjusted[6] += max(0, activeTodayExtraMs)
+        }
+        var idx = adjusted.count - 1
+        if adjusted[idx] <= 0 && adjusted.count >= 2 {
+            idx -= 1
+        }
+        var streak = 0
+        while idx >= 0, adjusted[idx] > 0 {
+            streak += 1
+            idx -= 1
+        }
+        return streak
+    }
+
     func watchRemoteStatePayload() -> WatchReaderState {
         let state = controller.currentState()
         let inReader = state.s(path: "screen", default: "") == "reader"
@@ -1553,43 +1611,97 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let bookUiId = state.i(path: "r.book", default: activeBookUiId)
         let activeBook = bookUiId > 0 ? bookById[bookUiId] : nil
         let pages = docPages > 0 ? docPages : (activeBook?.pages ?? 0)
-        let title = (activeBook?.title ?? state.books.first(where: { $0.id == bookUiId })?.t ?? "")
+        var title = (activeBook?.title ?? state.books.first(where: { $0.id == bookUiId })?.t ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let progress = pages > 0 ? min(100, max(0, (page * 100) / pages)) : 0
+        var resolvedPage = page
+        var resolvedPages = pages
+        var resolvedProgress = pages > 0 ? min(100, max(0, (page * 100) / pages)) : 0
+
+        if !inReader {
+            let candidate = bookById.values.max { a, b in
+                let aOpened = a.lastOpened.timeIntervalSince1970
+                let bOpened = b.lastOpened.timeIntervalSince1970
+                if (aOpened > 0) != (bOpened > 0) {
+                    return bOpened > 0
+                }
+                if aOpened > 0 && bOpened > 0 && aOpened != bOpened {
+                    return aOpened < bOpened
+                }
+                return a.added < b.added
+            }
+            if let recent = candidate {
+                let recentTitle = recent.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                title = recentTitle.isEmpty ? recent.filename : recentTitle
+                resolvedPage = max(1, recent.page)
+                resolvedPages = max(0, recent.pages)
+                resolvedProgress = recent.pages > 0
+                    ? min(100, max(0, (resolvedPage * 100) / recent.pages))
+                    : max(0, min(100, recent.progress ?? 0))
+            }
+        }
+
+        let stats = try? store.database().readingStatsSnapshot()
+        let activeSessionMs: Int64 = if let startedAt = sessionStartedAt {
+            max(0, Int64((Date().timeIntervalSince(startedAt) * 1000.0).rounded()))
+        } else {
+            0
+        }
+        let todayTotalMs = (stats?.todayMillis ?? 0) + activeSessionMs
+        let weekTotalMs = (stats?.daysMillis.reduce(0, +) ?? 0) + activeSessionMs
+        let todayMinutes = Int(todayTotalMs / 60_000)
+        let weekMinutes = Int(weekTotalMs / 60_000)
+        let streakDays = readingStreakDays(from: stats?.daysMillis ?? [], activeTodayExtraMs: activeSessionMs)
+        let todayPages = todayPagesReadCount()
+        let goalMinutes = dailyReadingGoalMinutes()
+
         return WatchReaderState(
             inReader: inReader,
             title: title,
-            page: page,
-            pages: pages,
-            progress: progress,
+            page: resolvedPage,
+            pages: resolvedPages,
+            progress: resolvedProgress,
             canPrev: inReader && page > 1,
-            canNext: inReader && (pages <= 0 || page < pages)
+            canNext: inReader && (pages <= 0 || page < pages),
+            todayMinutes: todayMinutes,
+            todayPages: todayPages,
+            dailyGoalMinutes: goalMinutes,
+            weekMinutes: weekMinutes,
+            streakDays: streakDays,
+            updatedAt: Date().timeIntervalSince1970
         )
     }
 
     @discardableResult
     func handleWatchRemoteCommand(_ command: String) -> WatchReaderState {
-        let state = controller.currentState()
-        if state.s(path: "screen", default: "") == "reader" {
-            switch command {
-            case "next":
-                controller.dispatch(action: "turn:1")
-            case "prev":
-                controller.dispatch(action: "turn:-1")
-            default:
-                break
+        var allowComplication = false
+        if command.hasPrefix("setGoal:") {
+            if let raw = Int(command.dropFirst("setGoal:".count)) {
+                setDailyReadingGoalMinutes(raw)
+                allowComplication = true
+            }
+        } else {
+            let state = controller.currentState()
+            if state.s(path: "screen", default: "") == "reader" {
+                switch command {
+                case "next":
+                    controller.dispatch(action: "turn:1")
+                case "prev":
+                    controller.dispatch(action: "turn:-1")
+                default:
+                    break
+                }
             }
         }
         let latest = watchRemoteStatePayload()
         if watchRemoteEnabled {
-            WatchRemoteBridge.shared.publishState(latest)
+            WatchRemoteBridge.shared.publishState(latest, allowComplicationTransfer: allowComplication)
         }
         return latest
     }
 
-    private func publishWatchRemoteState() {
+    private func publishWatchRemoteState(allowComplicationTransfer: Bool = false) {
         guard watchRemoteEnabled else { return }
-        WatchRemoteBridge.shared.publishState(watchRemoteStatePayload())
+        WatchRemoteBridge.shared.publishState(watchRemoteStatePayload(), allowComplicationTransfer: allowComplicationTransfer)
     }
 
     private func handleCatalogAction(payload: String, state: UiState) -> Bool {
@@ -2431,6 +2543,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard durationMs >= 3_000 else { return }
         let startedMs = Int64((startedAt.timeIntervalSince1970 * 1000.0).rounded())
         try? store.database().recordReadingSession(bookId: bookId, started: startedMs, duration: durationMs)
+        publishWatchRemoteState(allowComplicationTransfer: true)
     }
 
     private func restorePreferences() {
@@ -2837,7 +2950,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if let host = activeHostView {
             updateReaderPageViewOnMain(view: host, state: state)
         }
-        publishWatchRemoteState()
+        publishWatchRemoteState(allowComplicationTransfer: true)
     }
 
     private func persistCurrentBookPosition(from state: UiState) {
@@ -2845,7 +2958,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard uiId > 0, var book = bookById[uiId] else { return }
         let page = max(1, Int(state.i(path: "r.page", default: Int32(book.page))))
         let bookmarks = Set(state.ints(path: "r.bms").map { Int($0.int32Value) })
-        if book.page != page { selectionTask?.cancel() }
+        if book.page != page {
+            selectionTask?.cancel()
+            recordVisitedPageToday(bookId: book.id, page: page)
+        }
         if book.page != page && state.s(path: "r.split", default: "") == "translate" {
             translateCurrentPage(allowDownload: false)
         }

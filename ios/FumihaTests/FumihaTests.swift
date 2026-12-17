@@ -2968,6 +2968,56 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(exited.inReader)
     }
 
+    @MainActor
+    func testWatchRemoteStatsTrackPagesMinutesAndDailyGoal() async throws {
+        let pdfURL = try makeSamplePDF(named: "watch-stats.pdf", pageCount: 4, title: "Saatler", author: "Tanpınar")
+        let suite = "fumiha.test.watchstats.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+
+        let imported = try await store.importPDF(from: pdfURL)
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let bookUiId = try XCTUnwrap(bridge.controller.currentState().books.first).id
+        bridge.controller.dispatch(action: "open:\(bookUiId)")
+        XCTAssertEqual(bridge.watchRemoteStatePayload().dailyGoalMinutes, 30)
+
+        let page2 = bridge.handleWatchRemoteCommand("next")
+        XCTAssertEqual(page2.page, 2)
+        XCTAssertEqual(page2.todayPages, 1)
+
+        let page3 = bridge.handleWatchRemoteCommand("next")
+        XCTAssertEqual(page3.page, 3)
+        XCTAssertEqual(page3.todayPages, 2)
+
+        let backToPage2 = bridge.handleWatchRemoteCommand("prev")
+        XCTAssertEqual(backToPage2.page, 2)
+        XCTAssertEqual(backToPage2.todayPages, 2)
+
+        let goalUpdated = bridge.handleWatchRemoteCommand("setGoal:45")
+        XCTAssertEqual(goalUpdated.dailyGoalMinutes, 45)
+        XCTAssertEqual(bridge.dailyReadingGoalMinutes(), 45)
+
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        try store.database().recordReadingSession(bookId: imported.id, started: nowMs - 180_000, duration: 180_000)
+
+        let withMinutes = bridge.watchRemoteStatePayload()
+        XCTAssertGreaterThanOrEqual(withMinutes.todayMinutes, 3)
+        XCTAssertGreaterThanOrEqual(withMinutes.weekMinutes, 3)
+        XCTAssertGreaterThanOrEqual(withMinutes.streakDays, 1)
+
+        bridge.controller.dispatch(action: "libDirect")
+        let exited = bridge.watchRemoteStatePayload()
+        XCTAssertFalse(exited.inReader)
+        XCTAssertEqual(exited.title, "Saatler")
+        XCTAssertEqual(exited.page, 2)
+        XCTAssertEqual(exited.pages, 4)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

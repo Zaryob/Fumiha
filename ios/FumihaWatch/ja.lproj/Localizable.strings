@@ -3,3 +3,12 @@
 "Open a book on iPhone" = "iPhoneで本を開いてください";
 "iPhone not reachable" = "iPhoneに接続できません";
 "Page %lld / %lld" = "ページ %lld / %lld";
+"Reading stats" = "読書統計";
+"Today" = "今日";
+"Pages" = "ページ";
+"Week" = "今週";
+"Streak" = "連続";
+"Daily goal" = "1日の目標";
+"m" = "分";
+"p." = "P";
+"d" = "日";

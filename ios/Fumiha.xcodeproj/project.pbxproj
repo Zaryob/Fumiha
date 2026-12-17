@@ -25,6 +25,12 @@
 		B7F100000000000000000007 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B7F100000000000000000008 /* PrivacyInfo.xcprivacy */; };
 		B7F100000000000000000009 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = B7F10000000000000000000A /* Localizable.strings */; };
 		B7F10000000000000000000F /* FumihaWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B7F10000000000000000000E /* FumihaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B8F200000000000000000003 /* WatchSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F200000000000000000001 /* WatchSharedState.swift */; };
+		B8F20000000000000000000E /* FumihaWatchWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F200000000000000000004 /* FumihaWatchWidgetsBundle.swift */; };
+		B8F20000000000000000000F /* WatchSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F200000000000000000001 /* WatchSharedState.swift */; };
+		B8F200000000000000000010 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B8F200000000000000000007 /* PrivacyInfo.xcprivacy */; };
+		B8F200000000000000000011 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = B8F200000000000000000008 /* Localizable.strings */; };
+		B8F200000000000000000012 /* FumihaWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B8F20000000000000000000C /* FumihaWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		W1A2B3C4D5E6F708192A3B4C /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8091A2B3C4D5E6F708192A3 /* WidgetSnapshotStore.swift */; };
 		W2A2B3C4D5E6F708192A3B4D /* FumihaWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = W3A2B3C4D5E6F708192A3B4E /* FumihaWidgetsBundle.swift */; };
 		W4A2B3C4D5E6F708192A3B4F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 249815DC50CF80FBD7E502BC /* Foundation.framework */; };
@@ -74,6 +80,13 @@
 			remoteGlobalIDString = B7F100000000000000000014 /* FumihaWatch */;
 			remoteInfo = FumihaWatch;
 		};
+		B8F200000000000000000017 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F74FDB41C4C4DE73C05D38B9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B8F200000000000000000013 /* FumihaWatchWidgets */;
+			remoteInfo = FumihaWatchWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -97,6 +110,17 @@
 				B7F10000000000000000000F /* FumihaWatch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8F200000000000000000019 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B8F200000000000000000012 /* FumihaWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -138,6 +162,16 @@
 		B7F10000000000000000000C /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B7F10000000000000000000D /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B7F10000000000000000000E /* FumihaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FumihaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B8F200000000000000000001 /* WatchSharedState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchSharedState.swift; sourceTree = "<group>"; };
+		B8F200000000000000000002 /* FumihaWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FumihaWatch.entitlements; sourceTree = "<group>"; };
+		B8F200000000000000000004 /* FumihaWatchWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaWatchWidgetsBundle.swift; sourceTree = "<group>"; };
+		B8F200000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B8F200000000000000000006 /* FumihaWatchWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FumihaWatchWidgets.entitlements; sourceTree = "<group>"; };
+		B8F200000000000000000007 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B8F200000000000000000009 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B8F20000000000000000000A /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B8F20000000000000000000B /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B8F20000000000000000000C /* FumihaWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FumihaWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F975B44F8ECC919B72E2A93D /* tr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A9F1B2C3D4E5F60718293A02 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A9F1B2C3D4E5F60718293A05 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -185,6 +219,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		B7F100000000000000000016 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8F200000000000000000015 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -262,6 +303,7 @@
 				6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */,
 				W6A2B3C4D5E6F708192A3B51 /* FumihaWidgets.appex */,
 				B7F10000000000000000000E /* FumihaWatch.app */,
+				B8F20000000000000000000C /* FumihaWatchWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -270,12 +312,27 @@
 			isa = PBXGroup;
 			children = (
 				B7F100000000000000000004 /* FumihaWatchApp.swift */,
+				B8F200000000000000000001 /* WatchSharedState.swift */,
+				B8F200000000000000000002 /* FumihaWatch.entitlements */,
 				B7F100000000000000000006 /* Assets.xcassets */,
 				B7F100000000000000000008 /* PrivacyInfo.xcprivacy */,
 				B7F10000000000000000000A /* Localizable.strings */,
 			);
 			name = FumihaWatch;
 			path = FumihaWatch;
+			sourceTree = "<group>";
+		};
+		B8F20000000000000000000D /* FumihaWatchWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				B8F200000000000000000004 /* FumihaWatchWidgetsBundle.swift */,
+				B8F200000000000000000005 /* Info.plist */,
+				B8F200000000000000000006 /* FumihaWatchWidgets.entitlements */,
+				B8F200000000000000000007 /* PrivacyInfo.xcprivacy */,
+				B8F200000000000000000008 /* Localizable.strings */,
+			);
+			name = FumihaWatchWidgets;
+			path = FumihaWatchWidgets;
 			sourceTree = "<group>";
 		};
 		D7CC530CFBE4FBE1CFFBEA73 /* iOS */ = {
@@ -305,6 +362,7 @@
 				5B88D0B8E0375F2780241871 /* FumihaUITests */,
 				WDA2B3C4D5E6F708192A3B58 /* FumihaWidgets */,
 				B7F100000000000000000013 /* FumihaWatch */,
+				B8F20000000000000000000D /* FumihaWatchWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -393,15 +451,34 @@
 				B7F100000000000000000015 /* Sources */,
 				B7F100000000000000000016 /* Frameworks */,
 				B7F100000000000000000017 /* Resources */,
+				B8F200000000000000000019 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B8F200000000000000000018 /* PBXTargetDependency */,
 			);
 			name = FumihaWatch;
 			productName = FumihaWatch;
 			productReference = B7F10000000000000000000E /* FumihaWatch.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B8F200000000000000000013 /* FumihaWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B8F20000000000000000001A /* Build configuration list for PBXNativeTarget "FumihaWatchWidgets" */;
+			buildPhases = (
+				B8F200000000000000000014 /* Sources */,
+				B8F200000000000000000015 /* Frameworks */,
+				B8F200000000000000000016 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FumihaWatchWidgets;
+			productName = FumihaWatchWidgets;
+			productReference = B8F20000000000000000000C /* FumihaWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -434,6 +511,7 @@
 				EEFE3F345E68DF75BA345221 /* FumihaUITests */,
 				W8A2B3C4D5E6F708192A3B53 /* FumihaWidgets */,
 				B7F100000000000000000014 /* FumihaWatch */,
+				B8F200000000000000000013 /* FumihaWatchWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -480,6 +558,15 @@
 				B7F100000000000000000005 /* Assets.xcassets in Resources */,
 				B7F100000000000000000007 /* PrivacyInfo.xcprivacy in Resources */,
 				B7F100000000000000000009 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8F200000000000000000016 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B8F200000000000000000010 /* PrivacyInfo.xcprivacy in Resources */,
+				B8F200000000000000000011 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -545,6 +632,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				B7F100000000000000000003 /* FumihaWatchApp.swift in Sources */,
+				B8F200000000000000000003 /* WatchSharedState.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8F200000000000000000014 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B8F20000000000000000000E /* FumihaWatchWidgetsBundle.swift in Sources */,
+				B8F20000000000000000000F /* WatchSharedState.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -591,6 +688,12 @@
 			target = B7F100000000000000000014 /* FumihaWatch */;
 			targetProxy = B7F100000000000000000011 /* PBXContainerItemProxy */;
 		};
+		B8F200000000000000000018 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = FumihaWatchWidgets;
+			target = B8F200000000000000000013 /* FumihaWatchWidgets */;
+			targetProxy = B8F200000000000000000017 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
@@ -630,6 +733,16 @@
 				B7F10000000000000000000B /* en */,
 				B7F10000000000000000000C /* tr */,
 				B7F10000000000000000000D /* ja */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		B8F200000000000000000008 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				B8F200000000000000000009 /* en */,
+				B8F20000000000000000000A /* tr */,
+				B8F20000000000000000000B /* ja */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";
@@ -945,6 +1058,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = FumihaWatch/FumihaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 19;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -969,6 +1083,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = FumihaWatch/FumihaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 19;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -979,6 +1094,61 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.4.2;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		B8F20000000000000000001B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = FumihaWatchWidgets/FumihaWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 19;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FumihaWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Fumiha;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.4.2;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp.widgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		B8F20000000000000000001C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = FumihaWatchWidgets/FumihaWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 19;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FumihaWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Fumiha;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.4.2;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp.widgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
@@ -1042,6 +1212,15 @@
 			buildConfigurations = (
 				B7F10000000000000000001A /* Release */,
 				B7F100000000000000000019 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B8F20000000000000000001A /* Build configuration list for PBXNativeTarget "FumihaWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B8F20000000000000000001C /* Release */,
+				B8F20000000000000000001B /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
