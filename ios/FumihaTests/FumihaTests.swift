@@ -1341,11 +1341,17 @@ final class FumihaTests: XCTestCase {
             let scale = host.traitCollection.displayScale
             controller.dispatch(action: "reader:select:\(point.x * scale):\(point.y * scale)")
             XCTAssertEqual(controller.currentState().s(path: "r.tool.text", default: ""), "Ada")
+            let pageFrame = pdf.convert(page.bounds(for: .cropBox), from: page)
             try await capture("Selection")
+            let highlight = try XCTUnwrap(host.layer.sublayers?.compactMap { $0 as? CAShapeLayer }
+                .first { $0.path?.contains(point) == true })
+            XCTAssertEqual(pdf.convert(page.bounds(for: .cropBox), from: page), pageFrame)
             controller.dispatch(action: "noteTool")
             XCTAssertEqual(controller.currentState().s(path: "r.tool.mode", default: ""), "selectionNote")
             try await capture("Note")
+            XCTAssertEqual(pdf.convert(page.bounds(for: .cropBox), from: page), pageFrame)
             controller.dispatch(action: "dismissTool")
+            XCTAssertNil(highlight.superlayer)
             controller.dispatch(action: "zact:menu")
             XCTAssertTrue(controller.currentState().b(path: "r.menu", default: false))
             try await capture("Menu")

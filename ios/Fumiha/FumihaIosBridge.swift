@@ -1580,7 +1580,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 selected = hit.page.selectionForWord(at: hit.start)
             }
             if let selected, let target = PDFTextTarget(selection: selected, on: hit.page, number: number) {
-                if !host.pdfView.isHidden { host.pdfView.setCurrentSelection(selected, animate: false) }
+                // Compose owns this gesture. PDFKit can report a current selection without
+                // drawing its tint, so use the same page overlay as for scanned text.
+                if host.pdfView.currentSelection != nil { host.pdfView.clearSelection() }
                 presentSelection(target)
             } else if let source = pdfTextSource {
                 // An image-only PDF has no PDFKit text ranges. Use Vision, with the existing per-page cache.
