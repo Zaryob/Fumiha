@@ -170,6 +170,13 @@ struct FlowTypographyStyle: Equatable {
         ruby rt {
             font-size: 0.55em;
         }
+        ::highlight(fumiha-0) { background-color: #D4A01773; }
+        ::highlight(fumiha-1) { background-color: #2E5E8E73; }
+        ::highlight(fumiha-2) { background-color: #3D705173; }
+        ::highlight(fumiha-3) { background-color: #B5527A73; }
+        ::highlight(fumiha-underline) { text-decoration: underline; }
+        ::highlight(fumiha-strike) { text-decoration: line-through; }
+        ::highlight(fumiha-wavy) { text-decoration: underline wavy; }
         """
     }
 }
@@ -187,7 +194,22 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     let webView: WKWebView
     var onTap: ((CGPoint, CGSize) -> Void)?
-    var onSelectionChange: ((String, CGRect) -> Void)?
+    var onSelectionChange: ((String, Int32) -> Void)?
+
+    struct Mark: Equatable {
+        let quote: String
+        let offset: Int
+        let style: String
+
+        init(_ row: CatalogAnnotationRecord) {
+            quote = row.quote
+            offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
+            style = ["underline", "strike", "wavy"].contains(row.style)
+                ? row.style : String((0...3).contains(row.colorIndex) ? row.colorIndex : 0)
+        }
+    }
+
+    private var marks: [Mark] = []
 
     private var loadedChapterKey: String?
     private var currentStyle: FlowTypographyStyle = .default
@@ -269,6 +291,55 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isPageLoaded = true
         applyStyle(currentStyle)
+        if !marks.isEmpty { renderMarks() }
+    }
+
+    func setMarks(_ next: [Mark]) {
+        guard marks != next else { return }
+        marks = next
+        if isPageLoaded { renderMarks() }
+    }
+
+    func clearSelection() {
+        webView.evaluateJavaScript("window.getSelection()?.removeAllRanges()", completionHandler: nil)
+    }
+
+    private func renderMarks() {
+        // Keep the document's text nodes intact so selection offsets survive font and layout changes.
+        let rows: [[String: Any]] = marks.map { ["quote": $0.quote, "offset": $0.offset, "style": $0.style] }
+        webView.callAsyncJavaScript("""
+            if (!CSS.highlights || !document.body) return;
+            for (const key of ['0', '1', '2', '3', 'underline', 'strike', 'wavy']) {
+                CSS.highlights.delete('fumiha-' + key);
+            }
+            if (!rows.length) return;
+            const nodes = [];
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            let text = '';
+            while (walker.nextNode()) {
+                const node = walker.currentNode;
+                if (node.length) nodes.push({node, start: text.length});
+                text += node.data;
+            }
+            for (const {quote, offset, style} of rows) {
+                if (!quote) continue;
+                let start = offset;
+                if (start < 0 || !text.startsWith(quote, start)) {
+                    start = text.indexOf(quote);
+                    if (start < 0 || text.indexOf(quote, start + 1) >= 0) continue;
+                }
+                const end = start + quote.length;
+                const a = nodes.find(item => item.start + item.node.length > start);
+                const b = nodes.find(item => item.start + item.node.length >= end);
+                if (!a || !b) continue;
+                const range = document.createRange();
+                range.setStart(a.node, start - a.start);
+                range.setEnd(b.node, end - b.start);
+                const key = 'fumiha-' + style;
+                if (!CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
+                CSS.highlights.get(key).add(range);
+            }
+            """, arguments: ["rows": rows], in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     func applyStyle(_ style: FlowTypographyStyle) {
@@ -299,11 +370,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             }
         } else if message.name == "fumihaSelection" {
             let text = (dict["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let x = (dict["x"] as? NSNumber)?.doubleValue ?? 0
-            let y = (dict["y"] as? NSNumber)?.doubleValue ?? 0
-            let w = (dict["w"] as? NSNumber)?.doubleValue ?? 0
-            let h = (dict["h"] as? NSNumber)?.doubleValue ?? 0
-            onSelectionChange?(text, CGRect(x: x, y: y, width: w, height: h))
+            let offset = (dict["offset"] as? NSNumber)?.int32Value ?? -1
+            onSelectionChange?(text, offset)
         }
     }
 
@@ -335,19 +403,19 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }, false);
         document.addEventListener('selectionchange', function() {
             var sel = window.getSelection ? window.getSelection() : null;
-            var text = sel ? sel.toString().trim() : '';
-            var rect = { x: 0, y: 0, w: 0, h: 0 };
-            if (text.length > 0 && sel.rangeCount > 0) {
-                var r = sel.getRangeAt(0).getBoundingClientRect();
-                rect = { x: r.left, y: r.top, w: r.width, h: r.height };
-            }
+            if (!sel || sel.isCollapsed || !sel.rangeCount || !document.body) return;
+            var range = sel.getRangeAt(0);
+            var raw = range.toString();
+            var text = raw.trim();
+            if (!text) return;
+            var prefix = document.createRange();
+            prefix.selectNodeContents(document.body);
+            prefix.setEnd(range.startContainer, range.startOffset);
+            var offset = prefix.toString().length + raw.indexOf(text);
             if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fumihaSelection) {
                 window.webkit.messageHandlers.fumihaSelection.postMessage({
                     text: text,
-                    x: rect.x,
-                    y: rect.y,
-                    w: rect.w,
-                    h: rect.h
+                    offset: offset
                 });
             }
         }, false);

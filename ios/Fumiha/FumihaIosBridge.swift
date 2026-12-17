@@ -458,13 +458,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
         }
 
-        host.onFlowSelection = { [weak self] text, _ in
-            guard let self, !text.isEmpty else { return }
+        host.onFlowSelection = { [weak self, weak host] text, offset in
+            guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden, !text.isEmpty else { return }
             let state = self.controller.currentState()
             let mode = state.s(path: "r.tool.mode", default: "")
             if mode.isEmpty || mode == "selection" {
                 self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                    "r.tool.mode": "selection", "r.tool.id": "",
+                    "r.tool.mode": "selection", "r.tool.id": "", "r.tool.flowOffset": offset,
                     "r.tool.ink": [Any](), "r.tool.undo": [Any](),
                     "r.tool.text": text,
                 ]))
@@ -545,6 +545,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             flowStyle: flowStyle,
             isSyncingPage: &isSyncingPage
         )
+        if case .flow = doc {
+            host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
+        }
     }
 
     private func createComparisonPageViewOnMain() -> UIView {
@@ -2171,6 +2174,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let wasTranslating = state.s(path: "r.tool.mode", default: "") == "translate"
             if wasTranslating { translateTask?.cancel() }
             activePdfView?.clearSelection()
+            if case .flow = activeOpenedDocument { activeHostView?.flowWebView.clearSelection() }
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.tool.mode": "",
                 "r.tool.text": "",
@@ -2212,6 +2216,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "note": command == "saveMark" ? payload.trimmingCharacters(in: .whitespacesAndNewlines) : "",
                     "ink": UiStateKt.encodeInkFieldsList(strokes: state.noteCardInk()),
                 ])
+                if case .flow = activeOpenedDocument {
+                    record.fields["flowOffset"] = state.i(path: "r.tool.flowOffset", default: -1)
+                }
             }
             record.fields["style"] = style
             record.fields["hlc"] = colorIndex

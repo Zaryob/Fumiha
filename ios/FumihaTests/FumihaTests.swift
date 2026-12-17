@@ -2,6 +2,7 @@ import FumihaKit
 import PDFKit
 import UIKit
 import XCTest
+import WebKit
 @testable import Fumiha
 
 final class FumihaTests: XCTestCase {
@@ -1091,6 +1092,43 @@ final class FumihaTests: XCTestCase {
         try await awaitPage(1)
         XCTAssertEqual(first.annotations.count, 1)
         XCTAssertEqual(try XCTUnwrap(first.annotations.first).bounds.midY, box.midY, accuracy: 1)
+    }
+
+    @MainActor
+    func testFlowSelectionHighlightsTheCorrectOccurrenceAcrossTextNodes() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+        let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap 📚 <em>ki</em>tap</p>",
+                                  plainText: "kitap 📚 kitap", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+        var selection: (String, Int32)?
+        view.onSelectionChange = { selection = ($0, $1) }
+        view.load(book: book, chapterIndex: 0, cacheKey: "flow", style: .default)
+        for _ in 0..<200 where view.webView.isLoading {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        _ = try await view.webView.evaluateJavaScript("""
+            const range = document.createRange();
+            range.setStart(document.querySelector('em').firstChild, 0);
+            range.setEnd(document.querySelector('p').lastChild, 3);
+            window.getSelection().addRange(range);
+            """)
+        for _ in 0..<100 where selection == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let (quote, offset) = try XCTUnwrap(selection)
+        XCTAssertEqual(quote, "kitap")
+        XCTAssertEqual(Int(offset), "kitap 📚 ".utf16.count)
+        view.clearSelection()
+        let record = CatalogAnnotationRecord(id: "test", fields: ["text": quote, "flowOffset": offset, "hlc": 2])
+        view.setMarks([FlowWebReaderView.Mark(record)])
+        let result = try await view.webView.callAsyncJavaScript("""
+            const mark = Array.from(CSS.highlights.get('fumiha-2'))[0];
+            return mark.startContainer.parentElement.tagName + ':' + mark.toString();
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? String, "EM:kitap")
+        view.setMarks([])
+        let cleared = try await view.webView.callAsyncJavaScript("return !CSS.highlights.has('fumiha-2')",
+                                                                arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(cleared as? Bool, true)
     }
 
     @MainActor
