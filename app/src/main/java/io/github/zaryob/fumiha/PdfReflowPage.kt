@@ -156,14 +156,22 @@ internal fun PdfReflowPage(
         }
         val textHyphens = if (hyphenate) Hyphens.Auto else Hyphens.None
 
+        val emptyTapModifier = Modifier.pointerInput(Unit) {
+            detectTapGestures { at ->
+                if (!currentTouch) return@detectTapGestures
+                if (currentMenu) dispatch("menu:false")
+                else dispatch("zone:${touchZoneIndex(at.x / size.width, at.y / size.height)}")
+            }
+        }
+
         when {
             reflow == null || (reflow.loading && pageContent == null) -> {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().then(emptyTapModifier).padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.tools_pdf_text_working), color = pageTextColor, fontSize = 16.sp)
                 }
             }
             reflow.ocrRunning -> {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().then(emptyTapModifier).padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.tools_reflow_ocr_running), color = pageTextColor, fontSize = 16.sp)
                 }
             }
@@ -177,6 +185,7 @@ internal fun PdfReflowPage(
                     secondaryAction = "pdfReflowBack",
                     textColor = pageTextColor,
                     background = pageBackground,
+                    modifier = emptyTapModifier,
                     dispatch = dispatch,
                 )
             }
@@ -192,6 +201,7 @@ internal fun PdfReflowPage(
                     secondaryAction = "pdfReflowBack",
                     textColor = pageTextColor,
                     background = pageBackground,
+                    modifier = emptyTapModifier,
                     dispatch = dispatch,
                 )
             }
@@ -290,12 +300,13 @@ private fun ReflowEmptyCard(
     secondaryAction: String,
     textColor: Color,
     background: Color,
+    modifier: Modifier = Modifier,
     dispatch: (String) -> Unit,
 ) {
     val cardBg = if (background == Color(0xFF141414)) Color(0xFF1E1E1E) else Paper
     val cardInk = if (background == Color(0xFF141414)) textColor else Ink
     val cardSecondary = if (background == Color(0xFF141414)) textColor.copy(alpha = 0.78f) else InkSecondary
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .widthIn(max = 420.dp)

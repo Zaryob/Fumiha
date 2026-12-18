@@ -2540,6 +2540,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             refreshPdfOcrCoverage(book, active)
             pdfOcr = pdfOcr?.copy(run = run.copy(running = false, stopping = false))
+            if (document === active && state.s("r.pdf.layout") == "reflow") loadPdfReflow(forceReload = true)
         }
     }
 

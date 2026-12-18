@@ -139,7 +139,7 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     private val pages = LruCache<Int, PdfPageText>(12)
     private var activeDocument: FixedPageDocument? = null
     private var writesSinceTrim = 0
-    private var earlierDropped = false
+    @Volatile private var earlierDropped = false
 
     fun ocrBatch() = PdfOcrBatch(application)
 
@@ -359,13 +359,14 @@ internal class PdfPageTextReader(context: Context, private val cacheDirectory: F
     }
 
     /** Pages recognised by earlier versions, which read the letters with less care, are recognised again. */
+    @Synchronized
     private fun dropEarlierPages() {
         if (earlierDropped) return
-        earlierDropped = true
         for (file in cacheDirectory.listFiles().orEmpty()) {
             val earlier = file.isDirectory && Regex("ocr[1-4]:.*").matches(file.name) || file.isFile && file.extension == "txt"
             if (earlier) file.deleteRecursively()
         }
+        earlierDropped = true
     }
 
     private suspend fun recognize(

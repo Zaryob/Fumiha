@@ -43,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -324,9 +325,11 @@ class ReaderToolsTest {
             cached.copyTo(earlier.resolve("1.json"))
             val legacy = earlierCache.resolve("earlier".digest() + ".txt").apply { writeText(result.text) }
             val earlierReader = PdfPageTextReader(context, earlierCache)
+            assertNull(earlierReader.readEmbeddedOrCached(book, pdf, 1))
             assertTrue(earlierReader.searchCached(book, pdf, "coast", emptyList(), 5).isEmpty())
             assertFalse(earlier.exists() || legacy.exists())
             assertEquals(emptyList<IntRange>(), earlierReader.ocrCoverage(book, pdf))
+            assertEquals(result, reader.readEmbeddedOrCached(book, pdf, 1))
 
             reader.ocrBatch().use { batch ->
                 assertEquals(PdfOcrPage.Recognized, reader.prepareOcrPage(book, pdf, 2, batch))
