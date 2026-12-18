@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.prototype.reader.resources.*
 
 import io.github.zaryob.fumiha.prototype.ui.drawSliderThumb
@@ -275,7 +276,10 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             val cell = Modifier.weight(if (phone) .97f else 1f)
             MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", Modifier.weight(if (phone) 1.15f else 1f))
             MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell, short = stringResource(Res.string.reader_menu_look_short))
-            MenuStripButton("light", stringResource(Res.string.reader_menu_light), "panel:display", panel == "display", cell)
+            // Without a front light the panel holds the night mode, contrast and sleep timer: it is
+            // named for the screen, not for a light the device does not have.
+            if (hasDisplayHardware(state)) MenuStripButton("light", stringResource(Res.string.reader_menu_light), "panel:display", panel == "display", cell)
+            else MenuStripButton("contrast", stringResource(Res.string.reader_display), "panel:display", panel == "display", cell)
             MenuStripButton("notes", stringResource(Res.string.reader_menu_notebook), "notebookOpen", false, cell)
             MenuStripButton("split", stringResource(Res.string.reader_menu_split), "panel:split", panel == "split", cell, short = stringResource(Res.string.reader_menu_split_short))
             MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more" || panel == "refresh", cell)
@@ -290,9 +294,11 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
             .fillMaxHeight()
             .semantics { selected = active; contentDescription = label }
             .action(action)
-            // The open panel's button carries a rule along its top edge, against the panel above.
+            // The open panel's button is framed, so which one is open does not rest on a bolder word.
             .then(if (active) Modifier.drawBehind {
-                drawRect(Ink, Offset(size.width * .12f, 0f), Size(size.width * .76f, 4.dp.toPx()))
+                val stroke = 2.dp.toPx()
+                val inset = 3.dp.toPx() + stroke / 2
+                drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
             } else Modifier)
             .padding(top = 9.dp, bottom = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
