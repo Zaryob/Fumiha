@@ -131,6 +131,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
+    private let icloud = ICloudSync()
+    private var icloudSyncing = false
     private var pickerMode: PickerMode?
 
     private var sessionBookId: String?
@@ -199,9 +201,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 self?.finishReadingSession()
                 if let bridge = self {
                     bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
+                    // What was read and marked here reaches the other devices when the app is left.
+                    bridge.syncICloud(quiet: true)
                 }
             }
         }
+        startICloudSync()
         if enableWatchRemote {
             WatchRemoteBridge.shared.activate { [weak self] command in
                 self?.handleWatchRemoteCommand(command) ?? .empty
@@ -580,6 +585,55 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: updated)
     }
 
+    // MARK: - iCloud sync
+
+    private func showSyncState() {
+        let last = icloud.lastSync.map { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .short) } ?? ""
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(),
+            updates: [
+                "sync.icloud.available": icloud.available,
+                "sync.icloud.on": icloud.enabled,
+                "sync.icloud.last": last,
+            ]
+        ))
+    }
+
+    /// Learns whether iCloud can be reached, then syncs if the reader turned it on.
+    func startICloudSync() {
+        let icloud = icloud
+        Task { @MainActor in
+            await Task.detached(priority: .utility) { icloud.probe() }.value
+            showSyncState()
+            syncICloud(quiet: true)
+        }
+    }
+
+    /// Syncs now; `quiet` for the automatic syncs, which say nothing and come no closer than a minute.
+    func syncICloud(quiet: Bool) {
+        guard icloud.enabled, !icloudSyncing else { return }
+        if quiet, let last = icloud.lastSync, Date().timeIntervalSince(last) < 60 { return }
+        icloudSyncing = true
+        if !quiet { showMessage(String(localized: "Syncing with iCloud…")) }
+        let store = store
+        let icloud = icloud
+        Task { @MainActor in
+            defer { icloudSyncing = false }
+            do {
+                try await Task.detached(priority: .utility) {
+                    let local = try store.syncState()
+                    let merged = try icloud.sync(local: local)
+                    try store.applySync(local: local.library, merged: merged.library)
+                }.value
+                refreshCatalog()
+                if !quiet { showMessage(String(localized: "Synced with iCloud")) }
+            } catch {
+                if !quiet { showMessage(String(localized: "iCloud sync did not work. Check that iCloud Drive is on and try again.")) }
+            }
+            showSyncState()
+        }
+    }
+
     private func showMessage(_ text: String) {
         let next = FumihaIosRootKt.setMessageInState(state: controller.currentState(), message: text)
         controller.replaceState(next: next)
@@ -850,6 +904,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "catalog":
             return handleCatalogAction(payload: payload, state: state)
+
+        case "sync":
+            switch payload {
+            case "icloud":
+                icloud.enabled = true
+                syncICloud(quiet: false)
+            case "icloudForget":
+                let icloud = icloud
+                Task { @MainActor in
+                    await Task.detached { icloud.turnOffAndDelete() }.value
+                    showMessage(String(localized: "Sync is off; the copy in iCloud is deleted."))
+                    showSyncState()
+                }
+            default:
+                return false
+            }
+            return true
 
         case "reader":
             return handleReaderCommand(payload: payload, state: state)

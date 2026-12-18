@@ -1200,6 +1200,116 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// Makes this library hold `merged`, the state two devices agreed on, where it held `local`
+    /// before; the same as Android's LibraryDatabase.applySync. What `merged` dropped was removed on
+    /// the other device: a mark goes, a notebook goes to the bin, from which it can be brought back.
+    func applySync(local: LibraryBackup, merged: LibraryBackup) throws {
+        try queue.sync {
+            try transaction {
+                let allBooks = try readRawBookRowsUnlocked()
+                let byDigest = Dictionary(uniqueKeysWithValues: allBooks.map { (Self.sha256Hex($0.id), $0) })
+                let byKey = Dictionary(grouping: allBooks, by: { BookMatchKey($0.backupKey()) })
+                func bookFor(_ record: BackupBook) -> RawBookRow? {
+                    if let exact = byDigest[record.id], exact.format == record.key.format { return exact }
+                    if let candidates = byKey[BookMatchKey(record.key)], candidates.count == 1 { return candidates[0] }
+                    return nil
+                }
+                for name in merged.shelves {
+                    try execute("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
+                                bindings: [.text(name), .text(name.lowercased())])
+                }
+                var localByKey: [BookMatchKey: BackupBook] = [:]
+                for book in local.books { localByKey[BookMatchKey(book.key)] = book }
+                for record in merged.books {
+                    guard let book = bookFor(record) else { continue }
+                    if let location = record.location {
+                        try execute("INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
+                                    bindings: [.text(book.id), .text(location)])
+                    }
+                    try execute(
+                        "UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
+                        bindings: [
+                            record.progress.map { .int64($0.int64Value) } ?? .null,
+                            record.opened.map { .int64($0.int64Value) } ?? .null,
+                            .text(book.id),
+                        ]
+                    )
+                    let kept = Set(record.attachments.map { "\($0.kind)\u{1}\($0.slot)" })
+                    for old in localByKey[BookMatchKey(record.key)]?.attachments ?? [] where !kept.contains("\(old.kind)\u{1}\(old.slot)") {
+                        try execute("DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?",
+                                    bindings: [.text(book.id), .text(old.kind), .text(old.slot)])
+                    }
+                    for attachment in record.attachments {
+                        try execute(
+                            "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
+                            bindings: [.text(book.id), .text(attachment.kind), .text(attachment.slot), .text(attachment.payload)]
+                        )
+                    }
+                }
+                func studyBook(_ digestId: String?, _ key: BackupBookKey?) -> Binding {
+                    if let digestId, let direct = byDigest[digestId] { return .text(direct.id) }
+                    if let key, let candidates = byKey[BookMatchKey(key)], candidates.count == 1 { return .text(candidates[0].id) }
+                    return .null
+                }
+                let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                for nb in merged.studyNotebooks {
+                    try execute(
+                        "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at, cover) VALUES (?, ?, ?, ?, ?, ?)",
+                        bindings: [.text(nb.id), .text(nb.title), .text(nb.template_), studyBook(nb.bookId, nb.bookKey),
+                                   .int64(nb.updatedAt), .text(nb.cover)]
+                    )
+                    // One put in the bin here after the other device last changed it stays there.
+                    try execute(
+                        "UPDATE study_notebooks SET title = ?, template = ?, updated_at = ?, cover = ?, deleted_at = 0 WHERE id = ? AND deleted_at <= ?",
+                        bindings: [.text(nb.title), .text(nb.template_), .int64(nb.updatedAt), .text(nb.cover), .text(nb.id), .int64(nb.updatedAt)]
+                    )
+                }
+                let keptNotebooks = Set(merged.studyNotebooks.map(\.id))
+                for nb in local.studyNotebooks where !keptNotebooks.contains(nb.id) {
+                    try execute("UPDATE study_notebooks SET deleted_at = ? WHERE id = ? AND deleted_at = 0",
+                                bindings: [.int64(nowMs), .text(nb.id)])
+                }
+                let keptEntries = Set(merged.studyEntries.map(\.id))
+                for entry in local.studyEntries where !keptEntries.contains(entry.id) && keptNotebooks.contains(entry.notebookId) {
+                    try execute("DELETE FROM study_entries WHERE id = ?", bindings: [.text(entry.id)])
+                }
+                for entry in merged.studyEntries {
+                    try execute(
+                        """
+                        INSERT OR REPLACE INTO study_entries (
+                            id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        bindings: [
+                            .text(entry.id), .text(entry.notebookId), .text(entry.kind), .text(entry.body), .text(entry.quote),
+                            studyBook(entry.bookId, entry.bookKey), .text(entry.bookTitle),
+                            entry.page.map { .int64($0.int64Value) } ?? .null,
+                            entry.location.map { .text($0) } ?? .null,
+                            entry.inkPayload.map { .text($0) } ?? .null,
+                            .int64(entry.createdAt), .int64(Int64(entry.sortOrder)),
+                        ]
+                    )
+                }
+                let keptPages = Set(merged.studyPages.map { "\($0.notebookId)\u{1}\($0.page)" })
+                var localPages: [String: String] = [:]
+                for page in local.studyPages {
+                    let key = "\(page.notebookId)\u{1}\(page.page)"
+                    localPages[key] = page.payload
+                    if !keptPages.contains(key) && keptNotebooks.contains(page.notebookId) {
+                        try execute("DELETE FROM study_pages WHERE notebook_id = ? AND page = ?",
+                                    bindings: [.text(page.notebookId), .int64(Int64(page.page))])
+                    }
+                }
+                for page in merged.studyPages where localPages["\(page.notebookId)\u{1}\(page.page)"] != page.payload {
+                    try execute(
+                        "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
+                        bindings: [.text(page.notebookId), .int64(Int64(page.page)), .text(page.payload), .int64(nowMs)]
+                    )
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     static func encodePdfPosition(page: Int) -> String {

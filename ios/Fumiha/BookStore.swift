@@ -202,6 +202,16 @@ final class BookStore: @unchecked Sendable {
         try database().exportBackupJSON()
     }
 
+    /// This device's part of a sync: its library now. Reading settings are not shared from iOS yet,
+    /// so a copy from Android keeps its own.
+    func syncState() throws -> SyncState {
+        SyncState(library: try database().exportBackup(), settings: [:], settingsAt: 0)
+    }
+
+    func applySync(local: LibraryBackup, merged: LibraryBackup) throws {
+        try database().applySync(local: local, merged: merged)
+    }
+
     func restoreBackupJSON(_ raw: String) throws -> RestoreResult {
         try database().restoreBackupJSON(raw)
     }

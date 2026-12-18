@@ -71,4 +71,9 @@
     <string name="catalog_sync_now">今すぐ同期</string>
     <string name="catalog_sync_forget">接続を解除して削除</string>
     <string name="catalog_sync_forget_help">Google ドライブのコピーを削除し、Fumiha の許可を取り消します。この端末のデータはそのまま残ります。</string>
+    <string name="catalog_sync_icloud">iCloud と同期</string>
+    <string name="catalog_sync_icloud_help">読んだ位置、ハイライト、メモ、ノートを iPhone と iPad でそろえます。保存先はご自身の iCloud です。本は各端末に残ります。</string>
+    <string name="catalog_sync_turn_on">オンにする</string>
+    <string name="catalog_sync_icloud_off">オフにして削除</string>
+    <string name="catalog_sync_icloud_off_help">iCloud のコピーを削除します。この端末のデータはそのまま残ります。</string>
 </resources>

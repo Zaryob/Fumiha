@@ -70,4 +70,9 @@
     <string name="catalog_sync_now">Sync now</string>
     <string name="catalog_sync_forget">Disconnect and delete</string>
     <string name="catalog_sync_forget_help">Deletes the copy on Google Drive and takes back Fumiha's permission. What is on this device stays.</string>
+    <string name="catalog_sync_icloud">Sync with iCloud</string>
+    <string name="catalog_sync_icloud_help">Keeps places, highlights, notes and notebooks alike on your iPhone and iPad, in your own iCloud. Books stay on each device.</string>
+    <string name="catalog_sync_turn_on">Turn on</string>
+    <string name="catalog_sync_icloud_off">Turn off and delete</string>
+    <string name="catalog_sync_icloud_off_help">Deletes the copy in iCloud. What is on this device stays.</string>
 </resources>

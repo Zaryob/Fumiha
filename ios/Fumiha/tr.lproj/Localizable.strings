@@ -52,3 +52,7 @@
 "Page %lld" = "Sayfa %lld";
 "Done" = "Bitti";
 "No readable text was found." = "Okunabilir metin bulunamadı.";
+"Sync is off; the copy in iCloud is deleted." = "Eşitleme kapandı; iCloud'daki kopya silindi.";
+"Syncing with iCloud…" = "iCloud ile eşitleniyor…";
+"Synced with iCloud" = "iCloud ile eşitlendi";
+"iCloud sync did not work. Check that iCloud Drive is on and try again." = "iCloud eşitlemesi olmadı. iCloud Drive'ın açık olduğunu denetleyip yeniden deneyin.";

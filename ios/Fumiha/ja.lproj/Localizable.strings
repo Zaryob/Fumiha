@@ -52,3 +52,7 @@
 "Page %lld" = "%lld ページ";
 "Done" = "完了";
 "No readable text was found." = "読み取れるテキストがありません。";
+"Sync is off; the copy in iCloud is deleted." = "同期をオフにし、iCloud のコピーを削除しました。";
+"Syncing with iCloud…" = "iCloud と同期しています…";
+"Synced with iCloud" = "iCloud と同期しました";
+"iCloud sync did not work. Check that iCloud Drive is on and try again." = "iCloud と同期できませんでした。iCloud Drive がオンになっているか確認して、もう一度お試しください。";

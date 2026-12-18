@@ -629,6 +629,20 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             stringResource(Res.string.catalog_sync_forget), stringResource(Res.string.catalog_sync_forget_help),
             button(stringResource(Res.string.catalog_sync_forget), "sync:driveForget"),
         ),
+    ) + if (!state.b("sync.icloud.available")) emptyList() else listOfNotNull(
+        SettingEntry(
+            stringResource(Res.string.catalog_sync_icloud),
+            state.s("sync.icloud.last").takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.catalog_sync_drive_last, it) }
+                ?: stringResource(Res.string.catalog_sync_icloud_help),
+            button(
+                stringResource(if (state.b("sync.icloud.on")) Res.string.catalog_sync_now else Res.string.catalog_sync_turn_on),
+                "sync:icloud",
+            ),
+        ),
+        if (!state.b("sync.icloud.on")) null else SettingEntry(
+            stringResource(Res.string.catalog_sync_icloud_off), stringResource(Res.string.catalog_sync_icloud_off_help),
+            button(stringResource(Res.string.catalog_sync_icloud_off), "sync:icloudForget"),
+        ),
     )),
     SettingsCategory("Hakkında", listOf(
         SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),

@@ -52,3 +52,7 @@
 "Page %lld" = "Page %lld";
 "Done" = "Done";
 "No readable text was found." = "No readable text was found.";
+"Sync is off; the copy in iCloud is deleted." = "Sync is off; the copy in iCloud is deleted.";
+"Syncing with iCloud…" = "Syncing with iCloud…";
+"Synced with iCloud" = "Synced with iCloud";
+"iCloud sync did not work. Check that iCloud Drive is on and try again." = "iCloud sync did not work. Check that iCloud Drive is on and try again.";

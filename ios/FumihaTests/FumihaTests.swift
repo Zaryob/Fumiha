@@ -329,6 +329,57 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(parsed.studyPages.count, 1)
     }
 
+    func testSyncTakesTheOtherDevicesPlaceMarksAndRemovals() async throws {
+        let source = try makeSamplePDF(named: "sync-notes.pdf", pageCount: 4, title: "Sync Notes", author: "Fumiha")
+        let imported = try await store.importPDF(from: source)
+        let db = try store.database()
+        try db.saveStudyNotebook(CatalogStudyNotebook(
+            id: "nb-sync", title: "Defter", template: "dot", bookId: nil, updatedAt: 50, cover: "", deletedAt: 0
+        ))
+        let first = try store.syncState().library
+        // A book with nothing kept for it is not in the state yet; the other device names it by its key.
+        let record = BackupBook(
+            id: String(repeating: "b", count: 64),
+            key: BackupBookKey(filename: imported.filename, format: .pdf, size: imported.size,
+                               title: imported.title, author: imported.author ?? ""),
+            shelf: nil, progress: 10, location: nil, opened: 100, attachments: []
+        )
+        // Two marks and a page, as the last sync left them.
+        let base = LibraryBackup(
+            shelves: first.shelves,
+            books: [record.doCopy(id: record.id, key: record.key, shelf: record.shelf, progress: record.progress,
+                                  location: record.location, opened: 100, attachments: [
+                                    BackupAttachment(kind: "annotation", slot: "1:a", payload: "{\"v\":1,\"page\":1,\"text\":\"a\"}"),
+                                    BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b\"}"),
+                                  ])],
+            studyNotebooks: first.studyNotebooks,
+            studyEntries: [],
+            studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0"), BackupStudyPage(notebookId: "nb-sync", page: 1, payload: "p1")]
+        )
+        try db.applySync(local: first, merged: base)
+        let local = try store.syncState().library
+        XCTAssertEqual(local.books[0].attachments.count, 2)
+        // The other device read further, changed "b", removed "a" and page 1.
+        let theirs = local.books[0]
+        let remote = LibraryBackup(
+            shelves: local.shelves,
+            books: [theirs.doCopy(id: theirs.id, key: theirs.key, shelf: theirs.shelf, progress: 60,
+                                  location: "pdf2:3:page:fit:100:0:0:0", opened: 900, attachments: [
+                                    BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b2\"}"),
+                                  ])],
+            studyNotebooks: local.studyNotebooks,
+            studyEntries: [],
+            studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0")]
+        )
+        let merged = LibrarySyncKt.mergeLibraries(local: local, remote: remote, base: local)
+        try db.applySync(local: local, merged: merged)
+        let after = try store.syncState().library
+        XCTAssertEqual(after.books[0].progress?.intValue, 60)
+        XCTAssertEqual(after.books[0].location, "pdf2:3:page:fit:100:0:0:0")
+        XCTAssertEqual(after.books[0].attachments.map(\.payload), ["{\"v\":1,\"page\":2,\"text\":\"b2\"}"])
+        XCTAssertEqual(after.studyPages.map(\.payload), ["p0"])
+    }
+
     func testMalformedBackupJsonThrowsWithoutCrashing() {
         XCTAssertThrowsError(try store.restoreBackupJSON("{"))
         XCTAssertThrowsError(try store.restoreBackupJSON("{\"version\":99,\"shelves\":[],\"books\":[]}"))
