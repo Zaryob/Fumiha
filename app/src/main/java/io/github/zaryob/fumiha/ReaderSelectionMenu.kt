@@ -58,13 +58,22 @@ internal fun SelectionLayer(
                 (constraints.maxWidth - menu.width) / 2 to maxY
             } else {
                 val bounds = geometry.bounds.translate(-origin)
-                // Below the selection, clear of its grips; above it when the page runs out.
+                // Above the selection, so the lines that follow stay in sight; below it, clear of its
+                // grips, when the page runs out; else beside it, as beside a column of vertical text.
                 val below = (bounds.bottom + (if (existing) 12.dp else 52.dp).toPx()).roundToInt()
                 val above = (bounds.top - margin - menu.height).roundToInt()
-                (bounds.center.x - menu.width / 2).roundToInt().coerceIn(margin, maxX) to when {
-                    below <= maxY -> below
-                    above >= margin -> above
-                    else -> maxY
+                val centredX = (bounds.center.x - menu.width / 2).roundToInt().coerceIn(margin, maxX)
+                val besideY = (bounds.center.y - menu.height / 2).roundToInt().coerceIn(margin, maxY)
+                val right = (bounds.right + margin).roundToInt()
+                val left = (bounds.left - margin - menu.width).roundToInt()
+                when {
+                    above >= margin -> centredX to above
+                    below <= maxY -> centredX to below
+                    right <= maxX -> right to besideY
+                    left >= margin -> left to besideY
+                    // With no room clear of it, where the most of the page is free.
+                    bounds.top > constraints.maxHeight - bounds.bottom -> centredX to margin
+                    else -> centredX to maxY
                 }
             }
             layout(constraints.maxWidth, constraints.maxHeight) { menu.place(x, y) }
