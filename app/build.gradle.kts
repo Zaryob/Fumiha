@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.zaryob.fumiha"
         minSdk = 26
         targetSdk = 36
-        versionCode = 38
-        versionName = "0.6.3"
+        versionCode = 39
+        versionName = "0.6.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
