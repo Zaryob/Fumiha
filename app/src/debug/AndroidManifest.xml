@@ -1,5 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <activity android:name=".PrototypeActivity" android:exported="true" tools:replace="android:exported" />
+        <!-- The prototype screens, for the instrumented tests only: the release app does without them. -->
+        <activity android:name=".PrototypeActivity" android:theme="@style/Theme.Fumiha.Prototype" android:exported="true" android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
