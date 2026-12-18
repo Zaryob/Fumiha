@@ -260,8 +260,11 @@ private fun ReadingScreen(
             else FixedPage(state, book, livePan, pageSurface)
             // Keep the page inset fixed while a tool card covers the footer and pen controls.
             val toolOpen = state.s("r.tool.mode").isNotEmpty()
+            // On a phone the pen waits in the status row, off the text, until it is taken.
+            val penInStatus = status && smallestScreenWidthDp() < 600 && (penSupported || (!live && pen)) &&
+                !pen && !state.b("r.quick")
             if (status && !toolOpen) {
-                ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
+                ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
             }
             // With the device's own pen engine a finger never draws, so the page keeps its taps, long
             // presses and swipes while the pen is out; only the pen's own touches are set aside.
@@ -493,7 +496,7 @@ private fun ReadingScreen(
                     }
                 }
                 val miniPen = compactScreen && !pen && !state.b("r.quick") && !penGrown
-                val showFloating = !toolOpen &&
+                val showFloating = !toolOpen && !penInStatus &&
                     (penAllowed || state.b("r.quick")) &&
                     !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
@@ -852,7 +855,7 @@ internal fun readingTimeText(minutes: Int, guess: Boolean = false): String {
 }
 
 @Composable
-private fun ReadingStatus(state: UiState, modifier: Modifier) {
+private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean = false) {
     val page = state.i("r.page")
     val count = state.document.pages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
@@ -911,6 +914,15 @@ private fun ReadingStatus(state: UiState, modifier: Modifier) {
             maxLines = 1,
             textAlign = TextAlign.End,
         )
+        if (penMark) {
+            val penLabel = stringResource(Res.string.reader_pen_sphere)
+            Box(
+                Modifier.size(40.dp).semantics { contentDescription = penLabel }.testTag("reader-pen-status").action("fabTap"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon("pen", Modifier.size(20.dp), statusInk)
+            }
+        }
     }
 }
 
