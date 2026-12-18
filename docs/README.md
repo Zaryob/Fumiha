@@ -5,6 +5,7 @@
 | [Konsept](konsept.md) | Uygulama neden var, neye benzemek istiyor |
 | [Mimari](mimari.md) | Modüller, belge motoru, veri |
 | [iOS](ios.md) | İlkeler, ortak kod (FumihaKit) ve iOS sınırı |
+| [Özellik tablosu](ozellik-tablosu.md) | Android ile iOS'ta ne var, ne eksik |
 | [Okuyucu](okuyucu.md) | Biçimler, PDF görünümü, OCR, sesli okuma |
 | [Defter](defter.md) | Çalışma defteri, alıntılar, kâğıt şablonları |
 | [E-ink tasarım dili](e-ink-tasarim.md) | Ekranın e-ink'te sakin kalması için kurallar |
