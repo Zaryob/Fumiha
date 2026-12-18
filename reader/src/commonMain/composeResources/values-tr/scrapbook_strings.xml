@@ -61,12 +61,12 @@
     <string name="scrap_bin_restore">Geri getir</string>
     <string name="scrap_bin_purge_confirm">Tamamen silinsin mi? Geri alınamaz.</string>
     <plurals name="scrap_page_count">
-        <item quantity="one">%d sayfa</item>
-        <item quantity="other">%d sayfa</item>
+        <item quantity="one">%1$d sayfa</item>
+        <item quantity="other">%1$d sayfa</item>
     </plurals>
     <plurals name="scrap_bin_left">
-        <item quantity="one">%d gün kaldı</item>
-        <item quantity="other">%d gün kaldı</item>
+        <item quantity="one">%1$d gün kaldı</item>
+        <item quantity="other">%1$d gün kaldı</item>
     </plurals>
     <string name="scrap_sort">Sıralama</string>
     <string name="scrap_sort_recent">Son yazılan</string>
@@ -75,8 +75,8 @@
     <string name="scrap_notebook_actions">Defter işlemleri</string>
     <string name="scrap_save">Kaydet</string>
     <plurals name="scrap_notebook_count">
-        <item quantity="one">%d defter</item>
-        <item quantity="other">%d defter</item>
+        <item quantity="one">%1$d defter</item>
+        <item quantity="other">%1$d defter</item>
     </plurals>
     <string name="scrap_page_of">Sayfa %1$d / %2$d</string>
     <string name="scrap_page_actions">Sayfa işlemleri</string>

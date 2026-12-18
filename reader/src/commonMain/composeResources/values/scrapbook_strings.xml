@@ -61,12 +61,12 @@
     <string name="scrap_bin_restore">Bring back</string>
     <string name="scrap_bin_purge_confirm">Delete for good? This cannot be undone.</string>
     <plurals name="scrap_page_count">
-        <item quantity="one">%d page</item>
-        <item quantity="other">%d pages</item>
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
     </plurals>
     <plurals name="scrap_bin_left">
-        <item quantity="one">%d day left</item>
-        <item quantity="other">%d days left</item>
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
     </plurals>
     <string name="scrap_sort">Sort</string>
     <string name="scrap_sort_recent">Last written</string>
@@ -75,8 +75,8 @@
     <string name="scrap_notebook_actions">Notebook actions</string>
     <string name="scrap_save">Save</string>
     <plurals name="scrap_notebook_count">
-        <item quantity="one">%d notebook</item>
-        <item quantity="other">%d notebooks</item>
+        <item quantity="one">%1$d notebook</item>
+        <item quantity="other">%1$d notebooks</item>
     </plurals>
     <string name="scrap_page_of">Page %1$d / %2$d</string>
     <string name="scrap_page_actions">Page actions</string>

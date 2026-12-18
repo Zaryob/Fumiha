@@ -105,8 +105,8 @@
     <string name="lib_home_last_notebook">Son defter</string>
     <string name="lib_book_notebook">Defter</string>
     <plurals name="lib_home_notebook_items">
-        <item quantity="one">%d öge</item>
-        <item quantity="other">%d öge</item>
+        <item quantity="one">%1$d öge</item>
+        <item quantity="other">%1$d öge</item>
     </plurals>
     <string name="lib_source_favorites">Favoriler</string>
     <string name="lib_source_favorites_sub">Favori işaretli belgeler</string>

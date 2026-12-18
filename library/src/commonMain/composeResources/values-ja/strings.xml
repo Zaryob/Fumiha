@@ -98,7 +98,7 @@
     <string name="lib_home_last_notebook">最後のノート</string>
     <string name="lib_book_notebook">ノート</string>
     <plurals name="lib_home_notebook_items">
-        <item quantity="other">%d件</item>
+        <item quantity="other">%1$d件</item>
     </plurals>
     <string name="lib_source_favorites">お気に入り</string>
     <string name="lib_source_favorites_sub">スターを付けた資料</string>

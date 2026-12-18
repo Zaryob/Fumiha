@@ -105,8 +105,8 @@
     <string name="lib_home_last_notebook">Last notebook</string>
     <string name="lib_book_notebook">Notebook</string>
     <plurals name="lib_home_notebook_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
     </plurals>
     <string name="lib_source_favorites">Favorites</string>
     <string name="lib_source_favorites_sub">Starred documents</string>

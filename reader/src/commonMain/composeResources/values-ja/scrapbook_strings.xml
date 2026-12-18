@@ -61,10 +61,10 @@
     <string name="scrap_bin_restore">元に戻す</string>
     <string name="scrap_bin_purge_confirm">完全に削除しますか？元に戻せません。</string>
     <plurals name="scrap_page_count">
-        <item quantity="other">%dページ</item>
+        <item quantity="other">%1$dページ</item>
     </plurals>
     <plurals name="scrap_bin_left">
-        <item quantity="other">あと%d日</item>
+        <item quantity="other">あと%1$d日</item>
     </plurals>
     <string name="scrap_sort">並べ替え</string>
     <string name="scrap_sort_recent">最近書いた順</string>
@@ -73,7 +73,7 @@
     <string name="scrap_notebook_actions">ノートの操作</string>
     <string name="scrap_save">保存</string>
     <plurals name="scrap_notebook_count">
-        <item quantity="other">%d冊</item>
+        <item quantity="other">%1$d冊</item>
     </plurals>
     <string name="scrap_page_of">%1$d / %2$dページ</string>
     <string name="scrap_page_actions">ページの操作</string>
