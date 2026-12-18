@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import platform.Foundation.NSBundle
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSDateComponents
 import platform.Foundation.NSDateFormatter
@@ -92,6 +93,10 @@ actual fun percent(value: Int): String = remember(value) {
     val formatter = NSNumberFormatter().apply {
         numberStyle = NSNumberFormatterPercentStyle
         maximumFractionDigits = 0u
+        // The language the app is shown in, as on Android, not the region: English with a Turkish
+        // region read "%7" beside English words.
+        val language = NSBundle.mainBundle.preferredLocalizations.firstOrNull() as? String ?: "en"
+        locale = NSLocale(localeIdentifier = language)
     }
     formatter.stringFromNumber(NSNumber(double = value / 100.0)) ?: "$value%"
 }

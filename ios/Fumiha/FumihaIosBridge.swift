@@ -241,6 +241,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let formatter = NumberFormatter()
             formatter.numberStyle = .percent
             formatter.maximumFractionDigits = 0
+            // The language the app is shown in, not the region: English on a Turkish region read "%7".
+            formatter.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
             return formatter.string(from: NSNumber(value: Double(progress) / 100.0)) ?? "\(progress)%"
         }
         return ""
