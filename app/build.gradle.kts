@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+
+// The version is written once, in version.xcconfig, which Xcode reads as well.
+val fumihaVersion: Map<String, String> = rootProject.file("version.xcconfig").readLines()
+    .map { it.substringBefore("//").trim() }
+    .filter { '=' in it }
+    .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+
 android {
     namespace = "io.github.zaryob.fumiha"
     compileSdk = 37
@@ -11,8 +18,8 @@ android {
         applicationId = "io.github.zaryob.fumiha"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.6.6"
+        versionCode = fumihaVersion.getValue("FUMIHA_VERSION_CODE").toInt()
+        versionName = fumihaVersion.getValue("FUMIHA_VERSION_NAME")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -126,6 +126,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A7F3C2D19E4B5A6C7D8E9F01 /* version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = version.xcconfig; path = ../version.xcconfig; sourceTree = SOURCE_ROOT; };
 		08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaTests.swift; sourceTree = "<group>"; };
 		3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaUITests.swift; sourceTree = "<group>"; };
 		249815DC50CF80FBD7E502BC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
@@ -357,6 +358,7 @@
 				808EC0FEACEA4527A789862B /* Products */,
 				E0A6424BDAFAECBDB3100101 /* Frameworks */,
 				FDA320824D7CDF2559A0A4D6 /* build-shared.sh */,
+				A7F3C2D19E4B5A6C7D8E9F01 /* version.xcconfig */,
 				2692CE8E2FEBF29FA41BD090 /* Fumiha */,
 				5E550DD8612550D01ED5C8F5 /* FumihaTests */,
 				5B88D0B8E0375F2780241871 /* FumihaUITests */,
@@ -752,6 +754,7 @@
 /* Begin XCBuildConfiguration section */
 		2DD62F952FC09F77B1335C5A /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7F3C2D19E4B5A6C7D8E9F01 /* version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -818,7 +821,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Fumiha/Fumiha.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Fumiha/Info.plist;
@@ -828,7 +831,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -872,6 +875,7 @@
 		};
 		62438638C4B7FA1002D7419A /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A7F3C2D19E4B5A6C7D8E9F01 /* version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -945,7 +949,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Fumiha/Fumiha.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Fumiha/Info.plist;
@@ -955,7 +959,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1007,7 +1011,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = FumihaWidgets/FumihaWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FumihaWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1016,7 +1020,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1033,7 +1037,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = FumihaWidgets/FumihaWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FumihaWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -1042,7 +1046,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -1060,14 +1064,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = FumihaWatch/FumihaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Fumiha;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.zaryob.fumiha;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1085,14 +1089,14 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = FumihaWatch/FumihaWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Fumiha;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.zaryob.fumiha;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1111,7 +1115,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = FumihaWatchWidgets/FumihaWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FumihaWatchWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Fumiha;
@@ -1120,7 +1124,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp.widgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -1138,7 +1142,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = FumihaWatchWidgets/FumihaWatchWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = "$(FUMIHA_VERSION_CODE)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FumihaWatchWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Fumiha;
@@ -1147,7 +1151,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.2;
+				MARKETING_VERSION = "$(FUMIHA_VERSION_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.zaryob.fumiha.watchkitapp.widgets;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
