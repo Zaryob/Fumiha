@@ -1,0 +1,4 @@
+# Fumiha's own code is compiled ahead of time on install, so the first book opened after an update
+# does not wait for it to warm up. The libraries bring their own profiles.
+HSPLio/github/zaryob/fumiha/**->**(**)**
+Lio/github/zaryob/fumiha/**;
