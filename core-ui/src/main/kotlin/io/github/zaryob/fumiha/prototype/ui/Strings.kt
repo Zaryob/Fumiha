@@ -488,6 +488,7 @@ private val prototypeLabels = mapOf(
     "İşaretler" to R.string.p_isaretler,
     "Kitap" to R.string.p_kitap,
     "Sayfa yönü" to R.string.p_sayfa_yonu,
+    "Furigana'yı gizle" to R.string.p_furigana_gizle,
 )
 
 @Composable

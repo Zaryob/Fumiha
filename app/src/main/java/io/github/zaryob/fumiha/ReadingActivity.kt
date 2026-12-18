@@ -1586,6 +1586,7 @@ class ReadingActivity : FragmentActivity() {
             document.vertical -> navigator?.pageVerticalLines()
             document.horizontalOverride -> navigator?.layHorizontalLines()
         }
+        if (model.state.b("r.a.noruby")) navigator?.showFurigana(false)
     }
 
     /** Reads the answer of [EPUB_PICKED_SCRIPT]: the picked letters and the ones after them. */
@@ -1801,6 +1802,8 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         LaunchedEffect(navigator, preferences) { navigator?.submitPreferences(preferences) }
+        val furigana = !state.b("r.a.noruby")
+        LaunchedEffect(navigator, furigana) { navigator?.showFurigana(furigana) }
         val marks = model.annotations
         // While the page shows its own selection the reader's focus mark would draw it a second time.
         val focus = model.textFocus?.takeUnless { epubPageSelection }

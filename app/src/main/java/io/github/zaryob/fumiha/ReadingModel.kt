@@ -6207,24 +6207,38 @@ private const val EPUB_VISIBLE_PAGE_TEXT_SCRIPT = """(function () {
   if (!document.body) return '';
   var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
   if (vw <= 0 || vh <= 0) return (document.body.innerText || '').slice(0, 4000);
-  var blockTags = { P:1, DIV:1, LI:1, BLOCKQUOTE:1, H1:1, H2:1, H3:1, H4:1, H5:1, H6:1, SECTION:1, ARTICLE:1, PRE:1, TR:1 };
+  var blockTags = { P:1, DIV:1, LI:1, BLOCKQUOTE:1, H1:1, H2:1, H3:1, H4:1, H5:1, H6:1, SECTION:1, ARTICLE:1, PRE:1, TR:1, TD:1, TH:1, DT:1, DD:1, CAPTION:1, FIGCAPTION:1 };
   function blockOf(node) {
     var el = node.parentElement;
-    while (el && el !== document.body && !blockTags[el.tagName]) el = el.parentElement;
+    while (el && el !== document.body && !blockTags[(el.tagName || '').toUpperCase()]) el = el.parentElement;
     return el || document.body;
   }
   var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   var range = document.createRange();
-  var tokenRe = /\S+/g;
+  // Japanese and Chinese are written without spaces: there each letter is on the page or off it.
+  var wide = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+  var tokenRe = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]+/g;
+  // A page of vertical lines covers the lines its edges cut; those are not on it.
+  var pages = window.__fumihaPages;
+  function shown(r) {
+    if (r.width <= 0 || r.height <= 0 || r.bottom <= 2 || r.top >= vh - 2) return false;
+    return pages ? pages.side(r) === 0 : r.right > 2 && r.left < vw - 2;
+  }
   var blocks = [];
   var lastBlock = null;
-  var currentWords = [];
+  var currentText = '';
+  var gapAfter = false;
   var node;
   while ((node = walker.nextNode())) {
     var parent = node.parentElement;
-    if (parent && (parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE')) continue;
+    var tag = parent ? (parent.tagName || '').toUpperCase() : '';
+    if (parent && (tag === 'SCRIPT' || tag === 'STYLE' || parent.closest('rt,rp'))) continue;
     var val = node.nodeValue;
-    if (!val || !/\S/.test(val)) continue;
+    if (!val) continue;
+    if (!/\S/.test(val)) {
+      if (currentText) gapAfter = true;
+      continue;
+    }
     range.selectNodeContents(node);
     var nb = range.getBoundingClientRect();
     if (!nb || nb.width <= 0 || nb.height <= 0) continue;
@@ -6233,32 +6247,40 @@ private const val EPUB_VISIBLE_PAGE_TEXT_SCRIPT = """(function () {
     var before = node.previousSibling;
     var joined = !!before && before.nodeType === 1 && before.className === 'fh-h';
     tokenRe.lastIndex = 0;
+    var prevEnd = 0;
     var m;
     while ((m = tokenRe.exec(val)) !== null) {
+      var hasSpace = gapAfter || /\s/.test(val.slice(prevEnd, m.index));
+      gapAfter = false;
+      prevEnd = m.index + m[0].length;
       range.setStart(node, m.index);
-      range.setEnd(node, m.index + m[0].length);
+      range.setEnd(node, prevEnd);
       var list = range.getClientRects();
       var visible = false;
       for (var k = 0; k < list.length; k++) {
-        var r = list[k];
-        if (r.width > 0 && r.height > 0 && r.right > 2 && r.left < vw - 2 && r.bottom > 2 && r.top < vh - 2) {
+        if (shown(list[k])) {
           visible = true;
           break;
         }
       }
       if (visible) {
-        if (blk !== lastBlock && currentWords.length) {
-          blocks.push(currentWords.join(' '));
-          currentWords = [];
+        if (blk !== lastBlock && currentText) {
+          blocks.push(currentText);
+          currentText = '';
+          hasSpace = false;
         }
         lastBlock = blk;
         // A word the page has marked for breaking is in pieces; they are one word.
-        if (joined && m.index === 0 && currentWords.length) currentWords[currentWords.length - 1] += m[0];
-        else currentWords.push(m[0]);
+        if (currentText && hasSpace && !(joined && m.index === 0) &&
+            !(wide.test(currentText.charAt(currentText.length - 1)) && wide.test(m[0].charAt(0)))) {
+          currentText += ' ';
+        }
+        currentText += m[0];
       }
     }
+    if (prevEnd < val.length && /\s/.test(val.slice(prevEnd)) && currentText) gapAfter = true;
   }
-  if (currentWords.length) blocks.push(currentWords.join(' '));
+  if (currentText) blocks.push(currentText);
   return blocks.join('\n\n').slice(0, 6000);
 })()"""
 

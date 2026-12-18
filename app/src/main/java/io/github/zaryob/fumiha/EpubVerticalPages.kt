@@ -21,7 +21,8 @@ import org.readium.r2.shared.publication.Locator
  *
  * Places are counted leftwards from the chapter's right edge, where it begins. The script also lifts
  * Readium's cap on the length of a line, which left the text a band across the middle of the screen,
- * and keeps the finger from scrolling the strip: a stroke across the page turns it instead. It is
+ * and keeps the finger from scrolling the strip: a stroke across the page turns it instead. Two
+ * digits that the book left lying on their side are stood next to each other across the line. It is
  * safe to run twice, and does nothing in a chapter that is still loading.
  */
 internal const val VERTICAL_PAGES_SCRIPT = """(function () {
@@ -56,8 +57,34 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
     'html body{max-height:none!important;height:100vh!important}' +
     'html{touch-action:none!important;overscroll-behavior:none!important}' +
     '.fumiha-page-mask{position:absolute;top:0;height:100vh;width:0;z-index:2147483647}' +
-    '#fumiha-page-room{position:absolute;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;display:none}';
+    '#fumiha-page-room{position:absolute;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;display:none}' +
+    '.fumiha-pair{text-combine-upright:all;-webkit-text-combine:horizontal}';
   document.head.appendChild(style);
+
+  // Two digits, or two marks of surprise, stand side by side across a vertical line. A book that
+  // leaves them lying on their side is set right before its lines are measured.
+  (function () {
+    var pair = /(^|[^0-9A-Za-z.,:\/%!?-])([0-9]{2}|[!?]{2})(?![0-9A-Za-z.,:\/%!?-])/;
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    var found = [], node;
+    while ((node = walker.nextNode())) if (pair.test(node.data)) found.push(node);
+    found.forEach(function (text) {
+      var parent = text.parentElement;
+      if (!parent || parent.closest('rt,rp,pre,code,script,style,textarea,svg,math')) return;
+      var styles = getComputedStyle(parent);
+      if (styles.writingMode.indexOf('vertical') !== 0 || styles.textOrientation === 'upright') return;
+      if ((styles.textCombineUpright || 'none') !== 'none') return;
+      var rest = text, match;
+      while ((match = pair.exec(rest.data))) {
+        var two = rest.splitText(match.index + match[1].length);
+        rest = two.splitText(2);
+        var span = document.createElement('span');
+        span.className = 'fumiha-pair';
+        two.parentNode.insertBefore(span, two);
+        span.appendChild(two);
+      }
+    });
+  })();
   function piece(id, name) {
     var element = document.createElement('div');
     if (id) element.id = id;
@@ -86,7 +113,8 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
       var computed = getComputedStyle(parent);
       var emphasis = computed.webkitTextEmphasisStyle || computed.textEmphasisStyle || 'none';
       var marks = emphasis === 'none' ? 0 : /left/.test(computed.webkitTextEmphasisPosition || computed.textEmphasisPosition || '') ? -1 : 1;
-      known = { size: parseFloat(computed.fontSize) || 16, marks: marks, ruby: parent.closest('ruby') };
+      var joined = (computed.textCombineUpright || 'none') !== 'none' || (computed.webkitTextCombine || 'none') !== 'none';
+      known = { size: parseFloat(computed.fontSize) || 16, marks: marks, ruby: parent.closest('ruby'), joined: joined };
       styles.set(parent, known);
     }
     for (var i = caret.startOffset - 1; i <= caret.startOffset; i++) {
@@ -97,6 +125,8 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
       for (var j = 0; j < rects.length; j++) {
         var middle = (rects[j].left + rects[j].right) / 2;
         if (rects[j].width <= 0) continue;
+        // Letters set side by side across the line share one square.
+        if (known.joined) { var square = parent.getBoundingClientRect(); middle = (square.left + square.right) / 2; }
         var left = middle - known.size / 2, right = middle + known.size / 2;
         if (known.marks < 0) left -= known.size * 0.6;
         if (known.marks > 0) right += known.size * 0.6;
@@ -365,6 +395,11 @@ internal suspend fun EpubNavigatorFragment.settleHorizontalPlace(target: Locator
     }
 }
 
+/** Shows the furigana of every chapter the navigator holds, or takes it off the page. */
+internal fun EpubNavigatorFragment.showFurigana(shown: Boolean) = eachChapter { chapter ->
+    chapter.evaluateJavascript(if (shown) FURIGANA_SHOWN_SCRIPT else FURIGANA_HIDDEN_SCRIPT, null)
+}
+
 private fun EpubNavigatorFragment.eachChapter(act: (WebView) -> Unit) {
     fun visit(view: View) {
         when (view) {
@@ -407,6 +442,22 @@ private suspend fun EpubNavigatorFragment.askVerticalPages(call: String): String
     if (!answer.isNullOrEmpty()) return answer
     return runCatching { evaluateJavascript("$VERTICAL_PAGES_SCRIPT\n$ask") }.getOrNull()?.trim('"')?.ifEmpty { null }
 }
+
+private const val FURIGANA_HIDDEN_SCRIPT = """(function () {
+  if (!document.head || document.getElementById('fumiha-furigana')) return;
+  var style = document.createElement('style');
+  style.id = 'fumiha-furigana';
+  style.textContent = 'rt,rp{display:none!important}';
+  document.head.appendChild(style);
+  if (window.__fumihaPages) window.__fumihaPages.settle();
+})();"""
+
+private const val FURIGANA_SHOWN_SCRIPT = """(function () {
+  var style = document.getElementById('fumiha-furigana');
+  if (!style) return;
+  style.remove();
+  if (window.__fumihaPages) window.__fumihaPages.settle();
+})();"""
 
 /** Overrules a chapter's vertical styles once, and does nothing in a chapter that is still loading. */
 private const val HORIZONTAL_LINES_SCRIPT = """(function () {

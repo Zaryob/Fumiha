@@ -482,4 +482,5 @@
     <string name="p_isaretler">"Marks"</string>
     <string name="p_kitap">"Book"</string>
     <string name="p_sayfa_yonu">"Page direction"</string>
+    <string name="p_furigana_gizle">"Hide furigana"</string>
 </resources>

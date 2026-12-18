@@ -1475,6 +1475,7 @@ private fun LiveTextLayoutControls(state: UiState) {
     LabeledSegment(state, "Sütun", "r.a.cols", "auto" to "Otomatik", "1" to "Tek", "2" to "Çift")
     if (state.b("r.flowChoice")) {
         LabeledSegment(state, "Metin yönü", "r.flow", "auto" to "Otomatik", "vertical" to "Dikey", "horizontal" to "Yatay")
+        Option("Furigana'yı gizle", Modifier.fillMaxWidth()) { Toggle("r.a.noruby", state.b("r.a.noruby")) }
     }
     Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
     Option("Paragraf girintisi", Modifier.fillMaxWidth()) { Toggle("r.a.indent", state.b("r.a.indent")) }

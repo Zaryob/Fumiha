@@ -29,6 +29,7 @@ internal fun epubAppearanceDefaults(phone: Boolean = false): Map<String, Any> = 
     "r.a.para" to 0.0,
     "r.a.letter" to 0.0,
     "r.a.nopub" to true,
+    "r.a.noruby" to false,
 )
 
 internal val epubAppearanceDefaults = epubAppearanceDefaults(phone = false)
