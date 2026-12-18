@@ -107,6 +107,18 @@ class LibraryRepository private constructor(private val context: Context) {
         }
     }
 
+    /** This device's part of a sync: its library now, merged with the Drive copy and taken back. */
+    internal suspend fun syncDrive(drive: DriveSync, settings: Map<String, String>, settingsAt: Long): SyncState =
+        withContext(Dispatchers.IO) {
+            val local = mutex.withLock {
+                migrateBookmarks()
+                database.backup()
+            }
+            val merged = drive.sync(SyncState(local, settings, settingsAt))
+            change { database.applySync(local, merged.library) }
+            merged
+        }
+
     suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
         scanMutex.withLock {
             if (uri.scheme == "file") {

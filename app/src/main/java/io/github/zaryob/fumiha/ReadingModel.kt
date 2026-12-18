@@ -23,6 +23,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.data.DriveSync
 import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.InkSample
@@ -583,6 +584,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             repository.load()
             refreshStudyNotebooks()
             if (state.b("opt.autoScan")) refreshFolders()
+            showDriveState()
+            syncDrive(quiet = true)
         }
     }
 
@@ -4746,6 +4749,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val globalChanges = epubAppearanceDefaults.keys.filter { before.value(it) != state.value(it) }
             if (globalChanges.isNotEmpty()) preferences.edit {
                 for (key in globalChanges) putString(key, state.value(key).toString())
+                putLong(SETTINGS_CHANGED_AT, System.currentTimeMillis())
             }
         }
         if (action.startsWith("themeSave:") || action.startsWith("themeRename:") || action.startsWith("themeReset:") || action.startsWith("theme:custom:")) {
@@ -4796,7 +4800,82 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val prefix = if (state.s("r.scope") == "book") typographyPrefix(book) else ""
         preferences.edit {
             for (key in keys) putString(prefix + key, state.value(key).toString())
+            if (prefix.isEmpty()) putLong(SETTINGS_CHANGED_AT, System.currentTimeMillis())
         }
+    }
+
+    // Drive sync: the reading settings, places, marks and notebooks; see DriveSync.
+    private val drive by lazy { DriveSync(getApplication()) }
+    private var driveWork: Job? = null
+
+    val driveConnected: Boolean get() = drive.connected
+
+    fun driveSignInUri(): Uri = drive.signInUri()
+
+    fun isDriveAnswer(uri: Uri?): Boolean = drive.isSignInAnswer(uri)
+
+    fun finishDriveSignIn(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val signedIn = withContext(Dispatchers.IO) { runCatching { drive.finishSignIn(uri) }.getOrDefault(false) }
+            if (!signedIn) report(app.getString(R.string.sync_drive_failed))
+            showDriveState()
+            if (signedIn) syncDrive(quiet = false)
+        }
+    }
+
+    /** Syncs now; [quiet] for the automatic syncs on opening and leaving, which say nothing unless asked. */
+    fun syncDrive(quiet: Boolean, leaving: Boolean = false) {
+        if (!drive.connected || driveWork?.isActive == true) return
+        val gap = if (leaving) DRIVE_LEAVING_GAP_MS else DRIVE_QUIET_GAP_MS
+        if (quiet && System.currentTimeMillis() - drive.lastSync < gap) return
+        flushReaderEdits()
+        val app = getApplication<Application>()
+        driveWork = viewModelScope.launch {
+            if (!quiet) report(app.getString(R.string.sync_drive_working))
+            try {
+                lastWrite?.join()
+                scrapbook.awaitWrites()
+                val settings = epubAppearanceDefaults.keys.mapNotNull { key -> preferences.getString(key, null)?.let { key to it } }.toMap()
+                val settingsAt = preferences.getLong(SETTINGS_CHANGED_AT, 0L)
+                val merged = repository.syncDrive(drive, settings, settingsAt)
+                if (merged.settingsAt > settingsAt) {
+                    preferences.edit {
+                        for ((key, value) in merged.settings) if (key in epubAppearanceDefaults) putString(key, value)
+                        putLong(SETTINGS_CHANGED_AT, merged.settingsAt)
+                    }
+                    loadTypography(readingBook?.takeIf { state.s("r.scope") == "book" })
+                }
+                inkHistories.clear()
+                refreshOpenBookAttachments()
+                refreshStudyNotebooks(reload = true)
+                if (!quiet) report(app.getString(R.string.sync_drive_done))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (!quiet) report(app.getString(R.string.sync_drive_failed))
+            }
+            showDriveState()
+        }
+    }
+
+    fun forgetDrive() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            driveWork?.cancelAndJoin()
+            withContext(Dispatchers.IO) { drive.disconnectAndDelete() }
+            report(app.getString(R.string.sync_drive_forgotten))
+            showDriveState()
+        }
+    }
+
+    private fun showDriveState() {
+        val last = drive.lastSync
+        state = state.update(
+            "sync.available" to drive.available,
+            "sync.connected" to drive.connected,
+            "sync.last" to if (last > 0L) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)) else "",
+        )
     }
 
     private fun saveDefaultAppearance() {
@@ -6425,3 +6504,7 @@ private const val PAGE_PAPER_GRACE_MS = 60 * 60 * 1000L
 
 /** The faster voice was asked for once on a connection paid for by the megabyte. */
 private const val FASTER_VOICE_OFFERED = "speech.fasterAsked"
+private const val SETTINGS_CHANGED_AT = "sync.settingsAt"
+/** The automatic syncs on opening and leaving the app come no closer together than this. */
+private const val DRIVE_QUIET_GAP_MS = 2 * 60_000L
+private const val DRIVE_LEAVING_GAP_MS = 15_000L

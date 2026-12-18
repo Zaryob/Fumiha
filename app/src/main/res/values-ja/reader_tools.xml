@@ -216,4 +216,8 @@
     <string name="tools_pdf_text_working">ページのテキストを抽出しています…</string>
     <string name="tools_pdf_text_error">このページからテキストを抽出できませんでした。</string>
     <string name="tools_pdf_text_retry">再試行</string>
+    <string name="sync_drive_working">Google ドライブと同期しています…</string>
+    <string name="sync_drive_done">Google ドライブと同期しました</string>
+    <string name="sync_drive_failed">Google ドライブと同期できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="sync_drive_forgotten">接続を解除し、Google ドライブのコピーを削除しました</string>
 </resources>

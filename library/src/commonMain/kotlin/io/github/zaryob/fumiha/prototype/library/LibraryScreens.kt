@@ -615,6 +615,20 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             button(stringResource(Res.string.catalog_save_backup_file), "catalog:exportBackup")),
         SettingEntry(stringResource(Res.string.catalog_restore_backup), stringResource(Res.string.catalog_backup_restore_help),
             button(stringResource(Res.string.catalog_choose_book_file), "catalog:restoreBackup")),
+    ) + if (!state.b("sync.available")) emptyList() else listOfNotNull(
+        SettingEntry(
+            stringResource(Res.string.catalog_sync_drive),
+            state.s("sync.last").takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.catalog_sync_drive_last, it) }
+                ?: stringResource(Res.string.catalog_sync_drive_help),
+            button(
+                stringResource(if (state.b("sync.connected")) Res.string.catalog_sync_now else Res.string.catalog_sync_connect),
+                "sync:drive",
+            ),
+        ),
+        if (!state.b("sync.connected")) null else SettingEntry(
+            stringResource(Res.string.catalog_sync_forget), stringResource(Res.string.catalog_sync_forget_help),
+            button(stringResource(Res.string.catalog_sync_forget), "sync:driveForget"),
+        ),
     )),
     SettingsCategory("Hakkında", listOf(
         SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),

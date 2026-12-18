@@ -630,6 +630,7 @@ class ReadingActivity : FragmentActivity() {
         if (intent.action != Intent.ACTION_VIEW) return
         val data = intent.data ?: return
         when {
+            model.isDriveAnswer(data) -> model.finishDriveSignIn(data)
             data.scheme == "content" -> model.openFile(data, intent.type)
             data.scheme == "fumiha" && data.host == "open" -> {
                 val bookId = data.getQueryParameter("bookId").orEmpty()
@@ -668,6 +669,8 @@ class ReadingActivity : FragmentActivity() {
         updateNativePenFocus()
         if (!isChangingConfigurations) model.stopPdfOcr()
         model.flushReaderEdits()
+        // What was read and marked here reaches the other devices when the app is left.
+        if (!isChangingConfigurations) model.syncDrive(quiet = true, leaving = true)
         FumihaWidgets.refreshSoon(this)
         super.onStop()
     }
@@ -918,6 +921,14 @@ class ReadingActivity : FragmentActivity() {
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("*/*"))
             action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
+            action == "sync:drive" -> if (model.driveConnected) model.syncDrive(quiet = false) else {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, model.driveSignInUri()))
+                } catch (_: ActivityNotFoundException) {
+                    model.report(getString(R.string.sync_drive_failed))
+                }
+            }
+            action == "sync:driveForget" -> model.forgetDrive()
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> openDictionaryPicker()
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))

@@ -215,4 +215,8 @@
     <string name="tools_pdf_text_working">Sayfanın metni çıkarılıyor…</string>
     <string name="tools_pdf_text_error">Bu sayfadan metin çıkarılamadı.</string>
     <string name="tools_pdf_text_retry">Yeniden dene</string>
+    <string name="sync_drive_working">Google Drive ile eşitleniyor…</string>
+    <string name="sync_drive_done">Google Drive ile eşitlendi</string>
+    <string name="sync_drive_failed">Google Drive eşitlemesi olmadı. Bağlantıyı denetleyip yeniden deneyin.</string>
+    <string name="sync_drive_forgotten">Bağlantı kesildi; Google Drive\'daki kopya silindi</string>
 </resources>

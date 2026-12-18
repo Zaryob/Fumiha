@@ -63,4 +63,11 @@
     <string name="calibre_invalid_address">HTTP veya HTTPS sunucu adresini gir.</string>
     <string name="calibre_auth_error">Sunucu bilgilerini kontrol et. HTTP’de sunucu anonim erişim veya Digest kimlik doğrulaması kullanmalı.</string>
     <string name="calibre_connection_error">Calibre’den katalog veya kitap alınamadı. Sunucu adresini kontrol edip yeniden dene.</string>
+    <string name="catalog_sync_drive">Google Drive ile eşitle</string>
+    <string name="catalog_sync_drive_help">Okuma ayarlarını, kalınan yerleri, vurguları, notları ve defterleri cihazlarınızda aynı tutar; Drive'ınızda Fumiha'ya ayrılmış klasörde. Kitaplar, sesler ve sözlükler her cihazda kalır.</string>
+    <string name="catalog_sync_drive_last">Son eşitleme: %1$s</string>
+    <string name="catalog_sync_connect">Bağlan</string>
+    <string name="catalog_sync_now">Şimdi eşitle</string>
+    <string name="catalog_sync_forget">Bağlantıyı kes ve sil</string>
+    <string name="catalog_sync_forget_help">Google Drive'daki kopyayı siler ve Fumiha'nın iznini geri alır. Bu cihazdakiler yerinde kalır.</string>
 </resources>

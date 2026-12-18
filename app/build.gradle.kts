@@ -21,6 +21,14 @@ android {
         versionCode = fumihaVersion.getValue("FUMIHA_VERSION_CODE").toInt()
         versionName = fumihaVersion.getValue("FUMIHA_VERSION_NAME")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Drive sync needs Google's installed-app client for this app; without one the build offers none.
+        // Set fumiha.googleClientId in local.properties or FUMIHA_GOOGLE_CLIENT_ID in the environment.
+        val googleClientId = (rootProject.file("local.properties").takeIf { it.exists() }?.readLines()
+            ?.firstOrNull { it.startsWith("fumiha.googleClientId=") }?.substringAfter('=')?.trim()
+            ?: System.getenv("FUMIHA_GOOGLE_CLIENT_ID").orEmpty())
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")
+        manifestPlaceholders["googleRedirectScheme"] =
+            googleClientId.split('.').reversed().joinToString(".").ifEmpty { "io.github.zaryob.fumiha.nosync" }
     }
 
     buildFeatures {
