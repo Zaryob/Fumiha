@@ -308,6 +308,8 @@ data class UiState internal constructor(
     /** The touch zones as the open book has them. */
     fun readerZones(): List<String> = strings("zones").let { if (forwardOnLeft) mirrorTouchZones(it) else it }
     val color get() = b("color")
+    /** Marks are drawn in their colours, unless the screen shows only greys, where they are a light grey. */
+    val markColors get() = color && !b("dev.mono")
     val document get() = openDocument ?: fixture.sampleDocument ?: emptyDocument
 
     fun withCatalog(books: List<DemoBook>, catalog: CatalogView) = copy(books = books, catalog = catalog)

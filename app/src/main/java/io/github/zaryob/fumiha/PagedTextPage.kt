@@ -218,7 +218,7 @@ internal fun PagedTextPage(
                 sliceEnd = safeEndExclusive,
                 marks = marks,
                 focus = focus,
-                colorEnabled = state.color,
+                colorEnabled = state.markColors,
                 night = night,
                 speaking = speaking,
             )

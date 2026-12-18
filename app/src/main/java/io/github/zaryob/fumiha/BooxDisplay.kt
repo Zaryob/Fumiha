@@ -244,6 +244,13 @@ internal class BooxDisplay private constructor(private val context: Context) {
             it.contains("onyx", ignoreCase = true) || it.contains("boox", ignoreCase = true)
         }
 
+        /**
+         * Whether the screen shows only shades of grey: a BOOX whose panel has no colour filter. A
+         * Kaleido panel, a phone's or a tablet's screen shows colour.
+         */
+        fun monochrome(): Boolean = isBooxVendor() &&
+            runCatching { com.onyx.android.sdk.device.Device.currentDevice().colorType == 0 }.getOrDefault(false)
+
         fun detect(context: Context): BooxDisplay? {
             if (!isBooxVendor()) return null
             val panel = runCatching { EpdController.getEpdWidth() > 0f && EpdController.getEpdHeight() > 0f }.getOrDefault(false)

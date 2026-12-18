@@ -1542,7 +1542,7 @@ class ReadingActivity : FragmentActivity() {
                 for (mark in marks) {
                     val markColor = if (mark.style != "highlight") {
                         line
-                    } else if (state.color && mark.colorIndex in 0..3) {
+                    } else if (state.markColors && mark.colorIndex in 0..3) {
                         when (mark.colorIndex) {
                             1 -> Color(0xFF2E5E8E).copy(alpha = if (night) .6f else .22f)
                             2 -> Color(0xFF3D7051).copy(alpha = if (night) .6f else .22f)
@@ -1818,10 +1818,10 @@ class ReadingActivity : FragmentActivity() {
         // While the page shows its own selection the reader's focus mark would draw it a second time.
         val focus = model.textFocus?.takeUnless { epubPageSelection }
         val night = state.readingBackground() == "night"
-        LaunchedEffect(navigator, marks, focus, night) {
+        LaunchedEffect(navigator, marks, focus, night, state.markColors) {
             val decorations = marks.mapNotNull { mark ->
                 val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
-                val style = mark.epubStyle(state.color, night)
+                val style = mark.epubStyle(state.markColors, night)
                 Decoration(mark.id, locator, style)
             }
             navigator?.applyDecorations(decorations, "marks")

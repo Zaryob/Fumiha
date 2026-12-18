@@ -4959,6 +4959,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         return restorePinnedFilters(pdfAppearance.restore(defaults).update(
             *globalTypography,
             *colorOverride,
+            "dev.mono" to BooxDisplay.monochrome(),
             *readerPenPresetKeys.map { key -> key to preferences.all[key] }.toTypedArray(),
             "r.pen.slotCount" to preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.prototype.data.PEN_SLOT_DEFAULT)
                 .coerceIn(io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN, io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX),
