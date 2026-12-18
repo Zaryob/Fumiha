@@ -28,6 +28,8 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: gradle
+      - name: Check that Turkish, English and Japanese carry every string
+        run: python3 scripts/check-translations.py
       - name: Build the debug app, run unit tests and lint
         # engine and data are multiplatform modules; their Android tests have a task of their own.
         run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :data:testAndroidHostTest :app:lintDebug
@@ -36,9 +38,9 @@ jobs:
         run: ./gradlew --console=plain :app:assembleRelease
 
   ios:
-    name: Shared code on iOS
+    name: iOS app and shared code
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +52,14 @@ jobs:
           cache: gradle
       - name: Build engine and data for iPhone and run their tests in the simulator
         run: ./gradlew --console=plain :engine:compileKotlinIosArm64 :data:compileKotlinIosArm64 :data:iosSimulatorArm64Test
+      - name: Build the shared screens for iPhone
+        run: ./gradlew --console=plain :core-ui:compileKotlinIosArm64 :library:compileKotlinIosArm64 :reader:compileKotlinIosArm64 :shared:compileKotlinIosArm64
+      # Unsigned: the app, its widgets and the Watch app are built as a device would run them, without a key.
+      - name: Build the iPhone app unsigned
+        run: >
+          xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release
+          -destination 'generic/platform=iOS' -derivedDataPath build/ios
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
   device:
     name: Tests on Android API ${{ matrix.api }}
