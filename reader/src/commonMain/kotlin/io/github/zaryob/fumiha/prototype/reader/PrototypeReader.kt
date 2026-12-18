@@ -1,5 +1,10 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import io.github.zaryob.fumiha.prototype.reader.resources.*
 
 import androidx.compose.foundation.Canvas
@@ -723,7 +728,7 @@ private fun ReaderTopBar(
             tabs.forEach { tab ->
                 // The book being read gets the room its title needs; only it can be closed here, which
                 // leaves the others the width of their own crosses.
-                ReaderTab(tab, tab.id == active, detail, Modifier.weight(if (tab.id == active && tabs.size > 2) 2f else 1f), closable = tab.id == active)
+                ReaderTab(tab, tab.id == active, detail, Modifier.weight(tabShare(tab, tab.id == active, tabs.size)), closable = tab.id == active)
             }
         }
         if (message.isNotEmpty()) {
@@ -739,19 +744,43 @@ private fun ReaderTopBar(
     }
 }
 
+/**
+ * How much of the bar a tab takes: as much as its title asks for, within bounds, so a short title
+ * leaves its room to a long one. The book being read has its chapter and its cross besides.
+ */
+private fun tabShare(tab: DemoBook, selected: Boolean, count: Int): Float =
+    tab.t.length.coerceIn(6, 28).toFloat() + if (selected) (if (count > 2) 14f else 8f) else 0f
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifier: Modifier = Modifier, closable: Boolean = true) {
     val close = "${tr("Kapat")}: ${book.t}"
+    val dispatch = LocalDispatch.current
+    // A title cut short is shown whole while the tab is held.
+    var whole by remember { mutableStateOf(false) }
     Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .semantics { contentDescription = book.t }
-                .action("open:${book.id}", role = Role.Tab)
+                .semantics { contentDescription = book.t; role = Role.Tab }
+                .combinedClickable(
+                    interactionSource = null, indication = null,
+                    onLongClick = { whole = true },
+                ) { dispatch("open:${book.id}") }
                 .padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.Center,
         ) {
+            if (whole) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, 0), onDismissRequest = { whole = false }) {
+                Text(
+                    book.t,
+                    Modifier.widthIn(max = 320.dp).background(Paper).border(1.5.dp, Ink).padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = Ink,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontSize = 16.sp,
+                    lineHeight = 21.sp,
+                )
+            }
             Text(
                 book.t,
                 (if (selected) Modifier.bottomRule(2.dp) else Modifier).padding(bottom = 3.dp),
