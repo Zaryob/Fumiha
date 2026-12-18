@@ -1,4 +1,4 @@
 // The one place Fumiha's version is written, for Android and iOS alike: Gradle reads it for the
 // Android app and Xcode for the iPhone and Watch apps. The code counts up with every release.
-FUMIHA_VERSION_NAME = 0.6.7
-FUMIHA_VERSION_CODE = 42
+FUMIHA_VERSION_NAME = 0.7.0
+FUMIHA_VERSION_CODE = 43
