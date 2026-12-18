@@ -9,6 +9,8 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_fumiha._tcp</string>
+		<string>_fumiha-mc._tcp</string>
+		<string>_fumiha-mc._udp</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>

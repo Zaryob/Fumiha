@@ -79,4 +79,5 @@
     <string name="nearby_help">Öbür cihazda kamerayı bu koda tutun. Kitap bu Wi-Fi üzerinden doğrudan oraya gider; yalnız bu koddaki anahtarla açılır, hiçbir sunucudan geçmez.</string>
     <string name="nearby_sent">%1$d cihaza gönderildi</string>
     <string name="nearby_done">Bitti</string>
+    <string name="nearby_help_hotspot">Burada Wi-Fi yok; bu telefon kendi ağını açtı. Öbür cihazın kamerasını bu koda tutun: o ağa katılıp kitabı alır. Kitap hiçbir sunucudan geçmez.</string>
 </resources>

@@ -3,6 +3,8 @@ package io.github.zaryob.fumiha.share
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Base64
@@ -43,7 +45,15 @@ internal object NearbyShare {
     const val GREETING = "FUMIHA1\n"
     private const val CHUNK = 64 * 1024
 
-    data class Link(val host: String, val port: Int, val key: ByteArray, val service: String)
+    /** [wifi] and [passphrase] name the sender's own hotspot when it was on no Wi-Fi. */
+    data class Link(
+        val host: String,
+        val port: Int,
+        val key: ByteArray,
+        val service: String,
+        val wifi: String = "",
+        val passphrase: String = "",
+    )
 
     fun parse(uri: Uri?): Link? {
         if (uri?.scheme != "fumiha" || uri.host != "receive") return null
@@ -51,18 +61,89 @@ internal object NearbyShare {
         val port = uri.getQueryParameter("p")?.toIntOrNull() ?: return null
         val key = runCatching { Base64.decode(uri.getQueryParameter("k"), Base64.URL_SAFE) }.getOrNull()
             ?.takeIf { it.size == 32 } ?: return null
-        return Link(host, port, key, uri.getQueryParameter("s").orEmpty())
+        return Link(
+            host, port, key, uri.getQueryParameter("s").orEmpty(),
+            uri.getQueryParameter("w").orEmpty(), uri.getQueryParameter("x").orEmpty(),
+        )
     }
 
-    fun link(host: String, port: Int, key: ByteArray, service: String): String =
+    fun link(host: String, port: Int, key: ByteArray, service: String, hotspot: HotspotInfo? = null): String =
         "fumiha://receive?h=$host&p=$port&k=" +
             Base64.encodeToString(key, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP) +
-            "&s=" + Uri.encode(service)
+            "&s=" + Uri.encode(service) +
+            (hotspot?.let { "&w=" + Uri.encode(it.ssid) + "&x=" + Uri.encode(it.passphrase) } ?: "")
+
+    data class HotspotInfo(val ssid: String, val passphrase: String, val host: String)
+
+    /**
+     * A Wi-Fi network of this phone's own, with no internet, for when it is on none: the other
+     * device joins it from the code. Android starts and names it; it lasts until [stop].
+     */
+    class Hotspot(private val context: Context) {
+        private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
+
+        fun start(): HotspotInfo? {
+            val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
+            val started = CountDownLatch(1)
+            var info: Pair<String, String>? = null
+            val callback = object : WifiManager.LocalOnlyHotspotCallback() {
+                override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                    this@Hotspot.reservation = reservation
+                    info = if (Build.VERSION.SDK_INT >= 30) {
+                        val config = reservation.softApConfiguration
+                        @Suppress("DEPRECATION")
+                        val ssid = if (Build.VERSION.SDK_INT >= 33) config.wifiSsid?.toString()?.trim('"') else config.ssid
+                        ssid.orEmpty() to config.passphrase.orEmpty()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val config = reservation.wifiConfiguration
+                        @Suppress("DEPRECATION")
+                        config?.SSID.orEmpty().trim('"') to config?.preSharedKey.orEmpty().trim('"')
+                    }
+                    started.countDown()
+                }
+                override fun onFailed(reason: Int) = started.countDown()
+                override fun onStopped() = Unit
+            }
+            try {
+                wifi.startLocalOnlyHotspot(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+            } catch (_: SecurityException) {
+                return null
+            } catch (_: IllegalStateException) {
+                return null
+            }
+            started.await(15, TimeUnit.SECONDS)
+            val (ssid, passphrase) = info ?: return null.also { stop() }
+            // The hotspot's own address shows on its interface a moment after it starts.
+            repeat(30) {
+                hotspotAddress()?.let { return HotspotInfo(ssid, passphrase, it) }
+                Thread.sleep(100)
+            }
+            stop()
+            return null
+        }
+
+        fun stop() {
+            runCatching { reservation?.close() }
+            reservation = null
+        }
+
+        private fun hotspotAddress(): String? = java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback && (it.name.contains("ap") || it.name.startsWith("swlan") || it.name.startsWith("wlan")) }
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
+            ?.hostAddress
+    }
 
     /** This device's address on the Wi-Fi it is on, or null when it is on none. */
     fun localAddress(context: Context): String? {
         val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return null
         val network = connectivity.activeNetwork ?: return null
+        // Mobile data can hand out private addresses too; only Wi-Fi and Ethernet reach the other device.
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
+        if (!capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+            !capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        ) return null
         return connectivity.getLinkProperties(network)?.linkAddresses
             ?.map { it.address }
             ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress }
@@ -104,10 +185,21 @@ internal object NearbyShare {
         private val service = "Fumiha-" + ByteArray(3).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         private var server: ServerSocket? = null
         private var registration: NsdManager.RegistrationListener? = null
+        private var hotspot: Hotspot? = null
 
-        /** The link to show, or null when this device is on no local network. */
-        fun start(): String? {
-            val host = localAddress(context) ?: return null
+        /**
+         * The link to show, or null when this device is on no Wi-Fi and cannot start one of its own.
+         * With [allowHotspot], a phone on no Wi-Fi offers its own hotspot for the other to join.
+         */
+        fun start(allowHotspot: Boolean = false): String? {
+            var spot: HotspotInfo? = null
+            val host = localAddress(context) ?: run {
+                if (!allowHotspot) return null
+                val own = Hotspot(context)
+                spot = own.start() ?: return null
+                hotspot = own
+                spot!!.host
+            }
             val socket = ServerSocket(0)
             server = socket
             announce(socket.localPort)
@@ -119,12 +211,14 @@ internal object NearbyShare {
                     }
                 }
             }
-            return link(host, socket.localPort, key, service)
+            return link(host, socket.localPort, key, service, spot)
         }
 
         fun stop() {
             runCatching { server?.close() }
             server = null
+            hotspot?.stop()
+            hotspot = null
             registration?.let { listener ->
                 runCatching { context.getSystemService(NsdManager::class.java)?.unregisterService(listener) }
             }
@@ -174,10 +268,12 @@ internal object NearbyShare {
         private var socket: Socket? = null
         private lateinit var input: DataInputStream
         private val sealer = Sealer(link.key)
+        private var joined: ConnectivityManager.NetworkCallback? = null
 
         /** Connects and returns the book's header. */
         fun open(): JSONObject {
             val connected = connect(link.host, link.port) ?: resolve()?.let { (host, port) -> connect(host, port) }
+                ?: joinHotspot()?.let { network -> connect(link.host, link.port, network) }
                 ?: throw IOException("Sender not found")
             socket = connected
             connected.getOutputStream().apply { write(GREETING.toByteArray()); flush() }
@@ -199,14 +295,45 @@ internal object NearbyShare {
 
         override fun close() {
             runCatching { socket?.close() }
+            joined?.let { callback ->
+                runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
+            }
+            joined = null
         }
 
-        private fun connect(host: String, port: Int): Socket? = runCatching {
-            Socket().apply {
+        private fun connect(host: String, port: Int, network: android.net.Network? = null): Socket? = runCatching {
+            (network?.socketFactory?.createSocket() ?: Socket()).apply {
                 connect(InetSocketAddress(host, port), 5_000)
                 soTimeout = 30_000
             }
         }.getOrNull()
+
+        /** Joins the sender's own hotspot from the code; Android asks the reader first. */
+        private fun joinHotspot(): android.net.Network? {
+            if (link.wifi.isEmpty() || Build.VERSION.SDK_INT < 29) return null
+            val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return null
+            val specifier = android.net.wifi.WifiNetworkSpecifier.Builder().setSsid(link.wifi).apply {
+                if (link.passphrase.isNotEmpty()) setWpa2Passphrase(link.passphrase)
+            }.build()
+            val request = android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(specifier)
+                .build()
+            val ready = CountDownLatch(1)
+            var network: android.net.Network? = null
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(available: android.net.Network) {
+                    network = available
+                    ready.countDown()
+                }
+                override fun onUnavailable() = ready.countDown()
+            }
+            runCatching { connectivity.requestNetwork(request, callback) }.onFailure { return null }
+            joined = callback
+            ready.await(60, TimeUnit.SECONDS)
+            return network
+        }
 
         /** Finds the sender by its mDNS name when its address changed since the code was shown. */
         private fun resolve(): Pair<String, Int>? {

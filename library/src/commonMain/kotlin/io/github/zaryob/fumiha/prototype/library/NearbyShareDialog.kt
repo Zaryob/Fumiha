@@ -54,7 +54,10 @@ fun NearbyShareDialog(state: UiState) {
                     if (qr.dark(x, y)) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
                 }
             }
-            LibraryText(stringResource(Res.string.nearby_help), size = 14, color = Ink)
+            LibraryText(
+                stringResource(if (state.b("share.hotspot")) Res.string.nearby_help_hotspot else Res.string.nearby_help),
+                size = 14, color = Ink,
+            )
             val sent = state.i("share.sent")
             if (sent > 0) LibraryText(stringResource(Res.string.nearby_sent, sent), size = 14, bold = true)
             Box(

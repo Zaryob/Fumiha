@@ -4809,7 +4809,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     // A book sent to, or taken from, a nearby device on the same Wi-Fi; see NearbyShare.
     private var nearbySender: NearbyShare.Sender? = null
 
-    fun startNearbySend(book: Book, uri: Uri) {
+    fun startNearbySend(book: Book, uri: Uri, allowHotspot: Boolean = false) {
         stopNearbySend()
         val app = getApplication<Application>()
         val header = org.json.JSONObject()
@@ -4825,13 +4825,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             viewModelScope.launch { state = state.update("share.sent" to state.i("share.sent") + 1) }
         })
         viewModelScope.launch {
-            val link = withContext(Dispatchers.IO) { runCatching { sender.start() }.getOrNull() }
+            val link = withContext(Dispatchers.IO) { runCatching { sender.start(allowHotspot) }.getOrNull() }
             if (link == null) {
                 report(app.getString(R.string.nearby_no_wifi))
                 return@launch
             }
             nearbySender = sender
-            state = state.update("share.link" to link, "share.title" to book.title, "share.sent" to 0, "sheet" to "")
+            state = state.update(
+                "share.link" to link, "share.title" to book.title, "share.sent" to 0, "sheet" to "",
+                "share.hotspot" to link.contains("&w="),
+            )
         }
     }
 

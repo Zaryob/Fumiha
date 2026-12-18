@@ -641,7 +641,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         showMessage(String(localized: "Receiving the book…"))
         Task { @MainActor in
             do {
-                let received = try await NearbyShare.receive(link)
+                let received = try await NearbyShare.receiveAny(link)
                 defer { try? FileManager.default.removeItem(at: received.file.deletingLastPathComponent()) }
                 let imported = try await store.importBook(from: received.file)
                 refreshCatalog()

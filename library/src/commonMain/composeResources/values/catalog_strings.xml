@@ -79,4 +79,5 @@
     <string name="nearby_help">On the other device, point the camera at this code. The book goes straight there over this Wi-Fi, sealed with a key only this code holds; it never passes through a server.</string>
     <string name="nearby_sent">Sent to %1$d device(s)</string>
     <string name="nearby_done">Done</string>
+    <string name="nearby_help_hotspot">There is no Wi-Fi here, so this phone opened a network of its own. Point the other device's camera at this code: it joins that network and takes the book. It never passes through a server.</string>
 </resources>

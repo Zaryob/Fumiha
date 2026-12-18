@@ -2,7 +2,11 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.os.Build
+import io.github.zaryob.fumiha.data.Book
+import io.github.zaryob.fumiha.share.NearbyShare
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -289,6 +293,13 @@ class ReadingActivity : FragmentActivity() {
     }
     private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) model.backup(uri, restore = false)
+    }
+    // A book waiting to go nearby while the reader is asked to let Fumiha start a hotspot.
+    private var pendingNearby: Pair<Book, android.net.Uri>? = null
+    private val hotspotPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        val (book, uri) = pendingNearby ?: return@registerForActivityResult
+        pendingNearby = null
+        model.startNearbySend(book, uri, allowHotspot = granted.values.all { it })
     }
     private val backupSource = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.backup(uri, restore = true)
@@ -1022,7 +1033,18 @@ class ReadingActivity : FragmentActivity() {
                 val book = action.substringAfterLast(':').toIntOrNull()?.let(model::book) ?: return
                 val (source, folder) = model.scopeLocation(book)
                 val uri = bookUri(this, book, source, folder)
-                if (uri == null) model.report(getString(R.string.nearby_no_book)) else model.startNearbySend(book, uri)
+                when {
+                    uri == null -> model.report(getString(R.string.nearby_no_book))
+                    // On no Wi-Fi the phone offers a hotspot of its own, which Android lets it start only when allowed.
+                    NearbyShare.localAddress(this) == null -> {
+                        pendingNearby = book to uri
+                        hotspotPermission.launch(
+                            if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
+                            else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                        )
+                    }
+                    else -> model.startNearbySend(book, uri)
+                }
             }
             action.startsWith("catalog:external:") || action.startsWith("catalog:share:") -> {
                 val book = action.substringAfterLast(':').toIntOrNull()?.let(model::book) ?: return
