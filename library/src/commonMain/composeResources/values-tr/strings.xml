@@ -14,8 +14,8 @@
         <item quantity="other">%1$d filtre</item>
     </plurals>
     <string name="lib_pinned_count">%1$s · sabit</string>
-    <string name="lib_continue_meta">%1$s · %%%2$d · Bölüm 7 · kalan 3 sa 20 dk</string>
-    <string name="lib_percent">%%%1$d</string>
+    <string name="lib_continue_meta">%1$s · %%2$d · Bölüm 7 · kalan 3 sa 20 dk</string>
+    <string name="lib_percent">%%1$d</string>
     <string name="lib_time_minutes">%1$d dk</string>
     <string name="lib_time_hours">%1$d sa %2$d dk</string>
     <string name="lib_continue_left">%1$s · %2$s kaldı</string>
@@ -120,7 +120,7 @@
     <string name="lib_stats_week">Bu hafta</string>
     <string name="lib_stats_all">Toplam</string>
     <string name="lib_stats_goal">Günlük okuma hedefi</string>
-    <string name="lib_stats_goal_progress">%1$d / %2$d dk (%%%3$d)</string>
+    <string name="lib_stats_goal_progress">%1$d / %2$d dk (%%3$d)</string>
     <string name="lib_stats_goal_done">Hedefe ulaşıldı</string>
     <string name="lib_stats_goal_decrease">Günlük hedefi azalt</string>
     <string name="lib_stats_goal_increase">Günlük hedefi artır</string>

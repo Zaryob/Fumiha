@@ -112,7 +112,7 @@
     <string name="tools_ocr_auto">Otomatik</string>
     <string name="tools_ocr_single">Tek sayfa</string>
     <string name="tools_ocr_spread">Çift sayfa</string>
-    <string name="tools_ocr_division">Sayfa ayrımı %%%1$d</string>
+    <string name="tools_ocr_division">Sayfa ayrımı %%1$d</string>
     <string name="tools_ocr_rescan">Seçili sayfaları yeniden tara</string>
     <string name="tools_ocr_scan_page">Bu sayfayı tara</string>
     <string name="tools_ocr_view_text">Metni gör</string>
@@ -176,7 +176,7 @@
     <string name="tools_license_third_party">Fumiha\'nın içerdiği kitaplıklar ve her birinin lisansı; ardından bildirimleri ve lisans metinleri.</string>
     <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
     <string name="tools_book_map_title">Kitap Haritası</string>
-    <string name="tools_map_percent">%%%1$d</string>
+    <string name="tools_map_percent">%%1$d</string>
     <string name="tools_map_go_back">Önceki konuma dön</string>
     <string name="tools_map_position">Konuma git</string>
     <string name="tools_map_visited">Görüntülenen</string>

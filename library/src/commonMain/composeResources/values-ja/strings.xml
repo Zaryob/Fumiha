@@ -12,8 +12,8 @@
         <item quantity="other">絞り込み %1$d件</item>
     </plurals>
     <string name="lib_pinned_count">%1$s · 固定</string>
-    <string name="lib_continue_meta">%1$s · %2$d%% · 第7章 · 残り3時間20分</string>
-    <string name="lib_percent">%1$d%%</string>
+    <string name="lib_continue_meta">%1$s · %2$d% · 第7章 · 残り3時間20分</string>
+    <string name="lib_percent">%1$d%</string>
     <string name="lib_time_minutes">%1$d分</string>
     <string name="lib_time_hours">%1$d時間%2$d分</string>
     <string name="lib_continue_left">%1$s・残り%2$s</string>
@@ -112,7 +112,7 @@
     <string name="lib_stats_week">今週</string>
     <string name="lib_stats_all">全期間</string>
     <string name="lib_stats_goal">1日の読書目標</string>
-    <string name="lib_stats_goal_progress">%1$d / %2$d 分 (%3$d%%)</string>
+    <string name="lib_stats_goal_progress">%1$d / %2$d 分 (%3$d%)</string>
     <string name="lib_stats_goal_done">目標達成</string>
     <string name="lib_stats_goal_decrease">目標を減らす</string>
     <string name="lib_stats_goal_increase">目標を増やす</string>

@@ -14,8 +14,8 @@
         <item quantity="other">%1$d filters</item>
     </plurals>
     <string name="lib_pinned_count">%1$s · pinned</string>
-    <string name="lib_continue_meta">%1$s · %2$d%% · Chapter 7 · 3 h 20 min left</string>
-    <string name="lib_percent">%1$d%%</string>
+    <string name="lib_continue_meta">%1$s · %2$d% · Chapter 7 · 3 h 20 min left</string>
+    <string name="lib_percent">%1$d%</string>
     <string name="lib_time_minutes">%1$d min</string>
     <string name="lib_time_hours">%1$d h %2$d min</string>
     <string name="lib_continue_left">%1$s · %2$s left</string>
@@ -120,7 +120,7 @@
     <string name="lib_stats_week">This week</string>
     <string name="lib_stats_all">All time</string>
     <string name="lib_stats_goal">Daily reading goal</string>
-    <string name="lib_stats_goal_progress">%1$d / %2$d min (%3$d%%)</string>
+    <string name="lib_stats_goal_progress">%1$d / %2$d min (%3$d%)</string>
     <string name="lib_stats_goal_done">Goal reached</string>
     <string name="lib_stats_goal_decrease">Decrease daily goal</string>
     <string name="lib_stats_goal_increase">Increase daily goal</string>

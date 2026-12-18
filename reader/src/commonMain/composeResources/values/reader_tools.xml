@@ -112,7 +112,7 @@
     <string name="tools_ocr_auto">Automatic</string>
     <string name="tools_ocr_single">Single page</string>
     <string name="tools_ocr_spread">Two pages</string>
-    <string name="tools_ocr_division">Page division %1$d%%</string>
+    <string name="tools_ocr_division">Page division %1$d%</string>
     <string name="tools_ocr_rescan">Rescan selected pages</string>
     <string name="tools_ocr_scan_page">Scan this page</string>
     <string name="tools_ocr_view_text">View text</string>
@@ -176,7 +176,7 @@
     <string name="tools_license_third_party">The libraries Fumiha bundles, each with the licence it is used under, followed by their notices and licence texts.</string>
     <string name="tools_pdf_browser">Page Browser</string>
     <string name="tools_book_map_title">Book Map</string>
-    <string name="tools_map_percent">%1$d%%</string>
+    <string name="tools_map_percent">%1$d%</string>
     <string name="tools_map_go_back">Return to position</string>
     <string name="tools_map_position">Jump to position</string>
     <string name="tools_map_visited">Visited</string>

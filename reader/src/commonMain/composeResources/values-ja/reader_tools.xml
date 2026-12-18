@@ -112,7 +112,7 @@
     <string name="tools_ocr_auto">自動</string>
     <string name="tools_ocr_single">単ページ</string>
     <string name="tools_ocr_spread">見開き</string>
-    <string name="tools_ocr_division">ページ分割 %1$d%%</string>
+    <string name="tools_ocr_division">ページ分割 %1$d%</string>
     <string name="tools_ocr_rescan">選択したページを再スキャン</string>
     <string name="tools_ocr_scan_page">このページをスキャン</string>
     <string name="tools_ocr_view_text">テキストを表示</string>
@@ -176,7 +176,7 @@
     <string name="tools_license_third_party">Fumiha に含まれるライブラリと、それぞれに適用されるライセンスです。続いて各ライブラリの通知とライセンス本文を示します。</string>
     <string name="tools_pdf_browser">ページ一覧</string>
     <string name="tools_book_map_title">ブックマップ</string>
-    <string name="tools_map_percent">%1$d%%</string>
+    <string name="tools_map_percent">%1$d%</string>
     <string name="tools_map_go_back">元の位置に戻る</string>
     <string name="tools_map_position">位置へ移動</string>
     <string name="tools_map_visited">既読</string>
