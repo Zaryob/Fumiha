@@ -960,9 +960,11 @@ private fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
         100 -> tr("Bitti")
         else -> return
     }
-    Box(modifier, contentAlignment = Alignment.TopEnd) {
-        Box(Modifier.padding(top = 6.dp, end = 0.dp).background(Ink).padding(horizontal = 8.dp, vertical = 3.dp)) {
-            LibraryText(uppercaseLocalized(label), size = 11, bold = true, color = Paper, maxLines = 1, softWrap = false)
+    // A small tag held in the cover's corner, as on the device's own shelf: it takes no more of the
+    // cover than it must, so a small cover's own title stays readable.
+    Box(modifier, contentAlignment = Alignment.TopStart) {
+        Box(Modifier.background(Ink).padding(horizontal = 5.dp, vertical = 1.dp)) {
+            LibraryText(uppercaseLocalized(label), size = 10, bold = true, color = Paper, maxLines = 1, softWrap = false)
         }
     }
 }
