@@ -147,6 +147,8 @@ internal fun BoxScope.FloatingTools(
     bottomInset: Dp,
     viewportWidth: Dp,
     viewportHeight: Dp,
+    /** Only a small mark of the button, for a phone where the full button would sit on the text. */
+    mini: Boolean = false,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // The pen bar takes the button's place on its edge; the tool bar opens beside the button.
@@ -191,9 +193,11 @@ internal fun BoxScope.FloatingTools(
                             drag = (drag ?: Offset.Zero) + amount
                         }
                     }
-                    .alpha(if (compact && !penOn && !open) 0.72f else 1f)
+                    .alpha(if (mini) 0.55f else if (compact && !penOn && !open) 0.72f else 1f)
                     .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
                     .size(48.dp)
+                    // The mark is small, but it is touched on as much as the full button.
+                    .then(if (mini) Modifier.padding(11.dp) else Modifier)
                     .clip(CircleShape)
                     .background(Paper)
                     .border(if (penOn || open) 2.dp else 1.5.dp, Ink, CircleShape)
@@ -208,7 +212,7 @@ internal fun BoxScope.FloatingTools(
                 when {
                     penOn && tool == "shapes" -> PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
                     penOn -> Icon(penToolIcon(tool), Modifier.size(28.dp), Ink)
-                    penAllowed -> Icon("pen", Modifier.size(28.dp), Ink)
+                    penAllowed -> Icon("pen", Modifier.size(if (mini) 16.dp else 28.dp), Ink)
                     else -> Box(Modifier.size(18.dp).clip(CircleShape).background(Ink))
                 }
             }

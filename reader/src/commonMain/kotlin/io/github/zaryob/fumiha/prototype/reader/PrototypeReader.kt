@@ -482,10 +482,11 @@ private fun ReadingScreen(
                 val penAllowed = penSupported || (!live && pen)
                 val compactScreen = smallestScreenWidthDp() < 600
                 val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
-                // The pen button stays on the page whenever it can be used on tablets; on phones
-                // we keep it off the text unless the pen is active or quick tools are turned on.
+                // The pen button stays on the page whenever it can be used; on phones, unless the pen
+                // is active or quick tools are turned on, only a small mark of it, to keep it off the text.
+                val miniPen = compactScreen && !pen && !state.b("r.quick")
                 val showFloating = !toolOpen &&
-                    (if (compactScreen) (pen || state.b("r.quick")) else (penAllowed || state.b("r.quick"))) &&
+                    (penAllowed || state.b("r.quick")) &&
                     !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
@@ -503,7 +504,7 @@ private fun ReadingScreen(
                     PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
                 } else if (showFloating) {
                     FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
-                        viewportWidth = viewportWidth, viewportHeight = viewportHeight)
+                        viewportWidth = viewportWidth, viewportHeight = viewportHeight, mini = miniPen)
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
