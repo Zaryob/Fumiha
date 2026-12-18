@@ -47,6 +47,7 @@ internal data class ReaderAnnotation(
     }
 
     fun encode(): String = JSONObject().apply {
+        put("v", io.github.zaryob.fumiha.data.READING_RECORD_FORMAT)
         put("page", target.page)
         put("text", target.text)
         put("locator", target.locator)

@@ -66,6 +66,8 @@ data class LibraryBackup(
         val json = JsonTextWriter(this)
         json.obj {
             json.field("version", VERSION)
+            // The form of the marks and notebook pages inside, as ReadingRecords.kt describes it.
+            json.field("recordFormat", READING_RECORD_FORMAT.toLong())
             json.fieldArray("shelves", shelves) { json.string(it) }
             json.fieldArray("books", books) { book ->
                 json.obj {

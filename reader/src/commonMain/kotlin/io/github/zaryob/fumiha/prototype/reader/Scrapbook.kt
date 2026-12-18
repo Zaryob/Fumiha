@@ -465,6 +465,7 @@ fun List<ScrapPage>.toStudyExportViews(notebookId: String): List<StudyEntryView>
 fun ScrapPage.encode(): String = buildString {
     val w = ScrapJson.Writer(this)
     w.obj {
+        w.field("v", io.github.zaryob.fumiha.data.READING_RECORD_FORMAT.toLong())
         if (!template.isNullOrEmpty()) w.field("template", template)
         if (landscape) w.field("landscape", true)
         w.fieldArray("items", items) { item ->

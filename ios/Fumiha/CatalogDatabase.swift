@@ -451,6 +451,8 @@ final class CatalogDatabase: @unchecked Sendable {
 
     func saveAnnotation(_ record: CatalogAnnotationRecord, bookId: String) throws {
         var fields = record.fields
+        // The shared record form (READING_RECORD_FORMAT in the data module), read alike on Android.
+        fields["v"] = 1
         fields["text"] = record.quote
         fields["hlc"] = record.colorIndex
         fields["underline"] = record.style != "highlight"
