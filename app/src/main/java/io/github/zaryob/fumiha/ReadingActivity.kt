@@ -203,6 +203,8 @@ class ReadingActivity : FragmentActivity() {
     private var penHoverPage: BooxRect? = null
     private var penHoverOverlays: List<BooxRect> = emptyList()
     private var penHoverFolded = false
+    /** The pen came into range over a bar or panel, as it does when it lifts from pressing one. */
+    private var penHoverFromBar = false
     /** The page area the pen writes in, and whether the pen engine is taking the pen there now. */
     private var penSurface: BooxRect? = null
     private var penEngineActive = false
@@ -704,7 +706,10 @@ class ReadingActivity : FragmentActivity() {
     private fun foldPenToolsOnHover(event: MotionEvent) {
         if (event.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return
         when (event.actionMasked) {
-            MotionEvent.ACTION_HOVER_EXIT -> penHoverFolded = false
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                penHoverFolded = false
+                penHoverFromBar = false
+            }
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 onyxPenSession?.penHovered()
                 if (penHoverFolded) return
@@ -712,7 +717,11 @@ class ReadingActivity : FragmentActivity() {
                 val x = event.x.roundToInt()
                 val y = event.y.roundToInt()
                 fun BooxRect.holds(margin: Int) = x in (left - margin)..(right + margin) && y in (top - margin)..(bottom + margin)
-                if (!page.holds(0) || penHoverOverlays.any { it.holds(PEN_HOVER_MARGIN_PX) }) return
+                val overBar = penHoverOverlays.any { it.holds(PEN_HOVER_MARGIN_PX) }
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) penHoverFromBar = overBar
+                // A pen that has just pressed the pen button stays in range as it lifts and passes over
+                // the page: the bar it opened stays until the pen leaves or touches the page.
+                if (penHoverFromBar || !page.holds(0) || overBar) return
                 if (!model.state.penToolsOpen()) return
                 penHoverFolded = true
                 onyxPenSession?.expectFold()
