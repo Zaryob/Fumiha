@@ -1677,6 +1677,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if command.hasPrefix("setGoal:") {
             if let raw = Int(command.dropFirst("setGoal:".count)) {
                 setDailyReadingGoalMinutes(raw)
+                let clamped = dailyReadingGoalMinutes()
+                controller.reduceAction(action: "set:opt.goal:\(clamped)")
+                persistPreferences()
                 allowComplication = true
             }
         } else {
@@ -2547,7 +2550,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func restorePreferences() {
-        guard let saved = defaults.dictionary(forKey: Self.prefsStorageKey), !saved.isEmpty else { return }
+        let saved = defaults.dictionary(forKey: Self.prefsStorageKey) ?? [:]
         var updates: [String: Any] = [:]
         for (key, value) in saved {
             if key.hasPrefix("r.customThemes."), let rawJson = value as? String,
@@ -2576,6 +2579,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             } else if let arrVal = value as? [String] {
                 updates[key] = arrVal
             }
+        }
+        if let goalObj = saved["opt.goal"] as? NSNumber {
+            let clamped = min(240, max(5, goalObj.intValue))
+            setDailyReadingGoalMinutes(clamped)
+            updates["opt.goal"] = Int32(clamped)
+        } else if defaults.integer(forKey: Self.dailyGoalMinutesKey) > 0 {
+            updates["opt.goal"] = Int32(dailyReadingGoalMinutes())
         }
         if !updates.isEmpty {
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: updates))
@@ -2627,6 +2637,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         rememberBookAppearanceIfScoped()
         let state = controller.currentState()
         updateAwakeTimer(inReader: state.s(path: "screen", default: "") == "reader", state: state)
+        let stateGoal = min(240, max(5, Int(state.i(path: "opt.goal", default: Int32(dailyReadingGoalMinutes())))))
+        if stateGoal != dailyReadingGoalMinutes() {
+            setDailyReadingGoalMinutes(stateGoal)
+            publishWatchRemoteState(allowComplicationTransfer: true)
+        }
         var payload: [String: Any] = [
             "hand": state.s(path: "hand", default: "right"),
             "labels": state.b(path: "labels", default: false),
@@ -2636,6 +2651,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "notes.sort": state.s(path: "notes.sort", default: "recent"),
             "opt.awake": state.b(path: "opt.awake", default: true),
             "opt.sleep": Int(state.i(path: "opt.sleep", default: 15)),
+            "opt.goal": stateGoal,
             "opt.sentence": state.b(path: "opt.sentence", default: true),
             "opt.exp": state.s(path: "opt.exp", default: "pdf"),
             "opt.expFolder": state.s(path: "opt.expFolder", default: "ask"),

@@ -3001,6 +3001,12 @@ final class FumihaTests: XCTestCase {
         let goalUpdated = bridge.handleWatchRemoteCommand("setGoal:45")
         XCTAssertEqual(goalUpdated.dailyGoalMinutes, 45)
         XCTAssertEqual(bridge.dailyReadingGoalMinutes(), 45)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "opt.goal", default: 0), 45)
+
+        bridge.controller.dispatch(action: "set:opt.goal:60")
+        bridge.persistPreferences()
+        XCTAssertEqual(bridge.dailyReadingGoalMinutes(), 60)
+        XCTAssertEqual(bridge.watchRemoteStatePayload().dailyGoalMinutes, 60)
 
         let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
         try store.database().recordReadingSession(bookId: imported.id, started: nowMs - 180_000, duration: 180_000)
