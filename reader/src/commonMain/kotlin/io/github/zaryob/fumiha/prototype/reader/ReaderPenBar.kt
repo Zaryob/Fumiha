@@ -149,6 +149,8 @@ internal fun BoxScope.FloatingTools(
     viewportHeight: Dp,
     /** Only a small mark of the button, for a phone where the full button would sit on the text. */
     mini: Boolean = false,
+    /** What a touch on the small mark does instead of what the button does: it grows into the button. */
+    onMiniTap: () -> Unit = {},
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // The pen bar takes the button's place on its edge; the tool bar opens beside the button.
@@ -205,7 +207,8 @@ internal fun BoxScope.FloatingTools(
                         contentDescription = sphereLabel
                         if (fillModeLabel != null) stateDescription = fillModeLabel
                     }
-                    .action("fabTap"),
+                    .then(if (mini) Modifier.clickable(role = Role.Button, interactionSource = null, indication = null) { onMiniTap() }
+                        else Modifier.action("fabTap")),
                 contentAlignment = Alignment.Center,
             ) {
                 // With the pen on, the button shows the tool in hand.

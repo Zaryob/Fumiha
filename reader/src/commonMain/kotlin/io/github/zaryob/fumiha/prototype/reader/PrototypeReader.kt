@@ -484,7 +484,15 @@ private fun ReadingScreen(
                 val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
                 // The pen button stays on the page whenever it can be used; on phones, unless the pen
                 // is active or quick tools are turned on, only a small mark of it, to keep it off the text.
-                val miniPen = compactScreen && !pen && !state.b("r.quick")
+                // A touch on the mark grows it into the button for a while; a second touch takes the pen.
+                var penGrown by remember { mutableStateOf(false) }
+                LaunchedEffect(penGrown) {
+                    if (penGrown) {
+                        kotlinx.coroutines.delay(PEN_GROWN_MS)
+                        penGrown = false
+                    }
+                }
+                val miniPen = compactScreen && !pen && !state.b("r.quick") && !penGrown
                 val showFloating = !toolOpen &&
                     (penAllowed || state.b("r.quick")) &&
                     !hideCollapsedSphere &&
@@ -504,7 +512,7 @@ private fun ReadingScreen(
                     PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
                 } else if (showFloating) {
                     FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
-                        viewportWidth = viewportWidth, viewportHeight = viewportHeight, mini = miniPen)
+                        viewportWidth = viewportWidth, viewportHeight = viewportHeight, mini = miniPen, onMiniTap = { penGrown = true })
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
@@ -1146,3 +1154,6 @@ private fun SpeechOptions(state: UiState) {
 }
 
 private const val REMOVED_NOTICE_MS = 10_000L
+
+/** How long the pen mark, grown into the button at a touch, waits for the pen to be taken. */
+private const val PEN_GROWN_MS = 4_000L
