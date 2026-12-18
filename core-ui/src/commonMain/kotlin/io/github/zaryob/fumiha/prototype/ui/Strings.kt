@@ -41,6 +41,7 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Bu filtrelerle eşleşen kitap yok." to Res.string.p_bu_filtrelerle_eslesen_kitap_yok,
     "Filtreleri temizle" to Res.string.p_filtreleri_temizle,
     "Yeni" to Res.string.p_yeni,
+    "Bu klasörde gösterilecek dosya yok." to Res.string.p_klasor_bos,
     "Bitti" to Res.string.p_bitti,
     "Okunmamış" to Res.string.p_okunmamis,
     "Okunuyor" to Res.string.p_okunuyor,

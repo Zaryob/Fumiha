@@ -8,4 +8,6 @@
     <string name="notebook_default_name">Çalışma Defteri</string>
     <string name="notebook_default_numbered">Çalışma Defteri %1$d</string>
     <string name="catalog_page_of">s. %1$d / %2$d</string>
+    <string name="folder_untitled">Klasör</string>
+    <string name="notes_export_handwriting">[El yazısı çizimi]</string>
 </resources>

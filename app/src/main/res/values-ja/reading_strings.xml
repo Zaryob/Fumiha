@@ -9,4 +9,6 @@
     <string name="notebook_default_name">ノート</string>
     <string name="notebook_default_numbered">ノート %1$d</string>
     <string name="catalog_page_of">%1$d / %2$d ページ</string>
+    <string name="folder_untitled">フォルダー</string>
+    <string name="notes_export_handwriting">[手書きの図]</string>
 </resources>

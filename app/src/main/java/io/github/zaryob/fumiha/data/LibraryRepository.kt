@@ -28,7 +28,7 @@ class LibraryRepository private constructor(private val context: Context) {
     private val database = LibraryDatabase(context)
     private val resolver = context.contentResolver
     private val metadata = DocumentMetadata(resolver, context.cacheDir)
-    private val documents = DocumentSource(resolver, metadata)
+    private val documents = DocumentSource(resolver, metadata, context.getString(io.github.zaryob.fumiha.R.string.folder_untitled))
     private val openedBooks = OpenedBooks(context)
     private val covers = CoverCache(context.cacheDir.resolve("covers"), metadata::cover)
     private val preferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)

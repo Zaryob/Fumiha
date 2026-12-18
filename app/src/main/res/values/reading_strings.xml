@@ -8,4 +8,6 @@
     <string name="notebook_default_name">Notebook</string>
     <string name="notebook_default_numbered">Notebook %1$d</string>
     <string name="catalog_page_of">p. %1$d / %2$d</string>
+    <string name="folder_untitled">Folder</string>
+    <string name="notes_export_handwriting">[Handwritten drawing]</string>
 </resources>

@@ -374,7 +374,7 @@ internal fun Appendable.writeStudyNotebookMarkdown(title: String, entries: List<
     }
 }
 
-internal fun Appendable.writeStudyNotebookPlainText(title: String, entries: List<StudyEntryView>) {
+internal fun Appendable.writeStudyNotebookPlainText(title: String, entries: List<StudyEntryView>, handwriting: String = "[Handwritten drawing]") {
     append(title.ifBlank { "Notebook" }).append("\n\n")
     for (entry in entries) {
         val meta = listOfNotNull(
@@ -392,7 +392,7 @@ internal fun Appendable.writeStudyNotebookPlainText(title: String, entries: List
             append(entry.body.trim()).append("\n\n")
         }
         if (entry.inkStrokes.isNotEmpty()) {
-            append("[El yazısı çizimi]\n\n")
+            append(handwriting).append("\n\n")
         }
         append("---\n\n")
     }

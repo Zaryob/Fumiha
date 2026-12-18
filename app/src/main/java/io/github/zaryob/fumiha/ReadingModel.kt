@@ -675,7 +675,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val after = repository.library.value
         val addedCount = after.books.count { it.id !in beforeIds }
         val folderName = after.sources.firstOrNull { it.uri == uri.toString() }?.name
-            ?: docId.substringAfterLast(':').substringAfterLast('/').ifEmpty { "Klasör" }
+            ?: docId.substringAfterLast(':').substringAfterLast('/').ifEmpty { getApplication<Application>().getString(R.string.folder_untitled) }
         if (state.s("lib.source") == "folders") {
             state = state.update("lib.dir" to key, "lib.page" to 0)
         }
@@ -1981,7 +1981,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     val output = app.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("Could not open study export")
                     if (format == "pdf") output.use { writeStudyNotebookPdf(title, app.getString(R.string.tools_study_export_untitled), entries, it) }
                     else output.bufferedWriter(Charsets.UTF_8).use { writer ->
-                        if (format == "txt") writer.writeStudyNotebookPlainText(title, entries)
+                        if (format == "txt") writer.writeStudyNotebookPlainText(title, entries, app.getString(R.string.notes_export_handwriting))
                         else writer.writeStudyNotebookMarkdown(title, entries)
                     }
                 }

@@ -20,6 +20,8 @@ internal data class ScannedSource(val folders: List<Folder>, val books: List<Fou
 internal class DocumentSource(
     private val resolver: ContentResolver,
     private val metadata: DocumentMetadata,
+    /** What a folder is called when its provider gives it no name. */
+    private val untitledFolder: String,
 ) {
     fun describe(tree: Uri): Source {
         if (tree.scheme == "file") {
@@ -33,7 +35,7 @@ internal class DocumentSource(
             if (it.moveToFirst()) it.getString(0) else null
         }?.takeIf(String::isNotBlank)
             ?: docId.substringAfterLast(':').substringAfterLast('/').takeIf(String::isNotBlank)
-            ?: "Klasör"
+            ?: untitledFolder
         return Source(tree.toString(), name)
     }
 
