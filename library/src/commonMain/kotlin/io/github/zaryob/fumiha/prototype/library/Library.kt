@@ -186,10 +186,10 @@ private fun HomeTopBar(state: UiState, screen: String) {
             CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex")
         }
         if (!live || state.books.isNotEmpty()) {
-            HomeWordAction("Ara", "go:search")
+            HomeWordAction("Ara", "go:search", icon = "search")
         }
         // On the notebooks' shelf the first place makes a new one; adding books belongs to the library.
-        if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source")
+        if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source", icon = "plus")
         HomeMoreAction(stringResource(Res.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
     }
 }
@@ -729,8 +729,18 @@ private fun HomeWordAction(
     label: String,
     action: String,
     accessibilityLabel: String = tr(label),
+    /** Shown in the word's place where large type leaves no room for it on a phone. */
+    icon: String? = null,
 ) {
     val display = tr(label)
+    // With type enlarged on a phone the words would push the two collections off the bar.
+    if (icon != null && LocalDensity.current.fontScale > 1.25f && screenWidthDp() < 480) {
+        Box(
+            Modifier.size(48.dp).semantics { contentDescription = accessibilityLabel }.action(action, role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, Modifier.size(24.dp), Ink) }
+        return
+    }
     Box(
         Modifier
             .widthIn(min = 48.dp)
@@ -796,7 +806,8 @@ private fun CollectionTab(label: String, selected: Boolean, action: String) {
                 val h = 2.dp.toPx()
                 drawRect(Ink, Offset(0f, size.height + 5.dp.toPx()), Size(size.width, h))
             } else Modifier,
-            size = 15,
+            // Large type on a phone is held at a third more than usual here, so both names fit the bar.
+            size = if (LocalDensity.current.fontScale > 1.3f && screenWidthDp() < 480) (15 * 1.3f / LocalDensity.current.fontScale).toInt().coerceAtLeast(9) else 15,
             bold = selected,
             color = Ink,
             maxLines = 1,

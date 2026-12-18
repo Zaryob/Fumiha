@@ -306,9 +306,10 @@ private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidth
         val part = with(density) { ((maxWidth - (options.size - 1).dp) / options.size - 6.dp).toPx() }
         val style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics, fontWeight = FontWeight.Bold)
         val size = remember(words, part) {
-            (15 downTo 11).firstOrNull { size ->
+            // Large type asks for more room: a word is set smaller still rather than broken in two.
+            (15 downTo 7).firstOrNull { size ->
                 words.all { measurer.measure(it, style.copy(fontSize = size.sp), maxLines = 1).size.width <= part }
-            } ?: 11
+            } ?: 7
         }
         SegmentRow(options, Modifier.fillMaxWidth(), equalWidths, phone = true, fontSize = size)
     }
@@ -485,3 +486,15 @@ fun UpperLabel(text: String, modifier: Modifier = Modifier) {
         letterSpacing = 0.7.sp,
     )
 }
+
+/**
+ * A type size for a label in a strip of fixed cells: it grows with the reader’s type size up to a
+ * fifth more, and no further, so that six labels side by side on a phone are not cut short.
+ */
+@Composable
+fun stripTextSize(size: Int): androidx.compose.ui.unit.TextUnit {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return (size * (if (scale > STRIP_TEXT_SCALE) STRIP_TEXT_SCALE / scale else 1f)).sp
+}
+
+private const val STRIP_TEXT_SCALE = 1.2f

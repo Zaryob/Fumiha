@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha.prototype.reader
 import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.zaryob.fumiha.prototype.reader.resources.*
 
+import io.github.zaryob.fumiha.prototype.ui.stripTextSize
 import io.github.zaryob.fumiha.prototype.ui.drawSliderThumb
 import io.github.zaryob.fumiha.prototype.ui.percent
 import io.github.zaryob.fumiha.prototype.ui.screenWidthDp
@@ -309,8 +310,8 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
         Text(
             if (widthDp < 480) short else label,
             color = Ink,
-            fontSize = if (widthDp < 400) 12.sp else 13.sp,
-            lineHeight = 15.sp,
+            fontSize = stripTextSize(if (widthDp < 400) 12 else 13),
+            lineHeight = stripTextSize(15),
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 2,
             textAlign = TextAlign.Center,
