@@ -27,7 +27,7 @@ internal data class NavPoint(val title: String, val href: String, val depth: Int
 
 /**
  * Writes a minimal EPUB 3 package. Text documents are passed as HTML of any quality: they are
- * re-serialised as well-formed XHTML so that Readium (and the WebView in XML mode) accept them.
+ * re-serialised as well-formed XHTML so that the EPUB engine (and the WebView in XML mode) accept them.
  *
  * Each document and resource goes into the archive as soon as it is added, so a book's images and
  * text are not all held in memory at once; the package file and the table of contents, which list
@@ -99,7 +99,7 @@ internal class EpubBuilder(private val metadata: ConvertedMetadata, stream: Outp
         closeEntry()
     }
 
-    /** Opens the book on its cover, as Kindle and most EPUBs do. */
+    /** Opens the book on its cover, as most e-books do. */
     private fun addCoverPage() {
         val cover = coverHref ?: return
         if (hasResource(COVER_PAGE)) return

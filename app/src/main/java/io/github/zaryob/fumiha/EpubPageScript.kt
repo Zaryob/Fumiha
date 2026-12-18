@@ -6,7 +6,7 @@ import org.json.JSONObject
  * What the reader adds to an EPUB page: it keeps marks on their words, and underlines the sentence
  * being read aloud.
  *
- * Readium works out where a mark lies once and again only when the page's body changes size. In
+ * The EPUB engine works out where a mark lies once and again only when the page's body changes size. In
  * pages the body keeps its size while the words move, as when a font arrives late or the type is
  * changed, and the marks were left where the words had been until the page was turned. Here they are
  * laid out again after each of those.

@@ -175,7 +175,7 @@ internal class EpubWavyStyle() : org.readium.r2.navigator.Decoration.Style {
 
 /**
  * A highlight in an EPUB, drawn as the reader's marker is on a book page: a solid tint multiplied
- * onto the text, line box by line box. Readium's own highlight pads each box, rounds its corners
+ * onto the text, line box by line box. The EPUB engine's own highlight pads each box, rounds its corners
  * and lays a third-strength tint, so neighbouring boxes overlapped into darker seams and the
  * colour came out as an uneven wash on E Ink.
  */
@@ -193,7 +193,7 @@ internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Deco
 
         fun element(decoration: org.readium.r2.navigator.Decoration): String {
             val tint = (decoration.style as? EpubHighlightStyle)?.tint ?: GRAY
-            // A gradient of one colour: in night colours Readium makes every background colour see-through.
+            // A gradient of one colour: in night colours the EPUB engine makes every background colour see-through.
             return "<div class=\"fumiha-highlight\" style=\"background-image:linear-gradient(#%1$06X,#%1$06X)\"></div>".format(tint and 0xFFFFFF)
         }
 
@@ -210,7 +210,7 @@ internal class EpubHighlightStyle(val tint: Int) : org.readium.r2.navigator.Deco
     }
 }
 
-/** An EPUB page in night colours, as Readium marks it on the page itself. */
+/** An EPUB page in night colours, as the EPUB engine marks it on the page itself. */
 private const val EPUB_NIGHT = ":root[style*='readium-night-on']"
 
 /** How a saved mark is shown in an EPUB. */

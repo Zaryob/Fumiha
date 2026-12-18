@@ -12,15 +12,15 @@ import org.readium.r2.shared.publication.Locator
 /**
  * Pages for a book of vertical lines.
  *
- * Readium lays such a chapter out as one strip that scrolls sideways and has no pages for it: asked
+ * The EPUB engine lays such a chapter out as one strip that scrolls sideways and has no pages for it: asked
  * for the next page it opened the next chapter, and a finger left the lines cut wherever it stopped.
- * The strip is kept, since Readium counts the place in the book by how far it is scrolled, and the
+ * The strip is kept, since the EPUB engine counts the place in the book by how far it is scrolled, and the
  * page cuts it into screens itself. A page runs from one whole line to another; whatever the screen
  * shows beyond them, a line cut by its edge, is covered. The lines are found where they are drawn,
  * each glyph with its ruby and emphasis marks, so a page never begins or ends inside one.
  *
  * Places are counted leftwards from the chapter's right edge, where it begins. The script also lifts
- * Readium's cap on the length of a line, which left the text a band across the middle of the screen,
+ * The EPUB engine's cap on the length of a line, which left the text a band across the middle of the screen,
  * and keeps the finger from scrolling the strip: a stroke across the page turns it instead. Two
  * digits that the book left lying on their side are stood next to each other across the line. It is
  * safe to run twice, and does nothing in a chapter that is still loading.
@@ -48,7 +48,7 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
   function margin() { return parseFloat(getComputedStyle(root).paddingRight) || 0; }
   function shape() { return width() + ' ' + height() + ' ' + Math.round(document.body.getBoundingClientRect().width); }
 
-  // The page keeps Readium's place, a share of the chapter's width, while the lines grow taller.
+  // The page keeps the EPUB engine's place, a share of the chapter's width, while the lines grow taller.
   var share = view.scrollWidth > 0 ? offset() / view.scrollWidth : 0;
   var ended = offset() > 1 && offset() >= view.scrollWidth - width() - 1;
   var style = document.createElement('style');
@@ -231,7 +231,7 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
     land();
   }
 
-  // Readium sends a chapter to its start or end as it is turned to, and then scrolls it natively by whole
+  // The EPUB engine sends a chapter to its start or end as it is turned to, and then scrolls it natively by whole
   // screens, which leaves the start a part of a screen away; for a moment the chapter keeps to where it was sent.
   function rest() {
     if (bound === 'start') return show(margin());
@@ -280,7 +280,7 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
   };
 
   // Where the page stands in its chapter, as a share of the chapter's width from its start, and the
-  // words it opens with: Readium follows vertical lines only up and down, so it never sees a page turn.
+  // words it opens with: The EPUB engine follows vertical lines only up and down, so it never sees a page turn.
   P.place = function () {
     var words = '', before = '';
     if (anchor && anchor.startContainer.nodeType === 3) {
@@ -303,7 +303,7 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
     return middle < P.start ? -1 : middle > P.end ? 1 : 0;
   };
 
-  // Shows the page holding the place of a Readium locator; Readium itself scrolls vertical text only up and down.
+  // Shows the page holding the place of a the EPUB engine locator; The EPUB engine itself scrolls vertical text only up and down.
   P.reveal = function (locator) {
     var box = null;
     until = 0;
@@ -379,7 +379,7 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
 
 /**
  * Pages every chapter the navigator holds. The chapters beside the one in view are loaded ahead, and
- * are paged before they are turned to: only then does a chapter know that Readium sent it to its
+ * are paged before they are turned to: only then does a chapter know that the EPUB engine sent it to its
  * start or its end.
  */
 internal fun EpubNavigatorFragment.pageVerticalLines() = eachChapter { chapter ->
@@ -397,7 +397,7 @@ internal fun EpubNavigatorFragment.layHorizontalLines() = eachChapter { chapter 
 }
 
 /**
- * Brings [target] back into view once its chapter lies in rows. Readium went there while the chapter
+ * Brings [target] back into view once its chapter lies in rows. The EPUB engine went there while the chapter
  * still had its own vertical styles, so by a measure that no longer holds.
  */
 @OptIn(ExperimentalReadiumApi::class)
@@ -432,7 +432,7 @@ private fun EpubNavigatorFragment.eachChapter(act: (WebView) -> Unit) {
 }
 
 /**
- * Turns a page of vertical lines. At the chapter's last page, or its first, Readium is asked for
+ * Turns a page of vertical lines. At the chapter's last page, or its first, the EPUB engine is asked for
  * the chapter beside it.
  */
 @OptIn(ExperimentalReadiumApi::class)
@@ -445,7 +445,7 @@ internal suspend fun EpubNavigatorFragment.turnVerticalPage(forward: Boolean, mo
 }
 
 /**
- * The place of the page of vertical lines in view: Readium's own place in the chapter with the share
+ * The place of the page of vertical lines in view: The EPUB engine's own place in the chapter with the share
  * of the chapter the page stands at, and the words it opens with, by which it is found again.
  */
 @OptIn(ExperimentalReadiumApi::class)
@@ -462,7 +462,7 @@ internal suspend fun EpubNavigatorFragment.verticalPlace(): Locator? {
 }
 
 /**
- * Shows the page of vertical lines that holds [target], once its chapter is the one in view. Readium
+ * Shows the page of vertical lines that holds [target], once its chapter is the one in view. The EPUB engine
  * brings a sentence or a heading into view by scrolling up and down only, which leaves a strip that
  * runs sideways where it was.
  */

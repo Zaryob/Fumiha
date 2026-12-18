@@ -2357,7 +2357,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     /**
-     * Brings [target] into view in a book the reader lays out against Readium's own measure: pages of
+     * Brings [target] into view in a book the reader lays out against the EPUB engine's own measure: pages of
      * vertical lines, or rows in a book written in vertical lines.
      */
     fun settleEpubPlace(target: Locator) {
@@ -4895,7 +4895,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         verticalReveal?.cancel()
         val navigator = epubNavigator
         if (navigator == null || place == null) return
-        // Readium loads the chapters afresh for the new layout, and only then can the place be found.
+        // The EPUB engine loads the chapters afresh for the new layout, and only then can the place be found.
         verticalReveal = viewModelScope.launch {
             delay(EPUB_FLOW_SETTLE_MS)
             settleEpubPlace(navigator, epub, place)

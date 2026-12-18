@@ -127,7 +127,7 @@ class SmartInkGesturesTest {
     @Test
     fun smartGestureDefaultsAndScribbleUndoRestoreErasedStrokesOnSplitAndLivePads() {
         val initial = initialCatalogState().update("r.book" to 1, "r.page" to 1, "r.pen.on" to true, "r.pen.sub" to "more")
-        // NeoReader parity: scribble-to-erase is OFF by default; circle-to-highlight is ON.
+        // As on the device's own notebooks: scribble-to-erase is OFF by default; circle-to-highlight is ON.
         assertFalse(initial.penScribbleErase())
         assertTrue(initial.penCircleHighlight())
 

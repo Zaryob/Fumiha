@@ -25,7 +25,7 @@ import org.readium.r2.shared.util.resource.TransformingResource
  *
  * The same script carries out [EpubAutoAlignment]: on automatic alignment it measures the page and
  * adds the class `fh-justify` to the root element when justified text would look good, and again
- * whenever Readium changes the page's settings or the page is resized.
+ * whenever the EPUB engine changes the page's settings or the page is resized.
  */
 internal fun epubHyphenationScript(bookLanguage: String?): String = EPUB_HYPHENATION_SCRIPT
     .replace("/*BOOK*/", jsQuote(bookLanguage.orEmpty()))

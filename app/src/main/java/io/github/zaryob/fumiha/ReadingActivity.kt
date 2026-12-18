@@ -1721,7 +1721,7 @@ class ReadingActivity : FragmentActivity() {
                             override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
                                 if (context !is HyperlinkNavigator.FootnoteContext) {
                                     model.onEpubLink()
-                                    // Readium would not bring the linked place into view on a page of vertical lines.
+                                    // The EPUB engine would not bring the linked place into view on a page of vertical lines.
                                     val place = if (document.vertical || document.horizontalOverride) document.publication.locatorFromLink(link) else null
                                     return place == null || !model.goEpub(place)
                                 }
@@ -1733,7 +1733,7 @@ class ReadingActivity : FragmentActivity() {
                             override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) {
                                 layEpubLines(document)
                             }
-                            // Readium found the opening place before the chapter was laid in rows.
+                            // The EPUB engine found the opening place before the chapter was laid in rows.
                             private var opening = document.current?.takeIf { document.horizontalOverride }
                             override fun onPageLoaded() {
                                 layEpubLines(document)

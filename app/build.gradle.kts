@@ -60,7 +60,7 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.findByName("release")
-            // Shrinking takes the unused parts of Readium, Compose and ML Kit out of the app, which
+            // Shrinking takes the unused parts of the EPUB engine, Compose and ML Kit out of the app, which
             // otherwise carries 60 MB of code into memory on every start.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -104,7 +104,7 @@ dependencies {
     val readiumVersion = "3.1.2"
     implementation("org.readium.kotlin-toolkit:readium-streamer:$readiumVersion")
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readiumVersion")
-    // Readium already ships jsoup; the book converters use it to repair MOBI and FB2 markup.
+    // The EPUB engine already ships jsoup; the book converters use it to repair MOBI and FB2 markup.
     implementation("org.jsoup:jsoup:1.18.1")
     implementation("androidx.fragment:fragment-ktx:1.8.7")
     implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7")

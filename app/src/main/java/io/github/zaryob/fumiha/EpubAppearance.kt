@@ -55,10 +55,10 @@ internal fun epubThemeKey(state: UiState): String? = when (state.readingBackgrou
 @OptIn(ExperimentalReadiumApi::class)
 /**
  * The EPUB look the reader's settings ask for. [landscape] is whether the book view is wider than
- * it is tall: there "auto" lays the text in two columns, and upright in one. Readium's own "auto"
+ * it is tall: there "auto" lays the text in two columns, and upright in one. The EPUB engine's own "auto"
  * went by width alone and set two columns upright on a large E Ink screen. [vertical] lays the book
  * in vertical lines, [rightToLeft] is the side its pages turn to when the book or its reader
- * settles that, [language] is the book's language where Readium would not know it, and
+ * settles that, [language] is the book's language where the EPUB engine would not know it, and
  * [keepJustified] is a book whose "automatic" alignment stays justified, see
  * [EpubAutoAlignment.textAlign].
  */
@@ -94,7 +94,7 @@ internal fun epubPreferences(
     hyphens = state.b("r.a.hyph"),
     paragraphIndent = 1.0.takeIf { state.b("r.a.indent") },
     paragraphSpacing = state.n("r.a.para").takeIf { it > 0 },
-    // Readium halves the preference when converting it to CSS rem units.
+    // The EPUB engine halves the preference when converting it to CSS rem units.
     letterSpacing = state.n("r.a.letter").takeIf { it > 0 }?.times(2),
     publisherStyles = !state.b("r.a.nopub", true),
     scroll = false,
@@ -104,7 +104,7 @@ internal fun epubPreferences(
         "light" -> Theme.LIGHT
         else -> null
     },
-    // Said outright either way: left unsaid, Readium guesses both from the book's language alone.
+    // Said outright either way: left unsaid, the EPUB engine guesses both from the book's language alone.
     verticalText = vertical,
     readingProgression = rightToLeft?.let { if (it) ReadingProgression.RTL else ReadingProgression.LTR },
     language = language,
@@ -112,7 +112,7 @@ internal fun epubPreferences(
 
 /**
  * Whether [this] is read from right to left, so that its next page lies to the left. A book that
- * does not say is taken by its language, as Readium takes it.
+ * does not say is taken by its language, as the EPUB engine takes it.
  */
 internal fun Publication.isRightToLeft(): Boolean = when (metadata.readingProgression) {
     PageProgression.RTL -> true
@@ -130,7 +130,7 @@ internal fun Publication.isVerticalCjk(): Boolean =
     metadata.readingProgression == PageProgression.RTL && primaryLanguage().let { it == "ja" || it == "zh" }
 
 /**
- * The language to tell Readium when the book names it with a region, as in "ja-JP": Readium knows
+ * The language to tell the EPUB engine when the book names it with a region, as in "ja-JP": the EPUB engine knows
  * Japanese and Korean by their bare codes only, and would set such a book as a Latin one.
  */
 internal fun Publication.plainCjkLanguage(): Language? = primaryLanguage()

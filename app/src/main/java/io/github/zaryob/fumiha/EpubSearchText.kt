@@ -38,7 +38,7 @@ internal class SearchText(val plain: String, private val whole: String, private 
     }
 }
 
-/** Reads the text of a chapter out of its [html], the way Readium does for its own search. */
+/** Reads the text of a chapter out of its [html], the way the EPUB engine does for its own search. */
 internal fun searchText(html: String): SearchText {
     val page = Jsoup.parse(html)
     for (aid in page.select(EPUB_SILENT_TAGS.replace('|', ','))) {
@@ -66,7 +66,7 @@ internal fun searchText(html: String): SearchText {
     return SearchText(plain.toString(), whole.toString(), places.toIntArray())
 }
 
-/** Has Readium search a book without its furigana. */
+/** Has the EPUB engine search a book without its furigana. */
 @OptIn(ExperimentalReadiumApi::class)
 internal class SearchTextExtractorFactory : ResourceContentExtractor.Factory {
     private val known = DefaultResourceContentExtractorFactory()

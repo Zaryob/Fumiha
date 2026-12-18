@@ -36,7 +36,7 @@ internal object EpubAutoAlignment {
         if (lineWidth > 0 && averageChar > 0) lineWidth / averageChar else 0.0
 
     /**
-     * The alignment asked of Readium for the stored choice [stored]: "left" and "justify" are
+     * The alignment asked of the EPUB engine for the stored choice [stored]: "left" and "justify" are
      * kept as chosen. Anything else is automatic, which asks for the start edge and lets the page
      * lift it to justified where that looks good. [fixedJustify] is a book the page must not
      * judge, whose script has no word gaps to widen or reads right to left: it stays justified.

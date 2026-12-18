@@ -17,7 +17,7 @@ internal const val EPUB_SILENT_ROLES = "footnote|footnotes|endnote|endnotes|note
 internal const val EPUB_SILENT_TAGS = "rt|rp"
 private val silentRole = Regex("""(?:^|\s)(?:doc-)?(?:$EPUB_SILENT_ROLES)(?=\s|$)""", RegexOption.IGNORE_CASE)
 
-/** Some EPUBs mark an enclosing aside as a note but Readium returns its paragraphs as ordinary body
+/** Some EPUBs mark an enclosing aside as a note but the EPUB engine returns its paragraphs as ordinary body
  * text, and it returns the furigana of a Japanese book along with the words. Index just the marked
  * passages of the current chapter, also when the WebView is asleep. */
 @OptIn(ExperimentalReadiumApi::class)
@@ -42,13 +42,13 @@ internal class EpubSpeechIterator(private val publication: Publication, private 
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
-                    // A chapter that cannot be inspected can still be read through Readium.
+                    // A chapter that cannot be inspected can still be read through the EPUB engine.
                     emptyMap()
                 }
             }
             val passage = omissions[selector] ?: return element
             if (passage.mute) continue
-            // Readium hands a block over in pieces, one for each of its lines broken by hand.
+            // The EPUB engine hands a block over in pieces, one for each of its lines broken by hand.
             val kept = passage.spoken(element.segments.map { it.text }) ?: return element
             if (kept.texts.all(String::isBlank)) continue
             printed = element.text
@@ -147,7 +147,7 @@ internal fun silentLetters(body: Element): Map<String, SilentLetters> {
                     letters.append(c)
                     flags += quiet
                 }
-                // A block within has a selector of its own, and Readium returns its text under it.
+                // A block within has a selector of its own, and the EPUB engine returns its text under it.
                 is Element -> if (node === block || !node.isBlock) {
                     val mute = quiet || (node !== block && silent(node))
                     node.childNodes().forEach { read(it, mute) }
@@ -160,7 +160,7 @@ internal fun silentLetters(body: Element): Map<String, SilentLetters> {
     return passages
 }
 
-// Readium and the page do not agree on the spaces and the hidden hyphens of a line.
+// The EPUB engine and the page do not agree on the spaces and the hidden hyphens of a line.
 private fun isLetter(c: Char) = !c.isWhitespace() && c != '\u00ad' && c != '\u00a0' && c != '\u200b'
 
 private val silentTag = Regex(EPUB_SILENT_TAGS)
