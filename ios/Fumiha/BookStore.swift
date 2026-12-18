@@ -83,7 +83,7 @@ struct Book: Identifiable, Equatable, Sendable {
             series: series,
             seriesIndex: 0,
             tags: tags,
-            position: nil
+            position: page > 1 ? String(page) : nil
         )
     }
 }

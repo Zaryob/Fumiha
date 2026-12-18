@@ -410,7 +410,8 @@ final class FumihaTests: XCTestCase {
                 locations: [],
                 series: "Notes",
                 seriesIndex: 1,
-                tags: ["e-ink"]
+                tags: ["e-ink"],
+                position: nil
             ),
             FumihaKit.Book(
                 id: "2",
@@ -429,7 +430,8 @@ final class FumihaTests: XCTestCase {
                 locations: [],
                 series: "",
                 seriesIndex: 0,
-                tags: []
+                tags: [],
+                position: nil
             ),
         ]
         let filtered = LibraryModelsKt.matching(sharedBooks, query: "e-ink", format: .pdf, order: .title)
