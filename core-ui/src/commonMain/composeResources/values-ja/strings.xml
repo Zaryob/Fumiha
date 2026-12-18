@@ -484,4 +484,5 @@
     <string name="p_sayfa_yonu">ページの方向</string>
     <string name="p_furigana_gizle">ふりがなを隠す</string>
     <string name="p_klasor_bos">このフォルダーに表示するファイルはありません。</string>
+    <string name="p_yakina_gonder">近くに送る</string>
 </resources>

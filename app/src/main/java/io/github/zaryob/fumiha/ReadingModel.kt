@@ -24,6 +24,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.DriveSync
+import io.github.zaryob.fumiha.share.NearbyShare
 import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.InkSample
@@ -889,6 +890,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "pdfOcrStart" -> startPdfOcr(payload)
             "pdfOcrStop" -> stopPdfOcr()
+            "share" -> if (payload == "stop") stopNearbySend()
             "closePdfOcr" -> closePdfOcr()
             "pdfTextTurn" -> payload.toIntOrNull()?.takeIf { it == -1 || it == 1 }?.let { direction ->
                 val view = pdfText ?: return
@@ -4804,6 +4806,64 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    // A book sent to, or taken from, a nearby device on the same Wi-Fi; see NearbyShare.
+    private var nearbySender: NearbyShare.Sender? = null
+
+    fun startNearbySend(book: Book, uri: Uri) {
+        stopNearbySend()
+        val app = getApplication<Application>()
+        val header = org.json.JSONObject()
+            .put("v", 1)
+            .put("name", book.filename)
+            .put("format", book.format.name)
+            .put("size", book.size)
+            .put("title", book.title)
+            .put("author", book.author)
+        val sender = NearbyShare.Sender(app, header, open = {
+            app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Cannot read the book")
+        }, onSent = {
+            viewModelScope.launch { state = state.update("share.sent" to state.i("share.sent") + 1) }
+        })
+        viewModelScope.launch {
+            val link = withContext(Dispatchers.IO) { runCatching { sender.start() }.getOrNull() }
+            if (link == null) {
+                report(app.getString(R.string.nearby_no_wifi))
+                return@launch
+            }
+            nearbySender = sender
+            state = state.update("share.link" to link, "share.title" to book.title, "share.sent" to 0, "sheet" to "")
+        }
+    }
+
+    fun stopNearbySend() {
+        nearbySender?.let { sender -> viewModelScope.launch(Dispatchers.IO) { sender.stop() } }
+        nearbySender = null
+        state = state.update("share.link" to "", "share.title" to "", "share.sent" to 0)
+    }
+
+    fun receiveNearby(uri: Uri) {
+        val link = NearbyShare.parse(uri) ?: return
+        fileWork?.cancel()
+        fileWork = viewModelScope.launch {
+            val app = getApplication<Application>()
+            report(app.getString(R.string.nearby_receiving))
+            try {
+                val book = NearbyShare.Receiver(app, link).use { receiver ->
+                    val header = withContext(Dispatchers.IO) { receiver.open() }
+                    repository.importNearbyBook(header) { out -> receiver.copyTo(out, header.optLong("size", -1L)) }
+                }
+                updateCatalog(repository.library.value, loading = false)
+                val id = checkNotNull(uiIds[book.id])
+                report(null)
+                open(book, id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                report(app.getString(R.string.nearby_receive_failed))
+            }
+        }
+    }
+
     // Drive sync: the reading settings, places, marks and notebooks; see DriveSync.
     private val drive by lazy { DriveSync(getApplication()) }
     private var driveWork: Job? = null
@@ -5679,6 +5739,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     override fun onCleared() {
+        nearbySender?.stop()
         stopSpeech()
         stopSampling()
         pageTranslationJob?.cancel()

@@ -1,6 +1,7 @@
 import FumihaKit
 import PDFKit
 import UIKit
+import CryptoKit
 import XCTest
 import WebKit
 @testable import Fumiha
@@ -378,6 +379,31 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(after.books[0].location, "pdf2:3:page:fit:100:0:0:0")
         XCTAssertEqual(after.books[0].attachments.map(\.payload), ["{\"v\":1,\"page\":2,\"text\":\"b2\"}"])
         XCTAssertEqual(after.studyPages.map(\.payload), ["p0"])
+    }
+
+    func testNearbyFramesMatchAndroid() throws {
+        let key = SymmetricKey(data: Data((0..<32).map { UInt8($0) }))
+        let sealer = NearbyShare.Sealer(key: key)
+        let frames = try sealer.seal(Data("Fumiha".utf8)) + sealer.seal(Data())
+        // The same bytes as NearbyShareFrameTest.kt on Android.
+        XCTAssertEqual(frames.map { String(format: "%02x", $0) }.joined(), "0000001648c9d8b7dd4d642c6bb0db83d4384a75a8dbd61cead300000010367ef8288831557408e102950a16e26a")
+        let reader = NearbyShare.Sealer(key: key)
+        XCTAssertEqual(String(decoding: try reader.open(frames.subdata(in: 4..<26)), as: UTF8.self), "Fumiha")
+    }
+
+    func testNearbySendAndReceiveOnThisDevice() async throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("nearby-source.epub")
+        let body = Data((0..<200_000).map { UInt8($0 % 251) })
+        try body.write(to: source)
+        let sender = NearbyShare.Sender(fileURL: source, header: ["name": "kitap.epub", "size": body.count, "format": "EPUB"]) {}
+        let link: String? = await withCheckedContinuation { continuation in sender.start { continuation.resume(returning: $0) } }
+        defer { sender.stop() }
+        guard let link, let parsed = NearbyShare.Link(url: URL(string: link)!) else {
+            throw XCTSkip("No Wi-Fi address on this machine")
+        }
+        let received = try await NearbyShare.receive(parsed)
+        XCTAssertEqual(received.header["name"] as? String, "kitap.epub")
+        XCTAssertEqual(try Data(contentsOf: received.file), body)
     }
 
     func testMalformedBackupJsonThrowsWithoutCrashing() {

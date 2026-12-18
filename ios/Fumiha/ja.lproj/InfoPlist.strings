@@ -1,1 +1,1 @@
-"NSLocalNetworkUsageDescription" = "Fumihaは、選択したCalibreサーバーに接続してローカルネットワーク上の本を閲覧・インポートするためにローカルネットワークアクセスを使用します。";
+"NSLocalNetworkUsageDescription" = "Fumiha はローカルネットワークを使って、選択した Calibre サーバーを閲覧し、同じ Wi-Fi 上のほかの端末に本を直接送ります。";

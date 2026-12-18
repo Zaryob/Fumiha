@@ -219,4 +219,8 @@
     <string name="sync_drive_done">Synced with Google Drive</string>
     <string name="sync_drive_failed">Google Drive sync did not work. Check the connection and try again.</string>
     <string name="sync_drive_forgotten">Disconnected; the copy on Google Drive is deleted</string>
+    <string name="nearby_no_wifi">Connect to a Wi-Fi network to send the book nearby.</string>
+    <string name="nearby_no_book">The book file cannot be reached. Add its folder again.</string>
+    <string name="nearby_receiving">Receiving the book…</string>
+    <string name="nearby_receive_failed">The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again.</string>
 </resources>

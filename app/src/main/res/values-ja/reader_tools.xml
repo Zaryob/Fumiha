@@ -220,4 +220,8 @@
     <string name="sync_drive_done">Google ドライブと同期しました</string>
     <string name="sync_drive_failed">Google ドライブと同期できませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="sync_drive_forgotten">接続を解除し、Google ドライブのコピーを削除しました</string>
+    <string name="nearby_no_wifi">近くに本を送るには Wi-Fi に接続してください。</string>
+    <string name="nearby_no_book">本のファイルにアクセスできません。フォルダをもう一度追加してください。</string>
+    <string name="nearby_receiving">本を受信しています…</string>
+    <string name="nearby_receive_failed">本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。</string>
 </resources>

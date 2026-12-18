@@ -484,4 +484,5 @@
     <string name="p_sayfa_yonu">Sayfa yönü</string>
     <string name="p_furigana_gizle">Furigana'yı gizle</string>
     <string name="p_klasor_bos">Bu klasörde gösterilecek dosya yok.</string>
+    <string name="p_yakina_gonder">Yakına gönder</string>
 </resources>

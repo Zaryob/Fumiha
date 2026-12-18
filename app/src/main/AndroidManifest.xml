@@ -155,6 +155,13 @@
                 <data android:mimeType="image/x-djvu" />
                 <data android:mimeType="image/x.djvu" />
             </intent-filter>
+            <!-- A book offered by a nearby device, from the code the camera read; see NearbyShare. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="fumiha" android:host="receive" />
+            </intent-filter>
             <!-- Google's answer after the user allows Drive sync; see DriveSync. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

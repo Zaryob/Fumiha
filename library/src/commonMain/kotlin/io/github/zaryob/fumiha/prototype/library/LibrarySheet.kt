@@ -422,6 +422,7 @@ private fun BookInfoSheet(
             InfoAction("done", stringResource(if (book.favorite) Res.string.catalog_remove_favorite else Res.string.catalog_favorite), "catalog:favorite:${book.id}"),
             InfoAction("done", if (book.p == 100) "Okunmadı yap" else "Bitti işaretle", "finish:${book.id}"),
             InfoAction("share", "Paylaş", "catalog:share:${book.id}"),
+            InfoAction("share", "Yakına gönder", "catalog:nearby:${book.id}"),
             // The bin says where it goes, and the sheet it opens says the file stays.
             InfoAction("trash", "Kaldır", "sheet:del"),
         ) else listOf(

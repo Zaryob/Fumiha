@@ -56,3 +56,6 @@
 "Syncing with iCloud…" = "iCloud と同期しています…";
 "Synced with iCloud" = "iCloud と同期しました";
 "iCloud sync did not work. Check that iCloud Drive is on and try again." = "iCloud と同期できませんでした。iCloud Drive がオンになっているか確認して、もう一度お試しください。";
+"Connect to a Wi-Fi network to send the book nearby." = "近くに本を送るには Wi-Fi に接続してください。";
+"Receiving the book…" = "本を受信しています…";
+"The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。";

@@ -631,6 +631,7 @@ class ReadingActivity : FragmentActivity() {
         val data = intent.data ?: return
         when {
             model.isDriveAnswer(data) -> model.finishDriveSignIn(data)
+            data.scheme == "fumiha" && data.host == "receive" -> model.receiveNearby(data)
             data.scheme == "content" -> model.openFile(data, intent.type)
             data.scheme == "fumiha" && data.host == "open" -> {
                 val bookId = data.getQueryParameter("bookId").orEmpty()
@@ -1016,6 +1017,12 @@ class ReadingActivity : FragmentActivity() {
                 val channel = action.removePrefix("boox:setLight:").substringBefore(':')
                 val index = action.substringAfterLast(':').toIntOrNull() ?: return
                 if (channel in listOf("cold", "warm")) applyFrontLightStep(channel == "warm", index)
+            }
+            action.startsWith("catalog:nearby:") -> {
+                val book = action.substringAfterLast(':').toIntOrNull()?.let(model::book) ?: return
+                val (source, folder) = model.scopeLocation(book)
+                val uri = bookUri(this, book, source, folder)
+                if (uri == null) model.report(getString(R.string.nearby_no_book)) else model.startNearbySend(book, uri)
             }
             action.startsWith("catalog:external:") || action.startsWith("catalog:share:") -> {
                 val book = action.substringAfterLast(':').toIntOrNull()?.let(model::book) ?: return

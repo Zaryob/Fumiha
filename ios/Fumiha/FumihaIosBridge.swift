@@ -132,6 +132,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     private let icloud = ICloudSync()
+    private var nearbySender: NearbyShare.Sender?
     private var icloudSyncing = false
     private var pickerMode: PickerMode?
 
@@ -289,6 +290,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
 
         switch host {
+        case "receive":
+            pendingDeepLinkURL = nil
+            guard let link = NearbyShare.Link(url: url) else { return false }
+            receiveNearby(link)
+            return true
+
         case "library":
             pendingDeepLinkURL = nil
             controller.dispatch(action: "libDirect")
@@ -583,6 +590,69 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard let stats = try? store.database().readingStatsSnapshot() else { return }
         let updated = applyStats(stats, to: controller.currentState())
         controller.replaceState(next: updated)
+    }
+
+    // MARK: - Nearby sharing
+
+    private func startNearbySend(_ book: Book) {
+        stopNearbySend()
+        let url = store.bookFile(book)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let header: [String: Any] = [
+            "v": 1, "name": book.filename, "format": book.format, "size": book.size,
+            "title": book.title, "author": book.author ?? "",
+        ]
+        let sender = NearbyShare.Sender(fileURL: url, header: header) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                let state = self.controller.currentState()
+                self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                    state: state, updates: ["share.sent": Int32(state.i(path: "share.sent", default: 0)) + 1]
+                ))
+            }
+        }
+        nearbySender = sender
+        sender.start { [weak self] link in
+            Task { @MainActor in
+                guard let self, self.nearbySender === sender else { return }
+                guard let link else {
+                    self.nearbySender = nil
+                    self.showMessage(String(localized: "Connect to a Wi-Fi network to send the book nearby."))
+                    return
+                }
+                self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                    state: self.controller.currentState(),
+                    updates: ["share.link": link, "share.title": book.title, "share.sent": Int32(0), "sheet": ""]
+                ))
+            }
+        }
+    }
+
+    private func stopNearbySend() {
+        nearbySender?.stop()
+        nearbySender = nil
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(),
+            updates: ["share.link": "", "share.title": "", "share.sent": Int32(0)]
+        ))
+    }
+
+    private func receiveNearby(_ link: NearbyShare.Link) {
+        showMessage(String(localized: "Receiving the book…"))
+        Task { @MainActor in
+            do {
+                let received = try await NearbyShare.receive(link)
+                defer { try? FileManager.default.removeItem(at: received.file.deletingLastPathComponent()) }
+                let imported = try await store.importBook(from: received.file)
+                refreshCatalog()
+                for _ in 0..<100 where idByBookKey[imported.id] == nil {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+                if let uiId = idByBookKey[imported.id] { openBook(uiId: uiId) }
+            } catch {
+                showMessage(String(localized: "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again."))
+            }
+        }
     }
 
     // MARK: - iCloud sync
@@ -904,6 +974,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "catalog":
             return handleCatalogAction(payload: payload, state: state)
+
+        case "share":
+            guard payload == "stop" else { return false }
+            stopNearbySend()
+            return true
 
         case "sync":
             switch payload {
@@ -1898,6 +1973,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 allowsMultiple: false,
                 mode: .restoreBackup
             )
+            return true
+
+        case "nearby":
+            if let uiId = Int32(arg), let book = bookById[uiId] {
+                startNearbySend(book)
+            }
             return true
 
         case "share", "external":

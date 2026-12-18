@@ -120,7 +120,8 @@ fun PrototypeLibrary(
     modifier: Modifier = Modifier,
     supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
 ) {
-    FumihaRailShell(state, modifier) { contentMod ->
+    Box(modifier) {
+    FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
         when (state.s("screen")) {
             "search" -> SearchScreen(state, contentMod)
             "stats" -> StatsScreen(state, contentMod)
@@ -136,6 +137,8 @@ fun PrototypeLibrary(
             "settings" -> SettingsScreen(state, contentMod)
             else -> LibraryHome(state, contentMod, supportedFormats)
         }
+    }
+    NearbyShareDialog(state)
     }
 }
 

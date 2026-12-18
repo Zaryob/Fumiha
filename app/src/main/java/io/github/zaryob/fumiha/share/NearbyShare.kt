@@ -1,0 +1,243 @@
+package io.github.zaryob.fumiha.share
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.util.Base64
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.SecureRandom
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlin.concurrent.thread
+import org.json.JSONObject
+
+/**
+ * A book sent straight from one device to another on the same Wi-Fi; it never goes through a server.
+ *
+ * The sender listens on the local network, announces itself by mDNS as [SERVICE_TYPE] and shows a
+ * QR code of a fumiha://receive link holding its address, its port, its service name and a key made
+ * for this one sending. The receiver, which reads the code with its camera, connects and the book
+ * comes in frames sealed with AES-256-GCM under that key: only a device that saw the code can read
+ * it, and a changed byte is caught. iOS speaks the same; see NearbyShare.swift.
+ *
+ * Frames: a 4-byte length, then the sealed bytes; the nonce is 4 zero bytes and the frame's number.
+ * The first holds the header (JSON: name, format, size, title, author), the rest the file in pieces,
+ * and an empty one ends it.
+ */
+internal object NearbyShare {
+    const val SERVICE_TYPE = "_fumiha._tcp."
+    const val GREETING = "FUMIHA1\n"
+    private const val CHUNK = 64 * 1024
+
+    data class Link(val host: String, val port: Int, val key: ByteArray, val service: String)
+
+    fun parse(uri: Uri?): Link? {
+        if (uri?.scheme != "fumiha" || uri.host != "receive") return null
+        val host = uri.getQueryParameter("h") ?: return null
+        val port = uri.getQueryParameter("p")?.toIntOrNull() ?: return null
+        val key = runCatching { Base64.decode(uri.getQueryParameter("k"), Base64.URL_SAFE) }.getOrNull()
+            ?.takeIf { it.size == 32 } ?: return null
+        return Link(host, port, key, uri.getQueryParameter("s").orEmpty())
+    }
+
+    fun link(host: String, port: Int, key: ByteArray, service: String): String =
+        "fumiha://receive?h=$host&p=$port&k=" +
+            Base64.encodeToString(key, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP) +
+            "&s=" + Uri.encode(service)
+
+    /** This device's address on the Wi-Fi it is on, or null when it is on none. */
+    fun localAddress(context: Context): String? {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        val network = connectivity.activeNetwork ?: return null
+        return connectivity.getLinkProperties(network)?.linkAddresses
+            ?.map { it.address }
+            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress }
+            ?.hostAddress
+    }
+
+    class Sealer(private val key: ByteArray) {
+        private var counter = 0L
+
+        fun write(out: DataOutputStream, plain: ByteArray, length: Int = plain.size) {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce(counter++)))
+            val sealed = cipher.doFinal(plain, 0, length)
+            out.writeInt(sealed.size)
+            out.write(sealed)
+        }
+
+        fun read(input: DataInputStream): ByteArray {
+            val length = input.readInt()
+            if (length !in 16..CHUNK + 16) throw IOException("Bad frame")
+            val sealed = ByteArray(length)
+            input.readFully(sealed)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce(counter++)))
+            return cipher.doFinal(sealed)
+        }
+
+        private fun nonce(n: Long) = ByteArray(12).also { for (i in 0 until 8) it[4 + i] = (n ushr (56 - 8 * i)).toByte() }
+    }
+
+    /** Sends one book to every device that reads the code, until [stop]. */
+    class Sender(
+        private val context: Context,
+        private val header: JSONObject,
+        private val open: () -> InputStream,
+        private val onSent: () -> Unit,
+    ) {
+        private val key = ByteArray(32).also(SecureRandom()::nextBytes)
+        private val service = "Fumiha-" + ByteArray(3).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+        private var server: ServerSocket? = null
+        private var registration: NsdManager.RegistrationListener? = null
+
+        /** The link to show, or null when this device is on no local network. */
+        fun start(): String? {
+            val host = localAddress(context) ?: return null
+            val socket = ServerSocket(0)
+            server = socket
+            announce(socket.localPort)
+            thread(name = "nearby-send", isDaemon = true) {
+                while (!socket.isClosed) {
+                    val client = runCatching { socket.accept() }.getOrNull() ?: break
+                    thread(isDaemon = true) {
+                        if (runCatching { serve(client) }.isSuccess) onSent()
+                    }
+                }
+            }
+            return link(host, socket.localPort, key, service)
+        }
+
+        fun stop() {
+            runCatching { server?.close() }
+            server = null
+            registration?.let { listener ->
+                runCatching { context.getSystemService(NsdManager::class.java)?.unregisterService(listener) }
+            }
+            registration = null
+        }
+
+        private fun announce(port: Int) {
+            val nsd = context.getSystemService(NsdManager::class.java) ?: return
+            val info = NsdServiceInfo().apply {
+                serviceName = service
+                serviceType = SERVICE_TYPE
+                setPort(port)
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+                override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+                override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
+                override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+            }
+            runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }.onSuccess { registration = listener }
+        }
+
+        private fun serve(client: Socket) = client.use { socket ->
+            socket.soTimeout = 30_000
+            val input = DataInputStream(socket.getInputStream())
+            val greeting = ByteArray(GREETING.length)
+            input.readFully(greeting)
+            if (String(greeting) != GREETING) throw IOException("Not a reader")
+            val out = DataOutputStream(socket.getOutputStream().buffered(CHUNK + 32))
+            val sealer = Sealer(key)
+            sealer.write(out, header.toString().toByteArray())
+            val buffer = ByteArray(CHUNK)
+            open().use { book ->
+                while (true) {
+                    val read = book.read(buffer)
+                    if (read < 0) break
+                    if (read > 0) sealer.write(out, buffer, read)
+                }
+            }
+            sealer.write(out, ByteArray(0))
+            out.flush()
+        }
+    }
+
+    /** Takes a book from the device whose code was read. */
+    class Receiver(private val context: Context, private val link: Link) : AutoCloseable {
+        private var socket: Socket? = null
+        private lateinit var input: DataInputStream
+        private val sealer = Sealer(link.key)
+
+        /** Connects and returns the book's header. */
+        fun open(): JSONObject {
+            val connected = connect(link.host, link.port) ?: resolve()?.let { (host, port) -> connect(host, port) }
+                ?: throw IOException("Sender not found")
+            socket = connected
+            connected.getOutputStream().apply { write(GREETING.toByteArray()); flush() }
+            input = DataInputStream(connected.getInputStream().buffered(CHUNK + 32))
+            return JSONObject(String(sealer.read(input)))
+        }
+
+        /** Writes the book to [out] and checks that all of it came. */
+        fun copyTo(out: OutputStream, size: Long) {
+            var total = 0L
+            while (true) {
+                val piece = sealer.read(input)
+                if (piece.isEmpty()) break
+                out.write(piece)
+                total += piece.size
+            }
+            if (size >= 0 && total != size) throw IOException("Book cut short")
+        }
+
+        override fun close() {
+            runCatching { socket?.close() }
+        }
+
+        private fun connect(host: String, port: Int): Socket? = runCatching {
+            Socket().apply {
+                connect(InetSocketAddress(host, port), 5_000)
+                soTimeout = 30_000
+            }
+        }.getOrNull()
+
+        /** Finds the sender by its mDNS name when its address changed since the code was shown. */
+        private fun resolve(): Pair<String, Int>? {
+            if (link.service.isEmpty()) return null
+            val nsd = context.getSystemService(NsdManager::class.java) ?: return null
+            val found = CountDownLatch(1)
+            var result: Pair<String, Int>? = null
+            val discovery = object : NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(type: String) = Unit
+                override fun onDiscoveryStopped(type: String) = Unit
+                override fun onStartDiscoveryFailed(type: String, code: Int) = found.countDown()
+                override fun onStopDiscoveryFailed(type: String, code: Int) = Unit
+                override fun onServiceLost(info: NsdServiceInfo) = Unit
+                override fun onServiceFound(info: NsdServiceInfo) {
+                    if (info.serviceName != link.service) return
+                    @Suppress("DEPRECATION")
+                    nsd.resolveService(info, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(info: NsdServiceInfo, code: Int) = Unit
+                        override fun onServiceResolved(info: NsdServiceInfo) {
+                            @Suppress("DEPRECATION")
+                            val host: InetAddress? = info.host
+                            if (host != null) result = host.hostAddress.orEmpty() to info.port
+                            found.countDown()
+                        }
+                    })
+                }
+            }
+            runCatching { nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery) }.onFailure { return null }
+            found.await(8, TimeUnit.SECONDS)
+            runCatching { nsd.stopServiceDiscovery(discovery) }
+            return result
+        }
+    }
+}

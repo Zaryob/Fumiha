@@ -1,1 +1,1 @@
-"NSLocalNetworkUsageDescription" = "Fumiha connects to the Calibre server you choose to browse and import books on your local network.";
+"NSLocalNetworkUsageDescription" = "Fumiha uses your local network to browse the Calibre server you choose and to send books straight to your other devices on the same Wi-Fi.";

@@ -76,4 +76,8 @@
     <string name="catalog_sync_turn_on">オンにする</string>
     <string name="catalog_sync_icloud_off">オフにして削除</string>
     <string name="catalog_sync_icloud_off_help">iCloud のコピーを削除します。この端末のデータはそのまま残ります。</string>
+    <string name="nearby_title">近くの端末に送る</string>
+    <string name="nearby_help">もう一方の端末のカメラをこのコードに向けてください。本はこの Wi-Fi で直接届き、このコードの鍵でしか開けません。サーバーは通りません。</string>
+    <string name="nearby_sent">%1$d 台に送信しました</string>
+    <string name="nearby_done">完了</string>
 </resources>

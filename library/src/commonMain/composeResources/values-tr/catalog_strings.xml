@@ -75,4 +75,8 @@
     <string name="catalog_sync_turn_on">Aç</string>
     <string name="catalog_sync_icloud_off">Kapat ve sil</string>
     <string name="catalog_sync_icloud_off_help">iCloud'daki kopyayı siler. Bu cihazdakiler yerinde kalır.</string>
+    <string name="nearby_title">Yakındaki cihaza gönder</string>
+    <string name="nearby_help">Öbür cihazda kamerayı bu koda tutun. Kitap bu Wi-Fi üzerinden doğrudan oraya gider; yalnız bu koddaki anahtarla açılır, hiçbir sunucudan geçmez.</string>
+    <string name="nearby_sent">%1$d cihaza gönderildi</string>
+    <string name="nearby_done">Bitti</string>
 </resources>

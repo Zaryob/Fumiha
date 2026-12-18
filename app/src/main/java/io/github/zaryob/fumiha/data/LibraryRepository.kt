@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.data
 
 import android.content.ContentValues
+import io.github.zaryob.fumiha.engine.BookFormat
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -201,6 +202,31 @@ class LibraryRepository private constructor(private val context: Context) {
             val book = metadata.copy(title = listing.title, author = listing.author.ifBlank { metadata.author })
             val found = FoundBook(book, BookLocation(source.uri, source.uri, retained.toString()))
             change { database.addOpenedBook(source, found, System.currentTimeMillis()) }
+            snapshot.value.books.first { it.id == id }
+        }
+    }
+
+    /** A book that came from a nearby device; [header] is what its sender said of it. */
+    internal suspend fun importNearbyBook(
+        header: org.json.JSONObject,
+        transfer: suspend (OutputStream) -> Unit,
+    ): Book = withContext(Dispatchers.IO) {
+        scanMutex.withLock {
+            val format = BookFormat.entries.firstOrNull { it.name == header.optString("format") }
+                ?: throw IOException("Unknown format")
+            val name = header.optString("name").map { if (it == '/' || it == '\\' || it.isISOControl()) ' ' else it }
+                .joinToString("").trim().take(140).ifBlank { "Book.${format.label.lowercase()}" }
+            val id = "fumiha:nearby:" + "$name|${header.optLong("size")}|${header.optString("title")}".digest()
+            val current = mutex.withLock { database.snapshot().books.firstOrNull { it.id == id } }
+            if (current != null && bookUri(context, current, null, null) != null) return@withLock current
+            val retained = openedBooks.save(id, name, format, transfer)
+            val source = Source(OPENED_BOOKS, context.getString(R.string.tools_opened_files))
+            val metadata = documents.readFile(id, retained, name, format)
+            val book = metadata.copy(
+                title = header.optString("title").ifBlank { metadata.title },
+                author = header.optString("author").ifBlank { metadata.author },
+            )
+            change { database.addOpenedBook(source, FoundBook(book, BookLocation(source.uri, source.uri, retained.toString())), System.currentTimeMillis()) }
             snapshot.value.books.first { it.id == id }
         }
     }
