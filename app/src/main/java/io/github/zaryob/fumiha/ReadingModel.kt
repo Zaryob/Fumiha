@@ -2264,7 +2264,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val navigator = epubNavigator ?: return
             when (command) {
                 "turn" -> when {
-                    epub.vertical -> viewModelScope.launch { navigator.turnVerticalPage(forward = delta > 0) }
+                    epub.vertical -> viewModelScope.launch {
+                        navigator.turnVerticalPage(forward = delta > 0) { place -> onEpubPosition(epub, place) }
+                    }
                     delta > 0 -> navigator.goForward(false)
                     else -> navigator.goBackward(false)
                 }

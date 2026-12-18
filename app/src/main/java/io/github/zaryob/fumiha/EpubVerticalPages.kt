@@ -222,6 +222,9 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
 
   // Shows the page whose first line holds the place [far] from the chapter's right edge.
   function open(far) {
+    // A place on the chapter's first screen is on its first page, from the chapter's very start: sent
+    // there by its middle, a chapter's heading was cut in half at the right edge.
+    if (far <= width() - margin()) return show(margin());
     room.style.right = (far + width()) + 'px';
     room.style.display = 'block';
     view.scrollLeft = -Math.max(0, far - margin());
@@ -274,6 +277,24 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
     if (end - start < LEAST) start = at + side;
     show(start, end);
     return 'moved';
+  };
+
+  // Where the page stands in its chapter, as a share of the chapter's width from its start, and the
+  // words it opens with: Readium follows vertical lines only up and down, so it never sees a page turn.
+  P.place = function () {
+    var words = '', before = '';
+    if (anchor && anchor.startContainer.nodeType === 3) {
+      words = anchor.startContainer.data.substr(anchor.startOffset, 40);
+      // What comes before the page tells it from an earlier page that opens with the same words.
+      try {
+        var lead = document.createRange();
+        lead.setStart(document.body, 0);
+        lead.setEnd(anchor.startContainer, anchor.startOffset);
+        before = lead.toString().slice(-60);
+      } catch (error) {}
+    }
+    var whole = Math.max(1, view.scrollWidth - width());
+    return encodeURIComponent(JSON.stringify({ share: P.last ? 1 : Math.min(1, Math.max(0, (P.start - margin()) / whole)), words: words, before: before }));
   };
 
   // Where [box] lies: 0 on the page, 1 on a later page, -1 on an earlier one.
@@ -415,9 +436,29 @@ private fun EpubNavigatorFragment.eachChapter(act: (WebView) -> Unit) {
  * the chapter beside it.
  */
 @OptIn(ExperimentalReadiumApi::class)
-internal suspend fun EpubNavigatorFragment.turnVerticalPage(forward: Boolean): Boolean {
-    if (askVerticalPages("turn(${if (forward) 1 else -1})") == "moved") return true
+internal suspend fun EpubNavigatorFragment.turnVerticalPage(forward: Boolean, moved: (Locator) -> Unit = {}): Boolean {
+    if (askVerticalPages("turn(${if (forward) 1 else -1})") == "moved") {
+        verticalPlace()?.let(moved)
+        return true
+    }
     return if (forward) goForward(false) else goBackward(false)
+}
+
+/**
+ * The place of the page of vertical lines in view: Readium's own place in the chapter with the share
+ * of the chapter the page stands at, and the words it opens with, by which it is found again.
+ */
+@OptIn(ExperimentalReadiumApi::class)
+internal suspend fun EpubNavigatorFragment.verticalPlace(): Locator? {
+    val raw = askVerticalPages("place()") ?: return null
+    // Sent as a URI component, so that no quote or backslash of the words is lost on the way.
+    val place = runCatching { org.json.JSONObject(java.net.URLDecoder.decode(raw, "UTF-8")) }.getOrNull() ?: return null
+    val here = currentLocator.value
+    val words = place.optString("words").trim()
+    return here.copy(
+        locations = here.locations.copy(progression = place.optDouble("share", 0.0).coerceIn(0.0, 1.0), position = null, totalProgression = null),
+        text = if (words.isEmpty()) here.text else Locator.Text(before = place.optString("before").ifEmpty { null }, highlight = words),
+    )
 }
 
 /**
