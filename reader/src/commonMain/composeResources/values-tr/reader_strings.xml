@@ -306,4 +306,5 @@
     <string name="reader_pdf_layout_split">Çift sayfa böl</string>
     <string name="reader_pdf_split_rtl">Sağdan sola</string>
     <string name="reader_pdf_split_hint">Geniş çift sayfa taramalarını iki ayrı yarım sayfaya böler.</string>
+    <string name="reader_pen_more_tools">Diğer araçlar</string>
 </resources>

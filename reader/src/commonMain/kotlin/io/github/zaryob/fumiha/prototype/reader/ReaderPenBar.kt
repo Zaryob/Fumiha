@@ -432,7 +432,29 @@ private fun PenStrip(
         }
         add { PenBarDivider(vertical) }
     }
-    val items: @Composable () -> Unit = { (if (reversed) entries.asReversed() else entries).forEach { it() } }
+    // On a phone the bar keeps one short column: the two first pens, the eraser, undo and redo, with
+    // the rest behind a button of their own.
+    val compact = smallestScreenWidthDp() < 600
+    var showAll by remember { mutableStateOf(false) }
+    val frequent = slotButtons.take(2) + listOf<@Composable () -> Unit>(
+        { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },
+        { PenBarButton("undo", tr("Geri al"), undoAction, disabled = !hasUndo) },
+        { PenBarButton("redo", stringResource(Res.string.reader_pen_redo), redoAction, disabled = !hasRedo) },
+    )
+    val restLabel = stringResource(Res.string.reader_pen_more_tools)
+    val toggle: @Composable () -> Unit = {
+        Box(
+            Modifier.size(BarItem).semantics { contentDescription = restLabel; if (showAll) this.selected = true }
+                .clickable(role = Role.Button, interactionSource = null, indication = null) { showAll = !showAll },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (showAll) "collapse" else "more", Modifier.size(BarItem * 26 / 48), Ink) }
+    }
+    val shown = when {
+        !compact -> entries
+        showAll -> entries + toggle
+        else -> frequent + toggle
+    }
+    val items: @Composable () -> Unit = { (if (reversed) shown.asReversed() else shown).forEach { it() } }
     val ends: @Composable () -> Unit = { (if (reversed) pinned.asReversed() else pinned).forEach { it() } }
     if (vertical) {
         Column(

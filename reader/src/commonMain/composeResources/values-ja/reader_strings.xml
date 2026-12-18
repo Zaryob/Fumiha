@@ -303,4 +303,5 @@
     <string name="reader_pdf_layout_split">見開き分割</string>
     <string name="reader_pdf_split_rtl">右から左</string>
     <string name="reader_pdf_split_hint">見開きスキャンを左右のページに分割します。</string>
+    <string name="reader_pen_more_tools">その他の道具</string>
 </resources>

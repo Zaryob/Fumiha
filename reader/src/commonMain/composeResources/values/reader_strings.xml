@@ -306,4 +306,5 @@
     <string name="reader_pdf_layout_split">Split pages</string>
     <string name="reader_pdf_split_rtl">Right-to-left</string>
     <string name="reader_pdf_split_hint">Splits wide two-page scans into separate halves.</string>
+    <string name="reader_pen_more_tools">More tools</string>
 </resources>
