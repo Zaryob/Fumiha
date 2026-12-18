@@ -69,7 +69,7 @@ class EpubWritingModeTest {
     }
 
     @OptIn(ExperimentalReadiumApi::class)
-    @Test fun theLayoutIsSaidOutrightToReadium() {
+    @Test fun theLayoutIsSaidOutrightToTheEpubEngine() {
         val state = initialCatalogState()
         assertEquals(false, epubPreferences(state).verticalText)
         assertNull(epubPreferences(state).readingProgression)
