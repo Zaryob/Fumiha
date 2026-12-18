@@ -82,7 +82,8 @@ struct Book: Identifiable, Equatable, Sendable {
             locations: [],
             series: series,
             seriesIndex: 0,
-            tags: tags
+            tags: tags,
+            position: nil
         )
     }
 }
