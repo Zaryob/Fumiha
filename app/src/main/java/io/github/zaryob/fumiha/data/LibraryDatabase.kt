@@ -17,6 +17,14 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         db.setForeignKeyConstraintsEnabled(true)
     }
 
+    override fun onOpen(db: SQLiteDatabase) {
+        // When each place was saved, for telling two devices' places apart in a sync. A table of its
+        // own, made where it is missing, so that the library's own tables stay as every version knows them.
+        if (!db.isReadOnly) db.execSQL(
+            "CREATE TABLE IF NOT EXISTS reading_position_times (book TEXT PRIMARY KEY NOT NULL, saved_at INTEGER NOT NULL)",
+        )
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE sources (uri TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL)")
         db.execSQL("""
@@ -254,12 +262,14 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     fun saveReadingPosition(id: String, location: String, progress: Int) = writableDatabase.transaction {
         val values = ContentValues().apply { put("book", id); put("location", location) }
         insertWithOnConflict("reading_positions", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        execSQL("INSERT OR REPLACE INTO reading_position_times VALUES (?, ?)", arrayOf<Any>(id, System.currentTimeMillis()))
         update("books", ContentValues().apply { put("progress", progress) },
             "id = ? AND (progress IS NULL OR progress < 100)", arrayOf(id))
     }
 
     fun resetReadingPosition(id: String) = writableDatabase.transaction {
         delete("reading_positions", "book = ?", arrayOf(id))
+        delete("reading_position_times", "book = ?", arrayOf(id))
         update("books", ContentValues().apply { putNull("progress") }, "id = ?", arrayOf(id))
     }
 
@@ -299,6 +309,7 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     fun backup(): LibraryBackup = readableDatabase.run {
         val shelves = rows("SELECT id, name FROM shelves ORDER BY id") { getLong(0) to getString(1) }.toMap()
         val positions = rows("SELECT book, location FROM reading_positions") { getString(0) to getString(1) }.toMap()
+        val placedAt = rows("SELECT book, saved_at FROM reading_position_times") { getString(0) to getLong(1) }.toMap()
         val attachments = rows("""
             SELECT book, kind, slot, payload FROM reader_attachments
             WHERE kind IN ('annotation', 'ink', 'notebook', 'bookmark') ORDER BY book, kind, slot
@@ -312,7 +323,8 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             val position = positions[book.id]
             val notes = attachments[book.id].orEmpty()
             if (shelf == null && position == null && book.progress == null && notes.isEmpty()) return@mapNotNull null
-            BackupBook(book.id.digest(), BackupBookKey(book), shelf, book.progress, position, book.opened, notes)
+            BackupBook(book.id.digest(), BackupBookKey(book), shelf, book.progress, position, book.opened, notes,
+                placedAt[book.id].takeIf { position != null })
         }
         val studyNotebooks = rows("SELECT id, title, template, book_id, updated_at, cover FROM study_notebooks WHERE deleted_at = 0") {
             val rawBookId = if (isNull(3)) null else getString(3)
@@ -461,6 +473,9 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             val book = bookFor(record) ?: continue
             if (record.location != null) {
                 execSQL("INSERT OR REPLACE INTO reading_positions VALUES (?, ?)", arrayOf(book.id, record.location))
+                record.placedAt?.let { at ->
+                    execSQL("INSERT OR REPLACE INTO reading_position_times VALUES (?, ?)", arrayOf<Any>(book.id, at))
+                }
             }
             execSQL("UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
                 arrayOf<Any?>(record.progress, record.opened, book.id))
@@ -733,7 +748,16 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
     }
 
     fun setStudyNotebookCover(notebookId: String, cover: String) = writableDatabase.transaction {
-        update("study_notebooks", ContentValues().apply { put("cover", cover) }, "id = ?", arrayOf(notebookId))
+        val values = ContentValues().apply {
+            put("cover", cover)
+            put("updated_at", System.currentTimeMillis())
+        }
+        update("study_notebooks", values, "id = ?", arrayOf(notebookId))
+    }
+
+    /** A notebook counts as changed when anything in it is: a sync tells two copies apart by this. */
+    private fun SQLiteDatabase.touchStudyNotebook(notebookId: String) {
+        update("study_notebooks", ContentValues().apply { put("updated_at", System.currentTimeMillis()) }, "id = ?", arrayOf(notebookId))
     }
 
     /**
@@ -846,10 +870,13 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         ids.forEachIndexed { order, id ->
             update("study_entries", ContentValues().apply { put("sort_order", order) }, "id = ?", arrayOf(id))
         }
+        touchStudyNotebook(notebookId)
     }
 
     fun deleteStudyEntry(entryId: String) = writableDatabase.transaction {
+        val notebook = rows("SELECT notebook_id FROM study_entries WHERE id = ?", arrayOf(entryId)) { getString(0) }.firstOrNull()
         delete("study_entries", "id = ?", arrayOf(entryId))
+        notebook?.let { touchStudyNotebook(it) }
     }
 
     fun relinkStudyBook(

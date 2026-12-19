@@ -37,6 +37,7 @@ data class SyncState(
 
     companion object {
         const val SYNC_VERSION = 1
+        private const val LIBRARY_FIELD = "\"library\":"
 
         /**
          * Reads a state another device wrote. Throws when it cannot: a copy that is there but cannot
@@ -44,15 +45,17 @@ data class SyncState(
          */
         @Throws(SyncUnreadableException::class)
         fun read(raw: String): SyncState {
-            val fields = parseRecord(raw) as? Map<*, *> ?: throw SyncUnreadableException("Not a sync state")
+            // The library, by far the larger part, keeps its own form and is read once, by its own
+            // reader; what stands before it is small and is read here.
+            val start = raw.indexOf(LIBRARY_FIELD)
+            val head = if (start >= 0) raw.substring(0, start) + LIBRARY_FIELD + "null}" else raw
+            val fields = parseRecord(head) as? Map<*, *> ?: throw SyncUnreadableException("Not a sync state")
             val version = (fields["version"] as? Number)?.toInt() ?: throw SyncUnreadableException("No version")
             if (version > SYNC_VERSION) throw SyncUnreadableException("Written by a newer version ($version)")
             if (version < 1) throw SyncUnreadableException("Unknown version ($version)")
             return try {
-                val start = raw.indexOf("\"library\":")
                 require(start >= 0)
-                // The library keeps its own form; it is read by its own reader from where it begins.
-                val library = LibraryBackup.fromJson(raw.substring(start + "\"library\":".length, raw.lastIndexOf('}')))
+                val library = LibraryBackup.fromJson(raw.substring(start + LIBRARY_FIELD.length, raw.lastIndexOf('}')))
                 SyncState(
                     library = library,
                     settings = (fields["settings"] as? Map<*, *>).orEmpty().entries
@@ -135,7 +138,10 @@ fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBac
         if (mine == null || theirs == null) return@map (mine ?: theirs)!!
         val old = baseBooks?.get(key)
         val remoteLater = (theirs.opened ?: 0L) > (mine.opened ?: 0L)
-        val placeFromTheirs = theirsWin(old?.place, mine.place, theirs.place, remoteLater)
+        // Where both moved on, the place saved last stands; a book merely opened later does not take
+        // the reader back. Places kept before their time was written fall back on the opening.
+        val placedLater = mine.placedAt?.let { here -> theirs.placedAt?.let { there -> there > here } } ?: remoteLater
+        val placeFromTheirs = theirsWin(old?.place, mine.place, theirs.place, placedLater)
         val (won, lost) = if (placeFromTheirs) theirs to mine else mine to theirs
         val attachments = mergeKeyed(
             base = baseBooks?.let { old?.attachments.orEmpty().associateBy { it.kind to it.slot } },
@@ -148,6 +154,7 @@ fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBac
             location = won.location ?: lost.location,
             opened = won.opened ?: lost.opened,
             attachments = attachments.values.toList(),
+            placedAt = won.placedAt ?: lost.placedAt,
         )
     }
 
@@ -181,9 +188,9 @@ fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBac
     )
 }
 
-private data class Place(val progress: Int?, val location: String?, val opened: Long?)
+private data class Place(val progress: Int?, val location: String?, val opened: Long?, val placedAt: Long?)
 
-private val BackupBook.place get() = Place(progress, location, opened)
+private val BackupBook.place get() = Place(progress, location, opened, placedAt)
 
 /** An entry's own content; which book it points to is written differently on each device. */
 private fun sameEntry(a: BackupStudyEntry, b: BackupStudyEntry) = a.copy(bookId = null) == b.copy(bookId = null)

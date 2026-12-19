@@ -252,7 +252,8 @@ final class FumihaTests: XCTestCase {
                         BackupAttachment(kind: "bookmark", slot: "2", payload: "pdf2:2:page:fit:100:0:0:0"),
                         BackupAttachment(kind: "annotation", slot: "2:1", payload: "{\"quote\":\"Quiet page\"}"),
                         BackupAttachment(kind: "ink", slot: "3", payload: "[{\"w\":2,\"c\":\"#1E1D1B\"}]"),
-                    ]
+                    ],
+                    placedAt: nil
                 ),
             ],
             studyNotebooks: [
@@ -343,7 +344,7 @@ final class FumihaTests: XCTestCase {
             id: String(repeating: "b", count: 64),
             key: BackupBookKey(filename: imported.filename, format: .pdf, size: imported.size,
                                title: imported.title, author: imported.author ?? ""),
-            shelf: nil, progress: 10, location: nil, opened: 100, attachments: []
+            shelf: nil, progress: 10, location: nil, opened: 100, attachments: [], placedAt: nil
         )
         // Two marks and a page, as the last sync left them.
         let base = LibraryBackup(
@@ -352,7 +353,7 @@ final class FumihaTests: XCTestCase {
                                   location: record.location, opened: 100, attachments: [
                                     BackupAttachment(kind: "annotation", slot: "1:a", payload: "{\"v\":1,\"page\":1,\"text\":\"a\"}"),
                                     BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b\"}"),
-                                  ])],
+                                  ], placedAt: nil)],
             studyNotebooks: first.studyNotebooks,
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0"), BackupStudyPage(notebookId: "nb-sync", page: 1, payload: "p1")]
@@ -367,7 +368,7 @@ final class FumihaTests: XCTestCase {
             books: [theirs.doCopy(id: theirs.id, key: theirs.key, shelf: theirs.shelf, progress: 60,
                                   location: "pdf2:3:page:fit:100:0:0:0", opened: 900, attachments: [
                                     BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b2\"}"),
-                                  ])],
+                                  ], placedAt: nil)],
             studyNotebooks: local.studyNotebooks,
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0")]
@@ -389,7 +390,7 @@ final class FumihaTests: XCTestCase {
             books: [other.doCopy(id: other.id, key: other.key, shelf: other.shelf, progress: other.progress,
                                  location: other.location, opened: other.opened, attachments: [
                                     BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b3\"}"),
-                                 ])],
+                                 ], placedAt: nil)],
             studyNotebooks: before.studyNotebooks,
             studyEntries: [],
             studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0-other")]

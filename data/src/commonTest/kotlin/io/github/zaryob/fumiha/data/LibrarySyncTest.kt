@@ -116,6 +116,24 @@ class LibrarySyncTest {
     }
 
     @Test
+    fun thePlaceSavedLastStandsNotTheBookOpenedLast() {
+        val base = LibraryBackup(emptyList(), listOf(book("1", 5, "p5").copy(placedAt = 500)))
+        // The phone read on from ten to twelve; the tablet opened the book at eleven and turned one page.
+        val phone = LibraryBackup(emptyList(), listOf(book("1", 1000, "p80").copy(placedAt = 1200)))
+        val tablet = LibraryBackup(emptyList(), listOf(book("7", 1100, "p6").copy(placedAt = 1101)))
+        for (merged in listOf(mergeLibraries(phone, tablet, base), mergeLibraries(tablet, phone, base))) {
+            assertEquals("p80", merged.books.single().location)
+            assertEquals(1200L, merged.books.single().placedAt)
+        }
+        // A place kept before its time was written is still judged by when the book was opened.
+        val old = LibraryBackup(emptyList(), listOf(book("7", 1100, "p6")))
+        assertEquals("p6", mergeLibraries(phone, old, base).books.single().location)
+        // The time goes into the file and comes back out of it.
+        val again = SyncState.read(SyncState(phone, emptyMap(), 0).toJson())
+        assertEquals(1200L, again.library.books.single().placedAt)
+    }
+
+    @Test
     fun theFirstNotebookOfTwoNewInstallsIsKeptTwice() {
         val phone = LibraryBackup(
             emptyList(), emptyList(), listOf(notebook("nb-default", 10, "Notlar")), emptyList(),

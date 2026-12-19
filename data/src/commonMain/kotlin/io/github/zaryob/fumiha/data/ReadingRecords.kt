@@ -66,6 +66,9 @@ fun recordFormat(raw: String): Int = (parseRecord(raw) as? Map<*, *>)?.let(::rec
 
 private fun recordFormat(fields: Map<*, *>): Int = (fields["v"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
 
+/** No record the reader writes is nested anywhere near this deep. */
+const val RECORD_DEPTH_LIMIT = 64
+
 /** Reads a JSON value: objects as maps, arrays as lists, numbers as Long or Double. Null when malformed. */
 fun parseRecord(raw: String): Any? = runCatching {
     val reader = RecordReader(raw)
@@ -77,6 +80,18 @@ fun parseRecord(raw: String): Any? = runCatching {
 private class RecordReader(private val text: String) {
     private var at = 0
 
+    /** How many objects and lists the reader is inside; a file nested without end must not exhaust the stack. */
+    private var depth = 0
+
+    private inline fun <T> nested(read: () -> T): T {
+        require(++depth <= RECORD_DEPTH_LIMIT) { "Nested too deep at $at" }
+        return try {
+            read()
+        } finally {
+            depth--
+        }
+    }
+
     fun end() {
         space()
         require(at == text.length) { "Trailing content at $at" }
@@ -85,8 +100,8 @@ private class RecordReader(private val text: String) {
     fun value(): Any? {
         space()
         return when (val ch = text.getOrNull(at) ?: error("Unexpected end")) {
-            '{' -> obj()
-            '[' -> list()
+            '{' -> nested { obj() }
+            '[' -> nested { list() }
             '"' -> string()
             't' -> word("true", true)
             'f' -> word("false", false)

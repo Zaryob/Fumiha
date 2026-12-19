@@ -22,6 +22,8 @@ data class BackupBook(
     val location: String?,
     val opened: Long?,
     val attachments: List<BackupAttachment>,
+    /** When the place was last saved, in milliseconds since 1970; null where it was never kept. */
+    val placedAt: Long? = null,
 )
 
 data class BackupStudyNotebook(
@@ -81,6 +83,7 @@ data class LibraryBackup(
                     book.progress?.let { json.field("progress", it.toLong()) }
                     book.location?.let { json.field("location", it) }
                     book.opened?.let { json.field("opened", it) }
+                    book.placedAt?.let { json.field("placedAt", it) }
                     json.fieldArray("attachments", book.attachments) { attachment ->
                         json.array {
                             json.string(attachment.kind)
@@ -289,6 +292,7 @@ data class LibraryBackup(
             var progress: Int? = null
             var location: String? = null
             var opened: Long? = null
+            var placedAt: Long? = null
             var attachments = emptyList<BackupAttachment>()
             readObject { field ->
                 when (field) {
@@ -302,13 +306,14 @@ data class LibraryBackup(
                     "progress" -> progress = nextInt().also { require(it in 0..100) }
                     "location" -> location = nextString()
                     "opened" -> opened = nextLong().also { require(it >= 0) }
+                    "placedAt" -> placedAt = nextLong().also { require(it >= 0) }
                     "attachments" -> attachments = readList { readAttachment() }
                     else -> skipValue()
                 }
             }
             require(id.length == 64 && filename.isNotBlank() && size >= 0)
             val key = BackupBookKey(filename, requireNotNull(format), size, title, author)
-            return BackupBook(id, key, shelf, progress, location, opened, attachments)
+            return BackupBook(id, key, shelf, progress, location, opened, attachments, placedAt)
         }
 
         private fun JsonTextReader.readAttachment(): BackupAttachment {
@@ -531,13 +536,25 @@ private class JsonTextReader(private val input: String) {
         return value.toInt()
     }
 
+    /** How deep a value being passed over is nested; one nested without end must not exhaust the stack. */
+    private var skipDepth = 0
+
+    private inline fun skipNested(skip: () -> Unit) {
+        require(++skipDepth <= RECORD_DEPTH_LIMIT) { "Nested too deep at $pos" }
+        try {
+            skip()
+        } finally {
+            skipDepth--
+        }
+    }
+
     fun skipValue() {
         skipWhitespace()
         require(pos < input.length) { "Unexpected end of JSON" }
         when (input[pos]) {
             '"' -> nextString()
-            '{' -> readObject { skipValue() }
-            '[' -> readArray { skipValue() }
+            '{' -> skipNested { readObject { skipValue() } }
+            '[' -> skipNested { readArray { skipValue() } }
             't' -> expectLiteral("true")
             'f' -> expectLiteral("false")
             'n' -> expectLiteral("null")

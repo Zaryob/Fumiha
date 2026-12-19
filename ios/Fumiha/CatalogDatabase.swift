@@ -376,6 +376,10 @@ final class CatalogDatabase: @unchecked Sendable {
                     bindings: [.text(bookId), .text(location)]
                 )
                 try execute(
+                    "INSERT OR REPLACE INTO reading_position_times (book, saved_at) VALUES (?, ?)",
+                    bindings: [.text(bookId), .int64(Int64((Date().timeIntervalSince1970 * 1000.0).rounded()))]
+                )
+                try execute(
                     "UPDATE books SET progress = ? WHERE id = ? AND (progress IS NULL OR progress < 100)",
                     bindings: [.int64(Int64(max(0, min(100, progress)))), .text(bookId)]
                 )
@@ -387,6 +391,7 @@ final class CatalogDatabase: @unchecked Sendable {
         try queue.sync {
             try transaction {
                 try execute("DELETE FROM reading_positions WHERE book = ?", bindings: [.text(bookId)])
+                try execute("DELETE FROM reading_position_times WHERE book = ?", bindings: [.text(bookId)])
                 try execute("UPDATE books SET progress = NULL WHERE id = ?", bindings: [.text(bookId)])
             }
         }
@@ -717,7 +722,14 @@ final class CatalogDatabase: @unchecked Sendable {
 
     func deleteStudyEntry(id: String) throws {
         try queue.sync {
-            try execute("DELETE FROM study_entries WHERE id = ?", bindings: [.text(id)])
+            try transaction {
+                // A notebook counts as changed when anything in it is: a sync tells two copies apart by this.
+                try execute(
+                    "UPDATE study_notebooks SET updated_at = ? WHERE id = (SELECT notebook_id FROM study_entries WHERE id = ?)",
+                    bindings: [.int64(Int64((Date().timeIntervalSince1970 * 1000.0).rounded())), .text(id)]
+                )
+                try execute("DELETE FROM study_entries WHERE id = ?", bindings: [.text(id)])
+            }
         }
     }
 
@@ -760,6 +772,8 @@ final class CatalogDatabase: @unchecked Sendable {
                         bindings: [.int64(Int64(index)), .text(entryId), .text(notebookId)]
                     )
                 }
+                try execute("UPDATE study_notebooks SET updated_at = ? WHERE id = ?",
+                            bindings: [.int64(Int64((Date().timeIntervalSince1970 * 1000.0).rounded())), .text(notebookId)])
             }
         }
     }
@@ -918,6 +932,10 @@ final class CatalogDatabase: @unchecked Sendable {
                 (columnText(stmt, 0) ?? "", columnText(stmt, 1) ?? "")
             }
             let positions = Dictionary(posRows, uniquingKeysWith: { _, new in new })
+            let timeRows = try query("SELECT book, saved_at FROM reading_position_times") { stmt in
+                (columnText(stmt, 0) ?? "", sqlite3_column_int64(stmt, 1))
+            }
+            let placedAt = Dictionary(timeRows, uniquingKeysWith: { _, new in new })
 
             let attRows = try query(
                 """
@@ -955,7 +973,8 @@ final class CatalogDatabase: @unchecked Sendable {
                     progress: row.progress.map { KotlinInt(value: Int32($0)) },
                     location: position,
                     opened: row.opened.map { KotlinLong(value: $0) },
-                    attachments: notes
+                    attachments: notes,
+                    placedAt: position == nil ? nil : placedAt[row.id].map { KotlinLong(value: $0) }
                 )
             }
 
@@ -1230,6 +1249,10 @@ final class CatalogDatabase: @unchecked Sendable {
                     if let location = record.location {
                         try execute("INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
                                     bindings: [.text(book.id), .text(location)])
+                        if let at = record.placedAt {
+                            try execute("INSERT OR REPLACE INTO reading_position_times (book, saved_at) VALUES (?, ?)",
+                                        bindings: [.text(book.id), .int64(at.int64Value)])
+                        }
                     }
                     try execute(
                         "UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
@@ -1393,7 +1416,9 @@ final class CatalogDatabase: @unchecked Sendable {
 
     private func migrateIfNeeded() throws {
         let current = try queryInt("PRAGMA user_version;")
-        if current == Self.schemaVersionNumber { return }
+        try createPositionTimesIfNeeded()
+        // A library a newer version has already changed is left as it is, with its own number.
+        if current >= Self.schemaVersionNumber { return }
         try transaction {
             if current == 0 {
                 try createAllTablesV10()
@@ -1430,6 +1455,12 @@ final class CatalogDatabase: @unchecked Sendable {
             }
             try execute("PRAGMA user_version = \(Self.schemaVersionNumber);")
         }
+    }
+
+    /// When each place was saved, for telling two devices' places apart in a sync. A table of its
+    /// own, made where it is missing, so the library's own tables stay as every version knows them.
+    private func createPositionTimesIfNeeded() throws {
+        try execute("CREATE TABLE IF NOT EXISTS reading_position_times (book TEXT PRIMARY KEY NOT NULL, saved_at INTEGER NOT NULL)")
     }
 
     private func createAllTablesV10() throws {

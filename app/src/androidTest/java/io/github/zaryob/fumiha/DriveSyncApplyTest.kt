@@ -111,6 +111,27 @@ class DriveSyncApplyTest {
         assertEquals(listOf("page-0-other", "page-1-pen"), db.studyPages("nb-1").map { it.second })
     }
 
+    @Test fun aPlaceIsKeptWithTheTimeItWasSaved() {
+        assertEquals(null, db.backup().books.single().placedAt)
+        val before = System.currentTimeMillis()
+        db.saveReadingPosition("sync-book", "{\"href\":\"c2\"}", 12)
+        val saved = db.backup().books.single()
+        assertTrue(saved.placedAt!! >= before)
+        // A place taken from another device comes with that device's time.
+        db.applySync(db.backup(), db.backup().copy(books = listOf(saved.copy(location = "{\"href\":\"c9\"}", placedAt = saved.placedAt!! + 5000))))
+        val taken = db.backup().books.single()
+        assertEquals("{\"href\":\"c9\"}", taken.location)
+        assertEquals(saved.placedAt!! + 5000, taken.placedAt)
+        db.resetReadingPosition("sync-book")
+        assertEquals(null, db.backup().books.singleOrNull()?.placedAt)
+    }
+
+    @Test fun changingWhatIsInANotebookCountsAsChangingIt() {
+        val before = db.backup().studyNotebooks.single().updatedAt
+        db.setStudyNotebookCover("nb-1", "cloth:red")
+        assertTrue(db.backup().studyNotebooks.single().updatedAt > before)
+    }
+
     @Test fun aNotebookBroughtBackFromTheBinCountsAsChanged() {
         val before = db.backup().studyNotebooks.single().updatedAt
         db.binStudyNotebook("nb-1", now = before + 10)
