@@ -4826,7 +4826,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion",
+        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
             "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
@@ -5179,6 +5179,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             // The screen stays on while reading; untouched for this many minutes it may sleep (0: never).
             "opt.awake" to preferences.getBoolean("opt.awake", true),
             "opt.reduceMotion" to preferences.getBoolean("opt.reduceMotion", false),
+            "r.turnAnim" to (preferences.getString("r.turnAnim", "none") ?: "none"),
             "opt.sleep" to preferences.getInt("opt.sleep", DEFAULT_SLEEP_MINUTES),
             "opt.goal" to preferences.getInt("opt.goal", io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_DEFAULT)
                 .coerceIn(io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MIN, io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MAX),

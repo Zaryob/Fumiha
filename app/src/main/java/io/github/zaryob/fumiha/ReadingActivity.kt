@@ -1560,6 +1560,14 @@ class ReadingActivity : FragmentActivity() {
             }
             if (comparison || !spread && frame.page != state.i("r.page")) return@Box
             val marks = model.annotations.filter { it.target.page == frame.page }
+            // A mark just made comes up softly instead of appearing at once.
+            val newest = marks.maxByOrNull { it.createdAt }?.takeIf { System.currentTimeMillis() - it.createdAt < 1_500 }
+            val freshAlpha = remember(newest?.id) { androidx.compose.animation.core.Animatable(if (newest == null) 1f else 0f) }
+            val moving = io.github.zaryob.fumiha.prototype.ui.LocalMotion.current
+            LaunchedEffect(newest?.id) {
+                if (newest != null && moving) freshAlpha.animateTo(1f, io.github.zaryob.fumiha.prototype.ui.motionSpec(true, io.github.zaryob.fumiha.prototype.ui.Motion.MEDIUM))
+                else freshAlpha.snapTo(1f)
+            }
             val focus = model.textFocus?.takeIf { it.page == frame.page }
             // A night page is black: lines are drawn light on it, and washes laid on thicker to show at all.
             val night = !comparison && state.readingBackground() == "night"
@@ -1612,7 +1620,7 @@ class ReadingActivity : FragmentActivity() {
                             else -> Color(0xFFD4A017).copy(alpha = if (night) .45f else .26f)
                         }
                     } else line.copy(alpha = if (night) .28f else .18f)
-                    drawMark(mark.target, mark.style, markColor)
+                    drawMark(mark.target, mark.style, if (mark.id == newest?.id) markColor.copy(alpha = markColor.alpha * freshAlpha.value) else markColor)
                 }
                 // The sentence being read aloud is underlined, as in an EPUB; a place just found is washed grey.
                 focus?.let { if (state.b("r.tts")) drawMark(it, "underline", line) else drawMark(it, "highlight", line.copy(alpha = if (night) .32f else .26f)) }

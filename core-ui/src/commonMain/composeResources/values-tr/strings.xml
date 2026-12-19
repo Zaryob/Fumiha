@@ -487,4 +487,8 @@
     <string name="p_yakina_gonder">Yakına gönder</string>
     <string name="p_hareketi_azalt">Hareketi azalt</string>
     <string name="p_hareketi_azalt_aciklama">Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır.</string>
+    <string name="p_sayfa_cevirme_hareketi">Sayfa çevirme hareketi</string>
+    <string name="p_yok">Yok</string>
+    <string name="p_kaydir">Kaydır</string>
+    <string name="p_kivir">Kıvır</string>
 </resources>

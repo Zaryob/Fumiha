@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.ui.appearSoftly
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -49,7 +50,7 @@ internal fun SelectionLayer(
             SelectionGrip("start", geometry.start - origin, geometry.startLine, geometry.surface, dispatch)
             SelectionGrip("end", geometry.end - origin, geometry.endLine, geometry.surface, dispatch)
         }
-        Box(Modifier.layout { measurable, constraints ->
+        Box(Modifier.appearSoftly(rise = 6.dp).layout { measurable, constraints ->
             val menu = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
             val margin = 12.dp.roundToPx()
             val maxX = (constraints.maxWidth - menu.width - margin).coerceAtLeast(margin)

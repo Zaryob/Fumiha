@@ -487,4 +487,8 @@
     <string name="p_yakina_gonder">Send nearby</string>
     <string name="p_hareketi_azalt">Reduce motion</string>
     <string name="p_hareketi_azalt_aciklama">Transitions and moving parts stop. On e-ink nothing moves anyway.</string>
+    <string name="p_sayfa_cevirme_hareketi">How pages turn</string>
+    <string name="p_yok">None</string>
+    <string name="p_kaydir">Slide</string>
+    <string name="p_kivir">Curl</string>
 </resources>

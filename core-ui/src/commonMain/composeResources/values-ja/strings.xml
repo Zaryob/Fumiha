@@ -487,4 +487,8 @@
     <string name="p_yakina_gonder">近くに送る</string>
     <string name="p_hareketi_azalt">動きを減らす</string>
     <string name="p_hareketi_azalt_aciklama">画面の切り替えや動く表示を止めます。電子ペーパーではもともと動きません。</string>
+    <string name="p_sayfa_cevirme_hareketi">ページめくりの動き</string>
+    <string name="p_yok">なし</string>
+    <string name="p_kaydir">スライド</string>
+    <string name="p_kivir">めくり</string>
 </resources>

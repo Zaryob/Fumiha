@@ -2817,6 +2817,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "notes.sort": state.s(path: "notes.sort", default: "recent"),
             "opt.awake": state.b(path: "opt.awake", default: true),
             "opt.reduceMotion": state.b(path: "opt.reduceMotion", default: false),
+            "r.turnAnim": state.s(path: "r.turnAnim", default: "none"),
             "opt.sleep": Int(state.i(path: "opt.sleep", default: 15)),
             "opt.goal": stateGoal,
             "opt.sentence": state.b(path: "opt.sentence", default: true),

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
@@ -65,5 +66,49 @@ fun Modifier.appearSoftly(rise: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
     return graphicsLayer {
         alpha = shown.value
         translationY = (1f - shown.value) * rise.toPx()
+    }
+}
+
+/**
+ * How a new page comes in when [page] changes: "slide" from the side it is turned towards, "curl"
+ * turning on its spine like a leaf, or nothing at all. [rightToLeft] books turn the other way.
+ */
+@Composable
+fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier {
+    if (!LocalMotion.current || style !in setOf("slide", "curl")) return this
+    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    val last = androidx.compose.runtime.remember { intArrayOf(page) }
+    val direction = androidx.compose.runtime.remember { floatArrayOf(1f) }
+    androidx.compose.runtime.LaunchedEffect(page) {
+        if (page == last[0]) return@LaunchedEffect
+        direction[0] = (if (page > last[0]) 1f else -1f) * (if (rightToLeft) -1f else 1f)
+        last[0] = page
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(if (style == "curl") Motion.MEDIUM else Motion.SHORT, easing = Motion.Enter))
+    }
+    return graphicsLayer {
+        val left = 1f - progress.value
+        if (left == 0f) return@graphicsLayer
+        val d = direction[0]
+        if (style == "slide") {
+            translationX = d * left * size.width * 0.3f
+            alpha = 1f - left * 0.6f
+        } else {
+            // The leaf turns on the spine: the left edge going forward, the right going back.
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (d > 0) 0f else 1f, 0.5f)
+            rotationY = -d * left * 40f
+            cameraDistance = 14f * density
+            alpha = 1f - left * 0.3f
+        }
+    }.drawWithContent {
+        drawContent()
+        // The turning leaf is shaded away from its spine, so the turn shows on a page of white too.
+        val left = 1f - progress.value
+        if (style == "curl" && left > 0f) {
+            val d = direction[0]
+            val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f * left)
+            val clear = androidx.compose.ui.graphics.Color.Transparent
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(if (d > 0) listOf(clear, shade) else listOf(shade, clear)))
+        }
     }
 }

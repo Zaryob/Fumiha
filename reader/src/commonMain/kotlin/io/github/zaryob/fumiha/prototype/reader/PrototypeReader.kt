@@ -111,6 +111,8 @@ import io.github.zaryob.fumiha.prototype.ui.Icon
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import io.github.zaryob.fumiha.prototype.ui.pageTurn
+import io.github.zaryob.fumiha.prototype.ui.appearSoftly
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
@@ -260,7 +262,10 @@ private fun ReadingScreen(
             val documentSurface = if (live) {
                 pageSurface.padding(bottom = footerHeight + sourceControlsHeight)
             } else pageSurface
-            if (pageContent != null) pageContent(documentSurface.registerOverlayBounds("inkViewport"))
+            if (pageContent != null) pageContent(
+                documentSurface.registerOverlayBounds("inkViewport")
+                    .pageTurn(state.i("r.page"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
+            )
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
             // Keep the page inset fixed while a tool card covers the footer and pen controls.
