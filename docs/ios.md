@@ -28,11 +28,20 @@ The `:engine` and `:data` modules supply the document and catalog models, ink da
 - Send a book to a nearby iPhone or iPad over Multipeer, sealed under the key in the QR code, or to an Android device by joining its hotspot.
 - Long-press a scanned PDF to run Vision locally when embedded text is unavailable. New scans keep word rectangles when Vision provides them. Older OCR caches select whole lines until a rescan. The page text view, search and read-aloud use the same cache.
 - Use **Listen from here** in the selection menu to start speech at the selected occurrence. The device voice continues to the next sentence and page. PDF and WebKit readers show a temporary highlight separate from saved notes. For reflowable text, the highlight requires a matching passage in the displayed chapter.
+- Switch read-aloud to the one-sentence view with **One sentence**: the sentence being read stands alone in large type, the previous one faint above it. **Page** returns to the page view. Speed runs from 0.8× to 2×.
+- The Apple Watch app turns the pages of the book open on the iPhone and shows today's reading against the daily goal, the week's minutes and the reading streak. It talks to the phone through `WatchRemoteBridge.swift`; when the phone is out of reach it says so and keeps the last state.
 - Long-press text to highlight, underline, strike out or add a note. The notes list keeps the quote and any handwritten strokes. PDFKit projects saved line rectangles onto the current page. WebKit uses chapter text offsets to restore selections across inline elements. If an older record has no matching offset, only an unambiguous quote is marked. Filtered and cropped PDFs use the same page geometry for selection, markup and pen input.
 - In landscape, the two-page PDF layout advances by a spread and switches to a single page for pen input or text selection. Manual crops, alternate odd-page crops and reading regions are stored per book on this device. Drawing a new region after zooming or panning uses coordinates on the original page. Resetting PDF appearance clears the current book’s saved regions.
 - Import a UTF-8 TSV file, a StarDict ZIP, or the matching `.ifo`, `.idx` (optionally gzipped) and `.dict` or `.dict.dz` files together. The system dictionary is available for supported terms.
 - Translate a selection or open the translation pane for the current page. Missing models require an explicit download action. The Wi-Fi option checks the active connection before starting Apple’s preparation flow. The OS manages the model download and consent.
 - Enter the Calibre Content Server address, with or without `/opds`. The app remembers the address after a successful connection. It accepts Digest authentication and HTTPS Basic authentication, restricts navigation and downloads to the same origin, and clears the password on close. Local servers may trigger a local network permission prompt.
+
+<p align="center">
+  <img src="images/ios/iphone-04.jpg" width="24%" alt="One-sentence view on iPhone">
+  <img src="images/ios/iphone-06.jpg" width="24%" alt="Sending a book to a nearby device">
+  <img src="images/ios/watch-01.jpg" width="22%" alt="Turning pages from the watch">
+  <img src="images/ios/watch-02.jpg" width="22%" alt="Daily goal on the watch">
+</p>
 
 ## Building and Testing
 

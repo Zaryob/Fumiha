@@ -29,10 +29,17 @@ E-ink için yapıldı: gölge yok, animasyon yok, sayfanın üstünde yüzen bir
 - **El yazısı:** Dolma kalem, tükenmez, kurşun kalem, kömür, fırça ve fosforlu; üç kalem yuvası; satıra oturan şekil ve çizgiler; üç kipli silgi; PDF'e dışa aktarma.
 - **Defter:** Kitabını hatırlayan alıntılar, birçok kâğıt şablonu ve kapak, kendi resminden ya da PDF'inden kâğıt, yatayda kitapla yan yana.
 - **Taranmış kitaplar:** Çift sayfa taramalar dahil cihazda metin tanıma; tanınan metinde arama, alıntı ve sesli okuma.
-- **Dinleme:** Ekrandaki ilk satırdan başlayan, cümle cümle ilerleyen ve okunan cümleyi sayfada işaretleyen sesli okuma. Android'de cihazda üretilen doğal ses, iPhone ve iPad'de Premium ve Siri sesleri. Ekran kapalıyken sürer; bölüm sonunda ses kısılarak durur, uyku zamanlayıcısı da var.
+- **Dinleme:** Ekrandaki ilk satırdan başlayan, cümle cümle ilerleyen ve okunan cümleyi sayfada işaretleyen sesli okuma. Android'de cihazda üretilen doğal ses, iPhone ve iPad'de Premium ve Siri sesleri. Tek cümle görünümünde okunan cümle ekranın ortasında büyük harflerle tek başına durur, bir öncekisi soluk olarak üstünde; uzaktan dinlerken ya da göz ucuyla takip ederken. Hız 0,8× ile 2× arası. Ekran kapalıyken sürer; bölüm sonunda ses kısılarak durur ya da 15, 30, 60 dakika sonra kapanır.
+- **İstatistik:** Bugün, bu hafta ve toplamda okunan dakika, bitirilen kitaplar ve kitap başına süre; Apple Watch'ta da görünen günlük okuma hedefi.
 - **Çeviri ve sözlük:** Seçimi ya da bütün sayfayı çevrimdışı çevirme (Android'de ML Kit, iOS'ta Apple Translation). StarDict, TSV ve Android'de Yomitan sözlükleri.
 - **Cihazlar arası:** Kitaplık, konumlar, işaretler ve defterler isteğe bağlı olarak kendi Google Drive'ına (Android) ya da iCloud'una (iPhone, iPad) eşitlenir; Fumiha'nın kendi sunucusu yok. Wi-Fi olmayan yerde bile QR kodla yakındaki cihaza şifreli, doğrudan bağlantıyla kitap gönderme. İki platformun da açtığı tek dosyalık yedek.
 - **Senin:** Fumiha hesabı, reklam ve izleme yok. İsteğe bağlı Calibre (OPDS) kataloğu. Türkçe, İngilizce, Japonca. iPhone'da kilit ekranı widget'ları ve sayfa çeviren, okuma istatistiğini gösteren bir Apple Watch uygulaması.
+
+<p align="center">
+  <img src="docs/images/tr-08.jpg" width="31%" alt="Tek cümle görünümü">
+  <img src="docs/images/tr-10.jpg" width="31%" alt="Yakındaki cihaza gönder">
+  <img src="docs/images/tr-09.jpg" width="31%" alt="Okuma istatistiği">
+</p>
 
 ## Ana ekran
 
@@ -47,16 +54,46 @@ Uygulamayı açmadan kaldığın yerden devam et. Kartlar BOOX başlatıcısın�
 
 Apple uygulaması kitaplığı, okuyucu denetimlerini ve defteri Android ile Kotlin ve Compose Multiplatform üzerinden paylaşır; sayfalar, metin tanıma, ses, çeviri ve Apple Pencil için Apple'ın kendi çatılarını kullanır. Hangi platformda ne olduğu [özellik tablosunda](docs/ozellik-tablosu.md), iOS uygulamasının yapısı [docs/ios.md](docs/ios.md) içinde.
 
+### iPhone
+
+Aynı kitaplık, okuyucu ve defter telefonda: tek cümle görünümünde sesli okuma, QR kodla yakındaki cihaza kitap gönderme.
+
 <p align="center">
-  <img src="docs/images/ios/iphone-01.jpg" width="31%" alt="Library">
-  <img src="docs/images/ios/iphone-02.jpg" width="31%" alt="Writing in the margins">
-  <img src="docs/images/ios/iphone-03.jpg" width="31%" alt="Marking a passage">
+  <img src="docs/images/ios/iphone-01.jpg" width="24%" alt="Kitaplık">
+  <img src="docs/images/ios/iphone-02.jpg" width="24%" alt="Okuma">
+  <img src="docs/images/ios/iphone-03.jpg" width="24%" alt="Kalemle defter">
 </p>
 
 <p align="center">
-  <img src="docs/images/ios/iphone-04.jpg" width="31%" alt="Quotes and handwriting">
-  <img src="docs/images/ios/iphone-05.jpg" width="31%" alt="Vertical Japanese">
-  <img src="docs/images/ios/iphone-06.jpg" width="31%" alt="Reader menu">
+  <img src="docs/images/ios/iphone-04.jpg" width="24%" alt="Tek cümle görünümünde sesli okuma">
+  <img src="docs/images/ios/iphone-05.jpg" width="24%" alt="Dikey Japonca">
+  <img src="docs/images/ios/iphone-06.jpg" width="24%" alt="Yakındaki cihaza kitap gönderme">
+</p>
+
+### iPad
+
+Apple Pencil ile; kitap ve defteri yan yana.
+
+<p align="center">
+  <img src="docs/images/ios/ipad-01.jpg" width="31%" alt="Kitaplık">
+  <img src="docs/images/ios/ipad-02.jpg" width="31%" alt="Kenara yazmak">
+  <img src="docs/images/ios/ipad-03.jpg" width="31%" alt="Bir pasajı işaretlemek">
+</p>
+
+<p align="center">
+  <img src="docs/images/ios/ipad-04.jpg" width="31%" alt="Alıntılar ve el yazısı">
+  <img src="docs/images/ios/ipad-05.jpg" width="31%" alt="Dikey Japonca">
+  <img src="docs/images/ios/ipad-06.jpg" width="31%" alt="Okuyucu menüsü">
+</p>
+
+### Apple Watch
+
+Saat, iPhone'da açık kitabın sayfalarını çevirir; bugünkü okumayı günlük hedefle birlikte, haftayı ve okuma serini gösterir.
+
+<p align="center">
+  <img src="docs/images/ios/watch-01.jpg" width="22%" alt="Saatten sayfa çevirme">
+  <img src="docs/images/ios/watch-02.jpg" width="22%" alt="Günlük hedefe göre bugünkü okuma">
+  <img src="docs/images/ios/watch-03.jpg" width="22%" alt="Okuma istatistiği">
 </p>
 
 ## Kurulum

@@ -35,6 +35,16 @@ Okuma ekranda görünen ilk satırdan başlar. Sıradaki cümle, söylenen cüml
 
 Ekran kapanınca ya da başka bir uygulamaya geçilince okuma sürer. Bunun için okuma boyunca bir ön plan hizmeti çalışır; bildirimden, kulaklık ve Bluetooth tuşlarından duraklatılır, sürdürülür, durdurulur. Arama gelince ya da başka bir uygulama ses çalınca okuma bekler, kulaklık çıkarılınca duraklar. Okuma durunca hizmet de kapanır.
 
+**Tek cümle görünümü.** Sesli okuma şeridindeki **Tek cümle** düğmesi sayfayı kaldırır: okunan cümle ekranın ortasında büyük harflerle tek başına durur, bir önceki cümle üstte soluk kalır. Uzaktan dinlerken ya da yalnız göz ucuyla takip ederken sayfanın küçük harfleri yerine bunu okumak kolaydır. Tireler kaldırılır, cümle bölünmez. **Sayfa** düğmesi sayfa görünümüne döner.
+
+**Hız ve uyku.** Hız 0,8× ile 2× arasında seçilir. Uyku zamanlayıcısı okumayı 15, 30 ya da 60 dakika sonra ya da bölüm bitince durdurur; bölüm sonunda ses kısılarak biter.
+
+<p align="center">
+  <img src="images/tr-08.jpg" width="31%" alt="Tek cümle görünümü">
+  <img src="images/tr-11.jpg" width="31%" alt="Hız ve uyku">
+  <img src="images/ios/iphone-04.jpg" width="20%" alt="iPhone'da tek cümle görünümü">
+</p>
+
 ## İşaretler
 
 Metin seçilince seçimin altına yaslanan bir şerit açılır: vurgu, alt çizgi, üstü çizili, dalgalı çizgi, deftere ekle, sözlük, kopyala, paylaş. Bir vurguya el yazısıyla not eklenebilir. Kalemle yapılan fosforlu ve alt çizgi işaretleri en yakın metin satırına oturur ve Notlar'da kapsadıkları sözcüklerle listelenir.

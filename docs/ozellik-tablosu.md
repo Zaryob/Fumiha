@@ -47,6 +47,8 @@ Fumiha'nın iki uygulamasında neyin olduğu, neyin eksik ya da farklı olduğu.
 | Cihaz sesi | Var | Var | |
 | Doğal ses (cihazda üretilir) | Var | Yok | iOS Premium/Siri seslerini tercih eder. |
 | Seçilen yerden okuma, cümle takibi | Var | Var | |
+| Tek cümle görünümü | Var | Var | Okunan cümle ekranın ortasında, öncekisi soluk. |
+| Hız (0,8×–2×) | Var | Var | |
 | Okunuş sözlüğü | Var | Var | Ortak düzenleyici. |
 | Uyku zamanlayıcısı | Var | Kısmen | |
 
@@ -67,6 +69,8 @@ Fumiha'nın iki uygulamasında neyin olduğu, neyin eksik ya da farklı olduğu.
 | Ana ekran widget'ı | Var | Var | iOS WidgetKit. |
 | Kilit ekranı / Akıllı Yığın widget'ı | Yok | Var | |
 | Saat uygulaması (sayfa çevirme, istatistik, komplikasyon) | Yok | Var | Apple Watch. |
+| Eşitleme | Var | Var | Android'de kullanıcının Google Drive'ı, iOS'ta iCloud. Sunucu yok. |
+| Yakındaki cihaza kitap gönderme | Var | Var | QR kodla; iPhone ile iPad arasında Multipeer, Android'e onun açtığı geçici ağla. |
 | `fumiha://` bağlantıları | Var | Var | |
 | Paylaşım menüsünden kitap açma | Var | Var | |
 | Üç dil: Türkçe, İngilizce, Japonca | Var | Var | `scripts/check-translations.py` eksik metin bırakmaz. |

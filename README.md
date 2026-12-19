@@ -57,7 +57,8 @@ It is built for e-ink. No shadows, no animations, nothing floating over the page
 - Read-aloud from the first line on screen, one sentence at a time, with the sentence marked on the page
 - A natural voice made on the device on Android; Premium and Siri voices on iPhone and iPad
 - Keeps reading with the screen off; pause from the notification, headphones or lock screen
-- Stop at the end of a chapter with the voice fading out, or set a sleep timer
+- A one-sentence view: the sentence being read stands alone in large type in the middle of the screen, the one before it faint above it — for listening from across the room or reading along
+- Speed from 0.8× to 2×; stop at the end of a chapter with the voice fading out, or after 15, 30 or 60 minutes
 
 **Translate and look up**
 - Offline translation of a selection or a whole page (ML Kit on Android, Apple Translation on iOS)
@@ -67,6 +68,10 @@ It is built for e-ink. No shadows, no animations, nothing floating over the page
 - Optional sync of your library, positions, marks and notebooks to your own Google Drive (Android) or iCloud (iPhone and iPad). Fumiha has no server of its own
 - Send a book to a nearby device with no Wi-Fi around: scan a QR code and the file goes over a direct, encrypted connection (between iPhone and iPad over Multipeer)
 - Backup and restore of everything you read and wrote, in one file both platforms open
+
+**Keep track**
+- Reading statistics for today, this week and all time: minutes read, books finished and time per book
+- A daily reading goal, also on the Apple Watch
 
 **Yours**
 - No Fumiha account, no ads, no tracking
@@ -78,6 +83,12 @@ It is built for e-ink. No shadows, no animations, nothing floating over the page
   <img src="docs/images/en-03.jpg" width="31%" alt="Selection strip">
   <img src="docs/images/en-05.jpg" width="31%" alt="Vertical Japanese">
   <img src="docs/images/en-06.jpg" width="31%" alt="Reader menu">
+</p>
+
+<p align="center">
+  <img src="docs/images/en-08.jpg" width="31%" alt="One-sentence view">
+  <img src="docs/images/en-10.jpg" width="31%" alt="Send to a nearby device">
+  <img src="docs/images/en-09.jpg" width="31%" alt="Reading statistics">
 </p>
 
 ## Home screen
@@ -93,16 +104,46 @@ Pick up where you left off without opening the app. The cards come in the sizes 
 
 The Apple app shares the library, reader controls and notebook with Android through Kotlin and Compose Multiplatform, and uses Apple's own frameworks for pages, text recognition, speech, translation and the Apple Pencil. What each platform has is set out in the [feature table](docs/ozellik-tablosu.md); how the iOS app is built is in [docs/ios.md](docs/ios.md).
 
+### iPhone
+
+The same library, reader and notebook on a phone, with read-aloud in the one-sentence view and a book sent to a nearby device by QR code.
+
 <p align="center">
-  <img src="docs/images/ios/iphone-01.jpg" width="31%" alt="Library">
-  <img src="docs/images/ios/iphone-02.jpg" width="31%" alt="Writing in the margins">
-  <img src="docs/images/ios/iphone-03.jpg" width="31%" alt="Marking a passage">
+  <img src="docs/images/ios/iphone-01.jpg" width="24%" alt="Library">
+  <img src="docs/images/ios/iphone-02.jpg" width="24%" alt="Reading">
+  <img src="docs/images/ios/iphone-03.jpg" width="24%" alt="Notebook with the pen">
 </p>
 
 <p align="center">
-  <img src="docs/images/ios/iphone-04.jpg" width="31%" alt="Quotes and handwriting">
-  <img src="docs/images/ios/iphone-05.jpg" width="31%" alt="Vertical Japanese">
-  <img src="docs/images/ios/iphone-06.jpg" width="31%" alt="Reader menu">
+  <img src="docs/images/ios/iphone-04.jpg" width="24%" alt="Listening one sentence at a time">
+  <img src="docs/images/ios/iphone-05.jpg" width="24%" alt="Vertical Japanese">
+  <img src="docs/images/ios/iphone-06.jpg" width="24%" alt="Sending a book nearby">
+</p>
+
+### iPad
+
+With the Apple Pencil, the book and its notebook side by side.
+
+<p align="center">
+  <img src="docs/images/ios/ipad-01.jpg" width="31%" alt="Library">
+  <img src="docs/images/ios/ipad-02.jpg" width="31%" alt="Writing in the margins">
+  <img src="docs/images/ios/ipad-03.jpg" width="31%" alt="Marking a passage">
+</p>
+
+<p align="center">
+  <img src="docs/images/ios/ipad-04.jpg" width="31%" alt="Quotes and handwriting">
+  <img src="docs/images/ios/ipad-05.jpg" width="31%" alt="Vertical Japanese">
+  <img src="docs/images/ios/ipad-06.jpg" width="31%" alt="Reader menu">
+</p>
+
+### Apple Watch
+
+The watch turns the pages of the book open on the iPhone and shows today's reading against your daily goal, the week and your reading streak.
+
+<p align="center">
+  <img src="docs/images/ios/watch-01.jpg" width="22%" alt="Turning pages from the watch">
+  <img src="docs/images/ios/watch-02.jpg" width="22%" alt="Today's reading against the daily goal">
+  <img src="docs/images/ios/watch-03.jpg" width="22%" alt="Reading statistics">
 </p>
 
 ## Install
