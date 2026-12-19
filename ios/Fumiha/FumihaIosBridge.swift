@@ -1642,7 +1642,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 activeOpenedDocument = nil
                 refreshCatalog()
                 publishWatchRemoteState()
-            } else {
+            } else if nextState.s(path: "screen", default: "") == "reader" {
+                // The state keeps the last book read after its reader is left. Only a step that
+                // lands in the reader opens it: Settings reached from the library is not one.
                 let nextBook = nextState.i(path: "r.book", default: 0)
                 if nextBook > 0 && nextBook != activeBookUiId {
                     openBook(uiId: nextBook)
