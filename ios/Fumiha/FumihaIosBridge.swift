@@ -133,6 +133,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     private let icloud = ICloudSync()
     private var nearbySender: NearbyShare.Sender?
+    private var spokenOrder: [String] = []
     private var icloudSyncing = false
     private var pickerMode: PickerMode?
 
@@ -1320,6 +1321,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         case "ttsSkip":
             speaker.skip(payload == "-1" ? -1 : 1)
+            return true
+        case "ttsHold":
+            // A long press in the single-sentence view: the reading stops and the page comes back
+            // with the sentence underlined, to be chosen there for a highlight, a note or a copy.
+            if !speaker.paused { speaker.togglePause() }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["r.ttsSingle": false]
+            ))
             return true
         case "ttsSpeed":
             if let speed = Double(payload) { speaker.setSpeed(speed) }
@@ -3176,6 +3185,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                                speed: speaker.speed, sleep: Int32(speaker.sleepMinutes), voice: speaker.voiceID, name: name)
     }
 
+    /// The sentence being read, whole, and the one before it in the book, for the single-sentence view.
+    private func showSpokenSentence(_ text: String) {
+        let previous: String?
+        if let seen = spokenOrder.lastIndex(of: text) {
+            previous = seen > 0 ? spokenOrder[seen - 1] : nil
+        } else {
+            previous = spokenOrder.last
+            spokenOrder.append(text)
+            if spokenOrder.count > 200 { spokenOrder.removeFirst() }
+        }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(), updates: ["r.ttsFull": text, "r.ttsPrev": previous ?? ""]
+        ))
+    }
+
     private func showSentence(_ number: Int, words: PageWords, range: NSRange?) {
         speechTarget = nil
         defer { activeHostView?.showHighlights(selection: pdfSelection, speech: speechTarget) }
@@ -3183,6 +3207,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             activeHostView?.flowWebView.setSpeech(nil)
             return
         }
+        showSpokenSentence((words.text as NSString).substring(with: range))
         let state = controller.currentState()
         if number != state.i(path: "r.page", default: 1) {
             currentRegionIndex = 0

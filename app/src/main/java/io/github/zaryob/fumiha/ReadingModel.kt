@@ -1072,6 +1072,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "ttsPause" -> toggleSpeechPause()
             "ttsSkip" -> payload.toIntOrNull()?.let(::skipSpeech)
+            "ttsHold" -> holdSpokenSentence()
             "ttsSpeed" -> payload.toDoubleOrNull()?.let(::setSpeechSpeed)
             "ttsVoices" -> showVoices()
             "showLicenses" -> showLicenses(payload)
@@ -3893,6 +3894,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    /** The sentence being read, whole, and the one before it, for the single-sentence view. */
+    private fun showSpokenSentence(text: String) {
+        // The one before it in the book, also when the reader went back to it.
+        val seen = spokenOrder.lastIndexOf(text)
+        val previous = if (seen >= 0) spokenOrder.getOrNull(seen - 1) else spokenOrder.lastOrNull().also {
+            spokenOrder += text
+            if (spokenOrder.size > 200) spokenOrder.removeAt(0)
+        }
+        state = state.update(
+            "r.ttsSentence" to text.take(120),
+            "r.ttsFull" to text,
+            "r.ttsPrev" to previous.orEmpty(),
+        )
+    }
+
+    private val spokenOrder = ArrayList<String>()
+
+    /**
+     * A long press in the single-sentence view: the reading stops, the page comes back and the
+     * sentence is chosen on it, so the usual menu offers to highlight it, note it or copy it.
+     */
+    private fun holdSpokenSentence() {
+        val sentence = state.s("r.ttsFull")
+        if (sentence.isEmpty()) return
+        setSpeechPaused(true)
+        state = state.update("r.ttsSingle" to false)
+        beginSelection(textFocus?.takeIf { it.text.isNotBlank() } ?: TextTarget(state.i("r.page"), sentence))
+    }
+
     /** One sentence to read, in the chapter file or on the page [place]. One that stands [before] the place the reading starts is only gone back to. */
     private class Spoken(private val printed: String, private val locale: Locale, val place: String, val before: Boolean, val onStart: () -> SpeechProgress?) {
         /** Worked out when it is spoken, so that a name corrected while the book is read is heard at once. */
@@ -3910,7 +3940,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         suspend fun say(text: String, place: String, begin: Int = 0, onStart: (SpeechSegment) -> SpeechProgress?) {
             for (segment in speechSegments(text, locale)) {
                 send(Spoken(segment.text, locale, place, before = segment.start < begin) {
-                    state = state.update("r.ttsSentence" to segment.text.take(120))
+                    showSpokenSentence(segment.text)
                     onStart(segment)
                 })
             }
@@ -3923,7 +3953,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 pdfTextReader.speechPages(book, active, firstPage, locale, selected).collect { page ->
                     for (sentence in page) {
                         send(Spoken(sentence.text, locale, "${sentence.page}", sentence.before) {
-                            state = state.update("r.ttsSentence" to sentence.text.take(120))
+                            showSpokenSentence(sentence.text)
                             fun show(part: PdfSpeechSentence) {
                                 state = state.update("r.ttsSource" to if (part.recognized) "ocr" else "embedded")
                                 if (part.page != state.i("r.page")) navigate("jump:" + part.page, following = true)
@@ -4209,7 +4239,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     sleepTimer?.cancel()
                     quietSpeech()
                     textFocus = null
-                    state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null, "r.ttsOptions" to false, "r.ttsWaiting" to false)
+                    state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null, "r.ttsOptions" to false, "r.ttsWaiting" to false, "r.ttsFull" to null, "r.ttsPrev" to null, "r.ttsSingle" to false)
                 }
             }
         }
@@ -4310,7 +4340,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (state.b("r.tts") || state.b("r.ttsPaused")) {
             quietSpeech()
             textFocus = null
-            state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null, "r.ttsOptions" to false, "r.ttsWaiting" to false)
+            state = state.update("r.tts" to false, "r.ttsPaused" to false, "r.sleep" to 0, "r.ttsSource" to null, "r.ttsSentence" to null, "r.ttsOptions" to false, "r.ttsWaiting" to false, "r.ttsFull" to null, "r.ttsPrev" to null, "r.ttsSingle" to false)
         }
     }
 

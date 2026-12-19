@@ -480,6 +480,10 @@ private fun ReadingScreen(
                 } else if (selection in listOf("dict", "note", "foot")) {
                     SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
+                if (tts && !(live && menu) && state.b("r.ttsSingle")) {
+                    // Over the page, which stays where the sentence is; the bar stays below it.
+                    SingleSentenceView(state, Modifier.fillMaxSize().padding(bottom = 96.dp))
+                }
                 if (tts && !(live && menu)) {
                     // In the place of the status row, so it hides no line of the page being read.
                     TtsBar(state, Modifier.align(Alignment.BottomCenter).then(if (live) Modifier else Modifier.offset(y = -statusHeight)))
@@ -1115,6 +1119,11 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
                 SpeechButton(if (paused) "play" else "pause",
                     stringResource(if (paused) Res.string.tools_speech_resume else if (state.b("r.ttsWaiting")) Res.string.tools_speech_making else Res.string.tools_speech_pause), "ttsPause", cell, main = true, ink = ink)
                 SpeechButton("nextch", stringResource(Res.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(Res.string.tools_speech_ahead), ink = ink)
+                // One sentence alone on the screen, or back to the page with it underlined.
+                val single = state.b("r.ttsSingle")
+                SpeechButton(if (single) "page" else "aa",
+                    stringResource(if (single) Res.string.tools_speech_page else Res.string.tools_speech_single),
+                    "tog:r.ttsSingle", cell, ink = ink)
                 SpeechButton(null, stringResource(Res.string.tools_speech_options), "tog:r.ttsOptions", cell,
                     sign = speedText(state.n("r.speed", 1.0)), active = options, short = stringResource(Res.string.tools_speech_speed), ink = ink)
             }
