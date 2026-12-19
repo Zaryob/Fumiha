@@ -19,11 +19,11 @@ class CoreUiCommonTest {
 
     @Test
     fun templateCatalogMatchesEngineIds() {
-        assertEquals(31, BuiltInPaperTemplateCatalog.size)
+        assertEquals(33, BuiltInPaperTemplateCatalog.size)
         assertEquals(BuiltInPaperTemplateIds, BuiltInPaperTemplateCatalog.map { it.id }.toSet() - COVER_NONE_ID)
-        assertEquals("Noktalı 1", paperTemplateLabel("dot"))
-        assertEquals("Özel Ad", paperTemplateLabel("custom:1") { "Özel Ad" })
-        assertEquals("Özel Şablon", paperTemplateLabel("custom:1"))
+        // Built-in papers are named from the string resources; a paper of the reader's own has no such name.
+        assertEquals(true, paperTemplateLabelRes("dot") != null)
+        assertEquals(null, paperTemplateLabelRes("custom:1"))
     }
 
     @Test
