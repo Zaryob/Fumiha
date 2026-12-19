@@ -4,13 +4,15 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
-## Unreleased
+## v1.0.0 — 2026-12-19
 
+- Ship Drive sync on Android and iCloud sync on Apple devices; a release is not built without the Google client.
+- Offer sync only over the library, name only the device's own provider, and ask before deleting the synced copy.
 - Prepare a chapter's speech as media processing on Android 15.
-- Give the iPhone app iCloud and leave to join a hotspot.
-- Stop a release build that has no Google client.
+- Give the iPhone app iCloud and leave to join a sender's hotspot.
+- Show the word a search found, and as many results as fit; keep quoted words whole in the list of marks.
+- Leave the veil off dialogs on e-ink; say when a device holds the screen's direction.
 - Record the four decisions for 1.0.0 and the account steps they need.
-- Set the version to 0.11.1.
 
 ## v0.11.0 — 2026-12-19
 
