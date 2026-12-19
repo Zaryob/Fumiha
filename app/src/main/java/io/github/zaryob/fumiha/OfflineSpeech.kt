@@ -35,6 +35,9 @@ internal interface SpeechEngine : Closeable {
     /** Reads on at [speed] without starting over, and says whether it can. */
     fun changeSpeed(speed: Float): Boolean = false
 
+    /** How loud, from 0 to 1, for the sleep timer's fade; a device voice takes it from the next sentence. */
+    var volume: Float
+
     /** Falls silent and forgets what waits; everything waiting reports false. */
     fun interrupt()
 }
@@ -53,6 +56,8 @@ internal fun deviceEngines(context: Context): List<DeviceEngine> {
 
 /** Speaks with [engineId], or with the engine chosen in Android's settings when it is null or gone. */
 internal class OfflineSpeech(context: Context, engineId: String? = null) : SpeechEngine {
+    override var volume: Float = 1f
+
     private val ready = CompletableDeferred<Int>()
     private val engine = TextToSpeech(context.applicationContext, { status -> ready.complete(status) }, engineId)
     private val main = Handler(Looper.getMainLooper())
@@ -127,7 +132,8 @@ internal class OfflineSpeech(context: Context, engineId: String? = null) : Speec
         val entry = Queued(text.lastIndex, onProgress, onStart)
         queued[id] = entry
         if (speed != rate && engine.setSpeechRate(speed) == TextToSpeech.SUCCESS) rate = speed
-        if (engine.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) finish(id, false)
+        val params = if (volume < 1f) android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) } else null
+        if (engine.speak(text, TextToSpeech.QUEUE_ADD, params, id) != TextToSpeech.SUCCESS) finish(id, false)
         return entry.done
     }
 

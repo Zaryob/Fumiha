@@ -105,6 +105,12 @@ internal class NeuralSpeech(
     private val soft: () -> Boolean = { false },
     private val onWaiting: (Boolean) -> Unit = {},
 ) : SpeechEngine {
+    override var volume: Float = 1f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            runCatching { track?.setVolume(field) }
+        }
+
     /** A sentence to be spoken. */
     private class Entry(val text: String, val onProgress: ((Int) -> Unit)?, val onStart: (() -> Unit)?) {
         val done = CompletableDeferred<Boolean>()

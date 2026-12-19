@@ -101,6 +101,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -4322,14 +4323,41 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         viewModelScope.launch { runCatching { navigator.evaluateJavascript(EPUB_SPEECH_QUIET) } }
     }
 
+    /**
+     * Stops the reading after [minutes], or with [SLEEP_CHAPTER] where the chapter ends. The voice
+     * grows quieter before it stops, and the place it stopped at is kept as the reading position.
+     */
     private fun setSleepTimer(minutes: Int) {
         if (narration?.isActive != true) return
         sleepTimer?.cancel()
+        speechEngine?.volume = 1f
         state = state.update("r.sleep" to minutes)
         if (minutes > 0) sleepTimer = viewModelScope.launch {
-            delay(minutes * 60_000L)
-            stopSpeech()
+            delay((minutes * 60_000L - SLEEP_FADE_MS).coerceAtLeast(0L))
+            fadeAndStop(SLEEP_FADE_MS)
+        } else if (minutes == SLEEP_CHAPTER) sleepTimer = viewModelScope.launch {
+            val chapters = state.document.chapters
+            if (chapters.isEmpty()) return@launch
+            fun chapter(page: Int) = chapters.indexOfLast { it.page <= page }
+            val reading = chapter(state.i("r.page"))
+            val lastPage = (chapters.getOrNull(reading + 1)?.page ?: (state.document.pages + 1)) - 1
+            // Quieter on the chapter's last page; the voice stops as the next chapter begins.
+            snapshotFlow { state.i("r.page") }.first { it >= lastPage || chapter(it) != reading }
+            speechEngine?.volume = 0.6f
+            snapshotFlow { state.i("r.page") }.first { chapter(it) != reading }
+            fadeAndStop(SLEEP_CHAPTER_FADE_MS)
         }
+    }
+
+    private suspend fun fadeAndStop(duration: Long) {
+        val engine = speechEngine
+        val from = engine?.volume ?: 1f
+        for (step in 1..SLEEP_FADE_STEPS) {
+            engine?.volume = from * (1f - step.toFloat() / SLEEP_FADE_STEPS)
+            delay(duration / SLEEP_FADE_STEPS)
+        }
+        stopSpeech()
+        engine?.volume = 1f
     }
 
     private fun stopSpeech() {
@@ -6605,4 +6633,9 @@ private const val FASTER_VOICE_OFFERED = "speech.fasterAsked"
 private const val SETTINGS_CHANGED_AT = "sync.settingsAt"
 /** The automatic syncs on opening and leaving the app come no closer together than this. */
 private const val DRIVE_QUIET_GAP_MS = 2 * 60_000L
+/** The sleep timer's choice that stops the reading where the chapter ends. */
+internal const val SLEEP_CHAPTER = -1
+private const val SLEEP_FADE_MS = 20_000L
+private const val SLEEP_CHAPTER_FADE_MS = 1_500L
+private const val SLEEP_FADE_STEPS = 10
 private const val DRIVE_LEAVING_GAP_MS = 15_000L

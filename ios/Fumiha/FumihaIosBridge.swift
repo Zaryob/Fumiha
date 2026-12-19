@@ -134,6 +134,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private let icloud = ICloudSync()
     private var nearbySender: NearbyShare.Sender?
     private var spokenOrder: [String] = []
+    private var sleepChapter: Int?
     private var icloudSyncing = false
     private var pickerMode: PickerMode?
 
@@ -1334,7 +1335,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if let speed = Double(payload) { speaker.setSpeed(speed) }
             return true
         case "ttsSleep":
-            speaker.setSleep(Int(payload) ?? 0)
+            let minutes = Int(payload) ?? 0
+            speaker.setSleep(minutes)
+            sleepChapter = minutes == -1 ? chapterIndex(Int(state.i(path: "r.page", default: 1))) : nil
             return true
         case "exportNotes", "exportSelectedNotes":
             handleNotesExportAction(selectedOnly: command == "exportSelectedNotes", state: state)
@@ -3186,6 +3189,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     /// The sentence being read, whole, and the one before it in the book, for the single-sentence view.
+    /// The chapter the reader is in, from the contents, or nil when the book has none.
+    private func chapterIndex(_ page: Int) -> Int? {
+        let chapters = controller.currentState().document.chapters
+        guard !chapters.isEmpty else { return nil }
+        return chapters.lastIndex { Int($0.page) <= page } ?? 0
+    }
+
     private func showSpokenSentence(_ text: String) {
         let previous: String?
         if let seen = spokenOrder.lastIndex(of: text) {
@@ -3209,6 +3219,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         showSpokenSentence((words.text as NSString).substring(with: range))
         let state = controller.currentState()
+        // The sleep timer set to the chapter's end: the voice fades as the next chapter begins.
+        if let chapter = sleepChapter, speaker.sleepMinutes == -1, let now = chapterIndex(number), now != chapter {
+            sleepChapter = nil
+            let speaker = speaker
+            Task { await speaker.fadeAndStop(over: 1.5) }
+        }
         if number != state.i(path: "r.page", default: 1) {
             currentRegionIndex = 0
             controller.replaceState(next: FumihaIosRootKt.updatePageInState(state: state, page: Int32(number), bookmarks: nil))

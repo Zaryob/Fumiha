@@ -1195,8 +1195,15 @@ private fun SpeechOptions(state: UiState) {
             }
         }
         LabeledChoices(stringResource(Res.string.tools_speech_sleep)) { modifier ->
-            Segment(listOf(0, 15, 30, 60).map {
-                Choice(if (it == 0) tr("Kapalı") else stringResource(Res.string.tools_sleep_minutes, it), "ttsSleep:$it", it == minutes)
+            // Where the chapter ends, when the book has chapters to end.
+            val choices = listOf(0, 15, 30, 60) + if (state.document.chapters.isNotEmpty()) listOf(-1) else emptyList()
+            Segment(choices.map {
+                val label = when (it) {
+                    0 -> tr("Kapalı")
+                    -1 -> stringResource(Res.string.tools_sleep_chapter)
+                    else -> stringResource(Res.string.tools_sleep_minutes, it)
+                }
+                Choice(label, "ttsSleep:$it", it == minutes)
             }, modifier)
         }
         MenuListRow(label = stringResource(Res.string.tools_speech_voices), action = "ttsVoices", trailing = "${state.s("r.voice.name")} ›".trim(), lastRow = true)

@@ -40,6 +40,8 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var sessionActive = false
     private(set) var paused = false
     private(set) var sleepMinutes = 0
+    /// How loud the next sentence is, for the sleep timer's fade.
+    var volume: Float = 1
     private(set) var speed = 1.0
     private(set) var voiceID: String
     var active: Bool { source != nil }
@@ -257,16 +259,31 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         changed()
     }
 
+    /// Stops after `minutes`, or with -1 where the chapter ends (the bridge sees the chapter change
+    /// and calls `fadeAndStop`). The voice grows quieter before it stops.
     func setSleep(_ minutes: Int) {
         timer?.cancel()
-        sleepMinutes = max(0, min(60, minutes))
+        volume = 1
+        sleepMinutes = minutes == -1 ? -1 : max(0, min(60, minutes))
         if sleepMinutes > 0 {
             timer = Task { [weak self, sleepMinutes] in
-                try? await Task.sleep(for: .seconds(sleepMinutes * 60))
-                if !Task.isCancelled { self?.stop() }
+                try? await Task.sleep(for: .seconds(max(0, sleepMinutes * 60 - 20)))
+                if !Task.isCancelled { await self?.fadeAndStop(over: 20) }
             }
         }
         changed()
+    }
+
+    /// Lowers the voice step by step over `seconds`, a sentence at a time, then stops.
+    func fadeAndStop(over seconds: Double) async {
+        let start = volume
+        for step in 1...10 {
+            volume = start * (1 - Float(step) / 10)
+            try? await Task.sleep(for: .seconds(seconds / 10))
+            if Task.isCancelled { return }
+        }
+        stop()
+        volume = 1
     }
 
     private func play() {
@@ -330,6 +347,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         if !useAssistive || abs(speed - 1.0) >= 0.01 {
             sentence.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
         }
+        sentence.volume = volume
         sentence.preUtteranceDelay = index == 0 ? 0 : 0.04
         let next = sentences.indices.contains(index + 1) ? sentences[index + 1].location : words.text.utf16.count
         let gap = NSRange(location: NSMaxRange(range), length: max(0, next - NSMaxRange(range)))
