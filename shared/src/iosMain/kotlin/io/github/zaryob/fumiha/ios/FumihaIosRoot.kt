@@ -868,6 +868,7 @@ private fun FumihaIosAppRoot(
                 }
                 io.github.zaryob.fumiha.prototype.library.BookOpeningOverlay()
                 io.github.zaryob.fumiha.prototype.library.NearbyReceiveDialog(state)
+                io.github.zaryob.fumiha.prototype.library.SyncOfferDialog(state)
                 controller.voices?.let {
                     DeviceVoicesPage(
                         voices = it,

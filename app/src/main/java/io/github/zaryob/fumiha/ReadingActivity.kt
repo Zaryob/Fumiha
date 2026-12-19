@@ -588,6 +588,7 @@ class ReadingActivity : FragmentActivity() {
                             Row(
                                 Modifier
                                     .align(Alignment.BottomCenter)
+                        io.github.zaryob.fumiha.prototype.library.SyncOfferDialog(state)
                                     .padding(horizontal = 16.dp, vertical = 20.dp)
                                     .widthIn(max = 520.dp)
                                     .clip(RoundedCornerShape(10.dp))
@@ -957,7 +958,9 @@ class ReadingActivity : FragmentActivity() {
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> {
                 model.selectedText()?.let { text ->
+            action == "sync:later" -> model.settleSyncOffer()
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(
+                model.settleSyncOffer()
                         ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
                     )
                 }

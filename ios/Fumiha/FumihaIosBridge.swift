@@ -680,6 +680,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             updates: [
                 "sync.icloud.available": icloud.available,
                 "sync.icloud.on": icloud.enabled,
+                // Asked once, and only while there is somewhere to sync to and nothing is connected.
+                "sync.offer": icloud.available && !icloud.enabled && !defaults.bool(forKey: "sync.offered"),
                 "sync.icloud.last": last,
             ]
         ))
@@ -1034,8 +1036,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "sync":
             switch payload {
+            case "later":
+                defaults.set(true, forKey: "sync.offered")
+                showSyncState()
             case "icloud":
+                defaults.set(true, forKey: "sync.offered")
                 icloud.enabled = true
+                showSyncState()
                 syncICloud(quiet: false)
             case "icloudForget":
                 let icloud = icloud

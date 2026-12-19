@@ -81,6 +81,11 @@
     <string name="catalog_sync_turn_on">オンにする</string>
     <string name="catalog_sync_icloud_off">オフにして削除</string>
     <string name="catalog_sync_icloud_off_help">iCloud のコピーを削除します。この端末のデータはそのまま残ります。</string>
+    <string name="catalog_sync_offer_title">読書の記録を端末間でそろえますか？</string>
+    <string name="catalog_sync_offer_help">本はそれぞれの端末に残ります。あとから設定で接続・解除できます。</string>
+    <string name="catalog_sync_offer_google">Google で接続</string>
+    <string name="catalog_sync_offer_icloud">iCloud で接続</string>
+    <string name="catalog_sync_offer_later">今はしない</string>
     <string name="nearby_title">近くの端末に送る</string>
     <string name="nearby_help">もう一方の端末のカメラをこのコードに向けてください。本はこの Wi-Fi で直接届き、このコードの鍵でしか開けません。サーバーは通りません。</string>
     <string name="nearby_sent">%1$d 台に送信しました</string>

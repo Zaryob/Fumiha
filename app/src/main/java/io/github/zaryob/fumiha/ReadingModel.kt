@@ -5113,11 +5113,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "sync.last" to if (last > 0L) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)) else "",
         )
     }
+    /** The question about syncing is asked once; answering it either way settles it. */
+    fun settleSyncOffer() {
+        preferences.edit().putBoolean(SYNC_OFFERED, true).apply()
+        showDriveState()
+    }
+
 
     private fun saveDefaultAppearance() {
         val book = readingBook?.takeIf {
             it.format.isReflowable
         } ?: return
+            "sync.offer" to (drive.available && !drive.connected && !preferences.getBoolean(SYNC_OFFERED, false)),
         preferences.edit {
             for (key in epubAppearanceDefaults.keys) putString(key, state.value(key).toString())
         }
@@ -6519,6 +6526,7 @@ private const val SPEED_SETTLE_MS = 500L
 private const val PASSAGE_SEARCH_LIMIT = 80
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
+private const val SYNC_OFFERED = "sync.offered"
 private const val INK_PDF_EXPORT_BOOK = "inkPdfExportBook"
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
 private const val STUDY_EXPORT_NOTEBOOK = "studyExportNotebook"

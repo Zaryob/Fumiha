@@ -80,6 +80,11 @@
     <string name="catalog_sync_turn_on">Turn on</string>
     <string name="catalog_sync_icloud_off">Turn off and delete</string>
     <string name="catalog_sync_icloud_off_help">Deletes the copy in iCloud. What is on this device stays.</string>
+    <string name="catalog_sync_offer_title">Keep your reading alike on your devices?</string>
+    <string name="catalog_sync_offer_help">Books stay on each device. You can connect or disconnect later in Settings.</string>
+    <string name="catalog_sync_offer_google">Connect with Google</string>
+    <string name="catalog_sync_offer_icloud">Connect with iCloud</string>
+    <string name="catalog_sync_offer_later">Not now</string>
     <string name="nearby_title">Send to a nearby device</string>
     <string name="nearby_help">On the other device, point the camera at this code. The book goes straight there over this Wi-Fi, sealed with a key only this code holds; it never passes through a server.</string>
     <string name="nearby_sent">Sent to %1$d device(s)</string>
