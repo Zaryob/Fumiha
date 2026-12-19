@@ -1319,14 +1319,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         case "ttsPause":
             speaker.togglePause()
+            listeningTap()
             return true
         case "ttsSkip":
             speaker.skip(payload == "-1" ? -1 : 1)
+            listeningTap()
             return true
         case "ttsHold":
             // A long press in the single-sentence view: the reading stops and the page comes back
             // with the sentence underlined, to be chosen there for a highlight, a note or a copy.
             if !speaker.paused { speaker.togglePause() }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
                 state: controller.currentState(), updates: ["r.ttsSingle": false]
             ))
@@ -3188,6 +3191,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let name = speaker.voiceName
         controller.speechState(active: speaker.active, paused: speaker.paused, waiting: speaker.waiting,
                                speed: speaker.speed, sleep: Int32(speaker.sleepMinutes), voice: speaker.voiceID, name: name)
+    }
+
+    /// A light tap under the finger as the listening controls answer, as the system's own players do.
+    private func listeningTap() {
+        let feedback = UIImpactFeedbackGenerator(style: .light)
+        feedback.impactOccurred()
     }
 
     /// The sentence being read, whole, and the one before it in the book, for the single-sentence view.

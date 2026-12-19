@@ -37,6 +37,8 @@ import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.reader.resources.*
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import io.github.zaryob.fumiha.prototype.ui.Motion
+import io.github.zaryob.fumiha.prototype.ui.motionSpec
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import org.jetbrains.compose.resources.stringResource
 
@@ -81,7 +83,10 @@ fun SingleSentenceView(state: UiState, modifier: Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             if (vertical) {
-                VerticalSentence(sentence, ink, if (eink) 30f else 26f, maxWidth, maxHeight)
+                // One sentence gives way to the next softly; at once on e-ink.
+                androidx.compose.animation.Crossfade(sentence, animationSpec = motionSpec(Motion.SHORT, Motion.Standard)) { shown ->
+                    VerticalSentence(shown, ink, if (eink) 30f else 26f, maxWidth, maxHeight)
+                }
                 return@BoxWithConstraints
             }
             val measurer = rememberTextMeasurer()
@@ -101,11 +106,13 @@ fun SingleSentenceView(state: UiState, modifier: Modifier) {
                 }
                 fs
             }
-            BasicText(
-                sentence,
-                style = TextStyle(color = ink, fontSize = size.sp, fontFamily = FontFamily.Serif,
-                    textAlign = TextAlign.Center, lineHeight = 1.42.em),
-            )
+            androidx.compose.animation.Crossfade(sentence to size, animationSpec = motionSpec(Motion.SHORT, Motion.Standard)) { (shown, shownSize) ->
+                BasicText(
+                    shown,
+                    style = TextStyle(color = ink, fontSize = shownSize.sp, fontFamily = FontFamily.Serif,
+                        textAlign = TextAlign.Center, lineHeight = 1.42.em),
+                )
+            }
         }
     }
     // The three places to touch, over the text, and a long press anywhere on it.

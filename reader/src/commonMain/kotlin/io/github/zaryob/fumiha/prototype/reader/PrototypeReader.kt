@@ -112,6 +112,9 @@ import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.InkSecondary
 import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
 import io.github.zaryob.fumiha.prototype.ui.pageTurn
+import io.github.zaryob.fumiha.prototype.ui.Motion
+import io.github.zaryob.fumiha.prototype.ui.motionSpec
+import androidx.compose.animation.togetherWith
 import io.github.zaryob.fumiha.prototype.ui.appearSoftly
 import io.github.zaryob.fumiha.prototype.ui.MirroredRow
 import io.github.zaryob.fumiha.prototype.ui.Paper
@@ -1174,8 +1177,21 @@ private fun SpeechButton(
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
-            if (icon != null) Icon(icon, Modifier.size(if (main) 28.dp else 24.dp), ink)
-            else Text(sign, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            // Play and pause turn into each other: the old sign shrinks away as the new one grows.
+            val moving = io.github.zaryob.fumiha.prototype.ui.LocalMotion.current
+            androidx.compose.animation.AnimatedContent(
+                icon,
+                transitionSpec = {
+                    (androidx.compose.animation.fadeIn(motionSpec(moving, Motion.QUICK, Motion.Enter)) +
+                        androidx.compose.animation.scaleIn(motionSpec(moving, Motion.SHORT, Motion.Enter), initialScale = 0.6f)) togetherWith
+                        (androidx.compose.animation.fadeOut(motionSpec(moving, Motion.QUICK, Motion.Exit)) +
+                            androidx.compose.animation.scaleOut(motionSpec(moving, Motion.QUICK, Motion.Exit), targetScale = 0.6f))
+                },
+                contentAlignment = Alignment.Center,
+            ) { shown ->
+                if (shown != null) Icon(shown, Modifier.size(if (main) 28.dp else 24.dp), ink)
+                else Text(sign, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
         Text(shown, color = ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
             fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium, overflow = TextOverflow.Ellipsis)
