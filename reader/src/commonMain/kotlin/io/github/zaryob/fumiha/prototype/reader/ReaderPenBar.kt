@@ -570,12 +570,14 @@ fun NotePenBar(
             .border(1.5.dp, Ink, BarShape)
             .consumeBackgroundTaps()
             .testTag("note-pen-bar")
+        // Where the bar is longer than the screen, as on a small phone held sideways, it scrolls:
+        // the eraser and the way back are at its far end.
         if (vertical) {
-            Column(container.width(BarThickness).padding(vertical = BarItemGap), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)) { items() }
+            Column(container.width(BarThickness).verticalScroll(rememberScrollState()).padding(vertical = BarItemGap),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) { items() }
         } else {
-            Row(container.height(BarThickness).padding(horizontal = BarItemGap), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)) { items() }
+            Row(container.height(BarThickness).horizontalScroll(rememberScrollState()).padding(horizontal = BarItemGap),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) { items() }
         }
     }
     val options: @Composable () -> Unit = {
