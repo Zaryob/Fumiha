@@ -14,6 +14,10 @@ android {
     namespace = "io.github.zaryob.fumiha"
     compileSdk = 37
 
+    // The licence notices are kept once, with the shared reader, and packed from there: two copies
+    // had drifted apart, and the shorter one lacked the licence texts.
+    sourceSets["main"].assets.srcDir("../reader/src/commonMain/composeResources/files")
+
     defaultConfig {
         applicationId = "io.github.zaryob.fumiha"
         minSdk = 26
