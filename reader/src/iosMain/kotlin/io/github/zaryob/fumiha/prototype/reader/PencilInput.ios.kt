@@ -12,7 +12,12 @@ import androidx.compose.ui.viewinterop.UIKitView
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
+import kotlinx.cinterop.ObjCAction
+import platform.Foundation.NSSelectorFromString
 import platform.UIKit.UIEvent
+import platform.UIKit.UIGestureRecognizerStateCancelled
+import platform.UIKit.UIGestureRecognizerStateEnded
+import platform.UIKit.UIHoverGestureRecognizer
 import platform.UIKit.UITouch
 import platform.UIKit.UITouchTypePencil
 import platform.UIKit.UIView
@@ -33,7 +38,12 @@ internal enum class InkPhase { BEGIN, MOVE, PREDICT, END, CANCEL }
 
 /** Capture real Pencil samples without the interop delay for scroll views. Compose draws the same strokes as Android. */
 @Composable
-internal fun PencilInput(modifier: Modifier, onPoint: (InkPhase, PencilPoint) -> Unit) {
+internal fun PencilInput(
+    modifier: Modifier,
+    onPoint: (InkPhase, PencilPoint) -> Unit,
+    /** Where a Pencil held over the screen would touch it, or null once it is lifted away. */
+    onHover: (Offset?) -> Unit = {},
+) {
     val density = LocalDensity.current.density
     UIKitView(
         factory = { PencilView() },
@@ -42,6 +52,7 @@ internal fun PencilInput(modifier: Modifier, onPoint: (InkPhase, PencilPoint) ->
         update = {
             it.scale = density
             it.onPoint = onPoint
+            it.onHover = onHover
         },
     )
 }
@@ -49,11 +60,22 @@ internal fun PencilInput(modifier: Modifier, onPoint: (InkPhase, PencilPoint) ->
 private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     var scale = 1f
     var onPoint: (InkPhase, PencilPoint) -> Unit = { _, _ -> }
+    var onHover: (Offset?) -> Unit = {}
     private var active: UITouch? = null
 
     init {
         opaque = false
         multipleTouchEnabled = true
+        // An Apple Pencil held just above the screen of an iPad that senses it.
+        addGestureRecognizer(UIHoverGestureRecognizer(target = this, action = NSSelectorFromString("hovered:")))
+    }
+
+    @ObjCAction
+    fun hovered(recognizer: UIHoverGestureRecognizer) {
+        // A mouse or trackpad pointer hovers at no height; only the Pencil gets the preview.
+        val near = recognizer.zOffset > 0.0 && active == null &&
+            recognizer.state != UIGestureRecognizerStateEnded && recognizer.state != UIGestureRecognizerStateCancelled
+        onHover(if (near) recognizer.locationInView(this).useContents { Offset(x.toFloat() * scale, y.toFloat() * scale) } else null)
     }
 
     private fun UITouch.sample(): PencilPoint {
@@ -73,6 +95,7 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
             onPoint(InkPhase.CANCEL, it.sample())
         }
         active = touch
+        onHover(null)
         onPoint(InkPhase.BEGIN, touch.sample())
     }
 

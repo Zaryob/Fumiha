@@ -384,8 +384,18 @@ internal actual fun InkLayer(
             .onSizeChanged { canvasSize = it }
             .testTag(if (split) "reader-split-ink" else "reader-ink"),
     ) {
+        var hoverAt by remember { mutableStateOf<Offset?>(null) }
         if (enabled) key(gesture) {
-            PencilInput(Modifier.matchParentSize(), ::input)
+            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it })
+        }
+        // Before the Pencil touches, a ring the width and colour of the pen shows where it will write.
+        hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { at ->
+            Canvas(Modifier.matchParentSize()) {
+                val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat()).dp.toPx().coerceAtLeast(2.dp.toPx())
+                val ink = resolveDisplayInkColor(state.s("r.pen.color", "#1E1D1B"), colorScreen, nightMode)
+                drawCircle(ink.copy(alpha = 0.45f), radius = width / 2f + 1.dp.toPx(), center = at)
+                drawCircle(InkSecondary, radius = width / 2f + 3.dp.toPx(), center = at, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
         }
         Canvas(Modifier.matchParentSize()) {
             val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }

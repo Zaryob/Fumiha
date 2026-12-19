@@ -1,5 +1,6 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import io.github.zaryob.fumiha.prototype.ui.pageTurn
 import io.github.zaryob.fumiha.prototype.reader.resources.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -793,6 +794,9 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                         val bounds = if (canWrite) it.boundsInRoot() else null
                         if (book.penSheet != bounds) book.penSheet = bounds
                     }
+                    // A page turned, or a new one added, slides in; measured before it, so the pen's
+                    // place on the sheet is never thrown off by the motion.
+                    .pageTurn(book.pageIndex, "slide", rightToLeft = false)
                     .pointerInput(scale) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = true)

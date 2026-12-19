@@ -1,5 +1,8 @@
 package io.github.zaryob.fumiha.prototype.reader
 
+import io.github.zaryob.fumiha.prototype.ui.motionSpec
+import io.github.zaryob.fumiha.prototype.ui.Motion
+import androidx.compose.animation.animateContentSize
 import io.github.zaryob.fumiha.prototype.reader.resources.*
 
 import androidx.compose.ui.platform.LocalDensity
@@ -458,7 +461,10 @@ private fun PenStrip(
     val ends: @Composable () -> Unit = { (if (reversed) pinned.asReversed() else pinned).forEach { it() } }
     if (vertical) {
         Column(
-            container.width(BarThickness).heightIn(max = maxLength).padding(vertical = BarItemGap),
+            container.width(BarThickness).heightIn(max = maxLength)
+                // Opening the rest of the tools grows the bar instead of jumping to its new length.
+                .animateContentSize(motionSpec(Motion.SHORT, Motion.Standard))
+                .padding(vertical = BarItemGap),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
