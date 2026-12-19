@@ -575,6 +575,7 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        io.github.zaryob.fumiha.prototype.library.BookOpeningOverlay()
                         val dragQuote = model.activeScrapDragQuote()
                         ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
                             { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },

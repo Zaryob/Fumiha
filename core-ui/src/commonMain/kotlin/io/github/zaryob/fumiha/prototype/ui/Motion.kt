@@ -7,6 +7,9 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 
 /**
  * How things move on the screen, the same everywhere in the app: a few durations and three curves.
@@ -49,3 +52,18 @@ fun <T> motionSpec(duration: Int = Motion.SHORT, easing: Easing = Motion.Standar
 /** Whether the device's own setting asks apps to keep still. */
 @Composable
 expect fun systemReducesMotion(): Boolean
+
+/**
+ * Fades the thing in, rising a little, when it first appears: a badge on a cover, a row of a list as
+ * it scrolls into view. Where nothing may move it is simply there.
+ */
+@Composable
+fun Modifier.appearSoftly(rise: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
+    if (!LocalMotion.current) return this
+    val shown = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { shown.animateTo(1f, tween(Motion.SHORT, easing = Motion.Enter)) }
+    return graphicsLayer {
+        alpha = shown.value
+        translationY = (1f - shown.value) * rise.toPx()
+    }
+}
