@@ -78,6 +78,7 @@ import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
@@ -488,13 +489,21 @@ private fun ReadingScreen(
                 } else if (selection in listOf("dict", "note", "foot")) {
                     SelectionCard(state, Modifier.align(Alignment.BottomCenter).registerOverlayBounds("selectionCard"))
                 }
+                // As tall as the bar turns out: it is taller where its labels take two lines.
+                var speechBarHeight by remember { mutableStateOf(0) }
                 if (tts && !(live && menu) && state.b("r.ttsSingle")) {
-                    // Over the page, which stays where the sentence is; the bar stays below it.
-                    SingleSentenceView(state, Modifier.fillMaxSize().padding(bottom = 96.dp))
+                    // Over the page, which stays where the sentence is, down to the bar and no less:
+                    // a strip of the page left showing between the two looked like a fault.
+                    val bar = with(LocalDensity.current) { speechBarHeight.toDp() } + if (live) 0.dp else statusHeight
+                    SingleSentenceView(state, Modifier.fillMaxSize().padding(bottom = bar))
                 }
                 if (tts && !(live && menu)) {
                     // In the place of the status row, so it hides no line of the page being read.
-                    TtsBar(state, Modifier.align(Alignment.BottomCenter).then(if (live) Modifier else Modifier.offset(y = -statusHeight)))
+                    TtsBar(
+                        state,
+                        Modifier.align(Alignment.BottomCenter).then(if (live) Modifier else Modifier.offset(y = -statusHeight))
+                            .onSizeChanged { speechBarHeight = it.height },
+                    )
                 }
                 if (live && state.b("r.goto") && !state.liveNoteOpen()) {
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())

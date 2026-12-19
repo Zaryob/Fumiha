@@ -5866,6 +5866,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         epubLayout = null
         epubScreen = null
         epubScreenAsk?.cancel()
+        // The sentence shown above the one being read is the one before it in this book.
+        spokenOrder.clear()
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
         closeComparison()
         finishReadingSession()
