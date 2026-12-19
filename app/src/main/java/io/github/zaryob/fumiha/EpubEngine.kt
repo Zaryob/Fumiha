@@ -1,0 +1,325 @@
+package io.github.zaryob.fumiha
+
+import android.graphics.RectF
+import android.os.Bundle
+import android.util.Log
+import android.view.ActionMode
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.core.view.children
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.commitNow
+import io.github.zaryob.fumiha.prototype.data.UiState
+import java.io.File
+import kotlinx.coroutines.flow.StateFlow
+import org.readium.r2.navigator.DecorableNavigator
+import org.readium.r2.navigator.Decoration
+import org.readium.r2.navigator.HyperlinkNavigator
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.epub.css.FontStyle
+import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.services.content.Content
+import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.toAbsoluteUrl
+
+/**
+ * A place in an EPUB as the EPUB engine counts it. The reader keeps and hands back such places, and
+ * reads them through what follows only.
+ */
+internal typealias EpubPlace = Locator
+
+/** The number the place is counted by in the book, from 1. */
+internal val EpubPlace.position: Int? get() = locations.position
+
+/** The file of the book the place stands in. */
+internal val EpubPlace.file: String get() = href.toString()
+
+/** What a [PageGate] knows the file of the place by. */
+internal val EpubPlace.gatePage: Any get() = href
+
+/** How far into its file the place stands, from 0 to 1. */
+internal val EpubPlace.share: Double? get() = locations.progression
+
+/** The CSS selector of the element the place stands in, when the EPUB engine gave one. */
+internal val EpubPlace.selector: String? get() = locations.otherLocations["cssSelector"] as? String
+
+/** The words the place picks out, with the ones around them. */
+internal val EpubPlace.words: EpubWords
+    get() = EpubWords(text.before.orEmpty(), text.highlight.orEmpty(), text.after.orEmpty())
+
+/** The words the place picks out, null when it picks none. */
+internal val EpubPlace.picked: String? get() = text.highlight
+
+internal fun EpubPlace.inFileOf(other: EpubPlace): Boolean = href == other.href
+
+/** The same place picking out other words. */
+internal fun EpubPlace.withWords(before: String, picked: String, after: String): EpubPlace =
+    copy(text = Locator.Text(before = before, highlight = picked, after = after))
+
+/** The place as it is saved; [EpubDocument.restore] reads it back. */
+internal fun EpubPlace.encoded(): String = toJSON().toString()
+
+internal data class EpubWords(val before: String, val picked: String, val after: String)
+
+/** A piece of the book as it is read aloud: its words, none for a piece such as a picture, and where it stands. */
+internal class EpubSpoken(val text: String?, val place: EpubPlace)
+
+@OptIn(ExperimentalReadiumApi::class)
+internal suspend fun EpubSpeechIterator.nextSpoken(): EpubSpoken? =
+    nextOrNull()?.let { EpubSpoken((it as? Content.TextualElement)?.text, it.locator) }
+
+/** How the EPUB engine is asked to lay a book out. */
+internal typealias EpubLook = EpubPreferences
+
+/** The look [state] asks for in this book, in a view that is wider than tall when [landscape]. */
+internal fun EpubDocument.look(state: UiState, landscape: Boolean): EpubLook = epubPreferences(
+    state,
+    landscape = landscape,
+    vertical = vertical,
+    rightToLeft = rightToLeft,
+    language = publication.plainCjkLanguage(),
+    keepJustified = publication.keepsJustified(),
+)
+
+/** The language the book says it is written in. */
+internal val EpubDocument.bookLanguage: String? get() = publication.metadata.languages.firstOrNull()
+
+/** A selection on the page: the words it holds and where it is drawn in the book view. */
+internal class EpubSelection(val place: EpubPlace, val bounds: RectF?)
+
+/** A tap on the page at [x], [y] in the book view, which is [width] by [height]; both are 0 without a view. */
+internal class EpubTap(val x: Float, val y: Float, val width: Int, val height: Int)
+
+/**
+ * The EPUB engine's view of the open book: it lays the chapters out, turns them and runs scripts in
+ * the one in view. Nothing else in the reader holds the EPUB engine's own view.
+ */
+@OptIn(ExperimentalReadiumApi::class)
+internal class EpubView private constructor(private val fragment: EpubNavigatorFragment) {
+    private var markTaps: DecorableNavigator.Listener? = null
+
+    /** Whether a chapter has been laid out in the view yet. */
+    var pageLoaded = false
+        private set
+
+    /** Where the book is. */
+    val place: EpubPlace get() = fragment.currentLocator.value
+    val places: StateFlow<EpubPlace> get() = fragment.currentLocator
+
+    fun go(target: EpubPlace): Boolean = fragment.go(target, false)
+    fun goForward(): Boolean = fragment.goForward(false)
+    fun goBackward(): Boolean = fragment.goBackward(false)
+
+    suspend fun turnVerticalPage(forward: Boolean, moved: (EpubPlace) -> Unit = {}): Boolean =
+        fragment.turnVerticalPage(forward, moved)
+    suspend fun revealVerticalPlace(target: EpubPlace) = fragment.revealVerticalPlace(target)
+    suspend fun settleHorizontalPlace(target: EpubPlace) = fragment.settleHorizontalPlace(target)
+    fun showFurigana(shown: Boolean) = fragment.showFurigana(shown)
+
+    /** Runs [script] in the chapter in view and gives its answer as the page wrote it. */
+    suspend fun evaluateJavascript(script: String): String? = fragment.evaluateJavascript(script)
+
+    /** The place of the first element the page shows. */
+    suspend fun firstVisiblePlace(): EpubPlace? = fragment.firstVisibleElementLocator()
+
+    suspend fun selection(): EpubSelection? = fragment.currentSelection()?.let { EpubSelection(it.locator, it.rect) }
+    fun clearSelection() = fragment.clearSelection()
+
+    fun submit(look: EpubLook) = fragment.submitPreferences(look)
+
+    /** Draws [marks] over their words, in their colours when [color]. */
+    suspend fun showMarks(document: EpubDocument, marks: List<ReaderAnnotation>, color: Boolean, night: Boolean) {
+        val decorations = marks.mapNotNull { mark ->
+            val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
+            val style = mark.epubStyle(color, night)
+            Decoration(mark.id, locator, style)
+        }
+        fragment.applyDecorations(decorations, "marks")
+    }
+
+    /** Underlines the words at [focus], or nothing. */
+    suspend fun showFocus(focus: EpubPlace?, night: Boolean) {
+        val selected = focus?.let {
+            Decoration("focus", it, Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK, isActive = true))
+        }
+        fragment.applyDecorations(listOfNotNull(selected), "focus")
+    }
+
+    /** [act] is asked about every tap on the page and says whether it took it. */
+    fun onTap(act: (EpubTap) -> Boolean) {
+        fragment.addInputListener(object : InputListener {
+            override fun onTap(event: TapEvent): Boolean {
+                val view = fragment.view
+                return act(EpubTap(event.point.x, event.point.y, view?.width ?: 0, view?.height ?: 0))
+            }
+        })
+    }
+
+    /** [act] is told the mark a tap fell on and where it is drawn in the book view. */
+    fun onMarkTap(act: (id: String, bounds: RectF?) -> Boolean) {
+        val listener = object : DecorableNavigator.Listener {
+            override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean =
+                act(event.decoration.id, event.rect)
+        }
+        fragment.addDecorationListener("marks", listener)
+        markTaps = listener
+    }
+
+    fun forgetMarkTaps() {
+        markTaps?.let { fragment.removeDecorationListener(it) }
+    }
+
+    /** Takes the view out of [manager], which showed it. */
+    fun remove(manager: FragmentManager) {
+        if (!manager.isDestroyed && fragment.isAdded) {
+            manager.commitNow(allowStateLoss = true) { remove(fragment) }
+        }
+    }
+
+    companion object {
+        /**
+         * Builds the view of [document] at the place it is at and shows it in [container]. A link
+         * in the text is put to [followLink] with a way to find the place it leads to; it says
+         * whether the EPUB engine is to go there itself. Throws when the view cannot be built.
+         */
+        fun show(
+            manager: FragmentManager,
+            container: Int,
+            classLoader: ClassLoader,
+            document: EpubDocument,
+            look: EpubLook,
+            selectionMenu: ActionMode.Callback,
+            fontName: String,
+            fontFaces: List<CustomReaderFontFace>,
+            followLink: (place: () -> EpubPlace?) -> Boolean,
+            showFootnote: (String) -> Unit,
+            onPageChanged: () -> Unit,
+            onPageLoaded: () -> Unit,
+        ): EpubView {
+            var shown: EpubView? = null
+            val config = EpubNavigatorFragment.Configuration(
+                shouldApplyInsetsPadding = false,
+                selectionActionModeCallback = selectionMenu,
+            ).apply {
+                drawOwnMarks()
+                if (fontName.isNotEmpty() && fontFaces.isNotEmpty()) {
+                    addFontFamilyDeclaration(
+                        fontFamily = FontFamily(fontName),
+                        alternates = listOf(FontFamily.SERIF),
+                    ) {
+                        for (face in fontFaces) {
+                            val url = android.net.Uri.fromFile(File(face.path)).toAbsoluteUrl() ?: continue
+                            addFontFace {
+                                addSource(url)
+                                setFontStyle(if (face.italic) FontStyle.ITALIC else FontStyle.NORMAL)
+                                setFontWeight(face.weight..face.weight)
+                            }
+                        }
+                    }
+                }
+            }
+            document.pageGate.arm(document.current?.href, android.os.SystemClock.elapsedRealtime())
+            val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
+                initialLocator = document.current,
+                initialPreferences = look,
+                listener = object : EpubNavigatorFragment.Listener {
+                    override fun onExternalLinkActivated(url: AbsoluteUrl) = Unit
+
+                    override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
+                        if (context !is HyperlinkNavigator.FootnoteContext) {
+                            return followLink { document.publication.locatorFromLink(link) }
+                        }
+                        showFootnote(context.noteContent)
+                        return false
+                    }
+                },
+                paginationListener = object : EpubNavigatorFragment.PaginationListener {
+                    override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) = onPageChanged()
+
+                    override fun onPageLoaded() {
+                        shown?.pageLoaded = true
+                        onPageLoaded()
+                    }
+                },
+                configuration = config,
+            )
+            val fragment = factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment
+            return EpubView(fragment).also {
+                shown = it
+                manager.commitNow(allowStateLoss = true) { add(container, fragment) }
+            }
+        }
+    }
+}
+
+/**
+ * Lets the fragment manager make the EPUB view of a reader the system brings back. It is made
+ * without its book and shows nothing; [dropRestoredEpubViews] takes it away.
+ */
+internal fun FragmentManager.expectRestoredEpubViews() {
+    fragmentFactory = EpubNavigatorFragment.createDummyFactory()
+}
+
+internal fun FragmentManager.dropRestoredEpubViews() {
+    val obsolete = fragments.filterIsInstance<EpubNavigatorFragment>()
+    if (obsolete.isNotEmpty()) commitNow { obsolete.forEach { remove(it) } }
+}
+
+/**
+ * Lays the chapters loaded in the EPUB view [manager] shows the way [document] is read: cut into
+ * pages of whole vertical lines, see [VERTICAL_PAGES_SCRIPT], or put in rows against the book's own
+ * vertical styles. Their furigana is taken off unless [furigana].
+ */
+internal fun layEpubLines(manager: FragmentManager, document: EpubDocument, furigana: Boolean) {
+    val navigator = manager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull()
+    when {
+        document.vertical -> navigator?.pageVerticalLines()
+        document.horizontalOverride -> navigator?.layHorizontalLines()
+    }
+    if (!furigana) navigator?.showFurigana(false)
+}
+
+/**
+ * The web views the EPUB engine shows its chapters in, among [root] and the views under it. The
+ * EPUB engine does not hand them out, so they are looked for, and it may come to keep them
+ * elsewhere: finding none is written to the log with [purpose], what they were wanted for.
+ */
+internal fun epubChapterViews(root: View, purpose: String): List<WebView> {
+    val found = ArrayList<WebView>()
+    fun visit(view: View) {
+        when (view) {
+            is WebView -> found += view
+            is ViewGroup -> view.children.forEach(::visit)
+        }
+    }
+    visit(root)
+    if (found.isEmpty()) Log.w("Fumiha", "No EPUB chapter view found $purpose")
+    return found
+}
+
+/** Keeps every chapter of an EPUB view that [this] comes to show from loading anything over the network. */
+internal fun FragmentManager.keepEpubViewsOffline() {
+    registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentViewCreated(manager: FragmentManager, fragment: Fragment, view: View, saved: Bundle?) {
+            // The view of the book itself holds no chapter yet: each comes as a fragment of its own.
+            if (fragment is EpubNavigatorFragment) return
+            keepOffline(view, again = true)
+        }
+    }, true)
+}
+
+private fun keepOffline(view: View, again: Boolean) {
+    val chapters = epubChapterViews(view, "to keep off the network")
+    for (chapter in chapters) chapter.settings.blockNetworkLoads = true
+    // A chapter that makes its web view late is looked at once more when its turn on the main thread comes.
+    if (chapters.isEmpty() && again) view.post { keepOffline(view, again = false) }
+}

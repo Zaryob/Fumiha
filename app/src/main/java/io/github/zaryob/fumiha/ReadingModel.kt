@@ -130,10 +130,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import org.readium.r2.navigator.epub.EpubNavigatorFragment
-import org.readium.r2.shared.publication.Locator
-import org.readium.r2.shared.ExperimentalReadiumApi
-import org.readium.r2.shared.publication.services.content.Content
 
 internal class ReadingModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
     private val repository = LibraryRepository.get(application)
@@ -188,7 +184,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var lastSeekAt = 0L
 
     /** A place in the open book, exact enough to show the page again as it was left. */
-    private data class Place(val page: Int, val locator: Locator? = null, val pdf: PdfReadingPosition? = null, val offset: Int? = null)
+    private data class Place(val page: Int, val locator: EpubPlace? = null, val pdf: PdfReadingPosition? = null, val offset: Int? = null)
     private var searchJob: Job? = null
     private var searchHits = emptyList<TextTarget>()
     private var catalogNotesJob: Job? = null
@@ -570,7 +566,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         private set
     var textFocus by mutableStateOf<TextTarget?>(null)
         private set
-    var epubNavigator: EpubNavigatorFragment? = null
+    var epubNavigator: EpubView? = null
     val coverChanges = repository.coverUpdates
 
     init {
@@ -1519,13 +1515,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    fun onEpubPosition(document: EpubDocument, locator: Locator) {
+    fun onEpubPosition(document: EpubDocument, locator: EpubPlace) {
         if (this.document !== document) return
-        val prevLocatorJson = document.current?.toJSON()?.toString()
+        val prevLocatorJson = document.current?.encoded()
         document.current = locator
-        val locatorJson = locator.toJSON().toString()
+        val locatorJson = locator.encoded()
         val prevPage = state.i("r.page")
-        val page = locator.locations.position ?: prevPage
+        val page = locator.position ?: prevPage
         val progress = document.progress(locator)
         // A page turned inside the book view puts away the menu of a selection left on the old page.
         if (page != prevPage && state.s("r.tool.mode") in listOf("selection", "annotation")) dismissTool()
@@ -1549,7 +1545,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var epubLayout: Int? = null
 
     /** The place the book is at and which screen of its chapter that is, once the page has said. */
-    private var epubScreen: Pair<Locator, Int?>? = null
+    private var epubScreen: Pair<EpubPlace, Int?>? = null
     private var epubScreenAsk: Job? = null
 
     /**
@@ -1567,7 +1563,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         return if (state.list("r.ink.$id:$own").isEmpty() && state.list("r.ink.$id:$shared").isNotEmpty()) shared else own
     }
 
-    private fun askEpubScreen(document: EpubDocument, locator: Locator) {
+    private fun askEpubScreen(document: EpubDocument, locator: EpubPlace) {
         epubScreenAsk?.cancel()
         val navigator = epubNavigator
         epubScreenAsk = viewModelScope.launch {
@@ -1579,7 +1575,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     /** The page at [locator] shows the [screen]th screen of its chapter; null when it could not say. */
-    private fun onEpubScreen(document: EpubDocument, locator: Locator, screen: Int?) {
+    private fun onEpubScreen(document: EpubDocument, locator: EpubPlace, screen: Int?) {
         if (this.document !== document || document.current != locator) return
         epubScreen = locator to screen
         val layout = epubLayout ?: return
@@ -1637,9 +1633,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     /** [run] holds the picked letters and the ones after them as the page prints them, without furigana. */
-    fun selectEpub(locator: Locator, run: Pair<String, String>? = null) {
-        val text = locator.text.highlight?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        val target = TextTarget(locator.locations.position ?: state.i("r.page"), text, locator.toJSON().toString())
+    fun selectEpub(locator: EpubPlace, run: Pair<String, String>? = null) {
+        val text = locator.picked?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val target = TextTarget(locator.position ?: state.i("r.page"), text, locator.encoded())
         beginSelection(target)
         pickedRun = run?.let { target to it }
     }
@@ -2191,14 +2187,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             report(getApplication<Application>().getString(R.string.tools_passage_not_found))
                         }
                         opened.current = target ?: saved
-                        if (target != null && saved != null && target != saved) trail.leave(Place(saved.locations.position ?: 1, saved))
-                        saved?.locations?.position ?: 1
+                        if (target != null && saved != null && target != saved) trail.leave(Place(saved.position ?: 1, saved))
+                        saved?.position ?: 1
                     }
                     is PagedTextDocument -> decodedPaged?.second ?: location?.toIntOrNull() ?: 1
                 }
                 val page = when (opened) {
                     is FixedPageDocument -> focusTarget?.page?.takeIf { it > 0 } ?: resolvedCitationPage ?: previous
-                    is EpubDocument -> opened.current?.locations?.position ?: previous
+                    is EpubDocument -> opened.current?.position ?: previous
                     is PagedTextDocument -> {
                         val off = citationPagedOffset
                         when {
@@ -2347,8 +2343,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     epub.vertical -> viewModelScope.launch {
                         navigator.turnVerticalPage(forward = delta > 0) { place -> onEpubPosition(epub, place) }
                     }
-                    delta > 0 -> navigator.goForward(false)
-                    else -> navigator.goBackward(false)
+                    delta > 0 -> navigator.goForward()
+                    else -> navigator.goBackward()
                 }
                 else -> {
                     val target = when (command) {
@@ -2419,7 +2415,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         pdfPreviewFirstPage = page
     }
 
-    private fun jumpEpub(epub: EpubDocument, target: Locator, seeking: Boolean = false): Boolean {
+    private fun jumpEpub(epub: EpubDocument, target: EpubPlace, seeking: Boolean = false): Boolean {
         val from = epub.current?.let { Place(state.i("r.page"), it) }
         if (!goEpub(target)) return false
         leavePlace(from, seeking)
@@ -2429,10 +2425,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var verticalReveal: Job? = null
 
     /** Sends the book to [target]; a page of vertical lines is asked to show the place itself. */
-    fun goEpub(target: Locator): Boolean {
+    fun goEpub(target: EpubPlace): Boolean {
         val navigator = epubNavigator ?: return false
-        (document as? EpubDocument)?.pageGate?.arm(target.href, android.os.SystemClock.elapsedRealtime())
-        if (!navigator.go(target, false)) return false
+        (document as? EpubDocument)?.pageGate?.arm(target.gatePage, android.os.SystemClock.elapsedRealtime())
+        if (!navigator.go(target)) return false
         settleEpubPlace(target)
         return true
     }
@@ -2441,14 +2437,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * Brings [target] into view in a book the reader lays out against the EPUB engine's own measure: pages of
      * vertical lines, or rows in a book written in vertical lines.
      */
-    fun settleEpubPlace(target: Locator) {
+    fun settleEpubPlace(target: EpubPlace) {
         val navigator = epubNavigator ?: return
         val epub = document as? EpubDocument ?: return
         verticalReveal?.cancel()
         verticalReveal = viewModelScope.launch { settleEpubPlace(navigator, epub, target) }
     }
 
-    private suspend fun settleEpubPlace(navigator: EpubNavigatorFragment, epub: EpubDocument, target: Locator) {
+    private suspend fun settleEpubPlace(navigator: EpubView, epub: EpubDocument, target: EpubPlace) {
         when {
             epub.vertical -> navigator.revealVerticalPlace(target)
             epub.horizontalOverride -> navigator.settleHorizontalPlace(target)
@@ -2461,14 +2457,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val epub = active as? EpubDocument
         val total = active.timeline.pages
         val current = state.i("r.page").coerceIn(1, total)
-        fun fraction(page: Int, target: Locator?): Double =
+        fun fraction(page: Int, target: EpubPlace?): Double =
             if (epub != null && target != null) epub.progressFraction(target)
             else (page - 1).toDouble() / total
 
         val entries = buildList<BookMapEntry> {
             if (epub != null) {
                 epub.mapChapters.forEach { (label, locator) ->
-                    add(BookMapEntry(MapMark.SECTION, epub.progressFraction(locator), locator.locations.position ?: 1, label, locator))
+                    add(BookMapEntry(MapMark.SECTION, epub.progressFraction(locator), locator.position ?: 1, label, locator))
                 }
             } else if (active is PagedTextDocument) {
                 if (active.timeline.chapters.isNotEmpty()) {
@@ -3423,8 +3419,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 is EpubDocument -> active.speechIterator(active.current)?.let { iterator ->
                     var elements = 0
                     while (sample.length < LANGUAGE_SAMPLE && elements++ < 40) {
-                        val element = withContext(Dispatchers.IO) { iterator.nextOrNull() } ?: break
-                        (element as? Content.TextualElement)?.text?.let { sample.append(it).append(' ') }
+                        val element = withContext(Dispatchers.IO) { iterator.nextSpoken() } ?: break
+                        element.text?.let { sample.append(it).append(' ') }
                     }
                 }
                 else -> Unit
@@ -3797,9 +3793,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         })
     }
 
-    @OptIn(ExperimentalReadiumApi::class)
     private fun currentBookMetadataLanguage(): String? =
-        (document as? EpubDocument)?.publication?.metadata?.languages?.firstOrNull()
+        (document as? EpubDocument)?.bookLanguage
 
     private fun resolveSourceLangForText(text: String): String {
         val currentSrc = state.s("r.translate.src", "en").ifBlank { "en" }
@@ -4011,7 +4006,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val text: String get() = spokenText(printed, locale)
     }
 
-    @OptIn(ExperimentalReadiumApi::class)
     /**
      * The book from a place on as a row of sentences. Nothing is shown until one of them is spoken,
      * so the same row serves the reading and the making of a chapter ahead of it.
@@ -4102,7 +4096,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 // What the page shows first, so the voice starts where the eye is and not
                 // at the head of the chapter.
                 val visible = try {
-                    withTimeoutOrNull(1_000) { epubNavigator?.firstVisibleElementLocator() }
+                    withTimeoutOrNull(1_000) { epubNavigator?.firstVisiblePlace() }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
@@ -4114,30 +4108,28 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 var iterator = active.speechIterator(origin) ?: return@channelFlow
                 // The passage the reader chose, until the paragraph it stands in comes by. One
                 // that cannot be found again leaves the reading to start with the page.
-                var wanted = from?.locator?.let { raw -> runCatching { Locator.fromJSON(JSONObject(raw)) }.getOrNull() }?.text
+                var wanted = active.restore(from?.locator)?.words
                 // [shown] is a letter known to be on the page in view: a sentence that began on the
                 // page before is followed from there, and the page is not turned back for its start.
-                suspend fun read(text: String, locator: Locator, begin: Int, shown: Int = 0) =
-                    say(text, locator.href.toString(), begin) { segment ->
+                suspend fun read(text: String, locator: EpubPlace, begin: Int, shown: Int = 0) =
+                    say(text, locator.file, begin) { segment ->
                         // Keep the locator tied to the original words, including any hidden hyphens.
-                        val before = (locator.text.before.orEmpty() + text.substring(0, segment.start)).takeLast(80)
-                        val spoken = locator.copy(
-                            text = Locator.Text(before = before, highlight = segment.text, after = text.substring(segment.end).take(80)),
-                        )
+                        val before = (locator.words.before + text.substring(0, segment.start)).takeLast(80)
+                        val spoken = locator.withWords(before, segment.text, text.substring(segment.end).take(80))
                         followSpeech(spoken, segment, locale, shown - segment.start)
                     }
-                val passed = ArrayList<Pair<String, Locator>>()
+                val passed = ArrayList<Pair<String, EpubPlace>>()
                 var first = !chapterTop
                 while (true) {
-                    val element = withContext(Dispatchers.IO) { iterator.nextOrNull() }
+                    val element = withContext(Dispatchers.IO) { iterator.nextSpoken() }
                     if (element == null && wanted == null) break
-                    val text = (element as? Content.TextualElement)?.text
+                    val text = element?.text
                     val chosen = wanted?.let { passage ->
-                        val (before, picked, after) = Triple(passage.before.orEmpty(), passage.highlight.orEmpty(), passage.after.orEmpty())
+                        val (before, picked, after) = passage
                         text?.let { passageStart(it, before, picked, after) ?: iterator.passageStart(before, picked, after) }
                     }
                     if (wanted != null && chosen == null) {
-                        if (element != null && text != null) passed += text to element.locator
+                        if (element != null && text != null) passed += text to element.place
                         if (element == null || passed.size >= PASSAGE_SEARCH_LIMIT) {
                             wanted = null
                             passed.clear()
@@ -4146,10 +4138,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         continue
                     }
                     if (element == null || text == null) continue
-                    val locator = element.locator
+                    val locator = element.place
                     // A paragraph that began on the page before is taken up at its first sentence on this one.
                     val visibleOffset = chosen ?: if (!first) 0 else withTimeoutOrNull(1_000) {
-                        val script = epubFirstSeenScript(locator.locations.otherLocations["cssSelector"] as? String)
+                        val script = epubFirstSeenScript(locator.selector)
                         runCatching { epubNavigator?.evaluateJavascript(script) }.getOrNull()?.toIntOrNull()
                     } ?: 0
                     // Read from the top of the page, a sentence cut by it is left out; one that was chosen is read whole.
@@ -4165,7 +4157,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    @OptIn(ExperimentalReadiumApi::class)
     /** Reads aloud from the page in view, or from the sentence [from] was chosen in. */
     private fun startSpeech(from: TextTarget? = null) {
         val active = document ?: return
@@ -4340,15 +4331,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     /** Ask the laid-out EPUB for the first character on the next screen. Only revisit the
      * WebView on reaching that character, on a new sentence or on returning to the reader. */
-    @OptIn(ExperimentalReadiumApi::class)
-    private fun followSpeech(target: Locator, segment: SpeechSegment, locale: Locale, shown: Int = 0): SpeechProgress {
+    private fun followSpeech(target: EpubPlace, segment: SpeechSegment, locale: Locale, shown: Int = 0): SpeechProgress {
         var heard = 0
         var next = Int.MAX_VALUE
         var nextOffset = 0
         fun plain(text: String) = text.replace("\u00ad", "").replace(Regex("\\s+"), " ").trim()
         val printed = plain(segment.text)
         var offset = if (shown in 1 until segment.text.length) plain(segment.text.take(shown)).length else 0
-        val selector = target.locations.otherLocations["cssSelector"] as? String
+        val selector = target.selector
         fun show() {
             speechFollow?.cancel()
             if (heard >= next) offset = nextOffset
@@ -4362,7 +4352,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         delay(180)
                         continue
                     }
-                    val here = navigator.currentLocator.value.href == target.href
+                    val here = navigator.place.inFileOf(target)
                     val script = epubSpeakScript(selector, printed, segment.start, offset)
                     val answer = if (here) runCatching { navigator.evaluateJavascript(script) }.getOrNull()?.trim('"') else null
                     when {
@@ -4379,8 +4369,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             val forward = answer == "forward"
                             when {
                                 (document as? EpubDocument)?.vertical == true -> navigator.turnVerticalPage(forward)
-                                forward -> navigator.goForward(false)
-                                else -> navigator.goBackward(false)
+                                forward -> navigator.goForward()
+                                else -> navigator.goBackward()
                             }
                         }
                         !sent && (!here || attempt >= 3) -> sent = goEpub(target)
@@ -6083,7 +6073,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val quote = explicitQuote.trim().ifEmpty { target?.text.orEmpty().trim() }
         val page = target?.page?.takeIf { it > 0 } ?: draftSelection?.page?.takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
         val book = readingBook
-        val epubLocator = (document as? EpubDocument)?.current?.toJSON()?.toString()
+        val epubLocator = (document as? EpubDocument)?.current?.encoded()
         val citationLocation = target?.encodeCitation()
             ?: epubLocator?.let { TextTarget(page, quote, it).encodeCitation() }
             ?: currentLocation.orEmpty()

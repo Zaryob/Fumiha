@@ -1,10 +1,9 @@
 package io.github.zaryob.fumiha
 
-import android.view.View
-import android.view.ViewGroup
 import android.webkit.WebView
-import androidx.core.view.children
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
@@ -382,7 +381,7 @@ internal const val VERTICAL_PAGES_SCRIPT = """(function () {
  * are paged before they are turned to: only then does a chapter know that the EPUB engine sent it to its
  * start or its end.
  */
-internal fun EpubNavigatorFragment.pageVerticalLines() = eachChapter { chapter ->
+internal fun EpubNavigatorFragment.pageVerticalLines() = eachChapter("if (!window.__fumihaPages) $VERTICAL_PAGES_SCRIPT") { chapter ->
     chapter.evaluateJavascript(VERTICAL_PAGES_PRESENT) { present ->
         if (present != "1") chapter.evaluateJavascript(VERTICAL_PAGES_SCRIPT, null)
     }
@@ -392,7 +391,7 @@ internal fun EpubNavigatorFragment.pageVerticalLines() = eachChapter { chapter -
  * Lays every chapter the navigator holds in rows, whatever its own styles say: for a book written in
  * vertical lines that is read in rows.
  */
-internal fun EpubNavigatorFragment.layHorizontalLines() = eachChapter { chapter ->
+internal fun EpubNavigatorFragment.layHorizontalLines() = eachChapter(HORIZONTAL_LINES_SCRIPT) { chapter ->
     chapter.evaluateJavascript(HORIZONTAL_LINES_SCRIPT, null)
 }
 
@@ -417,18 +416,21 @@ internal suspend fun EpubNavigatorFragment.settleHorizontalPlace(target: Locator
 }
 
 /** Shows the furigana of every chapter the navigator holds, or takes it off the page. */
-internal fun EpubNavigatorFragment.showFurigana(shown: Boolean) = eachChapter { chapter ->
-    chapter.evaluateJavascript(if (shown) FURIGANA_SHOWN_SCRIPT else FURIGANA_HIDDEN_SCRIPT, null)
+internal fun EpubNavigatorFragment.showFurigana(shown: Boolean) {
+    val script = if (shown) FURIGANA_SHOWN_SCRIPT else FURIGANA_HIDDEN_SCRIPT
+    eachChapter(script) { chapter -> chapter.evaluateJavascript(script, null) }
 }
 
-private fun EpubNavigatorFragment.eachChapter(act: (WebView) -> Unit) {
-    fun visit(view: View) {
-        when (view) {
-            is WebView -> act(view)
-            is ViewGroup -> view.children.forEach(::visit)
-        }
-    }
-    view?.let(::visit)
+/**
+ * Does [act] in every chapter the navigator holds. Should their web views not be found, [inView] is
+ * still run in the chapter in view, which the EPUB engine reaches itself; the chapters beside it
+ * are then laid when they are turned to.
+ */
+@OptIn(ExperimentalReadiumApi::class)
+private fun EpubNavigatorFragment.eachChapter(inView: String, act: (WebView) -> Unit) {
+    val chapters = epubChapterViews(view ?: return, "to lay its lines")
+    if (chapters.isNotEmpty()) return chapters.forEach(act)
+    lifecycleScope.launch { runCatching { evaluateJavascript(inView) } }
 }
 
 /**

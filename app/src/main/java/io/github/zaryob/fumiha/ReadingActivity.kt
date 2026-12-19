@@ -24,7 +24,6 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
@@ -100,11 +99,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
-import androidx.fragment.app.FragmentManager
-import androidx.fragment.app.commitNow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -149,20 +145,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONTokener
-import org.readium.r2.navigator.epub.EpubNavigatorFactory
-import org.readium.r2.navigator.DecorableNavigator
-import org.readium.r2.navigator.Decoration
-import org.readium.r2.navigator.HyperlinkNavigator
-import org.readium.r2.navigator.epub.EpubNavigatorFragment
-import org.readium.r2.navigator.epub.css.FontStyle as ReadiumFontStyle
-import org.readium.r2.navigator.input.InputListener
-import org.readium.r2.navigator.input.TapEvent
-import org.readium.r2.navigator.preferences.FontFamily as ReadiumFontFamily
-import org.readium.r2.shared.ExperimentalReadiumApi
-import org.readium.r2.shared.publication.Link
-import org.readium.r2.shared.util.AbsoluteUrl
-import org.readium.r2.shared.util.toAbsoluteUrl
-import java.io.File
 
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
@@ -324,15 +306,10 @@ class ReadingActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        supportFragmentManager.fragmentFactory = EpubNavigatorFragment.createDummyFactory()
+        supportFragmentManager.expectRestoredEpubViews()
         super.onCreate(savedInstanceState)
-        supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
-            override fun onFragmentViewCreated(manager: FragmentManager, fragment: Fragment, view: View, saved: Bundle?) {
-                keepEpubViewsOffline(view)
-            }
-        }, true)
-        val obsolete = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>()
-        if (obsolete.isNotEmpty()) supportFragmentManager.commitNow { obsolete.forEach { remove(it) } }
+        supportFragmentManager.keepEpubViewsOffline()
+        supportFragmentManager.dropRestoredEpubViews()
         enableEdgeToEdge()
         model.setDisplayCapabilities(booxDisplay != null, booxDisplay?.usesTemperatureControl == true)
         hideSystemBars()
@@ -867,13 +844,6 @@ class ReadingActivity : FragmentActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
-    }
-
-    private fun keepEpubViewsOffline(view: View) {
-        when (view) {
-            is WebView -> view.settings.blockNetworkLoads = true
-            is ViewGroup -> for (index in 0 until view.childCount) keepEpubViewsOffline(view.getChildAt(index))
-        }
     }
 
     /**
@@ -1672,19 +1642,9 @@ class ReadingActivity : FragmentActivity() {
 
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
-    @OptIn(ExperimentalReadiumApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
-    /**
-     * Lays the loaded chapters the way [document] is read: cut into pages of whole vertical lines, see
-     * [VERTICAL_PAGES_SCRIPT], or put in rows against the book's own vertical styles.
-     */
-    private fun layEpubLines(document: EpubDocument) {
-        val navigator = supportFragmentManager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull()
-        when {
-            document.vertical -> navigator?.pageVerticalLines()
-            document.horizontalOverride -> navigator?.layHorizontalLines()
-        }
-        if (model.state.b("r.a.noruby")) navigator?.showFurigana(false)
-    }
+    /** Lays the loaded chapters the way [document] is read, with or without their furigana. */
+    private fun layEpubLines(document: EpubDocument) =
+        layEpubLines(supportFragmentManager, document, furigana = !model.state.b("r.a.noruby"))
 
     /** Reads the answer of [EPUB_PICKED_SCRIPT]: the picked letters and the ones after them. */
     private fun pickedRun(answer: String?): Pair<String, String>? {
@@ -1704,7 +1664,7 @@ class ReadingActivity : FragmentActivity() {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
         if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return
         var container by remember { mutableStateOf<FragmentContainerView?>(null) }
-        var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
+        var navigator by remember { mutableStateOf<EpubView?>(null) }
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         var epubSize by remember { mutableStateOf(IntSize.Zero) }
@@ -1715,14 +1675,7 @@ class ReadingActivity : FragmentActivity() {
             smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp,
             minTwoColumnDp = TWO_COLUMN_WIDTH,
         )
-        val preferences = epubPreferences(
-            state,
-            landscape = landscape,
-            vertical = document.vertical,
-            rightToLeft = document.rightToLeft,
-            language = document.publication.plainCjkLanguage(),
-            keepJustified = document.publication.keepsJustified(),
-        )
+        val preferences = document.look(state, landscape)
         AndroidView(
             factory = { context ->
                 FragmentContainerView(context).apply {
@@ -1767,122 +1720,76 @@ class ReadingActivity : FragmentActivity() {
         val customFaces = remember(encodedFaces, customFontPath) { readCustomFontFaces(encodedFaces, customFontPath) }
         DisposableEffect(host, document, customFontName, customFaces) {
             var observe: Job? = null
-            var markListener: DecorableNavigator.Listener? = null
             val attach = Runnable {
                 if (!host.isAttachedToWindow || isDestroyed) return@Runnable
+                // The EPUB engine found the opening place before the chapter was laid in rows.
+                var opening = document.current?.takeIf { document.horizontalOverride }
                 val fragment = try {
-                    val config = EpubNavigatorFragment.Configuration(
-                        shouldApplyInsetsPadding = false,
-                        selectionActionModeCallback = epubSelectionMenu { latestOrigin },
-                    ).apply {
-                        val boxes = org.readium.r2.navigator.html.HtmlDecorationTemplate.Layout.BOXES
-                        val wrap = org.readium.r2.navigator.html.HtmlDecorationTemplate.Width.WRAP
-                        decorationTemplates.set(EpubStrikeStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
-                            boxes, wrap, { EpubStrikeStyle.ELEMENT }, EpubStrikeStyle.STYLESHEET))
-                        decorationTemplates.set(EpubWavyStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
-                            boxes, wrap, { EpubWavyStyle.ELEMENT }, EpubWavyStyle.STYLESHEET))
-                        decorationTemplates.set(EpubHighlightStyle::class, org.readium.r2.navigator.html.HtmlDecorationTemplate(
-                            boxes, wrap, EpubHighlightStyle::element, EpubHighlightStyle.STYLESHEET))
-                        if (customFontName.isNotEmpty() && customFaces.isNotEmpty()) {
-                            addFontFamilyDeclaration(
-                                fontFamily = ReadiumFontFamily(customFontName),
-                                alternates = listOf(ReadiumFontFamily.SERIF),
-                            ) {
-                                for (face in customFaces) {
-                                    val url = android.net.Uri.fromFile(File(face.path)).toAbsoluteUrl() ?: continue
-                                    addFontFace {
-                                        addSource(url)
-                                        setFontStyle(if (face.italic) ReadiumFontStyle.ITALIC else ReadiumFontStyle.NORMAL)
-                                        setFontWeight(face.weight..face.weight)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    document.pageGate.arm(document.current?.href, android.os.SystemClock.elapsedRealtime())
-                    val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
-                        initialLocator = document.current,
-                        initialPreferences = preferences,
-                        listener = object : EpubNavigatorFragment.Listener {
-                            override fun onExternalLinkActivated(url: AbsoluteUrl) = Unit
-
-                            override fun shouldFollowInternalLink(link: Link, context: HyperlinkNavigator.LinkContext?): Boolean {
-                                if (context !is HyperlinkNavigator.FootnoteContext) {
-                                    model.onEpubLink()
-                                    // The EPUB engine would not bring the linked place into view on a page of vertical lines.
-                                    val place = if (document.vertical || document.horizontalOverride) document.publication.locatorFromLink(link) else null
-                                    return place == null || !model.goEpub(place)
-                                }
-                                model.showFootnote(context.noteContent)
-                                return false
-                            }
+                    EpubView.show(
+                        manager = supportFragmentManager,
+                        container = host.id,
+                        classLoader = classLoader,
+                        document = document,
+                        look = preferences,
+                        selectionMenu = epubSelectionMenu { latestOrigin },
+                        fontName = customFontName,
+                        fontFaces = customFaces,
+                        followLink = { place ->
+                            model.onEpubLink()
+                            // The EPUB engine would not bring the linked place into view on a page of vertical lines.
+                            val target = if (document.vertical || document.horizontalOverride) place() else null
+                            target == null || !model.goEpub(target)
                         },
-                        paginationListener = object : EpubNavigatorFragment.PaginationListener {
-                            override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: org.readium.r2.shared.publication.Locator) {
-                                layEpubLines(document)
-                            }
-                            // The EPUB engine found the opening place before the chapter was laid in rows.
-                            private var opening = document.current?.takeIf { document.horizontalOverride }
-                            override fun onPageLoaded() {
-                                layEpubLines(document)
-                                opening?.let(model::settleEpubPlace)
-                                opening = null
-                                settleEpubMarks()
-                            }
+                        showFootnote = model::showFootnote,
+                        onPageChanged = { layEpubLines(document) },
+                        onPageLoaded = {
+                            layEpubLines(document)
+                            opening?.let(model::settleEpubPlace)
+                            opening = null
+                            settleEpubMarks()
                         },
-                        configuration = config,
                     )
-                    (factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment).also {
-                        supportFragmentManager.commitNow(allowStateLoss = true) { add(host.id, it) }
-                    }
                 } catch (error: Exception) {
                     android.util.Log.w("Fumiha", "Could not attach EPUB reader", error)
                     model.documentError(document)
                     return@Runnable
                 }
-                fragment.addInputListener(object : InputListener {
-                    override fun onTap(event: TapEvent): Boolean {
-                        if (model.state.liveNoteOpen()) return true
-                        val view = fragment.view ?: return false
-                        if (view.width == 0 || view.height == 0) return false
-                        if (model.state.s("r.split") != "text") host.requestFocus()
-                        // A tap on a pen mark opens the words it marks instead of turning the page.
-                        if (model.openEpubInkMark(event.point.x, event.point.y)) return true
-                        dispatch("zone:${touchZoneIndex(event.point.x / view.width, event.point.y / view.height)}")
-                        return true
-                    }
-                })
-                val decorationListener = object : DecorableNavigator.Listener {
-                    override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
-                        val rect = event.rect?.let { bounds ->
-                            androidx.compose.ui.geometry.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom).translate(latestOrigin)
-                        }
-                        if (rect != null && !rect.isEmpty) {
-                            model.selectionAnchor = SelectionGeometry(
-                                bounds = rect,
-                                start = Offset(rect.left, rect.bottom),
-                                startLine = rect.height,
-                                end = Offset(rect.right, rect.bottom),
-                                endLine = rect.height,
-                                surface = latestOrigin,
-                            )
-                        } else {
-                            model.selectionAnchor = null
-                        }
-                        dispatch("annotationInspect:${event.decoration.id}")
-                        return true
-                    }
+                fragment.onTap { tap ->
+                    if (model.state.liveNoteOpen()) return@onTap true
+                    if (tap.width == 0 || tap.height == 0) return@onTap false
+                    if (model.state.s("r.split") != "text") host.requestFocus()
+                    // A tap on a pen mark opens the words it marks instead of turning the page.
+                    if (model.openEpubInkMark(tap.x, tap.y)) return@onTap true
+                    dispatch("zone:${touchZoneIndex(tap.x / tap.width, tap.y / tap.height)}")
+                    true
                 }
-                fragment.addDecorationListener("marks", decorationListener)
-                markListener = decorationListener
+                fragment.onMarkTap { id, bounds ->
+                    val rect = bounds?.let {
+                        androidx.compose.ui.geometry.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom).translate(latestOrigin)
+                    }
+                    if (rect != null && !rect.isEmpty) {
+                        model.selectionAnchor = SelectionGeometry(
+                            bounds = rect,
+                            start = Offset(rect.left, rect.bottom),
+                            startLine = rect.height,
+                            end = Offset(rect.right, rect.bottom),
+                            endLine = rect.height,
+                            surface = latestOrigin,
+                        )
+                    } else {
+                        model.selectionAnchor = null
+                    }
+                    dispatch("annotationInspect:$id")
+                    true
+                }
                 // Retain focus when switching from touch to directional keys.
                 if (model.state.s("r.split") != "text") host.requestFocus()
                 model.epubNavigator = fragment
                 navigator = fragment
                 observe = lifecycleScope.launch {
-                    fragment.currentLocator.collect {
+                    fragment.places.collect {
                         model.onEpubPosition(document, it)
-                        onDisplayPage(document, "${it.href}:${it.locations.progression}")
+                        onDisplayPage(document, "${it.file}:${it.share}")
                     }
                 }
             }
@@ -1891,32 +1798,23 @@ class ReadingActivity : FragmentActivity() {
                 host.removeCallbacks(attach)
                 observe?.cancel()
                 navigator?.let { fragment ->
-                    markListener?.let { listener -> fragment.removeDecorationListener(listener) }
+                    fragment.forgetMarkTaps()
                     if (model.epubNavigator === fragment) model.epubNavigator = null
-                    if (!supportFragmentManager.isDestroyed && fragment.isAdded) {
-                        supportFragmentManager.commitNow(allowStateLoss = true) { remove(fragment) }
-                    }
+                    fragment.remove(supportFragmentManager)
                 }
             }
         }
-        LaunchedEffect(navigator, preferences) { navigator?.submitPreferences(preferences) }
+        LaunchedEffect(navigator, preferences) { navigator?.submit(preferences) }
         val furigana = !state.b("r.a.noruby")
-        LaunchedEffect(navigator, furigana) { navigator?.showFurigana(furigana) }
+        // A view that has laid out no chapter yet has none to change; they are laid as they load.
+        LaunchedEffect(navigator, furigana) { navigator?.takeIf { it.pageLoaded }?.showFurigana(furigana) }
         val marks = model.annotations
         // While the page shows its own selection the reader's focus mark would draw it a second time.
         val focus = model.textFocus?.takeUnless { epubPageSelection }
         val night = state.readingBackground() == "night"
         LaunchedEffect(navigator, marks, focus, night, state.markColors) {
-            val decorations = marks.mapNotNull { mark ->
-                val locator = document.restore(mark.target.locator) ?: return@mapNotNull null
-                val style = mark.epubStyle(state.markColors, night)
-                Decoration(mark.id, locator, style)
-            }
-            navigator?.applyDecorations(decorations, "marks")
-            val selected = document.restore(focus?.locator)?.let {
-                Decoration("focus", it, Decoration.Style.Underline(if (night) android.graphics.Color.WHITE else android.graphics.Color.BLACK, isActive = true))
-            }
-            navigator?.applyDecorations(listOfNotNull(selected), "focus")
+            navigator?.showMarks(document, marks, state.markColors, night)
+            navigator?.showFocus(document.restore(focus?.locator), night)
             settleEpubMarks()
         }
         // A mark saved, a note begun or the strip closed: the selection on the page has been used.
@@ -1983,12 +1881,12 @@ class ReadingActivity : FragmentActivity() {
                 delay(EPUB_SELECTION_SETTLE_MS)
                 if (epubSelectionMode !== mode) return@launch
                 val navigator = model.epubNavigator ?: return@launch
-                val selection = navigator.currentSelection() ?: return@launch
-                val key = selection.locator.toJSON().toString()
+                val selection = navigator.selection() ?: return@launch
+                val key = selection.place.encoded()
                 if (key == epubSelectionShown && model.state.s("r.tool.mode") == "selection") return@launch
                 epubSelectionShown = key
                 val origin = surfaceOrigin()
-                val bounds = selection.rect?.let { rect ->
+                val bounds = selection.bounds?.let { rect ->
                     androidx.compose.ui.geometry.Rect(rect.left, rect.top, rect.right, rect.bottom).translate(origin)
                 }
                 model.selectionAnchor = bounds?.takeIf { !it.isEmpty }?.let { rect ->
@@ -2009,7 +1907,7 @@ class ReadingActivity : FragmentActivity() {
                 } catch (_: Exception) {
                     null
                 }
-                model.selectEpub(selection.locator, run)
+                model.selectEpub(selection.place, run)
             }
         }
     }

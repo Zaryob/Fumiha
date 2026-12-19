@@ -37,7 +37,6 @@ import io.github.zaryob.fumiha.prototype.ui.SliderMarker
 import io.github.zaryob.fumiha.prototype.ui.SliderMarkerShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import kotlin.math.roundToInt
-import org.readium.r2.shared.publication.Locator
 
 internal enum class MapMark { SECTION, PAGES, BOOKMARK, HIGHLIGHT, NOTE, INK }
 
@@ -46,7 +45,7 @@ internal data class BookMapEntry(
     val progress: Double,
     val page: Int,
     val label: String = "",
-    val locator: Locator? = null,
+    val locator: EpubPlace? = null,
     val endPage: Int = page,
     val annotation: TextTarget? = null,
 )
