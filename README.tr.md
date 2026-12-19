@@ -5,8 +5,8 @@
 <h1 align="center">Fumiha</h1>
 
 <p align="center">
-  <b>E-ink tablette oku, elle yaz, not tut.</b><br>
-  BOOX Note Air6 C üzerinde yapılmış sakin, çevrimdışı bir kitaplık, okuyucu ve defter.
+  <b>E-ink tablette, iPhone'da ve iPad'de oku, elle yaz, not tut.</b><br>
+  Sakin, çevrimdışı bir kitaplık, okuyucu ve defter. BOOX Note Air6 C üzerinde yapıldı, artık Apple cihazlarında da var.
 </p>
 
 <p align="center">
@@ -29,7 +29,10 @@ E-ink için yapıldı: gölge yok, animasyon yok, sayfanın üstünde yüzen bir
 - **El yazısı:** Dolma kalem, tükenmez, kurşun kalem, kömür, fırça ve fosforlu; üç kalem yuvası; satıra oturan şekil ve çizgiler; üç kipli silgi; PDF'e dışa aktarma.
 - **Defter:** Kitabını hatırlayan alıntılar, birçok kâğıt şablonu ve kapak, kendi resminden ya da PDF'inden kâğıt, yatayda kitapla yan yana.
 - **Taranmış kitaplar:** Çift sayfa taramalar dahil cihazda metin tanıma; tanınan metinde arama, alıntı ve sesli okuma.
-- **Senin, çevrimdışı:** Hesap, reklam ve analiz yok. Çevrimdışı sözlükler, sesli okuma, isteğe bağlı Calibre kataloğu, yedekleme.
+- **Dinleme:** Ekrandaki ilk satırdan başlayan, cümle cümle ilerleyen ve okunan cümleyi sayfada işaretleyen sesli okuma. Android'de cihazda üretilen doğal ses, iPhone ve iPad'de Premium ve Siri sesleri. Ekran kapalıyken sürer; bölüm sonunda ses kısılarak durur, uyku zamanlayıcısı da var.
+- **Çeviri ve sözlük:** Seçimi ya da bütün sayfayı çevrimdışı çevirme (Android'de ML Kit, iOS'ta Apple Translation). StarDict, TSV ve Android'de Yomitan sözlükleri.
+- **Cihazlar arası:** Kitaplık, konumlar, işaretler ve defterler isteğe bağlı olarak kendi Google Drive'ına (Android) ya da iCloud'una (iPhone, iPad) eşitlenir; Fumiha'nın kendi sunucusu yok. Wi-Fi olmayan yerde bile QR kodla yakındaki cihaza şifreli, doğrudan bağlantıyla kitap gönderme. İki platformun da açtığı tek dosyalık yedek.
+- **Senin:** Fumiha hesabı, reklam ve izleme yok. İsteğe bağlı Calibre (OPDS) kataloğu. Türkçe, İngilizce, Japonca. iPhone'da kilit ekranı widget'ları ve sayfa çeviren, okuma istatistiğini gösteren bir Apple Watch uygulaması.
 
 ## Ana ekran
 
@@ -40,16 +43,26 @@ Uygulamayı açmadan kaldığın yerden devam et. Kartlar BOOX başlatıcısın�
   <img src="docs/images/widget-pair-tr.jpg" width="66%" alt="Kütüphane ve notlar widget'ı, 6×3">
 </p>
 
+## iPhone ve iPad
+
+Apple uygulaması kitaplığı, okuyucu denetimlerini ve defteri Android ile Kotlin ve Compose Multiplatform üzerinden paylaşır; sayfalar, metin tanıma, ses, çeviri ve Apple Pencil için Apple'ın kendi çatılarını kullanır. Hangi platformda ne olduğu [özellik tablosunda](docs/ozellik-tablosu.md), iOS uygulamasının yapısı [docs/ios.md](docs/ios.md) içinde.
+
+<!-- iPhone ekran görüntüleri buraya -->
+
 ## Kurulum
 
-Android 8.0 ve üzerinde çalışır; 10 inç e-ink tabletler için tasarlandı. Kendin derlemek için JDK 17 ve Android SDK Platform 36 gerekir:
+Android 8.0 ve üzerinde, iOS 17 ve üzerinde çalışır (çeviri iOS 18 ister). Android'de 10 inç e-ink tabletler için tasarlandı. Android uygulamasını kendin derlemek için JDK 17 ve Android SDK Platform 37 gerekir:
 
 ```sh
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Konsept, mimari ve BOOX'ta kalemle uğraşırken öğrendiklerimiz [docs/](docs/README.md) altında.
+iPhone ve iPad uygulaması Apple Silicon'da Xcode ile derlenir, ayrıntısı [docs/ios.md](docs/ios.md) içinde. Konsept, mimari ve BOOX'ta kalemle uğraşırken öğrendiklerimiz [docs/](docs/README.md) altında, her sürümde neyin değiştiği [CHANGELOG.md](CHANGELOG.md) içinde.
+
+## Gizlilik
+
+Kitapların ve notların eşitlemeyi açmadıkça cihazında kalır; açarsan yalnız kendi Drive'ına ya da iCloud'una gider. Android'de metni cihazda tanıyan ve çeviren Google ML Kit kendi tanılama verisini Google'a gönderir; kitap metni gönderilmez. Politikanın tamamı: [Türkçe](docs/privacy.md) · [English](docs/privacy.en.md).
 
 ## Ad
 

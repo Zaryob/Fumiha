@@ -2,7 +2,7 @@
 
 Fumiha uses Kotlin Multiplatform and Compose Multiplatform for the library, reader controls, catalog models and shared state. The iPhone and iPad targets host Compose in SwiftUI and use Apple frameworks for document rendering, storage, OCR, speech, pen input and system dialogs. The shared controls follow the [e-ink design guidelines](e-ink-tasarim.md).
 
-The deployment target is iOS 17. Translation requires iOS 18 or later. Distribution stays on hold until the outstanding device and compatibility checks are complete.
+The deployment target is iOS 17. Translation requires iOS 18 or later. The iPhone and iPad app ships with 1.0.0 together with the Android release; the checks at the end of this page are still done by hand before each release.
 
 ## Architecture
 
@@ -24,6 +24,8 @@ The `:engine` and `:data` modules supply the document and catalog models, ink da
 ## Reader and library behavior
 
 - Import files or folders with the system picker. Fumiha keeps local copies. A folder import does not set up ongoing synchronization.
+- Sync the library, positions, marks and notebooks through the reader's own iCloud (Settings → Sync). Turning it off asks whether to delete the synced copy too.
+- Send a book to a nearby iPhone or iPad over Multipeer, sealed under the key in the QR code, or to an Android device by joining its hotspot.
 - Long-press a scanned PDF to run Vision locally when embedded text is unavailable. New scans keep word rectangles when Vision provides them. Older OCR caches select whole lines until a rescan. The page text view, search and read-aloud use the same cache.
 - Use **Listen from here** in the selection menu to start speech at the selected occurrence. The device voice continues to the next sentence and page. PDF and WebKit readers show a temporary highlight separate from saved notes. For reflowable text, the highlight requires a matching passage in the displayed chapter.
 - Long-press text to highlight, underline, strike out or add a note. The notes list keeps the quote and any handwritten strokes. PDFKit projects saved line rectangles onto the current page. WebKit uses chapter text offsets to restore selections across inline elements. If an older record has no matching offset, only an unambiguous quote is marked. Filtered and cropped PDFs use the same page geometry for selection, markup and pen input.

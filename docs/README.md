@@ -10,6 +10,9 @@
 | [Defter](defter.md) | Çalışma defteri, alıntılar, kâğıt şablonları |
 | [E-ink tasarım dili](e-ink-tasarim.md) | Ekranın e-ink'te sakin kalması için kurallar |
 | [Geliştirme](gelistirme.md) | Derleme, testler, emülatör profili, ölçümler |
+| [Gizlilik](privacy.md) · [Privacy](privacy.en.md) | Hangi veri nerede durur, eşitleme ve izinler |
+| [Mağaza belgeleri](store/) | Veri güvenliği cevapları, ön plan hizmetleri, sürüm kontrol listesi |
+| [Değişiklik günlüğü](../CHANGELOG.md) | Her sürümde ne değişti |
 
 ## BOOX
 

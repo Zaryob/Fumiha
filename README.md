@@ -5,8 +5,8 @@
 <h1 align="center">Fumiha</h1>
 
 <p align="center">
-  <b>Read, write by hand, keep notes — on your e-ink tablet.</b><br>
-  A calm, offline library, reader and notebook, made on a BOOX Note Air6 C.
+  <b>Read, write by hand, keep notes — on your e-ink tablet, iPhone and iPad.</b><br>
+  A calm, offline library, reader and notebook. Made on a BOOX Note Air6 C, now on Apple devices too.
 </p>
 
 <p align="center">
@@ -53,13 +53,26 @@ It is built for e-ink. No shadows, no animations, nothing floating over the page
 - On-device text recognition for scanned PDFs, including two-page spreads
 - Search, select, quote and listen to the recognised text
 
-**Yours, offline**
-- No account, no ads, no analytics
-- Offline dictionaries (StarDict, TSV) and read-aloud with your device's voices
-- Optional Calibre Content Server catalog
-- Backup and restore of everything you read and wrote
+**Listen**
+- Read-aloud from the first line on screen, one sentence at a time, with the sentence marked on the page
+- A natural voice made on the device on Android; Premium and Siri voices on iPhone and iPad
+- Keeps reading with the screen off; pause from the notification, headphones or lock screen
+- Stop at the end of a chapter with the voice fading out, or set a sleep timer
+
+**Translate and look up**
+- Offline translation of a selection or a whole page (ML Kit on Android, Apple Translation on iOS)
+- Offline dictionaries (StarDict, TSV, Yomitan on Android) and the system dictionary
+
+**Across your devices**
+- Optional sync of your library, positions, marks and notebooks to your own Google Drive (Android) or iCloud (iPhone and iPad). Fumiha has no server of its own
+- Send a book to a nearby device with no Wi-Fi around: scan a QR code and the file goes over a direct, encrypted connection (between iPhone and iPad over Multipeer)
+- Backup and restore of everything you read and wrote, in one file both platforms open
+
+**Yours**
+- No Fumiha account, no ads, no tracking
+- Optional Calibre Content Server (OPDS) catalog
 - English, Türkçe, 日本語
-- Home screen cards for the books and notebooks you used last
+- Home screen cards for the books and notebooks you used last; on iPhone also Lock Screen widgets and an Apple Watch app that turns pages and shows your reading
 
 <p align="center">
   <img src="docs/images/en-03.jpg" width="31%" alt="Selection strip">
@@ -76,22 +89,32 @@ Pick up where you left off without opening the app. The cards come in the sizes 
   <img src="docs/images/widget-pair-en.jpg" width="66%" alt="Library and notes widget, 6×3">
 </p>
 
+## iPhone and iPad
+
+The Apple app shares the library, reader controls and notebook with Android through Kotlin and Compose Multiplatform, and uses Apple's own frameworks for pages, text recognition, speech, translation and the Apple Pencil. What each platform has is set out in the [feature table](docs/ozellik-tablosu.md); how the iOS app is built is in [docs/ios.md](docs/ios.md).
+
+<!-- iPhone screenshots go here -->
+
 ## Install
 
-Fumiha runs on Android 8.0 or later; it is designed for 10″ e-ink tablets and works best on BOOX devices.
+Fumiha runs on Android 8.0 or later and on iOS 17 or later (translation needs iOS 18). On Android it is designed for 10″ e-ink tablets and works best on BOOX devices.
 
-To build it yourself you need JDK 17 and Android SDK Platform 37:
+To build the Android app yourself you need JDK 17 and Android SDK Platform 37:
 
 ```sh
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Building, testing and releasing are described in [docs/gelistirme.md](docs/gelistirme.md).
+The iPhone and iPad app is built with Xcode on Apple Silicon; see [docs/ios.md](docs/ios.md). Building, testing and releasing are described in [docs/gelistirme.md](docs/gelistirme.md), and what changed in each version in [CHANGELOG.md](CHANGELOG.md).
+
+## Privacy
+
+Your books and notes stay on your device unless you turn on sync, and then they go only to your own Drive or iCloud. On Android, Google ML Kit, which recognises and translates text on the device, sends its own diagnostic data to Google; book text is not sent. The full policy: [English](docs/privacy.en.md) · [Türkçe](docs/privacy.md).
 
 ## How it is made
 
-The [docs](docs/README.md) (in Turkish) cover the concept, the architecture, and what we learned making a pen feel right on E Ink: how the firmware paints the ink, why a dragged shape never reached the panel, and how the screen is refreshed.
+The [docs](docs/README.md) (mostly in Turkish) cover the concept, the architecture, and what we learned making a pen feel right on E Ink: how the firmware paints the ink, why a dragged shape never reached the panel, and how the screen is refreshed.
 
 The books in the screenshots are in the public domain: *Alice's Adventures in Wonderland*, *Pride and Prejudice*, *Frankenstein* and *The Art of War* from [Standard Ebooks](https://standardebooks.org), 夏目漱石『こころ』 and 宮沢賢治『銀河鉄道の夜』 from [青空文庫](https://www.aozora.gr.jp), and Ömer Seyfettin's stories from [Vikikaynak](https://tr.wikisource.org). [scripts/make-showcase-books.py](scripts/make-showcase-books.py) rebuilds them with their covers.
 

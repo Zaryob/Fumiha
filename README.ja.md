@@ -5,8 +5,8 @@
 <h1 align="center">Fumiha（フミハ）</h1>
 
 <p align="center">
-  <b>電子ペーパー端末で、読む、手で書く、ノートをとる。</b><br>
-  BOOX Note Air6 C で作られた、静かでオフラインのライブラリ、リーダー、ノート。
+  <b>電子ペーパー端末、iPhone、iPad で、読む、手で書く、ノートをとる。</b><br>
+  静かでオフラインのライブラリ、リーダー、ノート。BOOX Note Air6 C で作られ、Apple のデバイスにも対応しました。
 </p>
 
 <p align="center">
@@ -29,7 +29,10 @@
 - **手で書く：** 万年筆、ボールペン、鉛筆、木炭、筆、マーカー。3 つのペン、行に沿う図形と線、3 種類の消しゴム、PDF への書き出し。
 - **ノート：** 元の本を覚えている引用、多くの用紙と表紙、自分の画像や PDF からの用紙、横向きでは本と並べて表示。
 - **スキャンした本：** 見開きにも対応した端末上の文字認識。認識したテキストの検索、引用、読み上げ。
-- **オフラインで、あなたのもの：** アカウント、広告、アクセス解析なし。オフライン辞書、読み上げ、Calibre カタログ（任意）、バックアップ。
+- **聞く：** 画面の最初の行から一文ずつ読み上げ、読んでいる文をページ上で示します。Android では端末上で生成する自然な音声、iPhone と iPad では Premium と Siri の音声。画面を消しても続き、章の終わりで声を弱めて止まります。スリープタイマーもあります。
+- **翻訳と辞書：** 選んだ箇所やページ全体をオフラインで翻訳（Android は ML Kit、iOS は Apple Translation）。StarDict、TSV、Android では Yomitan 辞書。
+- **デバイス間で：** ライブラリ、読書位置、マーク、ノートを、自分の Google Drive（Android）または iCloud（iPhone、iPad）に同期できます（任意）。Fumiha 自身のサーバーはありません。Wi-Fi のない場所でも QR コードで近くの端末へ、暗号化された直接接続で本を送れます。両方のプラットフォームで開ける 1 ファイルのバックアップ。
+- **あなたのもの：** Fumiha のアカウント、広告、トラッキングなし。Calibre（OPDS）カタログ（任意）。日本語、English、Türkçe。iPhone ではロック画面のウィジェットと、ページをめくり読書の記録を表示する Apple Watch アプリ。
 
 ## ホーム画面
 
@@ -40,14 +43,26 @@
   <img src="docs/images/widget-pair-ja.jpg" width="66%" alt="ライブラリとノートのウィジェット（6×3）">
 </p>
 
+## iPhone と iPad
+
+Apple 版は、ライブラリ、リーダーの操作、ノートを Kotlin と Compose Multiplatform で Android と共有し、ページ表示、文字認識、音声、翻訳、Apple Pencil には Apple 自身のフレームワークを使います。各プラットフォームの機能は[機能表](docs/ozellik-tablosu.md)に、iOS 版の構成は [docs/ios.md](docs/ios.md) にあります。
+
+<!-- iPhone のスクリーンショットをここに -->
+
 ## インストール
 
-Android 8.0 以降で動作し、10 インチの電子ペーパー端末向けに設計しています。自分でビルドするには JDK 17 と Android SDK Platform 36 が必要です。
+Android 8.0 以降と iOS 17 以降で動作します（翻訳には iOS 18 が必要）。Android では 10 インチの電子ペーパー端末向けに設計しています。Android 版を自分でビルドするには JDK 17 と Android SDK Platform 37 が必要です。
 
 ```sh
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+iPhone と iPad 版は Apple Silicon 上の Xcode でビルドします。詳しくは [docs/ios.md](docs/ios.md) を、各バージョンの変更点は [CHANGELOG.md](CHANGELOG.md) をご覧ください。
+
+## プライバシー
+
+本とノートは、同期をオンにしない限り端末に残ります。オンにした場合も、送られるのは自分の Drive か iCloud だけです。Android では、端末上で文字を認識・翻訳する Google ML Kit が独自の診断データを Google に送信します。本の文章は送信されません。全文：[English](docs/privacy.en.md) · [Türkçe](docs/privacy.md)
 
 ## 名前
 
