@@ -53,6 +53,7 @@ internal object NearbyShare {
     const val GREETING = "FUMIHA2\n"
     const val SALT = 16
     private const val CHUNK = 64 * 1024
+    private const val MAX_CLIENTS = 4
 
     /** [wifi] and [passphrase] name the sender's own hotspot when it was on no Wi-Fi. */
     data class Link(
@@ -91,12 +92,17 @@ internal object NearbyShare {
     class Hotspot(private val context: Context) {
         private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
 
+        /** Set once the wait for the network is given up: one that starts after that is closed at once. */
+        @Volatile
+        private var givenUp = false
+
         fun start(): HotspotInfo? {
             val wifi = context.applicationContext.getSystemService(WifiManager::class.java) ?: return null
             val started = CountDownLatch(1)
             var info: Pair<String, String>? = null
             val callback = object : WifiManager.LocalOnlyHotspotCallback() {
                 override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                    if (givenUp) return reservation.close()
                     this@Hotspot.reservation = reservation
                     info = if (Build.VERSION.SDK_INT >= 30) {
                         val config = reservation.softApConfiguration
@@ -122,7 +128,10 @@ internal object NearbyShare {
                 return null
             }
             started.await(15, TimeUnit.SECONDS)
-            val (ssid, passphrase) = info ?: return null.also { stop() }
+            val (ssid, passphrase) = info ?: return null.also {
+                givenUp = true
+                stop()
+            }
             // The hotspot's own address shows on its interface a moment after it starts.
             repeat(30) {
                 hotspotAddress()?.let { return HotspotInfo(ssid, passphrase, it) }
@@ -220,11 +229,22 @@ internal object NearbyShare {
             val socket = ServerSocket(0)
             server = socket
             announce(socket.localPort)
+            val serving = java.util.concurrent.atomic.AtomicInteger()
             thread(name = "nearby-send", isDaemon = true) {
                 while (!socket.isClosed) {
                     val client = runCatching { socket.accept() }.getOrNull() ?: break
+                    // A handful of devices read one code; more connections than that at once are not readers.
+                    if (serving.incrementAndGet() > MAX_CLIENTS) {
+                        serving.decrementAndGet()
+                        runCatching { client.close() }
+                        continue
+                    }
                     thread(isDaemon = true) {
-                        if (runCatching { serve(client) }.isSuccess) onSent()
+                        try {
+                            if (runCatching { serve(client) }.isSuccess) onSent()
+                        } finally {
+                            serving.decrementAndGet()
+                        }
                     }
                 }
             }

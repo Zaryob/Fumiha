@@ -4960,13 +4960,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }, onSent = {
             viewModelScope.launch { state = state.update("share.sent" to state.i("share.sent") + 1) }
         })
+        // Known as the sender before it has started, so that another sending begun meanwhile stops it.
+        nearbySender = sender
         viewModelScope.launch {
             val link = withContext(Dispatchers.IO) { runCatching { sender.start(allowHotspot) }.getOrNull() }
+            if (nearbySender !== sender) {
+                withContext(Dispatchers.IO) { sender.stop() }
+                return@launch
+            }
             if (link == null) {
+                nearbySender = null
                 report(app.getString(R.string.nearby_no_wifi))
                 return@launch
             }
-            nearbySender = sender
             state = state.update(
                 "share.link" to link, "share.title" to book.title, "share.sent" to 0, "sheet" to "",
                 "share.hotspot" to link.contains("&w="),
@@ -5014,9 +5020,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     repository.importNearbyBook(header) { out -> receiver.copyTo(out, header.optLong("size", -1L)) }
                 }
                 updateCatalog(repository.library.value, loading = false)
-                val id = checkNotNull(uiIds[book.id])
                 report(null)
-                open(book, id)
+                // The book has come either way; it is opened when the library already shows it.
+                uiIds[book.id]?.let { id -> open(book, id) }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {

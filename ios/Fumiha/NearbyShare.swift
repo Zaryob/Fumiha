@@ -221,7 +221,12 @@ enum NearbyShare {
                     break
                 }
             }
-            listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
+            listener.newConnectionHandler = { [weak self] connection in
+                guard let self else { return connection.cancel() }
+                // A handful of devices read one code; more connections than that at once are not readers.
+                guard self.clients.enter() else { return connection.cancel() }
+                self.serve(connection)
+            }
             listener.start(queue: queue)
         }
 
@@ -232,10 +237,25 @@ enum NearbyShare {
             multipeer = nil
         }
 
+        private let clients = ClientCount(limit: 4)
+
         private func serve(_ connection: NWConnection) {
+            let left = ResumeOnce()
+            connection.stateUpdateHandler = { [clients] state in
+                switch state {
+                case .cancelled, .failed:
+                    if left.take() { clients.leave() }
+                default:
+                    break
+                }
+            }
             connection.start(queue: queue)
+            // One that connects and says nothing is not kept open for ever.
+            let greeted = ResumeOnce()
+            queue.asyncAfter(deadline: .now() + 10) { if greeted.take() { connection.cancel() } }
             connection.receive(minimumIncompleteLength: NearbyShare.greeting.count, maximumLength: NearbyShare.greeting.count) {
                 [self] data, _, _, error in
+                guard greeted.take() else { return }
                 guard error == nil, data == NearbyShare.greeting, let file = try? FileHandle(forReadingFrom: fileURL) else {
                     connection.cancel()
                     return
@@ -289,6 +309,9 @@ enum NearbyShare {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nearby-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(String(name).isEmpty ? "Book" : String(name))
+        // A book that does not come whole leaves nothing behind.
+        var whole = false
+        defer { if !whole { try? FileManager.default.removeItem(at: folder) } }
         FileManager.default.createFile(atPath: file.path, contents: nil)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
@@ -308,6 +331,7 @@ enum NearbyShare {
         if size >= 0, size != total {
             throw CocoaError(.fileReadCorruptFile)
         }
+        whole = true
         return (header, file)
     }
 
@@ -460,6 +484,26 @@ private final class MultipeerReceiver: NSObject, MCNearbyServiceBrowserDelegate,
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
     func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
+}
+
+/// How many devices are being served at once, and no more than a limit.
+private final class ClientCount: @unchecked Sendable {
+    private let limit: Int
+    private var count = 0
+    private let lock = NSLock()
+    init(limit: Int) { self.limit = limit }
+    func enter() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if count >= limit { return false }
+        count += 1
+        return true
+    }
+    func leave() {
+        lock.lock()
+        count = max(0, count - 1)
+        lock.unlock()
+    }
 }
 
 private final class ResumeOnce: @unchecked Sendable {

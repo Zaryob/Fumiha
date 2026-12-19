@@ -299,7 +299,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard let link = NearbyShare.Link(url: url) else { return false }
             // Any page or app can open such a link, so nothing is fetched yet: one that points away
             // from this network is turned down, and for the rest the reader asks first.
-            guard NearbyAddressKt.isNearbyAddress(host: link.host) else {
+            // An iPhone on no Wi-Fi has no address to give and offers the book over Multipeer alone.
+            guard NearbyAddressKt.isNearbyAddress(host: link.host) || (link.host == "none" && link.multipeer) else {
                 showMessage(String(localized: "This link does not point to a device on your network, so no book was taken."))
                 return true
             }
