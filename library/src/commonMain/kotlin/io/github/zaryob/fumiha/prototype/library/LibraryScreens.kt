@@ -871,10 +871,12 @@ private fun SettingRow(state: UiState, entry: SettingEntry, category: String = "
     val row = Modifier.fillMaxWidth().heightIn(min = 60.dp).bottomLine(1.dp).padding(top = 8.dp, bottom = 8.dp)
     // A button or a switch fits beside its name on any screen; only what is as wide as the row goes under it.
     val small = control is SettingControl.Button || control is SettingControl.Switch
+    // Many choices in a row need the row's whole width to be read, on a wide screen too.
+    val crowded = control is SettingControl.Options && control.values.size > 4
     if (small && LocalDensity.current.fontScale <= 1.3f) MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         label(Modifier.weight(1f))
         input(Modifier)
-    } else if (stackControls) Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    } else if (stackControls || crowded) Column(row, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         label(Modifier.fillMaxWidth())
         input(Modifier.fillMaxWidth())
     } else MirroredRow(row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

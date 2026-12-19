@@ -294,17 +294,25 @@ fun Segment(options: List<Choice>, modifier: Modifier = Modifier, equalWidths: B
 
 @Composable
 private fun SegmentButtons(options: List<Choice>, modifier: Modifier, equalWidths: Boolean) {
-    // On a phone a choice that does not fit its part takes a second line; cut to dots it said nothing.
-    val phone = equalWidths && screenWidthDp() < 480
-    if (!phone) return SegmentRow(options, modifier, equalWidths, phone = false, fontSize = 15)
-    // Nor is a word broken in two: when the longest word of a choice is wider than its part, every
-    // choice is written a little smaller.
+    if (!equalWidths) return SegmentRow(options, modifier, equalWidths, phone = false, fontSize = 15)
+    // A choice that does not fit its part takes a second line; cut to dots it said nothing. That is
+    // so on a phone, and as much in a narrow column of a wide screen with many choices in a row.
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val words = options.flatMap { tr(it.label).split(' ') }
-        val part = with(density) { ((maxWidth - (options.size - 1).dp) / options.size - 6.dp).toPx() }
+        val labels = options.map { tr(it.label) }
         val style = LocalTextStyle.current.copy(textGeometricTransform = ControlTextMetrics, fontWeight = FontWeight.Bold)
+        val bounded = constraints.hasBoundedWidth
+        val room = with(density) { ((maxWidth - (options.size - 1).dp) / options.size).toPx() }
+        val fits = remember(labels, room, bounded) {
+            val side = with(density) { 16.dp.toPx() }
+            !bounded || labels.all { measurer.measure(it, style.copy(fontSize = 15.sp), maxLines = 1).size.width + side <= room }
+        }
+        if (fits) return@BoxWithConstraints SegmentRow(options, Modifier.fillMaxWidth(), equalWidths, phone = false, fontSize = 15)
+        // Nor is a word broken in two: when the longest word of a choice is wider than its part, every
+        // choice is written a little smaller.
+        val words = labels.flatMap { it.split(' ') }
+        val part = room - with(density) { 6.dp.toPx() }
         val size = remember(words, part) {
             // Large type asks for more room: a word is set smaller still rather than broken in two.
             (15 downTo 7).firstOrNull { size ->
