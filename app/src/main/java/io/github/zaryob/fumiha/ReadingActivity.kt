@@ -3,6 +3,7 @@ package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
 import android.Manifest
+import io.github.zaryob.fumiha.prototype.ui.motionAllowed
 import android.content.ActivityNotFoundException
 import android.os.Build
 import io.github.zaryob.fumiha.data.Book
@@ -435,7 +436,9 @@ class ReadingActivity : FragmentActivity() {
             // A shape the app draws under the pen reaches the panel area by area, in the fast waveform.
             val inkPreviewRepaint = remember(booxDisplay) { booxDisplay?.let { InkPreviewRepaint(it, window.decorView) } }
             DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
-            PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch) {
+            // Nothing moves on a BOOX's e-ink panel, nor when the reader or Android asks for less motion.
+            val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
+            PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
                 CompositionLocalProvider(
                     LocalCustomTemplateBitmap provides { id ->
                         model.templateBitmapRevision

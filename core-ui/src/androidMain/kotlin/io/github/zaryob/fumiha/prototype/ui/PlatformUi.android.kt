@@ -149,3 +149,12 @@ actual fun prototypeBodyTextStyle(): TextStyle = TextStyle(
 actual fun logWarning(message: String) {
     Log.w("Fumiha", message)
 }
+
+/** Android's own "Remove animations" sets the animator scale to nought. */
+@Composable
+actual fun systemReducesMotion(): Boolean {
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    return remember(resolver) {
+        android.provider.Settings.Global.getFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}

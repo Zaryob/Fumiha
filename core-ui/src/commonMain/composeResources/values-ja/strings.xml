@@ -485,4 +485,6 @@
     <string name="p_furigana_gizle">ふりがなを隠す</string>
     <string name="p_klasor_bos">このフォルダーに表示するファイルはありません。</string>
     <string name="p_yakina_gonder">近くに送る</string>
+    <string name="p_hareketi_azalt">動きを減らす</string>
+    <string name="p_hareketi_azalt_aciklama">画面の切り替えや動く表示を止めます。電子ペーパーではもともと動きません。</string>
 </resources>

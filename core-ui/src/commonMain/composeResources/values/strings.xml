@@ -485,4 +485,6 @@
     <string name="p_furigana_gizle">Hide furigana</string>
     <string name="p_klasor_bos">There are no files to show in this folder.</string>
     <string name="p_yakina_gonder">Send nearby</string>
+    <string name="p_hareketi_azalt">Reduce motion</string>
+    <string name="p_hareketi_azalt_aciklama">Transitions and moving parts stop. On e-ink nothing moves anyway.</string>
 </resources>

@@ -810,6 +810,7 @@ private fun FumihaIosAppRoot(
         labels = state.b("labels"),
         leftHand = state.leftHand,
         dispatch = controller::dispatch,
+        motion = io.github.zaryob.fumiha.prototype.ui.motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
         CompositionLocalProvider(
             LocalCatalogCovers provides covers,

@@ -124,6 +124,8 @@ fun PrototypeTheme(
     labels: Boolean,
     leftHand: Boolean,
     dispatch: (String) -> Unit,
+    /** Whether anything may move; see [motionAllowed]. */
+    motion: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // 10-inch e-ink tablets are held further away and driven by pen or thumb: enlarge every
@@ -139,6 +141,7 @@ fun PrototypeTheme(
             LocalLabels provides labels,
             LocalLeftHand provides leftHand,
             LocalDispatch provides dispatch,
+            LocalMotion provides motion,
             LocalContentColor provides Ink,
             LocalLayoutDirection provides LayoutDirection.Ltr,
             LocalRippleConfiguration provides null,

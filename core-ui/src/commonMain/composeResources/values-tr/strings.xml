@@ -485,4 +485,6 @@
     <string name="p_furigana_gizle">Furigana'yı gizle</string>
     <string name="p_klasor_bos">Bu klasörde gösterilecek dosya yok.</string>
     <string name="p_yakina_gonder">Yakına gönder</string>
+    <string name="p_hareketi_azalt">Hareketi azalt</string>
+    <string name="p_hareketi_azalt_aciklama">Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır.</string>
 </resources>

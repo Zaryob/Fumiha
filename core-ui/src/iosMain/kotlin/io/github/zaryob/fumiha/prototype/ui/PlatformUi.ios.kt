@@ -197,3 +197,6 @@ actual fun prototypeBodyTextStyle(): TextStyle = TextStyle(
 actual fun logWarning(message: String) {
     println("WARN Fumiha: $message")
 }
+
+@Composable
+actual fun systemReducesMotion(): Boolean = platform.UIKit.UIAccessibilityIsReduceMotionEnabled()

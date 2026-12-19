@@ -554,6 +554,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
                 "10" to "10", "20" to "20", "30" to "30", "50" to "50"),
         ),
         SettingEntry("Okurken ekranı açık tut", tr("Kitap açıkken ekran kendiliğinden kararmaz"), toggle("opt.awake")),
+        SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")),
         SettingEntry(
             "Uyku zamanlayıcısı",
             tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"),

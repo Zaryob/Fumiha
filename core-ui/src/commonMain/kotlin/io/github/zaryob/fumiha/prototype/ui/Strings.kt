@@ -62,6 +62,8 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Temizle" to Res.string.p_temizle,
     "Aç" to Res.string.p_ac,
     "Birlikte aç" to Res.string.p_birlikte_ac,
+    "Hareketi azalt" to Res.string.p_hareketi_azalt,
+    "Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır." to Res.string.p_hareketi_azalt_aciklama,
     "Yakına gönder" to Res.string.p_yakina_gonder,
     "Yeniden adlandır" to Res.string.p_yeniden_adlandir,
     "Okunmadı yap" to Res.string.p_okunmadi_yap,
