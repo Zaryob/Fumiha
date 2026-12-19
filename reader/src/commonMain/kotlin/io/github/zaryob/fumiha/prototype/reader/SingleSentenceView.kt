@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -45,7 +47,7 @@ import org.jetbrains.compose.resources.stringResource
  * A long sentence is set smaller until it fits.
  */
 @Composable
-internal fun SingleSentenceView(state: UiState, modifier: Modifier) {
+fun SingleSentenceView(state: UiState, modifier: Modifier) {
     val sentence = state.s("r.ttsFull").ifEmpty { state.s("r.ttsSentence") }
     val previous = state.s("r.ttsPrev")
     val dispatch = LocalDispatch.current
@@ -57,8 +59,9 @@ internal fun SingleSentenceView(state: UiState, modifier: Modifier) {
     }
     val ink = if (night) Color(0xFFC2C0BA) else Ink
     val eink = state.b("r.epd")
-    // A book read right to left goes back with a touch on the right.
-    val backwards = state.b("r.rtl")
+    val vertical = state.b("r.ttsVertical")
+    // A book read right to left, or in vertical lines, goes back with a touch on the right.
+    val backwards = state.b("r.rtl") || vertical
     val back = stringResource(Res.string.reader_single_previous)
     val pause = stringResource(if (state.b("r.ttsPaused")) Res.string.tools_speech_resume else Res.string.tools_speech_pause)
     val on = stringResource(Res.string.reader_single_next)
@@ -77,6 +80,10 @@ internal fun SingleSentenceView(state: UiState, modifier: Modifier) {
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (eink) 40.dp else 26.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
+            if (vertical) {
+                VerticalSentence(sentence, ink, if (eink) 30f else 26f, maxWidth, maxHeight)
+                return@BoxWithConstraints
+            }
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
             val start = if (eink) 32f else 26f
@@ -123,3 +130,53 @@ internal fun SingleSentenceView(state: UiState, modifier: Modifier) {
         }
     }
 }
+
+/**
+ * A sentence in vertical lines, read from the right: one character under another, the columns from
+ * right to left, punctuation turned for vertical setting. Smaller type is chosen until all of it fits.
+ */
+@Composable
+private fun VerticalSentence(text: String, ink: Color, start: Float, width: Dp, height: Dp) {
+    val density = LocalDensity.current
+    val glyphs = remember(text) { text.filterNot { it == '\n' }.map { VERTICAL_FORMS[it] ?: it.toString() } }
+    val measurer = rememberTextMeasurer()
+    val (size, perColumn) = remember(glyphs, width, height, start) {
+        var fs = start
+        var cap = 1
+        while (true) {
+            // What one character really takes, font padding included, so no column runs off the end.
+            val cellPx = measurer.measure("国", glyphStyle(fs)).size.height
+            val cell = with(density) { cellPx.toDp() }
+            cap = maxOf(1, (height / cell).toInt())
+            val columns = (glyphs.size + cap - 1) / cap
+            val needed = with(density) { (fs * 1.7f).sp.toDp() } * columns
+            if (needed <= width || fs <= 13f) break
+            fs -= 1f
+        }
+        fs to cap
+    }
+    val columns = glyphs.chunked(perColumn)
+    val cellWidth = with(density) { (size * 1.7f).sp.toDp() }
+    // The first column stands on the right.
+    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Top) {
+        for (column in columns.asReversed()) {
+            Column(Modifier.width(cellWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                for (glyph in column) {
+                    BasicText(glyph, style = glyphStyle(size).copy(color = ink))
+                }
+            }
+        }
+    }
+}
+
+private fun glyphStyle(size: Float) = TextStyle(
+    fontSize = size.sp, fontFamily = FontFamily.Serif, textAlign = TextAlign.Center, lineHeight = (size * 1.08f).sp,
+)
+
+/** Punctuation as it is set in vertical lines. */
+private val VERTICAL_FORMS = mapOf(
+    '、' to "︑", '。' to "︒", '，' to "︐", '「' to "﹁", '」' to "﹂", '『' to "﹃", '』' to "﹄",
+    '（' to "︵", '）' to "︶", '(' to "︵", ')' to "︶", '【' to "︻", '】' to "︼", '〈' to "︿", '〉' to "﹀",
+    '《' to "︽", '》' to "︾", 'ー' to "︱", '—' to "︱", '―' to "︱", '…' to "︙", '‥' to "︰", '：' to "︓",
+    '；' to "︔", '！' to "︕", '？' to "︖", '〜' to "≀", '～' to "≀",
+)

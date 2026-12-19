@@ -621,6 +621,12 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        // One sentence at a time on e-ink: each new sentence redraws only its own area,
+                        // and the whole screen flashes as often as the reader's full-refresh setting says.
+                        val singleSentence = state.s("r.ttsFull").takeIf { state.b("r.ttsSingle") && state.b("r.tts") }
+                        LaunchedEffect(singleSentence) {
+                            if (singleSentence != null && booxDisplay != null) onSingleSentence(singleSentence)
+                        }
                         CalibreCatalogDialog(calibre)
                         LegacyFolderDialog(state, ::dispatch)
                         FasterVoiceDialog(state, ::dispatch)
@@ -1126,6 +1132,18 @@ class ReadingActivity : FragmentActivity() {
     private fun refreshDisplay(view: View = window.decorView) {
         if (booxDisplay?.refresh(view) == true) refreshCadence.resetCount()
         else model.report(getString(R.string.tools_display_unavailable))
+    }
+
+    private fun onSingleSentence(sentence: String, view: View = window.decorView) {
+        val boox = booxDisplay ?: return
+        val every = model.state.i("r.rf.every")
+        val full = refreshCadence.pageDisplayed(model.document ?: this, "sentence:$sentence", every)
+        view.postOnAnimation {
+            if (!view.isShown || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@postOnAnimation
+            if (full) refreshDisplay(view)
+            // The listening bar under the sentence stays as it was.
+            else boox.refreshRegion(view, android.graphics.Rect(0, 0, view.width, view.height - (SINGLE_BAR_DP * resources.displayMetrics.density).toInt()), fast = false)
+        }
     }
 
     private fun onDisplayPage(document: ReadingDocument, key: String, view: View = window.decorView) {
@@ -1997,3 +2015,6 @@ private val NOTE_PEN_OVERLAYS = setOf("notePenBar", "penPanel")
 
 /** How near to a pen bar or panel the pen may hover and still leave it open, for its buttons. */
 private const val PEN_HOVER_MARGIN_PX = 48
+
+/** The height of the listening bar under the single-sentence view, left alone when a sentence changes. */
+private const val SINGLE_BAR_DP = 96

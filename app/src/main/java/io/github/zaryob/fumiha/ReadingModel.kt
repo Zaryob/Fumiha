@@ -4120,7 +4120,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 state = state.update("r.ttsWaiting" to speaksNaturally())
                 val locale = learnSpeechLocale(active, firstPage)
-                state = state.update("r.ttsLanguage" to locale.language)
+                state = state.update(
+                    "r.ttsLanguage" to locale.language,
+                    // A book set in vertical lines is read one sentence at a time in vertical lines too.
+                    "r.ttsVertical" to ((active as? EpubDocument)?.vertical == true),
+                )
                 val onWaiting = { waits: Boolean ->
                     if (run == narrationRun) {
                         state = state.update("r.ttsWaiting" to waits)
