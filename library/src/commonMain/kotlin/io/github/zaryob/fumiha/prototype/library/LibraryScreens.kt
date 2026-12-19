@@ -620,35 +620,8 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             button(stringResource(Res.string.catalog_save_backup_file), "catalog:exportBackup")),
         SettingEntry(stringResource(Res.string.catalog_restore_backup), stringResource(Res.string.catalog_backup_restore_help),
             button(stringResource(Res.string.catalog_choose_book_file), "catalog:restoreBackup")),
-    ) + if (!state.b("sync.available")) emptyList() else listOfNotNull(
-        SettingEntry(
-            stringResource(Res.string.catalog_sync_drive),
-            state.s("sync.last").takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.catalog_sync_drive_last, it) }
-                ?: stringResource(Res.string.catalog_sync_drive_help),
-            button(
-                stringResource(if (state.b("sync.connected")) Res.string.catalog_sync_now else Res.string.catalog_sync_connect),
-                "sync:drive",
-            ),
-        ),
-        if (!state.b("sync.connected")) null else SettingEntry(
-            stringResource(Res.string.catalog_sync_forget), stringResource(Res.string.catalog_sync_forget_help),
-            button(stringResource(Res.string.catalog_sync_forget), "sync:driveForget"),
-        ),
-    ) + if (!state.b("sync.icloud.available")) emptyList() else listOfNotNull(
-        SettingEntry(
-            stringResource(Res.string.catalog_sync_icloud),
-            state.s("sync.icloud.last").takeIf { it.isNotEmpty() }?.let { stringResource(Res.string.catalog_sync_drive_last, it) }
-                ?: stringResource(Res.string.catalog_sync_icloud_help),
-            button(
-                stringResource(if (state.b("sync.icloud.on")) Res.string.catalog_sync_now else Res.string.catalog_sync_turn_on),
-                "sync:icloud",
-            ),
-        ),
-        if (!state.b("sync.icloud.on")) null else SettingEntry(
-            stringResource(Res.string.catalog_sync_icloud_off), stringResource(Res.string.catalog_sync_icloud_off_help),
-            button(stringResource(Res.string.catalog_sync_icloud_off), "sync:icloudForget"),
-        ),
     )),
+) + syncCategories(state) + listOf(
     SettingsCategory("Hakkında", listOf(
         SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),
         SettingEntry("Lisans", "GNU General Public License v3.0", button("Oku", "showLicenses:fumiha")),
@@ -739,6 +712,53 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         ),
     ),
 )
+
+/**
+ * The one Sync screen: the user's own Google Drive and, on Apple devices, iCloud. Fumiha keeps no
+ * account and runs no server, and the screen is absent until a provider is available in this build,
+ * so the app is fully usable without ever connecting.
+ */
+@Composable
+private fun syncCategories(state: UiState): List<SettingsCategory> {
+    val drive = state.b("sync.available")
+    val icloud = state.b("sync.icloud.available")
+    if (!drive && !icloud) return emptyList()
+    val connected = stringResource(Res.string.catalog_sync_status_connected)
+    val disconnected = stringResource(Res.string.catalog_sync_status_disconnected)
+    val never = stringResource(Res.string.catalog_sync_never)
+    // Which copy was last written, in this device's own clock; absent until the first sync.
+    val driveLast = state.s("sync.last").takeIf { it.isNotEmpty() }
+        ?.let { stringResource(Res.string.catalog_sync_drive_last, it) } ?: never
+    val icloudLast = state.s("sync.icloud.last").takeIf { it.isNotEmpty() }
+        ?.let { stringResource(Res.string.catalog_sync_drive_last, it) } ?: never
+    return listOf(SettingsCategory(stringResource(Res.string.catalog_sync_category), buildList {
+        add(SettingEntry(stringResource(Res.string.catalog_sync_intro)))
+        if (drive) {
+            val on = state.b("sync.connected")
+            add(SettingEntry(
+                stringResource(Res.string.catalog_sync_drive),
+                "${if (on) connected else disconnected} · $driveLast",
+                button(stringResource(if (on) Res.string.catalog_sync_now else Res.string.catalog_sync_connect), "sync:drive"),
+            ))
+            if (on) add(SettingEntry(
+                stringResource(Res.string.catalog_sync_forget), stringResource(Res.string.catalog_sync_forget_help),
+                button(stringResource(Res.string.catalog_sync_forget), "sync:driveForget"),
+            ))
+        }
+        if (icloud) {
+            val on = state.b("sync.icloud.on")
+            add(SettingEntry(
+                stringResource(Res.string.catalog_sync_icloud),
+                "${if (on) connected else disconnected} · $icloudLast",
+                button(stringResource(if (on) Res.string.catalog_sync_now else Res.string.catalog_sync_turn_on), "sync:icloud"),
+            ))
+            if (on) add(SettingEntry(
+                stringResource(Res.string.catalog_sync_icloud_off), stringResource(Res.string.catalog_sync_icloud_off_help),
+                button(stringResource(Res.string.catalog_sync_icloud_off), "sync:icloudForget"),
+            ))
+        }
+    }))
+}
 
 private val zonePresetLabels = mapOf("classic" to "Klasik", "one" to "Tek el", "all" to "Her yer sonraki", "custom" to "Özel")
 

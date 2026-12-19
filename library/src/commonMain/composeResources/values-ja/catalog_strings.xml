@@ -64,6 +64,11 @@
     <string name="calibre_invalid_address">HTTP または HTTPS のサーバーアドレスを入力してください。</string>
     <string name="calibre_auth_error">サーバーの認証情報を確認してください。HTTP の場合、Calibre で匿名アクセスを許可するか、ダイジェスト認証を使用する必要があります。</string>
     <string name="calibre_connection_error">Calibre からカタログや本を取得できませんでした。サーバーアドレスを確認して、もう一度お試しください。</string>
+    <string name="catalog_sync_category">同期</string>
+    <string name="catalog_sync_intro">Fumiha にはアカウント、メールでのログイン、サーバーはありません。コピーはご自身の Google ドライブまたは iCloud に保存され、接続しなくてもアプリはすべて使えます。</string>
+    <string name="catalog_sync_status_connected">接続中</string>
+    <string name="catalog_sync_status_disconnected">未接続</string>
+    <string name="catalog_sync_never">まだ同期していません</string>
     <string name="catalog_sync_drive">Google ドライブと同期</string>
     <string name="catalog_sync_drive_help">読書設定、読んだ位置、ハイライト、メモ、ノートをお使いの端末でそろえます。保存先はドライブ内の Fumiha 専用フォルダです。本、音声、辞書は各端末に残ります。</string>
     <string name="catalog_sync_drive_last">最終同期：%1$s</string>

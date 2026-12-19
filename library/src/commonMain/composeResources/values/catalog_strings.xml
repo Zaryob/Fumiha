@@ -63,6 +63,11 @@
     <string name="calibre_invalid_address">Enter an HTTP or HTTPS server address.</string>
     <string name="calibre_auth_error">Check the server credentials. On HTTP, Calibre must allow anonymous access or use Digest authentication.</string>
     <string name="calibre_connection_error">Calibre did not provide a catalog or book. Check the server address and try again.</string>
+    <string name="catalog_sync_category">Sync</string>
+    <string name="catalog_sync_intro">Fumiha has no account, no email sign-in and no server. The copy stays in your own Google Drive or iCloud, and the app works fully without connecting.</string>
+    <string name="catalog_sync_status_connected">Connected</string>
+    <string name="catalog_sync_status_disconnected">Not connected</string>
+    <string name="catalog_sync_never">Not synced yet</string>
     <string name="catalog_sync_drive">Sync with Google Drive</string>
     <string name="catalog_sync_drive_help">Keeps reading settings, places, highlights, notes and notebooks alike on your devices, in Fumiha's own folder in your Drive. Books, voices and dictionaries stay on each device.</string>
     <string name="catalog_sync_drive_last">Last synced: %1$s</string>
