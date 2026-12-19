@@ -703,6 +703,8 @@ internal class EpubDocument private constructor(
     val mapChapters: List<Pair<String, Locator>>,
     override val timeline: DocumentTimeline,
     private val flows: WritingFlows,
+    /** Lets the page the reader goes to load ahead of its neighbours; armed just before going there. */
+    val pageGate: PageGate,
 ) : ReadingDocument {
     private val resourcePositions = buildMap {
         var start = 0
@@ -843,12 +845,13 @@ internal class EpubDocument private constructor(
             }
             val asset = AssetRetriever(context.contentResolver, offline).retrieve(url)
                 .getOrElse { throw IOException(it.message) }
+            val gate = PageGate()
             val publication = try {
                 PublicationOpener(EpubParser()).open(
                     asset,
                     allowUserInteraction = false,
                     onCreatePublication = {
-                        hyphenatePages()
+                        hyphenatePages(gate)
                         servicesBuilder.searchServiceFactory = searchWithoutAids
                     },
                 )
@@ -881,6 +884,7 @@ internal class EpubDocument private constructor(
                     chapterLinks.map { (chapter, locator) -> chapter.title to locator },
                     DocumentTimeline(positions.size, timelineChapters.map { it.first }.sortedBy { it.page }, emptyList()),
                     flows,
+                    gate,
                 )
             } catch (error: Exception) {
                 publication.close()

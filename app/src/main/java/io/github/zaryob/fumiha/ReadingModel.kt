@@ -2424,6 +2424,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val target = epub?.let { it.restore(location) ?: it.locator(page) }
                 if (page in 1..total) add(BookMapEntry(MapMark.BOOKMARK, fraction(page, target), page, locator = target))
             }
+        (document as? EpubDocument)?.pageGate?.arm(target.href, android.os.SystemClock.elapsedRealtime())
             annotations.forEach { mark ->
                 val page = mark.target.page.coerceIn(1, total)
                 val target = epub?.let { it.restore(mark.target.locator) ?: it.locator(page) }

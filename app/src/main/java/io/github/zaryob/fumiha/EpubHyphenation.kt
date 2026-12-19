@@ -1,10 +1,13 @@
 package io.github.zaryob.fumiha
 
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.epub.EpubLayout
 import org.readium.r2.shared.publication.epub.layoutOf
 import org.readium.r2.shared.publication.presentation.presentation
 import org.readium.r2.shared.util.Try
+import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.data.ReadError
 import org.readium.r2.shared.util.resource.Resource
 import org.readium.r2.shared.util.resource.TransformingContainer
@@ -53,6 +56,8 @@ private fun jsString(text: String) = text.map {
 }.joinToString("", "'", "'")
 
 private const val EPUB_HYPHENATION_SCRIPT = """(function () {
+  if (window.fumihaHyphens) return;
+  window.fumihaHyphens = true;
   var book = /*BOOK*/;
   var root = document.documentElement;
   if (book && !root.getAttribute('lang') && !root.getAttribute('xml:lang')) root.setAttribute('lang', book);
@@ -135,18 +140,16 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
     return out;
   }
   function charsPerLine(list) {
-    var probe = document.createElement('span'), found = [];
-    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;left:0;top:0;margin:0;padding:0;border:0';
-    root.appendChild(probe);
+    // Measured on a canvas: an element put into the page to be measured has the page laid out again.
+    var pen = document.createElement('canvas').getContext('2d'), found = [];
+    if (!pen) return 0;
     list.forEach(function (b) {
-      var sample = b.text.slice(0, 160), s = probe.style;
-      s.fontFamily = b.cs.fontFamily; s.fontSize = b.cs.fontSize; s.fontWeight = b.cs.fontWeight;
-      s.fontStyle = b.cs.fontStyle; s.letterSpacing = b.cs.letterSpacing; s.textTransform = b.cs.textTransform;
-      probe.textContent = sample;
-      var w = probe.getBoundingClientRect().width;
+      var sample = b.text.slice(0, 160);
+      if (b.cs.textTransform === 'uppercase') sample = sample.toUpperCase();
+      pen.font = b.cs.fontStyle + ' ' + b.cs.fontWeight + ' ' + b.cs.fontSize + ' ' + b.cs.fontFamily;
+      var w = pen.measureText(sample).width + (parseFloat(b.cs.letterSpacing) || 0) * sample.length;
       if (w > 0) found.push(b.width / (w / sample.length));
     });
-    root.removeChild(probe);
     found.sort(function (a, b) { return a - b; });
     return found.length ? found[found.length >> 1] : 0;
   }
@@ -183,10 +186,15 @@ private const val EPUB_HYPHENATION_SCRIPT = """(function () {
       root.classList.remove('fh-justify');
       return;
     }
+    var hyphenating = /--USER__bodyHyphens:\s*auto/.test(inline);
+    // Turkish breaks at every syllable, so it is justified without measuring; measuring lays the page out.
+    if (hyphenating && turkish(root)) {
+      root.classList.add('fh-justify');
+      return;
+    }
     var list = blocks();
     if (!list.length) return;
-    var hyphenating = /--USER__bodyHyphens:\s*auto/.test(inline);
-    var breakable = hyphenating && (turkish(root) || breaksNatively(list));
+    var breakable = hyphenating && breaksNatively(list);
     root.classList.toggle('fh-justify', breakable || charsPerLine(list) >= MIN_CHARS);
   }
   function watch() {
@@ -216,6 +224,8 @@ private val HEAD_END = Regex("</head\\s*>", RegexOption.IGNORE_CASE)
 /** [page] with [script] put in at the end of its head, or as it was when it has none to put it in. */
 internal fun withScriptInHead(page: ByteArray, script: String): ByteArray {
     val text = String(page, Charsets.ISO_8859_1)
+    // A page that already carries it is left as it is: the book's pages can pass here more than once.
+    if (script in text) return page
     val at = HEAD_END.find(text)?.range?.first ?: return page
     val tag = "<script type=\"text/javascript\">//<![CDATA[\n$script\n//]]></script>".toByteArray(Charsets.UTF_8)
     return page.copyOfRange(0, at) + tag + page.copyOfRange(at, page.size)
@@ -225,15 +235,30 @@ internal fun withScriptInHead(page: ByteArray, script: String): ByteArray {
  * A page of the book with [script] added. It is as long as the page was, so that the count of the
  * book's reading positions, worked out from the lengths of its pages, stays what it always was.
  */
-private class ScriptedPage(private val source: Resource, private val script: String) : TransformingResource(source) {
-    override suspend fun transform(data: Try<ByteArray, ReadError>): Try<ByteArray, ReadError> =
-        data.map { withScriptInHead(it, script) }
+private class ScriptedPage(
+    private val source: Resource,
+    private val script: String,
+    private val url: Url,
+    private val gate: PageGate,
+) : TransformingResource(source) {
+    override suspend fun transform(data: Try<ByteArray, ReadError>): Try<ByteArray, ReadError> {
+        val since = SystemClock.elapsedRealtime()
+        while (true) {
+            val hold = gate.hold(url, since, SystemClock.elapsedRealtime())
+            if (hold <= 0) break
+            delay(hold)
+        }
+        return data.map { withScriptInHead(it, script) }
+    }
 
     override suspend fun length() = source.length()
 }
 
-/** Has the book's pages carry [epubHyphenationScript] once they are served. */
-internal fun Publication.Builder.hyphenatePages() {
+/**
+ * Has the book's pages carry [epubHyphenationScript] once they are served, the page the reader is
+ * going to ahead of the ones beside it ([gate]).
+ */
+internal fun Publication.Builder.hyphenatePages(gate: PageGate) {
     val language = manifest.metadata.languages.firstOrNull()
     val pages = manifest.readingOrder
         .filter { it.mediaType?.isHtml == true && manifest.metadata.presentation.layoutOf(it) != EpubLayout.FIXED }
@@ -241,6 +266,6 @@ internal fun Publication.Builder.hyphenatePages() {
     if (pages.isEmpty()) return
     val script = epubHyphenationScript(language)
     container = TransformingContainer(container) { url, resource ->
-            if (url in pages) ScriptedPage(resource, script) else resource
+            if (url in pages) ScriptedPage(resource, script, url, gate) else resource
     }
 }

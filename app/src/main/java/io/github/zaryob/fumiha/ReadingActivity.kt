@@ -1783,6 +1783,7 @@ class ReadingActivity : FragmentActivity() {
                         }
                     }
                     val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
+                    document.pageGate.arm(document.current?.href, android.os.SystemClock.elapsedRealtime())
                         initialLocator = document.current,
                         initialPreferences = preferences,
                         listener = object : EpubNavigatorFragment.Listener {

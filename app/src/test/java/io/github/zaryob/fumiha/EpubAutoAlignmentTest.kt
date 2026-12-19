@@ -67,6 +67,18 @@ class EpubAutoAlignmentTest {
         assertFalse("the script must not move words with spacing", "word-spacing" in script)
     }
 
+    @Test fun thePageScriptRunsOnceAndMeasuresWithoutTouchingThePage() {
+        val script = epubHyphenationScript("tr")
+        assertTrue("if (window.fumihaHyphens) return;" in script)
+        assertTrue("measureText" in script)
+        assertFalse("a measuring element lays the whole page out again", "getBoundingClientRect" in script)
+        // A page handed through twice carries the script once.
+        val page = "<html><head><title>t</title></head><body><p>a</p></body></html>".toByteArray()
+        val once = withScriptInHead(page, script)
+        assertEquals(once.toList(), withScriptInHead(once, script).toList())
+        assertEquals(1, Regex("fumihaHyphens = true").findAll(String(once)).count())
+    }
+
     @Test fun aBookLanguageCannotBreakOutOfTheScript() {
         val script = epubHyphenationScript("en\"</script><b>")
         assertFalse("</script>" in script)
