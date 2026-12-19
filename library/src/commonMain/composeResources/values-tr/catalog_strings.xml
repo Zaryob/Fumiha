@@ -81,10 +81,12 @@
     <string name="catalog_sync_icloud_off">Kapat ve sil</string>
     <string name="catalog_sync_icloud_off_help">iCloud'daki kopyayı siler. Bu cihazdakiler yerinde kalır.</string>
     <string name="catalog_sync_offer_title">Okumalarınız cihazlarınızda aynı kalsın mı?</string>
-    <string name="catalog_sync_offer_help">Kitaplar her cihazda kalır. Daha sonra Ayarlar\'dan bağlanabilir ya da bağlantıyı kesebilirsiniz.</string>
+    <string name="catalog_sync_offer_help">Kitaplar her cihazda kalır. Daha sonra Ayarlar'dan bağlanabilir ya da bağlantıyı kesebilirsiniz.</string>
     <string name="catalog_sync_offer_google">Google ile bağlan</string>
     <string name="catalog_sync_offer_icloud">iCloud ile bağlan</string>
     <string name="catalog_sync_offer_later">Şimdi değil</string>
+    <string name="catalog_sync_forget_button">Bağlantıyı kes</string>
+    <string name="catalog_sync_icloud_off_button">Kapat</string>
     <string name="nearby_title">Yakındaki cihaza gönder</string>
     <string name="nearby_help">Öbür cihazda kamerayı bu koda tutun. Kitap bu Wi-Fi üzerinden doğrudan oraya gider; yalnız bu koddaki anahtarla açılır, hiçbir sunucudan geçmez.</string>
     <string name="nearby_sent">%1$d cihaza gönderildi</string>

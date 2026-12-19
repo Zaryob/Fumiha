@@ -30,7 +30,8 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 fun SyncOfferDialog(state: UiState) {
-    if (!state.b("sync.offer")) return
+    // Only over the library: a book or a notebook that is open is not interrupted by it.
+    if (!state.b("sync.offer") || state.s("screen") != "library") return
     val drive = state.b("sync.available")
     val icloud = state.b("sync.icloud.available")
     if (!drive && !icloud) return

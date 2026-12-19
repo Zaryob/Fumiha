@@ -85,6 +85,8 @@
     <string name="catalog_sync_offer_google">Connect with Google</string>
     <string name="catalog_sync_offer_icloud">Connect with iCloud</string>
     <string name="catalog_sync_offer_later">Not now</string>
+    <string name="catalog_sync_forget_button">Disconnect</string>
+    <string name="catalog_sync_icloud_off_button">Turn off</string>
     <string name="nearby_title">Send to a nearby device</string>
     <string name="nearby_help">On the other device, point the camera at this code. The book goes straight there over this Wi-Fi, sealed with a key only this code holds; it never passes through a server.</string>
     <string name="nearby_sent">Sent to %1$d device(s)</string>

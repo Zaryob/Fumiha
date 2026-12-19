@@ -86,6 +86,8 @@
     <string name="catalog_sync_offer_google">Google で接続</string>
     <string name="catalog_sync_offer_icloud">iCloud で接続</string>
     <string name="catalog_sync_offer_later">今はしない</string>
+    <string name="catalog_sync_forget_button">接続を解除</string>
+    <string name="catalog_sync_icloud_off_button">オフにする</string>
     <string name="nearby_title">近くの端末に送る</string>
     <string name="nearby_help">もう一方の端末のカメラをこのコードに向けてください。本はこの Wi-Fi で直接届き、このコードの鍵でしか開けません。サーバーは通りません。</string>
     <string name="nearby_sent">%1$d 台に送信しました</string>

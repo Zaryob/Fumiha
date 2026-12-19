@@ -742,7 +742,7 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
             ))
             if (on) add(SettingEntry(
                 stringResource(Res.string.catalog_sync_forget), stringResource(Res.string.catalog_sync_forget_help),
-                button(stringResource(Res.string.catalog_sync_forget), "sync:driveForget"),
+                button(stringResource(Res.string.catalog_sync_forget_button), "sync:driveForget"),
             ))
         }
         if (icloud) {
@@ -754,7 +754,7 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
             ))
             if (on) add(SettingEntry(
                 stringResource(Res.string.catalog_sync_icloud_off), stringResource(Res.string.catalog_sync_icloud_off_help),
-                button(stringResource(Res.string.catalog_sync_icloud_off), "sync:icloudForget"),
+                button(stringResource(Res.string.catalog_sync_icloud_off_button), "sync:icloudForget"),
             ))
         }
     }))
