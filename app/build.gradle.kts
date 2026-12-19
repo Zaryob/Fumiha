@@ -31,6 +31,17 @@ android {
             ?.firstOrNull { it.startsWith("fumiha.googleClientId=") }?.substringAfter('=')?.trim()
             ?: System.getenv("FUMIHA_GOOGLE_CLIENT_ID").orEmpty())
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")
+        // A release goes out with Drive sync, so it is not built without the client. Debug builds go on
+        // without one and offer no Drive sync.
+        gradle.taskGraph.whenReady {
+            val release = allTasks.any { it.project == project && it.name.contains("Release") && (it.name.startsWith("assemble") || it.name.startsWith("bundle") || it.name.startsWith("package")) }
+            if (release && googleClientId.isEmpty()) {
+                throw GradleException(
+                    "A release build needs the Google client for Drive sync. Set fumiha.googleClientId in " +
+                        "local.properties or FUMIHA_GOOGLE_CLIENT_ID in the environment.",
+                )
+            }
+        }
         manifestPlaceholders["googleRedirectScheme"] =
             googleClientId.split('.').reversed().joinToString(".").ifEmpty { "io.github.zaryob.fumiha.nosync" }
     }

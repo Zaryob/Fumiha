@@ -35,6 +35,10 @@ jobs:
         run: ./gradlew --console=plain :app:assembleDebug testDebugUnitTest :data:testAndroidHostTest :app:lintDebug
       # Shrinking breaks in ways the debug app does not show. Without the key the APK stays unsigned.
       - name: Build the release app
+        # A release is not built without a Google client. This one names no real client: the APK
+        # built here only shows that shrinking works and is never given out.
+        env:
+          FUMIHA_GOOGLE_CLIENT_ID: 000000000000-ci.apps.googleusercontent.com
         run: ./gradlew --console=plain :app:assembleRelease
 
   ios:
