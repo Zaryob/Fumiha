@@ -540,7 +540,7 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(BookFormat.companion.detect(name: "plain.txt", mime: ""), .txt)
         XCTAssertEqual(BookFormat.companion.detect(name: "story.fb2", mime: ""), .fb2)
         XCTAssertEqual(BookFormat.companion.detect(name: "story.fb2.zip", mime: ""), .fb2)
-        XCTAssertEqual(BookFormat.companion.detect(name: "kindle.mobi", mime: ""), .mobi)
+        XCTAssertEqual(BookFormat.companion.detect(name: "novel.mobi", mime: ""), .mobi)
         XCTAssertEqual(BookFormat.companion.detect(name: "scan.djvu", mime: ""), .djvu)
     }
 

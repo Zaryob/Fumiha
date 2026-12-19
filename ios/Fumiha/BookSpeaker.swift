@@ -6,9 +6,9 @@ import NaturalLanguage
 import FoundationModels
 #endif
 
-/// One sentence at a time, like Sift. A page is fetched only when speech reaches it.
+/// One sentence at a time. A page is fetched only when speech reaches it.
 /// Uses Apple Intelligence (`FoundationModels`) to prepare natural spoken sentences when available,
-/// and falls back seamlessly to Sift's assistive/neural `AVSpeechSynthesizer` pipeline sentence-by-sentence.
+/// and falls back to the system's assistive and neural `AVSpeechSynthesizer` voices, sentence by sentence.
 @MainActor
 final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
@@ -343,7 +343,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         let useAssistive = voice == nil && voiceID == "device"
         sentence.voice = voice
         sentence.prefersAssistiveTechnologySettings = useAssistive
-        // Leave rate untouched at 1.0x when using system assistive/Siri/Personal voice, matching Sift's ArticleSpeaker.
+        // Leave rate untouched at 1.0x when using system assistive/Siri/Personal voice.
         if !useAssistive || abs(speed - 1.0) >= 0.01 {
             sentence.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
         }

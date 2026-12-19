@@ -17,7 +17,7 @@ internal data class MobiSummary(
 )
 
 /**
- * Converts Mobipocket (MOBI 6, PRC, AZW) and Kindle Format 8 (AZW3, KF8 and hybrid MOBI) books
+ * Converts Mobipocket (MOBI 6, PRC, AZW) and KF8 (AZW3 and hybrid MOBI) books
  * into an EPUB so they are read by the same engine as EPUBs: styles, images, links, the table of
  * contents, search, selection and read-aloud all come along.
  */
@@ -245,7 +245,7 @@ private class Mobi6Book(private val db: PalmDatabase, private val header: MobiHe
                 if (href != null) img.attr("src", href) else if (!img.hasAttr("src")) img.remove()
                 if (!img.hasAttr("alt")) img.attr("alt", "")
             }
-            kindleParagraphs(document)
+            storeParagraphs(document)
             if (ncxPoints.isEmpty()) {
                 document.select("h1, h2, h3").forEachIndexed { h, heading ->
                     val text = heading.text().trim()
@@ -264,7 +264,7 @@ private class Mobi6Book(private val db: PalmDatabase, private val header: MobiHe
     }
 
     /** MOBI 6 sets a paragraph's first-line indent with width and its top margin with height. */
-    private fun kindleParagraphs(document: Document) {
+    private fun storeParagraphs(document: Document) {
         for (p in document.select("p[width], p[height], div[width], div[height]")) {
             val style = StringBuilder(p.attr("style"))
             p.attr("width").takeIf { LENGTH.matches(it) }?.let { style.append(";text-indent:").append(unit(it)) }
@@ -389,7 +389,7 @@ private class Kf8Book(private val db: PalmDatabase, private val header: MobiHead
             val xml = runCatching { Jsoup.parse(markup, "", Parser.xmlParser()) }.getOrNull()
             val document = if (xml != null && xml.selectFirst("body") != null) EpubBuilder.xmlToHtmlDocument(xml) else Jsoup.parse(markup)
             document.select("script").remove()
-            // Ebook makers leave links to files that the Kindle build does not carry.
+            // Ebook makers leave links to files that the book itself does not carry.
             document.select("link[href]").filter { link -> !link.attr("href").startsWith("../") && "://" !in link.attr("href") }
                 .forEach { it.remove() }
             for (element in document.select("[aid]")) {
