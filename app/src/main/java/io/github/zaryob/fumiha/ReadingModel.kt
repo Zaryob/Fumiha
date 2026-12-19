@@ -106,6 +106,7 @@ import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -113,6 +114,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.buffer
@@ -155,6 +157,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     var comparisonDocument by mutableStateOf<FixedPageDocument?>(null)
         private set
     private var lastWrite: Job? = null
+
+    /** Where saving runs: on the main thread like the screen's own work, but for as long as the app lives. */
+    private val savingScope get() = SAVING
+
     private val inkHistories = mutableMapOf<String, InkEditHistory<Any?>>()
     private var currentLocation: String? = null
     private var queuedPosition: ReadingPosition? = null
@@ -468,6 +474,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** The open notebook's free-form pages. */
     val scrapbook: ScrapbookController = ScrapbookController(
         scope = viewModelScope,
+        savingScope = savingScope,
         loadPages = repository::studyPages,
         loadLegacy = repository::studyEntries,
         savePages = repository::saveStudyPages,
@@ -5780,9 +5787,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         write { repository.saveReadingPosition(book, position.location, position.progress) }
     }
 
+    /**
+     * Saves one thing after the ones before it. Saving outlives the screen: what was written just
+     * before the reader was closed is still waiting in line when the screen goes, and a scope that
+     * ends with the screen would drop it unsaved.
+     */
     private fun write(action: suspend () -> Unit) {
         val previous = lastWrite
-        lastWrite = viewModelScope.launch {
+        lastWrite = savingScope.launch {
             previous?.join()
             try {
                 action()
@@ -5908,6 +5920,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     override fun onCleared() {
+        // What is still to be saved is handed to the scope that outlives this screen.
+        flushReaderEdits()
         nearbySender?.stop()
         stopSpeech()
         stopSampling()
@@ -6735,6 +6749,9 @@ private const val PAGE_PAPER_GRACE_MS = 60 * 60 * 1000L
 /** The faster voice was asked for once on a connection paid for by the megabyte. */
 private const val FASTER_VOICE_OFFERED = "speech.fasterAsked"
 private const val SETTINGS_CHANGED_AT = "sync.settingsAt"
+/** Saving goes on after the screen that asked for it has gone; see ReadingModel.write. */
+private val SAVING = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
 /** The automatic syncs on opening and leaving the app come no closer together than this. */
 private const val DRIVE_QUIET_GAP_MS = 2 * 60_000L
 /** The sleep timer's choice that stops the reading where the chapter ends. */

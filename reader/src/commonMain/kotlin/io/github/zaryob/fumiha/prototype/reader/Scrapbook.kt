@@ -792,6 +792,8 @@ private object ScrapJson {
  */
 class ScrapbookController(
     private val scope: CoroutineScope,
+    /** Where pages are written: one that outlives the screen, so a page still waiting when it closes is saved. */
+    private val savingScope: CoroutineScope = scope,
     private val loadPages: suspend (String) -> List<Pair<Int, String>>,
     private val loadLegacy: suspend (String) -> List<StudyNoteEntry>,
     private val savePages: suspend (String, List<Pair<Int, String>>) -> Unit,
@@ -1327,7 +1329,7 @@ class ScrapbookController(
         // Created idle and recorded before it starts: on an immediate dispatcher a write that does not
         // suspend would otherwise finish, and clear the writer, before the writer was ever set.
         lateinit var launched: Job
-        launched = scope.launch(start = CoroutineStart.LAZY) {
+        launched = savingScope.launch(start = CoroutineStart.LAZY) {
             var failed = false
             try {
                 while (true) {

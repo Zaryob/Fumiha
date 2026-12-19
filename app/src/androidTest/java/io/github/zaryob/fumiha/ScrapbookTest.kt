@@ -246,6 +246,36 @@ class ScrapbookTest {
         }
     }
 
+    @Test fun aPageStillWaitingWhenTheScreenGoesIsSaved() = runBlocking(Dispatchers.Main) {
+        val screen = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        val saving = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        val storage = sortedMapOf<Int, String>()
+        val controller = ScrapbookController(
+            scope = screen,
+            savingScope = saving,
+            loadPages = { storage.map { it.key to it.value } },
+            loadLegacy = { emptyList() },
+            // Slow enough that the screen is gone before the page is written.
+            savePages = { _, pages -> delay(150); for ((page, payload) in pages) storage[page] = payload },
+            loadPosition = { 0 },
+            savePosition = { _, _ -> },
+            onStorageError = { throw it },
+        )
+        try {
+            controller.open("nb-leaving", reload = true)
+            withTimeout(2_000) { while (!controller.loaded) delay(10) }
+            controller.edit { it.placed(ScrapItem("q-last", "quote", 0f, 0f, 400f, "Son satır"), 60f, 60f) }
+            // Leaving the notebook: what waits is handed over, and the screen's own scope ends at once.
+            controller.flush()
+            screen.cancel()
+            withTimeout(2_000) { while (storage.isEmpty()) delay(10) }
+            assertTrue(storage.values.single().contains("Son satır"))
+        } finally {
+            screen.cancel()
+            saving.cancel()
+        }
+    }
+
     @Test fun deletingEditedNotebookBeforeSaveDropsPendingWrites(): Unit = runBlocking(Dispatchers.Main) {
         val model = ReadingModel(context.applicationContext as Application, SavedStateHandle())
         withTimeout(5_000) {
