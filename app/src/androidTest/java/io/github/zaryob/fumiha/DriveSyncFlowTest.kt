@@ -76,6 +76,17 @@ class DriveSyncFlowTest {
         assertEquals(listOf("n"), folder.notebooks())
     }
 
+    @Test fun theTokenIsNotKeptInTheClear() {
+        val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val drive = DriveSync(context, Folder(), name)
+        // Reading it once seals what an earlier version left in the clear; it still signs the device in.
+        drive.accept(drive.sync(state("n")))
+        assertFalse(prefs.contains("refresh"))
+        assertFalse(prefs.all.values.any { it == "test" })
+        assertTrue(prefs.getString("refresh.sealed", "")!!.length > 20)
+        drive.accept(DriveSync(context, Folder(), name).sync(state("n")))
+    }
+
     @Test fun aCopyThatCannotBeReadIsLeftAsItIs() {
         val newer = """{"version":99,"settings":{},"library":{}}"""
         val folder = Folder(newer)

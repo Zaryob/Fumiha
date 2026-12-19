@@ -2,14 +2,21 @@ package io.github.zaryob.fumiha.data
 
 import android.content.Context
 import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.github.zaryob.fumiha.BuildConfig
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
 /**
@@ -42,7 +49,7 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
     private val unreadCopy = context.filesDir.resolve("sync/before-last-sync.json")
 
     val available: Boolean get() = CLIENT_ID.isNotEmpty()
-    val connected: Boolean get() = available && prefs.getString(REFRESH, null) != null
+    val connected: Boolean get() = available && refreshToken() != null
     val lastSync: Long get() = prefs.getLong(LAST_SYNC, 0L)
 
     /** Where the browser takes the user to allow the folder; the answer comes back to [finishSignIn]. */
@@ -82,7 +89,7 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
         val refresh = answer.optString("refresh_token").ifEmpty { return false }
         prefs.edit()
             .remove(VERIFIER).remove(STATE)
-            .putString(REFRESH, refresh)
+            .remove(REFRESH).putString(REFRESH_SEALED, seal(refresh))
             .putString(ACCESS, answer.optString("access_token"))
             .putLong(EXPIRES, System.currentTimeMillis() + answer.optLong("expires_in", 0L) * 1000)
             .apply()
@@ -101,7 +108,7 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
      */
     @Synchronized
     fun sync(local: SyncState): Pending {
-        val account = prefs.getString(REFRESH, null) ?: throw IOException("Not connected")
+        val account = refreshToken() ?: throw IOException("Not connected")
         val store = store ?: Google(accessToken())
         unreadCopy.delete()
         repeat(ATTEMPTS) {
@@ -126,7 +133,7 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
      */
     @Synchronized
     fun accept(pending: Pending) {
-        if (prefs.getString(REFRESH, null) != pending.account) return
+        if (refreshToken() != pending.account) return
         baseFile.parentFile?.mkdirs()
         baseFile.writeText(pending.json)
         prefs.edit().putLong(LAST_SYNC, System.currentTimeMillis()).apply()
@@ -155,13 +162,52 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
             val token = accessToken()
             findFile(token)?.let { request("DELETE", "$FILES_URL/$it", token) }
         }
-        prefs.getString(REFRESH, null)?.let { refresh -> runCatching { form(REVOKE_URL, mapOf("token" to refresh)) } }
+        refreshToken()?.let { refresh -> runCatching { form(REVOKE_URL, mapOf("token" to refresh)) } }
         prefs.edit().clear().apply()
         baseFile.delete()
     }
 
+    /**
+     * The token that keeps this device signed in. It is kept sealed under a key that never leaves
+     * the device's own key store; one kept in the clear by an earlier version is sealed when first read.
+     */
+    private fun refreshToken(): String? {
+        prefs.getString(REFRESH, null)?.let { plain ->
+            prefs.edit().remove(REFRESH).putString(REFRESH_SEALED, seal(plain)).apply()
+            return plain
+        }
+        val sealed = prefs.getString(REFRESH_SEALED, null) ?: return null
+        // A key lost with the device's key store leaves the token unreadable: the user signs in again.
+        return runCatching { unseal(sealed) }.getOrNull()
+    }
+
+    private fun sealingKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    private fun seal(text: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, sealingKey()) }
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+
+    private fun unseal(sealed: String): String {
+        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, sealingKey(), GCMParameterSpec(128, bytes, 0, GCM_IV))
+        return String(cipher.doFinal(bytes, GCM_IV, bytes.size - GCM_IV))
+    }
+
     private fun accessToken(): String {
-        val refresh = prefs.getString(REFRESH, null) ?: throw IOException("Not connected")
+        val refresh = refreshToken() ?: throw IOException("Not connected")
         prefs.getString(ACCESS, null)?.takeIf { prefs.getLong(EXPIRES, 0L) > System.currentTimeMillis() + 60_000 }?.let { return it }
         val answer = form(TOKEN_URL, mapOf("client_id" to CLIENT_ID, "refresh_token" to refresh, "grant_type" to "refresh_token"))
         val access = answer.optString("access_token").ifEmpty { throw IOException("No access") }
@@ -249,6 +295,9 @@ internal class DriveSync(context: Context, private val store: SyncStore? = null,
         private const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
         private const val UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
         private const val REFRESH = "refresh"
+        private const val REFRESH_SEALED = "refresh.sealed"
+        private const val KEY_ALIAS = "fumiha.drive"
+        private const val GCM_IV = 12
         private const val ACCESS = "access"
         private const val EXPIRES = "expires"
         private const val VERIFIER = "verifier"
