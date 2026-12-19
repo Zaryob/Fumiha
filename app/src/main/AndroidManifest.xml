@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- A chapter's speech can be made ahead while the screen is dark. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Android 15 has a type of its own for making media out of what is already on the device. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <queries>
@@ -123,7 +125,7 @@
         <!-- ONNX Runtime brings a reporter of its own use to its maker. A book reader has nothing to report. -->
         <provider android:name="ai.onnxruntime.TelemetryInitializer" android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
 
-        <service android:name=".VoicePrepareService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".VoicePrepareService" android:exported="false" android:foregroundServiceType="mediaProcessing|dataSync" />
         <service android:name=".ReadAloudService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

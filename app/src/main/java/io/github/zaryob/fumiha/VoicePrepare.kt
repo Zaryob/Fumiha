@@ -124,8 +124,15 @@ internal class VoicePrepareService : Service() {
         )
         try {
             val notification = notification(VoicePrepare.now.value)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            else startForeground(NOTIFICATION, notification)
+            // Making a chapter's speech is media made on the device, which Android 15 has a type for;
+            // before that the nearest type is the one for work on the device's own data.
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ->
+                    startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                    startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                else -> startForeground(NOTIFICATION, notification)
+            }
         } catch (error: RuntimeException) {
             Log.w("Fumiha", "Could not show that speech is prepared", error)
             stopSelf()
