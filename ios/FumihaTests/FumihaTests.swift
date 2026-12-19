@@ -410,6 +410,99 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(String(decoding: try reader.open(frames.subdata(in: 4..<26)), as: UTF8.self), "Fumiha")
     }
 
+    func testABookSealedForMultipeerOpensOnlyUnderTheCodesKey() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("seal-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let book = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 / 7) })
+        let source = folder.appendingPathComponent("source.bin")
+        try book.write(to: source)
+        let header = try JSONSerialization.data(withJSONObject: ["name": "Sealed.epub", "size": book.count])
+        let key = SymmetricKey(size: .bits256)
+        let sealed = folder.appendingPathComponent("sealed")
+        try NearbyShare.sealFile(source, header: header, key: key, to: sealed)
+        // Nothing of the book is readable in what goes over the air.
+        XCTAssertNil(try Data(contentsOf: sealed).range(of: book.prefix(64)))
+
+        let opened = try NearbyShare.openSealedFile(sealed, key: key)
+        defer { try? FileManager.default.removeItem(at: opened.file.deletingLastPathComponent()) }
+        XCTAssertEqual(opened.file.lastPathComponent, "Sealed.epub")
+        XCTAssertEqual(try Data(contentsOf: opened.file), book)
+
+        // Another key, as of a device that never saw the code, opens nothing; nor does a changed byte.
+        XCTAssertThrowsError(try NearbyShare.openSealedFile(sealed, key: SymmetricKey(size: .bits256)))
+        var changed = try Data(contentsOf: sealed)
+        changed[changed.count / 2] ^= 0x01
+        let tampered = folder.appendingPathComponent("tampered")
+        try changed.write(to: tampered)
+        XCTAssertThrowsError(try NearbyShare.openSealedFile(tampered, key: key))
+        // Cut short, it is not the book either.
+        let short = folder.appendingPathComponent("short")
+        try Data(contentsOf: sealed).prefix(70_000).write(to: short)
+        XCTAssertThrowsError(try NearbyShare.openSealedFile(short, key: key))
+    }
+
+    func testAZipEntryCannotClaimOneSizeAndUnpackToAnother() throws {
+        // One entry of 200 000 letters, deflated to a couple of hundred bytes; the first archive
+        // says it is 10 bytes long, the second that it is two gigabytes.
+        let lying = Data(base64Encoded: "UEsDBBQAAAAIAP11k13Rauus1AAAAAoAAAAHAAAAYmlnLnR4dO3BMQEAAADCoGzrX8oM/kABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK8BUEsBAhQDFAAAAAgA/XWTXdFq66zUAAAACgAAAAcAAAAAAAAAAAAAAIABAAAAAGJpZy50eHRQSwUGAAAAAAEAAQA1AAAA+QAAAAAA")!
+        let huge = Data(base64Encoded: "UEsDBBQAAAAIAP11k13Rauus1AAAAP///38HAAAAYmlnLnR4dO3BMQEAAADCoGzrX8oM/kABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK8BUEsBAhQDFAAAAAgA/XWTXdFq66zUAAAA////fwcAAAAAAAAAAAAAAIABAAAAAGJpZy50eHRQSwUGAAAAAAEAAQA1AAAA+QAAAAAA")!
+        for data in [lying, huge] {
+            let archive = try ZipArchive(data: data)
+            XCTAssertThrowsError(try archive.extractData(named: "big.txt")) { error in
+                guard case ZipArchive.ZipError.entryTooLarge = error else { return XCTFail("\(error)") }
+            }
+        }
+    }
+
+    func testICloudSyncLeavesAnUnreadableCopyAndAgreesOnlyOnceTaken() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("icloud-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = "icloud-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let remote = folder.appendingPathComponent("fumiha-sync.json")
+        let support = folder.appendingPathComponent("kept", isDirectory: true)
+        let base = support.appendingPathComponent("icloud-base.json")
+        let icloud = ICloudSync(remote: remote, support: support, defaults: defaults)
+        icloud.enabled = true
+        func state(_ notebooks: [String]) -> SyncState {
+            SyncState(library: LibraryBackup(
+                shelves: [], books: [],
+                studyNotebooks: notebooks.map {
+                    BackupStudyNotebook(id: $0, title: $0, template: "dot", bookId: nil, bookKey: nil, updatedAt: 10, cover: "")
+                },
+                studyEntries: [], studyPages: []
+            ), settings: [:], settingsAt: 0, generation: "")
+        }
+        func remoteNotebooks() throws -> [String] {
+            try XCTUnwrap(SyncState.companion.fromJson(raw: try String(contentsOf: remote, encoding: .utf8)))
+                .library.studyNotebooks.map(\.id).sorted()
+        }
+
+        // No copy yet: one is written, but it counts as agreed only once this device has taken it.
+        let first = try icloud.sync(local: state(["n"]))
+        XCTAssertEqual(try remoteNotebooks(), ["n"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: base.path))
+        try icloud.accept(first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: base.path))
+
+        // The other device adds a notebook; this one merges and is stopped before taking it.
+        let other = LibrarySyncKt.mergeSync(local: state(["m"]), remote: first.merged, base: nil)
+        try other.toJson().write(to: remote, atomically: true, encoding: .utf8)
+        _ = try icloud.sync(local: state(["n"]))
+        let again = try icloud.sync(local: state(["n"]))
+        XCTAssertEqual(again.merged.library.studyNotebooks.map(\.id).sorted(), ["m", "n"])
+        XCTAssertEqual(try remoteNotebooks(), ["m", "n"])
+
+        // A copy that cannot be read is left exactly as it is.
+        let newer = "{\"version\":99,\"settings\":{},\"library\":{}}"
+        try newer.write(to: remote, atomically: true, encoding: .utf8)
+        XCTAssertThrowsError(try icloud.sync(local: state(["n"])))
+        XCTAssertEqual(try String(contentsOf: remote, encoding: .utf8), newer)
+    }
+
     func testNearbySessionKeyMatchesAndroid() {
         let key = SymmetricKey(data: Data((0..<32).map { UInt8($0) }))
         let salt = Data((0..<16).map { UInt8(0xa0 + $0) })

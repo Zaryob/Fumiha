@@ -21,10 +21,25 @@ import org.json.JSONObject
  * with PKCE; the client is the one named by [BuildConfig.GOOGLE_CLIENT_ID], and without one the build
  * offers no sync at all.
  */
-internal class DriveSync(context: Context) {
-    private val prefs = context.getSharedPreferences("drive", Context.MODE_PRIVATE)
-    private val baseFile = context.filesDir.resolve("sync/drive-base.json")
-    private val beforeFile = context.filesDir.resolve("sync/before-last-sync.json")
+/** Where the one file of a sync is kept: the user's Drive in the app, something plainer in a test. */
+internal interface SyncStore {
+    /** What the file is known by there, or null when there is none. */
+    fun find(): String?
+    fun read(id: String): String
+
+    /** Whether the file is still the [text] read from it. */
+    fun holds(id: String, text: String): Boolean
+
+    /** Writes [json] over the file [id], or as a new file when there is none. */
+    fun write(id: String?, json: String)
+}
+
+internal class DriveSync(context: Context, private val store: SyncStore? = null, name: String = "drive") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    private val baseFile = context.filesDir.resolve("sync/$name-base.json")
+
+    /** Earlier versions kept a copy of the state before each sync here that nothing ever read. */
+    private val unreadCopy = context.filesDir.resolve("sync/before-last-sync.json")
 
     val available: Boolean get() = CLIENT_ID.isNotEmpty()
     val connected: Boolean get() = available && prefs.getString(REFRESH, null) != null
@@ -87,19 +102,18 @@ internal class DriveSync(context: Context) {
     @Synchronized
     fun sync(local: SyncState): Pending {
         val account = prefs.getString(REFRESH, null) ?: throw IOException("Not connected")
-        val token = accessToken()
+        val store = store ?: Google(accessToken())
+        unreadCopy.delete()
         repeat(ATTEMPTS) {
-            val fileId = findFile(token)
-            val remote = fileId?.let { id -> get("$FILES_URL/$id?alt=media", token) }
+            val fileId = store.find()
+            val remote = fileId?.let(store::read)
             val plan = planSync(local, listOfNotNull(remote), baseFile.takeIf { it.exists() }?.readText())
             val json = plan.merged.toJson()
             if (plan.write) {
                 // Another device may have written since this one read: read again rather than write over it.
-                val changed = if (fileId == null) findFile(token) != null else !stillHolds(token, fileId, remote!!)
+                val changed = if (fileId == null) store.find() != null else !store.holds(fileId, remote!!)
                 if (changed) return@repeat
-                baseFile.parentFile?.mkdirs()
-                beforeFile.writeText(local.toJson())
-                upload(token, fileId, json)
+                store.write(fileId, json)
             }
             return Pending(plan.merged, json, account)
         }
@@ -116,6 +130,14 @@ internal class DriveSync(context: Context) {
         baseFile.parentFile?.mkdirs()
         baseFile.writeText(pending.json)
         prefs.edit().putLong(LAST_SYNC, System.currentTimeMillis()).apply()
+    }
+
+    /** The folder in Google Drive, with the [token] that opens it. */
+    private inner class Google(private val token: String) : SyncStore {
+        override fun find() = findFile(token)
+        override fun read(id: String) = get("$FILES_URL/$id?alt=media", token)
+        override fun holds(id: String, text: String) = stillHolds(token, id, text)
+        override fun write(id: String?, json: String) = upload(token, id, json)
     }
 
     /** Whether the Drive copy is still the [text] read from it. */

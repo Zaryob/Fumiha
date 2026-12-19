@@ -7,16 +7,26 @@ import FumihaKit
 final class ICloudSync: @unchecked Sendable {
     static let containerIdentifier = "iCloud.io.github.zaryob.fumiha"
     private static let fileName = "fumiha-sync.json"
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    private let fixedRemote: URL?
+    private let fixedSupport: URL?
+
+    /// In the app, the user's iCloud and the app's own settings. A test gives a file to stand for
+    /// the iCloud copy, a folder for what this device keeps, and settings of its own.
+    init(remote: URL? = nil, support: URL? = nil, defaults: UserDefaults = .standard) {
+        fixedRemote = remote
+        fixedSupport = support
+        self.defaults = defaults
+        available = remote != nil
+    }
 
     private var supportDirectory: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = fixedSupport ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Sync", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
     private var baseURL: URL { supportDirectory.appendingPathComponent("icloud-base.json") }
-    private var beforeURL: URL { supportDirectory.appendingPathComponent("before-last-sync.json") }
 
     /// Whether this build and this device can reach iCloud: signed in, with the container granted.
     /// Known after `probe()`, which is slow and runs off the main thread.
@@ -36,6 +46,7 @@ final class ICloudSync: @unchecked Sendable {
 
     /// The file in iCloud, outside Documents so it does not show in the Files app. Slow on first call.
     private func remoteURL() -> URL? {
+        if let fixedRemote { return fixedRemote }
         guard let container = FileManager.default.url(forUbiquityContainerIdentifier: Self.containerIdentifier) else {
             return nil
         }
@@ -77,11 +88,12 @@ final class ICloudSync: @unchecked Sendable {
         for version in conflicts {
             texts.append(try String(contentsOf: version.url, encoding: .utf8))
         }
+        // Earlier versions kept a copy of the state before each sync that nothing ever read.
+        try? FileManager.default.removeItem(at: supportDirectory.appendingPathComponent("before-last-sync.json"))
         let base = try? String(contentsOf: baseURL, encoding: .utf8)
         let plan = try LibrarySyncKt.planSync(local: local, remotes: texts, base: base)
         let json = plan.merged.toJson()
         if plan.write {
-            try local.toJson().write(to: beforeURL, atomically: true, encoding: .utf8)
             var writeError: Error?
             coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writeURL in
                 do { try json.write(to: writeURL, atomically: true, encoding: .utf8) } catch { writeError = error }
