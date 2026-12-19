@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -1165,10 +1166,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
     val marks = state.s("r.search.scope") == "marks"
     val items = state.list("r.search.results").filterIsInstance<ReaderResult>()
     val pdf = state.catalog != null && state.books.firstOrNull { it.id == state.i("r.book") }?.f == "PDF"
-    val controlsHeight = if (pdf) 308f else 260f
-    val perPage = ((height.value * .4f - controlsHeight) / 50).toInt().coerceAtLeast(1)
-    val pages = ceil(items.size.toDouble() / perPage).toInt()
-    val current = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
     CompositionLocalProvider(LocalDispatch provides { action ->
         focus.clearFocus()
         dispatch(action)
@@ -1187,18 +1184,26 @@ private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiS
         if (pdf && !marks) T(stringResource(Res.string.tools_pdf_ocr), "pdfOcr")
     }
     if (state.s("r.search.status") == "ready") Strong(stringResource(Res.string.reader_search_count, items.size))
-    Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-        when (state.s("r.search.status")) {
-            "busy" -> Caption(stringResource(Res.string.tools_searching))
-            "empty" -> Caption(stringResource(Res.string.tools_no_results))
-            "error" -> Caption(stringResource(Res.string.tools_search_error))
-            else -> items.drop(current * perPage).take(perPage).forEach { result ->
-                EntryRow(result.text, if (result.page > 0) stringResource(Res.string.reader_page_short, result.page) else "EPUB",
-                    "searchHit:${result.id}", match = state.s("r.search.query"))
+    // As many results as the room left under the controls holds, which the keyboard changes.
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val perPage = ((maxHeight.value - RESULT_PAGER) / RESULT_ROW).toInt().coerceAtLeast(1)
+        val pages = ceil(items.size.toDouble() / perPage).toInt()
+        val current = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                when (state.s("r.search.status")) {
+                    "busy" -> Caption(stringResource(Res.string.tools_searching))
+                    "empty" -> Caption(stringResource(Res.string.tools_no_results))
+                    "error" -> Caption(stringResource(Res.string.tools_search_error))
+                    else -> items.drop(current * perPage).take(perPage).forEach { result ->
+                        EntryRow(result.text, if (result.page > 0) stringResource(Res.string.reader_page_short, result.page) else "EPUB",
+                            "searchHit:${result.id}", match = state.s("r.search.query"))
+                    }
+                }
             }
+            if (pages > 1) Pager("tpage", current, pages)
         }
     }
-    if (pages > 1) Pager("tpage", current, pages)
 }
 
 @Composable
@@ -1246,10 +1251,15 @@ internal fun EntryRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) Icon(icon, color = Ink)
+        // A line break in the text would end the one line shown, often before the word looked for,
+        // and so would a long run of words ahead of it.
+        val whole = label.replace(Regex("\\s+"), " ").trim()
+        val found = if (match.isEmpty()) -1 else whole.indexOf(match, ignoreCase = true)
+        val shown = if (found > MATCH_LEAD) "…" + whole.substring(found - MATCH_LEAD) else whole
         val snippet = buildAnnotatedString {
-            append(label)
+            append(shown)
             if (match.isNotEmpty()) {
-                val position = label.indexOf(match, ignoreCase = true)
+                val position = shown.indexOf(match, ignoreCase = true)
                 if (position >= 0) addStyle(
                     SpanStyle(fontWeight = FontWeight.ExtraBold, textDecoration = TextDecoration.Underline),
                     position,
@@ -1261,9 +1271,18 @@ internal fun EntryRow(
             fontWeight = if (selected) FontWeight.Bold else if (indent > 0) FontWeight.Normal else FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (handwriting != null) InkSnippetView(handwriting)
-        Text(detail, color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        // What stands at the end may not crowd out the words it belongs to.
+        Text(detail, Modifier.widthIn(max = 190.dp), color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** The height of one search result and of the row that turns their pages. */
+private const val RESULT_ROW = 50f
+private const val RESULT_PAGER = 56f
+
+/** How many characters are kept ahead of the word a search found. */
+private const val MATCH_LEAD = 24
 
 /** A piece of handwriting drawn small in black, kept in proportion and set against the end of its box. */
 @Composable
