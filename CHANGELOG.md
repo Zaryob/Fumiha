@@ -4,13 +4,19 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
-## Unreleased
+## v0.11.0 — 2026-12-19
 
-- Check every file of the natural voice against its checksum.
-- Prepare the store documents: privacy policy in Turkish and English, data safety
-  answers, foreground service declarations, this changelog and a release checklist.
+- Keep the EPUB engine behind one thin layer.
+- Offer sync once, the first time there is somewhere to sync to.
 - Gather sync into one screen in Settings.
+- Ask to show notifications when speech first starts.
+- Declare the permission that joining a sender's hotspot needs.
+- Check every file of the natural voice against its checksum.
 - Let the iOS app build under Swift 6.
+- Prepare the store documents: privacy policy in Turkish and English, data safety
+  answers, foreground service declarations, this changelog and a release checklist;
+  correct them against the code.
+- Name formats and voices by what they are in comments.
 
 ## v0.10.11 — 2026-12-19
 
