@@ -338,6 +338,18 @@ struct FlowTypographyStyle: Equatable {
             ? "writing-mode: vertical-rl; -webkit-writing-mode: vertical-rl;"
             : ""
 
+        // A chapter is laid out as one column a screen wide, so the next screen of text lies beside
+        // this one and no line is cut at the edge. Lines that run downwards stack their screens below.
+        // The size and margin settings are shared with Android, where 19 is the EPUB engine's own
+        // text size (16 px) and 56 its own page margin (about 20 px). Taken as plain points they
+        // made the type larger and the column much narrower than the same settings give there.
+        let side = max(12, margin * 20.0 / 56.0)
+        let textSize = fontSize * 16.0 / 19.0
+        let edge = 28.0
+        let geometry = verticalRTL
+            ? "width: 100vw !important; column-width: calc(100vh - \(edge * 2)px) !important; column-gap: \(edge * 2)px !important;"
+            : "column-width: calc(100vw - \(side * 2)px) !important; column-gap: \(side * 2)px !important;"
+
         return """
         \(customCss)
         :root {
@@ -347,19 +359,29 @@ struct FlowTypographyStyle: Equatable {
             background-color: \(palette.bg) !important;
             color: \(palette.fg)\(imp);
             font-family: \(cssFontStack)\(imp);
-            font-size: \(fontSize)px\(imp);
+            font-size: \(textSize)px\(imp);
             font-weight: \(weightNum)\(imp);
             line-height: \(lineHeight)\(imp);
-            padding: 72px \(max(12, margin))px 84px \(max(12, margin))px !important;
             margin: 0 !important;
             text-align: \(textAlign)\(imp);
             hyphens: \(hyp);
             -webkit-hyphens: \(hyp);
             letter-spacing: \(letterSpacing)em\(imp);
             box-sizing: border-box;
-            max-width: 100%;
             overflow-wrap: break-word;
+            -webkit-text-size-adjust: 100% !important;
             \(writingMode)
+        }
+        html {
+            height: 100% !important;
+            padding: 0 !important;
+        }
+        body {
+            height: 100vh !important;
+            max-width: none !important;
+            padding: \(edge)px \(side)px !important;
+            column-fill: auto !important;
+            \(geometry)
         }
         body p {
             margin-top: 0;
@@ -371,7 +393,10 @@ struct FlowTypographyStyle: Equatable {
         }
         img, svg {
             max-width: 100% !important;
+            max-height: calc(100vh - \(edge * 2)px) !important;
             height: auto !important;
+            object-fit: contain;
+            break-inside: avoid;
         }
         ruby rt {
             font-size: 0.55em;
@@ -388,7 +413,7 @@ struct FlowTypographyStyle: Equatable {
     }
 }
 
-final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHandler {
+final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
     private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
         weak var target: WKScriptMessageHandler?
         init(target: WKScriptMessageHandler) {
@@ -402,6 +427,24 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     let webView: WKWebView
     var onTap: ((CGPoint, CGSize) -> Void)?
     var onSelectionChange: ((String, Int32) -> Void)?
+    /// The screen of the chapter that is shown, counted from zero, and how many the chapter has.
+    var onPages: ((Int, Int) -> Void)?
+    /// A swipe across the page, as a number of pages forwards.
+    var onSwipe: ((Int) -> Void)?
+
+    enum Turn {
+        case turned
+        /// The chapter is still being laid out and has no page count to turn against.
+        case waiting
+        /// The chapter has no page that way; the book turns to its neighbour.
+        case edge
+    }
+
+    private(set) var pageIndex = 0
+    private(set) var pageCount = 1
+    private var isPaginated = false
+    /// A chapter reached by turning back opens on its last page.
+    var opensNextChapterAtEnd = false
 
     struct Mark: Equatable {
         let quote: String
@@ -428,6 +471,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private var loadedChapterKey: String?
     private var currentStyle: FlowTypographyStyle = .default
     private var isPageLoaded = false
+    private var laidOutSize: CGSize = .zero
+    private var injectedStyle: FlowTypographyStyle?
+    /// Counts the chapters loaded, so that a page count from the one just left is not taken for the new one's.
+    private var loadCount = 0
 
     override init(frame: CGRect) {
         let controller = WKUserContentController()
@@ -440,19 +487,23 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         wv.backgroundColor = .clear
         wv.scrollView.backgroundColor = .clear
         wv.scrollView.contentInsetAdjustmentBehavior = .never
+        // The page is turned, not dragged: the script moves it a whole screen at a time.
+        wv.scrollView.isScrollEnabled = false
+        wv.scrollView.bounces = false
         self.webView = wv
         super.init(frame: frame)
 
         let weakProxy = WeakScriptHandler(target: self)
         controller.add(weakProxy, name: "fumihaTap")
         controller.add(weakProxy, name: "fumihaSelection")
+        controller.add(weakProxy, name: "fumihaPages")
 
-        let bridgeScript = WKUserScript(
-            source: Self.bootstrapScript,
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: true
-        )
-        controller.addUserScript(bridgeScript)
+        for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
+            swipe.direction = direction
+            swipe.delegate = self
+            addGestureRecognizer(swipe)
+        }
 
         wv.navigationDelegate = self
         wv.translatesAutoresizingMaskIntoConstraints = false
@@ -473,13 +524,46 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     deinit {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaTap")
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaSelection")
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaPages")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != laidOutSize else { return }
+        laidOutSize = bounds.size
+        // The page hears of a new size late or not at all while the view is animated to it.
+        if isPageLoaded { webView.evaluateJavaScript("window.__fumihaLayout && window.__fumihaLayout();", completionHandler: nil) }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        // Lines that run downwards are read from the right, so their next page lies to the left.
+        let forwards: UISwipeGestureRecognizer.Direction = currentStyle.verticalRTL ? .right : .left
+        onSwipe?(gesture.direction == forwards ? 1 : -1)
+    }
+
+    /// Turns to another screen of the chapter that is shown.
+    func turn(by delta: Int) -> Turn {
+        guard isPaginated else { return .waiting }
+        let target = pageIndex + delta
+        guard (0..<pageCount).contains(target) else { return .edge }
+        pageIndex = target
+        webView.evaluateJavaScript("window.__fumihaTurn(\(target));", completionHandler: nil)
+        onPages?(pageIndex, pageCount)
+        return .turned
     }
 
     func invalidateChapter() {
         loadedChapterKey = nil
     }
 
-    func load(book: FlowBook, chapterIndex: Int, cacheKey: String, style: FlowTypographyStyle) {
+    /// [startAt] is how far into the chapter to open it, from 0 to 1, where the reader left it there.
+    func load(book: FlowBook, chapterIndex: Int, cacheKey: String, style: FlowTypographyStyle, startAt: Double? = nil) {
         let safeIndex = max(0, min(chapterIndex, book.chapters.count - 1))
         let fullKey = "\(cacheKey)#\(safeIndex)"
         let styleChanged = style != currentStyle
@@ -495,7 +579,12 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         speech = nil
         loadedChapterKey = fullKey
         isPageLoaded = false
+        isPaginated = false
+        pageIndex = 0
+        pageCount = 1
         applyBackgroundColor(style)
+        installScripts(style: style, start: opensNextChapterAtEnd ? "end" : startAt ?? 0)
+        opensNextChapterAtEnd = false
 
         let chapter = book.chapters[safeIndex]
         if let fileURL = chapter.fileURL, FileManager.default.fileExists(atPath: fileURL.path),
@@ -507,11 +596,42 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
     }
 
+    /// The page gets its style sheet before its first line is drawn: a chapter shown first in the
+    /// publisher's own layout and then in the reader's is seen to jump.
+    private func installScripts(style: FlowTypographyStyle, start: Any) {
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        loadCount += 1
+        let config: [String: Any] = [
+            "css": style.buildCssText(), "vertical": style.verticalRTL, "start": start, "load": loadCount,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: config),
+              let json = String(data: data, encoding: .utf8) else { return }
+        controller.addUserScript(WKUserScript(
+            source: "window.__fumihaConfig = \(json);\n" + Self.bootstrapScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
+        injectedStyle = style
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isPageLoaded = true
-        applyStyle(currentStyle)
+        if currentStyle == injectedStyle {
+            webView.evaluateJavaScript("window.__fumihaLayout && window.__fumihaLayout();", completionHandler: nil)
+        } else {
+            applyStyle(currentStyle)
+        }
         if !marks.isEmpty { renderMarks() }
         if speech != nil { renderMarks(speechOnly: true) }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        isPaginated = true
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        isPaginated = true
     }
 
     func setMarks(_ next: [Mark]) {
@@ -606,7 +726,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
               jsonArray.count >= 2
         else { return }
         let cssLiteral = String(jsonArray.dropFirst().dropLast())
-        webView.evaluateJavaScript("window.__fumihaApplyStyle(\(cssLiteral));", completionHandler: nil)
+        webView.evaluateJavaScript("window.__fumihaApplyStyle(\(cssLiteral), \(style.verticalRTL));", completionHandler: nil)
+        injectedStyle = style
     }
 
     private func applyBackgroundColor(_ style: FlowTypographyStyle) {
@@ -619,10 +740,22 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         if message.name == "fumihaTap" {
             let x = (dict["x"] as? NSNumber)?.doubleValue ?? 0
             let y = (dict["y"] as? NSNumber)?.doubleValue ?? 0
+            let w = (dict["w"] as? NSNumber)?.doubleValue ?? 0
+            let h = (dict["h"] as? NSNumber)?.doubleValue ?? 0
             let size = bounds.size
-            if size.width > 0, size.height > 0 {
-                onTap?(CGPoint(x: x, y: y), size)
+            if size.width > 0, size.height > 0, w > 0, h > 0 {
+                // The page counts in its own units, which are not the view's points while it is scaled.
+                onTap?(CGPoint(x: x / w * size.width, y: y / h * size.height), size)
             }
+        } else if message.name == "fumihaPages" {
+            guard (dict["load"] as? NSNumber)?.intValue == loadCount else { return }
+            let count = max(1, (dict["pages"] as? NSNumber)?.intValue ?? 1)
+            let index = max(0, min(count - 1, (dict["page"] as? NSNumber)?.intValue ?? 0))
+            let changed = !isPaginated || index != pageIndex || count != pageCount
+            isPaginated = true
+            pageIndex = index
+            pageCount = count
+            if changed { onPages?(index, count) }
         } else if message.name == "fumihaSelection" {
             let text = (dict["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let offset = (dict["offset"] as? NSNumber)?.int32Value ?? -1
@@ -634,15 +767,166 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     (function() {
         if (window.__fumihaInstalled) return;
         window.__fumihaInstalled = true;
-        window.__fumihaApplyStyle = function(cssText) {
-            var styleEl = document.getElementById('__fumiha_style');
-            if (!styleEl) {
-                styleEl = document.createElement('style');
-                styleEl.id = '__fumiha_style';
-                (document.head || document.documentElement).appendChild(styleEl);
+        var config = window.__fumihaConfig || {};
+        var root = document.documentElement;
+        var vertical = !!config.vertical;
+        var rtl = false;
+        var page = 0;
+        var pages = 1;
+        var laidOut = 0;
+        // What stands at the head of the page that is shown: the page is found again by it
+        // when the screen is turned or the type is changed. 'end' is the chapter's last page.
+        var anchor = config.start === 'end' ? 'end' : null;
+        var start = typeof config.start === 'number' ? config.start : 0;
+
+        function post(name, body) {
+            var handlers = window.webkit && window.webkit.messageHandlers;
+            if (handlers && handlers[name]) handlers[name].postMessage(body);
+        }
+        // Without this the page is laid out 980 units wide and shrunk to fit, whatever the view's width.
+        function fitViewport() {
+            var others = document.querySelectorAll('meta[name="viewport"]');
+            for (var i = 0; i < others.length; i++) {
+                if (others[i].id !== '__fumiha_viewport') others[i].remove();
             }
+            var meta = document.getElementById('__fumiha_viewport') || document.createElement('meta');
+            meta.id = '__fumiha_viewport';
+            meta.setAttribute('name', 'viewport');
+            meta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
+            (document.head || root).appendChild(meta);
+        }
+        function setStyle(cssText) {
+            var styleEl = document.getElementById('__fumiha_style') || document.createElement('style');
+            styleEl.id = '__fumiha_style';
             styleEl.textContent = cssText;
+            // Last in the head, so the reader's choices come after the publisher's.
+            (document.head || root).appendChild(styleEl);
+        }
+        function veil(on) {
+            var el = document.getElementById('__fumiha_veil');
+            if (on && !el) {
+                el = document.createElement('style');
+                el.id = '__fumiha_veil';
+                el.textContent = 'html { visibility: hidden !important; }';
+                root.appendChild(el);
+            } else if (!on && el) {
+                el.remove();
+            }
+        }
+        function extent() {
+            return vertical ? window.innerHeight : window.innerWidth;
+        }
+        function pageOf(rect) {
+            if (vertical) return Math.floor((rect.top + window.scrollY + 1) / extent());
+            if (rtl) return Math.floor((window.innerWidth - rect.right - window.scrollX + 1) / extent());
+            return Math.floor((rect.left + window.scrollX + 1) / extent());
+        }
+        function rectOf(range) {
+            var rects = range.getClientRects();
+            if (rects.length) return rects[0];
+            var node = range.startContainer;
+            if (node.nodeType === 3 && node.length) {
+                var probe = document.createRange();
+                var at = Math.min(range.startOffset, node.length - 1);
+                probe.setStart(node, at);
+                probe.setEnd(node, at + 1);
+                rects = probe.getClientRects();
+                if (rects.length) return rects[0];
+            }
+            var el = node.nodeType === 1 ? node : node.parentElement;
+            return el ? el.getBoundingClientRect() : null;
+        }
+        function place(n) {
+            page = Math.max(0, Math.min(pages - 1, n));
+            var at = page * extent();
+            if (vertical) window.scrollTo(0, at);
+            else window.scrollTo(rtl ? -at : at, 0);
+        }
+        function mark() {
+            anchor = null;
+            start = 0;
+            if (!document.body || !document.caretRangeFromPoint) return;
+            var style = getComputedStyle(document.body);
+            var x = vertical || rtl
+                ? window.innerWidth - parseFloat(style.paddingRight) - 2
+                : parseFloat(style.paddingLeft) + 2;
+            var range = document.caretRangeFromPoint(x, parseFloat(style.paddingTop) + 2);
+            var rect = range ? rectOf(range) : null;
+            if (rect && pageOf(rect) === page) anchor = range;
+        }
+        // The text ends short of its last screen's far edge, and a page cannot be moved past the
+        // end of what there is: a mark at that edge lets the last screen be shown whole.
+        function lastEdge() {
+            var end = document.getElementById('__fumiha_end');
+            if (!end) {
+                end = document.createElement('div');
+                end.id = '__fumiha_end';
+                end.style.cssText = 'position: absolute; width: 1px; height: 1px; visibility: hidden; pointer-events: none;';
+                root.appendChild(end);
+            }
+            return end;
+        }
+        function report() {
+            post('fumihaPages', { page: page, pages: pages, load: config.load });
+        }
+        function layout() {
+            if (!document.body) return;
+            rtl = getComputedStyle(root).direction === 'rtl';
+            laidOut = extent();
+            if (laidOut <= 0) return;
+            var el = document.scrollingElement || root;
+            var end = lastEdge();
+            end.style.left = '0px';
+            end.style.top = '0px';
+            pages = Math.max(1, Math.ceil(((vertical ? el.scrollHeight : el.scrollWidth) - 1) / laidOut));
+            if (vertical) end.style.top = (pages * laidOut - 1) + 'px';
+            else end.style.left = (rtl ? -(pages - 1) * laidOut : pages * laidOut - 1) + 'px';
+            var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;
+            place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : start > 0 ? Math.round(start * pages) : page);
+            report();
+        }
+        function show() {
+            layout();
+            veil(false);
+        }
+        window.__fumihaLayout = show;
+        window.__fumihaApplyStyle = function(cssText, isVertical) {
+            vertical = !!isVertical;
+            setStyle(cssText);
+            show();
         };
+        window.__fumihaTurn = function(n) {
+            place(n);
+            mark();
+            report();
+        };
+
+        fitViewport();
+        if (config.css) setStyle(config.css);
+        veil(true);
+        document.addEventListener('DOMContentLoaded', function() {
+            fitViewport();
+            if (config.css) setStyle(config.css);
+            show();
+            if (anchor !== 'end') mark();
+        }, false);
+        // Pictures and fonts that arrive late move the text; the page is counted again.
+        window.addEventListener('load', show, false);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(show);
+        window.addEventListener('resize', layout, false);
+        // A link to a note, a sentence read aloud or a dragged selection leaves the page between
+        // two screens; it settles on the nearer one.
+        window.addEventListener('scroll', function() {
+            if (!laidOut || laidOut !== extent()) return;
+            var at = Math.abs(vertical ? window.scrollY : window.scrollX);
+            var nearest = Math.round(at / laidOut);
+            if (Math.abs(at - nearest * laidOut) < 1 && nearest === page) return;
+            place(nearest);
+            mark();
+            report();
+        }, false);
+        // A page that never finishes loading is still shown.
+        setTimeout(function() { veil(false); }, 1500);
         document.addEventListener('click', function(e) {
             if (e.target && e.target.closest && e.target.closest('a[href]')) return;
             var sel = window.getSelection ? window.getSelection().toString().trim() : '';

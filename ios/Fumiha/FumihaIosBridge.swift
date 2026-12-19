@@ -871,6 +871,26 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             self.controller.dispatch(action: "zone:\(zone)")
         }
 
+        host.flowWebView.onPages = { [weak self, weak host] index, count in
+            guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
+            let state = self.controller.currentState()
+            self.rememberChapterPlace(page: Int(state.i(path: "r.page", default: 1)), index: index, count: count)
+            guard state.i(path: "r.part", default: 0) != Int32(index + 1) ||
+                  state.i(path: "r.parts", default: 0) != Int32(count) else { return }
+            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                "r.part": Int32(index + 1), "r.parts": Int32(count),
+            ]))
+        }
+
+        host.flowWebView.onSwipe = { [weak self, weak host] delta in
+            guard let self, let host, host === self.activeHostView else { return }
+            let state = self.controller.currentState()
+            // A swipe is a finger's gesture and waits, as a tap does, while a menu or a selection is open.
+            guard state.b(path: "r.touch", default: true), !state.b(path: "r.menu", default: false),
+                  state.s(path: "r.tool.mode", default: "").isEmpty else { return }
+            self.controller.dispatch(action: "turn:\(delta)")
+        }
+
         if let oldObserver = pageObserver {
             NotificationCenter.default.removeObserver(oldObserver)
         }
@@ -932,6 +952,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             regionIndex: currentRegionIndex,
             options: options,
             flowStyle: flowStyle,
+            flowStart: chapterPlace(page: Int(page)),
             isSyncingPage: &isSyncingPage
         )
         host.showHighlights(selection: pdfSelection, speech: speechTarget)
@@ -1565,6 +1586,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "turn":
             let delta = Int32(payload) ?? 0
+            if delta != 0 && turnInsideChapter(delta: delta, state: state) { return true }
             if state.pdfSpread(), activePdfDocument != nil {
                 let page = Int(state.i(path: "r.page", default: 1))
                 let count = Int(state.document.pages)
@@ -1596,6 +1618,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     } else {
                         controller.replaceState(next: next)
                     }
+                    return true
+                }
+            }
+            if command == "zone" || command == "zact", case .flow = activeOpenedDocument, activeHostView != nil {
+                // A tap that turns the page goes the way every other turn goes, through the chapter's own pages.
+                let delta = FumihaIosRootKt.pageTurnOf(state: state, action: action)
+                if delta != 0 {
+                    controller.dispatch(action: "turn:\(delta)")
                     return true
                 }
             }
@@ -2613,6 +2643,40 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
         }
         persistAndSyncReaderState()
+    }
+
+    private func placeKey(_ book: Book) -> String { "fumiha.flow.place.v1.\(book.id)" }
+
+    /// The book's saved page is a whole chapter. How far into it the reader was is kept beside it,
+    /// as a share of the chapter, so that it still holds when the type or the screen has changed.
+    private func rememberChapterPlace(page: Int, index: Int, count: Int) {
+        guard let book = bookById[activeBookUiId], count > 0 else { return }
+        defaults.set(["page": page, "at": Double(index) / Double(count)], forKey: placeKey(book))
+    }
+
+    private func chapterPlace(page: Int) -> Double? {
+        guard let book = bookById[activeBookUiId],
+              let saved = defaults.dictionary(forKey: placeKey(book)), saved["page"] as? Int == page else { return nil }
+        return saved["at"] as? Double
+    }
+
+    /// A chapter is one page of the book, and the web view lays it out in screens of its own.
+    /// Only past its first or last screen does the book turn to the chapter beside it.
+    private func turnInsideChapter(delta: Int32, state: UiState) -> Bool {
+        guard case .flow = activeOpenedDocument, let web = activeHostView?.flowWebView, !web.isHidden else { return false }
+        switch web.turn(by: Int(delta)) {
+        case .turned:
+            let now = controller.currentState()
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
+                "r.turns": now.i(path: "r.turns", default: 0) + delta,
+            ]))
+            return true
+        case .waiting:
+            return true
+        case .edge:
+            if delta < 0 && state.i(path: "r.page", default: 1) > 1 { web.opensNextChapterAtEnd = true }
+            return false
+        }
     }
 
     private func stepRegionOrTurn(delta: Int32, state: UiState) -> Bool {

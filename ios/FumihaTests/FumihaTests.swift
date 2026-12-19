@@ -1846,6 +1846,117 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testFlowChapterIsLaidOutInPagesAndTurnedInside() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+        let body = (1...60).map { "<p>Paragraph \($0) of a chapter long enough to need several pages on a phone.</p>" }.joined()
+        let chapter = FlowChapter(index: 0, title: "A", html: "<html><head></head><body>\(body)</body></html>",
+                                  plainText: "", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "en", chapters: [chapter, chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+        var pages: (index: Int, count: Int)?
+        view.onPages = { pages = ($0, $1) }
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.turn(by: 1), .waiting)
+        view.load(book: book, chapterIndex: 0, cacheKey: "pages", style: .default)
+        for _ in 0..<200 where pages == nil || view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        let count = try XCTUnwrap(pages).count
+        XCTAssertGreaterThan(count, 2)
+        XCTAssertEqual(pages?.index, 0)
+
+        // The page is as wide as the view, so a tap lands where the finger did.
+        let width = try await view.webView.evaluateJavaScript("window.innerWidth") as? Double
+        XCTAssertEqual(width, 360)
+        var tap: CGPoint?
+        view.onTap = { point, _ in tap = point }
+        _ = try await view.webView.evaluateJavaScript("""
+            document.body.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 4})); 0
+            """)
+        for _ in 0..<100 where tap == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(try XCTUnwrap(tap).x, 180, accuracy: 1)
+        XCTAssertEqual(try XCTUnwrap(tap).y, 160, accuracy: 1)
+
+        XCTAssertEqual(view.turn(by: -1), .edge)
+        XCTAssertEqual(view.turn(by: 1), .turned)
+        let whole = try await view.webView.callAsyncJavaScript("""
+            const lines = Array.from(document.querySelectorAll('p')).flatMap(p => Array.from(p.getClientRects()));
+            return scrollX === innerWidth && lines.every(r => r.top >= 0 && r.bottom <= innerHeight);
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(whole as? Bool, true)
+        for _ in 2..<count { XCTAssertEqual(view.turn(by: 1), .turned) }
+        XCTAssertEqual(view.turn(by: 1), .edge)
+        XCTAssertEqual(pages?.index, count - 1)
+        let last = try await view.webView.evaluateJavaScript("scrollX / innerWidth") as? Double
+        XCTAssertEqual(last, Double(count - 1))
+
+        // Turning back into a chapter shows its last page.
+        pages = nil
+        view.opensNextChapterAtEnd = true
+        view.load(book: book, chapterIndex: 1, cacheKey: "pages", style: .default)
+        for _ in 0..<200 where pages == nil || view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(pages?.index, count - 1)
+        XCTAssertEqual(view.turn(by: -1), .turned)
+    }
+
+    @MainActor
+    func testFlowChapterInVerticalLinesTurnsDownwards() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+        let body = (1...60).map { "<p>縦書きの段落 \($0) は、何ページにもわたる長さの章をつくります。</p>" }.joined()
+        let chapter = FlowChapter(index: 0, title: "A", html: "<html><head></head><body>\(body)</body></html>",
+                                  plainText: "", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "ja", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: true, cacheDir: nil)
+        let style = FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24, align: "left",
+            hyphenate: false, indent: 0, paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false,
+            background: "paper", night: false, verticalRTL: true)
+        var pages: (index: Int, count: Int)?
+        view.onPages = { pages = ($0, $1) }
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "vertical", style: style)
+        for _ in 0..<200 where pages == nil || view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertGreaterThan(try XCTUnwrap(pages).count, 1)
+        XCTAssertEqual(view.turn(by: 1), .turned)
+        let whole = try await view.webView.callAsyncJavaScript("""
+            const lines = Array.from(document.querySelectorAll('p')).flatMap(p => Array.from(p.getClientRects()));
+            return scrollY === innerHeight && scrollX === 0 && lines.every(r => r.left >= 0 && r.right <= innerWidth);
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(whole as? Bool, true)
+    }
+
+    @MainActor
+    func testSettingsFromTheLibraryStaysOutOfTheLastBook() async throws {
+        let url = try makeSamplePDF(named: "last.pdf", pageCount: 3, title: nil, author: nil)
+        _ = try await store.importPDF(from: url)
+        let suite = "fumiha.test.settings.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let id = try XCTUnwrap(controller.currentState().books.first).id
+        controller.dispatch(action: "open:\(id)")
+        XCTAssertEqual(controller.currentState().s(path: "screen", default: ""), "reader")
+        controller.dispatch(action: "libDirect")
+        XCTAssertEqual(controller.currentState().s(path: "screen", default: ""), "library")
+        controller.dispatch(action: "go:settings")
+        XCTAssertEqual(controller.currentState().s(path: "screen", default: ""), "settings")
+        controller.dispatch(action: "back")
+        XCTAssertEqual(controller.currentState().s(path: "screen", default: ""), "library")
+
+        // A tap that turns the page is told from one spent on the menu, on the book's last page too.
+        controller.dispatch(action: "open:\(id)")
+        controller.dispatch(action: "jump:3")
+        XCTAssertEqual(FumihaIosRootKt.pageTurnOf(state: controller.currentState(), action: "zact:next"), 1)
+        XCTAssertEqual(FumihaIosRootKt.pageTurnOf(state: controller.currentState(), action: "zact:prev"), -1)
+        XCTAssertEqual(FumihaIosRootKt.pageTurnOf(state: controller.currentState(), action: "zact:menu"), 0)
+        controller.dispatch(action: "zact:menu")
+        XCTAssertEqual(FumihaIosRootKt.pageTurnOf(state: controller.currentState(), action: "zone:5"), 0)
+    }
+
+    @MainActor
     func testDictionaryStoreTsvAndStarDictLookupAndRemoval() throws {
         let dictStore = DictionaryStore(root: tempRoot)
 

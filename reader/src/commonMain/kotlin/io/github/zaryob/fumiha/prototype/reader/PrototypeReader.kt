@@ -268,7 +268,8 @@ private fun ReadingScreen(
             } else pageSurface
             if (pageContent != null) pageContent(
                 documentSurface.registerOverlayBounds("inkViewport")
-                    .pageTurn(state.i("r.page"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
+                    // Where a chapter is one page of the book, "r.turns" counts the turns made inside it.
+                    .pageTurn(state.i("r.page") + state.i("r.turns"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
             )
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
@@ -920,8 +921,10 @@ private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean =
         val index = chapters.indexOfLast { it.page <= page }.coerceAtLeast(0)
         val start = chapters[index].page
         val end = (chapters.getOrNull(index + 1)?.page ?: (count + 1)) - 1
-        val at = (page - start + 1).coerceAtLeast(1)
-        val of = (end - start + 1).coerceAtLeast(1)
+        // Where a chapter is one page of the book, the platform says which of its own pages is shown.
+        val parts = state.i("r.parts")
+        val at = if (parts > 0) state.i("r.part", 1) else (page - start + 1).coerceAtLeast(1)
+        val of = if (parts > 0) parts else (end - start + 1).coerceAtLeast(1)
         // Once the reader's pace in this book is known, how long the chapter still takes.
         val left = state.minutesLeftInChapter()?.let { readingTimeText(it, guess) }
         if (left == null) stringResource(Res.string.reader_status_chapter, at, of)

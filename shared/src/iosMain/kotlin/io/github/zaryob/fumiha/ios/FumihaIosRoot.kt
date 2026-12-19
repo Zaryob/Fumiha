@@ -1103,6 +1103,7 @@ fun openBookInState(
             "r.tool.mode" to "", "r.tool.id" to "", "r.tool.text" to "", "r.tool.note" to "",
             "r.tool.ink" to null, "r.tool.undo" to null, "r.pdf.select" to false,
             "r.epub" to isReflowable,
+            "r.part" to 0, "r.parts" to 0,
             "r.searchSupported" to true,
             "r.ttsSupported" to true,
             "r.find" to "",
@@ -1128,6 +1129,17 @@ fun updatePageInState(
 }
 
 fun setMessageInState(state: UiState, message: String): UiState = state.update("msg" to message)
+
+/**
+ * How many pages [action] turns, forwards or back, in a book with a page on either side. A tap spent
+ * on closing a menu turns none. The book's real ends are left out so that its first and last chapter,
+ * which have pages of their own, still answer.
+ */
+fun pageTurnOf(state: UiState, action: String): Int =
+    state.withDocument(DocumentTimeline(pages = 3, chapters = emptyList(), passages = emptyList()))
+        .update("r.page" to 2)
+        .reduce(action)
+        .i("r.page") - 2
 
 fun applyReadingStats(
     state: UiState,

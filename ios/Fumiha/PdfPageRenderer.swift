@@ -629,6 +629,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
         regionIndex: Int,
         options: PdfRenderOptions,
         flowStyle: FlowTypographyStyle,
+        flowStart: Double? = nil,
         isSyncingPage: inout Bool
     ) {
         currentOpenedDocument = openedDocument
@@ -649,7 +650,8 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
                 book: flowBook,
                 chapterIndex: max(0, Int(page) - 1),
                 cacheKey: "book-\(bookId)",
-                style: flowStyle
+                style: flowStyle,
+                startAt: flowStart
             )
             backgroundColor = flowWebView.backgroundColor
             return
