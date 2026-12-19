@@ -696,11 +696,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             do {
                 try await Task.detached(priority: .utility) {
                     let local = try store.syncState()
-                    let merged = try icloud.sync(local: local)
-                    try store.applySync(local: local.library, merged: merged.library)
+                    let pending = try icloud.sync(local: local)
+                    try store.applySync(local: local.library, merged: pending.merged.library)
+                    try icloud.accept(pending)
                 }.value
                 refreshCatalog()
                 if !quiet { showMessage(String(localized: "Synced with iCloud")) }
+            } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
+                // Said even on the quiet syncs: this one cannot sync until it is updated.
+                showMessage(String(localized: "Fumiha cannot read the copy in iCloud; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed."))
             } catch {
                 if !quiet { showMessage(String(localized: "iCloud sync did not work. Check that iCloud Drive is on and try again.")) }
             }

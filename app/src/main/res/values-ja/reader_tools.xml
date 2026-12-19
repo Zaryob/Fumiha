@@ -219,6 +219,7 @@
     <string name="sync_drive_working">Google ドライブと同期しています…</string>
     <string name="sync_drive_done">Google ドライブと同期しました</string>
     <string name="sync_drive_failed">Google ドライブと同期できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="sync_drive_unreadable">Google ドライブのコピーを読み取れません。新しいバージョンの Fumiha で書き込まれた可能性があります。この端末の Fumiha を更新してから、もう一度同期してください。何も変更されていません。</string>
     <string name="sync_drive_forgotten">接続を解除し、Google ドライブのコピーを削除しました</string>
     <string name="nearby_no_wifi">近くに本を送るには Wi-Fi に接続してください。</string>
     <string name="nearby_no_book">本のファイルにアクセスできません。フォルダをもう一度追加してください。</string>

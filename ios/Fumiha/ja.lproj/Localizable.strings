@@ -56,6 +56,7 @@
 "Syncing with iCloud…" = "iCloud と同期しています…";
 "Synced with iCloud" = "iCloud と同期しました";
 "iCloud sync did not work. Check that iCloud Drive is on and try again." = "iCloud と同期できませんでした。iCloud Drive がオンになっているか確認して、もう一度お試しください。";
+"Fumiha cannot read the copy in iCloud; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed." = "iCloud のコピーを読み取れません。新しいバージョンの Fumiha で書き込まれた可能性があります。この端末の Fumiha を更新してから、もう一度同期してください。何も変更されていません。";
 "Connect to a Wi-Fi network to send the book nearby." = "近くに本を送るには Wi-Fi に接続してください。";
 "Receiving the book…" = "本を受信しています…";
 "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。";

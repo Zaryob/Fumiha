@@ -44,33 +44,64 @@ final class ICloudSync: @unchecked Sendable {
         return dir.appendingPathComponent(Self.fileName)
     }
 
-    /// Merges `local` with the iCloud copy, writes the result back and returns it. Call off the main thread.
-    func sync(local: SyncState) throws -> SyncState {
+    /// A sync that has written iCloud and waits for this device to take `merged`; see `accept`.
+    struct Pending {
+        let merged: SyncState
+        fileprivate let json: String
+    }
+
+    /// Merges `local` with the iCloud copy and writes the result back. This device takes
+    /// `merged` and then calls `accept`; until it does, the next sync does not count on it. A copy
+    /// that is there but cannot be read (not downloaded yet, or written by a newer version) stops
+    /// the sync with an error and nothing is written. Call off the main thread.
+    func sync(local: SyncState) throws -> Pending {
         guard let url = remoteURL() else { throw CocoaError(.fileNoSuchFile) }
         try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        // A copy iCloud knows of but has not brought down yet is not "no copy".
+        let status = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+        if status?.isUbiquitousItem == true, status?.ubiquitousItemDownloadingStatus != .current {
+            throw CocoaError(.fileReadUnknown)
+        }
         let coordinator = NSFileCoordinator()
-        var remoteText: String?
+        var texts: [String] = []
+        var readError: Error?
         var coordinationError: NSError?
         coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
-            remoteText = try? String(contentsOf: readURL, encoding: .utf8)
+            guard FileManager.default.fileExists(atPath: readURL.path) else { return }
+            do { texts.append(try String(contentsOf: readURL, encoding: .utf8)) } catch { readError = error }
         }
         if let coordinationError { throw coordinationError }
-        let remote = remoteText.flatMap { SyncState.companion.fromJson(raw: $0) }
-        let base = (try? String(contentsOf: baseURL, encoding: .utf8)).flatMap { SyncState.companion.fromJson(raw: $0) }
-        let merged = remote.map { LibrarySyncKt.mergeSync(local: local, remote: $0, base: base) } ?? local
-        let json = merged.toJson()
-        if remote == nil || merged != remote {
+        if let readError { throw readError }
+        // Two devices that wrote at once leave versions side by side; all of them are joined.
+        let conflicts = texts.isEmpty ? [] : (NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? [])
+        for version in conflicts {
+            texts.append(try String(contentsOf: version.url, encoding: .utf8))
+        }
+        let base = try? String(contentsOf: baseURL, encoding: .utf8)
+        let plan = try LibrarySyncKt.planSync(local: local, remotes: texts, base: base)
+        let json = plan.merged.toJson()
+        if plan.write {
+            try local.toJson().write(to: beforeURL, atomically: true, encoding: .utf8)
             var writeError: Error?
             coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writeURL in
                 do { try json.write(to: writeURL, atomically: true, encoding: .utf8) } catch { writeError = error }
             }
             if let coordinationError { throw coordinationError }
             if let writeError { throw writeError }
+            if !conflicts.isEmpty {
+                for version in conflicts { version.isResolved = true }
+                try? NSFileVersion.removeOtherVersionsOfItem(at: url)
+            }
         }
-        try local.toJson().write(to: beforeURL, atomically: true, encoding: .utf8)
-        try json.write(to: baseURL, atomically: true, encoding: .utf8)
+        return Pending(merged: plan.merged, json: json)
+    }
+
+    /// Records that this device now holds what `pending` wrote, so the next sync knows what was
+    /// removed since. Call only once the merged state is taken in full.
+    func accept(_ pending: Pending) throws {
+        guard enabled else { return }
+        try pending.json.write(to: baseURL, atomically: true, encoding: .utf8)
         defaults.set(Date().timeIntervalSince1970, forKey: "sync.icloud.last")
-        return merged
     }
 
     /// Deletes the iCloud copy and stops syncing; what is on this device stays.

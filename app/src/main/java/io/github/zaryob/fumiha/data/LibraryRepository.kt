@@ -16,7 +16,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -108,17 +110,27 @@ class LibraryRepository private constructor(private val context: Context) {
         }
     }
 
-    /** This device's part of a sync: its library now, merged with the Drive copy and taken back. */
-    internal suspend fun syncDrive(drive: DriveSync, settings: Map<String, String>, settingsAt: Long): SyncState =
-        withContext(Dispatchers.IO) {
+    /** What a sync brought: the state taken, and the books (by id) and notebooks it changed here. */
+    internal class DriveSyncResult(val merged: SyncState, val touchedBooks: Set<String>, val touchedNotebooks: Boolean)
+
+    /**
+     * This device's part of a sync: its library now, merged with the Drive copy and taken back. It
+     * runs to its end even when the screen that asked for it goes, and the merged state counts as
+     * agreed for the next sync only once this library holds it.
+     */
+    internal suspend fun syncDrive(drive: DriveSync, settings: Map<String, String>, settingsAt: Long): DriveSyncResult =
+        readingSessionScope.async {
             val local = mutex.withLock {
                 migrateBookmarks()
                 database.backup()
             }
-            val merged = drive.sync(SyncState(local, settings, settingsAt))
-            change { database.applySync(local, merged.library) }
-            merged
-        }
+            val pending = drive.sync(SyncState(local, settings, settingsAt))
+            withContext(NonCancellable) {
+                val applied = change { database.applySync(local, pending.merged.library) }
+                drive.accept(pending)
+                DriveSyncResult(pending.merged, applied.books, applied.notebooks)
+            }
+        }.await()
 
     suspend fun addFolder(uri: Uri) = withContext(Dispatchers.IO) {
         scanMutex.withLock {

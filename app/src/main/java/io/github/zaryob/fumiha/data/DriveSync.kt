@@ -75,28 +75,59 @@ internal class DriveSync(context: Context) {
         return true
     }
 
+    /** A sync that has written the cloud and waits for this device to take [merged]; see [accept]. */
+    class Pending internal constructor(val merged: SyncState, internal val json: String, internal val account: String)
+
     /**
-     * Brings this device and the Drive copy together: reads what is there, merges it with [local],
-     * writes the result back and returns it for this device to take. The state both agreed on is kept
-     * so the next sync knows what was removed since. Before taking anything, this device's state is
-     * written aside, so a sync that went wrong can still be undone from a backup.
+     * Brings this device and the Drive copy together: reads what is there, merges it with [local] and
+     * writes the result back. This device takes [Pending.merged] and then calls [accept]; until it
+     * does, the next sync does not count on it. A copy that cannot be read, most often one written by
+     * a newer version, stops the sync with [SyncUnreadableException] and nothing is written.
      */
-    fun sync(local: SyncState): SyncState {
+    @Synchronized
+    fun sync(local: SyncState): Pending {
+        val account = prefs.getString(REFRESH, null) ?: throw IOException("Not connected")
         val token = accessToken()
-        val fileId = findFile(token)
-        val remote = fileId?.let { id -> SyncState.fromJson(get("$FILES_URL/$id?alt=media", token)) }
-        val base = baseFile.takeIf { it.exists() }?.let { SyncState.fromJson(it.readText()) }
-        val merged = if (remote == null) local else mergeSync(local, remote, base)
-        val json = merged.toJson()
-        if (remote == null || merged != remote) upload(token, fileId, json)
+        repeat(ATTEMPTS) {
+            val fileId = findFile(token)
+            val remote = fileId?.let { id -> get("$FILES_URL/$id?alt=media", token) }
+            val plan = planSync(local, listOfNotNull(remote), baseFile.takeIf { it.exists() }?.readText())
+            val json = plan.merged.toJson()
+            if (plan.write) {
+                // Another device may have written since this one read: read again rather than write over it.
+                val changed = if (fileId == null) findFile(token) != null else !stillHolds(token, fileId, remote!!)
+                if (changed) return@repeat
+                baseFile.parentFile?.mkdirs()
+                beforeFile.writeText(local.toJson())
+                upload(token, fileId, json)
+            }
+            return Pending(plan.merged, json, account)
+        }
+        throw IOException("The Drive copy kept changing")
+    }
+
+    /**
+     * Records that this device now holds what [pending] wrote, so the next sync knows what was
+     * removed since. Call only once the merged state is taken in full.
+     */
+    @Synchronized
+    fun accept(pending: Pending) {
+        if (prefs.getString(REFRESH, null) != pending.account) return
         baseFile.parentFile?.mkdirs()
-        beforeFile.writeText(local.toJson())
-        baseFile.writeText(json)
+        baseFile.writeText(pending.json)
         prefs.edit().putLong(LAST_SYNC, System.currentTimeMillis()).apply()
-        return merged
+    }
+
+    /** Whether the Drive copy is still the [text] read from it. */
+    private fun stillHolds(token: String, fileId: String, text: String): Boolean {
+        val md5 = JSONObject(get("$FILES_URL/$fileId?fields=md5Checksum", token)).optString("md5Checksum")
+        if (md5.isEmpty()) return true
+        val mine = MessageDigest.getInstance("MD5").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        return md5.equals(mine, ignoreCase = true)
     }
 
     /** Deletes the Drive copy, takes back the permission and forgets everything about the account. */
+    @Synchronized
     fun disconnectAndDelete() {
         runCatching {
             val token = accessToken()
@@ -119,7 +150,8 @@ internal class DriveSync(context: Context) {
 
     private fun findFile(token: String): String? {
         val query = URLEncoder.encode("name = '$FILE_NAME'", "UTF-8")
-        val list = JSONObject(get("$FILES_URL?spaces=appDataFolder&fields=files(id)&q=$query", token))
+        // Two devices that found none at once may each have made one; all take the first made.
+        val list = JSONObject(get("$FILES_URL?spaces=appDataFolder&orderBy=createdTime&fields=files(id)&q=$query", token))
         return list.optJSONArray("files")?.optJSONObject(0)?.optString("id")?.ifEmpty { null }
     }
 
@@ -200,5 +232,6 @@ internal class DriveSync(context: Context) {
         private const val VERIFIER = "verifier"
         private const val STATE = "state"
         private const val LAST_SYNC = "lastSync"
+        private const val ATTEMPTS = 3
     }
 }

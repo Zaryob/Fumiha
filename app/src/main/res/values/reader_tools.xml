@@ -218,6 +218,7 @@
     <string name="sync_drive_working">Syncing with Google Drive…</string>
     <string name="sync_drive_done">Synced with Google Drive</string>
     <string name="sync_drive_failed">Google Drive sync did not work. Check the connection and try again.</string>
+    <string name="sync_drive_unreadable">Fumiha cannot read the copy in Google Drive; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed.</string>
     <string name="sync_drive_forgotten">Disconnected; the copy on Google Drive is deleted</string>
     <string name="nearby_no_wifi">Connect to a Wi-Fi network to send the book nearby.</string>
     <string name="nearby_no_book">The book file cannot be reached. Add its folder again.</string>

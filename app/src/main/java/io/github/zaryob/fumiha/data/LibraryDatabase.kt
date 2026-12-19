@@ -438,87 +438,91 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         return RestoreResult(matched, backup.books.size - matched)
     }
 
+    /** What a sync changed here: the books (by id) whose marks, notes or ink changed, and whether notebooks did. */
+    class SyncApplied(val books: Set<String>, val notebooks: Boolean)
+
     /**
-     * Makes this library hold [merged], the state two devices agreed on, where it held [local]
-     * before. Places, marks and notebooks change to match; what [merged] dropped was removed on the
-     * other device: a mark goes, a notebook goes to the bin, from which it can still be brought back.
+     * Makes this library hold [merged], the state two devices agreed on, where it held [local] when
+     * the sync began. What changed here since is left as it is now, and only what differs is written
+     * (see syncChanges). What [merged] dropped was removed on the other device: a mark goes, a notebook
+     * goes to the bin, from which it can still be brought back.
      */
-    fun applySync(local: LibraryBackup, merged: LibraryBackup) {
-        writableDatabase.transaction {
-            val books = readBooks()
-            val byId = books.associateBy { it.id.digest() }
-            val byKey = books.groupBy(::BackupBookKey)
-            fun bookFor(record: BackupBook) =
-                byId[record.id]?.takeIf { it.format == record.key.format } ?: byKey[record.key]?.singleOrNull()
-            for (name in merged.shelves) {
-                execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
-            }
-            val localByKey = local.books.associateBy { it.key }
-            for (record in merged.books) {
-                val book = bookFor(record) ?: continue
-                if (record.location != null) {
-                    execSQL("INSERT OR REPLACE INTO reading_positions VALUES (?, ?)", arrayOf(book.id, record.location))
-                }
-                execSQL("UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
-                    arrayOf<Any?>(record.progress, record.opened, book.id))
-                val kept = record.attachments.mapTo(mutableSetOf()) { it.kind to it.slot }
-                localByKey[record.key]?.attachments?.filter { (it.kind to it.slot) !in kept }?.forEach {
-                    execSQL("DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?", arrayOf(book.id, it.kind, it.slot))
-                }
-                for (attachment in record.attachments) {
-                    execSQL("INSERT OR REPLACE INTO reader_attachments VALUES (?, ?, ?, ?)",
-                        arrayOf(book.id, attachment.kind, attachment.slot, attachment.payload))
-                }
-            }
-            fun studyBook(digestId: String?, key: BackupBookKey?): String? =
-                digestId?.let { byId[it]?.id } ?: key?.let { byKey[it]?.singleOrNull()?.id }
-            val now = System.currentTimeMillis()
-            for (nb in merged.studyNotebooks) {
-                execSQL(
-                    "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at, cover) VALUES (?, ?, ?, ?, ?, ?)",
-                    arrayOf<Any?>(nb.id, nb.title, nb.template, studyBook(nb.bookId, nb.bookKey), nb.updatedAt, nb.cover),
-                )
-                // One put in the bin here after the other device last changed it stays there.
-                execSQL(
-                    "UPDATE study_notebooks SET title = ?, template = ?, updated_at = ?, cover = ?, deleted_at = 0 " +
-                        "WHERE id = ? AND deleted_at <= ?",
-                    arrayOf<Any?>(nb.title, nb.template, nb.updatedAt, nb.cover, nb.id, nb.updatedAt),
-                )
-            }
-            val keptNotebooks = merged.studyNotebooks.mapTo(mutableSetOf()) { it.id }
-            for (nb in local.studyNotebooks) if (nb.id !in keptNotebooks) {
-                execSQL("UPDATE study_notebooks SET deleted_at = ? WHERE id = ? AND deleted_at = 0", arrayOf<Any>(now, nb.id))
-            }
-            val keptEntries = merged.studyEntries.mapTo(mutableSetOf()) { it.id }
-            for (entry in local.studyEntries) if (entry.id !in keptEntries && entry.notebookId in keptNotebooks) {
-                execSQL("DELETE FROM study_entries WHERE id = ?", arrayOf<Any>(entry.id))
-            }
-            for (entry in merged.studyEntries) {
-                execSQL(
-                    """
-                    INSERT OR REPLACE INTO study_entries (
-                        id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """.trimIndent(),
-                    arrayOf<Any?>(
-                        entry.id, entry.notebookId, entry.kind, entry.body, entry.quote,
-                        studyBook(entry.bookId, entry.bookKey), entry.bookTitle, entry.page,
-                        entry.location, entry.inkPayload, entry.createdAt, entry.sortOrder,
-                    ),
-                )
-            }
-            val keptPages = merged.studyPages.mapTo(mutableSetOf()) { it.notebookId to it.page }
-            for (page in local.studyPages) if ((page.notebookId to page.page) !in keptPages && page.notebookId in keptNotebooks) {
-                execSQL("DELETE FROM study_pages WHERE notebook_id = ? AND page = ?", arrayOf<Any>(page.notebookId, page.page))
-            }
-            val localPages = local.studyPages.associateBy { it.notebookId to it.page }
-            for (page in merged.studyPages) if (localPages[page.notebookId to page.page] != page) {
-                execSQL(
-                    "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
-                    arrayOf<Any?>(page.notebookId, page.page, page.payload, now),
-                )
-            }
+    fun applySync(local: LibraryBackup, merged: LibraryBackup): SyncApplied = writableDatabase.transaction {
+        val changes = syncChanges(local, backup(), merged)
+        val books = readBooks()
+        val byId = books.associateBy { it.id.digest() }
+        val byKey = books.groupBy(::BackupBookKey)
+        fun bookFor(record: BackupBook) =
+            byId[record.id]?.takeIf { it.format == record.key.format } ?: byKey[record.key]?.singleOrNull()
+        for (name in merged.shelves) {
+            execSQL("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)", arrayOf(name, name.lowercase(Locale.ROOT)))
         }
+        for (record in changes.places) {
+            val book = bookFor(record) ?: continue
+            if (record.location != null) {
+                execSQL("INSERT OR REPLACE INTO reading_positions VALUES (?, ?)", arrayOf(book.id, record.location))
+            }
+            execSQL("UPDATE books SET progress = COALESCE(?, progress), opened = COALESCE(?, opened) WHERE id = ?",
+                arrayOf<Any?>(record.progress, record.opened, book.id))
+        }
+        val touched = HashSet<String>()
+        for (change in changes.removeAttachments) {
+            val book = bookFor(change.book) ?: continue
+            execSQL("DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?",
+                arrayOf(book.id, change.attachment.kind, change.attachment.slot))
+            touched += book.id
+        }
+        for (change in changes.putAttachments) {
+            val book = bookFor(change.book) ?: continue
+            execSQL("INSERT OR REPLACE INTO reader_attachments VALUES (?, ?, ?, ?)",
+                arrayOf(book.id, change.attachment.kind, change.attachment.slot, change.attachment.payload))
+            touched += book.id
+        }
+        fun studyBook(digestId: String?, key: BackupBookKey?): String? =
+            digestId?.let { byId[it]?.id } ?: key?.let { byKey[it]?.singleOrNull()?.id }
+        val now = System.currentTimeMillis()
+        for (nb in changes.putNotebooks) {
+            execSQL(
+                "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at, cover) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(nb.id, nb.title, nb.template, studyBook(nb.bookId, nb.bookKey), nb.updatedAt, nb.cover),
+            )
+            // One put in the bin here after the other device last changed it stays there.
+            execSQL(
+                "UPDATE study_notebooks SET title = ?, template = ?, updated_at = ?, cover = ?, deleted_at = 0 " +
+                    "WHERE id = ? AND deleted_at <= ?",
+                arrayOf<Any?>(nb.title, nb.template, nb.updatedAt, nb.cover, nb.id, nb.updatedAt),
+            )
+        }
+        for (id in changes.binNotebooks) {
+            execSQL("UPDATE study_notebooks SET deleted_at = ? WHERE id = ? AND deleted_at = 0", arrayOf<Any>(now, id))
+        }
+        for (id in changes.removeEntries) {
+            execSQL("DELETE FROM study_entries WHERE id = ?", arrayOf<Any>(id))
+        }
+        for (entry in changes.putEntries) {
+            execSQL(
+                """
+                INSERT OR REPLACE INTO study_entries (
+                    id, notebook_id, kind, body, quote, book_id, book_title, page, location, ink_payload, created_at, sort_order
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf<Any?>(
+                    entry.id, entry.notebookId, entry.kind, entry.body, entry.quote,
+                    studyBook(entry.bookId, entry.bookKey), entry.bookTitle, entry.page,
+                    entry.location, entry.inkPayload, entry.createdAt, entry.sortOrder,
+                ),
+            )
+        }
+        for (page in changes.removePages) {
+            execSQL("DELETE FROM study_pages WHERE notebook_id = ? AND page = ?", arrayOf<Any>(page.notebookId, page.page))
+        }
+        for (page in changes.putPages) {
+            execSQL(
+                "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
+                arrayOf<Any?>(page.notebookId, page.page, page.payload, now),
+            )
+        }
+        SyncApplied(touched, changes.touchesNotebooks)
     }
 
     private fun SQLiteDatabase.insertBackupAttachment(book: String, attachment: BackupAttachment) {
@@ -732,9 +736,16 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
         update("study_notebooks", ContentValues().apply { put("cover", cover) }, "id = ?", arrayOf(notebookId))
     }
 
-    /** Puts a notebook among the deleted ones with everything in it, or with [now] null takes it back out. */
+    /**
+     * Puts a notebook among the deleted ones with everything in it, or with [now] null takes it back
+     * out. Either counts as a change to it, so a sync carries a notebook brought back to the other devices.
+     */
     fun binStudyNotebook(notebookId: String, now: Long?) = writableDatabase.transaction {
-        update("study_notebooks", ContentValues().apply { put("deleted_at", now ?: 0L) }, "id = ?", arrayOf(notebookId))
+        val values = ContentValues().apply {
+            put("deleted_at", now ?: 0L)
+            put("updated_at", now ?: System.currentTimeMillis())
+        }
+        update("study_notebooks", values, "id = ?", arrayOf(notebookId))
     }
 
     fun binnedStudyNotebooks(): List<StudyNotebook> = readableDatabase.readStudyNotebooks(binned = true)

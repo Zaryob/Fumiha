@@ -24,6 +24,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.DriveSync
+import io.github.zaryob.fumiha.data.SyncUnreadableException
 import io.github.zaryob.fumiha.share.NearbyShare
 import io.github.zaryob.fumiha.convert.MobiDrmException
 import io.github.zaryob.fumiha.engine.BookFormat
@@ -4963,7 +4964,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.awaitWrites()
                 val settings = epubAppearanceDefaults.keys.mapNotNull { key -> preferences.getString(key, null)?.let { key to it } }.toMap()
                 val settingsAt = preferences.getLong(SETTINGS_CHANGED_AT, 0L)
-                val merged = repository.syncDrive(drive, settings, settingsAt)
+                val result = repository.syncDrive(drive, settings, settingsAt)
+                val merged = result.merged
                 if (merged.settingsAt > settingsAt) {
                     preferences.edit {
                         for ((key, value) in merged.settings) if (key in epubAppearanceDefaults) putString(key, value)
@@ -4971,12 +4973,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     }
                     loadTypography(readingBook?.takeIf { state.s("r.scope") == "book" })
                 }
-                inkHistories.clear()
-                refreshOpenBookAttachments()
-                refreshStudyNotebooks(reload = true)
+                // Only what the sync changed is read again, after this device's own pending edits are in.
+                if (readingBook?.id in result.touchedBooks) {
+                    flushReaderEdits()
+                    lastWrite?.join()
+                    inkHistories.clear()
+                    refreshOpenBookAttachments()
+                }
+                if (result.touchedNotebooks) refreshStudyNotebooks(reload = true)
                 if (!quiet) report(app.getString(R.string.sync_drive_done))
             } catch (error: CancellationException) {
                 throw error
+            } catch (_: SyncUnreadableException) {
+                // Said even on the quiet syncs: this one cannot sync until it is updated.
+                report(app.getString(R.string.sync_drive_unreadable))
             } catch (_: Exception) {
                 if (!quiet) report(app.getString(R.string.sync_drive_failed))
             }

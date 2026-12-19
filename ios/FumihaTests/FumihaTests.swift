@@ -379,6 +379,25 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(after.books[0].location, "pdf2:3:page:fit:100:0:0:0")
         XCTAssertEqual(after.books[0].attachments.map(\.payload), ["{\"v\":1,\"page\":2,\"text\":\"b2\"}"])
         XCTAssertEqual(after.studyPages.map(\.payload), ["p0"])
+
+        // What is written here while a sync is away stays; the rest of the sync is taken.
+        let before = try store.syncState().library
+        try db.saveStudyPages(notebookId: "nb-sync", pages: [(0, "p0-pen")], updatedAt: 70)
+        let other = before.books[0]
+        let later = LibraryBackup(
+            shelves: before.shelves,
+            books: [other.doCopy(id: other.id, key: other.key, shelf: other.shelf, progress: other.progress,
+                                 location: other.location, opened: other.opened, attachments: [
+                                    BackupAttachment(kind: "annotation", slot: "2:b", payload: "{\"v\":1,\"page\":2,\"text\":\"b3\"}"),
+                                 ])],
+            studyNotebooks: before.studyNotebooks,
+            studyEntries: [],
+            studyPages: [BackupStudyPage(notebookId: "nb-sync", page: 0, payload: "p0-other")]
+        )
+        try db.applySync(local: before, merged: later)
+        let kept = try store.syncState().library
+        XCTAssertEqual(kept.studyPages.map(\.payload), ["p0-pen"])
+        XCTAssertEqual(kept.books[0].attachments.map(\.payload), ["{\"v\":1,\"page\":2,\"text\":\"b3\"}"])
     }
 
     func testNearbyFramesMatchAndroid() throws {

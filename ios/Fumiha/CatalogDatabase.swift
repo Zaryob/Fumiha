@@ -904,7 +904,11 @@ final class CatalogDatabase: @unchecked Sendable {
     }
 
     func exportBackup() throws -> LibraryBackup {
-        try queue.sync {
+        try queue.sync { try exportBackupUnlocked() }
+    }
+
+    private func exportBackupUnlocked() throws -> LibraryBackup {
+        do {
             let shelfRows = try query("SELECT id, name FROM shelves ORDER BY id") { stmt in
                 (sqlite3_column_int64(stmt, 0), columnText(stmt, 1) ?? "")
             }
@@ -1200,12 +1204,15 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
-    /// Makes this library hold `merged`, the state two devices agreed on, where it held `local`
-    /// before; the same as Android's LibraryDatabase.applySync. What `merged` dropped was removed on
-    /// the other device: a mark goes, a notebook goes to the bin, from which it can be brought back.
+    /// Makes this library hold `merged`, the state two devices agreed on, where it held `local` when
+    /// the sync began; the same as Android's LibraryDatabase.applySync. What changed here since is
+    /// left as it is now, and only what differs is written (syncChanges in the data module). What
+    /// `merged` dropped was removed on the other device: a mark goes, a notebook goes to the bin,
+    /// from which it can be brought back.
     func applySync(local: LibraryBackup, merged: LibraryBackup) throws {
         try queue.sync {
             try transaction {
+                let changes = LibrarySyncKt.syncChanges(local: local, current: try exportBackupUnlocked(), merged: merged)
                 let allBooks = try readRawBookRowsUnlocked()
                 let byDigest = Dictionary(uniqueKeysWithValues: allBooks.map { (Self.sha256Hex($0.id), $0) })
                 let byKey = Dictionary(grouping: allBooks, by: { BookMatchKey($0.backupKey()) })
@@ -1218,9 +1225,7 @@ final class CatalogDatabase: @unchecked Sendable {
                     try execute("INSERT OR IGNORE INTO shelves (name, name_key) VALUES (?, ?)",
                                 bindings: [.text(name), .text(name.lowercased())])
                 }
-                var localByKey: [BookMatchKey: BackupBook] = [:]
-                for book in local.books { localByKey[BookMatchKey(book.key)] = book }
-                for record in merged.books {
+                for record in changes.places {
                     guard let book = bookFor(record) else { continue }
                     if let location = record.location {
                         try execute("INSERT OR REPLACE INTO reading_positions (book, location) VALUES (?, ?)",
@@ -1234,17 +1239,19 @@ final class CatalogDatabase: @unchecked Sendable {
                             .text(book.id),
                         ]
                     )
-                    let kept = Set(record.attachments.map { "\($0.kind)\u{1}\($0.slot)" })
-                    for old in localByKey[BookMatchKey(record.key)]?.attachments ?? [] where !kept.contains("\(old.kind)\u{1}\(old.slot)") {
-                        try execute("DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?",
-                                    bindings: [.text(book.id), .text(old.kind), .text(old.slot)])
-                    }
-                    for attachment in record.attachments {
-                        try execute(
-                            "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
-                            bindings: [.text(book.id), .text(attachment.kind), .text(attachment.slot), .text(attachment.payload)]
-                        )
-                    }
+                }
+                for change in changes.removeAttachments {
+                    guard let book = bookFor(change.book) else { continue }
+                    try execute("DELETE FROM reader_attachments WHERE book = ? AND kind = ? AND slot = ?",
+                                bindings: [.text(book.id), .text(change.attachment.kind), .text(change.attachment.slot)])
+                }
+                for change in changes.putAttachments {
+                    guard let book = bookFor(change.book) else { continue }
+                    try execute(
+                        "INSERT OR REPLACE INTO reader_attachments (book, kind, slot, payload) VALUES (?, ?, ?, ?)",
+                        bindings: [.text(book.id), .text(change.attachment.kind), .text(change.attachment.slot),
+                                   .text(change.attachment.payload)]
+                    )
                 }
                 func studyBook(_ digestId: String?, _ key: BackupBookKey?) -> Binding {
                     if let digestId, let direct = byDigest[digestId] { return .text(direct.id) }
@@ -1252,7 +1259,7 @@ final class CatalogDatabase: @unchecked Sendable {
                     return .null
                 }
                 let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
-                for nb in merged.studyNotebooks {
+                for nb in changes.putNotebooks {
                     try execute(
                         "INSERT OR IGNORE INTO study_notebooks (id, title, template, book_id, updated_at, cover) VALUES (?, ?, ?, ?, ?, ?)",
                         bindings: [.text(nb.id), .text(nb.title), .text(nb.template_), studyBook(nb.bookId, nb.bookKey),
@@ -1264,16 +1271,14 @@ final class CatalogDatabase: @unchecked Sendable {
                         bindings: [.text(nb.title), .text(nb.template_), .int64(nb.updatedAt), .text(nb.cover), .text(nb.id), .int64(nb.updatedAt)]
                     )
                 }
-                let keptNotebooks = Set(merged.studyNotebooks.map(\.id))
-                for nb in local.studyNotebooks where !keptNotebooks.contains(nb.id) {
+                for id in changes.binNotebooks {
                     try execute("UPDATE study_notebooks SET deleted_at = ? WHERE id = ? AND deleted_at = 0",
-                                bindings: [.int64(nowMs), .text(nb.id)])
+                                bindings: [.int64(nowMs), .text(id)])
                 }
-                let keptEntries = Set(merged.studyEntries.map(\.id))
-                for entry in local.studyEntries where !keptEntries.contains(entry.id) && keptNotebooks.contains(entry.notebookId) {
-                    try execute("DELETE FROM study_entries WHERE id = ?", bindings: [.text(entry.id)])
+                for id in changes.removeEntries {
+                    try execute("DELETE FROM study_entries WHERE id = ?", bindings: [.text(id)])
                 }
-                for entry in merged.studyEntries {
+                for entry in changes.putEntries {
                     try execute(
                         """
                         INSERT OR REPLACE INTO study_entries (
@@ -1290,17 +1295,11 @@ final class CatalogDatabase: @unchecked Sendable {
                         ]
                     )
                 }
-                let keptPages = Set(merged.studyPages.map { "\($0.notebookId)\u{1}\($0.page)" })
-                var localPages: [String: String] = [:]
-                for page in local.studyPages {
-                    let key = "\(page.notebookId)\u{1}\(page.page)"
-                    localPages[key] = page.payload
-                    if !keptPages.contains(key) && keptNotebooks.contains(page.notebookId) {
-                        try execute("DELETE FROM study_pages WHERE notebook_id = ? AND page = ?",
-                                    bindings: [.text(page.notebookId), .int64(Int64(page.page))])
-                    }
+                for page in changes.removePages {
+                    try execute("DELETE FROM study_pages WHERE notebook_id = ? AND page = ?",
+                                bindings: [.text(page.notebookId), .int64(Int64(page.page))])
                 }
-                for page in merged.studyPages where localPages["\(page.notebookId)\u{1}\(page.page)"] != page.payload {
+                for page in changes.putPages {
                     try execute(
                         "INSERT OR REPLACE INTO study_pages (notebook_id, page, payload, updated_at) VALUES (?, ?, ?, ?)",
                         bindings: [.text(page.notebookId), .int64(Int64(page.page)), .text(page.payload), .int64(nowMs)]

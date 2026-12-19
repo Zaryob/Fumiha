@@ -3,7 +3,10 @@ package io.github.zaryob.fumiha.data
 import io.github.zaryob.fumiha.engine.BookFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class LibrarySyncTest {
     private val key = BackupBookKey("dune.epub", BookFormat.EPUB, 1000L, "Dune", "Frank Herbert")
@@ -36,7 +39,10 @@ class LibrarySyncTest {
     }
 
     @Test
-    fun aNotebookComesFromItsLastWriterWithPagesOnlyTheOtherHas() {
+    fun aNotebookBothChangedComesFromItsLastWriterWithPagesOnlyTheOtherHas() {
+        val base = LibraryBackup(
+            emptyList(), emptyList(), listOf(notebook("n", 50, "İlk")), emptyList(), listOf(BackupStudyPage("n", 0, "base-0")),
+        )
         val mine = LibraryBackup(
             emptyList(), emptyList(), listOf(notebook("n", 100, "Eski")), emptyList(),
             listOf(BackupStudyPage("n", 0, "mine-0"), BackupStudyPage("n", 1, "mine-1")),
@@ -45,7 +51,7 @@ class LibrarySyncTest {
             emptyList(), emptyList(), listOf(notebook("n", 200, "Yeni")), emptyList(),
             listOf(BackupStudyPage("n", 0, "theirs-0")),
         )
-        val merged = mergeLibraries(mine, theirs)
+        val merged = mergeLibraries(mine, theirs, base)
         assertEquals("Yeni", merged.studyNotebooks.single().title)
         assertEquals(mapOf(0 to "theirs-0", 1 to "mine-1"), merged.studyPages.associate { it.page to it.payload })
     }
@@ -84,5 +90,112 @@ class LibrarySyncTest {
         assertEquals(listOf("n-0"), merged.studyPages.map { it.payload })
         // Without a base, nothing is taken away.
         assertEquals(2, mergeLibraries(phone, tablet).studyNotebooks.size)
+    }
+
+    @Test
+    fun theSideThatChangedNothingSinceTheLastSyncGivesWay() {
+        val base = LibraryBackup(
+            emptyList(), listOf(book("1", 10, "p10", "a" to "old")),
+            listOf(notebook("n", 5, "Defter")), emptyList(), listOf(BackupStudyPage("n", 0, "old-0"), BackupStudyPage("n", 1, "old-1")),
+        )
+        // The phone wrote on mark "a" and page 0; the tablet only opened the book later and renamed the notebook.
+        val phone = base.copy(
+            books = listOf(book("1", 10, "p10", "a" to "new")),
+            studyPages = listOf(BackupStudyPage("n", 0, "new-0"), BackupStudyPage("n", 1, "old-1")),
+        )
+        val tablet = base.copy(
+            books = listOf(book("7", 30, "p30", "a" to "old")),
+            studyNotebooks = listOf(notebook("n", 90, "Yeni ad")),
+        )
+        for (merged in listOf(mergeLibraries(phone, tablet, base), mergeLibraries(tablet, phone, base))) {
+            assertEquals("new", merged.books.single().attachments.single().payload)
+            assertEquals("p30", merged.books.single().location)
+            assertEquals("Yeni ad", merged.studyNotebooks.single().title)
+            assertEquals(mapOf(0 to "new-0", 1 to "old-1"), merged.studyPages.associate { it.page to it.payload })
+        }
+    }
+
+    @Test
+    fun theFirstNotebookOfTwoNewInstallsIsKeptTwice() {
+        val phone = LibraryBackup(
+            emptyList(), emptyList(), listOf(notebook("nb-default", 10, "Notlar")), emptyList(),
+            listOf(BackupStudyPage("nb-default", 0, "phone-0")),
+        )
+        val tablet = LibraryBackup(
+            emptyList(), emptyList(), listOf(notebook("nb-default", 20, "Notlar")), emptyList(),
+            listOf(BackupStudyPage("nb-default", 0, "tablet-0"), BackupStudyPage("nb-default", 1, "tablet-1")),
+        )
+        val merged = mergeLibraries(phone, tablet)
+        assertEquals(2, merged.studyNotebooks.size)
+        assertEquals(setOf("phone-0", "tablet-0", "tablet-1"), merged.studyPages.mapTo(HashSet()) { it.payload })
+        val copy = merged.studyNotebooks.single { it.id != "nb-default" }.id
+        assertEquals(listOf("phone-0"), merged.studyPages.filter { it.notebookId == "nb-default" }.map { it.payload })
+        assertEquals(listOf("tablet-0", "tablet-1"), merged.studyPages.filter { it.notebookId == copy }.map { it.payload })
+        // Once both agreed on it, the same notebook is one notebook again.
+        assertEquals(1, mergeLibraries(phone, phone.copy(studyNotebooks = listOf(notebook("nb-default", 30, "Notlar"))), phone).studyNotebooks.size)
+    }
+
+    private fun state(library: LibraryBackup, generation: String = "") = SyncState(library, emptyMap(), 0, generation)
+
+    @Test
+    fun aCloudCopyThatCannotBeReadStopsTheSyncInsteadOfBeingWrittenOver() {
+        val local = state(LibraryBackup(emptyList(), listOf(book("1", 1, "p1"))))
+        assertFailsWith<SyncUnreadableException> { planSync(local, listOf("""{"version":99,"settings":{},"library":{}}"""), null) }
+        assertFailsWith<SyncUnreadableException> { planSync(local, listOf("nope"), null) }
+        val withUnknownBook = state(LibraryBackup(emptyList(), listOf(book("2", 2, "p2")))).toJson().replace("\"EPUB\"", "\"HOLOGRAM\"")
+        assertNotEquals(state(LibraryBackup(emptyList(), listOf(book("2", 2, "p2")))).toJson(), withUnknownBook)
+        assertFailsWith<SyncUnreadableException> { planSync(local, listOf(withUnknownBook), null) }
+        // No copy at all starts a new one.
+        val fresh = planSync(local, emptyList(), null)
+        assertTrue(fresh.write)
+        assertTrue(fresh.merged.generation.isNotEmpty())
+        assertEquals(fresh.merged, SyncState.read(fresh.merged.toJson()))
+    }
+
+    @Test
+    fun whatThisDeviceKeptOfAnOldCloudCopyIsNotHeldAgainstANewOne() {
+        val mine = LibraryBackup(emptyList(), emptyList(), listOf(notebook("n", 5, "Defter")), emptyList(), listOf(BackupStudyPage("n", 0, "n-0")))
+        val base = state(mine, "old").toJson()
+        // Another device deleted the copy and a third started a new, empty one.
+        val plan = planSync(state(mine), listOf(state(LibraryBackup(emptyList(), emptyList()), "new").toJson()), base)
+        assertEquals(listOf("n"), plan.merged.library.studyNotebooks.map { it.id })
+        assertEquals("new", plan.merged.generation)
+        // Against the same copy the base counts: the notebook was removed on the other device.
+        val same = planSync(state(mine), listOf(state(LibraryBackup(emptyList(), emptyList()), "old").toJson()), base)
+        assertTrue(same.merged.library.studyNotebooks.isEmpty())
+    }
+
+    @Test
+    fun versionsTheCloudKeptSideBySideAreJoined() {
+        val a = state(LibraryBackup(emptyList(), listOf(book("1", 1, "p1", "a" to "x"))), "g")
+        val b = state(LibraryBackup(emptyList(), listOf(book("1", 2, "p2", "b" to "y"))), "g")
+        val plan = planSync(state(LibraryBackup(emptyList(), emptyList())), listOf(a.toJson(), b.toJson()), a.toJson())
+        assertTrue(plan.write)
+        assertEquals(setOf("a", "b"), plan.merged.library.books.single().attachments.mapTo(HashSet()) { it.slot })
+    }
+
+    @Test
+    fun whatChangedHereWhileTheSyncWasAwayIsLeftAlone() {
+        val local = LibraryBackup(
+            emptyList(), listOf(book("1", 10, "p10", "a" to "x", "b" to "y", "c" to "z")),
+            listOf(notebook("n", 5, "Defter")), emptyList(), listOf(BackupStudyPage("n", 0, "n-0"), BackupStudyPage("n", 1, "n-1")),
+        )
+        // Meanwhile the pen wrote on mark "a" and page 1.
+        val current = local.copy(
+            books = listOf(book("1", 10, "p10", "a" to "x-pen", "b" to "y", "c" to "z")),
+            studyPages = listOf(BackupStudyPage("n", 0, "n-0"), BackupStudyPage("n", 1, "n-1-pen")),
+        )
+        // The other device changed "a" and "b", removed "c", and changed both pages.
+        val merged = local.copy(
+            books = listOf(book("1", 10, "p10", "a" to "x-other", "b" to "y-other")),
+            studyPages = listOf(BackupStudyPage("n", 0, "n-0-other"), BackupStudyPage("n", 1, "n-1-other")),
+        )
+        val changes = syncChanges(local, current, merged)
+        assertEquals(listOf("b" to "y-other"), changes.putAttachments.map { it.attachment.slot to it.attachment.payload })
+        assertEquals(listOf("c"), changes.removeAttachments.map { it.attachment.slot })
+        assertEquals(listOf("n-0-other"), changes.putPages.map { it.payload })
+        assertTrue(changes.places.isEmpty())
+        assertTrue(changes.putNotebooks.isEmpty())
+        assertTrue(syncChanges(local, local, local).let { !it.touchesNotebooks && it.touchedBooks.isEmpty() })
     }
 }

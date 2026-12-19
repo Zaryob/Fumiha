@@ -14,6 +14,7 @@ import io.github.zaryob.fumiha.data.mergeLibraries
 import io.github.zaryob.fumiha.engine.BookFormat
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,5 +89,33 @@ class DriveSyncApplyTest {
         // Still in the bin, so it can be brought back.
         assertEquals(1, db.readableDatabase.rawQuery("SELECT COUNT(*) FROM study_notebooks WHERE deleted_at > 0", null)
             .use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    @Test fun whatWasWrittenHereWhileTheSyncWasAwayStays() {
+        val local = db.backup()
+        // While the network was slow the pen wrote on mark "a" and page 1.
+        db.saveReaderAttachment("sync-book", "annotation", "a", "{\"v\":1,\"page\":1,\"text\":\"a-pen\"}")
+        db.saveStudyPages("nb-1", listOf(0 to "page-0", 1 to "page-1-pen"), now = 70L)
+        val record = local.books.single()
+        val merged = local.copy(
+            books = listOf(record.copy(attachments = record.attachments.map {
+                it.copy(payload = it.payload.replace("\"text\":\"", "\"text\":\"other-"))
+            })),
+            studyPages = local.studyPages.map { it.copy(payload = "${it.payload}-other") },
+        )
+        val applied = db.applySync(local, merged)
+        assertEquals(setOf("sync-book"), applied.books)
+        val marks = db.backup().books.single().attachments.filter { it.kind == "annotation" }.associate { it.slot to it.payload }
+        assertEquals("{\"v\":1,\"page\":1,\"text\":\"a-pen\"}", marks["a"])
+        assertEquals("{\"v\":1,\"page\":2,\"text\":\"other-b\"}", marks["b"])
+        assertEquals(listOf("page-0-other", "page-1-pen"), db.studyPages("nb-1").map { it.second })
+    }
+
+    @Test fun aNotebookBroughtBackFromTheBinCountsAsChanged() {
+        val before = db.backup().studyNotebooks.single().updatedAt
+        db.binStudyNotebook("nb-1", now = before + 10)
+        db.binStudyNotebook("nb-1", now = null)
+        val after = db.backup().studyNotebooks.single().updatedAt
+        assertTrue(after > before + 10)
     }
 }
