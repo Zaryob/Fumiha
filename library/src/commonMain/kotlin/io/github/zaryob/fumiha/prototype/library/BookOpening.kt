@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -64,19 +63,29 @@ fun BookOpeningOverlay() {
     var origin by remember { mutableStateOf<Offset?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
         val here = origin ?: return@BoxWithConstraints
-        val full = Rect(here, androidx.compose.ui.geometry.Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
-        val p = progress.value
-        val now = lerp(opening.from, full, p).translate(-here.x, -here.y)
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        val from = opening.from.translate(-here.x, -here.y)
         val density = LocalDensity.current
+        // The cover is laid out once, where it stood, and only scaled and moved from frame to frame:
+        // nothing is measured or loaded again while it grows, so the frames keep up with the screen.
         Box(
             Modifier
-                .offset { IntOffset(now.left.roundToInt(), now.top.roundToInt()) }
-                .size(with(density) { now.width.toDp() }, with(density) { now.height.toDp() })
-                // Whole while it grows, then gone as the book shows under it.
-                .graphicsLayer { alpha = if (p < 0.55f) 1f else (1f - (p - 0.55f) / 0.45f).coerceIn(0f, 1f) },
+                .offset { IntOffset(from.left.roundToInt(), from.top.roundToInt()) }
+                .size(with(density) { from.width.toDp() }, with(density) { from.height.toDp() })
+                .graphicsLayer {
+                    val p = progress.value
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    scaleX = 1f + (width / from.width - 1f) * p
+                    scaleY = 1f + (height / from.height - 1f) * p
+                    translationX = -from.left * p
+                    translationY = -from.top * p
+                    // Whole while it grows, then gone as the book shows under it.
+                    alpha = if (p < 0.55f) 1f else (1f - (p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                },
         ) {
             CompositionLocalProvider(LocalCatalogCovers provides opening.images) {
-                BookCover(opening.book, opening.color, Modifier.fillMaxSize(), padding = with(density) { (now.width * 0.07f).toDp() })
+                BookCover(opening.book, opening.color, Modifier.fillMaxSize(), padding = with(density) { (from.width * 0.07f).toDp() })
             }
         }
     }

@@ -70,8 +70,10 @@ fun Modifier.appearSoftly(rise: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
 }
 
 /**
- * How a new page comes in when [page] changes: "slide" from the side it is turned towards, "curl"
- * turning on its spine like a leaf, or nothing at all. [rightToLeft] books turn the other way.
+ * How a new page comes in when [page] changes: "slide", a soft edge sweeping across from the side the
+ * page is turned towards, or "curl", a wider shaded leaf crossing it, or nothing at all. The page itself
+ * stays where it is and only the edge is drawn over it: moving the page, a web view in an EPUB, made
+ * the turn stutter at 60 frames a second on a mid-range phone. [rightToLeft] books turn the other way.
  */
 @Composable
 fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier {
@@ -84,31 +86,37 @@ fun Modifier.pageTurn(page: Int, style: String, rightToLeft: Boolean): Modifier 
         direction[0] = (if (page > last[0]) 1f else -1f) * (if (rightToLeft) -1f else 1f)
         last[0] = page
         progress.snapTo(0f)
-        progress.animateTo(1f, tween(if (style == "curl") Motion.MEDIUM else Motion.SHORT, easing = Motion.Enter))
+        // The edge holds still while the new page is drawn, which is the heavy part, and only
+        // then sweeps: frames asked for during the drawing were the ones that came late.
+        kotlinx.coroutines.delay(PAGE_DRAW_MS)
+        progress.animateTo(1f, tween(if (style == "curl") Motion.MEDIUM else Motion.SHORT, easing = Motion.Standard))
     }
-    return graphicsLayer {
-        val left = 1f - progress.value
-        if (left == 0f) return@graphicsLayer
-        val d = direction[0]
-        if (style == "slide") {
-            translationX = d * left * size.width * 0.3f
-            alpha = 1f - left * 0.6f
-        } else {
-            // The leaf turns on the spine: the left edge going forward, the right going back.
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (d > 0) 0f else 1f, 0.5f)
-            rotationY = -d * left * 40f
-            cameraDistance = 14f * density
-            alpha = 1f - left * 0.3f
-        }
-    }.drawWithContent {
+    return drawWithContent {
         drawContent()
-        // The turning leaf is shaded away from its spine, so the turn shows on a page of white too.
-        val left = 1f - progress.value
-        if (style == "curl" && left > 0f) {
-            val d = direction[0]
-            val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.28f * left)
-            val clear = androidx.compose.ui.graphics.Color.Transparent
-            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(if (d > 0) listOf(clear, shade) else listOf(shade, clear)))
+        val p = progress.value
+        if (p >= 1f) return@drawWithContent
+        val forward = direction[0] > 0
+        // The edge goes from the side the page is turned towards across to the other side.
+        val edge = if (forward) size.width * (1f - p) else size.width * p
+        val band = size.width * if (style == "curl") 0.22f else 0.08f
+        val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = (if (style == "curl") 0.30f else 0.16f) * (1f - p))
+        val clear = androidx.compose.ui.graphics.Color.Transparent
+        val start = if (forward) edge else edge - band
+        drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                if (forward) listOf(shade, clear) else listOf(clear, shade), startX = start, endX = start + band,
+            ),
+            topLeft = androidx.compose.ui.geometry.Offset(start, 0f),
+            size = androidx.compose.ui.geometry.Size(band, size.height),
+        )
+        if (style == "curl") {
+            // The part not yet turned lies a little in the leaf's shadow.
+            val dark = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.08f * (1f - p))
+            if (forward) drawRect(dark, size = androidx.compose.ui.geometry.Size(edge, size.height))
+            else drawRect(dark, topLeft = androidx.compose.ui.geometry.Offset(edge, 0f), size = androidx.compose.ui.geometry.Size(size.width - edge, size.height))
         }
     }
 }
+
+/** How long a turned page takes to be drawn before its edge moves, on a mid-range phone. */
+private const val PAGE_DRAW_MS = 140L
