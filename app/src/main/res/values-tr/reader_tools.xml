@@ -224,4 +224,5 @@
     <string name="nearby_no_book">Kitap dosyasına ulaşılamıyor. Klasörünü yeniden ekleyin.</string>
     <string name="nearby_receiving">Kitap alınıyor…</string>
     <string name="nearby_receive_failed">Kitap gelmedi. İki cihazı aynı Wi-Fi\'da, kod açıkken tutup yeniden deneyin.</string>
+    <string name="nearby_not_nearby">Bu bağlantı ağınızdaki bir cihazı göstermiyor; kitap alınmadı.</string>
 </resources>

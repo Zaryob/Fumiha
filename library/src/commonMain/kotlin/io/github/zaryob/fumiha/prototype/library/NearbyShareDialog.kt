@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -65,6 +66,39 @@ fun NearbyShareDialog(state: UiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 LibraryText(stringResource(Res.string.nearby_done), size = 15, bold = true)
+            }
+        }
+    }
+}
+
+/**
+ * Before a book is taken from a nearby device: a link can be opened by any page or app, so the
+ * reader says where the book would come from and takes it only when told to.
+ */
+@Composable
+fun NearbyReceiveDialog(state: UiState) {
+    val host = state.s("receive.host")
+    if (host.isEmpty()) return
+    Box(
+        Modifier.fillMaxSize().background(Color(0x66000000)).testTag("nearby-receive"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 380.dp).padding(24.dp).background(Paper).border(2.dp, Ink).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            LibraryText(stringResource(Res.string.nearby_take_title), size = 19, bold = true, serif = true)
+            LibraryText(stringResource(Res.string.nearby_take_help, host), size = 14, color = Ink)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((label, action) in listOf(Res.string.nearby_refuse to "share:refuse", Res.string.nearby_take to "share:take")) {
+                    Box(
+                        Modifier.heightIn(min = 44.dp).border(2.dp, Ink).action(action).padding(horizontal = 22.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LibraryText(stringResource(label), size = 15, bold = true)
+                    }
+                }
             }
         }
     }

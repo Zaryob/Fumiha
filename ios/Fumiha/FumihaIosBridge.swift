@@ -297,7 +297,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "receive":
             pendingDeepLinkURL = nil
             guard let link = NearbyShare.Link(url: url) else { return false }
-            receiveNearby(link)
+            // Any page or app can open such a link, so nothing is fetched yet: one that points away
+            // from this network is turned down, and for the rest the reader asks first.
+            guard NearbyAddressKt.isNearbyAddress(host: link.host) else {
+                showMessage(String(localized: "This link does not point to a device on your network, so no book was taken."))
+                return true
+            }
+            nearbyOffer = link
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: ["receive.host": link.host]
+            ))
             return true
 
         case "library":
@@ -640,6 +649,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             updates: ["share.link": "", "share.title": "", "share.sent": Int32(0)]
         ))
     }
+
+    private var nearbyOffer: NearbyShare.Link?
 
     private func receiveNearby(_ link: NearbyShare.Link) {
         showMessage(String(localized: "Receiving the book…"))
@@ -984,8 +995,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return handleCatalogAction(payload: payload, state: state)
 
         case "share":
-            guard payload == "stop" else { return false }
-            stopNearbySend()
+            switch payload {
+            case "stop":
+                stopNearbySend()
+            case "take", "refuse":
+                let offer = nearbyOffer
+                nearbyOffer = nil
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                    state: controller.currentState(), updates: ["receive.host": ""]
+                ))
+                if payload == "take", let offer { receiveNearby(offer) }
+            default:
+                return false
+            }
             return true
 
         case "sync":

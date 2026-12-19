@@ -576,6 +576,7 @@ class ReadingActivity : FragmentActivity() {
                             }
                         }
                         io.github.zaryob.fumiha.prototype.library.BookOpeningOverlay()
+                        io.github.zaryob.fumiha.prototype.library.NearbyReceiveDialog(state)
                         val dragQuote = model.activeScrapDragQuote()
                         ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
                             { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
@@ -1782,8 +1783,8 @@ class ReadingActivity : FragmentActivity() {
                             }
                         }
                     }
-                    val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
                     document.pageGate.arm(document.current?.href, android.os.SystemClock.elapsedRealtime())
+                    val factory = EpubNavigatorFactory(document.publication).createFragmentFactory(
                         initialLocator = document.current,
                         initialPreferences = preferences,
                         listener = object : EpubNavigatorFragment.Listener {

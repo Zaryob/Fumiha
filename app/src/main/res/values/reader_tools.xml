@@ -224,4 +224,5 @@
     <string name="nearby_no_book">The book file cannot be reached. Add its folder again.</string>
     <string name="nearby_receiving">Receiving the book…</string>
     <string name="nearby_receive_failed">The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again.</string>
+    <string name="nearby_not_nearby">This link does not point to a device on your network, so no book was taken.</string>
 </resources>

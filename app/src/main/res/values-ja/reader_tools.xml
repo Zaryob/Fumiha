@@ -225,4 +225,5 @@
     <string name="nearby_no_book">本のファイルにアクセスできません。フォルダをもう一度追加してください。</string>
     <string name="nearby_receiving">本を受信しています…</string>
     <string name="nearby_receive_failed">本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。</string>
+    <string name="nearby_not_nearby">このリンクは同じネットワーク上の端末を指していないため、本は受け取りませんでした。</string>
 </resources>

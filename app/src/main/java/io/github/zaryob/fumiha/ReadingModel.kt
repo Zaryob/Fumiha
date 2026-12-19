@@ -24,6 +24,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.DriveSync
+import io.github.zaryob.fumiha.data.isNearbyAddress
 import io.github.zaryob.fumiha.data.SyncUnreadableException
 import io.github.zaryob.fumiha.share.NearbyShare
 import io.github.zaryob.fumiha.convert.MobiDrmException
@@ -93,8 +94,8 @@ import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.data.epubInkLayout
 import io.github.zaryob.fumiha.prototype.data.epubInkSheet
-import java.util.concurrent.TimeUnit
 import io.github.zaryob.fumiha.prototype.data.epubInkWaitingSheet
+import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
 import java.io.IOException
@@ -893,7 +894,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "pdfOcrStart" -> startPdfOcr(payload)
             "pdfOcrStop" -> stopPdfOcr()
-            "share" -> if (payload == "stop") stopNearbySend()
+            "share" -> when (payload) {
+                "stop" -> stopNearbySend()
+                "take" -> takeNearby()
+                "refuse" -> refuseNearby()
+            }
             "closePdfOcr" -> closePdfOcr()
             "pdfTextTurn" -> payload.toIntOrNull()?.takeIf { it == -1 || it == 1 }?.let { direction ->
                 val view = pdfText ?: return
@@ -1524,23 +1529,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
             "r.inkSheet" to epubSheet(shown),
         )
+        if (epubScreen?.first != locator) askEpubScreen(document, locator)
         savePosition(locatorJson, progress.coerceAtLeast(1))
         if (state.s("r.split") == "translate" && locatorJson != prevLocatorJson) translateCurrentPage()
         val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
             .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
         displayedCoverage = slot..slot
-        if (epubScreen?.first != locator) askEpubScreen(document, locator)
         updateCoverage()
     }
 
     /** The layout an EPUB page is laid out in, as the reader shows it now; its ink is kept with it. */
     private var epubLayout: Int? = null
 
-    /**
-     * The EPUB view, [width] by [height] pixels, laid out with [preferences]. Ink is written over
-     * the whole view, on a sheet of this layout and the position in view.
-     */
-    fun onEpubLayout(document: EpubDocument, preferences: String, width: Int, height: Int) {
     /** The place the book is at and which screen of its chapter that is, once the page has said. */
     private var epubScreen: Pair<Locator, Int?>? = null
     private var epubScreenAsk: Job? = null
@@ -1593,8 +1593,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (sheet != state.i("r.inkSheet")) state = state.update("r.inkSheet" to sheet)
     }
 
+    /**
+     * The EPUB view, [width] by [height] pixels, laid out with [preferences]. Ink is written over
+     * the whole view, on a sheet of this layout and the position in view.
+     */
+    fun onEpubLayout(document: EpubDocument, preferences: String, width: Int, height: Int) {
         if (this.document !== document || width <= 0 || height <= 0) return
         val layout = epubInkLayout("$preferences|${width}x$height")
+        val relaid = layout != epubLayout
         epubLayout = layout
         val projection = InkProjection(0f, 0f, width.toFloat(), height.toFloat())
         // Another layout breaks the chapter into other screens.
@@ -1605,7 +1611,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val sheet = epubSheet(state.i("r.page"))
         if (projection != state.value("r.inkProjection") || sheet != state.i("r.inkSheet")) {
             state = state.update("r.inkProjection" to projection, "r.inkPage" to state.i("r.page"), "r.inkSheet" to sheet)
-        val relaid = layout != epubLayout
         }
     }
 
@@ -2419,6 +2424,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** Sends the book to [target]; a page of vertical lines is asked to show the place itself. */
     fun goEpub(target: Locator): Boolean {
         val navigator = epubNavigator ?: return false
+        (document as? EpubDocument)?.pageGate?.arm(target.href, android.os.SystemClock.elapsedRealtime())
         if (!navigator.go(target, false)) return false
         settleEpubPlace(target)
         return true
@@ -2484,7 +2490,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val target = epub?.let { it.restore(location) ?: it.locator(page) }
                 if (page in 1..total) add(BookMapEntry(MapMark.BOOKMARK, fraction(page, target), page, locator = target))
             }
-        (document as? EpubDocument)?.pageGate?.arm(target.href, android.os.SystemClock.elapsedRealtime())
             annotations.forEach { mark ->
                 val page = mark.target.page.coerceIn(1, total)
                 val target = epub?.let { it.restore(mark.target.locator) ?: it.locator(page) }
@@ -4968,8 +4973,30 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("share.link" to "", "share.title" to "", "share.sent" to 0)
     }
 
+    private var nearbyOffer: NearbyShare.Link? = null
+
+    /**
+     * A link that offers a book. Any page or app can open one, so nothing is fetched yet: a link
+     * that points away from this network is turned down, and for the rest the reader asks first.
+     */
     fun receiveNearby(uri: Uri) {
         val link = NearbyShare.parse(uri) ?: return
+        if (!isNearbyAddress(link.host)) {
+            report(getApplication<Application>().getString(R.string.nearby_not_nearby))
+            return
+        }
+        nearbyOffer = link
+        state = state.update("receive.host" to link.host)
+    }
+
+    private fun refuseNearby() {
+        nearbyOffer = null
+        state = state.update("receive.host" to "")
+    }
+
+    private fun takeNearby() {
+        val link = nearbyOffer ?: return refuseNearby()
+        refuseNearby()
         fileWork?.cancel()
         fileWork = viewModelScope.launch {
             val app = getApplication<Application>()
@@ -5837,6 +5864,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         removedMarks = emptyList()
         removedBookmarks = emptyMap()
         epubLayout = null
+        epubScreen = null
+        epubScreenAsk?.cancel()
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
         closeComparison()
         finishReadingSession()
@@ -5864,8 +5893,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val old = document
         document = null
         pdfFolder = null
-        epubScreen = null
-        epubScreenAsk?.cancel()
         epubNavigator = null
         readingBook = null
         currentLocation = null

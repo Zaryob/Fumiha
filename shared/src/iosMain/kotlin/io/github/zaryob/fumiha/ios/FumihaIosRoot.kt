@@ -867,6 +867,7 @@ private fun FumihaIosAppRoot(
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
                 io.github.zaryob.fumiha.prototype.library.BookOpeningOverlay()
+                io.github.zaryob.fumiha.prototype.library.NearbyReceiveDialog(state)
                 controller.voices?.let {
                     DeviceVoicesPage(
                         voices = it,

@@ -18,6 +18,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import io.github.zaryob.fumiha.data.NEARBY_BOOK_LIMIT_BYTES
+import io.github.zaryob.fumiha.data.isNearbyAddress
 import java.security.SecureRandom
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -289,6 +291,8 @@ internal object NearbyShare {
 
         /** Connects and returns the book's header. */
         fun open(): JSONObject {
+            // The reader has checked this already; a book is never fetched from out on the internet.
+            if (!isNearbyAddress(link.host)) throw IOException("Not a nearby address")
             val connected = connect(link.host, link.port) ?: resolve()?.let { (host, port) -> connect(host, port) }
                 ?: joinHotspot()?.let { network -> connect(link.host, link.port, network) }
                 ?: throw IOException("Sender not found")
@@ -301,14 +305,20 @@ internal object NearbyShare {
             return JSONObject(String(sealer.read(input)))
         }
 
-        /** Writes the book to [out] and checks that all of it came. */
+        /**
+         * Writes the book to [out] and checks that all of it came. It stops at the size the sender
+         * gave, and at [NEARBY_BOOK_LIMIT_BYTES] whatever it gave, so nothing can fill the storage.
+         */
         fun copyTo(out: OutputStream, size: Long) {
+            if (size > NEARBY_BOOK_LIMIT_BYTES) throw IOException("Book too large")
+            val limit = if (size >= 0) size else NEARBY_BOOK_LIMIT_BYTES
             var total = 0L
             while (true) {
                 val piece = sealer.read(input)
                 if (piece.isEmpty()) break
-                out.write(piece)
                 total += piece.size
+                if (total > limit) throw IOException("More than the book")
+                out.write(piece)
             }
             if (size >= 0 && total != size) throw IOException("Book cut short")
         }

@@ -80,5 +80,9 @@
     <string name="nearby_help">もう一方の端末のカメラをこのコードに向けてください。本はこの Wi-Fi で直接届き、このコードの鍵でしか開けません。サーバーは通りません。</string>
     <string name="nearby_sent">%1$d 台に送信しました</string>
     <string name="nearby_done">完了</string>
+    <string name="nearby_take_title">近くの端末から本を受け取りますか？</string>
+    <string name="nearby_take_help">%1$s の端末が本を送ろうとしています。このコードをご自分で開いた場合にだけ受け取ってください。</string>
+    <string name="nearby_take">受け取る</string>
+    <string name="nearby_refuse">キャンセル</string>
     <string name="nearby_help_hotspot">Wi-Fi がないため、この端末が専用のネットワークを開きました。もう一方の端末のカメラをこのコードに向けると、そのネットワークに参加して本を受け取ります。サーバーは通りません。</string>
 </resources>

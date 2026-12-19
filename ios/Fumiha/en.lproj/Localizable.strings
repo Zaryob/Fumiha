@@ -60,3 +60,4 @@
 "Connect to a Wi-Fi network to send the book nearby." = "Connect to a Wi-Fi network to send the book nearby.";
 "Receiving the book…" = "Receiving the book…";
 "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again.";
+"This link does not point to a device on your network, so no book was taken." = "This link does not point to a device on your network, so no book was taken.";

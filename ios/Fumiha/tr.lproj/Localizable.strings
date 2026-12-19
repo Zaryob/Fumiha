@@ -60,3 +60,4 @@
 "Connect to a Wi-Fi network to send the book nearby." = "Kitabı yakına göndermek için bir Wi-Fi ağına bağlanın.";
 "Receiving the book…" = "Kitap alınıyor…";
 "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "Kitap gelmedi. İki cihazı aynı Wi-Fi'da, kod açıkken tutup yeniden deneyin.";
+"This link does not point to a device on your network, so no book was taken." = "Bu bağlantı ağınızdaki bir cihazı göstermiyor; kitap alınmadı.";

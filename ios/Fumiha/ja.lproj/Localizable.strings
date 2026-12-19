@@ -60,3 +60,4 @@
 "Connect to a Wi-Fi network to send the book nearby." = "近くに本を送るには Wi-Fi に接続してください。";
 "Receiving the book…" = "本を受信しています…";
 "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。";
+"This link does not point to a device on your network, so no book was taken." = "このリンクは同じネットワーク上の端末を指していないため、本は受け取りませんでした。";

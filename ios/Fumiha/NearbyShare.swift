@@ -224,14 +224,20 @@ enum NearbyShare {
         FileManager.default.createFile(atPath: file.path, contents: nil)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
+        // It stops at the size the sender gave, and at the limit whatever it gave, so nothing can
+        // fill the storage.
+        let size = (header["size"] as? NSNumber)?.int64Value ?? -1
+        guard size <= NearbyAddressKt.NEARBY_BOOK_LIMIT_BYTES else { throw CocoaError(.fileReadTooLarge) }
+        let limit = size >= 0 ? size : NearbyAddressKt.NEARBY_BOOK_LIMIT_BYTES
         var total: Int64 = 0
         while true {
             let piece = try await frame()
             if piece.isEmpty { break }
-            try handle.write(contentsOf: piece)
             total += Int64(piece.count)
+            guard total <= limit else { throw CocoaError(.fileReadTooLarge) }
+            try handle.write(contentsOf: piece)
         }
-        if let size = (header["size"] as? NSNumber)?.int64Value, size >= 0, size != total {
+        if size >= 0, size != total {
             throw CocoaError(.fileReadCorruptFile)
         }
         return (header, file)
