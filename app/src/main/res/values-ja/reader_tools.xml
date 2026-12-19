@@ -226,4 +226,9 @@
     <string name="nearby_receiving">本を受信しています…</string>
     <string name="nearby_receive_failed">本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。</string>
     <string name="nearby_not_nearby">このリンクは同じネットワーク上の端末を指していないため、本は受け取りませんでした。</string>
+    <string name="orientation_held_by_device">画面の向きはこの端末が管理しています。端末の設定で回転してください。</string>
+    <string name="sync_forget_ask">Google ドライブのコピーを削除しますか？</string>
+    <string name="sync_forget_ask_help">Fumiha の接続を解除し、ドライブのコピーを削除します。この端末の内容は残ります。元に戻せません。</string>
+    <string name="sync_forget_yes">削除</string>
+    <string name="sync_forget_no">キャンセル</string>
 </resources>

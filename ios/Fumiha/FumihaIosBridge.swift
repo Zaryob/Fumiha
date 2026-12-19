@@ -1045,12 +1045,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 showSyncState()
                 syncICloud(quiet: false)
             case "icloudForget":
-                let icloud = icloud
-                Task { @MainActor in
-                    await Task.detached { icloud.turnOffAndDelete() }.value
-                    showMessage(String(localized: "Sync is off; the copy in iCloud is deleted."))
-                    showSyncState()
-                }
+                // The copy in iCloud cannot be brought back, so one tap is not enough to delete it.
+                let alert = UIAlertController(
+                    title: String(localized: "Delete the copy in iCloud?"),
+                    message: String(localized: "Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone."),
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: String(localized: "Keep"), style: .cancel))
+                alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    let icloud = self.icloud
+                    Task { @MainActor in
+                        await Task.detached { icloud.turnOffAndDelete() }.value
+                        self.showMessage(String(localized: "Sync is off; the copy in iCloud is deleted."))
+                        self.showSyncState()
+                    }
+                })
+                topViewController()?.present(alert, animated: true)
             default:
                 return false
             }

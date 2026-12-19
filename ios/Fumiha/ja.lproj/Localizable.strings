@@ -61,3 +61,6 @@
 "Receiving the book…" = "本を受信しています…";
 "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "本を受け取れませんでした。両方の端末を同じ Wi-Fi につなぎ、コードを表示したままもう一度お試しください。";
 "This link does not point to a device on your network, so no book was taken." = "このリンクは同じネットワーク上の端末を指していないため、本は受け取りませんでした。";
+"Delete the copy in iCloud?" = "iCloud のコピーを削除しますか？";
+"Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone." = "同期をオフにし、iCloud のコピーを削除します。この端末の内容は残ります。元に戻せません。";
+"Keep" = "キャンセル";

@@ -225,4 +225,9 @@
     <string name="nearby_receiving">Kitap alınıyor…</string>
     <string name="nearby_receive_failed">Kitap gelmedi. İki cihazı aynı Wi-Fi\'da, kod açıkken tutup yeniden deneyin.</string>
     <string name="nearby_not_nearby">Bu bağlantı ağınızdaki bir cihazı göstermiyor; kitap alınmadı.</string>
+    <string name="orientation_held_by_device">Ekran yönünü bu cihaz kendisi yönetiyor. Cihazın kendi ayarlarından çevirin.</string>
+    <string name="sync_forget_ask">Google Drive\'daki kopya silinsin mi?</string>
+    <string name="sync_forget_ask_help">Fumiha\'nın bağlantısı kesilir ve Drive\'daki kopyası silinir. Bu cihazdakiler yerinde kalır. Bu işlem geri alınamaz.</string>
+    <string name="sync_forget_yes">Sil</string>
+    <string name="sync_forget_no">Vazgeç</string>
 </resources>

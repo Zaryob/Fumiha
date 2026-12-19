@@ -61,3 +61,6 @@
 "Receiving the book…" = "Kitap alınıyor…";
 "The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again." = "Kitap gelmedi. İki cihazı aynı Wi-Fi'da, kod açıkken tutup yeniden deneyin.";
 "This link does not point to a device on your network, so no book was taken." = "Bu bağlantı ağınızdaki bir cihazı göstermiyor; kitap alınmadı.";
+"Delete the copy in iCloud?" = "iCloud'daki kopya silinsin mi?";
+"Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone." = "Eşitleme kapanır ve iCloud'daki kopya silinir. Bu cihazdakiler yerinde kalır. Bu işlem geri alınamaz.";
+"Keep" = "Vazgeç";

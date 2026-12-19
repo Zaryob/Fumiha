@@ -371,6 +371,13 @@ class ReadingActivity : FragmentActivity() {
                     else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
                 if (requestedOrientation != orientation) requestedOrientation = orientation
+                // Some e-ink firmware keeps the screen as its own settings have it whatever an app
+                // asks. Saying so beats a choice that silently does nothing.
+                if (direction == "landscape" || direction == "portrait") {
+                    kotlinx.coroutines.delay(1500)
+                    val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    if (landscape != (direction == "landscape")) model.report(getString(R.string.orientation_held_by_device))
+                }
             }
             BackHandler(enabled = state.s("screen") != "library" || state.s("lib.source") != "all" ||
                 state.s("sheet").isNotEmpty() || state.b("lib.select")) { dispatch("back") }
@@ -938,7 +945,13 @@ class ReadingActivity : FragmentActivity() {
                     model.report(getString(R.string.sync_drive_failed))
                 }
             }
-            action == "sync:driveForget" -> model.forgetDrive()
+            // The copy on Drive cannot be brought back, so one tap is not enough to delete it.
+            action == "sync:driveForget" -> android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.sync_forget_ask)
+                .setMessage(R.string.sync_forget_ask_help)
+                .setPositiveButton(R.string.sync_forget_yes) { _, _ -> model.forgetDrive() }
+                .setNegativeButton(R.string.sync_forget_no, null)
+                .show()
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             action == "importDictionary" -> openDictionaryPicker()
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))

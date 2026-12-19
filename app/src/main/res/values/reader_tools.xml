@@ -225,4 +225,9 @@
     <string name="nearby_receiving">Receiving the book…</string>
     <string name="nearby_receive_failed">The book did not come. Keep both devices on the same Wi-Fi with the code open, and try again.</string>
     <string name="nearby_not_nearby">This link does not point to a device on your network, so no book was taken.</string>
+    <string name="orientation_held_by_device">This device keeps the screen direction itself. Turn it in the device\'s own settings.</string>
+    <string name="sync_forget_ask">Delete the copy on Google Drive?</string>
+    <string name="sync_forget_ask_help">Fumiha is disconnected and its copy on Drive is deleted. What is on this device stays. This cannot be undone.</string>
+    <string name="sync_forget_yes">Delete</string>
+    <string name="sync_forget_no">Keep</string>
 </resources>
