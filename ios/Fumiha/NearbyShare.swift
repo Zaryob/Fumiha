@@ -66,6 +66,74 @@ enum NearbyShare {
         Data(HMAC<SHA256>.authenticationCode(for: Data("multipeer".utf8), using: key)).prefix(16)
     }
 
+    /// Writes the book as it goes over Multipeer: the salt, then the same sealed frames as over
+    /// Wi-Fi, the header first and an empty one last. Only a device that saw the code can make or
+    /// read it, so neither the Multipeer session nor the token that opens it has to be trusted.
+    static func sealFile(_ source: URL, header: Data, key: SymmetricKey, to target: URL) throws {
+        var salt = Data(count: saltSize)
+        guard salt.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, saltSize, $0.baseAddress!) }) == errSecSuccess else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let sealer = Sealer(key: sessionKey(key, salt: salt))
+        FileManager.default.createFile(atPath: target.path, contents: nil)
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        let output = try FileHandle(forWritingTo: target)
+        defer { try? output.close() }
+        try output.write(contentsOf: salt)
+        try output.write(contentsOf: try sealer.seal(header))
+        while true {
+            let piece = try input.read(upToCount: chunk) ?? Data()
+            try output.write(contentsOf: try sealer.seal(piece))
+            if piece.isEmpty { break }
+        }
+    }
+
+    /// Reads what `sealFile` wrote into a folder of its own; throws when it was made without the
+    /// code's key, was changed on the way, or is not as long as its header says.
+    static func openSealedFile(_ sealed: URL, key: SymmetricKey) throws -> (header: Data, file: URL) {
+        let input = try FileHandle(forReadingFrom: sealed)
+        defer { try? input.close() }
+        func read(_ count: Int) throws -> Data {
+            guard let data = try input.read(upToCount: count), data.count == count else { throw CocoaError(.fileReadCorruptFile) }
+            return data
+        }
+        let sealer = Sealer(key: sessionKey(key, salt: try read(saltSize)))
+        func frame() throws -> Data {
+            let length = try read(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian }
+            guard length >= 16, length <= UInt32(chunk + 16) else { throw CocoaError(.fileReadCorruptFile) }
+            return try sealer.open(try read(Int(length)))
+        }
+        let headerData = try frame()
+        let header = (try? JSONSerialization.jsonObject(with: headerData) as? [String: Any]) ?? [:]
+        let size = (header["size"] as? NSNumber)?.int64Value ?? -1
+        guard size <= NearbyAddressKt.NEARBY_BOOK_LIMIT_BYTES else { throw CocoaError(.fileReadTooLarge) }
+        let limit = size >= 0 ? size : NearbyAddressKt.NEARBY_BOOK_LIMIT_BYTES
+        let rawName = (header["name"] as? String) ?? "Book"
+        let name = String(rawName.map { $0 == "/" || $0 == "\\" || $0.isNewline ? " " : $0 }.prefix(140))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nearby-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(name.isEmpty ? "Book" : name)
+        do {
+            FileManager.default.createFile(atPath: file.path, contents: nil)
+            let output = try FileHandle(forWritingTo: file)
+            defer { try? output.close() }
+            var total: Int64 = 0
+            while true {
+                let piece = try frame()
+                if piece.isEmpty { break }
+                total += Int64(piece.count)
+                guard total <= limit else { throw CocoaError(.fileReadTooLarge) }
+                try output.write(contentsOf: piece)
+            }
+            if size >= 0, size != total { throw CocoaError(.fileReadCorruptFile) }
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+        return (headerData, file)
+    }
+
     /// The device's IPv4 address on Wi-Fi, or nil when it is on none.
     static func wifiAddress() -> String? {
         var pointer: UnsafeMutablePointer<ifaddrs>?
@@ -131,8 +199,7 @@ enum NearbyShare {
         /// Starts listening; `ready` gets the link to show, or nil when it cannot offer the book.
         /// On no Wi-Fi the book is still offered over Multipeer, which another iPhone or iPad can take.
         func start(ready: @escaping @Sendable (String?) -> Void) {
-            let multipeer = MultipeerSender(service: service, token: NearbyShare.multipeerToken(key),
-                                            fileURL: fileURL, header: header, onSent: onSent)
+            let multipeer = MultipeerSender(service: service, key: key, fileURL: fileURL, header: header, onSent: onSent)
             self.multipeer = multipeer
             let host = NearbyShare.wifiAddress() ?? "none"
             guard let listener = try? NWListener(using: .tcp, on: .any) else {
@@ -272,24 +339,27 @@ enum NearbyShare {
     }
 }
 
-/// Offers the book over Multipeer to an iPhone or iPad that read the code; the session is encrypted
-/// and only a peer showing the code's token is let in.
+/// Offers the book over Multipeer to an iPhone or iPad that read the code. A peer showing the code's
+/// token is let in, but the token is no secret once shown: what keeps the book private, and what the
+/// receiver knows the sender by, is that the book goes sealed under the code's key (`sealFile`).
 private final class MultipeerSender: NSObject, MCNearbyServiceAdvertiserDelegate, MCSessionDelegate, @unchecked Sendable {
     private let peer: MCPeerID
     private let session: MCSession
     private let advertiser: MCNearbyServiceAdvertiser
     private let token: Data
+    private let key: SymmetricKey
     private let fileURL: URL
-    private let name: String
+    private let header: Data
     private let onSent: @Sendable () -> Void
 
-    init(service: String, token: Data, fileURL: URL, header: Data, onSent: @escaping @Sendable () -> Void) {
+    init(service: String, key: SymmetricKey, fileURL: URL, header: Data, onSent: @escaping @Sendable () -> Void) {
         peer = MCPeerID(displayName: service)
         session = MCSession(peer: peer, securityIdentity: nil, encryptionPreference: .required)
         advertiser = MCNearbyServiceAdvertiser(peer: peer, discoveryInfo: nil, serviceType: NearbyShare.multipeerType)
-        self.token = token
+        self.token = NearbyShare.multipeerToken(key)
+        self.key = key
         self.fileURL = fileURL
-        self.name = header.base64URLEncoded()
+        self.header = header
         self.onSent = onSent
         super.init()
         session.delegate = self
@@ -309,8 +379,19 @@ private final class MultipeerSender: NSObject, MCNearbyServiceAdvertiserDelegate
 
     func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
         guard state == .connected else { return }
-        session.sendResource(at: fileURL, withName: name, toPeer: peerID) { [onSent] error in
-            if error == nil { onSent() }
+        // Sealed afresh for each peer, off the session's own queue: a large book takes a moment.
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let sealed = FileManager.default.temporaryDirectory.appendingPathComponent("sealed-\(UUID().uuidString)")
+            do {
+                try NearbyShare.sealFile(fileURL, header: header, key: key, to: sealed)
+            } catch {
+                try? FileManager.default.removeItem(at: sealed)
+                return
+            }
+            session.sendResource(at: sealed, withName: "book", toPeer: peerID) { [onSent] error in
+                try? FileManager.default.removeItem(at: sealed)
+                if error == nil { onSent() }
+            }
         }
     }
 
@@ -363,18 +444,13 @@ private final class MultipeerReceiver: NSObject, MCNearbyServiceBrowserDelegate,
 
     func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID,
                  at localURL: URL?, withError error: Error?) {
-        guard error == nil, let localURL, let headerData = Data(base64URL: resourceName),
-              let header = try? JSONSerialization.jsonObject(with: headerData) as? [String: Any] else {
+        guard error == nil, let localURL else {
             return finish(.failure(error ?? CocoaError(.fileReadCorruptFile)))
         }
-        let rawName = (header["name"] as? String) ?? "Book"
-        let name = String(rawName.map { $0 == "/" || $0 == "\\" || $0.isNewline ? " " : $0 }.prefix(140))
+        // Whoever answered to the sender's name, only the device that showed the code could have
+        // sealed this: a file that does not open under the code's key is not the book.
         do {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nearby-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent(name.isEmpty ? "Book" : name)
-            try FileManager.default.moveItem(at: localURL, to: file)
-            finish(.success((headerData, file)))
+            finish(.success(try NearbyShare.openSealedFile(localURL, key: link.key)))
         } catch {
             finish(.failure(error))
         }
