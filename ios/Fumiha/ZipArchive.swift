@@ -17,6 +17,7 @@ struct ZipArchive {
         case invalidArchive
         case unsupportedMethod(UInt16, String)
         case decompressionFailed(String)
+        case entryTooLarge(String)
 
         var errorDescription: String? {
             switch self {
@@ -26,6 +27,8 @@ struct ZipArchive {
                 return "Unsupported ZIP compression method \(method) for \(name)"
             case let .decompressionFailed(name):
                 return "Failed to decompress ZIP entry \(name)"
+            case let .entryTooLarge(name):
+                return "ZIP entry \(name) is larger than the archive says, or than this app will open"
             }
         }
     }
@@ -247,6 +250,9 @@ struct ZipArchive {
         return entries
     }
 
+    /// The largest single entry that is unpacked; a book's chapters and pictures are far smaller.
+    static let entryLimit = 512 * 1024 * 1024
+
     private static func inflateRawDeflate(
         _ compressed: Data,
         expectedSize: Int,
@@ -269,10 +275,17 @@ struct ZipArchive {
         }
         defer { compression_stream_destroy(&stream) }
 
+        // The size comes from the file and cannot be trusted with memory: a few bytes can claim
+        // gigabytes, and a small entry can unpack without end. Nothing larger than the limit is
+        // opened, room is set aside only up to a modest size, and unpacking stops where the entry
+        // said it would end.
+        guard expectedSize <= entryLimit else { throw ZipError.entryTooLarge(entryName) }
+        let limit = expectedSize > 0 ? expectedSize : entryLimit
+        var overran = false
         let chunkSize = max(4096, min(65_536, max(expectedSize, 4096)))
         var output = Data()
         if expectedSize > 0 {
-            output.reserveCapacity(expectedSize)
+            output.reserveCapacity(min(expectedSize, 8 * 1024 * 1024))
         }
         let dstBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
         defer { dstBuffer.deallocate() }
@@ -292,6 +305,10 @@ struct ZipArchive {
                 if produced > 0 {
                     output.append(dstBuffer, count: produced)
                 }
+                if output.count > limit {
+                    overran = true
+                    return COMPRESSION_STATUS_ERROR
+                }
                 if step == COMPRESSION_STATUS_END {
                     return COMPRESSION_STATUS_END
                 }
@@ -303,6 +320,7 @@ struct ZipArchive {
                 }
             }
         }
+        if overran { throw ZipError.entryTooLarge(entryName) }
         guard status == COMPRESSION_STATUS_END else {
             throw ZipError.decompressionFailed(entryName)
         }
