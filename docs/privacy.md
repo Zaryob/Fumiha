@@ -44,9 +44,8 @@ betikler engellenir.
 
 ## İsteğe bağlı Google Drive eşitlemesi
 
-Drive eşitlemesi yalnız Android'de ve Google istemcisi yapılandırılmış sürümlerde
-bulunur; varsayılan olarak kapalıdır ve siz "Bağlan" deyip Google'da izin verene kadar
-hiçbir şey gönderilmez. Bağlandıktan sonra uygulama açılırken, uygulamadan çıkarken ve
+Drive eşitlemesi yalnız Android'de bulunur; varsayılan olarak kapalıdır ve siz "Bağlan"
+deyip Google'da izin verene kadar hiçbir şey gönderilmez. Bağlandıktan sonra uygulama açılırken, uygulamadan çıkarken ve
 "Şimdi eşitle" dediğinizde kendiliğinden eşitler. Bağlanırken Fumiha, Google'ın
 tarayıcıdaki onay ekranını açar ve yalnız
 `https://www.googleapis.com/auth/drive.appdata` (`drive.appdata`) iznini ister. Bu izin,
@@ -73,8 +72,8 @@ izni Google Hesabı'ndan kaldırın.
 
 ## İsteğe bağlı iCloud eşitlemesi
 
-iCloud eşitlemesi yalnız Apple cihazlarında ve o sürümde iCloud kapsayıcısı
-yapılandırılmışsa görünür; varsayılan olarak kapalıdır. Açtığınızda Google Drive
+iCloud eşitlemesi yalnız Apple cihazlarında ve cihaz iCloud'a giriş yapmışsa görünür;
+siz açana kadar kapalıdır. Açtığınızda Google Drive
 eşitlemesiyle aynı içeriği taşıyan tek bir dosya, Fumiha'nın kendi iCloud kapsayıcısında
 (`iCloud.io.github.zaryob.fumiha`) ve Dosyalar uygulamasında görünmeyen bir klasörde
 tutulur. Veri Apple'ın iCloud hizmetinde, Apple'ın kendi şartlarına tabidir; geliştirici
@@ -83,7 +82,8 @@ bu dosyaya erişemez. "Kapat ve sil" iCloud'daki kopyayı siler; cihazdaki veril
 ## Yakındaki cihaza kitap gönderme
 
 Bu özellik isteğe bağlıdır ve yalnız yakındaki cihazlar arasında çalışır: aynı yerel
-ağda, gönderen Android telefonun açtığı internetsiz erişim noktasında ya da iki Apple
+ağda, gönderen Android telefonun açtığı internetsiz erişim noktasında (alan Android
+telefon ya da iPhone, sizin onayınızla o geçici ağa koddan katılır) ya da iki Apple
 cihazı arasında doğrudan (Multipeer) bağlantıyla. Hiçbir sunucudan geçmez. Gönderen cihaz
 yerel ağda kendini mDNS ile duyurur ve ekranda bir QR kod gösterir. Kodun içindeki
 `fumiha://receive` bağlantısı; adresi, bağlantı noktasını, hizmet adını, **yalnız o
@@ -161,7 +161,8 @@ Android:
 | `CHANGE_NETWORK_STATE` | Alan telefonda koddaki geçici ağa katılmak |
 | `NEARBY_WIFI_DEVICES` (`neverForLocation`) | Android 13 ve sonrasında yakındaki cihazla kitap gönderme |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` (yalnız Android 12 ve öncesi) | Android'in o sürümlerde Wi-Fi taraması ve yerel erişim noktası için istediği izin; konum çıkarımı için kullanılmaz |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_DATA_SYNC` | Ekran kapalıyken sesli okuma ve ses hazırlama |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Ekran kapalıyken sesli okuma |
+| `FOREGROUND_SERVICE_MEDIA_PROCESSING`, `FOREGROUND_SERVICE_DATA_SYNC` | Ekran kapalıyken bir bölümün sesini cihazda önceden hazırlama (Android 15 ve sonrasında ilki, Android 14 ve öncesinde ikincisi kullanılır); ağa veri gönderilmez |
 | `POST_NOTIFICATIONS` | Sesli okuma ve hazırlama bildirimleri. Android 13 ve sonrasında, sesli okumayı ya da bölüm hazırlamayı ilk başlattığınızda sorulur; vermeseniz de ikisi çalışır, yalnız bildirim görünmez |
 | `WAKE_LOCK` | Kitap okunurken/hazırlanırken cihazı uyanık tutmak |
 
@@ -169,6 +170,7 @@ Kamera izni istenmez. QR kod uygulama tarafından gösterilir; kodu başka bir k
 uygulamasıyla okutup bağlantıyı Fumiha'da açabilirsiniz.
 
 iOS'ta yerel ağ izni, Calibre sunucusuna ve yakındaki cihazlara bağlanmak için istenir;
+gönderen Android telefonun geçici ağına katılırken iOS ayrıca onayınızı sorar;
 sesli okuma arka planda ses çalmak üzere `audio` arka plan modunu kullanır.
 
 ## Verilerinizi silme

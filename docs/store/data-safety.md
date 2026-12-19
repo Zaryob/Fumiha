@@ -93,8 +93,8 @@ Google'da ne kadar tutulduğu Google'ın açıklamasına tabidir.
 
 ML Kit tanılama verisi **zorunludur**: kullanıcı kapatamaz. İşlevsel olarak: Drive ve
 iCloud eşitlemesi isteğe bağlıdır; uygulama bağlanmadan tam çalışır. Drive eşitlemesi
-yalnız Google istemcisi yapılandırılmış sürümde bulunur; bağlandıktan sonra uygulama
-açılırken, çıkarken ve "Şimdi eşitle" denince eşitler.
+kullanıcı "Bağlan" deyene kadar kapalıdır; bağlandıktan sonra uygulama açılırken,
+çıkarken ve "Şimdi eşitle" denince eşitler.
 
 ## 4. Veri paylaşımı
 
@@ -178,7 +178,8 @@ silme yolunun uygulama içinde bulunduğu belirtilir. Silme URL'si gerekiyorsa
   sonrasında, okuyucu sesli okumayı ya da bölüm hazırlamayı ilk başlattığında sorulur;
   reddedilirse ikisi de çalışır, yalnız bildirim görünmez.
 - `FOREGROUND_SERVICE_MEDIA_PLAYBACK`: `ReadAloudService`.
-- `FOREGROUND_SERVICE_DATA_SYNC`: `VoicePrepareService`.
+- `FOREGROUND_SERVICE_MEDIA_PROCESSING`: `VoicePrepareService`, Android 15 ve sonrası.
+- `FOREGROUND_SERVICE_DATA_SYNC`: `VoicePrepareService`, Android 14 ve öncesi.
 - Ayrıntılı beyan ve video senaryosu: `docs/store/foreground-services.md`.
 
 ### İstenmeyen/ilgisiz izinler

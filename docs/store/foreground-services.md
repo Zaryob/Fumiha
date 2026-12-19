@@ -1,6 +1,8 @@
 # Play Console — Ön plan hizmeti (foreground service) beyanları
 
-Fumiha iki ön plan hizmeti kullanır. Bu dosya, Play Console'un "Foreground service
+Fumiha iki ön plan hizmeti ve üç hizmet türü kullanır: sesli okuma `mediaPlayback`, ses
+hazırlama Android 15 ve sonrasında `mediaProcessing`, Android 14 ve öncesinde `dataSync`
+olarak çalışır. Bu dosya, Play Console'un "Foreground service
 permissions and declarations" bölümünde her tür için verilecek yanıtları ve beyan için
 çekilecek kısa videonun senaryosunu içerir.
 
@@ -10,8 +12,9 @@ Kaynaklar: `app/src/main/AndroidManifest.xml`, `VoicePrepare.kt`, `ReadAloudServ
 
 | Alan | VoicePrepareService | ReadAloudService |
 | --- | --- | --- |
-| Bildirimdeki hizmet türü | `dataSync` | `mediaPlayback` |
-| Manifest bildirimi | `android:foregroundServiceType="dataSync"` | `android:foregroundServiceType="mediaPlayback"` |
+| Çalışırken hizmet türü | Android 15+ (API 35+): `mediaProcessing`; Android 10–14: `dataSync` | `mediaPlayback` |
+| Manifest bildirimi | `android:foregroundServiceType="mediaProcessing\|dataSync"` | `android:foregroundServiceType="mediaPlayback"` |
+| İzin | `FOREGROUND_SERVICE_MEDIA_PROCESSING`, `FOREGROUND_SERVICE_DATA_SYNC` | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` |
 | Kullanıcı başlatır mı? | Evet — "Bölümü dinlemeye hazırla" | Evet — "Sesli oku" |
 | Bildirim (bildirim izni verildiyse görünür) | "prepare_speech" kanalı, ilerleme çubuğu ve "Bitir" düğmesi | "read_aloud" kanalı, kapak, başlık, duraklat/önceki/sonraki/bitir |
 | Hizmet başladıktan sonra | Ekran kapanabilir, kitap kapanabilir | Ekran kapanabilir, uygulamadan çıkılabilir |
@@ -24,7 +27,7 @@ Android 13 ve sonrasında bildirim izni, okuyucu sesli okumayı ya da bölüm ha
 başlattığında sorulur. İzin verilirse bildirim görünür; reddedilirse iki hizmet de
 çalışmayı sürdürür, yalnız bildirim ve üzerindeki düğmeler görünmez.
 
-## 1. VoicePrepareService — `dataSync`
+## 1. VoicePrepareService — `mediaProcessing` ve `dataSync`
 
 ### Ne yapar?
 
@@ -33,16 +36,29 @@ uygulamanın kendi deposuna yazılır. Yavaş cihazlarda okuma sırasında durak
 için yapılır. Bölüm hazırlanırken ekran kapanabilir veya kitap kapatılabilir; hazırlanan
 parçalar saklanır ve yarıda kalan işlem bir sonraki başlatmada kaldığı yerden sürer.
 
-Hizmet **ağdan veri indirmez veya yüklemez**. Yaptığı iş, cihazda uzun süren bir toplu
-veri üretimi ve yerel dosyaya yazmadır; `dataSync` türü bu uzun süreli, kullanıcı
-başlatmalı veri hazırlama işi için bildirilmiştir. Ses modeli indirmesi bu hizmetin
-dışında, uygulama süreci içinde yapılır; yarıda kalan indirme uygulama açılınca sürer.
+Hizmet **ağdan veri indirmez veya yüklemez**. Yaptığı iş, cihazda uzun süren bir ses
+üretimi ve yerel dosyaya yazmadır. Ses modeli indirmesi bu hizmetin dışında, uygulama
+süreci içinde yapılır; yarıda kalan indirme uygulama açılınca sürer.
 
-**Açık karar — `dataSync` mi, `mediaProcessing` mi?** Play'in `dataSync` tanımı veri
-aktarımı ve yerel dosya işleme üzerinedir; bu hizmet ağ kullanmadığı için inceleyen kişi
-türün neden `mediaProcessing` (Android 15 ve sonrası) olmadığını sorabilir. Gönderimden
-önce tür ya gerekçesiyle `dataSync` olarak bırakılmalı ya da değiştirilmelidir; karar
-verilene dek bu beyan taslaktır.
+Hizmet manifestte iki türle bildirilir ve çalışırken Android sürümüne göre birini seçer
+(`VoicePrepare.kt`): Android 15 ve sonrasında (API 35+) `mediaProcessing`, Android
+10–14'te `dataSync`. `mediaProcessing` türü Android 15'te geldiği için daha eski
+sürümlerde kullanılamaz; aynı iş orada `dataSync` olarak çalışır. Play Console her tür
+için ayrı gerekçe ister; ikisi de aşağıdadır.
+
+### Play beyanı — `mediaProcessing` gerekçesi (Android 15 ve sonrası)
+
+> Uygulama, kullanıcının seçtiği kitap bölümünün metnini cihazdaki ses modeliyle ses
+> dosyalarına dönüştürür (metinden ses üretimi) ve bunları uygulamanın kendi deposuna
+> yazar. İşlem uzun sürer, kullanıcı tarafından başlatılır, bildirimle ilerlemesi
+> gösterilir ve durdurulabilir. Ağ kullanılmaz.
+
+### Play beyanı — `dataSync` gerekçesi (Android 14 ve öncesi)
+
+> `mediaProcessing` türünün bulunmadığı Android 14 ve öncesinde aynı iş bu türle çalışır:
+> kullanıcının başlattığı, bölümün sesini cihazda üretip yerel dosyalara yazan uzun süreli
+> bir yerel veri işleme görevidir. Ağdan veri indirilmez veya yüklenmez; Android 15 ve
+> sonrasında bu tür kullanılmaz.
 
 ### Play beyanı — kullanıcıya faydası
 
@@ -59,8 +75,8 @@ verilene dek bu beyan taslaktır.
 
 ### Teknik notlar (inceleme için)
 
-- Android 15'in altı saatlik `dataSync` sınırı `onTimeout` ile karşılanır: iş durdurulur,
-  o ana kadar üretilen ses saklanır.
+- Android 15'in bu türlere koyduğu günde altı saatlik sınır `onTimeout` ile karşılanır:
+  iş durdurulur, o ana kadar üretilen ses saklanır.
 - Hizmet `START_NOT_STICKY` döner; sistem öldürürse kendiliğinden yeniden başlamaz.
 - `PARTIAL_WAKE_LOCK` yalnız hazırlama sürerken tutulur, iş bitince bırakılır.
 - Bildirim "Bitir" eylemiyle kullanıcıya durdurma imkânı verir; bildirim izni
@@ -98,7 +114,7 @@ Ses, cihazın konuşma motoruyla ya da cihazdaki doğal ses modeliyle üretilir.
 
 ## Beyan videosu — senaryo
 
-Amaç: İki hizmet türünü de kullanıcı eylemiyle, bildirimi görünür şekilde ve ekran
+Amaç: İki hizmeti de kullanıcı eylemiyle, bildirimi görünür şekilde ve ekran
 kapalıyken gösteren tek bir kısa video (30–60 sn). Videoda konuşma veya kişisel veri
 bulunmasın.
 
@@ -128,8 +144,9 @@ bulunmasın.
 
 ### Yükleme
 
-- Videoyu listelenmemiş (unlisted) olarak yükleyin; bağlantıyı Play Console'daki her iki
-  hizmet beyanına da yapıştırın.
-- Video açıklamasına şunu yazın: "Fumiha — VoicePrepareService (dataSync) ve
+- Videoyu listelenmemiş (unlisted) olarak yükleyin; bağlantıyı Play Console'daki üç tür
+  beyanının (`mediaProcessing`, `dataSync`, `mediaPlayback`) hepsine yapıştırın.
+- Video açıklamasına şunu yazın: "Fumiha — VoicePrepareService (mediaProcessing /
+  dataSync) ve
   ReadAloudService (mediaPlayback) kullanıcı eylemiyle başlar; bildirim izni
   verildiğinde bildirim görünür."

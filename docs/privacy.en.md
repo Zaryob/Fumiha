@@ -44,8 +44,8 @@ EPUB are blocked.
 
 ## Optional Google Drive sync
 
-Drive sync exists only on Android, in builds configured with a Google client; it is off
-by default and nothing is sent until you choose "Connect" and allow it at Google. Once
+Drive sync exists only on Android; it is off by default and nothing is sent until you
+choose "Connect" and allow it at Google. Once
 connected it syncs when the app opens, when you leave it, and when you choose "Sync
 now". To connect, Fumiha opens Google's consent screen in the browser and asks only for
 `https://www.googleapis.com/auth/drive.appdata` (`drive.appdata`). That scope reaches the
@@ -72,8 +72,8 @@ data) and the permission in your Google Account.
 
 ## Optional iCloud sync
 
-iCloud sync appears only on Apple devices and only in a build where the iCloud container
-is configured; it is off by default. When you turn it on, one file holding the same
+iCloud sync appears only on Apple devices, when the device is signed in to iCloud; it is
+off until you turn it on. When you turn it on, one file holding the same
 content as the Google Drive copy is kept in Fumiha's own iCloud container
 (`iCloud.io.github.zaryob.fumiha`), in a folder that does not appear in the Files app.
 The data lives in Apple's iCloud service under Apple's terms; the developer cannot access
@@ -82,8 +82,9 @@ it. "Turn off and delete" deletes the iCloud copy; data on the device stays.
 ## Sending a book to a nearby device
 
 This feature is optional and works only between nearby devices: on the same local
-network, on the internet-free hotspot an Android sender opens, or directly between two
-Apple devices (Multipeer). It never goes through a server. The sending device announces
+network, on the internet-free hotspot an Android sender opens (the receiving Android
+phone or iPhone joins that temporary network from the code, with your approval), or
+directly between two Apple devices (Multipeer). It never goes through a server. The sending device announces
 itself over mDNS and shows a QR code. The `fumiha://receive` link inside the code carries
 the address, port, service name, a **32-byte key made for that one sending** and, when a
 hotspot was opened, that temporary network's name and passphrase.
@@ -159,7 +160,8 @@ Android:
 | `CHANGE_NETWORK_STATE` | On the receiving phone, join the temporary network from the code |
 | `NEARBY_WIFI_DEVICES` (`neverForLocation`) | Sending a book nearby on Android 13 and later |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` (Android 12 and earlier only) | Required by those Android versions for Wi-Fi scanning and a local hotspot; never used to infer location |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `FOREGROUND_SERVICE_DATA_SYNC` | Reading aloud and preparing speech while the screen is off |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Reading aloud while the screen is off |
+| `FOREGROUND_SERVICE_MEDIA_PROCESSING`, `FOREGROUND_SERVICE_DATA_SYNC` | Preparing a chapter's speech on the device ahead of listening while the screen is off (the first on Android 15 and later, the second on Android 14 and earlier); nothing is sent over the network |
 | `POST_NOTIFICATIONS` | Reading-aloud and preparation notifications. On Android 13 and later it is asked when you first start reading aloud or preparing a chapter; both work if you refuse, only the notification does not show |
 | `WAKE_LOCK` | Keep the device awake while a book is read or speech is prepared |
 
@@ -167,7 +169,8 @@ The app does not request camera access. The QR code is displayed by the app; you
 it with any camera app and open the link in Fumiha.
 
 On iOS, the local-network permission is used to reach your Calibre server and nearby
-devices; reading aloud uses the `audio` background mode.
+devices; iOS also asks for your approval before joining an Android sender's temporary
+network; reading aloud uses the `audio` background mode.
 
 ## Deleting your data
 

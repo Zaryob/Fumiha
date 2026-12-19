@@ -38,22 +38,83 @@ Amaç: Android (Google Play) ve iOS (App Store) sürümlerini **aynı gün** yay
 - [ ] Hedef kitle ve içerik derecelendirmesi formu doldurulmuş.
 - [ ] Test cihazları hazır: Android 10, Android 15/16 telefon ve tablet; iPhone ve iPad.
 
-### Açık kararlar (gönderimden önce kapatılacak)
+### Verilen kararlar ve hesap/konsol adımları (Süleyman)
 
-- [ ] **Google istemcisi:** 1.0.0 yapısı `FUMIHA_GOOGLE_CLIENT_ID` (ya da
-      `local.properties` içinde `fumiha.googleClientId`) ile mi derlenecek? Değer yoksa
-      yapıda Drive eşitlemesi hiç görünmez. Verilecekse Google Cloud'da OAuth onay ekranı
-      yayımlanmış ve `drive.appdata` kapsamı eklenmiş olmalı; istemci kimliği depoya
-      girmez.
-- [ ] **iCloud:** `iCloud.io.github.zaryob.fumiha` kapsayıcısı ve iCloud yetkisi
-      (`ios/Fumiha/Fumiha.entitlements`) eklenecek mi? Bugünkü yetki dosyasında yalnız
-      uygulama grubu var; bu hâliyle iCloud eşitlemesi görünmez.
-- [ ] **iOS Hotspot Configuration yetkisi:** iPhone'un, gönderen Android telefonun açtığı
-      geçici ağa koddan katılabilmesi bu yetkiyi ister; yetki dosyasında yok. Eklenmezse
-      "Wi-Fi yokken Android'den iPhone'a gönderme" çalışmaz ve mağaza metninde
-      vaat edilmemeli.
-- [ ] **`dataSync` mi `mediaProcessing` mi:** `VoicePrepareService` türü için karar
-      verildi ([foreground-services.md](foreground-services.md)).
+Dört karar da verildi ve kod tarafı depoda. Aşağıdaki adımlar hesap ve konsol
+işleridir; sırayla yapılır.
+
+> **Bu adımlar bitene kadar:** Google istemci kimliği verilmeden hiçbir release
+> APK/AAB derlenemez (derleme açık bir hatayla durur; debug derlemesi çalışır ama Drive
+> sunmaz). Apple portal adımları yapılmadan imzalı cihaz derlemesi profil aşamasında
+> başarısız olur; imzasız CI derlemesi ve simülatör etkilenmez.
+
+#### 1. Google Drive — **Karar verildi:** 1.0.0 Drive eşitlemesiyle çıkar; istemci kimliği olmadan release derlenmez
+
+1. [ ] Google Cloud Console'da Fumiha için bir proje açın (ya da var olanı seçin) ve
+       **Google Drive API**'yi etkinleştirin.
+2. [ ] **OAuth onay ekranı** (Google Auth Platform → Branding/Audience): kullanıcı türü
+       "External"; uygulama adı "Fumiha", destek e-postası, geliştirici iletişim
+       e-postası, gizlilik politikası URL'si.
+3. [ ] **Kapsam** (Data Access): yalnız `https://www.googleapis.com/auth/drive.appdata`
+       ekleyin (`DriveSync.kt` yalnız bunu ister). Kapsamın hassas/kısıtlı sayılıp
+       sayılmadığı konsolda görünen sınıfa göre belirlenir; doğrulama isteniyorsa
+       başvurun.
+4. [ ] Onay ekranını **"In production"** durumuna yayımlayın. "Testing" durumunda yalnız
+       eklenen test kullanıcıları bağlanabilir ve oturum kısa sürede düşer.
+5. [ ] **OAuth istemcisi** oluşturun. Kodun istediği: gizli anahtarı (client secret)
+       olmayan, PKCE ile çalışan bir **yüklü uygulama** istemcisi. Yönlendirme adresi
+       özel şemadır ve istemci kimliğinin ters çevrilmiş hâlinden üretilir
+       (`com.googleusercontent.apps.<kimlik>:/oauth2redirect`; `DriveSync.kt`,
+       `app/build.gradle.kts`, manifestteki `${googleRedirectScheme}`). Bu yüzden:
+       istemci kimliği `….apps.googleusercontent.com` biçiminde olmalı, "Web application"
+       türü **olmaz**, ve istemcide **özel URI şeması** açık olmalıdır. Konsolda bu,
+       tür "Android" (paket adı `io.github.zaryob.fumiha`, imza sertifikasının SHA-1'i:
+       hem upload anahtarı hem Play App Signing anahtarı için) seçilip gelişmiş
+       ayarlardan "Custom URI scheme" etkinleştirilerek yapılır; konsol bunu sunmuyorsa
+       orada özel şemayı kabul eden yüklü uygulama türünü seçin.
+6. [ ] Kimliği depoya **girmeyen** `local.properties` dosyasına yazın:
+       `fumiha.googleClientId=<kimlik>.apps.googleusercontent.com`
+       (ya da derleme ortamında `FUMIHA_GOOGLE_CLIENT_ID`). Release derlemesi bunu
+       `app/build.gradle.kts` içinde okur; `BuildConfig.GOOGLE_CLIENT_ID` ve yönlendirme
+       şeması buradan üretilir. CI'daki release adımı gerçek bir istemciyi göstermeyen
+       bir yer tutucu kullanır; o APK dağıtılmaz.
+7. [ ] Gerçek cihazda, imzalı release yapısıyla deneyin: Ayarlar → Eşitleme → **Bağlan**
+       (tarayıcıdan uygulamaya dönüyor), **Şimdi eşitle**, ikinci cihazda görünüyor,
+       **Bağlantıyı kes ve sil** (Drive'daki kopya ve Google Hesabı'ndaki izin gidiyor).
+
+#### 2. iCloud — **Karar verildi:** 1.0.0'da iCloud eşitlemesi görünür; yetki ve kapsayıcı `Fumiha.entitlements` içinde
+
+1. [ ] Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **iCloud
+       Containers** → `iCloud.io.github.zaryob.fumiha` kapsayıcısını kaydedin.
+2. [ ] Identifiers → App IDs → `io.github.zaryob.fumiha` → **iCloud** yeteneğini açın
+       (portalın adlandırmasıyla "Include CloudKit support"; uygulama iCloud Documents
+       kullanır) ve kapsayıcıyı bu App ID'ye atayın.
+3. [ ] Provisioning profillerini yeniden üretin (geliştirme ve dağıtım) ya da Xcode'un
+       otomatik imzalamasına bırakın.
+4. [ ] Aynı Apple hesabına giriş yapmış iki Apple cihazında deneyin: Ayarlar → Eşitleme
+       görünüyor, **Aç**, eşitle, öbür cihazda gör, **Kapat ve sil**. iCloud'a giriş
+       yapmamış cihazda seçenek görünmemeli.
+
+#### 3. iOS Hotspot Configuration — **Karar verildi:** iPhone, gönderen Android telefonun geçici ağına koddan katılır
+
+1. [ ] Identifiers → App IDs → `io.github.zaryob.fumiha` → **Hotspot** (Hotspot
+       Configuration) yeteneğini açın.
+2. [ ] Provisioning profillerini yeniden üretin.
+3. [ ] Deneyin: Android telefon hiçbir Wi-Fi'da değilken "Yakına gönder"; iPhone kodu
+       okutuyor, iOS ağa katılmayı soruyor, kitap geliyor, sonra ağ bırakılıyor.
+
+#### 4. Ses hazırlama hizmeti — **Karar verildi:** Android 15 ve sonrasında `mediaProcessing`, Android 14 ve öncesinde `dataSync`
+
+1. [ ] Play Console → App content → **Foreground service permissions**: üç türü beyan
+       edin — `mediaProcessing` ve `dataSync` (ikisi de `VoicePrepareService`),
+       `mediaPlayback` (`ReadAloudService`).
+2. [ ] Her tür için gerekçe metnini ve video bağlantısını
+       [foreground-services.md](foreground-services.md) dosyasından alın.
+3. [ ] Android 15/16 ve Android 10–14 cihazlarında "Bölümü dinlemeye hazırla"yı ekran
+       kapalıyken deneyin.
+
+### Gönderimden önce kapatılacak öbür işler
+
 - [ ] **Data safety — ML Kit:** Google'ın "ML Kit Android data disclosure" sayfası
       yeniden okundu, form ona göre dolduruldu ([data-safety.md](data-safety.md)).
 - [ ] **Etiket denetimi:** `git tag -l 'v*'` ile `CHANGELOG.md` başlıkları bire bir
@@ -73,7 +134,9 @@ ANDROID_HOME=/opt/homebrew/share/android-commandlinetools \
 ./gradlew --console=plain :app:assembleDebug testDebugUnitTest \
   :data:testAndroidHostTest :app:lintDebug
 
-# Android: küçültülmüş sürüm derlemesi (imzasız da olsa hata yakalar)
+# Android: küçültülmüş sürüm derlemesi (imzasız da olsa hata yakalar).
+# Google istemci kimliği ister: local.properties içinde fumiha.googleClientId ya da
+# ortamda FUMIHA_GOOGLE_CLIENT_ID; yoksa derleme açık bir hatayla durur.
 ./gradlew --console=plain :app:assembleRelease
 ```
 
@@ -107,11 +170,10 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
       soruyor.
 - [ ] Yakına gönder, Wi-Fi yokken: Android → Android (alan telefon koddaki geçici ağa
       katılıyor; `CHANGE_NETWORK_STATE`), iPhone ↔ iPad (Multipeer), Android → iPhone
-      (yalnız Hotspot Configuration yetkisi eklendiyse).
+      (iPhone geçici ağa katılıyor; Hotspot Configuration yetkisi).
 - [ ] Calibre: HTTP ve HTTPS sunucu; kimlik doğrulamalı sunucu.
-- [ ] Drive eşitleme (yapıda etkinse): bağlan, eşitle, ikinci cihazda gör, bağlantıyı kes
-      ve sil.
-- [ ] iCloud eşitleme (iOS yapısında etkinse): aç, eşitle, kapat ve sil.
+- [ ] Drive eşitleme (Android): bağlan, eşitle, ikinci cihazda gör, bağlantıyı kes ve sil.
+- [ ] iCloud eşitleme (iOS, iCloud'a giriş yapmış cihaz): aç, eşitle, kapat ve sil.
 - [ ] Yedek al / geri yükle.
 - [ ] Dil değiştir: TR, EN, JA; eksik metin yok.
 
@@ -146,8 +208,8 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
 - [ ] İçerik derecelendirmesi ve hedef kitle tamamlandı.
 - [ ] Ülke/bölge dağıtımı seçildi.
 - [ ] İnceleme için notlar: Fumiha hesabı yok; tüm özellikler girişsiz (Drive eşitlemesi
-      yapıda varsa isteğe bağlıdır); yerel ağ yalnız Calibre ve yakına gönderme için; ön
-      plan hizmeti videosu eklendi.
+      isteğe bağlıdır ve kullanıcının kendi Google hesabını kullanır); yerel ağ yalnız
+      Calibre ve yakına gönderme için; ön plan hizmeti videosu eklendi.
 - [ ] **Aşamalı yayın**: %10 → %50 → %100.
 
 ## 5. App Store gönderimi
@@ -161,8 +223,10 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
       - Hesap ve giriş yok.
       - Yerel ağ izni Calibre sunucusu ve yakındaki cihaza kitap gönderme içindir.
       - Sesli okuma arka planda `audio` modunu kullanır.
-      - iCloud eşitlemesi isteğe bağlıdır ve yalnız kapsayıcı yapılandırıldıysa görünür;
+      - iCloud eşitlemesi isteğe bağlıdır ve cihaz iCloud'a giriş yapmışsa görünür;
         Drive eşitlemesi iOS'ta yoktur.
+      - Hotspot Configuration yalnız, kitabı gönderen Android telefonun geçici ağına
+        kullanıcının onayıyla bir kez katılmak içindir.
 - [ ] TestFlight'ta 1.0.0 doğrulandı.
 - [ ] İncelemeye gönderildi.
 - [ ] **Aşamalı yayın** (phased release) açık.

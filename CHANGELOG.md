@@ -4,6 +4,14 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## Unreleased
+
+- Prepare a chapter's speech as media processing on Android 15.
+- Give the iPhone app iCloud and leave to join a hotspot.
+- Stop a release build that has no Google client.
+- Record the four decisions for 1.0.0 and the account steps they need.
+- Set the version to 0.11.1.
+
 ## v0.11.0 — 2026-12-19
 
 - Keep the EPUB engine behind one thin layer.
