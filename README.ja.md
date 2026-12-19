@@ -47,7 +47,17 @@
 
 Apple 版は、ライブラリ、リーダーの操作、ノートを Kotlin と Compose Multiplatform で Android と共有し、ページ表示、文字認識、音声、翻訳、Apple Pencil には Apple 自身のフレームワークを使います。各プラットフォームの機能は[機能表](docs/ozellik-tablosu.md)に、iOS 版の構成は [docs/ios.md](docs/ios.md) にあります。
 
-<!-- iPhone のスクリーンショットをここに -->
+<p align="center">
+  <img src="docs/images/ios/iphone-01.jpg" width="31%" alt="Library">
+  <img src="docs/images/ios/iphone-02.jpg" width="31%" alt="Writing in the margins">
+  <img src="docs/images/ios/iphone-03.jpg" width="31%" alt="Marking a passage">
+</p>
+
+<p align="center">
+  <img src="docs/images/ios/iphone-04.jpg" width="31%" alt="Quotes and handwriting">
+  <img src="docs/images/ios/iphone-05.jpg" width="31%" alt="Vertical Japanese">
+  <img src="docs/images/ios/iphone-06.jpg" width="31%" alt="Reader menu">
+</p>
 
 ## インストール
 

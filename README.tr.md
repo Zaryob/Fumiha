@@ -47,7 +47,17 @@ Uygulamayı açmadan kaldığın yerden devam et. Kartlar BOOX başlatıcısın�
 
 Apple uygulaması kitaplığı, okuyucu denetimlerini ve defteri Android ile Kotlin ve Compose Multiplatform üzerinden paylaşır; sayfalar, metin tanıma, ses, çeviri ve Apple Pencil için Apple'ın kendi çatılarını kullanır. Hangi platformda ne olduğu [özellik tablosunda](docs/ozellik-tablosu.md), iOS uygulamasının yapısı [docs/ios.md](docs/ios.md) içinde.
 
-<!-- iPhone ekran görüntüleri buraya -->
+<p align="center">
+  <img src="docs/images/ios/iphone-01.jpg" width="31%" alt="Library">
+  <img src="docs/images/ios/iphone-02.jpg" width="31%" alt="Writing in the margins">
+  <img src="docs/images/ios/iphone-03.jpg" width="31%" alt="Marking a passage">
+</p>
+
+<p align="center">
+  <img src="docs/images/ios/iphone-04.jpg" width="31%" alt="Quotes and handwriting">
+  <img src="docs/images/ios/iphone-05.jpg" width="31%" alt="Vertical Japanese">
+  <img src="docs/images/ios/iphone-06.jpg" width="31%" alt="Reader menu">
+</p>
 
 ## Kurulum
 

@@ -93,7 +93,17 @@ Pick up where you left off without opening the app. The cards come in the sizes 
 
 The Apple app shares the library, reader controls and notebook with Android through Kotlin and Compose Multiplatform, and uses Apple's own frameworks for pages, text recognition, speech, translation and the Apple Pencil. What each platform has is set out in the [feature table](docs/ozellik-tablosu.md); how the iOS app is built is in [docs/ios.md](docs/ios.md).
 
-<!-- iPhone screenshots go here -->
+<p align="center">
+  <img src="docs/images/ios/iphone-01.jpg" width="31%" alt="Library">
+  <img src="docs/images/ios/iphone-02.jpg" width="31%" alt="Writing in the margins">
+  <img src="docs/images/ios/iphone-03.jpg" width="31%" alt="Marking a passage">
+</p>
+
+<p align="center">
+  <img src="docs/images/ios/iphone-04.jpg" width="31%" alt="Quotes and handwriting">
+  <img src="docs/images/ios/iphone-05.jpg" width="31%" alt="Vertical Japanese">
+  <img src="docs/images/ios/iphone-06.jpg" width="31%" alt="Reader menu">
+</p>
 
 ## Install
 
