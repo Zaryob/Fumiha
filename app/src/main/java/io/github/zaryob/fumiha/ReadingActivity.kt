@@ -295,6 +295,17 @@ class ReadingActivity : FragmentActivity() {
     private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) model.backup(uri, restore = false)
     }
+    // Asked once, when speech first starts; refusing it stops nothing, the notification is only not shown.
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val asked = getSharedPreferences("reading", MODE_PRIVATE)
+        if (asked.getBoolean("notifications.asked", false)) return
+        asked.edit().putBoolean("notifications.asked", true).apply()
+        notificationPermission.launch(permission)
+    }
     // A book waiting to go nearby while the reader is asked to let Fumiha start a hotspot.
     private var pendingNearby: Pair<Book, android.net.Uri>? = null
     private val hotspotPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -577,6 +588,7 @@ class ReadingActivity : FragmentActivity() {
                         }
                         io.github.zaryob.fumiha.prototype.library.BookOpeningOverlay()
                         io.github.zaryob.fumiha.prototype.library.NearbyReceiveDialog(state)
+                        io.github.zaryob.fumiha.prototype.library.SyncOfferDialog(state)
                         val dragQuote = model.activeScrapDragQuote()
                         ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
                             { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
@@ -588,7 +600,6 @@ class ReadingActivity : FragmentActivity() {
                             Row(
                                 Modifier
                                     .align(Alignment.BottomCenter)
-                        io.github.zaryob.fumiha.prototype.library.SyncOfferDialog(state)
                                     .padding(horizontal = 16.dp, vertical = 20.dp)
                                     .widthIn(max = 520.dp)
                                     .clip(RoundedCornerShape(10.dp))
@@ -683,10 +694,12 @@ class ReadingActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (booxDisplay != null) onyxReceiver.register(this)
+        model.onNotificationNeeded = ::askForNotifications
     }
 
     override fun onStop() {
         if (booxDisplay != null) onyxReceiver.unregister(this)
+        model.onNotificationNeeded = null
         readerResumed = false
         onyxNotificationOpen = false
         onyxFloatMenuOpen = false
@@ -945,7 +958,9 @@ class ReadingActivity : FragmentActivity() {
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("*/*"))
             action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
+            action == "sync:later" -> model.settleSyncOffer()
             action == "sync:drive" -> if (model.driveConnected) model.syncDrive(quiet = false) else {
+                model.settleSyncOffer()
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, model.driveSignInUri()))
                 } catch (_: ActivityNotFoundException) {
@@ -958,9 +973,7 @@ class ReadingActivity : FragmentActivity() {
             action == "importFont" -> fontPicker.launch(arrayOf("font/*", "application/font-sfnt", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             action == "copySelection" -> {
                 model.selectedText()?.let { text ->
-            action == "sync:later" -> model.settleSyncOffer()
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(
-                model.settleSyncOffer()
                         ClipData.newPlainText(getString(R.string.tools_mark_selection), text),
                     )
                 }

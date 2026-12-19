@@ -3259,6 +3259,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * Makes the speech of the chapter in view in the voice now chosen, from this page to its end first and then
      * from its head to this page; asked again, it stops.
      */
+    /**
+     * Speech that goes on behind a dark screen is stopped from its notification, which Android 13
+     * shows only once the reader has allowed it. The screen that is in front asks.
+     */
+    var onNotificationNeeded: (() -> Unit)? = null
+
     private fun prepareChapter() {
         if (gathering?.isActive == true || VoicePrepare.now.value?.running == true) {
             stopPreparing()
@@ -3318,6 +3324,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             // Letters to seconds of speech, as the voice speaks them on the whole.
             val minutes = voicePace.cost?.let { (left / 15f * it.load(VoiceCost.FULL_STEPS) / 60).roundToInt() } ?: 0
             notice(if (minutes > 1) app.getString(R.string.prepare_started_time, minutes) else app.getString(R.string.prepare_started))
+            onNotificationNeeded?.invoke()
             VoicePrepare.start(app, preferences, speechVoice(), locale,
                 readingBook?.title.orEmpty(), texts)
         }
@@ -4176,6 +4183,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 // Start while the reader is visible, even if loading the voice takes several seconds.
                 val book = readingBook
                 val title = book?.title.orEmpty().ifBlank { app.getString(R.string.read_aloud_channel) }
+                onNotificationNeeded?.invoke()
                 ReadAloud.start(
                     app, ReadAloudNow(title, book?.author.orEmpty(), paused = false),
                     skip = { if (run == narrationRun) skipSpeech(it) },
@@ -5105,26 +5113,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun showDriveState() {
-        val last = drive.lastSync
-        state = state.update(
-            "sync.available" to drive.available,
-            "sync.connected" to drive.connected,
-            "sync.last" to if (last > 0L) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)) else "",
-        )
-    }
     /** The question about syncing is asked once; answering it either way settles it. */
     fun settleSyncOffer() {
         preferences.edit().putBoolean(SYNC_OFFERED, true).apply()
         showDriveState()
     }
 
+    private fun showDriveState() {
+        val last = drive.lastSync
+        state = state.update(
+            "sync.available" to drive.available,
+            "sync.connected" to drive.connected,
+            "sync.offer" to (drive.available && !drive.connected && !preferences.getBoolean(SYNC_OFFERED, false)),
+            "sync.last" to if (last > 0L) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)) else "",
+        )
+    }
 
     private fun saveDefaultAppearance() {
         val book = readingBook?.takeIf {
             it.format.isReflowable
         } ?: return
-            "sync.offer" to (drive.available && !drive.connected && !preferences.getBoolean(SYNC_OFFERED, false)),
         preferences.edit {
             for (key in epubAppearanceDefaults.keys) putString(key, state.value(key).toString())
         }
@@ -6518,6 +6526,7 @@ private const val AHEAD_LETTERS = 9_000
 /** Some minute of speech. */
 private const val SOON_LETTERS = 1_000
 private const val SPOKEN_NAMES = "speech.names"
+private const val SYNC_OFFERED = "sync.offered"
 
 /** How long the reading speed must stand still before the sentence is spoken again at it. */
 private const val SPEED_SETTLE_MS = 500L
@@ -6526,7 +6535,6 @@ private const val SPEED_SETTLE_MS = 500L
 private const val PASSAGE_SEARCH_LIMIT = 80
 
 private const val POSITION_WRITE_INTERVAL_MS = 500L
-private const val SYNC_OFFERED = "sync.offered"
 private const val INK_PDF_EXPORT_BOOK = "inkPdfExportBook"
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
 private const val STUDY_EXPORT_NOTEBOOK = "studyExportNotebook"
