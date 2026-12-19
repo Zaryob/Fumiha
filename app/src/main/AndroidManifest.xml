@@ -57,7 +57,6 @@
         </intent>
     </queries>
     <application
-        android:requestLegacyExternalStorage="true"
         android:name=".FumihaApplication"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
