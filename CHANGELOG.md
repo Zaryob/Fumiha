@@ -1,0 +1,392 @@
+# Changelog
+
+Notable changes to Fumiha, newest first. Headings follow the version written in
+`version.xcconfig`. Entries up to v0.6.6 come from the git tags; later versions from their
+version commits.
+
+## 1.0.0
+
+## v0.10.11 — 2026-12-19
+
+- Keep the licence notices in one file.
+- Tidy the edges of sending a book nearby.
+- Let the place saved last stand in a sync.
+- Seal the Drive sign-in token on the device.
+- Drop a storage flag that no longer does anything.
+
+## v0.10.10 — 2026-12-19
+
+- Save what was written last when the reader is closed.
+- Unpack no more of a ZIP entry than it says it holds.
+- Send a book over Multipeer sealed under the code's key on iOS.
+- Test a sync from end to end, and drop the copy nothing read.
+- Open Settings from the library on iPhone, not the last book.
+- Lay EPUB and text books out in pages on iPhone.
+
+## v0.10.9 — 2026-12-19
+
+- Keep a sync from removing what it could not see.
+- Seal each nearby connection under a key of its own.
+- Show an EPUB page without waiting for the pages beside it.
+- Keep EPUB ink on the screen it was written on.
+- Ask before taking a book a link offers.
+- Cover the whole page with the one-sentence view.
+- Let the notebook's pen bar scroll where it does not fit.
+- Write out the choices of a crowded setting instead of cutting them.
+- Bring the shared nearby rules into the iOS share file.
+
+## v0.10.8 — 2026-12-19
+
+- Keep the motion at the screen's frame rate on a mid-range phone.
+
+## v0.10.7 — 2026-12-19
+
+- Move notebook pages and the pen bar softly, and show where the Pencil will write.
+
+## v0.10.6 — 2026-12-19
+
+- Let listening move softly, and answer the finger on the iPhone.
+
+## v0.10.5 — 2026-12-19
+
+- Turn pages with a slide or a curl, and bring marks up softly.
+
+## v0.10.4 — 2026-12-19
+
+- Open a book by growing its cover into it.
+
+## v0.10.3 — 2026-12-19
+
+- Bring the shared UI's paper test up to date.
+- Lay down how things move, and a way to keep them still.
+
+## v0.10.2 — 2026-12-19
+
+- Stop reading aloud at the chapter's end, the voice fading.
+
+## v0.10.1 — 2026-12-19
+
+- Show one sentence at a time on e-ink and in vertical Japanese.
+
+## v0.10.0 — 2026-12-19
+
+- Listen one sentence at a time.
+
+## v0.9.5 — 2026-12-19
+
+- Send a book nearby with no Wi-Fi around.
+- Write percentages in the app's language on iOS.
+
+## v0.9.3 — 2026-12-19
+
+- Merge two devices' libraries for sync.
+- Sync with the reader's own folder in Google Drive.
+- Sync the iPhone and iPad through the reader's own iCloud.
+- Make QR codes on the device, without a library.
+- Send a book to a nearby device on the same Wi-Fi.
+
+## v0.9.0 — 2026-12-19
+
+- Set out which features Android and iOS have, the Watch and widgets included.
+- Number the shared form of marks, notebook pages and backups.
+
+## v0.8.3 — 2026-12-19
+
+- Check Turkish, English and Japanese for missing strings, and fill the gaps.
+- Build the iPhone app unsigned in CI and check the translations there.
+
+## v0.8.2 — 2026-12-19
+
+- Keep labels whole with the system's type at 130% and 200%.
+
+## v0.8.1 — 2026-12-19
+
+- Name a writing-mode test for the EPUB engine without naming it.
+- Keep the phone's pen bar to one short column of the tools used most.
+
+## v0.8.0 — 2026-12-19
+
+- Draw marks light grey on a black-and-white e-ink screen.
+- Speak of the EPUB engine in comments without naming it.
+
+## v0.7.3 — 2026-12-19
+
+- Open a chapter of vertical lines at its start and follow its pages.
+
+## v0.7.2 — 2026-12-19
+
+- Hold the New tag in the cover's corner, small, as on the device's shelf.
+- Give the widget's books a thicker reading bar and two lines of title.
+
+## v0.7.1 — 2026-12-19
+
+- Share the tab bar by the titles' length and show a whole title when held.
+- Name the light button for the screen where there is no front light, and frame the open one.
+
+## v0.7.0 — 2026-12-19
+
+- Grow the pen mark into the pen button at a touch on phones.
+- Read the Android and iOS version from one file.
+- Leave the prototype screens out of the release app.
+- Keep the pen bar open when the pen that opened it lifts away.
+- Keep the pen in the status row on phones, off the text.
+- Open the selection menu above the selection.
+
+## v0.6.6 — 2026-12-18
+
+- Show a small pen mark on phones instead of hiding the pen button.
+- Compile Fumiha's own code ahead of time from a baseline profile.
+
+## v0.6.5 — 2026-12-18
+
+- Add a companion Apple Watch remote app for turning pages.
+- Improve the Watch previous button and the remote's response speed.
+- Add Watch reading-statistics complications and a Smart Stack widget.
+- Keep the daily reading goal on the iPhone and the Watch.
+- Keep the page an iPhone book was left at in the shared book.
+
+## v0.6.4 — 2026-12-18
+
+- Prepare the iOS app and widgets for TestFlight.
+- Add a daily reading goal to the statistics screen.
+- Write a percent sign once in the shared labels.
+
+## v0.6.3 — 2026-12-18
+
+- Align paper templates and software ink on iOS.
+- Wire the remaining reader actions, undo restore and quote relinking on iOS.
+- Share the Scrapbook and Notebook Shelf screens across platforms.
+- Add Open-In document types and Turkish OCR repair on iOS.
+- Add the WidgetKit extension and `fumiha://` deep-link routing.
+
+## v0.6.2 — 2026-12-18
+
+- Improve iOS sentence-by-sentence read-aloud and prefer the best installed voices.
+- Match Android for CBR, fonts, exports, licences and preferences on iOS.
+- Complete shared reader parity actions and persistence on iOS.
+
+## v0.6.1 — 2026-12-18
+
+- Share the Calibre catalog, selection menu, dictionary and translation cards.
+- Browse OPDS and download books with server-scoped Calibre authentication on iOS.
+- Share PDF layout geometry, text selection and scanned-page annotation.
+- Follow the spoken sentence and keep manual crops per book on iOS.
+- Import StarDict and TSV dictionaries and run Apple Translation on iOS.
+
+## v0.6.0 — 2026-12-18
+
+- Share the engine, data and Compose UI between Android and iOS.
+- Add the iOS app shell, PDFKit rendering and on-device Vision text recognition.
+- Read aloud on iOS and capture Apple Pencil pressure and tilt.
+- Add native iOS EPUB, TXT, FB2, MOBI, CBZ and DjVu readers.
+- Persist iOS notebooks, marks, preferences and reading statistics.
+
+## v0.5.9 — 2026-12-18
+
+- Set pairs upright in vertical text, add hide-furigana, and clean up visible page text.
+
+## v0.5.8 — 2026-12-18
+
+- Turn the pages of manga and right-to-left PDFs towards the left.
+
+## v0.5.7 — 2026-12-18
+
+- Look Japanese words up by their dictionary form.
+- Import Yomitan dictionaries.
+
+## v0.5.6 — 2026-12-18
+
+- Read Japanese text files as books of vertical lines.
+
+## v0.5.5 — 2026-12-18
+
+- Read Japanese aloud in breaths that end at its own stops.
+
+## v0.5.4 — 2026-12-18
+
+- Leave furigana out of reading aloud and search.
+
+## v0.5.3 — 2026-12-18
+
+- Lay a book in vertical lines when its styles say so.
+
+## v0.5.2 — 2026-12-18
+
+- Page vertical books by whole lines.
+
+## v0.5.1 — 2026-12-18
+
+- Turn pages towards the left in right-to-left books.
+- Translate the four labels that stayed Turkish.
+
+## v0.5.0 — 2026-12-18
+
+- Recognise scanned pages again with the new letter checks.
+- Refresh PDF reflow after OCR and keep tap zones active on scanned cards.
+
+## v0.4.7 — 2026-12-18
+
+- Reconstruct PDF paragraphs, headings and figures for reflow.
+- Show reflowed PDF pages inside the main reader view.
+- Add PDF reflow layout and typography controls to Look.
+
+## v0.4.6 — 2026-12-18
+
+- Adapt PDF auto-crop to paper tone and scanner borders.
+- Default phone PDFs to auto-crop and fit-width with overlap stepping.
+- Split two-page landscape PDF scans into cropped halves.
+
+## v0.4.5 — 2026-12-18
+
+- Break Turkish words at the end of a justified line.
+- Align short EPUB lines to the start edge.
+- Use phone-friendly defaults and keep the pen button off text.
+
+## v0.4.4 — 2026-12-18
+
+- Prepare a chapter from its head, not only from this page.
+- Show the book cover in the read-aloud notification.
+
+## v0.4.3 — 2026-12-17
+
+- Leave the Intel 64-bit MMKV out of release builds.
+- Restore misread Turkish letters and mid-sentence dotless i in OCR.
+- Speak every sentence in one breath.
+
+## v0.4.2 — 2026-12-17
+
+- Use shared PDF line snapping and consistent pressure strokes.
+- Share Turkish OCR repairs, pronunciation matching and quote relinking.
+- Share notebook pages, the shelf and the template picker.
+- Preserve saved pronunciations with initials and apostrophes.
+
+## v0.4.1 — 2026-12-17
+
+- Let the faster voice be fetched by hand on a metered connection.
+- Show a voice download's progress under the library.
+- Keep the pen strip beside its button and fit settings to the available width.
+- Undo a multi-stroke eraser gesture as one edit.
+- Keep the page stable and hide the pen and footer while reader cards are open.
+
+## v0.4.0 — 2026-12-17
+
+- Make the natural voice on all of a phone's cores.
+
+## v0.3.5 — 2026-12-17
+
+- Draw a sideways page's strokes where they were written.
+- Draw each pen as itself where there is no BOOX pen engine.
+- Show the papers on their side for a sideways notebook.
+- Keep a pen tip's name whole on a phone.
+
+## v0.3.4 — 2026-12-17
+
+- Name the papers in the language of the screen.
+- Add isometric and hexagonal paper.
+- Make a notebook of every page of a PDF.
+- Make planners with a page for each day or week.
+- Turn notebook pages on their side and release pages no page stands on.
+
+## v0.3.3 — 2026-12-17
+
+- Keep the bars hidden while a notebook menu is open.
+- Keep a book's whole title under a phone's cover.
+
+## v0.3.2 — 2026-12-17
+
+- Make every sentence alone again.
+- Keep prepared speech where the system does not sweep.
+
+## v0.3.1 — 2026-12-16
+
+- Have a sentence ready before the one ahead of it ends.
+- Write a phone's choices smaller rather than break a word.
+- Leave a phone room for the papers of a new notebook.
+- Split a phone's screen one above the other by default.
+- Give the author and the page each a line under a phone's covers.
+
+## v0.3.0 — 2026-12-16
+
+- Look for the position as the reader shows it now.
+- Show the page a book was left at in the library.
+- Restore Turkish letters the text recognition misreads.
+- Restore the dotless ı of scanned Turkish pages with a dictionary.
+- Keep the library walk-through out of the screenshot script and stabilise the media test.
+
+## v0.2.4 — 2026-12-16
+
+- Keep a phone's navigation keys off the reader's menu.
+- Leave what is ready out of the time a chapter takes to prepare.
+
+## v0.2.3 — 2026-12-16
+
+- Give Gradle the memory the release app needs.
+- Keep a slow device making speech for as long as it is read to.
+
+## v0.2.2 — 2026-12-16
+
+- Bring the Android build tools up to date.
+- Test on Android 10 as well, and build the release app in CI.
+- Let the natural voice be heard sooner, and as it was made.
+
+## v0.2.1 — 2026-12-16
+
+- Build with Kotlin 2.4.
+
+## v0.2.0 — 2026-12-16
+
+- Use a pause to make the sentences that come next.
+- Read a PDF's own words before Android 15.
+
+## v0.1.4 — 2026-12-16
+
+- Find recognized pages again after the phone restarts.
+- Keep the speech that was made, and show which languages the voices read.
+- Let the natural voice run on from one sentence to the next.
+- Offer every speech engine on the device.
+
+## v0.1.3 — 2026-12-16
+
+- Let a phone's navigation keys leave again and keep the bars clear of its corners and camera.
+- Keep the voices page open when an engine names two voices alike.
+- Read a book aloud in the language it is written in, not the phone's.
+- Show reading speeds and the place in the book in full on a phone.
+- Show the sentence being read and the reader's marks on a night page.
+- Show a saved reading speed as 1.2, not a long float.
+- Let the natural voice read when the device has none for the book's language.
+
+## v0.1.2 — 2026-12-16
+
+- Fit the natural voice to the device's speed and prepare chapters ahead of listening.
+
+## v0.1.1 — 2026-12-16
+
+- Fit the library to phones, upright and on their side.
+- Keep a setting's button beside its name on narrow screens.
+- Line notebook covers up with their titles and give low screens one bar.
+- Give the reader's menu, columns and split view a layout for phones.
+- Write down how the screens adapt to their size.
+
+## v0.1.0 — 2026-12-16
+
+The first release: a library, reader and notebook built around the pen.
+
+- Library: folder scanning, covers, shelves, search, filters, recent and favourite books,
+  reading position, and Android home-screen widgets.
+- Reader: PDF, EPUB, CBZ, CBR, TXT, FB2, MOBI and DjVu; PDF crop, columns, right-to-left
+  comics, contrast and whitening; EPUB fonts, spacing, margins and custom fonts; vertical
+  Japanese with ruby; contents, bookmarks, page browser and search.
+- PDF text: on-device OCR, text reflow, scanned-page search and selection.
+- Notebook: study notebooks, quotes and citations relinked to their books, paper
+  templates, handwriting with the device pen engine or Jetpack Ink, shapes, and PDF,
+  Markdown and text export.
+- Reading aloud: device voices and a natural ONNX voice, sentence tracking, background
+  playback with media controls, and preparation of a chapter ahead of listening.
+- E-ink: BOOX display modes, full-refresh control, front light, pen presets and the
+  firmware's own ink for every tool.
+- Extras: Calibre catalog browsing and download, StarDict and Yomitan dictionaries,
+  on-device translation, backup and restore, and Turkish, English and Japanese UI.
+- Build and release: CI for the Android app and unit tests, release signing with a key
+  kept outside the repository, and a test suite around reader, notebook and sync paths.
+
+Earlier tags: v0.1.0 through v0.6.6 (`git tag -l 'v0.*'`).
