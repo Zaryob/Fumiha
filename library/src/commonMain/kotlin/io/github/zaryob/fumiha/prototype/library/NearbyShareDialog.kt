@@ -27,6 +27,7 @@ import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.veil
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -39,7 +40,7 @@ fun NearbyShareDialog(state: UiState) {
     if (link.isEmpty()) return
     val qr = remember(link) { QrCode.encode(link) } ?: return
     Box(
-        Modifier.fillMaxSize().background(Color(0x66000000)).testTag("nearby-share"),
+        Modifier.fillMaxSize().veil().testTag("nearby-share"),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -80,7 +81,7 @@ fun NearbyReceiveDialog(state: UiState) {
     val host = state.s("receive.host")
     if (host.isEmpty()) return
     Box(
-        Modifier.fillMaxSize().background(Color(0x66000000)).testTag("nearby-receive"),
+        Modifier.fillMaxSize().veil().testTag("nearby-receive"),
         contentAlignment = Alignment.Center,
     ) {
         Column(

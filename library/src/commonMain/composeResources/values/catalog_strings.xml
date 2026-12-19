@@ -65,6 +65,8 @@
     <string name="calibre_connection_error">Calibre did not provide a catalog or book. Check the server address and try again.</string>
     <string name="catalog_sync_category">Sync</string>
     <string name="catalog_sync_intro">Fumiha has no account, no email sign-in and no server. The copy stays in your own Google Drive or iCloud, and the app works fully without connecting.</string>
+    <string name="catalog_sync_intro_drive">Fumiha has no account, no email sign-in and no server. The copy stays in your own Google Drive, and the app works fully without connecting.</string>
+    <string name="catalog_sync_intro_icloud">Fumiha has no account, no email sign-in and no server. The copy stays in your own iCloud, and the app works fully without connecting.</string>
     <string name="catalog_sync_status_connected">Connected</string>
     <string name="catalog_sync_status_disconnected">Not connected</string>
     <string name="catalog_sync_never">Not synced yet</string>

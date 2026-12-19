@@ -732,7 +732,7 @@ private fun syncCategories(state: UiState): List<SettingsCategory> {
     val icloudLast = state.s("sync.icloud.last").takeIf { it.isNotEmpty() }
         ?.let { stringResource(Res.string.catalog_sync_drive_last, it) } ?: never
     return listOf(SettingsCategory(stringResource(Res.string.catalog_sync_category), buildList {
-        add(SettingEntry(stringResource(Res.string.catalog_sync_intro)))
+        add(SettingEntry(stringResource(syncIntro(drive, icloud))))
         if (drive) {
             val on = state.b("sync.connected")
             add(SettingEntry(

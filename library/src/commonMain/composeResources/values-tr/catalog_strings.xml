@@ -65,6 +65,8 @@
     <string name="calibre_connection_error">Calibre’den katalog veya kitap alınamadı. Sunucu adresini kontrol edip yeniden dene.</string>
     <string name="catalog_sync_category">Eşitleme</string>
     <string name="catalog_sync_intro">Fumiha’nın hesabı, e-posta girişi ve sunucusu yok. Kopya kendi Google Drive’ınızda ya da iCloud’unuzda kalır; bağlanmadan da uygulama tam çalışır.</string>
+    <string name="catalog_sync_intro_drive">Fumiha’nın hesabı, e-posta girişi ve sunucusu yok. Kopya kendi Google Drive’ınızda kalır; bağlanmadan da uygulama tam çalışır.</string>
+    <string name="catalog_sync_intro_icloud">Fumiha’nın hesabı, e-posta girişi ve sunucusu yok. Kopya kendi iCloud’unuzda kalır; bağlanmadan da uygulama tam çalışır.</string>
     <string name="catalog_sync_status_connected">Bağlı</string>
     <string name="catalog_sync_status_disconnected">Bağlı değil</string>
     <string name="catalog_sync_never">Henüz eşitlenmedi</string>

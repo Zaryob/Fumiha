@@ -21,6 +21,7 @@ import io.github.zaryob.fumiha.prototype.library.resources.*
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
 import io.github.zaryob.fumiha.prototype.ui.action
+import io.github.zaryob.fumiha.prototype.ui.veil
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -36,7 +37,7 @@ fun SyncOfferDialog(state: UiState) {
     val icloud = state.b("sync.icloud.available")
     if (!drive && !icloud) return
     Box(
-        Modifier.fillMaxSize().background(Color(0x66000000)).testTag("sync-offer"),
+        Modifier.fillMaxSize().veil().testTag("sync-offer"),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -44,7 +45,7 @@ fun SyncOfferDialog(state: UiState) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             LibraryText(stringResource(Res.string.catalog_sync_offer_title), size = 19, bold = true, serif = true)
-            LibraryText(stringResource(Res.string.catalog_sync_intro), size = 14, color = Ink)
+            LibraryText(stringResource(syncIntro(drive, icloud)), size = 14, color = Ink)
             LibraryText(stringResource(Res.string.catalog_sync_offer_help), size = 14, color = Ink)
             val choices = buildList {
                 if (drive) add(Res.string.catalog_sync_offer_google to "sync:drive")
@@ -61,4 +62,11 @@ fun SyncOfferDialog(state: UiState) {
             }
         }
     }
+}
+
+/** The opening words of sync, naming only the providers this device can use. */
+internal fun syncIntro(drive: Boolean, icloud: Boolean) = when {
+    drive && icloud -> Res.string.catalog_sync_intro
+    icloud -> Res.string.catalog_sync_intro_icloud
+    else -> Res.string.catalog_sync_intro_drive
 }

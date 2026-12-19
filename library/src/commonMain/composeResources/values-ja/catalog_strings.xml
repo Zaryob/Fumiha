@@ -66,6 +66,8 @@
     <string name="calibre_connection_error">Calibre からカタログや本を取得できませんでした。サーバーアドレスを確認して、もう一度お試しください。</string>
     <string name="catalog_sync_category">同期</string>
     <string name="catalog_sync_intro">Fumiha にはアカウント、メールでのログイン、サーバーはありません。コピーはご自身の Google ドライブまたは iCloud に保存され、接続しなくてもアプリはすべて使えます。</string>
+    <string name="catalog_sync_intro_drive">Fumiha にはアカウント、メールでのログイン、サーバーはありません。コピーはご自身の Google ドライブに保存され、接続しなくてもアプリはすべて使えます。</string>
+    <string name="catalog_sync_intro_icloud">Fumiha にはアカウント、メールでのログイン、サーバーはありません。コピーはご自身の iCloud に保存され、接続しなくてもアプリはすべて使えます。</string>
     <string name="catalog_sync_status_connected">接続中</string>
     <string name="catalog_sync_status_disconnected">未接続</string>
     <string name="catalog_sync_never">まだ同期していません</string>

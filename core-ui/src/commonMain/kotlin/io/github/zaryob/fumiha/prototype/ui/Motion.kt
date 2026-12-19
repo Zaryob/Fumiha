@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.prototype.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -37,6 +39,13 @@ object Motion {
 
 /** Whether anything may move. Set at the app's root by [motionAllowed]; read through [motionSpec]. */
 val LocalMotion = compositionLocalOf { true }
+
+/** Whether the screen is e-ink, where a grey veil turns into a muddy dither over what is behind it. */
+val LocalEInk = compositionLocalOf { false }
+
+/** The dimming behind a dialog. An e-ink screen gets none: its border sets the dialog apart well enough. */
+@Composable
+fun Modifier.veil(): Modifier = if (LocalEInk.current) this else background(Color(0x66000000))
 
 /** Motion is allowed unless the screen is e-ink, the reader turned on Reduce motion, or the device did. */
 @Composable

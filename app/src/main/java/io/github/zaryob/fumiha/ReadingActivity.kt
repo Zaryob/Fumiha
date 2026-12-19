@@ -428,6 +428,7 @@ class ReadingActivity : FragmentActivity() {
             val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
                 CompositionLocalProvider(
+                    io.github.zaryob.fumiha.prototype.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
                     LocalCustomTemplateBitmap provides { id ->
                         model.templateBitmapRevision
                         model.customTemplateBitmap(id)
