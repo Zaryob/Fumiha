@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import FumihaKit
+@preconcurrency import FumihaKit
 import PDFKit
 import UIKit
 import UniformTypeIdentifiers
@@ -657,9 +657,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         showMessage(String(localized: "Receiving the book…"))
         Task { @MainActor in
             do {
-                let received = try await NearbyShare.receiveAny(link)
-                defer { try? FileManager.default.removeItem(at: received.file.deletingLastPathComponent()) }
-                let imported = try await store.importBook(from: received.file)
+                let file = try await NearbyShare.receiveAnyFile(link)
+                defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+                let imported = try await store.importBook(from: file)
                 refreshCatalog()
                 for _ in 0..<100 where idByBookKey[imported.id] == nil {
                     try? await Task.sleep(for: .milliseconds(20))
@@ -5275,6 +5275,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         func importPdfPagesAsync(handle: String, displayName: String, observer: IosPdfImportObserver) {
             let storeRef = customTemplateStore
+            nonisolated(unsafe) let observer = observer
             DispatchQueue.global(qos: .userInitiated).async {
                 let imported = storeRef.importPdfPages(path: handle, displayName: displayName) { done, total in
                     observer.onProgress(done: Int32(done), total: Int32(total))

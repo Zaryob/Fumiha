@@ -522,9 +522,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
 
     deinit {
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaTap")
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaSelection")
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaPages")
+        MainActor.assumeIsolated {
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaTap")
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaSelection")
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaPages")
+        }
     }
 
     override func layoutSubviews() {

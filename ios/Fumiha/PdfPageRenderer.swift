@@ -168,7 +168,7 @@ struct PDFTextTarget {
 }
 
 enum PdfPageRenderer {
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private nonisolated(unsafe) static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     private static let cropLock = NSLock()
     private nonisolated(unsafe) static var autoCropCache: [Int: CGRect] = [:]
 

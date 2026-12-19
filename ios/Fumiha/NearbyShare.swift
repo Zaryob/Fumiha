@@ -351,6 +351,10 @@ enum NearbyShare {
         throw CocoaError(.fileNoSuchFile)
     }
 
+    static func receiveAnyFile(_ link: Link) async throws -> URL {
+        try await receiveAny(link).file
+    }
+
     private static func connect(_ link: Link) async throws -> NWConnection {
         if let port = NWEndpoint.Port(rawValue: link.port),
            let direct = try? await NWConnection(host: NWEndpoint.Host(link.host), port: port, using: .tcp).ready(timeout: 5) {
