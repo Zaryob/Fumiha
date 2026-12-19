@@ -43,7 +43,7 @@ Notlar HTML, Markdown ya da PDF olarak dışa aktarılır. Kalem izleri PDF'e sa
 
 ## Dikey Japonca
 
-Japonca ve Çince sağdan sola kitaplar dikey yazıyla, furiganasıyla açılır. Readium bu kitapları kaydırmalı kipe alıp sütun yüksekliğini yatay bir satırın uzunluğuyla sınırlıyor; metin ekranın ortasında dar bir bant olarak kalıyordu. Fumiha sayfa yüklenince bu sınırı kaldırır, sütun ekranın boyunu doldurur.
+Japonca ve Çince sağdan sola kitaplar dikey yazıyla, furiganasıyla açılır. EPUB motoru bu kitapları kaydırmalı kipe alıp sütun yüksekliğini yatay bir satırın uzunluğuyla sınırlıyor; metin ekranın ortasında dar bir bant olarak kalıyordu. Fumiha sayfa yüklenince bu sınırı kaldırır, sütun ekranın boyunu doldurur.
 
 ## Sözlük
 

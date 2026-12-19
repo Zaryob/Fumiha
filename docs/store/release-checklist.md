@@ -38,6 +38,27 @@ Amaç: Android (Google Play) ve iOS (App Store) sürümlerini **aynı gün** yay
 - [ ] Hedef kitle ve içerik derecelendirmesi formu doldurulmuş.
 - [ ] Test cihazları hazır: Android 10, Android 15/16 telefon ve tablet; iPhone ve iPad.
 
+### Açık kararlar (gönderimden önce kapatılacak)
+
+- [ ] **Google istemcisi:** 1.0.0 yapısı `FUMIHA_GOOGLE_CLIENT_ID` (ya da
+      `local.properties` içinde `fumiha.googleClientId`) ile mi derlenecek? Değer yoksa
+      yapıda Drive eşitlemesi hiç görünmez. Verilecekse Google Cloud'da OAuth onay ekranı
+      yayımlanmış ve `drive.appdata` kapsamı eklenmiş olmalı; istemci kimliği depoya
+      girmez.
+- [ ] **iCloud:** `iCloud.io.github.zaryob.fumiha` kapsayıcısı ve iCloud yetkisi
+      (`ios/Fumiha/Fumiha.entitlements`) eklenecek mi? Bugünkü yetki dosyasında yalnız
+      uygulama grubu var; bu hâliyle iCloud eşitlemesi görünmez.
+- [ ] **iOS Hotspot Configuration yetkisi:** iPhone'un, gönderen Android telefonun açtığı
+      geçici ağa koddan katılabilmesi bu yetkiyi ister; yetki dosyasında yok. Eklenmezse
+      "Wi-Fi yokken Android'den iPhone'a gönderme" çalışmaz ve mağaza metninde
+      vaat edilmemeli.
+- [ ] **`dataSync` mi `mediaProcessing` mi:** `VoicePrepareService` türü için karar
+      verildi ([foreground-services.md](foreground-services.md)).
+- [ ] **Data safety — ML Kit:** Google'ın "ML Kit Android data disclosure" sayfası
+      yeniden okundu, form ona göre dolduruldu ([data-safety.md](data-safety.md)).
+- [ ] **Etiket denetimi:** `git tag -l 'v*'` ile `CHANGELOG.md` başlıkları bire bir
+      eşleşiyor; her etiketin GitHub sürümü var; `v1.0.0` henüz atılmamış.
+
 ## 2. Yerel doğrulama (çıkış sabahı)
 
 Depo temiz olmalı; derleme sürerken ağaçta değişiklik yapılmamalı.
@@ -77,11 +98,16 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
 - [ ] Temiz kurulum: hesap sormadan kütüphane açılıyor; klasör eklenip kitap açılıyor.
 - [ ] PDF ve EPUB: okuma konumu kapatıp açınca korunuyor; vurgu/not kalıcı.
 - [ ] Defter: sayfa yazma, silme, geri alma; PDF/Markdown dışa aktarma.
+- [ ] Bildirim izni (Android 13+, temiz kurulum): sesli okuma ya da bölüm hazırlama ilk
+      başlatıldığında soruluyor; reddedilince ikisi de çalışıyor.
 - [ ] Sesli okuma: ekran kapalıyken sürüyor, bildirimden duraklat/bitir çalışıyor.
-- [ ] "Bölümü hazırla": ekran kapalıyken ilerliyor, bildirim görünüyor, bitince okuma
-      beklemiyor.
-- [ ] Yakına gönder: aynı Wi-Fi'de ve Wi-Fi yokken (yerel erişim noktası) çalışıyor;
-      yanlış kodla açılmıyor.
+- [ ] "Bölümü dinlemeye hazırla": ekran kapalıyken ilerliyor, bildirim görünüyor, bitince
+      okuma beklemiyor.
+- [ ] Yakına gönder: aynı Wi-Fi'de çalışıyor; yanlış kodla açılmıyor; almadan önce
+      soruyor.
+- [ ] Yakına gönder, Wi-Fi yokken: Android → Android (alan telefon koddaki geçici ağa
+      katılıyor; `CHANGE_NETWORK_STATE`), iPhone ↔ iPad (Multipeer), Android → iPhone
+      (yalnız Hotspot Configuration yetkisi eklendiyse).
 - [ ] Calibre: HTTP ve HTTPS sunucu; kimlik doğrulamalı sunucu.
 - [ ] Drive eşitleme (yapıda etkinse): bağlan, eşitle, ikinci cihazda gör, bağlantıyı kes
       ve sil.
@@ -112,14 +138,16 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
       beyanları, reklam yok, hesap girişi yok.
 - [ ] İzin beyanları: `NEARBY_WIFI_DEVICES` ve (yalnız Android 12 ve öncesi)
       konum izinleri için gerekçe metni; `neverForLocation` ve `maxSdkVersion=32`
-      doğrulandı.
+      doğrulandı. Birleştirilmiş manifestteki izin listesi gizlilik politikasındaki
+      tabloyla aynı.
 - [ ] Mağaza girişi: kısa/uzun açıklama, ekran görüntüleri, öne çıkan görsel, uygulama
       simgesi; TR/EN/JA.
 - [ ] Sürüm notları 1.0.0 için yazıldı.
 - [ ] İçerik derecelendirmesi ve hedef kitle tamamlandı.
 - [ ] Ülke/bölge dağıtımı seçildi.
-- [ ] İnceleme için notlar: hesap yok; tüm özellikler girişsiz; yerel ağ yalnız Calibre
-      ve yakına gönderme için; ön plan hizmeti videosu eklendi.
+- [ ] İnceleme için notlar: Fumiha hesabı yok; tüm özellikler girişsiz (Drive eşitlemesi
+      yapıda varsa isteğe bağlıdır); yerel ağ yalnız Calibre ve yakına gönderme için; ön
+      plan hizmeti videosu eklendi.
 - [ ] **Aşamalı yayın**: %10 → %50 → %100.
 
 ## 5. App Store gönderimi
@@ -133,7 +161,8 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
       - Hesap ve giriş yok.
       - Yerel ağ izni Calibre sunucusu ve yakındaki cihaza kitap gönderme içindir.
       - Sesli okuma arka planda `audio` modunu kullanır.
-      - Drive/iCloud eşitlemesi isteğe bağlıdır.
+      - iCloud eşitlemesi isteğe bağlıdır ve yalnız kapsayıcı yapılandırıldıysa görünür;
+        Drive eşitlemesi iOS'ta yoktur.
 - [ ] TestFlight'ta 1.0.0 doğrulandı.
 - [ ] İncelemeye gönderildi.
 - [ ] **Aşamalı yayın** (phased release) açık.

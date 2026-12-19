@@ -20,7 +20,7 @@ Uygulamanın girişi `ReadingActivity`. Kitap, not, görünüm ve gezinme komutl
 | Biçim | Nasıl açılıyor |
 | --- | --- |
 | PDF | Android `PdfRenderer`. Metin katmanı varsa oradan, yoksa ML Kit ile cihazda tanınan metin. |
-| EPUB | Readium Kotlin Toolkit. Konum Readium locator'ı olarak saklanır. |
+| EPUB | EPUB motoru. Konum, motorun kendi konum kaydı (locator) olarak saklanır. |
 | CBZ, CBR | Arşivdeki görüntüler sabit sayfa olarak. CBR yalnız sıkıştırmasız girdilerle. |
 | TXT, FB2, MOBI | Fumiha'nın kendi sayfalı metin motoru. MOBI'de DRM'siz ve desteklenen sıkıştırmalar. |
 

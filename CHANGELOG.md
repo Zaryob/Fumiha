@@ -1,10 +1,16 @@
 # Changelog
 
-Notable changes to Fumiha, newest first. Headings follow the version written in
-`version.xcconfig`. Entries up to v0.6.6 come from the git tags; later versions from their
-version commits.
+Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 'v*'`)
+and lists what changed since the tag before it; the date is the tag's. What is on `main`
+after the last tag stands under Unreleased.
 
-## 1.0.0
+## Unreleased
+
+- Check every file of the natural voice against its checksum.
+- Prepare the store documents: privacy policy in Turkish and English, data safety
+  answers, foreground service declarations, this changelog and a release checklist.
+- Gather sync into one screen in Settings.
+- Let the iOS app build under Swift 6.
 
 ## v0.10.11 — 2026-12-19
 
@@ -75,6 +81,8 @@ version commits.
 ## v0.9.5 — 2026-12-19
 
 - Send a book nearby with no Wi-Fi around.
+- Send a book between an iPhone and an iPad with no network, over Multipeer.
+- Stop taking mobile data for a local network when sending nearby.
 - Write percentages in the app's language on iOS.
 
 ## v0.9.3 — 2026-12-19
@@ -101,13 +109,13 @@ version commits.
 
 ## v0.8.1 — 2026-12-19
 
-- Name a writing-mode test for the EPUB engine without naming it.
 - Keep the phone's pen bar to one short column of the tools used most.
 
 ## v0.8.0 — 2026-12-19
 
 - Draw marks light grey on a black-and-white e-ink screen.
 - Speak of the EPUB engine in comments without naming it.
+- Name a writing-mode test for the EPUB engine without naming it.
 
 ## v0.7.3 — 2026-12-19
 
@@ -125,12 +133,15 @@ version commits.
 
 ## v0.7.0 — 2026-12-19
 
+- Keep the pen in the status row on phones, off the text.
+- Open the selection menu above the selection.
+
+## v0.6.7 — 2026-12-18
+
 - Grow the pen mark into the pen button at a touch on phones.
 - Read the Android and iOS version from one file.
 - Leave the prototype screens out of the release app.
 - Keep the pen bar open when the pen that opened it lifts away.
-- Keep the pen in the status row on phones, off the text.
-- Open the selection menu above the selection.
 
 ## v0.6.6 — 2026-12-18
 
@@ -251,6 +262,7 @@ version commits.
 
 - Leave the Intel 64-bit MMKV out of release builds.
 - Restore misread Turkish letters and mid-sentence dotless i in OCR.
+- Tell a dotless i by its missing dot in OCR.
 - Speak every sentence in one breath.
 
 ## v0.4.2 — 2026-12-17
@@ -262,15 +274,19 @@ version commits.
 
 ## v0.4.1 — 2026-12-17
 
-- Let the faster voice be fetched by hand on a metered connection.
-- Show a voice download's progress under the library.
 - Keep the pen strip beside its button and fit settings to the available width.
+- Keep dark and pale pen samples visible without a white pill.
+- Keep ink written over white on top of it.
 - Undo a multi-stroke eraser gesture as one edit.
 - Keep the page stable and hide the pen and footer while reader cards are open.
+- Keep the book sheet's buttons whole on a phone.
 
 ## v0.4.0 — 2026-12-17
 
 - Make the natural voice on all of a phone's cores.
+- Let the faster voice be fetched by hand on a metered connection.
+- Ask once for the faster voice where it cannot come by itself.
+- Show a voice download's progress under the library.
 
 ## v0.3.5 — 2026-12-17
 
@@ -285,6 +301,8 @@ version commits.
 - Add isometric and hexagonal paper.
 - Make a notebook of every page of a PDF.
 - Make planners with a page for each day or week.
+- Let a notebook's paper reach pages that have their own.
+- Say a failed import in the language of the screen.
 - Turn notebook pages on their side and release pages no page stands on.
 
 ## v0.3.3 — 2026-12-17
@@ -311,7 +329,8 @@ version commits.
 - Show the page a book was left at in the library.
 - Restore Turkish letters the text recognition misreads.
 - Restore the dotless ı of scanned Turkish pages with a dictionary.
-- Keep the library walk-through out of the screenshot script and stabilise the media test.
+- Skip the library walk-through outside the screenshot script.
+- Let the media controls test run on a fresh install.
 
 ## v0.2.4 — 2026-12-16
 
@@ -373,20 +392,20 @@ The first release: a library, reader and notebook built around the pen.
 
 - Library: folder scanning, covers, shelves, search, filters, recent and favourite books,
   reading position, and Android home-screen widgets.
-- Reader: PDF, EPUB, CBZ, CBR, TXT, FB2, MOBI and DjVu; PDF crop, columns, right-to-left
-  comics, contrast and whitening; EPUB fonts, spacing, margins and custom fonts; vertical
-  Japanese with ruby; contents, bookmarks, page browser and search.
+- Reader: PDF, EPUB, CBZ, CBR, TXT, FB2, MOBI and DjVu; PDF crop, columns, contrast and
+  whitening; EPUB fonts, spacing, margins and custom fonts; vertical Japanese; contents,
+  bookmarks, page browser and search.
 - PDF text: on-device OCR, text reflow, scanned-page search and selection.
 - Notebook: study notebooks, quotes and citations relinked to their books, paper
   templates, handwriting with the device pen engine or Jetpack Ink, shapes, and PDF,
   Markdown and text export.
-- Reading aloud: device voices and a natural ONNX voice, sentence tracking, background
-  playback with media controls, and preparation of a chapter ahead of listening.
+- Reading aloud: device voices and a natural ONNX voice, sentence tracking, and
+  background playback with media controls.
 - E-ink: BOOX display modes, full-refresh control, front light, pen presets and the
   firmware's own ink for every tool.
-- Extras: Calibre catalog browsing and download, StarDict and Yomitan dictionaries,
-  on-device translation, backup and restore, and Turkish, English and Japanese UI.
+- Extras: Calibre catalog browsing and download, StarDict dictionaries, on-device
+  translation, backup and restore, and Turkish, English and Japanese UI.
 - Build and release: CI for the Android app and unit tests, release signing with a key
-  kept outside the repository, and a test suite around reader, notebook and sync paths.
+  kept outside the repository, and a test suite around the reader, notebook and library.
 
-Earlier tags: v0.1.0 through v0.6.6 (`git tag -l 'v0.*'`).
+Every version above has a tag and a GitHub release of the same name.

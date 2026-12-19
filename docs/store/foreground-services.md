@@ -12,14 +12,17 @@ Kaynaklar: `app/src/main/AndroidManifest.xml`, `VoicePrepare.kt`, `ReadAloudServ
 | --- | --- | --- |
 | Bildirimdeki hizmet türü | `dataSync` | `mediaPlayback` |
 | Manifest bildirimi | `android:foregroundServiceType="dataSync"` | `android:foregroundServiceType="mediaPlayback"` |
-| Kullanıcı başlatır mı? | Evet — "Bölümü hazırla" | Evet — "Sesli oku" |
-| Bildirim | "prepare_speech" kanalı, ilerleme çubuğu ve "Bitir" düğmesi | "read_aloud" kanalı, kapak, başlık, duraklat/önceki/sonraki/bitir |
+| Kullanıcı başlatır mı? | Evet — "Bölümü dinlemeye hazırla" | Evet — "Sesli oku" |
+| Bildirim (bildirim izni verildiyse görünür) | "prepare_speech" kanalı, ilerleme çubuğu ve "Bitir" düğmesi | "read_aloud" kanalı, kapak, başlık, duraklat/önceki/sonraki/bitir |
 | Hizmet başladıktan sonra | Ekran kapanabilir, kitap kapanabilir | Ekran kapanabilir, uygulamadan çıkılabilir |
 | Veri ağa gider mi? | Hayır — iş tamamen cihazda | Hayır — ses cihazda üretilir/çalınır |
 
-Her iki hizmet de yalnız uygulama ön plandayken başlatılır (`startForegroundService`
-çağrısı bir etkinlikten yapılır). Başlatma reddedilirse uygulama çökmez; özellik yalnız
-uygulama açıkken çalışır.
+Her iki hizmet de kullanıcının eylemiyle, uygulama ön plandayken başlatılır. Başlatma
+reddedilirse uygulama çökmez; özellik yalnız uygulama açıkken çalışır.
+
+Android 13 ve sonrasında bildirim izni, okuyucu sesli okumayı ya da bölüm hazırlamayı ilk
+başlattığında sorulur. İzin verilirse bildirim görünür; reddedilirse iki hizmet de
+çalışmayı sürdürür, yalnız bildirim ve üzerindeki düğmeler görünmez.
 
 ## 1. VoicePrepareService — `dataSync`
 
@@ -33,14 +36,20 @@ parçalar saklanır ve yarıda kalan işlem bir sonraki başlatmada kaldığı y
 Hizmet **ağdan veri indirmez veya yüklemez**. Yaptığı iş, cihazda uzun süren bir toplu
 veri üretimi ve yerel dosyaya yazmadır; `dataSync` türü bu uzun süreli, kullanıcı
 başlatmalı veri hazırlama işi için bildirilmiştir. Ses modeli indirmesi bu hizmetin
-dışında, uygulama ön plandayken yapılır.
+dışında, uygulama süreci içinde yapılır; yarıda kalan indirme uygulama açılınca sürer.
+
+**Açık karar — `dataSync` mi, `mediaProcessing` mi?** Play'in `dataSync` tanımı veri
+aktarımı ve yerel dosya işleme üzerinedir; bu hizmet ağ kullanmadığı için inceleyen kişi
+türün neden `mediaProcessing` (Android 15 ve sonrası) olmadığını sorabilir. Gönderimden
+önce tür ya gerekçesiyle `dataSync` olarak bırakılmalı ya da değiştirilmelidir; karar
+verilene dek bu beyan taslaktır.
 
 ### Play beyanı — kullanıcıya faydası
 
 > Doğal sesle sesli okuma, bölümün sesini cihazda önceden üretir. Bu işlem dakikalar
 > sürebilir; ekran kapalıyken sürdüğü için kullanıcı kitabı dinlemeye başladığında
-> cümleler arasında beklemez. İşlem kullanıcı tarafından "Bölümü hazırla" ile başlatılır
-> ve bildirimden durdurulabilir.
+> cümleler arasında beklemez. İşlem kullanıcı tarafından "Bölümü dinlemeye hazırla" ile
+> başlatılır ve bildirimden ya da uygulamanın içinden durdurulabilir.
 
 ### Play beyanı — gecikirse ne olur?
 
@@ -54,7 +63,8 @@ dışında, uygulama ön plandayken yapılır.
   o ana kadar üretilen ses saklanır.
 - Hizmet `START_NOT_STICKY` döner; sistem öldürürse kendiliğinden yeniden başlamaz.
 - `PARTIAL_WAKE_LOCK` yalnız hazırlama sürerken tutulur, iş bitince bırakılır.
-- Bildirim "Bitir" eylemiyle kullanıcıya durdurma imkânı verir.
+- Bildirim "Bitir" eylemiyle kullanıcıya durdurma imkânı verir; bildirim izni
+  verilmediyse hazırlama uygulamanın içinden ("Bölümü hazırlamayı durdur") durdurulur.
 
 ## 2. ReadAloudService — `mediaPlayback`
 
@@ -94,14 +104,15 @@ bulunmasın.
 
 ### Çekim öncesi
 
-- Cihazda doğal ses modeli indirilmiş olsun (Ayarlar → Sesli okuma).
-- Bildirim izni verilmiş olsun.
+- Cihazda doğal ses modeli indirilmiş olsun (sesli okuma araçlarındaki "Sesler" sayfası).
+- Bildirim izni verilmiş olsun; temiz kurulumda izin, sesli okuma ya da bölüm hazırlama
+  ilk başlatıldığında sorulur — videoda "İzin ver" seçilsin.
 - Ekran kaydı temiz bir kütüphaneyle başlasın; kitap adları kişisel olmasın.
 
 ### VoicePrepareService (0:00–0:25)
 
 1. Bir kitap açın, sesli okuma ayarlarından doğal sesi seçin.
-2. "Bölümü hazırla"ya dokunun — kullanıcı eylemi net görünsün.
+2. "Bölümü dinlemeye hazırla"ya dokunun — kullanıcı eylemi net görünsün.
 3. Bildirimin çıktığını ve ilerleme çubuğunu gösterin; "Bitir" düğmesi görünsün.
 4. Güç düğmesiyle ekranı kapatın (kayıt ekran kapalıyken de sürsün) veya uygulamadan
    çıkın; birkaç saniye sonra bildirimde ilerlemenin sürdüğünü gösterin.
@@ -120,4 +131,5 @@ bulunmasın.
 - Videoyu listelenmemiş (unlisted) olarak yükleyin; bağlantıyı Play Console'daki her iki
   hizmet beyanına da yapıştırın.
 - Video açıklamasına şunu yazın: "Fumiha — VoicePrepareService (dataSync) ve
-  ReadAloudService (mediaPlayback) kullanıcı eylemiyle başlar; bildirim görünür."
+  ReadAloudService (mediaPlayback) kullanıcı eylemiyle başlar; bildirim izni
+  verildiğinde bildirim görünür."
