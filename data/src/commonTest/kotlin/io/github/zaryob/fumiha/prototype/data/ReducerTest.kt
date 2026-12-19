@@ -64,6 +64,32 @@ class ReducerTest {
         assertEquals(7, pdf.inkSheet())
     }
 
+    @Test fun twoScreensOfOnePositionKeepTheirInkApart() {
+        val layout = epubInkLayout("fontSize=1.0|1080x2400")
+        val reading = initialCatalogState().update("r.book" to 3, "r.epub" to true, "r.page" to 228)
+        val third = epubInkSheet(layout, 228, screen = 2)
+        val fourth = epubInkSheet(layout, 228, screen = 3)
+        assertTrue(third != fourth)
+        val written = reading.update("r.inkSheet" to fourth).reduce("ink:3:#1E1D1B:100,120 200,300:pen")
+        assertEquals(1, written.ink().size)
+        assertTrue(written.update("r.inkSheet" to third).ink().isEmpty())
+        // Both are listed under the position, and neither is the sheet the position had before or
+        // the one that stands in while the page has not answered.
+        assertEquals(228, inkSheetPage(third))
+        assertEquals(228, inkSheetPage(fourth))
+        val before = epubInkSheet(layout, 228)
+        val waiting = epubInkWaitingSheet(layout, 228)
+        assertEquals(4, setOf(third, fourth, before, waiting).size)
+        assertEquals(228, inkSheetPage(waiting))
+        // A long chapter's screens stay on their layout, and far screens do not land on the waiting sheet.
+        for (screen in listOf(0, 96, 97, 5000)) {
+            val sheet = epubInkSheet(199, 99_999, screen)
+            assertEquals(199, sheet / EPUB_INK_LAYOUT_STRIDE)
+            assertTrue(sheet != epubInkWaitingSheet(199, 99_999))
+            assertEquals(99_999, inkSheetPage(sheet))
+        }
+    }
+
     @Test fun backClosesOneReaderLayerAtATime() {
         var state = reader(mapOf("sel" to "note", "pen" to mapOf("on" to true), "panel" to "toc", "menu" to true))
         state = reduce(state, "back")

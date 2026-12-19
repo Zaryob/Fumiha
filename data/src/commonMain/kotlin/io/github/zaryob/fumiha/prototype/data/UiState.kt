@@ -258,18 +258,34 @@ const val READER_INK_HEIGHT = 1333
 /**
  * An EPUB page has no fixed number: the same position starts other text at another font size,
  * margin or screen size. Its ink is saved on a sheet of the layout it was written in, numbered
- * `layout * EPUB_INK_LAYOUT_STRIDE + position`, so it shows again only on that layout.
+ * `layout * EPUB_INK_LAYOUT_STRIDE + turn * EPUB_INK_TURN_STRIDE + position`, so it shows again
+ * only on that layout.
+ *
+ * One position can take more than one screen, and each screen has its own sheet: the turn says
+ * which screen of its chapter it is. Sheets written before screens were told apart have no turn (0).
  */
 const val EPUB_INK_LAYOUT_STRIDE = 10_000_000
 private const val EPUB_INK_LAYOUTS = 199
+private const val EPUB_INK_TURN_STRIDE = 100_000
+private const val EPUB_INK_TURNS = 97
 
 /** The layout number an EPUB ink sheet is saved under, from a description of the layout. */
 fun epubInkLayout(signature: String): Int = (signature.hashCode() and Int.MAX_VALUE) % EPUB_INK_LAYOUTS + 1
 
-fun epubInkSheet(layout: Int, position: Int): Int = layout * EPUB_INK_LAYOUT_STRIDE + position.coerceIn(1, EPUB_INK_LAYOUT_STRIDE - 1)
+/**
+ * The sheet of [position] on [layout]: the one of the [screen]th screen of its chapter, or with
+ * null the one every screen of the position shared before screens were told apart.
+ */
+fun epubInkSheet(layout: Int, position: Int, screen: Int? = null): Int =
+    layout * EPUB_INK_LAYOUT_STRIDE + (screen?.let { it.mod(EPUB_INK_TURNS) + 1 } ?: 0) * EPUB_INK_TURN_STRIDE +
+        position.coerceIn(1, EPUB_INK_TURN_STRIDE - 1)
+
+/** Where ink goes for the moment between a page turn and the page saying which screen it shows. */
+fun epubInkWaitingSheet(layout: Int, position: Int): Int =
+    layout * EPUB_INK_LAYOUT_STRIDE + (EPUB_INK_TURNS + 1) * EPUB_INK_TURN_STRIDE + position.coerceIn(1, EPUB_INK_TURN_STRIDE - 1)
 
 /** The page, or the EPUB position, an ink sheet is shown under in lists and exports. */
-fun inkSheetPage(sheet: Int): Int = sheet % EPUB_INK_LAYOUT_STRIDE
+fun inkSheetPage(sheet: Int): Int = sheet % EPUB_INK_LAYOUT_STRIDE % EPUB_INK_TURN_STRIDE
 
 internal data class Fixture(
     val initial: Map<String, Any?>,

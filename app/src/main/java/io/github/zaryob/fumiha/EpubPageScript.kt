@@ -15,6 +15,19 @@ import org.json.JSONObject
  * it was a box over each line it touched, found by a search that could stop a line too far, and it
  * had to send the book to its place for every sentence, which redrew the whole screen.
  */
+/**
+ * Asks a book page which screen of its chapter it shows, counted from 0, or -1 when it cannot say.
+ * The pages of a chapter lie side by side (or, written top to bottom, one under another), one
+ * window apart.
+ */
+internal const val EPUB_SCREEN_SCRIPT =
+    "(function(){var d=document.scrollingElement||document.documentElement,w=window.innerWidth,h=window.innerHeight;" +
+        "if(!d||!w||!h)return -1;" +
+        "return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);})()"
+
+/** A page busy laying itself out answers late; after this long its ink is shown as it was before. */
+internal const val EPUB_SCREEN_WAIT_MS = 15_000L
+
 internal val EPUB_PAGE_SCRIPT = """
 (function(){
   if(window.__fumiha){window.__fumiha.settle();return;}

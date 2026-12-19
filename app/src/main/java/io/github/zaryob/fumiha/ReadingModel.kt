@@ -94,6 +94,7 @@ import io.github.zaryob.fumiha.prototype.data.pdfSpread
 import io.github.zaryob.fumiha.prototype.data.epubInkLayout
 import io.github.zaryob.fumiha.prototype.data.epubInkSheet
 import java.util.concurrent.TimeUnit
+import io.github.zaryob.fumiha.prototype.data.epubInkWaitingSheet
 import java.util.UUID
 import java.util.Locale
 import java.io.IOException
@@ -1521,13 +1522,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.page" to shown,
             "r.progress" to progress,
             "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
-            "r.inkSheet" to epubLayout?.let { epubInkSheet(it, shown) },
+            "r.inkSheet" to epubSheet(shown),
         )
         savePosition(locatorJson, progress.coerceAtLeast(1))
         if (state.s("r.split") == "translate" && locatorJson != prevLocatorJson) translateCurrentPage()
         val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
             .coerceIn(0, EPUB_COVERAGE_SLOTS - 1)
         displayedCoverage = slot..slot
+        if (epubScreen?.first != locator) askEpubScreen(document, locator)
         updateCoverage()
     }
 
@@ -1539,13 +1541,71 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * the whole view, on a sheet of this layout and the position in view.
      */
     fun onEpubLayout(document: EpubDocument, preferences: String, width: Int, height: Int) {
+    /** The place the book is at and which screen of its chapter that is, once the page has said. */
+    private var epubScreen: Pair<Locator, Int?>? = null
+    private var epubScreenAsk: Job? = null
+
+    /**
+     * The sheet the ink of the screen in view is kept on. A position can take two screens, and each
+     * has its own; until the page has said which one it shows, a sheet that holds nothing stands in.
+     * Ink written before screens were told apart stays where it shows, on every screen of its position.
+     */
+    private fun epubSheet(position: Int): Int? {
+        val layout = epubLayout ?: return null
+        val known = epubScreen?.takeIf { it.first == (document as? EpubDocument)?.current }
+            ?: return epubInkWaitingSheet(layout, position)
+        val shared = epubInkSheet(layout, position)
+        val own = epubInkSheet(layout, position, known.second ?: return shared)
+        val id = state.i("r.book")
+        return if (state.list("r.ink.$id:$own").isEmpty() && state.list("r.ink.$id:$shared").isNotEmpty()) shared else own
+    }
+
+    private fun askEpubScreen(document: EpubDocument, locator: Locator) {
+        epubScreenAsk?.cancel()
+        val navigator = epubNavigator
+        epubScreenAsk = viewModelScope.launch {
+            val screen = navigator?.let {
+                withTimeoutOrNull(EPUB_SCREEN_WAIT_MS) { runCatching { it.evaluateJavascript(EPUB_SCREEN_SCRIPT) }.getOrNull() }
+            }?.trim('"')?.toIntOrNull()?.takeIf { it >= 0 }
+            onEpubScreen(document, locator, screen)
+        }
+    }
+
+    /** The page at [locator] shows the [screen]th screen of its chapter; null when it could not say. */
+    private fun onEpubScreen(document: EpubDocument, locator: Locator, screen: Int?) {
+        if (this.document !== document || document.current != locator) return
+        epubScreen = locator to screen
+        val layout = epubLayout ?: return
+        val position = state.i("r.page")
+        val sheet = epubSheet(position) ?: return
+        val id = state.i("r.book")
+        // What was written before the page answered moves to the sheet it belongs on.
+        val waiting = epubInkWaitingSheet(layout, position)
+        val early = state.list("r.ink.$id:$waiting")
+        if (early.isNotEmpty() && sheet != waiting) {
+            val all = state.list("r.ink.$id:$sheet") + early
+            state = state.update("r.ink.$id:$sheet" to all, "r.ink.$id:$waiting" to emptyList<Any?>())
+            readingBook?.let { book ->
+                persistInk(book, sheet.toString(), all)
+                persistInk(book, waiting.toString(), emptyList())
+            }
+        }
+        if (sheet != state.i("r.inkSheet")) state = state.update("r.inkSheet" to sheet)
+    }
+
         if (this.document !== document || width <= 0 || height <= 0) return
         val layout = epubInkLayout("$preferences|${width}x$height")
         epubLayout = layout
         val projection = InkProjection(0f, 0f, width.toFloat(), height.toFloat())
-        val sheet = epubInkSheet(layout, state.i("r.page"))
+        // Another layout breaks the chapter into other screens.
+        if (relaid || epubScreen == null) {
+            epubScreen = null
+            document.current?.let { askEpubScreen(document, it) }
+        }
+        val sheet = epubSheet(state.i("r.page"))
         if (projection != state.value("r.inkProjection") || sheet != state.i("r.inkSheet")) {
             state = state.update("r.inkProjection" to projection, "r.inkPage" to state.i("r.page"), "r.inkSheet" to sheet)
+        val relaid = layout != epubLayout
         }
     }
 
@@ -5804,6 +5864,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val old = document
         document = null
         pdfFolder = null
+        epubScreen = null
+        epubScreenAsk?.cancel()
         epubNavigator = null
         readingBook = null
         currentLocation = null
