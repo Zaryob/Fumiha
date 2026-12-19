@@ -22,6 +22,7 @@ import java.security.SecureRandom
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
@@ -36,13 +37,19 @@ import org.json.JSONObject
  * comes in frames sealed with AES-256-GCM under that key: only a device that saw the code can read
  * it, and a changed byte is caught. iOS speaks the same; see NearbyShare.swift.
  *
+ * The receiver opens with [GREETING]; the sender answers with [SALT] random bytes, and every frame
+ * after is sealed under a key of this connection alone, drawn from the code's key and those bytes
+ * ([sessionKey]), so no two connections ever seal under the same key and nonce.
+ *
  * Frames: a 4-byte length, then the sealed bytes; the nonce is 4 zero bytes and the frame's number.
  * The first holds the header (JSON: name, format, size, title, author), the rest the file in pieces,
  * and an empty one ends it.
  */
 internal object NearbyShare {
     const val SERVICE_TYPE = "_fumiha._tcp."
-    const val GREETING = "FUMIHA1\n"
+    /** The second form: the first sealed every connection under the code's key itself. */
+    const val GREETING = "FUMIHA2\n"
+    const val SALT = 16
     private const val CHUNK = 64 * 1024
 
     /** [wifi] and [passphrase] name the sender's own hotspot when it was on no Wi-Fi. */
@@ -150,6 +157,14 @@ internal object NearbyShare {
             ?.hostAddress
     }
 
+    /** The key of one connection: HKDF-SHA256 of the code's [key] with the sender's [salt]. */
+    fun sessionKey(key: ByteArray, salt: ByteArray): ByteArray {
+        fun hmac(key: ByteArray, data: ByteArray) =
+            Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
+        val pseudoRandom = hmac(salt, key)
+        return hmac(pseudoRandom, "fumiha nearby".toByteArray() + byteArrayOf(1))
+    }
+
     class Sealer(private val key: ByteArray) {
         private var counter = 0L
 
@@ -248,7 +263,9 @@ internal object NearbyShare {
             input.readFully(greeting)
             if (String(greeting) != GREETING) throw IOException("Not a reader")
             val out = DataOutputStream(socket.getOutputStream().buffered(CHUNK + 32))
-            val sealer = Sealer(key)
+            val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
+            out.write(salt)
+            val sealer = Sealer(sessionKey(key, salt))
             sealer.write(out, header.toString().toByteArray())
             val buffer = ByteArray(CHUNK)
             open().use { book ->
@@ -267,7 +284,7 @@ internal object NearbyShare {
     class Receiver(private val context: Context, private val link: Link) : AutoCloseable {
         private var socket: Socket? = null
         private lateinit var input: DataInputStream
-        private val sealer = Sealer(link.key)
+        private lateinit var sealer: Sealer
         private var joined: ConnectivityManager.NetworkCallback? = null
 
         /** Connects and returns the book's header. */
@@ -278,6 +295,9 @@ internal object NearbyShare {
             socket = connected
             connected.getOutputStream().apply { write(GREETING.toByteArray()); flush() }
             input = DataInputStream(connected.getInputStream().buffered(CHUNK + 32))
+            val salt = ByteArray(SALT)
+            input.readFully(salt)
+            sealer = Sealer(sessionKey(link.key, salt))
             return JSONObject(String(sealer.read(input)))
         }
 

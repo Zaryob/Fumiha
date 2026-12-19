@@ -410,6 +410,14 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(String(decoding: try reader.open(frames.subdata(in: 4..<26)), as: UTF8.self), "Fumiha")
     }
 
+    func testNearbySessionKeyMatchesAndroid() {
+        let key = SymmetricKey(data: Data((0..<32).map { UInt8($0) }))
+        let salt = Data((0..<16).map { UInt8(0xa0 + $0) })
+        let session = NearbyShare.sessionKey(key, salt: salt).withUnsafeBytes { Data($0) }
+        // The same key as NearbyShareFrameTest.kt on Android.
+        XCTAssertEqual(session.map { String(format: "%02x", $0) }.joined(), "7f6c9a8b16342577b87b38af01ed54f748698731048b303037d2bf1773287977")
+    }
+
     func testNearbySendAndReceiveOnThisDevice() async throws {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("nearby-source.epub")
         let body = Data((0..<200_000).map { UInt8($0 % 251) })

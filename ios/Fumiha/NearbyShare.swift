@@ -8,11 +8,21 @@ import NetworkExtension
 /// The same exchange as Android's NearbyShare.kt: the sender listens, announces itself by Bonjour as
 /// `_fumiha._tcp` and shows a code of a fumiha://receive link with its address, port, service name
 /// and a key made for this one sending; the book comes in frames sealed with AES-256-GCM under it.
+/// The receiver opens with `greeting`; the sender answers with `saltSize` random bytes, and every frame
+/// after is sealed under a key of this connection alone (`sessionKey`), so no two connections ever
+/// seal under the same key and nonce.
 /// Frames: a 4-byte length, then ciphertext and tag; the nonce is 4 zero bytes and the frame's number.
 /// The first frame is the header (JSON), the rest the file, and an empty one ends it.
 enum NearbyShare {
     static let serviceType = "_fumiha._tcp"
-    static let greeting = Data("FUMIHA1\n".utf8)
+    /// The second form: the first sealed every connection under the code's key itself.
+    static let greeting = Data("FUMIHA2\n".utf8)
+    static let saltSize = 16
+
+    /// The key of one connection: HKDF-SHA256 of the code's key with the sender's salt.
+    static func sessionKey(_ key: SymmetricKey, salt: Data) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: key, salt: salt, info: Data("fumiha nearby".utf8), outputByteCount: 32)
+    }
     static let chunk = 64 * 1024
 
     struct Link {
@@ -162,7 +172,12 @@ enum NearbyShare {
                     connection.cancel()
                     return
                 }
-                let sealer = Sealer(key: key)
+                var salt = Data(count: NearbyShare.saltSize)
+                guard salt.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, NearbyShare.saltSize, $0.baseAddress!) }) == errSecSuccess else {
+                    connection.cancel()
+                    return
+                }
+                let sealer = Sealer(key: NearbyShare.sessionKey(key, salt: salt))
                 func finish(_ ok: Bool) {
                     try? file.close()
                     if ok { onSent() }
@@ -183,7 +198,7 @@ enum NearbyShare {
                     }
                 }
                 guard let first = try? sealer.seal(header) else { return finish(false) }
-                send(first) { pump() }
+                send(salt) { send(first) { pump() } }
             }
         }
     }
@@ -193,7 +208,8 @@ enum NearbyShare {
         let connection = try await connect(link)
         defer { connection.cancel() }
         try await connection.sendAsync(NearbyShare.greeting)
-        let sealer = Sealer(key: link.key)
+        let salt = try await connection.receiveExactly(NearbyShare.saltSize)
+        let sealer = Sealer(key: NearbyShare.sessionKey(link.key, salt: salt))
         func frame() async throws -> Data {
             let length = try await connection.receiveExactly(4).withUnsafeBytes { $0.load(as: UInt32.self).bigEndian }
             guard length >= 16, length <= UInt32(NearbyShare.chunk + 16) else { throw CocoaError(.fileReadCorruptFile) }
