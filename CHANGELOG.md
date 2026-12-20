@@ -4,6 +4,11 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.0.2 — 2026-12-20
+
+- Hold the cover until a flowing book's first page is drawn, so no blank page shows while a book opens.
+- Open EPUBs faster: warm the web view while the library is idle, keep each book's positions, and lift the cover sooner.
+
 ## v1.0.1 — 2026-12-20
 
 - Keep the reading position, the reading percent and chapter numbers in one place on iOS.
