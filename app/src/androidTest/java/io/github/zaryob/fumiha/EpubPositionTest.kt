@@ -1,6 +1,8 @@
 package io.github.zaryob.fumiha
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -13,6 +15,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.util.Locale
@@ -28,10 +31,10 @@ class EpubPositionTest {
 
     @Test fun speechTurnsIntoTheNextChapter() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        // Reading aloud asks for notifications; the dialog would pause the reader and the page would not follow.
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
+        // Reading aloud asks for notifications; this test keeps that dialog out of the way, the next one covers it.
+        if (Build.VERSION.SDK_INT >= 33) {
             InstrumentationRegistry.getInstrumentation().uiAutomation
-                .grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+                .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         }
         if (!NeuralVoiceStore(context).installed) {
             assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(Locale.US, "") } })
@@ -64,6 +67,72 @@ class EpubPositionTest {
         } finally {
             file.delete()
         }
+    }
+
+    /**
+     * The first reading aloud asks to show a notification, and the system dialog pauses the reader while it is up.
+     * The page must go on following the voice behind that dialog, not wait for an answer.
+     */
+    @Test fun speechTurnsThePageBehindTheNotificationPrompt() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        assumeTrue(Build.VERSION.SDK_INT >= 33)
+        if (!NeuralVoiceStore(context).installed) {
+            assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(Locale.US, "") } })
+        }
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val asked = context.getSharedPreferences("reading", android.content.Context.MODE_PRIVATE)
+        val wasAsked = asked.getBoolean("notifications.asked", false)
+        // As on a first start: not yet allowed, and not yet asked.
+        instrumentation.uiAutomation.revokeRuntimePermission(context.packageName, permission)
+        asked.edit().putBoolean("notifications.asked", false).commit()
+        val file = File.createTempFile("speak-", ".epub", context.filesDir.resolve("opened-books").apply { mkdirs() })
+        try {
+            writeEpub(file, splitFirst = true)
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".opened-books", file)
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/epub+zip")
+                .setClass(context, ReadingActivity::class.java).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ActivityScenario.launch<ReadingActivity>(intent).use { scenario ->
+                lateinit var model: ReadingModel
+                scenario.onActivity { model = ViewModelProvider(it)[ReadingModel::class.java] }
+                compose.waitUntil(15_000) { model.epubNavigator != null && (model.document as? EpubDocument)?.current != null }
+                scenario.onActivity { model.dispatch("tts") }
+                val device = UiDevice.getInstance(instrumentation)
+                // The dialog may come from the AOSP or the vendor's permission controller.
+                fun button(id: String) = listOf(
+                    "com.android.permissioncontroller",
+                    "com.google.android.permissioncontroller",
+                    "com.android.packageinstaller",
+                ).firstNotNullOfOrNull { device.findObject(By.res(it, id)) }
+                fun promptUp() = button("permission_allow_button") != null || button("permission_deny_button") != null
+                await(15_000) { promptUp() }
+                check(scenario.state != androidx.lifecycle.Lifecycle.State.RESUMED) { "The dialog did not pause the reader." }
+                // No Compose wait here: while the dialog is up the reader is paused, and its clock with it.
+                await(30_000) {
+                    model.state.s("r.ttsSentence").contains("chapter two") &&
+                        (model.document as? EpubDocument)?.current?.href.toString().endsWith("two.xhtml")
+                }
+                check(promptUp()) { "The permission dialog closed before the page followed the voice." }
+                val denied = button("permission_deny_button")
+                if (denied != null) denied.click() else device.pressBack()
+                await(5_000) { !promptUp() }
+                scenario.onActivity { model.dispatch("tts") }
+            }
+        } finally {
+            file.delete()
+            asked.edit().putBoolean("notifications.asked", wasAsked).commit()
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+        }
+    }
+
+    /** Polls from the test thread, so a paused reader does not have to be idle first. */
+    private fun await(timeout: Long, condition: () -> Boolean) {
+        val end = android.os.SystemClock.uptimeMillis() + timeout
+        while (android.os.SystemClock.uptimeMillis() < end) {
+            if (condition()) return
+            Thread.sleep(100)
+        }
+        check(condition()) { "Waited ${timeout}ms for the reader." }
     }
 
     @Test fun opensAnEpubLocationByNumber() {

@@ -278,7 +278,9 @@ class ReadingActivity : FragmentActivity() {
         if (uri != null) model.backup(uri, restore = false)
     }
     // Asked once, when speech first starts; refusing it stops nothing, the notification is only not shown.
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        model.setNotificationPromptOpen(false)
+    }
     private fun askForNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val permission = android.Manifest.permission.POST_NOTIFICATIONS
@@ -286,6 +288,8 @@ class ReadingActivity : FragmentActivity() {
         val asked = getSharedPreferences("reading", MODE_PRIVATE)
         if (asked.getBoolean("notifications.asked", false)) return
         asked.edit().putBoolean("notifications.asked", true).apply()
+        // The dialog pauses this screen; the model must not take that for the reader being left.
+        model.setNotificationPromptOpen(true)
         notificationPermission.launch(permission)
     }
     // A book waiting to go nearby while the reader is asked to let Fumiha start a hotspot.
@@ -687,6 +691,8 @@ class ReadingActivity : FragmentActivity() {
     override fun onStop() {
         if (booxDisplay != null) onyxReceiver.unregister(this)
         model.onNotificationNeeded = null
+        // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
+        model.setNotificationPromptOpen(false)
         readerResumed = false
         onyxNotificationOpen = false
         onyxFloatMenuOpen = false

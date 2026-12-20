@@ -146,6 +146,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var tabsRestored = false
     private var persistedTabs: Pair<List<Int>, List<Int>>? = null
     private var readerForeground = false
+    /** Our own permission dialog covers the reader: the book is still in front, only the dialog is. */
+    private var notificationPromptOpen = false
     private var readingSession: ReadingSession? = null
     private var statsLoad: Job? = null
     private var opening: Job? = null
@@ -630,9 +632,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     fun setReaderForeground(foreground: Boolean) {
         readerForeground = foreground
-        if (foreground) pendingSpeechFollow?.invoke() else speechFollow?.cancel()
+        // Our own permission dialog pauses the screen without leaving it, so the page may keep following.
+        if (foreground) pendingSpeechFollow?.invoke() else if (!notificationPromptOpen) speechFollow?.cancel()
         updateCoverage()
         updateReadingSession()
+    }
+
+    /** The activity is paused behind the system's own permission dialog, not left: the page still follows the voice. */
+    fun setNotificationPromptOpen(open: Boolean) {
+        notificationPromptOpen = open
+        if (!open) pendingSpeechFollow?.invoke()
     }
 
     private fun updateReadingSession() {
@@ -4371,7 +4380,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             speechFollow?.cancel()
             if (heard >= next) offset = nextOffset
             next = Int.MAX_VALUE
-            if (!readerForeground) return
+            if (!readerForeground && !notificationPromptOpen) return
             speechFollow = viewModelScope.launch {
                 var sent = false
                 for (attempt in 0 until 12) {
