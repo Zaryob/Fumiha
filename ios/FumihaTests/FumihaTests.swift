@@ -3418,6 +3418,24 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(ReadingPosition(page: 1, pages: 4, screen: 3, screens: 10, isFlowing: true).placeInChapter, 0.3)
     }
 
+    func testProfilePhotoIsSquaredTo512AndWritten() throws {
+        // A wide image, so the square must be cut from the middle and the sides dropped.
+        let source = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 900, height: 600))
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 450, y: 0, width: 450, height: 600))
+        }
+        let url = tempRoot.appending(path: "profile/photo.draft.jpg")
+
+        XCTAssertTrue(ProfilePhotoProcessor.write(source, to: url))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        let stored = try XCTUnwrap(UIImage(data: Data(contentsOf: url)))
+        XCTAssertEqual(stored.size.width, 512)
+        XCTAssertEqual(stored.size.height, 512)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

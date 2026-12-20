@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha.prototype.library
 
 import io.github.zaryob.fumiha.prototype.library.resources.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -91,6 +95,9 @@ internal fun ProfileScreen(state: UiState, modifier: Modifier) {
     val savedName = state.s(if (editing) "profile.draft.name" else "profile.name")
     val name = if (savedName.isBlank()) stringResource(Res.string.lib_profile_reader) else savedName
     val bio = state.s(if (editing) "profile.draft.bio" else "profile.bio")
+    // The band previews the draft, so a photo chosen in edit mode shows before it is saved.
+    val photo = state.s(if (editing) "profile.draft.photo" else "profile.photo")
+    val photoRevision = state.i(if (editing) "profile.draft.photoRev" else "profile.photoRev")
     Column(modifier.fillMaxSize().imePadding()) {
         LibraryHeader(
             title = stringResource(Res.string.lib_profile_title),
@@ -114,7 +121,7 @@ internal fun ProfileScreen(state: UiState, modifier: Modifier) {
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            ProfileBand(name, bio, accent)
+            ProfileBand(name, bio, accent, photo, photoRevision)
             if (editing) EditProfile(state) else ProfileDetails(state)
             if (live && stats == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -139,18 +146,24 @@ internal fun ProfileAvatarButton(state: UiState, modifier: Modifier = Modifier) 
         modifier.size(48.dp).action("go:profile").semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        ProfileAvatar(state.s("profile.name"), state.s("profile.accent"), 38.dp)
+        ProfileAvatar(
+            state.s("profile.name"),
+            state.s("profile.accent"),
+            38.dp,
+            photo = state.s("profile.photo"),
+            photoRevision = state.i("profile.photoRev"),
+        )
     }
 }
 
 @Composable
-private fun ProfileBand(name: String, bio: String, accent: String) {
+private fun ProfileBand(name: String, bio: String, accent: String, photo: String, photoRevision: Int) {
     Column(
         Modifier.fillMaxWidth().background(accentColor(accent)).border(1.5.dp, Ink).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ProfileAvatar(name, accent, 76.dp, fill = PaperLift)
+        ProfileAvatar(name, accent, 76.dp, fill = PaperLift, photo = photo, photoRevision = photoRevision)
         LibraryText(name, size = 24, bold = true, serif = true, align = TextAlign.Center, maxLines = 2)
         if (bio.isNotBlank()) {
             LibraryText(bio, size = 15, align = TextAlign.Center, color = InkSecondary, maxLines = 4)
@@ -159,19 +172,37 @@ private fun ProfileBand(name: String, bio: String, accent: String) {
 }
 
 @Composable
-private fun ProfileAvatar(name: String, accent: String, size: Dp, fill: Color? = null) {
+private fun ProfileAvatar(
+    name: String,
+    accent: String,
+    size: Dp,
+    fill: Color? = null,
+    photo: String = "",
+    photoRevision: Int = 0,
+) {
     val initials = profileInitials(name)
+    val loader = LocalProfilePhoto.current
+    // Keyed by the revision, the decode runs when a new photo is written, not on each redraw.
+    val image by produceState<ImageBitmap?>(null, loader, photo, photoRevision) {
+        // Called even when there is no photo, so removing one also clears the loader's one image.
+        value = loader?.load(photo, photoRevision)
+    }
     Box(
         Modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).border(1.5.dp, Ink, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (initials.isEmpty()) Icon("profile") else LibraryText(
-            initials,
-            size = (size.value * 0.36f).toInt().coerceAtLeast(11),
-            bold = true,
-            serif = true,
-            maxLines = 1,
-        )
+        val shown = image
+        when {
+            shown != null -> Image(shown, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            initials.isEmpty() -> Icon("profile")
+            else -> LibraryText(
+                initials,
+                size = (size.value * 0.36f).toInt().coerceAtLeast(11),
+                bold = true,
+                serif = true,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -294,7 +325,19 @@ private fun EditProfile(state: UiState) {
                 Modifier.fillMaxWidth(),
             )
         }
-        LibraryText(stringResource(Res.string.lib_profile_photo_soon), color = InkTertiary)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            UpperLabel(stringResource(Res.string.lib_profile_photo))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T(stringResource(Res.string.lib_profile_photo_choose), "profile:choosePhoto")
+                if (state.s("profile.draft.photo").isNotEmpty()) {
+                    T(stringResource(Res.string.lib_profile_photo_remove), "profile:removePhoto", outlined = false)
+                }
+            }
+        }
     }
 }
 

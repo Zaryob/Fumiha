@@ -99,6 +99,8 @@ import io.github.zaryob.fumiha.prototype.library.BookOpening
 import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
+import io.github.zaryob.fumiha.prototype.library.LocalProfilePhoto
+import io.github.zaryob.fumiha.prototype.library.ProfilePhotoLoader
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.library.SharedCalibreCatalogDialog
 import io.github.zaryob.fumiha.prototype.reader.CustomPaperTemplate
@@ -176,6 +178,7 @@ interface FumihaIosPlatform {
     fun createComparisonPageView(): UIView
     fun updateComparisonPageView(view: UIView, bookId: Int, page: Int, background: String)
     fun loadCoverBytes(bookId: Int): ByteArray?
+    fun loadProfilePhotoBytes(name: String): ByteArray?
     fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
     fun currentPdfTextLayout(bookId: Int, page: Int): IosPdfTextLayoutSnapshot?
     fun loadPdfFigureBytes(page: Int, left: Float, top: Float, right: Float, bottom: Float): ByteArray?
@@ -827,6 +830,13 @@ private fun FumihaIosAppRoot(
             }
         }
     }
+    val profilePhoto = remember(platform) {
+        ProfilePhotoLoader { name ->
+            withContext(Dispatchers.Default) {
+                platform.loadProfilePhotoBytes(name)?.let(::decodeCoverBitmap)
+            }
+        }
+    }
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,
@@ -835,6 +845,7 @@ private fun FumihaIosAppRoot(
     ) {
         CompositionLocalProvider(
             LocalCatalogCovers provides covers,
+            LocalProfilePhoto provides profilePhoto,
             LocalNotebookPane provides { mod, placement ->
                 ScrapbookPane(controller.notebookHost, state, placement, mod, controller::dispatch)
             },

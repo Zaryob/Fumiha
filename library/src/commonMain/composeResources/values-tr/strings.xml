@@ -157,7 +157,9 @@
     <string name="lib_profile_accent_slate">Arduvaz</string>
     <string name="lib_profile_accent_rose">Gül</string>
     <string name="lib_profile_accent_paper">Kâğıt</string>
-    <string name="lib_profile_photo_soon">Fotoğraf seçimi sonraki güncellemede gelecek.</string>
+    <string name="lib_profile_photo">Fotoğraf</string>
+    <string name="lib_profile_photo_choose">Fotoğraf seç</string>
+    <string name="lib_profile_photo_remove">Fotoğrafı kaldır</string>
     <string name="lib_profile_reader">Okur</string>
     <string name="lib_profile_no_book">Henüz kitap yok</string>
 </resources>

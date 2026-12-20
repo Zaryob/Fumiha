@@ -148,7 +148,9 @@
     <string name="lib_profile_accent_slate">スレート</string>
     <string name="lib_profile_accent_rose">ローズ</string>
     <string name="lib_profile_accent_paper">紙</string>
-    <string name="lib_profile_photo_soon">写真の選択は今後のアップデートで追加されます。</string>
+    <string name="lib_profile_photo">写真</string>
+    <string name="lib_profile_photo_choose">写真を選択</string>
+    <string name="lib_profile_photo_remove">写真を削除</string>
     <string name="lib_profile_reader">読者</string>
     <string name="lib_profile_no_book">まだ本がありません</string>
 </resources>

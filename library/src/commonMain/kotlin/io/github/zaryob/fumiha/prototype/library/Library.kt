@@ -73,6 +73,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import io.github.zaryob.fumiha.prototype.data.continueMinutesLeft
 import io.github.zaryob.fumiha.prototype.data.CatalogFolder
 import io.github.zaryob.fumiha.prototype.data.DemoBook
@@ -203,6 +205,33 @@ private fun HomeTopBar(state: UiState, screen: String) {
 
 data class CatalogCovers(val revision: Long, val load: suspend (Int) -> ImageBitmap?)
 val LocalCatalogCovers = staticCompositionLocalOf<CatalogCovers?> { null }
+
+/**
+ * The reader's photo, keyed by its file name and the revision the profile keeps beside it. One
+ * image is remembered, so the two avatars on screen do not decode the same file twice.
+ */
+class ProfilePhotoLoader(private val decode: suspend (String) -> ImageBitmap?) {
+    private val mutex = Mutex()
+    private var cachedKey: Pair<String, Int>? = null
+    private var cached: ImageBitmap? = null
+
+    suspend fun load(name: String, revision: Int): ImageBitmap? = mutex.withLock {
+        // An empty name means the photo was removed; drop the image so a later one cannot reuse it.
+        if (name.isEmpty()) {
+            cachedKey = null
+            cached = null
+            return@withLock null
+        }
+        val key = name to revision
+        if (cachedKey != key) {
+            cached = decode(name)
+            cachedKey = key
+        }
+        cached
+    }
+}
+
+val LocalProfilePhoto = staticCompositionLocalOf<ProfilePhotoLoader?> { null }
 
 internal val statuses = linkedMapOf("new" to "Okunmamış", "reading" to "Okunuyor", "done" to "Bitti")
 internal val sortLabels = linkedMapOf(

@@ -1101,6 +1101,7 @@ fun initialCatalogState(): UiState {
             "draft" to mapOf(
                 "name" to "", "bio" to "", "current" to "",
                 "accent" to PROFILE_ACCENT_DEFAULT, "genres" to emptyList<String>(),
+                "photo" to "", "photoRev" to 0,
             ),
         ),
         "notes" to mapOf(

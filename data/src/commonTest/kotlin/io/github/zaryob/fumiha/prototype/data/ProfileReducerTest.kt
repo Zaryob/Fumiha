@@ -118,4 +118,76 @@ class ProfileReducerTest {
         assertEquals("A", profileInitials("  Ada  "))
         assertEquals("", profileInitials("   "))
     }
+
+    @Test
+    fun choosingAPhotoStaysADraftUntilSave() {
+        var state = initialCatalogState()
+            .update("profile.photo" to "", "profile.photoRev" to 3)
+
+        state = state.reduce("profileEdit").reduce("profilePhotoChosen:photo.draft.jpg")
+
+        assertEquals("photo.draft.jpg", state.s("profile.draft.photo"))
+        assertEquals(4, state.i("profile.draft.photoRev"))
+        assertEquals("", state.s("profile.photo"))
+        assertEquals(3, state.i("profile.photoRev"))
+
+        state = state.reduce("profileSave")
+
+        assertFalse(state.b("profile.edit"))
+        assertEquals("photo.draft.jpg", state.s("profile.photo"))
+        assertEquals(4, state.i("profile.photoRev"))
+        assertEquals("", state.s("profile.draft.photo"))
+    }
+
+    @Test
+    fun cancelDiscardsTheDraftPhotoAndKeepsTheSavedOne() {
+        var state = initialCatalogState()
+            .update("profile.photo" to "photo.jpg", "profile.photoRev" to 2)
+
+        state = state.reduce("profileEdit").reduce("profilePhotoChosen:photo.draft.jpg")
+        state = state.reduce("profileCancel")
+
+        assertEquals("photo.jpg", state.s("profile.photo"))
+        assertEquals(2, state.i("profile.photoRev"))
+        assertEquals("", state.s("profile.draft.photo"))
+    }
+
+    @Test
+    fun removingAPhotoClearsBothKeysOnSave() {
+        var state = initialCatalogState()
+            .update("profile.photo" to "photo.jpg", "profile.photoRev" to 5)
+
+        state = state.reduce("profileEdit").reduce("profilePhotoRemoved")
+
+        assertEquals("", state.s("profile.draft.photo"))
+        assertEquals(6, state.i("profile.draft.photoRev"))
+        assertEquals("photo.jpg", state.s("profile.photo"))
+
+        state = state.reduce("profileSave")
+
+        assertEquals("", state.s("profile.photo"))
+        assertEquals(0, state.i("profile.photoRev"))
+    }
+
+    @Test
+    fun savingWithoutAPhotoChangeKeepsItsRevision() {
+        var state = initialCatalogState()
+            .update("profile.photo" to "photo.jpg", "profile.photoRev" to 1)
+
+        state = state.reduce("profileEdit").reduce("set:profile.draft.name:Ada").reduce("profileSave")
+
+        assertEquals("photo.jpg", state.s("profile.photo"))
+        assertEquals(1, state.i("profile.photoRev"))
+    }
+
+    @Test
+    fun photoActionsOutsideEditModeChangeNothing() {
+        val state = initialCatalogState()
+            .update("profile.photo" to "photo.jpg", "profile.photoRev" to 1)
+            .reduce("profilePhotoRemoved")
+
+        assertEquals("photo.jpg", state.s("profile.photo"))
+        assertEquals(1, state.i("profile.photoRev"))
+        assertEquals("", state.s("profile.draft.photo"))
+    }
 }

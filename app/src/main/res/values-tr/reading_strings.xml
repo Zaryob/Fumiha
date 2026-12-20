@@ -10,4 +10,6 @@
     <string name="catalog_page_of">s. %1$d / %2$d</string>
     <string name="folder_untitled">Klasör</string>
     <string name="notes_export_handwriting">[El yazısı çizimi]</string>
+    <string name="profile_photo_failed">Fotoğraf okunamadı.</string>
+    <string name="profile_photo_save_failed">Fotoğraf kaydedilemedi.</string>
 </resources>

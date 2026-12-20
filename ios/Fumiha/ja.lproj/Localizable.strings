@@ -67,3 +67,5 @@
 "Change the text layout?" = "レイアウトを変更しますか？";
 "The drawing in this chapter belongs to the current layout and will not show after the change." = "この章の手書きは現在のレイアウトに属しており、変更後は表示されません。";
 "Apply" = "適用";
+"The photo could not be read." = "写真を読み込めませんでした。";
+"The photo could not be saved." = "写真を保存できませんでした。";

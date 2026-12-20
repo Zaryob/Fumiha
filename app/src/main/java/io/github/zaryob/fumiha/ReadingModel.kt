@@ -8,6 +8,7 @@ import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Point
 import android.text.Html
 import android.os.Bundle
@@ -102,6 +103,7 @@ import io.github.zaryob.fumiha.prototype.data.epubInkWaitingSheet
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
+import java.io.File
 import java.io.IOException
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -712,6 +714,83 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
     suspend fun cover(id: Int): Bitmap? = books[id]?.let { repository.cover(it) }
+
+    /** The profile photo by its file name; the loader above keeps the last one. */
+    suspend fun profilePhoto(name: String): Bitmap? = withContext(Dispatchers.IO) {
+        if (name.isEmpty()) return@withContext null
+        runCatching {
+            BitmapFactory.decodeFile(File(getApplication<Application>().filesDir, "$PROFILE_PHOTO_DIR/$name").absolutePath)
+        }.getOrNull()
+    }
+
+    /** Processes a picked image in the background and names it as the edit draft's photo. */
+    fun importProfilePhoto(uri: Uri) {
+        viewModelScope.launch {
+            val target = File(getApplication<Application>().filesDir, "$PROFILE_PHOTO_DIR/$PROFILE_PHOTO_DRAFT")
+            val written = withContext(Dispatchers.IO) {
+                runCatching { writeProfilePhoto(getApplication(), uri, target) }.getOrDefault(false)
+            }
+            if (written) {
+                dispatch("profilePhotoChosen:$PROFILE_PHOTO_DRAFT")
+            } else {
+                report(getApplication<Application>().getString(R.string.profile_photo_failed))
+            }
+        }
+    }
+
+    /** Drops a chosen photo the reader discarded; the saved photo is untouched before Save. */
+    fun discardProfilePhotoDraft() {
+        if (!state.b("profile.edit")) return
+        File(getApplication<Application>().filesDir, "$PROFILE_PHOTO_DIR/$PROFILE_PHOTO_DRAFT").delete()
+    }
+
+    /** The Remove button: the draft file goes now, the saved photo when Save is pressed. */
+    fun removeProfilePhotoDraft() {
+        if (!state.b("profile.edit")) return
+        File(getApplication<Application>().filesDir, "$PROFILE_PHOTO_DIR/$PROFILE_PHOTO_DRAFT").delete()
+        dispatch("profilePhotoRemoved")
+    }
+
+    /** Puts the draft in the photo's place before Save; false keeps the edit open if it cannot. */
+    fun commitProfilePhotoDraft(): Boolean {
+        if (!state.b("profile.edit")) return true
+        val dir = File(getApplication<Application>().filesDir, PROFILE_PHOTO_DIR)
+        val draft = state.s("profile.draft.photo")
+        val saved = state.s("profile.photo")
+        if (draft == saved) {
+            if (draft != PROFILE_PHOTO_NAME) File(dir, PROFILE_PHOTO_DRAFT).delete()
+            return true
+        }
+        if (draft.isEmpty()) {
+            // The profile no longer names the old file, so it can go once Save is written.
+            val old = File(dir, saved)
+            viewModelScope.launch(Dispatchers.IO) { runCatching { old.delete() } }
+            return true
+        }
+        val moved = runCatching {
+            dir.mkdirs()
+            val source = File(dir, draft).toPath()
+            val target = File(dir, PROFILE_PHOTO_NAME).toPath()
+            try {
+                java.nio.file.Files.move(
+                    source,
+                    target,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            true
+        }.getOrDefault(false)
+        if (!moved) {
+            report(getApplication<Application>().getString(R.string.profile_photo_save_failed))
+            return false
+        }
+        state = state.update("profile.draft.photo" to PROFILE_PHOTO_NAME)
+        return true
+    }
+
     fun openedExternally(book: Book) = write { repository.markOpened(book.id) }
 
     fun report(message: String?) {

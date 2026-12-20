@@ -157,7 +157,9 @@
     <string name="lib_profile_accent_slate">Slate</string>
     <string name="lib_profile_accent_rose">Rose</string>
     <string name="lib_profile_accent_paper">Paper</string>
-    <string name="lib_profile_photo_soon">Photo selection arrives in a later update.</string>
+    <string name="lib_profile_photo">Photo</string>
+    <string name="lib_profile_photo_choose">Choose photo</string>
+    <string name="lib_profile_photo_remove">Remove photo</string>
     <string name="lib_profile_reader">Reader</string>
     <string name="lib_profile_no_book">No book yet</string>
 </resources>

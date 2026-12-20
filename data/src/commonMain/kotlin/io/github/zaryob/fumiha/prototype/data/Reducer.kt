@@ -74,6 +74,15 @@ internal class Reducer(private var state: UiState) {
                 save("profile.edit", false)
                 clearProfileDrafts()
             }
+            // The platform writes the picked photo to the profile's draft file and names it here.
+            "profilePhotoChosen" -> if (flag("profile.edit") && payload.isNotEmpty()) {
+                save("profile.draft.photo", payload)
+                save("profile.draft.photoRev", int("profile.draft.photoRev") + 1)
+            }
+            "profilePhotoRemoved" -> if (flag("profile.edit")) {
+                save("profile.draft.photo", "")
+                save("profile.draft.photoRev", int("profile.draft.photoRev") + 1)
+            }
             "profileGenreAdd" -> addProfileGenre()
             "profileGenreRemove" -> removeProfileGenre(first.toIntOrNull())
             "sheet" -> toggle("sheet", first)
@@ -664,6 +673,9 @@ internal class Reducer(private var state: UiState) {
         save("profile.draft.current", text("profile.current"))
         save("profile.draft.accent", profileAccent(text("profile.accent")))
         save("profile.draft.genres", genres)
+        // The draft photo starts as the saved one, so Save without a new choice changes nothing.
+        save("profile.draft.photo", text("profile.photo"))
+        save("profile.draft.photoRev", int("profile.photoRev"))
         save("profile.genre.input", "")
         save("profile.edit", true)
     }
@@ -675,6 +687,13 @@ internal class Reducer(private var state: UiState) {
         save("profile.current", text("profile.draft.current").trim().take(PROFILE_CURRENT_LIMIT))
         save("profile.accent", profileAccent(text("profile.draft.accent")))
         save("profile.genres", normalizedProfileGenres(list("profile.draft.genres").filterIsInstance<String>()))
+        val savedRev = int("profile.photoRev")
+        val nextPhoto = text("profile.draft.photo")
+        save("profile.photo", nextPhoto)
+        // A new photo bumps the revision so its loader reloads; removing one clears both keys.
+        if (int("profile.draft.photoRev") != savedRev) {
+            save("profile.photoRev", if (nextPhoto.isEmpty()) 0 else savedRev + 1)
+        }
         save("profile.edit", false)
         clearProfileDrafts()
     }
@@ -700,6 +719,8 @@ internal class Reducer(private var state: UiState) {
         save("profile.draft.current", "")
         save("profile.draft.accent", PROFILE_ACCENT_DEFAULT)
         save("profile.draft.genres", emptyList<String>())
+        save("profile.draft.photo", "")
+        save("profile.draft.photoRev", 0)
         save("profile.genre.input", "")
     }
 
@@ -1357,7 +1378,7 @@ internal class Reducer(private var state: UiState) {
             // Profile text stays text even when it reads like a number, so a name or a title survives.
             "profile.name", "profile.bio", "profile.current", "profile.accent", "profile.photo",
             "profile.draft.name", "profile.draft.bio", "profile.draft.current", "profile.draft.accent",
-            "profile.genre.input",
+            "profile.draft.photo", "profile.genre.input",
         )
         val ascendingSorts = setOf("title", "author", "series")
         val filterGroups = listOf("status", "fmt", "tag", "series", "author")

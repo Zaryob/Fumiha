@@ -28,6 +28,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Canvas
@@ -124,6 +125,8 @@ import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.library.BookOpening
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
+import io.github.zaryob.fumiha.prototype.library.LocalProfilePhoto
+import io.github.zaryob.fumiha.prototype.library.ProfilePhotoLoader
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
 import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
@@ -308,6 +311,10 @@ class ReadingActivity : FragmentActivity() {
         val callback = pendingCustomTemplateCallback
         pendingCustomTemplateCallback = null
         if (uri != null) model.importCustomTemplate(uri, callback)
+    }
+    // The system photo picker reads the chosen image for the app; no storage permission is needed.
+    private val profilePhotoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) model.importProfilePhoto(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -575,7 +582,13 @@ class ReadingActivity : FragmentActivity() {
                                 WarmUpWebViewOnIdle { state.s("screen") != "reader" && model.document == null }
                                 val revision by model.coverChanges.collectAsStateWithLifecycle()
                                 val covers = remember(revision) { CatalogCovers(revision) { id -> model.cover(id)?.asImageBitmap() } }
-                                CompositionLocalProvider(LocalCatalogCovers provides covers) {
+                                val profilePhoto = remember {
+                                    ProfilePhotoLoader { name -> model.profilePhoto(name)?.asImageBitmap() }
+                                }
+                                CompositionLocalProvider(
+                                    LocalCatalogCovers provides covers,
+                                    LocalProfilePhoto provides profilePhoto,
+                                ) {
                                     PrototypeLibrary(state)
                                 }
                             }
@@ -923,6 +936,20 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
             action == "openCalibre" -> calibre.open()
+            action == "profile:choosePhoto" -> profilePhotoPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+            action == "profile:removePhoto" -> model.removeProfilePhotoDraft()
+            // The draft photo is moved into place before the reducer saves its name.
+            action == "profileSave" -> if (model.commitProfilePhotoDraft()) model.dispatch(action)
+            action == "profileCancel" -> {
+                model.discardProfilePhotoDraft()
+                model.dispatch(action)
+            }
+            action == "back" && model.state.s("screen") == "profile" && model.state.b("profile.edit") -> {
+                model.discardProfilePhotoDraft()
+                model.dispatch(action)
+            }
             action == "catalog:import" || action == "catalog:importSystem" -> openSystemFolderPicker()
             action.startsWith("catalog:relinkFolder:") -> {
                 val folder = action.removePrefix("catalog:relinkFolder:")

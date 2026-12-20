@@ -10,4 +10,6 @@
     <string name="catalog_page_of">p. %1$d / %2$d</string>
     <string name="folder_untitled">Folder</string>
     <string name="notes_export_handwriting">[Handwritten drawing]</string>
+    <string name="profile_photo_failed">The photo could not be read.</string>
+    <string name="profile_photo_save_failed">The photo could not be saved.</string>
 </resources>

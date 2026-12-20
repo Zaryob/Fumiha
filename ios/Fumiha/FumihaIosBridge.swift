@@ -2,11 +2,12 @@ import AVFoundation
 import Foundation
 @preconcurrency import FumihaKit
 import PDFKit
+import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
 @MainActor
-final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegate {
+final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
     private enum PickerMode {
         case importPDF
         case importFolder
@@ -43,6 +44,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         func loadCoverBytes(bookId: Int32) -> KotlinByteArray? {
             bridge?.loadCoverBytes(bookId: bookId)
+        }
+
+        func loadProfilePhotoBytes(name: String) -> KotlinByteArray? {
+            bridge?.loadProfilePhotoBytes(name: name)
         }
 
         func loadPageThumbnailBytes(bookId: Int32, page: Int32) -> KotlinByteArray? {
@@ -789,6 +794,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return data.kotlinBytes()
     }
 
+    /// The profile photo is kept by name, since the container's path changes between installs.
+    nonisolated private func loadProfilePhotoBytes(name: String) -> KotlinByteArray? {
+        guard !name.isEmpty, !name.contains("/"), !name.contains("..") else { return nil }
+        let url = ProfilePhotoStore.directory.appending(path: name)
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return data.kotlinBytes()
+    }
+
     nonisolated func loadPageThumbnailBytes(bookId: Int32, page: Int32) -> KotlinByteArray? {
         let info: (file: URL, format: String)? = DispatchQueue.main.sync {
             guard let book = bookById[bookId] else { return nil }
@@ -1094,6 +1107,38 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "catalog":
             return handleCatalogAction(payload: payload, state: state)
+
+        case "profile":
+            switch payload {
+            case "choosePhoto":
+                presentProfilePhotoPicker()
+            case "removePhoto":
+                // The draft goes now; the saved photo is deleted only when Save is pressed.
+                try? FileManager.default.removeItem(at: ProfilePhotoStore.draftURL)
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "profile.draft.photo": "",
+                    "profile.draft.photoRev": state.i(path: "profile.draft.photoRev", default: 0) + 1,
+                ]))
+            default:
+                return false
+            }
+            return true
+
+        case "profileSave":
+            // The draft photo takes the saved photo's place before the reducer records its name;
+            // the reducer still runs (false) unless the move failed and the edit stays open (true).
+            return !prepareProfilePhotoForSave(state: state)
+
+        case "profileCancel":
+            discardProfilePhotoDraft()
+            return false
+
+        case "back":
+            if state.s(path: "screen", default: "") == "profile",
+               state.b(path: "profile.edit", default: false) {
+                discardProfilePhotoDraft()
+            }
+            return false
 
         case "share":
             switch payload {
@@ -3754,6 +3799,85 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if !Task.isCancelled { controller.searchResults(query: query, status: "error", pages: [], excerpts: []) }
             }
         }
+    }
+
+    // MARK: - Profile Photo
+
+    private func presentProfilePhotoPicker() {
+        var configuration = PHPickerConfiguration()
+        configuration.filter = .images
+        configuration.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        topViewController()?.present(picker, animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider,
+              provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else { return }
+        // The picked file is only valid inside this callback, so it is squared and written here,
+        // off the main thread, before the callback returns.
+        provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] url, _ in
+            guard let self else { return }
+            let written = url
+                .flatMap { UIImage(contentsOfFile: $0.path) }
+                .map { ProfilePhotoProcessor.write($0, to: ProfilePhotoStore.draftURL) } ?? false
+            Task { @MainActor in
+                if written {
+                    self.controller.dispatch(action: "profilePhotoChosen:\(ProfilePhotoStore.draftName)")
+                } else {
+                    self.showMessage(String(localized: "The photo could not be read."))
+                }
+            }
+        }
+    }
+
+    /// Moves the chosen draft into the photo's place. False leaves the edit open when it cannot.
+    private func prepareProfilePhotoForSave(state: UiState) -> Bool {
+        guard state.b(path: "profile.edit", default: false) else { return true }
+        let draft = state.s(path: "profile.draft.photo", default: "")
+        let saved = state.s(path: "profile.photo", default: "")
+        let manager = FileManager.default
+        if draft == saved {
+            try? manager.removeItem(at: ProfilePhotoStore.draftURL)
+            return true
+        }
+        if draft.isEmpty {
+            // The profile stops naming the old file, so it can go once Save is written.
+            try? manager.removeItem(at: ProfilePhotoStore.photoURL)
+            return true
+        }
+        do {
+            try manager.createDirectory(at: ProfilePhotoStore.directory, withIntermediateDirectories: true)
+            let source = ProfilePhotoStore.directory.appending(path: draft)
+            let target = ProfilePhotoStore.photoURL
+            if manager.fileExists(atPath: target.path) {
+                // One step: a failed save leaves the old photo where it was.
+                do {
+                    _ = try manager.replaceItemAt(target, withItemAt: source)
+                } catch {
+                    try manager.removeItem(at: target)
+                    try manager.moveItem(at: source, to: target)
+                }
+            } else {
+                try manager.moveItem(at: source, to: target)
+            }
+            // The reducer saves this name, so the profile never stores a container path.
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(),
+                updates: ["profile.draft.photo": ProfilePhotoStore.fileName]
+            ))
+            return true
+        } catch {
+            showMessage(String(localized: "The photo could not be saved."))
+            return false
+        }
+    }
+
+    /// Cancel, or Back out of edit mode, throws a chosen draft away; the saved photo stays.
+    private func discardProfilePhotoDraft() {
+        try? FileManager.default.removeItem(at: ProfilePhotoStore.draftURL)
     }
 
     // MARK: - Document Picker

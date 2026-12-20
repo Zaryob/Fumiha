@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */; };
+		B9F300000000000000000001 /* ProfilePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F300000000000000000002 /* ProfilePhoto.swift */; };
 		AD393E89F1EFB70E84F63151 /* BookSpeaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */; };
 		EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B323F5911C2E189A442B06BC /* PDFTextSource.swift */; };
 		D4E5F60718293A4B5C6D7E8F /* PdfPageRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D5E6F708192A3B4C5D6E7F /* PdfPageRenderer.swift */; };
@@ -145,6 +146,7 @@
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaIosBridge.swift; sourceTree = "<group>"; };
+		B9F300000000000000000002 /* ProfilePhoto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfilePhoto.swift; sourceTree = "<group>"; };
 		EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookSpeaker.swift; sourceTree = "<group>"; };
 		B323F5911C2E189A442B06BC /* PDFTextSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PDFTextSource.swift; sourceTree = "<group>"; };
 		C4D5E6F708192A3B4C5D6E7F /* PdfPageRenderer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PdfPageRenderer.swift; sourceTree = "<group>"; };
@@ -252,6 +254,7 @@
 				A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */,
 				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */,
+				B9F300000000000000000002 /* ProfilePhoto.swift */,
 				EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */,
 				B323F5911C2E189A442B06BC /* PDFTextSource.swift */,
 				C4D5E6F708192A3B4C5D6E7F /* PdfPageRenderer.swift */,
@@ -617,6 +620,7 @@
 				A1B2C3D4E5F60718293A5B01 /* ReadingPosition.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */,
+				B9F300000000000000000001 /* ProfilePhoto.swift in Sources */,
 				AD393E89F1EFB70E84F63151 /* BookSpeaker.swift in Sources */,
 				EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */,
 				D4E5F60718293A4B5C6D7E8F /* PdfPageRenderer.swift in Sources */,
