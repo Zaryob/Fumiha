@@ -4,6 +4,22 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.0.1 — 2026-12-20
+
+- Keep the reading position, the reading percent and chapter numbers in one place on iOS.
+- Keep EPUB ink on the screen it was written on, and ask before a layout change hides a chapter's ink.
+- Read the next page's text before the page ends, keep reading while a sentence is reworded,
+  and leave page heads and hidden word breaks out of the text read aloud.
+- Let Back put an open selection or tool away before leaving the book.
+- Keep the page with the voice while the notification prompt is up.
+- Offer the same screen sleep times in Settings and in the reader.
+- Number PDF chapters by the top-level outline and drop file labels from their names.
+- Count only active time as reading, and list each span's own books.
+- Read EPUB chapters on first use and show a chapter as soon as it is laid out.
+- Use one name for the library everywhere; say today, small sizes, voices and percents plainly
+  and in the app's language.
+- Bring the READMEs and docs up to 1.0.0 and give the widget extensions a display name.
+
 ## v1.0.0 — 2026-12-19
 
 - Ship Drive sync on Android and iCloud sync on Apple devices; a release is not built without the Google client.
