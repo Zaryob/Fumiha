@@ -47,6 +47,7 @@
 		424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C871F0C7871D25C8F81753D9 /* BookStore.swift */; };
 		3A052FC0CD78C567D03FECAD /* NearbyShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B3CBA93376B1E25051B354 /* NearbyShare.swift */; };
 		6CC2C65945CC9594DA584825 /* ICloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC6AB20B538801A19F341BB8 /* ICloudSync.swift */; };
+		D2A1B2C3D4E5F60718293A4B /* DriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2A1B2C3D4E5F60718293A4C /* DriveSync.swift */; };
 		A1B2C3D4E5F60718293A5B01 /* ReadingPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */; };
 		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
@@ -140,6 +141,7 @@
 		C871F0C7871D25C8F81753D9 /* BookStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookStore.swift; sourceTree = "<group>"; };
 		E3B3CBA93376B1E25051B354 /* NearbyShare.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NearbyShare.swift; sourceTree = "<group>"; };
 		AC6AB20B538801A19F341BB8 /* ICloudSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ICloudSync.swift; sourceTree = "<group>"; };
+		D2A1B2C3D4E5F60718293A4C /* DriveSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DriveSync.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadingPosition.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CatalogDatabase.swift; sourceTree = "<group>"; };
 		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -251,6 +253,7 @@
 				C871F0C7871D25C8F81753D9 /* BookStore.swift */,
 				E3B3CBA93376B1E25051B354 /* NearbyShare.swift */,
 				AC6AB20B538801A19F341BB8 /* ICloudSync.swift */,
+				D2A1B2C3D4E5F60718293A4C /* DriveSync.swift */,
 				A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */,
 				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */,
@@ -617,6 +620,7 @@
 				424E3F82BA5A64D05BEC71CD /* BookStore.swift in Sources */,
 				3A052FC0CD78C567D03FECAD /* NearbyShare.swift in Sources */,
 				6CC2C65945CC9594DA584825 /* ICloudSync.swift in Sources */,
+				D2A1B2C3D4E5F60718293A4B /* DriveSync.swift in Sources */,
 				A1B2C3D4E5F60718293A5B01 /* ReadingPosition.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */,

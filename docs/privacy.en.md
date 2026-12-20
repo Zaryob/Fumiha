@@ -44,10 +44,11 @@ EPUB are blocked.
 
 ## Optional Google Drive sync
 
-Drive sync exists only on Android; it is off by default and nothing is sent until you
-choose "Connect" and allow it at Google. Once
+Drive sync exists on Android and on iPhone and iPad; it is off by default and nothing is sent
+until you choose "Connect" and allow it at Google. Once
 connected it syncs when the app opens, when you leave it, and when you choose "Sync
-now". To connect, Fumiha opens Google's consent screen in the browser and asks only for
+now". To connect, Fumiha opens Google's consent screen in the browser (the system sign-in
+sheet on iPhone and iPad) and asks only for
 `https://www.googleapis.com/auth/drive.appdata` (`drive.appdata`). That scope reaches the
 **hidden app folder** in your Drive (`appDataFolder`); Fumiha cannot see any file outside
 that folder, and the folder is visible only to the app.
@@ -63,8 +64,9 @@ file counts against your Drive quota and is subject to Google's own terms. The d
 has no access to it.
 
 The long-lived Google sign-in token (refresh token) is stored on the device encrypted
-(AES-GCM) under a key held in the Android Keystore; the short-lived access token is kept
-in the app's private storage. "Settings → Sync → Disconnect and delete" deletes the Drive
+(AES-GCM) under a key held in the Android Keystore on Android, and as a Keychain item
+readable only on that device on iPhone and iPad; the short-lived access token is kept
+with the same protection. Settings → Sync → "Disconnect and delete" deletes the Drive
 copy and takes back Fumiha's permission. This needs an internet connection; without one
 the device forgets the account but the Drive copy and the permission may remain. In that
 case remove the copy in Google Drive settings (Manage apps → Fumiha → Delete hidden app
@@ -73,8 +75,9 @@ data) and the permission in your Google Account.
 ## Optional iCloud sync
 
 iCloud sync appears only on Apple devices, when the device is signed in to iCloud; it is
-off until you turn it on. When you turn it on, one file holding the same
-content as the Google Drive copy is kept in Fumiha's own iCloud container
+off until you turn it on. On iPhone and iPad only one of iCloud and Google Drive can be on:
+choosing one turns the other off and keeps its copy. When you turn it on, one file holding
+the same content as the Google Drive copy is kept in Fumiha's own iCloud container
 (`iCloud.io.github.zaryob.fumiha`), in a folder that does not appear in the Files app.
 The data lives in Apple's iCloud service under Apple's terms; the developer cannot access
 it. "Turn off and delete" deletes the iCloud copy; data on the device stays.

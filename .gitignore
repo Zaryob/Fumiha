@@ -13,3 +13,4 @@ keystore.properties
 # Xcode
 xcuserdata/
 DerivedData/
+ios/FumihaLocal.xcconfig

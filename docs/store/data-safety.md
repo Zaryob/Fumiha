@@ -22,7 +22,10 @@ Gerekçe:
 - Geliştiriciye ulaşan kullanıcı verisi yoktur.
 - Kitaplar, okuma konumları, vurgular, notlar, defterler ve ayarlar cihazda kalır.
 - İsteğe bağlı Google Drive ve iCloud eşitlemesi, veriyi **kullanıcının kendi bulut
-  hesabına** yazar; geliştiricinin bu dosyalara erişimi yoktur.
+  hesabına** yazar; geliştiricinin bu dosyalara erişimi yoktur. Drive eşitlemesi
+  Android'in yanında iPhone ve iPad'de de vardır; eşitleme belirteci Android'de
+  Keystore ile şifrelenir, Apple cihazlarında yalnız o cihazda okunabilen Keychain
+  kaydı olarak tutulur.
 - Yakındaki cihaza gönderme yalnız yakındaki iki cihaz arasında olur: aynı yerel ağda ya
   da gönderen telefonun açtığı internetsiz erişim noktasında.
 - **Ancak** uygulama metin tanıma ve çeviri için Google ML Kit'i içerir
@@ -94,7 +97,9 @@ Google'da ne kadar tutulduğu Google'ın açıklamasına tabidir.
 ML Kit tanılama verisi **zorunludur**: kullanıcı kapatamaz. İşlevsel olarak: Drive ve
 iCloud eşitlemesi isteğe bağlıdır; uygulama bağlanmadan tam çalışır. Drive eşitlemesi
 kullanıcı "Bağlan" deyene kadar kapalıdır; bağlandıktan sonra uygulama açılırken,
-çıkarken ve "Şimdi eşitle" denince eşitler.
+çıkarken ve "Şimdi eşitle" denince eşitler. Drive eşitlemesi Android'in yanında
+iPhone ve iPad'de de vardır; Apple cihazlarında Drive ile iCloud'dan yalnız biri açık
+olabilir ve birini seçmek ötekini kapatır.
 
 ## 4. Veri paylaşımı
 
@@ -121,10 +126,11 @@ kullanıcı "Bağlan" deyene kadar kapalıdır; bağlandıktan sonra uygulama a�
 **Yanıt: Evet.**
 
 - **Drive kopyası:** Ayarlar → Eşitleme → "Bağlantıyı kes ve sil" — Drive dosyasını
-  siler ve izni geri alır. İnternet bağlantısı ister; bağlantı yoksa cihaz hesabı unutur
+  siler ve izni geri alır (Android, iPhone ve iPad). İnternet bağlantısı ister; bağlantı
+  yoksa cihaz hesabı unutur
   ama Drive'daki kopya ve izin kalabilir. O durumda kopya Google Drive ayarlarından, izin
   Google Hesabı'ndan kaldırılır.
-- **iCloud kopyası:** Ayarlar → Eşitleme → "Kapat ve sil".
+- **iCloud kopyası:** Ayarlar → Eşitleme → "Kapat ve sil" (yalnız Apple cihazları).
 - **Cihazdaki veriler:** Android Ayarlar → Uygulamalar → Fumiha → Depolama → Verileri
   temizle; veya uygulamayı kaldırma. Kullanıcının kendi klasörlerindeki kitap dosyaları
   ve dışa aktardığı dosyalar silinmez.

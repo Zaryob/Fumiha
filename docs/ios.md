@@ -24,7 +24,7 @@ The `:engine` and `:data` modules supply the document and catalog models, ink da
 ## Reader and library behavior
 
 - Import files or folders with the system picker. Fumiha keeps local copies. A folder import does not set up ongoing synchronization.
-- Sync the library, positions, marks and notebooks through the reader's own iCloud (Settings → Sync). Turning it off asks whether to delete the synced copy too.
+- Sync the library, positions, marks and notebooks through the reader's own iCloud or Google Drive (Settings → Sync). Only one of the two can be on at a time; choosing one turns the other off and keeps its copy. Turning a provider off asks whether to delete the synced copy too.
 - Send a book to a nearby iPhone or iPad over Multipeer, sealed under the key in the QR code, or to an Android device by joining its hotspot.
 - Long-press a scanned PDF to run Vision locally when embedded text is unavailable. New scans keep word rectangles when Vision provides them. Older OCR caches select whole lines until a rescan. The page text view, search and read-aloud use the same cache.
 - Use **Listen from here** in the selection menu to start speech at the selected occurrence. The device voice continues to the next sentence and page. PDF and WebKit readers show a temporary highlight separate from saved notes. For reflowable text, the highlight requires a matching passage in the displayed chapter.
@@ -62,6 +62,21 @@ To check device SDK linkage without signing, use this build command.
 xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Debug \
   -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
+
+Google Drive sync on iPhone and iPad needs its own OAuth client; without one the Drive
+option stays hidden and iCloud works as before. In Google Cloud, create an OAuth client of
+type **iOS** with the bundle id `io.github.zaryob.fumiha`, then put its client id and its
+shown iOS URL scheme (the reversed client id) in `ios/FumihaLocal.xcconfig`, which is
+git-ignored like Android's `local.properties`:
+
+```
+FUMIHA_GOOGLE_IOS_CLIENT_ID = 1234567890-abcdef.apps.googleusercontent.com
+FUMIHA_GOOGLE_IOS_URL_SCHEME = com.googleusercontent.apps.1234567890-abcdef
+```
+
+`version.xcconfig` includes that file when it exists and passes both values through
+`Info.plist`. The scope is `drive.appdata` only, the file is the same `fumiha-sync.json`
+Android writes, and the refresh token is kept in the Keychain.
 
 ## Checks that require a device or external service
 

@@ -3927,3 +3927,326 @@ final class FumihaTests: XCTestCase {
         return url
     }
 }
+
+/// A token store in memory, for the Drive tests; the Keychain is tested on its own.
+private final class MemoryTokenStore: TokenStoring, @unchecked Sendable {
+    private var values: [String: String] = [:]
+
+    func read(_ account: String) -> String? { values[account] }
+
+    func write(_ value: String?, account: String) throws {
+        values[account] = value
+    }
+
+    func clear() { values.removeAll() }
+}
+
+/// Answers Drive and Google requests from a closure, so no test touches the network.
+private final class StubURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (Int, [String: String], Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        do {
+            let (status, headers, data) = try handler(request)
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: status,
+                httpVersion: "HTTP/1.1",
+                headerFields: headers
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+private func requestBody(_ request: URLRequest) -> Data {
+    if let body = request.httpBody { return body }
+    guard let stream = request.httpBodyStream else { return Data() }
+    stream.open()
+    defer { stream.close() }
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    while stream.hasBytesAvailable {
+        let read = stream.read(&buffer, maxLength: buffer.count)
+        if read <= 0 { break }
+        data.append(buffer, count: read)
+    }
+    return data
+}
+
+final class DriveSyncTests: XCTestCase {
+    private var folder: URL!
+    private var defaults: UserDefaults!
+    private var suite: String!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appending(path: "drive-sync-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        suite = "drive-test-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)!
+    }
+
+    override func tearDownWithError() throws {
+        StubURLProtocol.handler = nil
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    private func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubURLProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    private func drive(clientID: String = "123456.apps.googleusercontent.com", tokens: MemoryTokenStore? = nil) -> DriveSync {
+        let store = tokens ?? signedInTokens()
+        return DriveSync(
+            clientID: clientID,
+            tokens: store,
+            defaults: defaults,
+            support: folder.appendingPathComponent("kept", isDirectory: true),
+            session: session()
+        )
+    }
+
+    private func signedInTokens() -> MemoryTokenStore {
+        let tokens = MemoryTokenStore()
+        try? tokens.write("refresh-test", account: "refresh")
+        try? tokens.write("access-test", account: "access")
+        try? tokens.write(String(Date().timeIntervalSince1970 + 3600), account: "expires")
+        return tokens
+    }
+
+    private func state(_ notebooks: [String]) -> SyncState {
+        SyncState(library: LibraryBackup(
+            shelves: [],
+            books: [],
+            studyNotebooks: notebooks.map {
+                BackupStudyNotebook(id: $0, title: $0, template: "dot", bookId: nil, bookKey: nil, updatedAt: 10, cover: "")
+            },
+            studyEntries: [],
+            studyPages: []
+        ), settings: [:], settingsAt: 0, generation: "", profile: nil)
+    }
+
+    private func notebooks(_ raw: String) throws -> [String] {
+        try XCTUnwrap(SyncState.companion.fromJson(raw: raw))
+            .library.studyNotebooks.map(\.id).sorted()
+    }
+
+    func testPKCEVerifierAndChallenge() {
+        // The verifier and challenge from RFC 7636, Appendix B.
+        XCTAssertEqual(
+            PKCE.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        )
+        let verifier = PKCE.verifier()
+        XCTAssertEqual(verifier.count, 43)
+        XCTAssertNil(verifier.rangeOfCharacter(from: CharacterSet(charactersIn: "+/=")))
+    }
+
+    func testKeychainKeepsTokensUnderItsService() throws {
+        let service = "io.github.zaryob.fumiha.tests.\(UUID().uuidString)"
+        let store = KeychainTokenStore(service: service)
+        defer { store.clear() }
+        XCTAssertNil(store.read("refresh"))
+        try store.write("first", account: "refresh")
+        XCTAssertEqual(store.read("refresh"), "first")
+        try store.write("second", account: "refresh")
+        XCTAssertEqual(store.read("refresh"), "second")
+        try store.write(nil, account: "refresh")
+        XCTAssertNil(store.read("refresh"))
+    }
+
+    func testDriveIsHiddenWithoutAClientID() {
+        XCTAssertFalse(drive(clientID: "").available)
+        XCTAssertFalse(drive(clientID: "$(FUMIHA_GOOGLE_IOS_CLIENT_ID)").available)
+        XCTAssertTrue(drive(clientID: "123456.apps.googleusercontent.com").available)
+    }
+
+    func testOnlyOneProviderIsOn() {
+        let icloud = ICloudSync(
+            remote: folder.appendingPathComponent("icloud.json"),
+            support: folder.appendingPathComponent("icloud", isDirectory: true),
+            defaults: defaults
+        )
+        icloud.enabled = true
+        let sync = drive()
+        XCTAssertFalse(sync.active)
+        sync.chooseDrive(icloud)
+        XCTAssertTrue(sync.active)
+        XCTAssertFalse(icloud.enabled)
+        sync.chooseICloud(icloud)
+        XCTAssertFalse(sync.active)
+        XCTAssertTrue(icloud.enabled)
+        XCTAssertFalse(sync.active && icloud.enabled)
+    }
+
+    func testDriveSyncCreatesTheFileAndAgreesOnlyOnceTaken() async throws {
+        var remote: String?
+        var created = false
+        let sync = drive()
+        StubURLProtocol.handler = { request in
+            let url = request.url!
+            if url.host == "oauth2.googleapis.com" {
+                return (200, [:], Data(#"{"access_token":"access-test","expires_in":3600}"#.utf8))
+            }
+            if request.httpMethod == "POST", url.path == "/upload/drive/v3/files" {
+                created = true
+                remote = jsonPart(of: requestBody(request))
+                return (200, [:], Data(#"{"id":"file-1"}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files" {
+                return (200, [:], Data(#"{"files":[]}"#.utf8))
+            }
+            XCTFail("Unexpected request \(request.httpMethod ?? "") \(url)")
+            return (404, [:], Data())
+        }
+
+        let first = try await sync.sync(local: state(["n"]))
+        XCTAssertTrue(created)
+        XCTAssertEqual(try notebooks(XCTUnwrap(remote)), ["n"])
+        XCTAssertEqual(first.merged.library.studyNotebooks.map(\.id).sorted(), ["n"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("kept/drive-base.json").path))
+        try sync.accept(first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("kept/drive-base.json").path))
+    }
+
+    func testDriveSyncMergesTheOtherDeviceAndWritesTheResult() async throws {
+        let theirs = state(["m"]).toJson()
+        var remote = theirs
+        var patched = ""
+        var uploads = 0
+        let sync = drive()
+        StubURLProtocol.handler = { request in
+            let url = request.url!
+            if url.host == "oauth2.googleapis.com" {
+                return (200, [:], Data(#"{"access_token":"access-test","expires_in":3600}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files" {
+                return (200, [:], Data(#"{"files":[{"id":"file-1"}]}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files/file-1", url.query?.contains("alt=media") == true {
+                return (200, ["ETag": "\"v1\""], Data(remote.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files/file-1" {
+                return (200, ["ETag": "\"v1\""], Data(#"{"md5Checksum":"\#(md5(remote))"}"#.utf8))
+            }
+            if request.httpMethod == "PATCH", url.path == "/upload/drive/v3/files/file-1" {
+                uploads += 1
+                XCTAssertEqual(request.value(forHTTPHeaderField: "If-Match"), "\"v1\"")
+                patched = String(decoding: requestBody(request), as: UTF8.self)
+                remote = patched
+                return (200, [:], Data("{}".utf8))
+            }
+            XCTFail("Unexpected request \(request.httpMethod ?? "") \(url)")
+            return (404, [:], Data())
+        }
+
+        let pending = try await sync.sync(local: state(["n"]))
+        XCTAssertEqual(uploads, 1)
+        XCTAssertEqual(try notebooks(patched), ["m", "n"])
+        XCTAssertEqual(pending.merged.library.studyNotebooks.map(\.id).sorted(), ["m", "n"])
+        XCTAssertEqual(try notebooks(remote), ["m", "n"])
+    }
+
+    func testA412ConflictReplansAgainstTheChangedCopy() async throws {
+        var remote = state(["m"]).toJson()
+        var patches = 0
+        let sync = drive()
+        StubURLProtocol.handler = { request in
+            let url = request.url!
+            if url.host == "oauth2.googleapis.com" {
+                return (200, [:], Data(#"{"access_token":"access-test","expires_in":3600}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files" {
+                return (200, [:], Data(#"{"files":[{"id":"file-1"}]}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files/file-1", url.query?.contains("alt=media") == true {
+                return (200, ["ETag": "\"v\(patches)\""], Data(remote.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files/file-1" {
+                return (200, ["ETag": "\"v\(patches)\""], Data(#"{"md5Checksum":"\#(md5(remote))"}"#.utf8))
+            }
+            if request.httpMethod == "PATCH", url.path == "/upload/drive/v3/files/file-1" {
+                patches += 1
+                if patches == 1 {
+                    // Another device wrote between the read and this write.
+                    remote = self.state(["k", "m"]).toJson()
+                    return (412, [:], Data())
+                }
+                remote = String(decoding: requestBody(request), as: UTF8.self)
+                return (200, [:], Data("{}".utf8))
+            }
+            XCTFail("Unexpected request \(request.httpMethod ?? "") \(url)")
+            return (404, [:], Data())
+        }
+
+        let pending = try await sync.sync(local: state(["n"]))
+        XCTAssertEqual(patches, 2)
+        XCTAssertEqual(try notebooks(remote), ["k", "m", "n"])
+        XCTAssertEqual(pending.merged.library.studyNotebooks.map(\.id).sorted(), ["k", "m", "n"])
+    }
+
+    func testAnUnreadableDriveCopyStopsAndNothingIsWritten() async throws {
+        let newer = #"{"version":99,"settings":{},"library":{}}"#
+        var writes = 0
+        let sync = drive()
+        StubURLProtocol.handler = { request in
+            let url = request.url!
+            if url.host == "oauth2.googleapis.com" {
+                return (200, [:], Data(#"{"access_token":"access-test","expires_in":3600}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files" {
+                return (200, [:], Data(#"{"files":[{"id":"file-1"}]}"#.utf8))
+            }
+            if request.httpMethod == "GET", url.path == "/drive/v3/files/file-1" {
+                return (200, ["ETag": "\"v1\""], Data(newer.utf8))
+            }
+            if request.httpMethod == "PATCH" || request.httpMethod == "POST" {
+                writes += 1
+            }
+            return (404, [:], Data())
+        }
+
+        do {
+            _ = try await sync.sync(local: state(["n"]))
+            XCTFail("A newer copy must stop the sync")
+        } catch {
+            // The Kotlin exception crosses as an NSError; either way the sync stopped.
+            XCTAssertTrue((error as NSError).userInfo["KotlinException"] is SyncUnreadableException
+                || error is SyncUnreadableException)
+        }
+        XCTAssertEqual(writes, 0)
+    }
+}
+
+private func md5(_ text: String) -> String {
+    Insecure.MD5.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+}
+
+/// The JSON part of a multipart upload, which is what Drive stores.
+private func jsonPart(of body: Data) -> String {
+    let text = String(decoding: body, as: UTF8.self)
+    guard let start = text.range(of: "Content-Type: application/json\r\n\r\n") else { return "" }
+    let rest = text[start.upperBound...]
+    guard let end = rest.range(of: "\r\n--") else { return "" }
+    return String(rest[..<end.lowerBound])
+}

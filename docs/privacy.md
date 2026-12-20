@@ -44,10 +44,10 @@ betikler engellenir.
 
 ## İsteğe bağlı Google Drive eşitlemesi
 
-Drive eşitlemesi yalnız Android'de bulunur; varsayılan olarak kapalıdır ve siz "Bağlan"
+Drive eşitlemesi Android'de ve iPhone/iPad'de bulunur; varsayılan olarak kapalıdır ve siz "Bağlan"
 deyip Google'da izin verene kadar hiçbir şey gönderilmez. Bağlandıktan sonra uygulama açılırken, uygulamadan çıkarken ve
 "Şimdi eşitle" dediğinizde kendiliğinden eşitler. Bağlanırken Fumiha, Google'ın
-tarayıcıdaki onay ekranını açar ve yalnız
+tarayıcıdaki onay ekranını açar (iPhone ve iPad'de sistemin oturum açma sayfası) ve yalnız
 `https://www.googleapis.com/auth/drive.appdata` (`drive.appdata`) iznini ister. Bu izin,
 Drive'ınızdaki **gizli uygulama klasörüne** (`appDataFolder`) erişir; Fumiha bu klasörün
 dışındaki hiçbir dosyayı görmez ve bu klasör yalnız uygulamaya görünür.
@@ -62,9 +62,10 @@ Kitap dosyaları, ses modelleri ve sözlükler eşitlenmez; her cihazda kalır. 
 Drive kotanızda durur ve Google'ın kendi hizmet şartlarına tabidir. Geliştiricinin bu
 dosyaya erişimi yoktur.
 
-Kalıcı Google oturum belirteci (refresh token) cihazda Android Keystore içindeki bir
-anahtarla şifrelenerek (AES-GCM) saklanır; kısa ömürlü erişim belirteci uygulamanın özel
-alanında tutulur. "Ayarlar → Eşitleme → Bağlantıyı kes ve sil" hem Drive'daki kopyayı
+Kalıcı Google oturum belirteci (refresh token) Android'de Keystore içindeki bir anahtarla
+şifrelenerek (AES-GCM), iPhone ve iPad'de ise yalnız o cihazda okunabilen bir Keychain
+kaydı olarak saklanır; kısa ömürlü erişim belirteci de aynı korumayla tutulur.
+Ayarlar → Eşitleme → "Bağlantıyı kes ve sil" hem Drive'daki kopyayı
 siler hem de Fumiha'nın iznini geri alır. Bu işlem internet bağlantısı ister; bağlantı
 yoksa cihaz hesabı unutur ama Drive'daki kopya ve izin kalabilir. O durumda kopyayı
 Google Drive ayarlarından (Uygulamaları yönet → Fumiha → Gizli uygulama verilerini sil),
@@ -73,7 +74,8 @@ izni Google Hesabı'ndan kaldırın.
 ## İsteğe bağlı iCloud eşitlemesi
 
 iCloud eşitlemesi yalnız Apple cihazlarında ve cihaz iCloud'a giriş yapmışsa görünür;
-siz açana kadar kapalıdır. Açtığınızda Google Drive
+siz açana kadar kapalıdır. iPhone ve iPad'de iCloud ile Google Drive'dan yalnız biri açık
+olabilir; birini seçtiğinizde öteki kapanır (kopyası silinmeden kalır). Açtığınızda Google Drive
 eşitlemesiyle aynı içeriği taşıyan tek bir dosya, Fumiha'nın kendi iCloud kapsayıcısında
 (`iCloud.io.github.zaryob.fumiha`) ve Dosyalar uygulamasında görünmeyen bir klasörde
 tutulur. Veri Apple'ın iCloud hizmetinde, Apple'ın kendi şartlarına tabidir; geliştirici

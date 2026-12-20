@@ -35,7 +35,18 @@
 				<string>fumiha</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.zaryob.fumiha.google</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- The iOS OAuth client's reversed id; empty until FUMIHA_GOOGLE_IOS_URL_SCHEME is set. -->
+				<string>$(FUMIHA_GOOGLE_IOS_URL_SCHEME)</string>
+			</array>
+		</dict>
 	</array>
+	<key>FumihaGoogleIOSClientID</key>
+	<string>$(FUMIHA_GOOGLE_IOS_CLIENT_ID)</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

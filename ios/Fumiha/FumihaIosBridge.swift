@@ -184,10 +184,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     private let icloud = ICloudSync()
+    private let drive = DriveSync()
     private var nearbySender: NearbyShare.Sender?
     private var spokenHistory = SpokenSentenceHistory()
     private var sleepChapter: Int?
-    private var icloudSyncing = false
+    private var syncing = false
     private var pickerMode: PickerMode?
 
     private var sessionBookId: String?
@@ -257,11 +258,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if let bridge = self {
                     bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
                     // What was read and marked here reaches the other devices when the app is left.
-                    bridge.syncICloud(quiet: true)
+                    bridge.syncNow(quiet: true)
                 }
             }
         }
-        startICloudSync()
+        startSync()
         if enableWatchRemote {
             WatchRemoteBridge.shared.activate { [weak self] command in
                 self?.handleWatchRemoteCommand(command) ?? .empty
@@ -741,42 +742,55 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
-    // MARK: - iCloud sync
+    // MARK: - Sync
 
     private func showSyncState() {
-        let last = icloud.lastSync.map { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .short) } ?? ""
+        let icloudLast = icloud.lastSync.map { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .short) } ?? ""
+        let driveLast = drive.lastSync.map { DateFormatter.localizedString(from: $0, dateStyle: .short, timeStyle: .short) } ?? ""
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
             state: controller.currentState(),
             updates: [
+                "sync.available": drive.available,
+                "sync.connected": drive.active,
+                "sync.last": driveLast,
                 "sync.icloud.available": icloud.available,
                 "sync.icloud.on": icloud.enabled,
                 // Asked once, and only while there is somewhere to sync to and nothing is connected.
-                "sync.offer": icloud.available && !icloud.enabled && !defaults.bool(forKey: "sync.offered"),
-                "sync.icloud.last": last,
+                "sync.offer": (drive.available || icloud.available) && !drive.active && !icloud.enabled && !defaults.bool(forKey: "sync.offered"),
+                "sync.icloud.last": icloudLast,
             ]
         ))
     }
 
-    /// Learns whether iCloud can be reached, then syncs if the reader turned it on.
-    func startICloudSync() {
+    /// Learns whether iCloud can be reached, then syncs with whichever provider is on.
+    func startSync() {
         let icloud = icloud
         Task { @MainActor in
             await Task.detached(priority: .utility) { icloud.probe() }.value
             showSyncState()
-            syncICloud(quiet: true)
+            syncNow(quiet: true)
         }
     }
 
-    /// Syncs now; `quiet` for the automatic syncs, which say nothing and come no closer than a minute.
-    func syncICloud(quiet: Bool) {
-        guard icloud.enabled, !icloudSyncing else { return }
+    /// Syncs with the provider that is on; `quiet` for the automatic syncs, which say nothing and
+    /// come no closer than a minute.
+    func syncNow(quiet: Bool) {
+        if drive.active {
+            syncDrive(quiet: quiet)
+        } else {
+            syncICloud(quiet: quiet)
+        }
+    }
+
+    private func syncICloud(quiet: Bool) {
+        guard icloud.enabled, !syncing else { return }
         if quiet, let last = icloud.lastSync, Date().timeIntervalSince(last) < 60 { return }
-        icloudSyncing = true
+        syncing = true
         if !quiet { showMessage(String(localized: "Syncing with iCloud…")) }
         let store = store
         let icloud = icloud
         Task { @MainActor in
-            defer { icloudSyncing = false }
+            defer { syncing = false }
             // Read on the main thread, where the profile lives; plain values cross to the sync.
             let sent = syncedProfile(from: controller.currentState())
             do {
@@ -796,6 +810,38 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 showMessage(String(localized: "Fumiha cannot read the copy in iCloud; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed."))
             } catch {
                 if !quiet { showMessage(String(localized: "iCloud sync did not work. Check that iCloud Drive is on and try again.")) }
+            }
+            showSyncState()
+        }
+    }
+
+    /// The same sync over Drive, with the same shared merge: the file is the one Android writes, so
+    /// a phone and a tablet on one Google account keep a single copy.
+    private func syncDrive(quiet: Bool) {
+        guard drive.active, !syncing else { return }
+        if quiet, let last = drive.lastSync, Date().timeIntervalSince(last) < 60 { return }
+        syncing = true
+        if !quiet { showMessage(String(localized: "Syncing with Google Drive…")) }
+        let store = store
+        let drive = drive
+        Task { @MainActor in
+            defer { syncing = false }
+            let sent = syncedProfile(from: controller.currentState())
+            do {
+                let brought = try await Task.detached(priority: .utility) {
+                    let local = try store.syncState(profile: sent?.kotlin)
+                    let pending = try await drive.sync(local: local)
+                    try store.applySync(local: local.library, merged: pending.merged.library)
+                    try drive.accept(pending)
+                    return pending.merged.profile.map { SyncedProfile($0) }
+                }.value
+                applySyncedProfile(brought, sent: sent)
+                refreshCatalog()
+                if !quiet { showMessage(String(localized: "Synced with Google Drive")) }
+            } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
+                showMessage(String(localized: "Fumiha cannot read the copy in Google Drive; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed."))
+            } catch {
+                if !quiet { showMessage(String(localized: "Google Drive sync did not work. Check your connection and try again.")) }
             }
             showSyncState()
         }
@@ -1293,11 +1339,49 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             case "later":
                 defaults.set(true, forKey: "sync.offered")
                 showSyncState()
+            case "drive":
+                defaults.set(true, forKey: "sync.offered")
+                if drive.connected {
+                    // Connected before: choosing Drive again needs no browser.
+                    drive.chooseDrive(icloud)
+                    showSyncState()
+                    syncDrive(quiet: false)
+                } else if let anchor = topViewController()?.view.window {
+                    Task { @MainActor in
+                        do {
+                            try await drive.signIn(presentationAnchor: anchor)
+                            // Only now is Drive the provider; a cancelled sign-in leaves iCloud as it was.
+                            drive.chooseDrive(icloud)
+                            showSyncState()
+                            syncDrive(quiet: false)
+                        } catch {
+                            showMessage(String(localized: "Google sign-in did not finish. Try again."))
+                        }
+                    }
+                }
+            case "driveForget":
+                // The copy in Drive cannot be brought back, so one tap is not enough to delete it.
+                let alert = UIAlertController(
+                    title: String(localized: "Delete the copy in Google Drive?"),
+                    message: String(localized: "Sync is turned off and the copy in Google Drive is deleted. What is on this device stays. This cannot be undone."),
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: String(localized: "Keep"), style: .cancel))
+                alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    let drive = self.drive
+                    Task { @MainActor in
+                        await drive.disconnectAndDelete()
+                        self.showMessage(String(localized: "Sync is off; the copy in Google Drive is deleted."))
+                        self.showSyncState()
+                    }
+                })
+                topViewController()?.present(alert, animated: true)
             case "icloud":
                 defaults.set(true, forKey: "sync.offered")
-                icloud.enabled = true
+                drive.chooseICloud(icloud)
                 showSyncState()
-                syncICloud(quiet: false)
+                syncNow(quiet: false)
             case "icloudForget":
                 // The copy in iCloud cannot be brought back, so one tap is not enough to delete it.
                 let alert = UIAlertController(

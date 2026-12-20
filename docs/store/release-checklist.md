@@ -81,6 +81,17 @@ işleridir; sırayla yapılır.
 7. [ ] Gerçek cihazda, imzalı release yapısıyla deneyin: Ayarlar → Eşitleme → **Bağlan**
        (tarayıcıdan uygulamaya dönüyor), **Şimdi eşitle**, ikinci cihazda görünüyor,
        **Bağlantıyı kes ve sil** (Drive'daki kopya ve Google Hesabı'ndaki izin gidiyor).
+8. [ ] **iOS için ayrı bir istemci:** Google Cloud Console → Credentials → Create
+       credentials → OAuth client ID → tür **iOS**, bundle id `io.github.zaryob.fumiha`.
+       Konsolun gösterdiği **client id** ile **iOS URL scheme** (ters çevrilmiş kimlik)
+       değerlerini depoya girmeyen `ios/FumihaLocal.xcconfig` dosyasına yazın:
+       `FUMIHA_GOOGLE_IOS_CLIENT_ID` ve `FUMIHA_GOOGLE_IOS_URL_SCHEME`. Dosya yoksa ya da
+       bu iki değer boşsa iPhone/iPad'de Drive seçeneği görünmez; `version.xcconfig` dosyayı
+       varsa içeri alır ve `Info.plist`'e geçirir. Aynı Drive API ve `drive.appdata`
+       kapsamı kullanılır.
+9. [ ] iPhone/iPad'de deneyin: Ayarlar → Eşitleme → **Google Drive → Bağlan** (sistem
+       oturum açma sayfasından uygulamaya dönüyor), **Şimdi eşitle**, Android'le aynı
+       hesapta tek kopya, **Bağlantıyı kes ve sil**.
 
 #### 2. iCloud — **Karar verildi:** 1.0.0'da iCloud eşitlemesi görünür; yetki ve kapsayıcı `Fumiha.entitlements` içinde
 
@@ -172,8 +183,9 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
       katılıyor; `CHANGE_NETWORK_STATE`), iPhone ↔ iPad (Multipeer), Android → iPhone
       (iPhone geçici ağa katılıyor; Hotspot Configuration yetkisi).
 - [ ] Calibre: HTTP ve HTTPS sunucu; kimlik doğrulamalı sunucu.
-- [ ] Drive eşitleme (Android): bağlan, eşitle, ikinci cihazda gör, bağlantıyı kes ve sil.
+- [ ] Drive eşitleme (Android ve iOS): bağlan, eşitle, ikinci cihazda gör, bağlantıyı kes ve sil.
 - [ ] iCloud eşitleme (iOS, iCloud'a giriş yapmış cihaz): aç, eşitle, kapat ve sil.
+- [ ] iOS'ta sağlayıcı seçimi: Drive açıkken iCloud'u açınca Drive kapanıyor; tersi de öyle.
 - [ ] Yedek al / geri yükle.
 - [ ] Dil değiştir: TR, EN, JA; eksik metin yok.
 
@@ -223,8 +235,9 @@ xcodebuild -project ios/Fumiha.xcodeproj -scheme Fumiha -configuration Release \
       - Hesap ve giriş yok.
       - Yerel ağ izni Calibre sunucusu ve yakındaki cihaza kitap gönderme içindir.
       - Sesli okuma arka planda `audio` modunu kullanır.
-      - iCloud eşitlemesi isteğe bağlıdır ve cihaz iCloud'a giriş yapmışsa görünür;
-        Drive eşitlemesi iOS'ta yoktur.
+      - iCloud ve Google Drive eşitlemesi isteğe bağlıdır; cihaz iCloud'a giriş
+        yapmışsa iCloud, istemci kimliği ayarlıysa Drive görünür. İkisinden yalnız biri
+        açık olabilir.
       - Hotspot Configuration yalnız, kitabı gönderen Android telefonun geçici ağına
         kullanıcının onayıyla bir kez katılmak içindir.
 - [ ] TestFlight'ta 1.0.0 doğrulandı.

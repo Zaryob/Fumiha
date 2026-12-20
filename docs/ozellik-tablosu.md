@@ -69,7 +69,7 @@ Fumiha'nın iki uygulamasında neyin olduğu, neyin eksik ya da farklı olduğu.
 | Ana ekran widget'ı | Var | Var | iOS WidgetKit. |
 | Kilit ekranı / Akıllı Yığın widget'ı | Yok | Var | |
 | Saat uygulaması (sayfa çevirme, istatistik, komplikasyon) | Yok | Var | Apple Watch. |
-| Eşitleme | Var | Var | Android'de kullanıcının Google Drive'ı, iOS'ta iCloud. Sunucu yok. |
+| Eşitleme | Var | Var | Kullanıcının kendi Google Drive'ı (Android ve iOS) ya da iCloud (iOS); ikisinden yalnız biri. Sunucu yok. |
 | Yakındaki cihaza kitap gönderme | Var | Var | QR kodla; iPhone ile iPad arasında Multipeer, Android'e onun açtığı geçici ağla. |
 | `fumiha://` bağlantıları | Var | Var | |
 | Paylaşım menüsünden kitap açma | Var | Var | |

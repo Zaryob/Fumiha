@@ -2,3 +2,11 @@
 // Android app and Xcode for the iPhone and Watch apps. The code counts up with every release.
 FUMIHA_VERSION_NAME = 1.0.4
 FUMIHA_VERSION_CODE = 72
+
+// Optional Google Drive sync on iPhone and iPad. The iOS OAuth client's id and its URL scheme
+// (the reversed id) go in ios/FumihaLocal.xcconfig, which is git-ignored like Android's
+// local.properties; without them the Drive option stays hidden.
+FUMIHA_GOOGLE_IOS_CLIENT_ID =
+// A harmless placeholder until set, so the app never ships an empty URL scheme.
+FUMIHA_GOOGLE_IOS_URL_SCHEME = fumiha-drive-unset
+#include? "ios/FumihaLocal.xcconfig"
