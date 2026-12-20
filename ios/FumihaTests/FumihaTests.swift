@@ -1411,6 +1411,12 @@ final class FumihaTests: XCTestCase {
         XCTAssertTrue(opened.pageText(at: 0).contains("İstanbul sabahında"))
     }
 
+    func testPlainTextSkipsTheHead() {
+        let html = "<html><head><title>Bölüm 1</title><style>p{}</style></head><body><h2>Bölüm 1</h2><p>Bir cümle.</p></body></html>"
+        XCTAssertEqual(HtmlTextExtractor.extractPlainText(from: html), "Bölüm 1\nBir cümle.")
+        XCTAssertEqual(HtmlTextExtractor.extractPlainText(from: "<p>Yalnız metin.</p>"), "Yalnız metin.")
+    }
+
     func testImportTxtFb2AndCbzBooksAndRenderFixedPages() async throws {
         // TXT
         let txtURL = tempRoot.appending(path: "notes.txt")

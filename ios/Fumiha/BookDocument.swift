@@ -1527,6 +1527,7 @@ private enum MobiParser {
 enum HtmlTextExtractor {
     static func extractPlainText(from html: String) -> String {
         var text = html
+        text = text.replacingOccurrences(of: "(?is)<head[^>]*>.*?</head>", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "(?is)<(script|style)[^>]*>.*?</\\1>", with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: "(?i)</(p|div|h[1-6]|li|tr|blockquote|section)>|<br\\s*/?>", with: "\n", options: .regularExpression)
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
