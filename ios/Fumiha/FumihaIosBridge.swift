@@ -997,10 +997,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 height2: Float(last.height * scale))
         }
 
-        host.onFlowSelection = { [weak self, weak host] text, offset in
-            guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden, !text.isEmpty else { return }
+        host.onFlowSelection = { [weak self, weak host] text, offset, bottom in
+            guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
             let state = self.controller.currentState()
             let mode = state.s(path: "r.tool.mode", default: "")
+            if text.isEmpty {
+                // The words were let go: the tools that belonged to them close, and a page turn
+                // is left for the next tap.
+                self.controller.flowSelectionBottom = nil
+                if mode == "selection" {
+                    _ = self.handleAnnotationAction(command: "dismissTool", payload: "", state: state)
+                }
+                return
+            }
+            self.controller.flowSelectionBottom = KotlinFloat(value: Float(bottom))
             if mode.isEmpty || mode == "selection" {
                 self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                     "r.tool.mode": "selection", "r.tool.id": "", "r.tool.flowOffset": offset, "r.ttsHere": true,
@@ -1012,6 +1022,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         host.onTap = { [weak self] point, size in
             guard let self, size.width > 0, size.height > 0 else { return }
+            let state = self.controller.currentState()
+            // A tap while a tool is open closes it; it does not turn the page underneath.
+            if !state.s(path: "r.tool.mode", default: "").isEmpty {
+                self.controller.dispatch(action: "dismissTool")
+                return
+            }
             let zone = TouchZonesKt.touchZoneIndex(
                 xFraction: Float(point.x / size.width),
                 yFraction: Float(point.y / size.height)
@@ -1619,7 +1635,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let position = BookSpeaker.StartPosition(quote: text, offset: offset)
             _ = handleAnnotationAction(command: "dismissTool", payload: "", state: state)
             speaker.start(source: source, page: page, pages: Int(state.document.pages),
-                          title: book.title, from: position)
+                          title: book.title, from: position, artwork: speechArtwork(for: book))
             return true
         case "ttsPause":
             speaker.togglePause()
@@ -3611,7 +3627,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         spokenHistory.reset()
         let state = controller.currentState()
         speaker.start(source: source, page: Int(state.i(path: "r.page", default: 1)),
-                      pages: Int(state.document.pages), title: book.title)
+                      pages: Int(state.document.pages), title: book.title, artwork: speechArtwork(for: book))
+    }
+
+    /// The cover file the library shows for this book, read off the main thread. A book without
+    /// one gets the plain cover the library draws.
+    private func speechArtwork(for book: Book) -> BookSpeaker.ArtworkSource {
+        let coverURL = store.cover(book)
+        return BookSpeaker.ArtworkSource(key: book.id) {
+            try? Data(contentsOf: coverURL)
+        }
     }
 
     private func syncSpeech() {
@@ -4380,6 +4405,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let wasTranslating = prevMode == "translate"
             if prevMode == "relink" { pendingRelink = nil }
             if wasTranslating { translateTask?.cancel() }
+            controller.flowSelectionBottom = nil
             clearTextSelection()
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.tool.mode": "",

@@ -1,5 +1,6 @@
 import FumihaKit
 import JavaScriptCore
+import MediaPlayer
 import PDFKit
 import UIKit
 import CryptoKit
@@ -1910,6 +1911,175 @@ final class FumihaTests: XCTestCase {
     }
 
     @MainActor
+    func testFlowChapterFromFilePaginatesAcrossScreens() async throws {
+        let dir = tempRoot.appending(path: "flow-file")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "ch1.xhtml")
+        let paragraphs = (0..<40)
+            .map { _ in "<p>The morning ferry left the pier while the gulls followed it across the water.</p>" }
+            .joined()
+        try ("""
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE html>
+            <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter 1</title></head>
+            <body><h2>Chapter 1</h2>\(paragraphs)</body></html>
+            """)
+            .write(to: file, atomically: true, encoding: .utf8)
+        let chapter = FlowChapter(index: 0, title: "A", html: "", plainText: "",
+                                  baseURL: dir, fileURL: file)
+        let book = FlowBook(title: "Demo", author: "", language: "en", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: dir)
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 393, height: 700))
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "file", style: .default)
+        for _ in 0..<200 where view.pageCount <= 1 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertGreaterThan(view.pageCount, 1)
+    }
+
+    /// A selection reports how far down the page it reaches, so the tools can stay off its end handle.
+    @MainActor
+    func testFlowSelectionReportsItsBottom() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+        let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap bir satır</p>",
+                                  plainText: "kitap bir satır", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+        var selection: (String, Int32, CGFloat)?
+        view.onSelectionChange = { text, offset, bottom in selection = (text, offset, bottom) }
+        view.load(book: book, chapterIndex: 0, cacheKey: "bottom", style: .default)
+        for _ in 0..<200 where view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        _ = try await view.webView.evaluateJavaScript("""
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('p'));
+            window.getSelection().addRange(range);
+            """)
+        for _ in 0..<100 where selection == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let (text, _, bottom) = try XCTUnwrap(selection)
+        XCTAssertEqual(text, "kitap bir satır")
+        let lineBottom = try await view.webView.evaluateJavaScript("""
+            const probe = document.createRange();
+            probe.selectNodeContents(document.querySelector('p'));
+            probe.getBoundingClientRect().bottom;
+            """) as? Double
+        XCTAssertEqual(Double(bottom), try XCTUnwrap(lineBottom), accuracy: 2)
+    }
+
+    /// A selection dragged past the screen edge scrolls freely; the page only settles afterwards.
+    @MainActor
+    func testFlowPageSettlesAfterAScrollDragEndsNotDuringIt() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 500))
+        let paragraphs = (0..<40)
+            .map { _ in "<p>The morning ferry left the pier while the gulls followed it across the water.</p>" }
+            .joined()
+        let chapter = FlowChapter(index: 0, title: "A", html: "<p>Start.</p>\(paragraphs)",
+                                  plainText: "", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "en", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "settle", style: .default)
+        for _ in 0..<200 where view.pageCount <= 1 { try await Task.sleep(for: .milliseconds(25)) }
+        // The 400 ms fallback layout is the last thing that moves the page on its own.
+        try await Task.sleep(for: .milliseconds(900))
+        let start = try await view.webView.evaluateJavaScript("window.scrollX") as? Double
+        XCTAssertEqual(try XCTUnwrap(start), 0, accuracy: 1)
+
+        // Half a screen along, as a handle drag near the edge leaves it: it must not snap back
+        // while the finger is still down.
+        _ = try await view.webView.evaluateJavaScript("window.scrollTo(window.innerWidth / 2, 0)")
+        try await Task.sleep(for: .milliseconds(60))
+        let during = try await view.webView.evaluateJavaScript("window.scrollX") as? Double
+        XCTAssertEqual(try XCTUnwrap(during), 180, accuracy: 2)
+
+        // Left alone, it settles on the nearer screen.
+        for _ in 0..<100 where view.pageIndex != 1 { try await Task.sleep(for: .milliseconds(10)) }
+        let after = try await view.webView.evaluateJavaScript("window.scrollX") as? Double
+        XCTAssertEqual(try XCTUnwrap(after), 360, accuracy: 2)
+        XCTAssertEqual(view.pageIndex, 1)
+
+        // A page turn still works with nothing being dragged.
+        switch view.turn(by: -1) {
+        case .turned: break
+        default: XCTFail("the chapter has no previous screen")
+        }
+        let turned = try await view.webView.evaluateJavaScript("window.scrollX") as? Double
+        XCTAssertEqual(try XCTUnwrap(turned), 0, accuracy: 1)
+    }
+
+    /// A tap that closes a selection closes the tools with it; with nothing selected it turns the page.
+    @MainActor
+    func testFlowTapClosesSelectionInsteadOfTurningThePage() async throws {
+        let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
+        let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap bir satır</p>",
+                                  plainText: "kitap bir satır", baseURL: nil, fileURL: nil)
+        let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
+                            toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
+        var taps = 0
+        var cleared = 0
+        view.onTap = { _, _ in taps += 1 }
+        view.onSelectionChange = { text, _, _ in if text.isEmpty { cleared += 1 } }
+        view.layoutIfNeeded()
+        view.load(book: book, chapterIndex: 0, cacheKey: "tap", style: .default)
+        for _ in 0..<200 where view.webView.isLoading { try await Task.sleep(for: .milliseconds(25)) }
+        _ = try await view.webView.evaluateJavaScript("""
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('p'));
+            window.getSelection().addRange(range);
+            """)
+        try await Task.sleep(for: .milliseconds(100))
+
+        _ = try await view.webView.evaluateJavaScript("document.body.click()")
+        for _ in 0..<100 where cleared == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertGreaterThan(cleared, 0)
+        XCTAssertEqual(taps, 0, "a tap that closed a selection must not turn the page")
+
+        // With nothing selected the same tap is a page turn again.
+        _ = try await view.webView.evaluateJavaScript("""
+            window.getSelection().removeAllRanges();
+            document.body.click();
+            """)
+        for _ in 0..<100 where taps == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(taps, 1)
+    }
+
+    /// The lock screen card carries the book's cover when there is one.
+    func testNowPlayingInfoCarriesArtworkOnlyWhenThereIsOne() {
+        let artwork = MPMediaItemArtwork(boundsSize: CGSize(width: 10, height: 10)) { _ in UIImage() }
+        let withCover = BookSpeaker.nowPlayingInfo(title: "A", page: 1, pages: 2, rate: 1, artwork: artwork)
+        XCTAssertNotNil(withCover[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork)
+        let without = BookSpeaker.nowPlayingInfo(title: "A", page: 1, pages: 2, rate: 1, artwork: nil)
+        XCTAssertNil(without[MPMediaItemPropertyArtwork])
+    }
+
+    /// Reading a book with a cover puts that cover on the now playing card.
+    @MainActor
+    func testReadingPublishesTheCoverToNowPlaying() async throws {
+        let suiteName = "fumiha.test.artwork.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 420)).image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 420))
+        }
+        let data = try XCTUnwrap(cover.jpegData(compressionQuality: 0.9))
+        let speaker = BookSpeaker(defaults: defaults)
+        let source = StaticBookTextSource { _ in "One sentence to read aloud." }
+        speaker.start(source: source, page: 1, pages: 1, title: "Covered",
+                      artwork: .init(key: "artwork-test") { data })
+        var found = false
+        for _ in 0..<120 {
+            if let info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
+               info[MPMediaItemPropertyArtwork] is MPMediaItemArtwork {
+                found = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertTrue(found)
+        speaker.stop()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    @MainActor
     func testFlowSelectionHighlightsTheCorrectOccurrenceAcrossTextNodes() async throws {
         let view = FlowWebReaderView(frame: CGRect(x: 0, y: 0, width: 360, height: 640))
         let chapter = FlowChapter(index: 0, title: "A", html: "<p>kitap 📚 <em>ki</em>tap</p>",
@@ -1917,7 +2087,7 @@ final class FumihaTests: XCTestCase {
         let book = FlowBook(title: "A", author: "", language: "tr", chapters: [chapter],
                             toc: [], coverData: nil, isVerticalRTL: false, cacheDir: nil)
         var selection: (String, Int32)?
-        view.onSelectionChange = { selection = ($0, $1) }
+        view.onSelectionChange = { text, offset, _ in selection = (text, offset) }
         view.load(book: book, chapterIndex: 0, cacheKey: "flow", style: .default)
         for _ in 0..<200 where view.webView.isLoading {
             try await Task.sleep(for: .milliseconds(25))

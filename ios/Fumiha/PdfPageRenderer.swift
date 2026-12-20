@@ -537,7 +537,7 @@ final class ReaderPageHostView: UIView, UIScrollViewDelegate {
             flowWebView.onTap = onTap
         }
     }
-    var onFlowSelection: ((String, Int32) -> Void)? {
+    var onFlowSelection: ((String, Int32, CGFloat) -> Void)? {
         didSet {
             flowWebView.onSelectionChange = onFlowSelection
         }

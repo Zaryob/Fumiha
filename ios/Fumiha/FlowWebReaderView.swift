@@ -438,7 +438,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     let webView: WKWebView
     var onTap: ((CGPoint, CGSize) -> Void)?
-    var onSelectionChange: ((String, Int32) -> Void)?
+    /// The selected words, where they start, and how far down the page they reach in points.
+    var onSelectionChange: ((String, Int32, CGFloat) -> Void)?
     /// The screen of the chapter that is shown, counted from zero, and how many the chapter has.
     var onPages: ((Int, Int) -> Void)?
     /// A swipe across the page, as a number of pages forwards.
@@ -517,6 +518,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
             swipe.direction = direction
             swipe.delegate = self
+            // A selection handle is dragged with the same sideways motion as a swipe. Recognizing
+            // one must not cancel the touch the page is still following.
+            swipe.cancelsTouchesInView = false
             addGestureRecognizer(swipe)
         }
 
@@ -606,6 +610,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         loadedChapterKey = fullKey
         isPageLoaded = false
         isPaginated = false
+        webView.scrollView.isScrollEnabled = false
         pageIndex = 0
         pageCount = 1
         applyBackgroundColor(style)
@@ -673,6 +678,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
 
     func clearSelection() {
+        webView.scrollView.isScrollEnabled = false
         webView.evaluateJavaScript("window.getSelection()?.removeAllRanges()", completionHandler: nil)
     }
 
@@ -789,7 +795,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         } else if message.name == "fumihaSelection" {
             let text = (dict["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let offset = (dict["offset"] as? NSNumber)?.int32Value ?? -1
-            onSelectionChange?(text, offset)
+            let bottom = (dict["bottom"] as? NSNumber)?.doubleValue ?? -1
+            // A handle dragged past the edge scrolls the page through the scroll view, so it has
+            // to answer while words are selected; the page is settled into screens afterwards.
+            webView.scrollView.isScrollEnabled = !text.isEmpty
+            onSelectionChange?(text, offset, CGFloat(bottom))
         }
     }
 
@@ -1008,22 +1018,37 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
         window.addEventListener('resize', layout, false);
         // A link to a note, a sentence read aloud or a dragged selection leaves the page between
-        // two screens; it settles on the nearer one.
+        // two screens; it settles on the nearer one. The settle waits for the scrolling to stop:
+        // a handle dragged past the edge scrolls on purpose, and pulling the page to a whole screen
+        // under the finger would take the handle away from it in the middle of the drag.
+        var settleTimer = 0;
         window.addEventListener('scroll', function() {
             if (!laidOut || laidOut !== extent()) return;
             var at = Math.abs(vertical ? window.scrollY : window.scrollX);
             var nearest = Math.round(at / laidOut);
             if (Math.abs(at - nearest * laidOut) < 1 && nearest === page) return;
-            place(nearest);
-            mark();
-            report();
+            clearTimeout(settleTimer);
+            settleTimer = setTimeout(function() {
+                if (!laidOut || laidOut !== extent()) return;
+                var settledAt = Math.abs(vertical ? window.scrollY : window.scrollX);
+                var settledPage = Math.round(settledAt / laidOut);
+                if (Math.abs(settledAt - settledPage * laidOut) < 1 && settledPage === page) return;
+                place(settledPage);
+                mark();
+                report();
+            }, 200);
         }, false);
         // A page that never finishes loading is still shown, laid out once more if it can be.
         setTimeout(function() { layout(); veil(false); }, 400);
+        // A tap that closes a selection closes the tools with it; it does not turn the page.
         document.addEventListener('click', function(e) {
             if (e.target && e.target.closest && e.target.closest('a[href]')) return;
-            var sel = window.getSelection ? window.getSelection().toString().trim() : '';
-            if (sel.length > 0) return;
+            var sel = window.getSelection ? window.getSelection() : null;
+            if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) {
+                sel.removeAllRanges();
+                post('fumihaSelection', { text: '', offset: -1, bottom: -1 });
+                return;
+            }
             if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fumihaTap) {
                 window.webkit.messageHandlers.fumihaTap.postMessage({
                     x: e.clientX,
@@ -1033,9 +1058,19 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 });
             }
         }, false);
+        // The last line's bottom puts a selection's end handle where the tools must not sit.
+        function selectionBottom(range) {
+            var rects = range.getClientRects();
+            return rects.length ? rects[rects.length - 1].bottom : -1;
+        }
         document.addEventListener('selectionchange', function() {
             var sel = window.getSelection ? window.getSelection() : null;
-            if (!sel || sel.isCollapsed || !sel.rangeCount || !document.body) return;
+            if (!sel || !sel.rangeCount) return;
+            if (sel.isCollapsed || !document.body) {
+                // The words are gone; the reader closes the tools that were about them.
+                post('fumihaSelection', { text: '', offset: -1, bottom: -1 });
+                return;
+            }
             var range = sel.getRangeAt(0);
             var raw = range.toString();
             var text = raw.trim();
@@ -1047,7 +1082,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fumihaSelection) {
                 window.webkit.messageHandlers.fumihaSelection.postMessage({
                     text: text,
-                    offset: offset
+                    offset: offset,
+                    bottom: selectionBottom(range)
                 });
             }
         }, false);

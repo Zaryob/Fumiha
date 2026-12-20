@@ -1,8 +1,10 @@
 import AVFoundation
 import FumihaKit
+import ImageIO
 import MediaPlayer
 import NaturalLanguage
 import os
+import UIKit
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -57,6 +59,14 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     var voiceName: String { voice?.name ?? "" }
     private var commands: [(MPRemoteCommand, Any)] = []
     private var sessionActive = false
+    /// The cover the lock screen and Control Center show, and where the bytes for it come from.
+    struct ArtworkSource: Sendable {
+        let key: String
+        let load: @Sendable () async -> Data?
+    }
+    private var artworkSource: ArtworkSource?
+    private var artwork: MPMediaItemArtwork?
+    private var artworkTask: Task<Void, Never>?
     private(set) var paused = false
     private(set) var sleepMinutes = 0
     /// How loud the next sentence is, for the sleep timer's fade.
@@ -109,11 +119,13 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    func start(source: any BookTextReading, page: Int, pages: Int, title: String, from selection: StartPosition? = nil) {
+    func start(source: any BookTextReading, page: Int, pages: Int, title: String,
+               from selection: StartPosition? = nil, artwork: ArtworkSource? = nil) {
         stop()
         self.source = source
         self.pages = pages
         self.title = title
+        useArtwork(artwork)
         load(page, from: selection)
     }
 
@@ -488,15 +500,113 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         bind(center.stopCommand) { $0.stop() }
     }
 
+    /// Loads the new book's cover away from the main thread; the same book keeps the one it has.
+    private func useArtwork(_ source: ArtworkSource?) {
+        guard source?.key != artworkSource?.key else { return }
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkSource = source
+        artwork = nil
+        guard let source else {
+            publish()
+            return
+        }
+        artworkTask = Task { @MainActor [weak self] in
+            let data = await source.load()
+            let title = self?.title ?? ""
+            let picture = await Task.detached(priority: .utility) {
+                Self.artworkImage(data: data, title: title)
+            }.value
+            guard let self, !Task.isCancelled, self.artworkSource?.key == source.key,
+                  let picture else { return }
+            self.artwork = MPMediaItemArtwork(boundsSize: picture.image.size) { _ in picture.image }
+            self.publish()
+        }
+    }
+
+    /// A UIImage is immutable once it is built here, so it can be handed to the player.
+    private struct ArtworkImage: @unchecked Sendable {
+        let image: UIImage
+    }
+
+    /// Decodes the cover at no more than 600 pixels, or draws the same kind of plain cover
+    /// the library shows when the book has none.
+    private nonisolated static func artworkImage(data: Data?, title: String) -> ArtworkImage? {
+        if let data, let source = CGImageSourceCreateWithData(data as CFData, nil) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 600,
+            ]
+            if let cover = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                return ArtworkImage(image: UIImage(cgImage: cover))
+            }
+        }
+        return ArtworkImage(image: generatedArtwork(title: title))
+    }
+
+    /// The library's plain cover: paper, an ink frame and spine, and the title set in serif.
+    private nonisolated static func generatedArtwork(title: String) -> UIImage {
+        let size = CGSize(width: 432, height: 600)
+        let paper = UIColor(red: 0.965, green: 0.957, blue: 0.937, alpha: 1)
+        let ink = UIColor(red: 0.118, green: 0.114, blue: 0.106, alpha: 1)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            paper.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            ink.setStroke()
+            let frame = UIBezierPath(rect: CGRect(x: 10, y: 10, width: size.width - 20, height: size.height - 20))
+            frame.lineWidth = 3
+            frame.stroke()
+            let spine = UIBezierPath()
+            spine.move(to: CGPoint(x: 40, y: 10))
+            spine.addLine(to: CGPoint(x: 40, y: size.height - 10))
+            spine.lineWidth = 1.5
+            ink.withAlphaComponent(0.18).setStroke()
+            spine.stroke()
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: UIFont(name: "TimesNewRomanPSMT", size: 38) ?? UIFont.systemFont(ofSize: 38),
+                .foregroundColor: ink,
+                .paragraphStyle: paragraph,
+            ]
+            let text = (title.isEmpty ? "Fumiha" : title) as NSString
+            let area = text.boundingRect(
+                with: CGSize(width: size.width - 130, height: size.height * 0.6),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: attributes,
+                context: nil
+            )
+            text.draw(in: CGRect(x: 80, y: (size.height - area.height) / 2,
+                                 width: size.width - 130, height: area.height),
+                      withAttributes: attributes)
+        }
+    }
+
     private func publish() {
         if sessionActive {
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-                MPMediaItemPropertyTitle: title,
-                MPMediaItemPropertyAlbumTitle: "\(page) / \(pages)",
-                MPNowPlayingInfoPropertyPlaybackRate: paused ? 0 : speed,
-            ]
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = Self.nowPlayingInfo(
+                title: title, page: page, pages: pages,
+                rate: paused ? 0 : Float(speed), artwork: artwork
+            )
         }
         changed()
+    }
+
+    /// The lock screen's card: what is read, how far, and the book's cover when there is one.
+    nonisolated static func nowPlayingInfo(
+        title: String, page: Int, pages: Int, rate: Float, artwork: MPMediaItemArtwork?
+    ) -> [String: Any] {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyAlbumTitle: "\(page) / \(pages)",
+            MPNowPlayingInfoPropertyPlaybackRate: rate,
+        ]
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        return info
     }
 
     /// UTF-16 offsets line up with PDFKit selections, including Japanese and supplementary characters.

@@ -259,6 +259,10 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     internal val notebookHost = IosNotebookHost(scope, this) { notebookBackend }
 
     internal var handles by mutableStateOf<PdfHandles?>(null)
+    /// How far down the page a flowing selection reaches, in points, so the tools can stay off
+    /// the page's own end handle. Null when nothing is selected.
+    /// Set by the iOS bridge from the page's own selection message.
+    var flowSelectionBottom by mutableStateOf<Float?>(null)
 
     fun attachNotebookBackend(backend: FumihaIosNotebookBackend) {
         notebookBackend = backend
@@ -999,7 +1003,11 @@ private fun FumihaIosAppRoot(
                     SharedReaderToolDialog(
                         state = state,
                         dispatch = controller::dispatch,
-                        selectionBottomPx = handles?.let { origin.y + it.end.y },
+                        selectionBottomPx = handles?.let { origin.y + it.end.y }
+                            ?: controller.flowSelectionBottom?.let { origin.y + it },
+                        // A flowing page keeps the page's own selection handles under the tools, so
+                        // the screen must not swallow the touches that drag them.
+                        dismissOnBackgroundTap = !state.b("r.epub"),
                         dragHandle = dragQuote?.let { quote ->
                             {
                                 ScrapbookDragHandle(

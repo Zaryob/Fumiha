@@ -34,9 +34,84 @@ struct FumihaApp: App {
             }
             return bridge
         }
+        if ProcessInfo.processInfo.arguments.contains("-readerUITestFlow") {
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let store = BookStore(root: root.appending(path: "Books"))
+            let prefs = UserDefaults(suiteName: "FumihaReaderUITests")!
+            prefs.removePersistentDomain(forName: "FumihaReaderUITests")
+            let bridge = FumihaIosBridge(store: store, defaults: prefs)
+            Task { @MainActor in
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                let file = root.appending(path: "Flow.epub")
+                try Self.writeSampleEPUB(to: file)
+                _ = try await store.importBook(from: file)
+                bridge.refreshCatalog()
+                for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+                    try await Task.sleep(for: .milliseconds(30))
+                }
+                if let book = bridge.controller.currentState().books.first {
+                    bridge.controller.dispatch(action: "open:\(book.id)")
+                }
+            }
+            return bridge
+        }
         #endif
         return FumihaIosBridge(enableWatchRemote: true)
     }
+
+    #if DEBUG
+    /// A flowing book for the gesture tests, laid out over several screens.
+    @MainActor private static func writeSampleEPUB(to url: URL) throws {
+        let container = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+          <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+        </container>
+        """
+        let opf = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>Flowing Sample</dc:title><dc:creator>Fumiha</dc:creator><dc:language>en</dc:language>
+          </metadata>
+          <manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+            <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest>
+          <spine toc="ncx"><itemref idref="ch1"/></spine>
+        </package>
+        """
+        let ncx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
+          <navPoint id="p1" playOrder="1"><navLabel><text>Chapter 1</text></navLabel><content src="ch1.xhtml"/></navPoint>
+        </navMap></ncx>
+        """
+        let sentences = [
+            "The morning ferry left the pier while the gulls followed it across the water.",
+            "A small notebook waited on the bench beside the folded newspaper while the harbor slowly filled with light.",
+            "The town woke slowly, one window at a time, and the harbor bells answered.",
+            "She read the same line twice and then wrote a single word in the margin.",
+        ]
+        let paragraphs = (0..<40)
+            .map { "<p>\(sentences[$0 % sentences.count])</p>" }
+            .joined()
+        // The XHTML namespace is what makes WebKit treat the chapter as a page, not as a
+        // nameless XML document whose body the reader's script cannot find.
+        let chapter = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <!DOCTYPE html>
+        <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter 1</title></head>
+        <body><h2>Chapter 1</h2>\(paragraphs)</body></html>
+        """
+        let entries: [(name: String, data: Data)] = [
+            ("mimetype", Data("application/epub+zip".utf8)),
+            ("META-INF/container.xml", Data(container.utf8)),
+            ("OEBPS/content.opf", Data(opf.utf8)),
+            ("OEBPS/toc.ncx", Data(ncx.utf8)),
+            ("OEBPS/ch1.xhtml", Data(chapter.utf8)),
+        ]
+        try ZipArchive.createStoredArchive(entries: entries).write(to: url)
+    }
+    #endif
 
     var body: some Scene {
         WindowGroup {

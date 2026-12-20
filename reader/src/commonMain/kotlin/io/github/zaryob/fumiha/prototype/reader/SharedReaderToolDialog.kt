@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -157,6 +158,9 @@ fun SharedReaderToolDialog(
     state: UiState,
     dispatch: (String) -> Unit,
     selectionBottomPx: Float? = null,
+    // A page that answers touches itself (the flowing reader's own selection handles) keeps them:
+    // then the tools float over it without a full-screen layer to close them, and offer Close.
+    dismissOnBackgroundTap: Boolean = true,
     dragHandle: @Composable (() -> Unit)? = null,
 ) {
     val mode = state.s("r.tool.mode")
@@ -194,13 +198,16 @@ fun SharedReaderToolDialog(
         mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
     }
     if (mode == "selection" || mode == "annotation") {
+        val scrim = if (dismissOnBackgroundTap) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { dispatch("dismissTool") }
+        } else Modifier
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) { dispatch("dismissTool") }
+                .then(scrim)
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -217,6 +224,7 @@ fun SharedReaderToolDialog(
                 modifier = Modifier.align(if (above) Alignment.TopCenter else Alignment.BottomCenter),
                 dragHandle = dragHandle,
                 spokenNameLabel = spokenNameLabel,
+                showClose = !dismissOnBackgroundTap,
             )
         }
         return
@@ -517,6 +525,7 @@ fun SharedSelectionMenu(
     modifier: Modifier = Modifier,
     dragHandle: @Composable (() -> Unit)? = null,
     spokenNameLabel: String? = null,
+    showClose: Boolean = false,
 ) {
     val swatch = if (state.color) {
         SHARED_HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(SHARED_HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f)
@@ -530,6 +539,8 @@ fun SharedSelectionMenu(
             .background(Paper)
             .border(1.dp, Ink)
             .consumeBackgroundTaps()
+            // The words the tools act on, announced with them; the menu itself shows no excerpt.
+            .semantics { stateDescription = state.s("r.tool.text").take(200) }
             .testTag("selection-menu"),
     ) {
         Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -626,7 +637,11 @@ fun SharedSelectionMenu(
                     SharedSelectionListRow(stringResource(Res.string.tools_search_selection), "findSelection", dispatch)
                 }
                 if (spokenNameLabel != null) SharedSelectionListRow(spokenNameLabel, "ttsName", dispatch)
-                SharedSelectionListRow(stringResource(Res.string.tools_share_selection), "shareSelection", dispatch, lastRow = true)
+                SharedSelectionListRow(stringResource(Res.string.tools_share_selection), "shareSelection", dispatch,
+                    lastRow = !showClose)
+                // Without a full-screen layer to close the tools, the menu itself offers it.
+                if (showClose) SharedSelectionListRow(stringResource(Res.string.tools_close), "dismissTool", dispatch,
+                    lastRow = true)
             }
         }
     }
