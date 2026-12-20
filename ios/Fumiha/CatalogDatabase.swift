@@ -1350,6 +1350,8 @@ final class CatalogDatabase: @unchecked Sendable {
         return nil
     }
 
+    /// A page's share of its book, for a book with no reading position of its own: one never opened, or a legacy record.
+    /// The reader writes ReadingPosition.percent instead.
     static func progressForPage(_ page: Int, total: Int) -> Int {
         guard total > 0 else { return 0 }
         return max(0, min(100, Int(((Double(page) / Double(total)) * 100.0).rounded())))

@@ -1868,7 +1868,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             .trimmingCharacters(in: .whitespacesAndNewlines)
         var resolvedPage = page
         var resolvedPages = pages
-        var resolvedProgress = pages > 0 ? min(100, max(0, (page * 100) / pages)) : 0
+        var resolvedProgress = inReader ? max(0, min(100, Int(state.i(path: "r.progress", default: 0)))) : 0
 
         if !inReader {
             let candidate = bookById.values.max { a, b in
@@ -1887,9 +1887,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 title = recentTitle.isEmpty ? recent.filename : recentTitle
                 resolvedPage = max(1, recent.page)
                 resolvedPages = max(0, recent.pages)
-                resolvedProgress = recent.pages > 0
-                    ? min(100, max(0, (resolvedPage * 100) / recent.pages))
-                    : max(0, min(100, recent.progress ?? 0))
+                resolvedProgress = max(0, min(100, recent.progress ?? 0))
             }
         }
 
@@ -4398,7 +4396,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let pages = max(1, opened.pageCount)
         let currentPage = max(1, min(pages, Int(state.i(path: "r.page", default: 1))))
         let isFlow = !opened.isFixedLayout
-        let progress = Int(state.i(path: "r.progress", default: Int32((currentPage * 100) / pages)))
+        let progress = Int(state.i(path: "r.progress", default: 0))
         if !preserveReturn || bookMapReturnPage == nil {
             bookMapReturnPage = currentPage
         }
