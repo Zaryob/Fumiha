@@ -1,6 +1,8 @@
 import Foundation
 import FumihaKit
 
+extension CalibreUiFeed: @retroactive @unchecked Sendable {}
+
 /// Native iOS OPDS / Calibre Content Server client using `URLSession` and `XMLParser`.
 /// Network calls run ONLY when the user explicitly opens and connects to Calibre.
 enum CalibreClient {
