@@ -511,9 +511,20 @@ private fun toggle(path: String) = SettingControl.Switch(path)
 private fun options(path: String, vararg choices: Pair<String, String>) = SettingControl.Options(path, choices.toList())
 private fun number(path: String, min: Double, max: Double, step: Double) = SettingControl.Number(path, min, max, step)
 
+/** The device voice is stored as a marker; naming it here keeps it in the app's current language. */
+@Composable
+private fun voiceLabel(state: UiState): String {
+    val stored = state.s("r.voice.name")
+    return when {
+        stored == "device" -> tr("Cihaz sesi")
+        stored.isEmpty() -> tr("Otomatik")
+        else -> stored
+    }
+}
+
 @Composable
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
-    SettingsCategory("Kütüphane", buildList {
+    SettingsCategory("Kitaplık", buildList {
         add(SettingEntry("Tarama yolları", control = button(stringResource(Res.string.catalog_add_folder), "catalog:import")))
         state.catalog?.sources.orEmpty().forEach { source ->
             add(SettingEntry(source.name, bookCount(source.bookCount), button(tr("Kaldır"), "catalog:removeSource:${source.uri}")))
@@ -521,7 +532,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         add(SettingEntry(stringResource(Res.string.catalog_open_book_file),
             control = button(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")))
         add(SettingEntry(stringResource(Res.string.catalog_calibre), control = button(stringResource(Res.string.catalog_browse), "openCalibre")))
-        add(SettingEntry("Kütüphaneyi yenile", control = button("Yenile", "catalog:refresh")))
+        add(SettingEntry("Kitaplığı yenile", control = button("Yenile", "catalog:refresh")))
         add(SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")))
         add(SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")))
     }),
@@ -582,7 +593,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
     )),
     SettingsCategory("Sesli okuma", listOf(
         SettingEntry("Hız", control = number("r.speed", 0.5, 3.0, 0.1)),
-        SettingEntry("Ses", state.s("r.voice.name").ifEmpty { tr("Otomatik") }, button("Değiştir", "ttsVoices")),
+        SettingEntry("Ses", voiceLabel(state), button("Değiştir", "ttsVoices")),
     )),
     SettingsCategory("Sözlük ve notlar", buildList {
         add(SettingEntry(stringResource(Res.string.catalog_dictionary), stringResource(Res.string.catalog_dictionary_help),
@@ -638,11 +649,11 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
     )),
 ) else listOf(
     SettingsCategory(
-        "Kütüphane",
+        "Kitaplık",
         listOf(
             SettingEntry("Tarama yolları", tr("/Kitaplar, /İndirilenler"), button("Değiştir", "stub:Klasör seçici açılır")),
             SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")),
-            SettingEntry("Kütüphaneyi yenile", tr("Son tarama: bugün 09:14"), button("Yenile", "stub:Tarama arka planda başladı")),
+            SettingEntry("Kitaplığı yenile", tr("Son tarama: bugün 09:14"), button("Yenile", "stub:Tarama arka planda başladı")),
             SettingEntry("Kapakları yeniden oluştur", control = button("Oluştur", "stub:Kapaklar yeniden oluşturuluyor")),
             SettingEntry("Serbest kaydırma", tr("Kapalıyken liste ve ızgaralar sayfalıdır"), toggle("opt.freeScroll")),
             SettingEntry("Kaldırılan kitaplar", tr("3 kitap gizli"), button("Geri getir", "stub:Gizli kitaplar geri getirildi")),

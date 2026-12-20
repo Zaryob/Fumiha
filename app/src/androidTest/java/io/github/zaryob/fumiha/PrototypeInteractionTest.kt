@@ -28,7 +28,7 @@ class PrototypeInteractionTest {
         text("İçindekiler", "Contents").assertIsDisplayed()
         text("Görünüm", "Appearance").assertIsDisplayed()
         // The menu's bar lies over the page; opening it must not move or resize what is being read.
-        button("Kütüphane", "Library").assertIsDisplayed()
+        button("Kitaplık", "Library").assertIsDisplayed()
         val shell = compose.onNodeWithTag("prototype:reader").fetchSemanticsNode().boundsInRoot
         val page = compose.onNodeWithTag("reader").fetchSemanticsNode().boundsInRoot
         assertTrue(page.top == shell.top)

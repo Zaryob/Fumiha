@@ -10,8 +10,8 @@
     <string name="tools_names">Okunuşlar</string>
     <string name="tools_names_hint">Bir adı düzeltmek için kitapta seç, ··· menüsünden “Okunuşu düzelt”e dokun.</string>
     <string name="tools_relink_title">Alıntı kaynağını yeniden bağla</string>
-    <string name="tools_relink_missing">“%1$s” kitabı taşınmış, yeniden adlandırılmış veya silinmiş görünüyor. Kütüphaneden eşleşen bir kitap seçin veya dosyayı yeniden gösterin.</string>
-    <string name="tools_relink_matches">Kütüphane eşleşmeleri</string>
+    <string name="tools_relink_missing">“%1$s” kitabı taşınmış, yeniden adlandırılmış veya silinmiş görünüyor. Kitaplıktan eşleşen bir kitap seçin veya dosyayı yeniden gösterin.</string>
+    <string name="tools_relink_matches">Kitaplık eşleşmeleri</string>
     <string name="tools_relink_choose_file">Yeniden ilişkilendir / Dosya seç</string>
     <string name="tools_study_export_untitled">Çalışma Defteri</string>
     <string name="tools_pdf_reset_appearance">Bu PDF’nin görünümünü sıfırla</string>

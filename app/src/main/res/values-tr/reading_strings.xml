@@ -1,6 +1,6 @@
 <resources>
     <string name="catalog_access_error">Klasör okunamadı. Android’de erişimini kontrol edip tekrar dene.</string>
-    <string name="catalog_write_error">Kütüphane güncellenemedi.</string>
+    <string name="catalog_write_error">Kitaplık güncellenemedi.</string>
     <string name="document_open_error">Bu belge açılamadı.</string>
     <string name="document_cbr_compressed_error">Sıkıştırılmış CBR arşivleri özel UnRAR gerektirdiği için GPLv3 altında açılamaz.</string>
     <string name="document_drm_error">DRM korumalı bu kitap açılamaz.</string>

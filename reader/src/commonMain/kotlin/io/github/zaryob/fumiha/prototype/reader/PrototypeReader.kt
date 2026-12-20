@@ -744,7 +744,7 @@ private fun ReaderTopBar(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ReaderTopAction("back", "Kütüphane", "lib")
+        ReaderTopAction("back", "Kitaplık", "lib")
         // Open books sit side by side; the one being read is marked by a rule under its title.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
@@ -1108,7 +1108,7 @@ private fun ReaderError(state: UiState, modifier: Modifier) {
             Text(tr("Bu dosya açılamadı."), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(state.s("msg").ifEmpty { stringResource(Res.string.reader_broken_message) }, fontSize = 17.sp, textAlign = TextAlign.Center)
             MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                T("Kütüphaneye dön", "back")
+                T("Kitaplığa dön", "back")
                 T("Birlikte aç", if (live) "catalog:external:${state.i("r.book")}" else "stub:Yüklü okuyucular listelenir")
             }
         }
@@ -1239,7 +1239,14 @@ private fun SpeechOptions(state: UiState) {
                 Choice(label, "ttsSleep:$it", it == minutes)
             }, modifier)
         }
-        MenuListRow(label = stringResource(Res.string.tools_speech_voices), action = "ttsVoices", trailing = "${state.s("r.voice.name")} ›".trim(), lastRow = true)
+        // The device voice is stored as a marker; naming it here keeps it in the app's current language.
+        val stored = state.s("r.voice.name")
+        val voice = when {
+            stored == "device" -> tr("Cihaz sesi")
+            stored.isEmpty() -> tr("Otomatik")
+            else -> stored
+        }
+        MenuListRow(label = stringResource(Res.string.tools_speech_voices), action = "ttsVoices", trailing = "$voice ›", lastRow = true)
     }
 }
 

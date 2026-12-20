@@ -3250,7 +3250,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val name = when {
             fetch.bytes != null -> app.getString(R.string.tools_voice_downloading_short, (fetch.bytes * 100 / neuralVoice.downloadBytes).toInt())
             speaksNaturally() -> naturalVoiceName(chosen.removePrefix(NEURAL_VOICE).ifEmpty { neuralVoices.first() }).let { (label, number) -> app.getString(label, number) }
-            else -> app.getString(R.string.tools_voice_of_device)
+            // The screens localize this one; a stored string would keep the old language.
+            else -> DEVICE_VOICE
         }
         return arrayOf(
             "r.tool.voice" to when {

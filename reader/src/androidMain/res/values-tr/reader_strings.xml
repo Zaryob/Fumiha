@@ -10,7 +10,7 @@
     <string name="reader_crop_manual_odd">Elle kırpma · tek sayfa</string>
     <string name="reader_reading_time">bölümde 12 dk · kitapta 3 sa 20 dk</string>
     <string name="reader_battery" formatted="false">Pil %78</string>
-    <string name="reader_broken_message">Dosya bozuk, DRM korumalı veya desteklenmeyen bir biçimde.\nKütüphanedeki diğer kitapların etkilenmedi.</string>
+    <string name="reader_broken_message">Dosya bozuk, DRM korumalı veya desteklenmeyen bir biçimde.\nKitaplıktaki diğer kitapların etkilenmedi.</string>
     <string name="reader_return_position">Geldiğim yere dön (s. %1$d)</string>
     <string name="reader_bookmarks">Yer imleri (%1$d)</string>
     <string name="reader_notes">Notlar (%1$d)</string>
@@ -20,6 +20,7 @@
         <item quantity="other">%1$d çizgi · s. %2$d</item>
     </plurals>
     <string name="reader_you_are_here">buradasın · s. %1$d</string>
+    <string name="reader_you_are_here_position">buradasın · Konum %1$d</string>
     <string name="reader_sample_mark">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan…</string>
     <string name="reader_sample_sentence">Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi.</string>
     <string name="reader_note_title">Not ekle · s. %1$d</string>
@@ -166,7 +167,7 @@
     <string name="reader_compare_page">Karşılaştırma sayfası</string>
     <string name="reader_compare_bookmark">Karşılaştırma yer imi</string>
     <string name="reader_compare_error">Karşılaştırma belgesi açılamadı.</string>
-    <string name="reader_compare_no_pdf">Kütüphanede başka PDF yok.</string>
+    <string name="reader_compare_no_pdf">Kitaplıkta başka PDF yok.</string>
     <string name="reader_menu_navigate">Gezin</string>
     <string name="reader_menu_view">Görünüm</string>
     <string name="reader_menu_pen">Kalem</string>
@@ -235,7 +236,7 @@
     <string name="reader_pdf_reset_confirm">Bu PDF’nin görünümü sıfırlansın mı? Elle çizilen kırpma ve bölgeler de silinir.</string>
     <string name="reader_pdf_reset_folder_confirm">Klasörün ortak görünümü sıfırlansın mı?</string>
     <string name="reader_pdf_reset_do">Sıfırla</string>
-    <string name="reader_quick_title">Kayan araç çubuğu</string>
+    <string name="reader_quick_title">Hızlı çubuk</string>
     <string name="reader_quick_enable">Kalem düğmesi araç çubuğunu açsın</string>
     <string name="reader_quick_customize">Çubuktaki düğmeler</string>
     <string name="reader_quick_reset">Sıfırla</string>

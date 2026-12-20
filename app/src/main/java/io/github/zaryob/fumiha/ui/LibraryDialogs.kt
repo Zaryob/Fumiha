@@ -51,6 +51,7 @@ import io.github.zaryob.fumiha.data.Bookshelf
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.SortOrder
 import io.github.zaryob.fumiha.data.Source
+import io.github.zaryob.fumiha.prototype.ui.percent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -134,7 +135,7 @@ internal fun LibraryDialogs(
                 book.pages?.let { InfoLine("Pages", "$it") }
                 if (book.size > 0) InfoLine("Size", android.text.format.Formatter.formatFileSize(androidx.compose.ui.platform.LocalContext.current, book.size))
                 book.opened?.let { InfoLine("Last opened", DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))) }
-                book.progress?.let { InfoLine("Reading progress", "$it%") }
+                book.progress?.let { InfoLine("Reading progress", percent(it)) }
                 library.shelves.firstOrNull { it.id == book.shelfId }?.let { InfoLine("Bookshelf", it.name) }
             }
         }

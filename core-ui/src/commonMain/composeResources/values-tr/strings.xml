@@ -7,7 +7,7 @@
     <string name="p_kapat">Kapat</string>
     <string name="p_kaldir">Kaldır</string>
     <string name="p_geri">Geri</string>
-    <string name="p_kutuphane">Kütüphane</string>
+    <string name="p_kutuphane">Kitaplık</string>
     <string name="p_ayarlar">Ayarlar</string>
     <string name="p_ara">Ara</string>
     <string name="p_sec">Seç</string>
@@ -58,9 +58,9 @@
     <string name="p_okunmadi_yap">Okunmadı yap</string>
     <string name="p_bitti_isaretle">Bitti işaretle</string>
     <string name="p_paylas">Paylaş</string>
-    <string name="p_kutuphaneden_kaldir">Kütüphaneden kaldır</string>
+    <string name="p_kutuphaneden_kaldir">Kitaplıktan kaldır</string>
     <string name="p_dosyayi_sil">Dosyayı sil</string>
-    <string name="p_kutuphaneden_kaldirmak_dosyaya_dokunmaz_dosya">Kütüphaneden kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister.</string>
+    <string name="p_kutuphaneden_kaldirmak_dosyaya_dokunmaz_dosya">Kitaplıktan kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister.</string>
     <string name="p_eslesen_kitap_yok">Eşleşen kitap yok.</string>
     <string name="p_eslesen_vurgu_veya_not_yok">Eşleşen vurgu veya not yok.</string>
     <string name="p_kitaplar_baslik_yazar_dosya_adi">Kitaplar (başlık, yazar, dosya adı)</string>
@@ -88,7 +88,7 @@
     <string name="p_kitaplar_indirilenler">/Kitaplar, /İndirilenler</string>
     <string name="p_degistir">Değiştir</string>
     <string name="p_acilista_klasorleri_tara">Açılışta klasörleri tara</string>
-    <string name="p_kutuphaneyi_yenile">Kütüphaneyi yenile</string>
+    <string name="p_kutuphaneyi_yenile">Kitaplığı yenile</string>
     <string name="p_son_tarama_bugun_09_14">Son tarama: bugün 09:14</string>
     <string name="p_yenile">Yenile</string>
     <string name="p_kapaklari_yeniden_olustur">Kapakları yeniden oluştur</string>
@@ -196,8 +196,8 @@
     <string name="p_tek_sayfa">tek sayfa</string>
     <string name="p_bu_dosya_acilamadi">Bu dosya açılamadı.</string>
     <string name="p_dosya_bozuk_drm_korumali_veya_desteklenmeyen">Dosya bozuk, DRM korumalı veya desteklenmeyen bir biçimde.</string>
-    <string name="p_kutuphanedeki_diger_kitaplarin_etkilenmedi">Kütüphanedeki diğer kitapların etkilenmedi.</string>
-    <string name="p_kutuphaneye_don">Kütüphaneye dön</string>
+    <string name="p_kutuphanedeki_diger_kitaplarin_etkilenmedi">Kitaplıktaki diğer kitapların etkilenmedi.</string>
+    <string name="p_kutuphaneye_don">Kitaplığa dön</string>
     <string name="p_daralt">Daralt</string>
     <string name="p_hizli_cubugu_ac">Hızlı çubuğu aç</string>
     <string name="p_vurgula">Vurgula</string>
@@ -492,4 +492,5 @@
     <string name="p_yok">Yok</string>
     <string name="p_kaydir">Kaydır</string>
     <string name="p_kivir">Kıvır</string>
+    <string name="p_cihaz_sesi">Cihaz sesi</string>
 </resources>

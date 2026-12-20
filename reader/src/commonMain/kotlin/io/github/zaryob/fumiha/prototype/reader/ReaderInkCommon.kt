@@ -81,6 +81,7 @@ import io.github.zaryob.fumiha.prototype.ui.PaperInkPreview
 import io.github.zaryob.fumiha.prototype.ui.PaperInkStroke
 import io.github.zaryob.fumiha.prototype.ui.PaperLift
 import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.prototype.ui.percent
 import io.github.zaryob.fumiha.prototype.ui.PillShape
 import io.github.zaryob.fumiha.prototype.ui.T
 import io.github.zaryob.fumiha.prototype.ui.action
@@ -614,7 +615,7 @@ internal fun SplitPane(
             } else state.recent.filter { it.id != book.id }.take(6).forEach {
                 EntryRow(
                     it.t,
-                    "%${it.p}",
+                    percent(it.p),
                     if (state.catalog != null) "open:${it.id}" else "stub:“${it.t}” yan bölmede açılır",
                     "open",
                 )

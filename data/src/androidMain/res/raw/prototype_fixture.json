@@ -163,7 +163,7 @@
   },
   "tours": [
     {
-      "title": "Kütüphane · kapak ızgarası",
+      "title": "Kitaplık · kapak ızgarası",
       "state": {
         "screen": "library",
         "sheet": null,
@@ -329,7 +329,7 @@
       }
     },
     {
-      "title": "Kütüphane · liste",
+      "title": "Kitaplık · liste",
       "state": {
         "screen": "library",
         "sheet": null,

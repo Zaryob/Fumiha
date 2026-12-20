@@ -20,6 +20,7 @@
         <item quantity="other">%1$d strokes · p. %2$d</item>
     </plurals>
     <string name="reader_you_are_here">you are here · p. %1$d</string>
+    <string name="reader_you_are_here_position">you are here · Position %1$d</string>
     <string name="reader_sample_mark">Now the city was silent, like a weary old man…</string>
     <string name="reader_sample_sentence">Now the city was silent, like a weary old man struggling to wake from a long sleep.</string>
     <string name="reader_note_title">Add note · p. %1$d</string>
@@ -235,7 +236,7 @@
     <string name="reader_pdf_reset_confirm">Reset this PDF\'s appearance? Crop boxes and regions drawn by hand are removed too.</string>
     <string name="reader_pdf_reset_folder_confirm">Reset the appearance shared by this folder?</string>
     <string name="reader_pdf_reset_do">Reset</string>
-    <string name="reader_quick_title">Floating toolbar</string>
+    <string name="reader_quick_title">Quick toolbar</string>
     <string name="reader_quick_enable">Open the toolbar from the pen button</string>
     <string name="reader_quick_customize">Buttons on the toolbar</string>
     <string name="reader_quick_reset">Reset</string>

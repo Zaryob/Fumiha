@@ -578,7 +578,7 @@ private fun FrontLightSlider(state: UiState, channel: String, label: String) {
                 if (it != null) dispatch("boox:setLight:$channel:${it.toInt()}")
             })
         Box(Modifier.width(76.dp).height(48.dp).border(1.dp, Ink), contentAlignment = Alignment.Center) {
-            Text("${(shown * 100 / max).roundToInt()}%", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(percent((shown * 100 / max).roundToInt()), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         T("+", "boox:setLight:$channel:${(value + 1).coerceAtMost(max)}", Modifier.width(52.dp), horizontalPadding = 0.dp,
             disabled = value >= max)
@@ -992,9 +992,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             val here = listed.indexOfLast { it.page <= p }
             listed.mapIndexed { i, heading ->
                 val selected = i == here
+                // In a live EPUB a heading's page is a position, not a printed page, so its rows
+                // say "Konum 4" and the selected one says "buradasın · Konum 4".
                 val detail = when {
+                    live && state.b("r.epub") -> if (selected)
+                        stringResource(Res.string.reader_you_are_here_position, heading.page)
+                    else "${stringResource(Res.string.reader_epub_position)} ${heading.page}"
                     selected -> stringResource(Res.string.reader_you_are_here, heading.page)
-                    live && state.b("r.epub") -> "${stringResource(Res.string.reader_epub_position)} ${heading.page}"
                     else -> stringResource(Res.string.reader_page_short, heading.page)
                 }
                 val label = if (sections.isEmpty() || (heading.level == 0 && chapters.any { it.page == heading.page && it.title == heading.title })) {

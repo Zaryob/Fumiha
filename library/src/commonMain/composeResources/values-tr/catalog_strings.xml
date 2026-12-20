@@ -12,7 +12,7 @@
     <string name="catalog_empty">Kitaplarının bulunduğu klasörü ekle veya bir dosya seç.</string>
     <string name="lib_switch_to_list">Liste görünümü</string>
     <string name="lib_switch_to_covers">Kapak görünümü</string>
-    <string name="catalog_loading">Kütüphane yükleniyor…</string>
+    <string name="catalog_loading">Kitaplık yükleniyor…</string>
     <string name="catalog_favorites">Favoriler</string>
     <string name="catalog_favorite">Favorilere ekle</string>
     <string name="catalog_remove_favorite">Favorilerden çıkar</string>

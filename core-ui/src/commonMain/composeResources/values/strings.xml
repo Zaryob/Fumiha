@@ -492,4 +492,5 @@
     <string name="p_yok">None</string>
     <string name="p_kaydir">Slide</string>
     <string name="p_kivir">Curl</string>
+    <string name="p_cihaz_sesi">Device voice</string>
 </resources>

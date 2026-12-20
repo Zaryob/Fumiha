@@ -492,4 +492,5 @@
     <string name="p_yok">なし</string>
     <string name="p_kaydir">スライド</string>
     <string name="p_kivir">めくり</string>
+    <string name="p_cihaz_sesi">端末の声</string>
 </resources>

@@ -47,6 +47,7 @@ import io.github.zaryob.fumiha.data.BookLayout
 import io.github.zaryob.fumiha.data.Bookshelf
 import io.github.zaryob.fumiha.data.Folder
 import io.github.zaryob.fumiha.data.LibraryPreferences
+import io.github.zaryob.fumiha.prototype.ui.percent
 
 @Composable
 internal fun BookCard(
@@ -80,7 +81,7 @@ internal fun BookCard(
                     BookMeta(book)
                     if (preferences.layout == BookLayout.DETAILS) BookDetails(book)
                 }
-                if (book.progress != null) Text("${book.progress}%", style = BooxTypography.Label)
+                book.progress?.let { Text(percent(it), style = BooxTypography.Label) }
                 if (selected == null) {
                     BooxComponents.IconButton(BooxIcons.MORE, "Options for ${book.title}", onClick = onMenu)
                 } else {
@@ -205,9 +206,9 @@ internal fun BookMeta(book: Book, showFavorite: Boolean = true, showProgress: Bo
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (showProgress && book.progress != null) {
+        if (showProgress) book.progress?.let { progress ->
             Text(
-                "${book.progress}%", Modifier.semantics { contentDescription = "${book.progress} percent read" },
+                percent(progress), Modifier.semantics { contentDescription = "$progress percent read" },
                 style = BooxTypography.Small, color = BooxColors.SoftInk,
             )
         }
@@ -228,7 +229,7 @@ internal fun RecentBand(book: Book, showCovers: Boolean, model: LibraryViewModel
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Recently opened", style = BooxTypography.Label, color = BooxColors.Pine)
                 BookTitle(book, maxLines = 1)
-                if (book.progress != null) Text("${book.progress}% read", style = BooxTypography.Small, color = BooxColors.SoftInk)
+                book.progress?.let { Text("${percent(it)} read", style = BooxTypography.Small, color = BooxColors.SoftInk) }
             }
         }
         BooxComponents.IconButton(BooxIcons.RIGHT, "View recently opened books", onClick = onRecent)

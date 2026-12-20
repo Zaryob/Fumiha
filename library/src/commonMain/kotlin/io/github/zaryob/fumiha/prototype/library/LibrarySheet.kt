@@ -229,9 +229,9 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 stringResource(Res.string.lib_delete_one, book?.t.orEmpty())
             }
             Sheet(title, close, modifier) {
-                if (!live) LibraryText(tr("Kütüphaneden kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
+                if (!live) LibraryText(tr("Kitaplıktan kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
                 MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Kütüphaneden kaldır", if (live) "catalog:hide" else "stub:Kitap kütüphaneden kaldırıldı", icon = "books")
+                    T("Kitaplıktan kaldır", if (live) "catalog:hide" else "stub:Kitap kitaplıktan kaldırıldı", icon = "books")
                     if (!live) T("Dosyayı sil", "stub:Dosya silindi", icon = "trash")
                     T("Vazgeç", close)
                 }
