@@ -31,6 +31,7 @@
     <string name="p_taraniyor_132_500_dosya">Scanning · 132 / 500 files</string>
     <string name="p_taraniyor_132_500">Scanning · 132 / 500</string>
     <string name="p_bu_filtrelerle_eslesen_kitap_yok">No books match these filters.</string>
+    <string name="p_henuz_favori_kitap_yok">No favorite books yet.</string>
     <string name="p_filtreleri_temizle">Clear filters</string>
     <string name="p_yeni">New</string>
     <string name="p_bitti">Finished</string>

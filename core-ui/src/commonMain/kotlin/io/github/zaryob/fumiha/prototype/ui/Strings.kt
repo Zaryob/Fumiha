@@ -39,6 +39,7 @@ private val prototypeLabels: Map<String, StringResource> = mapOf(
     "Taranıyor · 132 / 500 dosya" to Res.string.p_taraniyor_132_500_dosya,
     "Taranıyor · 132 / 500" to Res.string.p_taraniyor_132_500,
     "Bu filtrelerle eşleşen kitap yok." to Res.string.p_bu_filtrelerle_eslesen_kitap_yok,
+    "Henüz favori kitap yok." to Res.string.p_henuz_favori_kitap_yok,
     "Filtreleri temizle" to Res.string.p_filtreleri_temizle,
     "Yeni" to Res.string.p_yeni,
     "Bu klasörde gösterilecek dosya yok." to Res.string.p_klasor_bos,

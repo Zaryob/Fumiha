@@ -593,6 +593,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                             }
                         }
                     }
+                    source == "favorites" && filters.isEmpty() -> LibraryEmpty("Henüz favori kitap yok.", bold = true)
                     else -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = filters.isNotEmpty())
                 }
             }
@@ -1045,7 +1046,11 @@ internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = fal
         } else {
             Column(horizontalAlignment = Alignment.End) {
                 LibraryText("${book.f} · ${book.fileSize()}", color = Ink)
-                val last = if (book.last < 999) pluralStringResource(Res.plurals.lib_days_ago, book.last, book.last) else tr("açılmadı")
+                val last = when {
+                    book.last >= 999 -> tr("açılmadı")
+                    book.last <= 0 -> tr("Bugün")
+                    else -> pluralStringResource(Res.plurals.lib_days_ago, book.last, book.last)
+                }
                 LibraryText("${bookProgress(book)} · $last", color = InkSecondary)
             }
         }
@@ -1257,4 +1262,6 @@ private fun bookProgress(book: DemoBook): String = when (book.p) {
     else -> stringResource(Res.string.lib_percent, book.p)
 }
 
-internal fun DemoBook.fileSize(): String = "${formatOneDecimal(mb)} MB"
+/** A small file in whole KB, so that it never reads as 0.0 MB. */
+internal fun DemoBook.fileSize(): String =
+    if (mb < 0.1) "${(mb * 1024).toInt().coerceAtLeast(1)} KB" else "${formatOneDecimal(mb)} MB"

@@ -31,6 +31,7 @@
     <string name="p_taraniyor_132_500_dosya">Taranıyor · 132 / 500 dosya</string>
     <string name="p_taraniyor_132_500">Taranıyor · 132 / 500</string>
     <string name="p_bu_filtrelerle_eslesen_kitap_yok">Bu filtrelerle eşleşen kitap yok.</string>
+    <string name="p_henuz_favori_kitap_yok">Henüz favori kitap yok.</string>
     <string name="p_filtreleri_temizle">Filtreleri temizle</string>
     <string name="p_yeni">Yeni</string>
     <string name="p_bitti">Bitti</string>

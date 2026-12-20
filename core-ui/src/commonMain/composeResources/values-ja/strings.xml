@@ -31,6 +31,7 @@
     <string name="p_taraniyor_132_500_dosya">スキャン中 · 132 / 500 ファイル</string>
     <string name="p_taraniyor_132_500">スキャン中 · 132 / 500</string>
     <string name="p_bu_filtrelerle_eslesen_kitap_yok">この条件に一致する本はありません。</string>
+    <string name="p_henuz_favori_kitap_yok">お気に入りの本はまだありません。</string>
     <string name="p_filtreleri_temizle">絞り込みを解除</string>
     <string name="p_yeni">新着</string>
     <string name="p_bitti">読了</string>
