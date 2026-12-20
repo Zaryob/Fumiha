@@ -2,6 +2,7 @@ import AVFoundation
 import FumihaKit
 import MediaPlayer
 import NaturalLanguage
+import os
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -11,6 +12,15 @@ import FoundationModels
 /// and falls back to the system's assistive and neural `AVSpeechSynthesizer` voices, sentence by sentence.
 @MainActor
 final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
+    private static let log = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "io.github.zaryob.fumiha",
+        category: "Speech"
+    )
+    /// Milliseconds since boot, so the gaps between log lines are plain numbers to subtract.
+    private static func logTime() -> String {
+        String(format: "%.3f", Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000)
+    }
+
     private let synthesizer = AVSpeechSynthesizer()
     private var utterance: AVSpeechUtterance?
     private var pending: Task<Void, Never>?
@@ -132,6 +142,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
 
     private func load(_ number: Int, backwards: Bool = false, from selection: StartPosition? = nil) {
         guard let source else { return }
+        Self.log.debug("load page \(number) t=\(Self.logTime(), privacy: .public)")
         cancelSentence()
         preparedSentences.removeAll(keepingCapacity: false)
         sentences = []
@@ -147,6 +158,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                         page = target
                         words = result
                         sentences = parts
+                        Self.log.debug("page \(target) ready t=\(Self.logTime(), privacy: .public)")
                         index = backwards ? parts.count - 1 : 0
                         if target == number, let selection, let start = selection.location(in: result.text),
                            let i = parts.firstIndex(where: { NSMaxRange($0) > start }) {
@@ -320,6 +332,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             let token = playbackToken
             let lang = detectedLanguage
             focus(page, words, range)
+            Self.log.debug("waiting for rewrite \(currentIdx) t=\(Self.logTime(), privacy: .public)")
             prepareTask?.cancel()
             prepareTask = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -380,6 +393,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         Task { @MainActor in
             guard let current = self.utterance, ObjectIdentifier(current) == id,
                   self.sentences.indices.contains(self.index) else { return }
+            Self.log.debug("start sentence \(self.index) t=\(Self.logTime(), privacy: .public)")
             self.focus(self.page, self.words, self.sentences[self.index])
         }
     }
@@ -388,6 +402,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         let id = ObjectIdentifier(utterance)
         Task { @MainActor in
             guard let current = self.utterance, ObjectIdentifier(current) == id else { return }
+            Self.log.debug("finish sentence \(self.index) t=\(Self.logTime(), privacy: .public)")
             self.utterance = nil
             self.index += 1
             if self.index < self.sentences.count { self.play() }
