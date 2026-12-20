@@ -776,7 +776,13 @@ final class FumihaTests: XCTestCase {
         let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { testDefaults.removePersistentDomain(forName: suiteName) }
 
-        let pdfURL = try makeSamplePDF(named: "speech-ai.pdf", pageCount: 1, title: "Sesli Test", author: nil)
+        let pdfURL = tempRoot.appending(path: "speech-ai.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 550)).writePDF(to: pdfURL) { ctx in
+            ctx.beginPage()
+            ("Birinci cümle burada. İkinci cümle burada. Üçüncü cümle burada." as NSString)
+                .draw(in: CGRect(x: 24, y: 40, width: 272, height: 400),
+                      withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
+        }
         let source = PDFTextSource(url: pdfURL)
 
         final class Box: @unchecked Sendable {
@@ -800,6 +806,8 @@ final class FumihaTests: XCTestCase {
         }
         XCTAssertFalse(focusedRanges.isEmpty)
         XCTAssertFalse(preparedInputs.snapshot().isEmpty)
+        // The first sentence is spoken plain; a reworded one is kept for a sentence further on.
+        XCTAssertFalse(try XCTUnwrap(preparedInputs.snapshot().first).contains("Birinci"))
         aiSpeaker.stop()
 
         // Unavailable / nil Apple Intelligence falls back cleanly to standard sentence-by-sentence mode.

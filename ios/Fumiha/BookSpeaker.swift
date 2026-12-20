@@ -21,11 +21,16 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         String(format: "%.3f", Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000)
     }
 
+    /// The pauses the voice takes around a sentence, short enough that reading stays continuous.
+    private static let pauseBeforeSentence: TimeInterval = 0
+    private static let pauseAfterSentence: TimeInterval = 0.06
+    private static let pauseAfterParagraph: TimeInterval = 0.2
+
     private let synthesizer = AVSpeechSynthesizer()
     private var utterance: AVSpeechUtterance?
     private var pending: Task<Void, Never>?
     private var prepareTask: Task<Void, Never>?
-    private var prefetchTask: Task<Void, Never>?
+    private var prefetchTasks: [Int: Task<Void, Never>] = [:]
     private var timer: Task<Void, Never>?
     private var source: (any BookTextReading)?
     private var page = 0
@@ -134,8 +139,8 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         pending = nil
         prepareTask?.cancel()
         prepareTask = nil
-        prefetchTask?.cancel()
-        prefetchTask = nil
+        for task in prefetchTasks.values { task.cancel() }
+        prefetchTasks.removeAll()
         utterance = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
@@ -328,22 +333,11 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                 prefetchNextSentence(after: index)
                 return
             }
-            let currentIdx = index
-            let token = playbackToken
-            let lang = detectedLanguage
+            // Waiting for the reworded sentence would leave a silence, so the plain one is spoken now
+            // and the rewrite is kept for a sentence further on.
             focus(page, words, range)
-            Self.log.debug("waiting for rewrite \(currentIdx) t=\(Self.logTime(), privacy: .public)")
-            prepareTask?.cancel()
-            prepareTask = Task { @MainActor [weak self] in
-                guard let self else { return }
-                let prepared = await self.prepareSpokenSentence(rawText, cleaned: cleaned, language: lang)
-                guard !Task.isCancelled, self.active, !self.paused, self.playbackToken == token, self.index == currentIdx else { return }
-                self.preparedSentences[currentIdx] = prepared
-                self.prepareTask = nil
-                self.speakPrepared(prepared, range: range)
-                self.prefetchNextSentence(after: currentIdx)
-            }
-            publish()
+            speakPrepared(cleaned, range: range)
+            prefetchNextSentence(after: index)
             return
         }
         speakPrepared(cleaned, range: range)
@@ -361,30 +355,34 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             sentence.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(speed))
         }
         sentence.volume = volume
-        sentence.preUtteranceDelay = index == 0 ? 0 : 0.04
+        sentence.preUtteranceDelay = index == 0 ? 0 : Self.pauseBeforeSentence
         let next = sentences.indices.contains(index + 1) ? sentences[index + 1].location : words.text.utf16.count
         let gap = NSRange(location: NSMaxRange(range), length: max(0, next - NSMaxRange(range)))
         let paragraphEnd = (words.text as NSString).rangeOfCharacter(from: .newlines, options: [], range: gap).location != NSNotFound
-        sentence.postUtteranceDelay = paragraphEnd ? 0.28 : 0.12
+        sentence.postUtteranceDelay = paragraphEnd ? Self.pauseAfterParagraph : Self.pauseAfterSentence
         utterance = sentence
         synthesizer.speak(sentence)
         publish()
     }
 
     private func prefetchNextSentence(after currentIdx: Int) {
-        let nextIdx = currentIdx + 1
-        guard sentences.indices.contains(nextIdx), preparedSentences[nextIdx] == nil else { return }
-        let nextRange = sentences[nextIdx]
-        let raw = (words.text as NSString).substring(with: nextRange)
-        let cleaned = Self.cleanSpokenSentence(raw)
-        let lang = detectedLanguage
+        let language = detectedLanguage
         let pageNum = page
-        prefetchTask?.cancel()
-        prefetchTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let prepared = await self.prepareSpokenSentence(raw, cleaned: cleaned, language: lang)
-            guard !Task.isCancelled, self.active, self.page == pageNum else { return }
-            self.preparedSentences[nextIdx] = prepared
+        for ahead in 1...2 {
+            let nextIdx = currentIdx + ahead
+            guard sentences.indices.contains(nextIdx),
+                  preparedSentences[nextIdx] == nil,
+                  prefetchTasks[nextIdx] == nil else { continue }
+            let nextRange = sentences[nextIdx]
+            let raw = (words.text as NSString).substring(with: nextRange)
+            let cleaned = Self.cleanSpokenSentence(raw)
+            prefetchTasks[nextIdx] = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let prepared = await self.prepareSpokenSentence(raw, cleaned: cleaned, language: language)
+                self.prefetchTasks[nextIdx] = nil
+                guard !Task.isCancelled, self.active, self.page == pageNum else { return }
+                self.preparedSentences[nextIdx] = prepared
+            }
         }
     }
 
