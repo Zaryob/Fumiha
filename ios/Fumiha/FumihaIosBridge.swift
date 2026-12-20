@@ -876,8 +876,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         host.flowWebView.onPages = { [weak self, weak host] index, count in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
+            let before = self.controller.currentState()
+            self.rememberChapterPlace(page: Int(before.i(path: "r.page", default: 1)), index: index, count: count)
+            // Each screen of the chapter keeps its own ink.
+            self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(index))
             let state = self.controller.currentState()
-            self.rememberChapterPlace(page: Int(state.i(path: "r.page", default: 1)), index: index, count: count)
             guard state.i(path: "r.part", default: 0) != Int32(index + 1) ||
                   state.i(path: "r.parts", default: 0) != Int32(count) else { return }
             self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [

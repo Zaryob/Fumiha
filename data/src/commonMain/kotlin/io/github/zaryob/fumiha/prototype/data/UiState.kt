@@ -337,7 +337,12 @@ data class UiState internal constructor(
      * The sheet the page in view writes its ink on: the page number, or in an EPUB its position
      * on the layout it is read in (see [EPUB_INK_LAYOUT_STRIDE]).
      */
-    fun inkSheet(): Int = if (b("r.epub")) i("r.inkSheet").takeIf { it > 0 } ?: i("r.page") else i("r.page")
+    fun inkSheet(): Int = if (b("r.epub")) {
+        // A sheet of another position is left from before a chapter turn and is not this page's.
+        i("r.inkSheet").takeIf { it > 0 && inkSheetPage(it) == i("r.page") } ?: i("r.page")
+    } else {
+        i("r.page")
+    }
 
     internal fun inkKey(split: Boolean = false) = if (split) {
         "r.splitInk.${i("r.book")}"

@@ -85,6 +85,9 @@ import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.StudyEntryView
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.epubInkLayout
+import io.github.zaryob.fumiha.prototype.data.epubInkSheet
+import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
 import io.github.zaryob.fumiha.prototype.data.initialCatalogState
@@ -547,11 +550,26 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         }
     }
 
+    /**
+     * The EPUB view, laid out as [signature] says, shows the [screen]th screen (from 0) of its
+     * chapter: ink written now goes on that screen's own sheet, not on every screen of the chapter.
+     * Ink written before screens were told apart shows on the first screen.
+     */
+    fun epubScreen(signature: String, screen: Int) {
+        if (!state.b("r.epub")) return
+        val position = state.i("r.page")
+        val book = state.i("r.book")
+        val own = epubInkSheet(epubInkLayout(signature), position, screen)
+        val sheet = if (screen == 0 && state.list("r.ink.$book:$own").isEmpty() &&
+            state.list("r.ink.$book:$position").isNotEmpty()) position else own
+        if (state.i("r.inkSheet") != sheet) state = state.update("r.inkSheet" to sheet)
+    }
+
     fun restoreInk(slot: String, strokes: List<Map<String, Any>>) {
         val book = state.i("r.book")
         val path = when {
             slot == "notebook" -> "r.splitInk.$book"
-            slot.toIntOrNull() in 1..state.document.pages -> "r.ink.$book:$slot"
+            slot.toIntOrNull()?.takeIf { it > 0 }?.let { inkSheetPage(it) } in 1..state.document.pages -> "r.ink.$book:$slot"
             else -> return
         }
         state = state.update(path to strokes)

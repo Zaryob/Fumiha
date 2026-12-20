@@ -549,6 +549,14 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         onSwipe?(gesture.direction == forwards ? 1 : -1)
     }
 
+    /// What decides how a chapter breaks into screens: ink is kept per screen of this layout.
+    var layoutSignature: String {
+        let s = currentStyle
+        return "\(s.fontSize)|\(s.fontFamily)|\(s.fontWeight)|\(s.lineHeight)|\(s.margin)|\(s.align)|" +
+            "\(s.hyphenate)|\(s.indent)|\(s.paragraphSpacing)|\(s.letterSpacing)|\(s.ignorePublisher)|" +
+            "\(s.verticalRTL)|\(s.customFontName)|\(Int(bounds.width))x\(Int(bounds.height))"
+    }
+
     /// Turns to another screen of the chapter that is shown.
     func turn(by delta: Int) -> Turn {
         guard isPaginated else { return .waiting }
@@ -753,11 +761,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             guard (dict["load"] as? NSNumber)?.intValue == loadCount else { return }
             let count = max(1, (dict["pages"] as? NSNumber)?.intValue ?? 1)
             let index = max(0, min(count - 1, (dict["page"] as? NSNumber)?.intValue ?? 0))
-            let changed = !isPaginated || index != pageIndex || count != pageCount
             isPaginated = true
             pageIndex = index
             pageCount = count
-            if changed { onPages?(index, count) }
+            // Every report, even of the same screen: a new chapter or layout needs its ink sheet.
+            onPages?(index, count)
         } else if message.name == "fumihaSelection" {
             let text = (dict["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let offset = (dict["offset"] as? NSNumber)?.int32Value ?? -1
