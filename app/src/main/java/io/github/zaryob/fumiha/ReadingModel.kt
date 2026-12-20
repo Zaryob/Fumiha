@@ -642,10 +642,27 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (book != null) readingSession = ReadingSession(book.id, System.currentTimeMillis(), SystemClock.elapsedRealtime())
     }
 
+    /**
+     * A touch, a key or a spoken sentence: the book is being read. A book left open and untouched stops
+     * counting once [READING_IDLE_MILLIS] has passed, and reading picks up again from the next activity.
+     */
+    fun noteReadingActivity() {
+        val session = readingSession ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - session.lastActive > READING_IDLE_MILLIS) {
+            finishReadingSession()
+            readingSession = ReadingSession(session.book, System.currentTimeMillis(), now)
+        } else {
+            readingSession = session.copy(lastActive = now)
+        }
+    }
+
     private fun finishReadingSession() {
         val session = readingSession ?: return
         readingSession = null
-        val duration = SystemClock.elapsedRealtime() - session.elapsedStarted
+        // The time after the last activity counts only up to the idle limit.
+        val end = minOf(SystemClock.elapsedRealtime(), session.lastActive + READING_IDLE_MILLIS)
+        val duration = end - session.elapsedStarted
         if (duration > 0) repository.recordReadingSession(session.book, session.started, duration)
     }
 
@@ -657,9 +674,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val today = LocalDate.now(zone)
                 val firstDay = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 val week = (0L..7L).map { firstDay.plusDays(it).atStartOfDay(zone).toInstant().toEpochMilli() }
-                val totals = repository.readingSessions(week)
-                val books = totals.booksMillis.mapNotNull { (book, duration) -> uiIds[book]?.let { it to duration } }.toMap()
-                val stats = CatalogReadingStats(totals.daysMillis[today.dayOfWeek.value - 1], totals.daysMillis, totals.booksMillis.values.sum(), books)
+                val totals = repository.readingSessions(week, today.atStartOfDay(zone).toInstant().toEpochMilli())
+                fun byUiId(millis: Map<String, Long>) = millis.mapNotNull { (book, duration) -> uiIds[book]?.let { it to duration } }.toMap()
+                val stats = CatalogReadingStats(
+                    totals.daysMillis[today.dayOfWeek.value - 1],
+                    totals.daysMillis,
+                    totals.booksMillis.values.sum(),
+                    byUiId(totals.booksMillis),
+                    todayBooksMillis = byUiId(totals.todayBooksMillis),
+                    weekBooksMillis = byUiId(totals.weekBooksMillis),
+                )
                 state = state.update("readingStats" to stats)
             } catch (error: CancellationException) {
                 throw error
@@ -3975,6 +3999,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     /** The sentence being read, whole, and the one before it, for the single-sentence view. */
     private fun showSpokenSentence(text: String) {
+        noteReadingActivity()
         // The one before it in the book, also when the reader went back to it.
         val seen = spokenOrder.lastIndexOf(text)
         val previous = if (seen >= 0) spokenOrder.getOrNull(seen - 1) else spokenOrder.lastOrNull().also {
@@ -6501,7 +6526,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     )
 
     private data class ReadingPosition(val location: String, val progress: Int)
-    private data class ReadingSession(val book: String, val started: Long, val elapsedStarted: Long)
+    private data class ReadingSession(
+        val book: String,
+        val started: Long,
+        val elapsedStarted: Long,
+        val lastActive: Long = elapsedStarted,
+    )
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }
@@ -6539,6 +6569,9 @@ private const val INK_MARK_PREVIEW_LENGTH = 90
 
 /** Minutes without a touch before a reader left open goes to sleep, until the reader picks another. */
 internal const val DEFAULT_SLEEP_MINUTES = 30
+
+/** How long a book may lie open and untouched before the time stops counting as reading. */
+internal const val READING_IDLE_MILLIS = 5 * 60_000L
 
 /** How far from a pen mark on an EPUB page, in view pixels, a finger may tap and still open it. */
 private const val EPUB_MARK_SLOP_PX = 18f

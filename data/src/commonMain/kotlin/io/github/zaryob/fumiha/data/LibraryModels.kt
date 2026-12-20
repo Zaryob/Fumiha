@@ -104,7 +104,12 @@ data class LibrarySnapshot(
 )
 
 data class ReaderNotes(val annotations: Map<String, String>, val ink: Map<String, String>, val text: String)
-data class ReadingSessionTotals(val daysMillis: List<Long>, val booksMillis: Map<String, Long>)
+data class ReadingSessionTotals(
+    val daysMillis: List<Long>,
+    val booksMillis: Map<String, Long>,
+    val todayBooksMillis: Map<String, Long> = emptyMap(),
+    val weekBooksMillis: Map<String, Long> = emptyMap(),
+)
 
 data class LibraryPreferences(
     val mode: LibraryMode = LibraryMode.SCAN,

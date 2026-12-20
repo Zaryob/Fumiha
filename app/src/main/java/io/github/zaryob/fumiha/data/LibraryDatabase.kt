@@ -192,10 +192,16 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
             if (it.moveToFirst()) it.getLong(0) else 0L
         }
 
-    fun readingSessions(dayBoundaries: List<Long>): ReadingSessionTotals = readableDatabase.run {
+    /** Time per day between [dayBoundaries], and per book: ever, on the day starting at [today], and over the whole span. */
+    fun readingSessions(dayBoundaries: List<Long>, today: Long = dayBoundaries.first()): ReadingSessionTotals = readableDatabase.run {
         val byBook = rows("SELECT book, SUM(duration) FROM reading_sessions GROUP BY book ORDER BY SUM(duration) DESC, book") {
             getString(0) to getLong(1)
         }.toMap()
+        fun booksBetween(from: Long, to: Long) = rows(
+            "SELECT book, SUM(duration) FROM reading_sessions WHERE started >= CAST(? AS INTEGER) AND started < CAST(? AS INTEGER) " +
+                "GROUP BY book ORDER BY SUM(duration) DESC, book",
+            arrayOf(from.toString(), to.toString()),
+        ) { getString(0) to getLong(1) }.toMap()
         val days = LongArray(dayBoundaries.size - 1)
         rawQuery("SELECT started, duration FROM reading_sessions WHERE started < ? AND started + duration > CAST(? AS INTEGER)",
             arrayOf(dayBoundaries.last().toString(), dayBoundaries.first().toString())).use { cursor ->
@@ -207,7 +213,12 @@ internal class LibraryDatabase(context: Context, name: String = "fumiha.db") : S
                 }
             }
         }
-        ReadingSessionTotals(days.toList(), byBook)
+        ReadingSessionTotals(
+            days.toList(),
+            byBook,
+            todayBooksMillis = booksBetween(today, today + 86_400_000L),
+            weekBooksMillis = booksBetween(dayBoundaries.first(), dayBoundaries.last()),
+        )
     }
 
     private fun createReaderAttachments(db: SQLiteDatabase) = db.execSQL("""

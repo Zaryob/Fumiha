@@ -316,6 +316,7 @@ class ReadingActivity : FragmentActivity() {
         val callback = window.callback
         window.callback = object : Window.Callback by callback {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN) model.noteReadingActivity()
                 if (event.action == KeyEvent.ACTION_DOWN && wakeTimer.activity()) return true
                 return dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
             }
@@ -327,6 +328,7 @@ class ReadingActivity : FragmentActivity() {
 
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    model.noteReadingActivity()
                     swallowingWakeTouch = wakeTimer.activity()
                 }
                 if (swallowingWakeTouch) {

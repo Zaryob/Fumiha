@@ -588,19 +588,31 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func applyStats(_ stats: CatalogReadingStatsSnapshot, to state: UiState) -> UiState {
-        var booksMillis: [KotlinInt: KotlinLong] = [:]
-        for (bookKey, millis) in stats.booksMillis {
-            if let uiId = idByBookKey[bookKey] {
-                booksMillis[KotlinInt(value: uiId)] = KotlinLong(value: millis)
+        func byUiId(_ millis: [String: Int64]) -> [KotlinInt: KotlinLong] {
+            var result: [KotlinInt: KotlinLong] = [:]
+            for (bookKey, value) in millis {
+                if let uiId = idByBookKey[bookKey] {
+                    result[KotlinInt(value: uiId)] = KotlinLong(value: value)
+                }
             }
+            return result
         }
         return FumihaIosRootKt.applyReadingStats(
             state: state,
             todayMillis: stats.todayMillis,
-            daysMillis: stats.daysMillis.map { KotlinLong(value: $0) },
+            daysMillis: Self.mondayWeek(fromLastSevenDays: stats.daysMillis).map { KotlinLong(value: $0) },
             totalMillis: stats.totalMillis,
-            booksMillis: booksMillis
+            booksMillis: byUiId(stats.booksMillis),
+            todayBooksMillis: byUiId(stats.todayBooksMillis),
+            weekBooksMillis: byUiId(stats.weekBooksMillis)
         )
+    }
+
+    /// The statistics chart runs Monday to Sunday, as on Android; the snapshot keeps the last seven days ending today.
+    nonisolated static func mondayWeek(fromLastSevenDays days: [Int64], now: Date = Date(), calendar: Calendar = .current) -> [Int64] {
+        guard days.count == 7 else { return days }
+        let today = (calendar.component(.weekday, from: now) + 5) % 7
+        return (0..<7).map { index in index <= today ? days[6 - (today - index)] : 0 }
     }
 
     private func refreshReadingStats() {

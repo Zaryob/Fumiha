@@ -1168,7 +1168,11 @@ fun applyReadingStats(
     daysMillis: List<Long>,
     totalMillis: Long,
     booksMillis: Map<Int, Long>,
-): UiState = state.update("readingStats" to CatalogReadingStats(todayMillis, daysMillis, totalMillis, booksMillis))
+    todayBooksMillis: Map<Int, Long>,
+    weekBooksMillis: Map<Int, Long>,
+): UiState = state.update(
+    "readingStats" to CatalogReadingStats(todayMillis, daysMillis, totalMillis, booksMillis, todayBooksMillis, weekBooksMillis),
+)
 
 fun updateFieldsInState(state: UiState, updates: Map<String, Any?>): UiState =
     state.update(*updates.entries.map { it.key to it.value }.toTypedArray())

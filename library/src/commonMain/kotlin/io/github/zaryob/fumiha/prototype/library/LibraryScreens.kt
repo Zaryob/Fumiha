@@ -264,7 +264,14 @@ internal fun StatsScreen(state: UiState, modifier: Modifier) {
         book to ((12 - index * 2) * 60L + (index * 17) % 60) * 60_000L
     } else {
         val books = state.books.associateBy { it.id }
-        stats.booksMillis.mapNotNull { (id, duration) -> books[id]?.let { it to duration } }.take(6)
+        // The books follow the chosen span, as the summary above them does.
+        val millis = when (period) {
+            "today" -> stats.todayBooksMillis
+            "week" -> stats.weekBooksMillis
+            else -> stats.booksMillis
+        }
+        millis.entries.sortedByDescending { it.value }
+            .mapNotNull { (id, duration) -> books[id]?.let { it to duration } }.take(6)
     }
     val goalMinutes = state.i("opt.goal", DAILY_GOAL_DEFAULT).coerceIn(DAILY_GOAL_MIN, DAILY_GOAL_MAX)
     val todayMinutes = ((stats?.todayMillis ?: (42 * 60_000L)) / 60_000L).toInt().coerceAtLeast(0)

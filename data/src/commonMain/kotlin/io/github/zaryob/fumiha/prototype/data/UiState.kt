@@ -45,7 +45,18 @@ data class ReaderResult(
 )
 enum class CatalogNoteKind { HIGHLIGHT, UNDERLINE, NOTEBOOK }
 data class CatalogNoteResult(val id: String, val book: Int, val page: Int?, val quote: String, val note: String, val kind: CatalogNoteKind)
-data class CatalogReadingStats(val todayMillis: Long, val daysMillis: List<Long>, val totalMillis: Long, val booksMillis: Map<Int, Long>)
+/**
+ * Reading time for the statistics screen. [daysMillis] runs Monday to Sunday of this week; [booksMillis] is every
+ * book's time ever, and the two other maps are each book's time today and this week.
+ */
+data class CatalogReadingStats(
+    val todayMillis: Long,
+    val daysMillis: List<Long>,
+    val totalMillis: Long,
+    val booksMillis: Map<Int, Long>,
+    val todayBooksMillis: Map<Int, Long> = emptyMap(),
+    val weekBooksMillis: Map<Int, Long> = emptyMap(),
+)
 data class InkProjection(val left: Float, val top: Float, val width: Float, val height: Float)
 data class CatalogView(
     val folders: List<CatalogFolder> = emptyList(),

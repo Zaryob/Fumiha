@@ -60,6 +60,9 @@ struct CatalogReadingStatsSnapshot: Equatable, Sendable {
     let daysMillis: [Int64]
     let totalMillis: Int64
     let booksMillis: [String: Int64]
+    /// Each book's time since today began, and since this week's Monday began.
+    var todayBooksMillis: [String: Int64] = [:]
+    var weekBooksMillis: [String: Int64] = [:]
 }
 
 struct CatalogStudyEntry: Identifiable, Equatable, Sendable {
@@ -537,11 +540,28 @@ final class CatalogDatabase: @unchecked Sendable {
                 }
             }
 
+            func booksSince(_ startMs: Int64) throws -> [String: Int64] {
+                var result: [String: Int64] = [:]
+                let rows = try query(
+                    "SELECT book, COALESCE(SUM(duration), 0) FROM reading_sessions WHERE started >= ? AND started < ? GROUP BY book",
+                    bindings: [.int64(startMs), .int64(tomorrowStartMs)]
+                ) { stmt in
+                    (columnText(stmt, 0) ?? "", sqlite3_column_int64(stmt, 1))
+                }
+                for (bookId, total) in rows where !bookId.isEmpty { result[bookId] = total }
+                return result
+            }
+            // Calendar weekday is 1 on Sunday; the statistics week starts on Monday.
+            let daysSinceMonday = (calendar.component(.weekday, from: now) + 5) % 7
+            let mondayStartMs = todayStartMs - Int64(daysSinceMonday) * dayMs
+
             return CatalogReadingStatsSnapshot(
                 todayMillis: daysMillis[6],
                 daysMillis: daysMillis,
                 totalMillis: totalMillis,
-                booksMillis: booksMillis
+                booksMillis: booksMillis,
+                todayBooksMillis: try booksSince(todayStartMs),
+                weekBooksMillis: try booksSince(mondayStartMs)
             )
         }
     }

@@ -1148,6 +1148,17 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(stats.daysMillis[5], 25_000)
         XCTAssertEqual(stats.booksMillis["book-stats-1"], 40_000)
         XCTAssertEqual(stats.booksMillis["book-stats-2"], 40_000)
+        XCTAssertEqual(stats.todayBooksMillis, ["book-stats-1": 15_000])
+        XCTAssertNil(stats.weekBooksMillis["book-stats-2"])
+    }
+
+    func testStatsWeekStartsOnMonday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        // 2026-12-16 is a Wednesday: Monday and Tuesday come before it, Thursday to Sunday are still ahead.
+        let wednesday = Date(timeIntervalSince1970: 1_797_422_400)
+        let lastSeven: [Int64] = [1, 2, 3, 4, 5, 6, 7]
+        XCTAssertEqual(FumihaIosBridge.mondayWeek(fromLastSevenDays: lastSeven, now: wednesday, calendar: calendar), [5, 6, 7, 0, 0, 0, 0])
     }
 
     @MainActor
