@@ -64,3 +64,6 @@
 "Delete the copy in iCloud?" = "iCloud のコピーを削除しますか？";
 "Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone." = "同期をオフにし、iCloud のコピーを削除します。この端末の内容は残ります。元に戻せません。";
 "Keep" = "キャンセル";
+"Change the text layout?" = "レイアウトを変更しますか？";
+"The drawing in this chapter belongs to the current layout and will not show after the change." = "この章の手書きは現在のレイアウトに属しており、変更後は表示されません。";
+"Apply" = "適用";

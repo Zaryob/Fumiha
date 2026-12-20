@@ -100,6 +100,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private var currentRegionIndex: Int = 0
     private var isSyncingPage = false
     private var readingPosition: ReadingPosition?
+    private var applyingLayoutChange = false
+    private var layoutWarningVisible = false
 
     private weak var comparisonPdfView: PDFView?
     private var comparisonBookUiId: Int32 = 0
@@ -1002,7 +1004,57 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
     }
 
+    /// Ink belongs to the layout it was written in, so a layout change hides what is on screen now.
+    /// A chapter with ink under the layout being shown asks before the change.
+    private func warnBeforeLayoutChange(action: String, state: UiState) -> Bool {
+        guard !applyingLayoutChange, !layoutWarningVisible,
+              case let .flow(book) = activeOpenedDocument else { return false }
+        let size = activeHostView?.flowWebView.bounds.size ?? .zero
+        let style = FlowTypographyStyle(state: state, verticalRTL: book.isVerticalRTL)
+        let signature = style.layoutSignature(size: size)
+        guard currentLayoutHasInk(state, signature: signature) else { return false }
+        let next = FlowTypographyStyle(state: state.reduce(action: action), verticalRTL: book.isVerticalRTL)
+        guard signature != next.layoutSignature(size: size) else { return false }
+
+        layoutWarningVisible = true
+        let alert = UIAlertController(
+            title: String(localized: "Change the text layout?"),
+            message: String(localized: "The drawing in this chapter belongs to the current layout and will not show after the change."),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "Keep"), style: .cancel) { [weak self] _ in
+            self?.layoutWarningVisible = false
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "Apply"), style: .default) { [weak self] _ in
+            guard let self else { return }
+            self.layoutWarningVisible = false
+            self.applyingLayoutChange = true
+            self.controller.dispatch(action: action)
+            self.applyingLayoutChange = false
+        })
+        topViewController()?.present(alert, animated: true)
+        return true
+    }
+
+    private func currentLayoutHasInk(_ state: UiState, signature: String) -> Bool {
+        guard let allInk = state.value(path: "r.ink") as? [String: Any], !allInk.isEmpty else { return false }
+        let book = state.i(path: "r.book", default: 0)
+        let position = state.i(path: "r.page", default: 1)
+        let layout = UiStateKt.epubInkLayout(signature: signature)
+        let prefix = "\(book):"
+        for (key, contents) in allInk {
+            guard key.hasPrefix(prefix),
+                  let sheet = Int32(key.dropFirst(prefix.count)),
+                  sheet / UiStateKt.EPUB_INK_LAYOUT_STRIDE == layout,
+                  UiStateKt.inkSheetPage(sheet: sheet) == position else { continue }
+            let strokes = (contents as? [Any])?.count ?? (contents as? NSArray)?.count ?? 0
+            if strokes > 0 { return true }
+        }
+        return false
+    }
+
     private func handleActionOnMain(action: String, state: UiState) -> Bool {
+        if warnBeforeLayoutChange(action: action, state: state) { return true }
         let command = action.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? action
         let payload = action.contains(":") ? String(action.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? "") : ""
 

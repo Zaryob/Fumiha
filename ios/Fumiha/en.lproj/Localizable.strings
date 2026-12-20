@@ -64,3 +64,6 @@
 "Delete the copy in iCloud?" = "Delete the copy in iCloud?";
 "Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone." = "Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone.";
 "Keep" = "Keep";
+"Change the text layout?" = "Change the text layout?";
+"The drawing in this chapter belongs to the current layout and will not show after the change." = "The drawing in this chapter belongs to the current layout and will not show after the change.";
+"Apply" = "Apply";

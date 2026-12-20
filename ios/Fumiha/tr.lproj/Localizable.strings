@@ -64,3 +64,6 @@
 "Delete the copy in iCloud?" = "iCloud'daki kopya silinsin mi?";
 "Sync is turned off and the copy in iCloud is deleted. What is on this device stays. This cannot be undone." = "Eşitleme kapanır ve iCloud'daki kopya silinir. Bu cihazdakiler yerinde kalır. Bu işlem geri alınamaz.";
 "Keep" = "Vazgeç";
+"Change the text layout?" = "Yazı düzeni değişsin mi?";
+"The drawing in this chapter belongs to the current layout and will not show after the change." = "Bu bölümdeki çizim geçerli düzene ait; değişiklikten sonra görünmez.";
+"Apply" = "Uygula";

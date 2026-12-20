@@ -201,6 +201,18 @@ struct FlowTypographyStyle: Equatable {
     let customFontPath: String
     let customFacesJson: String
 
+    /// What decides how a chapter breaks into screens, apart from the view's size.
+    var layoutSignature: String {
+        "\(fontSize)|\(fontFamily)|\(fontWeight)|\(lineHeight)|\(margin)|\(align)|" +
+            "\(hyphenate)|\(indent)|\(paragraphSpacing)|\(letterSpacing)|\(ignorePublisher)|" +
+            "\(verticalRTL)|\(customFontName)"
+    }
+
+    /// The full layout signature, including the view size the chapter is laid out in.
+    func layoutSignature(size: CGSize) -> String {
+        "\(layoutSignature)|\(Int(size.width))x\(Int(size.height))"
+    }
+
     static let `default` = FlowTypographyStyle(
         fontSize: 18,
         fontFamily: "serif",
@@ -551,10 +563,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     /// What decides how a chapter breaks into screens: ink is kept per screen of this layout.
     var layoutSignature: String {
-        let s = currentStyle
-        return "\(s.fontSize)|\(s.fontFamily)|\(s.fontWeight)|\(s.lineHeight)|\(s.margin)|\(s.align)|" +
-            "\(s.hyphenate)|\(s.indent)|\(s.paragraphSpacing)|\(s.letterSpacing)|\(s.ignorePublisher)|" +
-            "\(s.verticalRTL)|\(s.customFontName)|\(Int(bounds.width))x\(Int(bounds.height))"
+        currentStyle.layoutSignature(size: bounds.size)
     }
 
     /// Turns to another screen of the chapter that is shown.
