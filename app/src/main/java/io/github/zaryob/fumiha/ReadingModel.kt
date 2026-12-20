@@ -978,7 +978,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 pdfOcr != null -> closePdfOcr()
                 pdfText != null -> closePdfText()
                 bookMap != null -> bookMap = null
-                state.s("r.tool.mode") == "relink" -> dismissTool()
+                // A selection, a note or any other open tool is on top of the page: Back puts it away
+                // before the reader is left.
+                state.s("r.tool.mode").isNotEmpty() -> dismissTool()
                 state.b("r.scrap.full") -> closeScrapbookOverlay()
                 state.value("r.returnNote.scrapPage") != null && !state.b("r.menu") -> returnToNotebook()
                 state.b("r.scrap.highlights") -> state = state.update("r.scrap.highlights" to false)
