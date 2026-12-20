@@ -29,10 +29,17 @@
 - **手で書く：** 万年筆、ボールペン、鉛筆、木炭、筆、マーカー。3 つのペン、行に沿う図形と線、3 種類の消しゴム、PDF への書き出し。
 - **ノート：** 元の本を覚えている引用、多くの用紙と表紙、自分の画像や PDF からの用紙、横向きでは本と並べて表示。
 - **スキャンした本：** 見開きにも対応した端末上の文字認識。認識したテキストの検索、引用、読み上げ。
-- **聞く：** 画面の最初の行から一文ずつ読み上げ、読んでいる文をページ上で示します。Android では端末上で生成する自然な音声、iPhone と iPad では Premium と Siri の音声。画面を消しても続き、章の終わりで声を弱めて止まります。スリープタイマーもあります。
+- **聞く：** 画面の最初の行から一文ずつ読み上げ、読んでいる文をページ上で示します。Android では端末上で生成する自然な音声、iPhone と iPad では Premium と Siri の音声。一文表示では、読んでいる文だけが画面の中央に大きく表示され、ひとつ前の文が上に薄く残ります。離れて聞くときや目で追うときに。速度は 0.8× から 2× まで。画面を消しても続き、章の終わりで声を弱めて止まるほか、15・30・60 分で止めることもできます。
+- **記録：** 今日・今週・これまでの読書時間、読み終えた本、本ごとの時間。一日の読書目標は Apple Watch でも確認できます。
 - **翻訳と辞書：** 選んだ箇所やページ全体をオフラインで翻訳（Android は ML Kit、iOS は Apple Translation）。StarDict、TSV、Android では Yomitan 辞書。
 - **デバイス間で：** ライブラリ、読書位置、マーク、ノートを、自分の Google Drive（Android）または iCloud（iPhone、iPad）に同期できます（任意）。Fumiha 自身のサーバーはありません。Wi-Fi のない場所でも QR コードで近くの端末へ、暗号化された直接接続で本を送れます。両方のプラットフォームで開ける 1 ファイルのバックアップ。
 - **あなたのもの：** Fumiha のアカウント、広告、トラッキングなし。Calibre（OPDS）カタログ（任意）。日本語、English、Türkçe。iPhone ではロック画面のウィジェットと、ページをめくり読書の記録を表示する Apple Watch アプリ。
+
+<p align="center">
+  <img src="docs/images/en-08.jpg" width="31%" alt="一文表示">
+  <img src="docs/images/en-10.jpg" width="31%" alt="近くの端末に送る">
+  <img src="docs/images/en-09.jpg" width="31%" alt="読書の記録">
+</p>
 
 ## ホーム画面
 
@@ -47,16 +54,46 @@
 
 Apple 版は、ライブラリ、リーダーの操作、ノートを Kotlin と Compose Multiplatform で Android と共有し、ページ表示、文字認識、音声、翻訳、Apple Pencil には Apple 自身のフレームワークを使います。各プラットフォームの機能は[機能表](docs/ozellik-tablosu.md)に、iOS 版の構成は [docs/ios.md](docs/ios.md) にあります。
 
+### iPhone
+
+同じライブラリ、リーダー、ノートをスマートフォンでも。一文表示での読み上げや、QR コードで近くの端末へ本を送ることもできます。
+
 <p align="center">
-  <img src="docs/images/ios/iphone-01.jpg" width="31%" alt="Library">
-  <img src="docs/images/ios/iphone-02.jpg" width="31%" alt="Writing in the margins">
-  <img src="docs/images/ios/iphone-03.jpg" width="31%" alt="Marking a passage">
+  <img src="docs/images/ios/iphone-01.jpg" width="24%" alt="ライブラリ">
+  <img src="docs/images/ios/iphone-02.jpg" width="24%" alt="読書">
+  <img src="docs/images/ios/iphone-03.jpg" width="24%" alt="ペンでノート">
 </p>
 
 <p align="center">
-  <img src="docs/images/ios/iphone-04.jpg" width="31%" alt="Quotes and handwriting">
-  <img src="docs/images/ios/iphone-05.jpg" width="31%" alt="Vertical Japanese">
-  <img src="docs/images/ios/iphone-06.jpg" width="31%" alt="Reader menu">
+  <img src="docs/images/ios/iphone-04.jpg" width="24%" alt="一文ずつの読み上げ">
+  <img src="docs/images/ios/iphone-05.jpg" width="24%" alt="縦書き">
+  <img src="docs/images/ios/iphone-06.jpg" width="24%" alt="近くの端末へ本を送る">
+</p>
+
+### iPad
+
+Apple Pencil で書き込み、本とノートを並べて表示できます。
+
+<p align="center">
+  <img src="docs/images/ios/ipad-01.jpg" width="31%" alt="ライブラリ">
+  <img src="docs/images/ios/ipad-02.jpg" width="31%" alt="余白への書き込み">
+  <img src="docs/images/ios/ipad-03.jpg" width="31%" alt="一節に印をつける">
+</p>
+
+<p align="center">
+  <img src="docs/images/ios/ipad-04.jpg" width="31%" alt="引用と手書き">
+  <img src="docs/images/ios/ipad-05.jpg" width="31%" alt="縦書き">
+  <img src="docs/images/ios/ipad-06.jpg" width="31%" alt="リーダーのメニュー">
+</p>
+
+### Apple Watch
+
+時計から iPhone で開いている本のページをめくり、一日の目標に対する今日の読書、今週の記録、連続日数を確認できます。
+
+<p align="center">
+  <img src="docs/images/ios/watch-01.jpg" width="22%" alt="時計からページをめくる">
+  <img src="docs/images/ios/watch-02.jpg" width="22%" alt="一日の目標と今日の読書">
+  <img src="docs/images/ios/watch-03.jpg" width="22%" alt="読書の記録">
 </p>
 
 ## インストール
