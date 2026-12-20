@@ -6,6 +6,50 @@ import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
+/// The sentence before the one being read, found by where each sentence stands rather than by its
+/// words: the same sentence can appear twice in a book, and a chapter change starts afresh.
+struct SpokenSentenceHistory {
+    private struct Key: Hashable {
+        let page: Int
+        let location: Int
+        let length: Int
+    }
+    private var current: Key?
+    private var currentText = ""
+    private var before: [Key: String] = [:]
+
+    mutating func previous(for text: String, page: Int, range: NSRange) -> String? {
+        let key = Key(page: page, location: range.location, length: range.length)
+        // A chapter or page change starts a new run: the last sentence of the old place is not
+        // the one before the first sentence here, even when the same words appear in both.
+        if current?.page != key.page {
+            before.removeAll()
+            current = nil
+            currentText = ""
+        }
+        let previous: String?
+        if let stored = before[key] {
+            // The same sentence again, or one the reader went back to: its own predecessor.
+            previous = stored.isEmpty ? nil : stored
+        } else if current != nil {
+            previous = currentText
+            before[key] = currentText
+        } else {
+            previous = nil
+            before[key] = ""
+        }
+        current = key
+        currentText = text
+        return previous
+    }
+
+    mutating func reset() {
+        current = nil
+        currentText = ""
+        before.removeAll()
+    }
+}
+
 @MainActor
 final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
     private enum PickerMode {
@@ -141,7 +185,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
     private let icloud = ICloudSync()
     private var nearbySender: NearbyShare.Sender?
-    private var spokenOrder: [String] = []
+    private var spokenHistory = SpokenSentenceHistory()
     private var sleepChapter: Int?
     private var icloudSyncing = false
     private var pickerMode: PickerMode?
@@ -1947,11 +1991,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
-        book.lastOpened = Date()
-        bookById[uiId] = book
-        try? store.save(book)
-        startReadingSession(for: book.id)
-
         currentRegionIndex = 0
         let totalCount = max(1, opened.pageCount)
         let chapters = opened.chapters()
@@ -1961,6 +2000,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let isFlowing = !opened.isFixedLayout
         let opening = openingReadingPosition(page: Int(page), pages: totalCount, isFlowing: isFlowing)
         readingPosition = opening
+
+        book.page = Int(page)
+        book.lastOpened = Date()
+        // The book record takes the opening percent, the same number the menu shows; a page share
+        // would read differently for a flowing chapter with several screens.
+        book.progress = opening.percent
+        bookById[uiId] = book
+        try? store.save(book)
+        startReadingSession(for: book.id)
 
         let next = FumihaIosRootKt.openBookInState(
             state: controller.currentState(),
@@ -3463,12 +3511,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let uiId = state.i(path: "r.book", default: 0)
         guard uiId > 0, let book = bookById[uiId] else { return }
         let page = max(1, Int(state.i(path: "r.page", default: Int32(book.page))))
-        let progress: Int
-        if let position = readingPosition, position.page == page {
-            progress = position.percent
-        } else {
-            progress = CatalogDatabase.progressForPage(page, total: book.pages)
-        }
+        // The menu shows r.progress, which every write takes from ReadingPosition.percent. A page
+        // share is a different number for a flowing chapter with several screens, so falling back
+        // to it here made the library card disagree with the menu after a relaunch.
+        let fallback = CatalogDatabase.progressForPage(page, total: book.pages)
+        let progress = Int(state.i(path: "r.progress", default: Int32(fallback)))
         saveBookPosition(page: page, progress: progress, state: state)
     }
 
@@ -3560,6 +3607,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private func toggleSpeech() {
         if speaker.active { speaker.stop(); return }
         guard let source = anyTextSource, let book = bookById[activeBookUiId] else { syncSpeech(); return }
+        // A new reading run has no predecessor until its own first sentence is spoken.
+        spokenHistory.reset()
         let state = controller.currentState()
         speaker.start(source: source, page: Int(state.i(path: "r.page", default: 1)),
                       pages: Int(state.document.pages), title: book.title)
@@ -3585,15 +3634,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return chapters.lastIndex { Int($0.page) <= page } ?? 0
     }
 
-    private func showSpokenSentence(_ text: String) {
-        let previous: String?
-        if let seen = spokenOrder.lastIndex(of: text) {
-            previous = seen > 0 ? spokenOrder[seen - 1] : nil
-        } else {
-            previous = spokenOrder.last
-            spokenOrder.append(text)
-            if spokenOrder.count > 200 { spokenOrder.removeFirst() }
-        }
+    private func showSpokenSentence(_ text: String, page: Int, range: NSRange) {
+        let previous = spokenHistory.previous(for: text, page: page, range: range)
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
             state: controller.currentState(), updates: ["r.ttsFull": text, "r.ttsPrev": previous ?? ""]
         ))
@@ -3606,7 +3648,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             activeHostView?.flowWebView.setSpeech(nil)
             return
         }
-        showSpokenSentence((words.text as NSString).substring(with: range))
+        showSpokenSentence((words.text as NSString).substring(with: range), page: number, range: range)
         let state = controller.currentState()
         // The sleep timer set to the chapter's end: the voice fades as the next chapter begins.
         if let chapter = sleepChapter, speaker.sleepMinutes == -1, let now = chapterIndex(number), now != chapter {

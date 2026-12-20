@@ -4182,14 +4182,26 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     /** The sentence being read, whole, and the one before it, for the single-sentence view. */
-    private fun showSpokenSentence(text: String) {
+    private fun showSpokenSentence(text: String, place: String, index: Int) {
         noteReadingActivity()
-        // The one before it in the book, also when the reader went back to it.
-        val seen = spokenOrder.lastIndexOf(text)
-        val previous = if (seen >= 0) spokenOrder.getOrNull(seen - 1) else spokenOrder.lastOrNull().also {
-            spokenOrder += text
-            if (spokenOrder.size > 200) spokenOrder.removeAt(0)
+        // A chapter or page change starts a new run: the last sentence of the old place is not the
+        // one before the first sentence here, even when the same words appear in both.
+        if (spokenPlace != place) {
+            spokenPlace = place
+            spokenIndex = null
+            spokenText = ""
+            spokenBefore.clear()
         }
+        val previous = if (spokenBefore.containsKey(index)) {
+            // The same sentence again, or one the reader went back to: its own predecessor.
+            spokenBefore[index]
+        } else if (spokenIndex != null) {
+            spokenText.also { spokenBefore[index] = it }
+        } else {
+            "".also { spokenBefore[index] = it }
+        }
+        spokenIndex = index
+        spokenText = text
         state = state.update(
             "r.ttsSentence" to text.take(120),
             "r.ttsFull" to text,
@@ -4197,7 +4209,17 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         )
     }
 
-    private val spokenOrder = ArrayList<String>()
+    private var spokenPlace: String? = null
+    private var spokenIndex: Int? = null
+    private var spokenText = ""
+    private val spokenBefore = HashMap<Int, String>()
+
+    private fun resetSpokenSentence() {
+        spokenPlace = null
+        spokenIndex = null
+        spokenText = ""
+        spokenBefore.clear()
+    }
 
     /**
      * A long press in the single-sentence view: the reading stops, the page comes back and the
@@ -4224,10 +4246,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun spokenSentences(
         active: ReadingDocument, locale: Locale, from: TextTarget?, firstPage: Int, chapterTop: Boolean = false,
     ) = channelFlow<Spoken> {
+        // Where a sentence stands in this run, not what it says: the same sentence can appear twice.
+        var sequence = 0
         suspend fun say(text: String, place: String, begin: Int = 0, onStart: (SpeechSegment) -> SpeechProgress?) {
             for (segment in speechSegments(text, locale)) {
+                val index = sequence++
                 send(Spoken(segment.text, locale, place, before = segment.start < begin) {
-                    showSpokenSentence(segment.text)
+                    showSpokenSentence(segment.text, place, index)
                     onStart(segment)
                 })
             }
@@ -4239,8 +4264,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 pdfTextReader.speechPages(book, active, firstPage, locale, selected).collect { page ->
                     for (sentence in page) {
+                        val index = sequence++
                         send(Spoken(sentence.text, locale, "${sentence.page}", sentence.before) {
-                            showSpokenSentence(sentence.text)
+                            showSpokenSentence(sentence.text, "${sentence.page}", index)
                             fun show(part: PdfSpeechSentence) {
                                 state = state.update("r.ttsSource" to if (part.recognized) "ocr" else "embedded")
                                 if (part.page != state.i("r.page")) navigate("jump:" + part.page, following = true)
@@ -4428,6 +4454,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     if (active !is PdfDocument) state = state.update("r.ttsSource" to "embedded")
                     // The book as a row of sentences. Each one follows the page and marks itself when it
                     // is heard, not when it is handed to the engine, which holds the next one ready.
+                    // A new run has no predecessor until its own first sentence is spoken.
+                    resetSpokenSentence()
                     val sentences = spokenSentences(active, locale, from, firstPage).buffer(4)
 
                     // Every sentence met so far, so the reading can go back as well as on.
@@ -6120,7 +6148,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         epubScreen = null
         epubScreenAsk?.cancel()
         // The sentence shown above the one being read is the one before it in this book.
-        spokenOrder.clear()
+        resetSpokenSentence()
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
         closeComparison()
         finishReadingSession()

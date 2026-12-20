@@ -1,4 +1,5 @@
 import FumihaKit
+import JavaScriptCore
 import PDFKit
 import UIKit
 import CryptoKit
@@ -3455,6 +3456,111 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(ReadingPosition(page: 1, pages: 4, screen: 3, screens: 10, isFlowing: true).placeInChapter, 0.3)
     }
 
+    /// A trailing margin or the column gap must not add a screen that holds nothing.
+    func testFlowPageMathCountsOnlyScreensWithContent() throws {
+        let context = try XCTUnwrap(JSContext())
+        var exception: String?
+        context.exceptionHandler = { _, error in exception = error?.toString() }
+        context.evaluateScript(FlowWebReaderView.pageMathScript)
+        XCTAssertNil(exception)
+
+        func pages(_ expression: String) throws -> Int {
+            XCTAssertNil(exception)
+            let value = try XCTUnwrap(context.evaluateScript(expression),
+                                      "no value for \(expression)")
+            return Int(value.toInt32())
+        }
+
+        // Left to right: the last line is on the second screen, though the scroll width is longer.
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfRect({left: 420, right: 700, top: 40}, 393, false, false, 0, 0), 810, 393)"
+        ), 2)
+        // Paged: the content position does not depend on how far the page has been scrolled.
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfRect({left: 40, right: 300, top: 40}, 393, false, false, 393, 0), 1200, 393)"
+        ), 2)
+        // Right to left: the last line lies in the left-hand screen.
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfRect({left: -380, right: -20, top: 40}, 393, false, true, 0, 0), 810, 393)"
+        ), 2)
+        // Vertical: screens stack below, one screen height each.
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfRect({left: 40, right: 300, top: 850}, 800, true, false, 0, 0), 1700, 800)"
+        ), 2)
+        // The far edge of the last box gives the same screen in each direction.
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfEdge({left: 40, right: 780, top: 40, bottom: 60}, 393, false, false, 0, 0), 810, 393)"
+        ), 2)
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfEdge({left: -380, right: -20, top: 40, bottom: 60}, 393, false, true, 0, 0), 810, 393)"
+        ), 2)
+        XCTAssertEqual(try pages(
+            "fumihaPagesFor(fumihaPageOfEdge({left: 40, right: 300, top: 700, bottom: 850}, 800, true, false, 0, 0), 1700, 800)"
+        ), 2)
+        // Nothing to measure (a picture-only chapter still being parsed): the scroll width remains.
+        XCTAssertEqual(try pages("fumihaPagesFor(-1, 1700, 800)"), 3)
+    }
+
+    /// The same words at another place must not take the predecessor of the earlier one.
+    func testSpokenSentencePreviousFollowsPositionsNotText() {
+        var history = SpokenSentenceHistory()
+        let first = NSRange(location: 0, length: 10)
+        let second = NSRange(location: 20, length: 10)
+
+        XCTAssertNil(history.previous(for: "The first flock crossed.", page: 1, range: first))
+        XCTAssertEqual(history.previous(for: "In the town below.", page: 1, range: second),
+                       "The first flock crossed.")
+        // The same words at the head of the next chapter have no predecessor from the one before.
+        XCTAssertNil(history.previous(for: "In the town below.", page: 2, range: second))
+        XCTAssertEqual(history.previous(for: "The notebook was older.", page: 2, range: first),
+                       "In the town below.")
+        // Said again at the same place, it keeps the predecessor it had.
+        XCTAssertEqual(history.previous(for: "The notebook was older.", page: 2, range: first),
+                       "In the town below.")
+    }
+
+    /// The library card reads the same percent the menu shows, also after the app is left.
+    @MainActor
+    func testStoredProgressMatchesTheMenuAfterAChapterJump() async throws {
+        let epub = try makeSampleEPUB(named: "four-chapters.epub", chapterCount: 4)
+        let imported = try await store.importBook(from: epub)
+        let suite = "fumiha.test.progress.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        bridge.refreshCatalog()
+        for _ in 0..<50 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let uiId = try XCTUnwrap(bridge.controller.currentState().books.first).id
+        bridge.controller.dispatch(action: "open:\(uiId)")
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.epub", default: false))
+
+        // The chapter's own screens say 58; the old page share said 75. The menu shows this percent,
+        // and the book record left for the library card must hold the same number.
+        let position = ReadingPosition(page: 3, pages: 4, screen: 0, screens: 3, isFlowing: true)
+        XCTAssertEqual(position.percent, 58)
+        bridge.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: bridge.controller.currentState(),
+            updates: [
+                "r.page": Int32(position.page),
+                "r.part": Int32(position.screen + 1),
+                "r.parts": Int32(position.screens),
+                "r.progress": Int32(position.percent),
+            ]
+        ))
+
+        // Back to the library, then the app leaves the screen: both save the book.
+        bridge.controller.dispatch(action: "libDirect")
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        try await Task.sleep(for: .milliseconds(150))
+
+        let stored = try XCTUnwrap(try store.database().book(id: imported.id))
+        XCTAssertEqual(stored.progress, position.percent)
+        XCTAssertEqual(stored.page, position.page)
+    }
+
     func testProfilePhotoIsSquaredTo512AndWritten() throws {
         // A wide image, so the square must be cut from the middle and the sides dropped.
         let source = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600)).image { context in
@@ -3471,6 +3577,51 @@ final class FumihaTests: XCTestCase {
         let stored = try XCTUnwrap(UIImage(data: Data(contentsOf: url)))
         XCTAssertEqual(stored.size.width, 512)
         XCTAssertEqual(stored.size.height, 512)
+    }
+
+    private func makeSampleEPUB(named filename: String, chapterCount: Int) throws -> URL {
+        let container = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+          <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+        </container>
+        """
+        let items = (1...chapterCount)
+            .map { "<item id=\"ch\($0)\" href=\"ch\($0).xhtml\" media-type=\"application/xhtml+xml\"/>" }
+            .joined()
+        let spine = (1...chapterCount)
+            .map { "<itemref idref=\"ch\($0)\"/>" }
+            .joined()
+        let opf = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>Four Chapters</dc:title><dc:creator>Test</dc:creator><dc:language>en</dc:language>
+          </metadata>
+          <manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\(items)</manifest>
+          <spine toc="ncx">\(spine)</spine>
+        </package>
+        """
+        let navPoints = (1...chapterCount)
+            .map { "<navPoint id=\"p\($0)\" playOrder=\"\($0)\"><navLabel><text>Chapter \($0)</text></navLabel><content src=\"ch\($0).xhtml\"/></navPoint>" }
+            .joined()
+        let ncx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>\(navPoints)</navMap></ncx>
+        """
+        var entries: [(name: String, data: Data)] = [
+            ("mimetype", Data("application/epub+zip".utf8)),
+            ("META-INF/container.xml", Data(container.utf8)),
+            ("OEBPS/content.opf", Data(opf.utf8)),
+            ("OEBPS/toc.ncx", Data(ncx.utf8)),
+        ]
+        for index in 1...chapterCount {
+            let html = "<html><body><h2>Chapter \(index)</h2><p>A sentence in chapter \(index).</p></body></html>"
+            entries.append(("OEBPS/ch\(index).xhtml", Data(html.utf8)))
+        }
+        let url = tempRoot.appending(path: filename)
+        try ZipArchive.createStoredArchive(entries: entries).write(to: url)
+        return url
     }
 
     private func makeSamplePDF(

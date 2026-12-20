@@ -793,9 +793,32 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         }
     }
 
+    /// The page geometry on its own, so the page count can be tested without a web view.
+    nonisolated static let pageMathScript = """
+    function fumihaPageOfRect(rect, extent, vertical, rtl, scrollX, scrollY) {
+        if (vertical) return Math.floor((rect.top + scrollY + 1) / extent);
+        if (rtl) return Math.floor((extent - rect.right - scrollX + 1) / extent);
+        return Math.floor((rect.left + scrollX + 1) / extent);
+    }
+    // The page of a box's far edge, which is where the last content of a chapter ends.
+    function fumihaPageOfEdge(rect, extent, vertical, rtl, scrollX, scrollY) {
+        if (vertical) return Math.floor((rect.bottom + scrollY + 1) / extent);
+        if (rtl) return Math.floor((extent - rect.left - scrollX + 1) / extent);
+        return Math.floor((rect.right + scrollX + 1) / extent);
+    }
+    // A scroll width is not a page count: a trailing margin, the body's padding or the column
+    // gap can make it a little longer than the screens that hold something, and rounding that
+    // up added a blank screen at the end of every chapter. The last page with content wins.
+    function fumihaPagesFor(lastContentPage, scrollSize, extent) {
+        if (lastContentPage >= 0) return lastContentPage + 1;
+        return Math.max(1, Math.ceil((scrollSize - 1) / extent));
+    }
+    """
+
     private static let bootstrapScript = """
     (function() {
         if (window.__fumihaInstalled) return;
+        \(pageMathScript)
         window.__fumihaInstalled = true;
         var config = window.__fumihaConfig || {};
         var root = document.documentElement;
@@ -847,9 +870,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             return vertical ? window.innerHeight : window.innerWidth;
         }
         function pageOf(rect) {
-            if (vertical) return Math.floor((rect.top + window.scrollY + 1) / extent());
-            if (rtl) return Math.floor((window.innerWidth - rect.right - window.scrollX + 1) / extent());
-            return Math.floor((rect.left + window.scrollX + 1) / extent());
+            return fumihaPageOfRect(rect, extent(), vertical, rtl, window.scrollX, window.scrollY);
         }
         function rectOf(range) {
             var rects = range.getClientRects();
@@ -899,6 +920,38 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         function report() {
             post('fumihaPages', { page: page, pages: pages, load: config.load });
         }
+        // The last screen that holds a line of text or a picture, as a page number. Empty
+        // elements, trailing margins and the column gap hold nothing and add no screen.
+        function lastContentPage() {
+            if (!document.body) return -1;
+            var best = -1;
+            var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            var candidates = [];
+            var node;
+            while ((node = walker.nextNode())) {
+                if (node.data && /\\S/.test(node.data)) {
+                    candidates.push(node);
+                    // A hidden last node (a script, an annotation) holds no screen; try the ones before it.
+                    if (candidates.length > 8) candidates.shift();
+                }
+            }
+            for (var c = candidates.length - 1; c >= 0 && best < 0; c--) {
+                var range = document.createRange();
+                range.selectNodeContents(candidates[c]);
+                var box = range.getBoundingClientRect();
+                if (box.width > 0 && box.height > 0) {
+                    best = fumihaPageOfEdge(box, extent(), vertical, rtl, window.scrollX, window.scrollY);
+                }
+            }
+            var media = document.body.querySelectorAll('img, svg, video, canvas, hr');
+            for (var j = 0; j < media.length; j++) {
+                var rect = media[j].getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                    best = Math.max(best, fumihaPageOfEdge(rect, extent(), vertical, rtl, window.scrollX, window.scrollY));
+                }
+            }
+            return best;
+        }
         function layout() {
             if (!document.body) return false;
             rtl = getComputedStyle(root).direction === 'rtl';
@@ -908,7 +961,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             var end = lastEdge();
             end.style.left = '0px';
             end.style.top = '0px';
-            pages = Math.max(1, Math.ceil(((vertical ? el.scrollHeight : el.scrollWidth) - 1) / laidOut));
+            pages = fumihaPagesFor(lastContentPage(), vertical ? el.scrollHeight : el.scrollWidth, laidOut);
             if (vertical) end.style.top = (pages * laidOut - 1) + 'px';
             else end.style.left = (rtl ? -(pages - 1) * laidOut : pages * laidOut - 1) + 'px';
             var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;
