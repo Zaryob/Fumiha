@@ -28,6 +28,11 @@ class EpubPositionTest {
 
     @Test fun speechTurnsIntoTheNextChapter() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // Reading aloud asks for notifications; the dialog would pause the reader and the page would not follow.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation
+                .grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         if (!NeuralVoiceStore(context).installed) {
             assumeTrue(runBlocking { OfflineSpeech(context).use { it.prepare(Locale.US, "") } })
         }

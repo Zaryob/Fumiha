@@ -48,6 +48,16 @@ class EpubFuriganaTest {
     }
 
     @Test
+    fun pageBreakMarkKeepsTheWordBreak() {
+        // The EPUB engine drops the space beside a marker, but the page keeps it and looks for it.
+        val block = letters("<p>one<span role=\"doc-pagebreak\">123</span> <span>continues</span>.</p>").values.single()
+        assertEquals(listOf("one continues."), block.spoken(listOf("one123continues."))!!.texts)
+        // No space on the page, none in the words.
+        val tight = letters("<p>one<span role=\"doc-noteref\">1</span>word.</p>").values.single()
+        assertEquals(listOf("oneword."), tight.spoken(listOf("one1word."))!!.texts)
+    }
+
+    @Test
     fun innerBlockAnswersForItsOwnText() {
         val blocks = letters("<div id=\"d\">外<p id=\"p\">$line</p></div>")
         assertEquals(setOf("#p"), blocks.keys)

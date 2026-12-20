@@ -84,7 +84,12 @@ internal class EpubSpeechIterator(private val publication: Publication, private 
 }
 
 /** The letters a block prints in its own lines, and which of them are not read aloud. */
-internal class SilentLetters(private val letters: String, private val silent: BooleanArray) {
+internal class SilentLetters(
+    private val letters: String,
+    private val silent: BooleanArray,
+    /** Whether the page shows a space before each letter, which the speaking text may leave out. */
+    private val spaced: BooleanArray,
+) {
     /** Whether nothing in the block is read aloud: it lies in a note. */
     val mute get() = letters.isEmpty()
     private var read = 0
@@ -110,12 +115,31 @@ internal class SilentLetters(private val letters: String, private val silent: Bo
         val texts = pieces.map { piece ->
             buildString {
                 var gap = false
+                // The letter before was silent; the page can still show a word break after it.
+                var cut = false
                 for (c in piece) {
-                    val keep = if (isLetter(c)) !silent[letter++] else !(gap && (isEmpty() || last().isWhitespace()))
-                    gap = !keep
-                    if (keep) {
-                        append(c)
-                        places += place
+                    if (isLetter(c)) {
+                        val quiet = silent[letter]
+                        // The engine drops the space the page keeps beside a silent marking.
+                        if (cut && !quiet && spaced[letter] && isNotEmpty() && !last().isWhitespace()) {
+                            append(' ')
+                            places += place
+                        }
+                        if (!quiet) {
+                            append(c)
+                            places += place
+                        }
+                        cut = quiet
+                        gap = quiet
+                        letter++
+                    } else {
+                        val keep = !(gap && (isEmpty() || last().isWhitespace()))
+                        if (keep) {
+                            append(c)
+                            places += place
+                            if (c.isWhitespace()) cut = false
+                        }
+                        gap = !keep
                     }
                     place++
                 }
@@ -133,7 +157,7 @@ internal fun silentLetters(body: Element): Map<String, SilentLetters> {
     val blocks = LinkedHashSet<Element>()
     for (node in body.allElements.filter(::silent)) {
         if (node.isBlock) {
-            for (child in node.allElements) if (child.isBlock) passages[child.cssSelector()] = SilentLetters("", BooleanArray(0))
+            for (child in node.allElements) if (child.isBlock) passages[child.cssSelector()] = SilentLetters("", BooleanArray(0), BooleanArray(0))
         } else {
             node.parents().firstOrNull { it.isBlock }?.let(blocks::add)
         }
@@ -141,11 +165,20 @@ internal fun silentLetters(body: Element): Map<String, SilentLetters> {
     for (block in blocks) {
         val letters = StringBuilder()
         val flags = ArrayList<Boolean>()
+        val spaces = ArrayList<Boolean>()
+        var space = false
         fun read(node: Node, quiet: Boolean) {
             when (node) {
-                is TextNode -> for (c in node.wholeText) if (isLetter(c)) {
-                    letters.append(c)
-                    flags += quiet
+                is TextNode -> for (c in node.wholeText) {
+                    if (isLetter(c)) {
+                        letters.append(c)
+                        flags += quiet
+                        spaces += space
+                        // A silent marking hides a space from the speaking text; the page still shows it.
+                        space = quiet && space
+                    } else if (c.isWhitespace() && !quiet) {
+                        space = true
+                    }
                 }
                 // A block within has a selector of its own, and the EPUB engine returns its text under it.
                 is Element -> if (node === block || !node.isBlock) {
@@ -155,7 +188,7 @@ internal fun silentLetters(body: Element): Map<String, SilentLetters> {
             }
         }
         read(block, false)
-        passages.putIfAbsent(block.cssSelector(), SilentLetters(letters.toString(), flags.toBooleanArray()))
+        passages.putIfAbsent(block.cssSelector(), SilentLetters(letters.toString(), flags.toBooleanArray(), spaces.toBooleanArray()))
     }
     return passages
 }
