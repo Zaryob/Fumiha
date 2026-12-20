@@ -1093,6 +1093,16 @@ fun initialCatalogState(): UiState {
         ),
         "zp" to "classic",
         "zones" to touchZonePreset("classic", false),
+        "profile" to mapOf(
+            "name" to "", "bio" to "", "genres" to emptyList<String>(), "current" to "",
+            "accent" to PROFILE_ACCENT_DEFAULT, "photo" to "", "photoRev" to 0,
+            "edit" to false,
+            "genre" to mapOf("input" to ""),
+            "draft" to mapOf(
+                "name" to "", "bio" to "", "current" to "",
+                "accent" to PROFILE_ACCENT_DEFAULT, "genres" to emptyList<String>(),
+            ),
+        ),
         "notes" to mapOf(
             "active" to "",
             "template" to "dot",

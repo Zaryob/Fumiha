@@ -1,0 +1,121 @@
+package io.github.zaryob.fumiha.prototype.data
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ProfileReducerTest {
+
+    @Test
+    fun editSeedsDraftsAndSaveKeepsThem() {
+        var state = initialCatalogState()
+            .update("profile.name" to "Ada Lovelace", "profile.bio" to "Mathematician", "profile.accent" to "sage")
+
+        state = state.reduce("profileEdit")
+        assertTrue(state.b("profile.edit"))
+        assertEquals("Ada Lovelace", state.s("profile.draft.name"))
+        assertEquals("Mathematician", state.s("profile.draft.bio"))
+        assertEquals("sage", state.s("profile.draft.accent"))
+
+        state = state.reduce("set:profile.draft.name:Grace Hopper")
+            .reduce("set:profile.draft.current:Notes on the Mark I")
+            .reduce("profileSave")
+
+        assertFalse(state.b("profile.edit"))
+        assertEquals("Grace Hopper", state.s("profile.name"))
+        assertEquals("Notes on the Mark I", state.s("profile.current"))
+        assertEquals("sage", state.s("profile.accent"))
+    }
+
+    @Test
+    fun cancelLeavesTheSavedProfileAlone() {
+        var state = initialCatalogState().update("profile.name" to "Ada")
+        state = state.reduce("profileEdit")
+            .reduce("set:profile.draft.name:Grace")
+            .reduce("profileCancel")
+
+        assertFalse(state.b("profile.edit"))
+        assertEquals("Ada", state.s("profile.name"))
+    }
+
+    @Test
+    fun backLeavesEditModeBeforeTheScreen() {
+        var state = initialCatalogState()
+            .update("screen" to "profile", "profile.name" to "Ada")
+            .reduce("profileEdit")
+            .reduce("set:profile.draft.name:Grace")
+            .reduce("back")
+
+        assertEquals("profile", state.s("screen"))
+        assertFalse(state.b("profile.edit"))
+        assertEquals("Ada", state.s("profile.name"))
+    }
+
+    @Test
+    fun bioAndNameAreClampedWhenSaved() {
+        var state = initialCatalogState().reduce("profileEdit")
+        state = state.reduce("set:profile.draft.bio:${"a".repeat(PROFILE_BIO_LIMIT + 40)}")
+            .reduce("set:profile.draft.name:${"n".repeat(PROFILE_NAME_LIMIT + 10)}")
+            .reduce("profileSave")
+
+        assertEquals(PROFILE_BIO_LIMIT, state.s("profile.bio").length)
+        assertEquals(PROFILE_NAME_LIMIT, state.s("profile.name").length)
+    }
+
+    @Test
+    fun genresStopAtFiveAndIgnoreDuplicates() {
+        var state = initialCatalogState().reduce("profileEdit")
+        repeat(PROFILE_GENRE_LIMIT + 2) { index ->
+            state = state.reduce("set:profile.genre.input:genre $index").reduce("profileGenreAdd")
+        }
+        assertEquals(PROFILE_GENRE_LIMIT, state.strings("profile.draft.genres").size)
+
+        // A duplicate in another case is the same genre.
+        state = state.reduce("set:profile.genre.input:GENRE 0").reduce("profileGenreAdd")
+        assertEquals(PROFILE_GENRE_LIMIT, state.strings("profile.draft.genres").size)
+
+        state = state.reduce("profileGenreRemove:0")
+        assertEquals(PROFILE_GENRE_LIMIT - 1, state.strings("profile.draft.genres").size)
+        assertFalse(state.strings("profile.draft.genres").contains("genre 0"))
+
+        state = state.reduce("profileSave")
+        assertEquals(PROFILE_GENRE_LIMIT - 1, state.strings("profile.genres").size)
+    }
+
+    @Test
+    fun unknownAccentFallsBackToTheDefault() {
+        val state = initialCatalogState()
+            .reduce("profileEdit")
+            .reduce("set:profile.draft.accent:not-a-colour")
+            .reduce("profileSave")
+
+        assertEquals(PROFILE_ACCENT_DEFAULT, state.s("profile.accent"))
+    }
+
+    @Test
+    fun streakCountsBackFromToday() {
+        assertEquals(4, readingStreakDays(listOf(0L, 0L, 0L, 5L, 5L, 5L, 5L)))
+        // Nothing yet today still leaves yesterday's streak standing.
+        assertEquals(3, readingStreakDays(listOf(5L, 5L, 5L, 0L)))
+        assertEquals(0, readingStreakDays(listOf(0L, 0L, 0L)))
+        assertEquals(1, readingStreakDays(emptyList(), activeTodayExtraMillis = 60_000L))
+    }
+
+    @Test
+    fun streakCrossesWeekBoundariesAndStopsAtAGap() {
+        // Two Monday-first weeks read in a row still count as one streak.
+        assertEquals(14, readingStreakDays(List(14) { 5L }))
+        // A missed day ends the streak at the first day read after it.
+        assertEquals(3, readingStreakDays(listOf(5L, 5L, 0L, 5L, 5L, 5L)))
+        // The whole window counts, not just the week leading up to today.
+        assertEquals(READING_STREAK_WINDOW_DAYS, readingStreakDays(List(READING_STREAK_WINDOW_DAYS) { 1L }))
+    }
+
+    @Test
+    fun initialsUseTheFirstTwoWords() {
+        assertEquals("AL", profileInitials("Ada Lovelace"))
+        assertEquals("A", profileInitials("  Ada  "))
+        assertEquals("", profileInitials("   "))
+    }
+}

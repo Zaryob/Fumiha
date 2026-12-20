@@ -120,4 +120,35 @@
     <string name="lib_file_row">ファイル：%1$s</string>
     <string name="lib_export_markdown">Markdown で書き出し</string>
     <string name="lib_filter_ellipsis">絞り込み…</string>
+    <string name="lib_profile_title">プロフィール</string>
+    <string name="lib_profile_open">プロフィールを開く</string>
+    <string name="lib_profile_settings_help">名前、読書のまとめ、好きなジャンル</string>
+    <string name="lib_profile_name">名前</string>
+    <string name="lib_profile_name_hint">お名前</string>
+    <string name="lib_profile_bio">自己紹介</string>
+    <string name="lib_profile_bio_hint">自己紹介を入力</string>
+    <string name="lib_profile_counter">%1$d/%2$d</string>
+    <string name="lib_profile_genres">好きなジャンル</string>
+    <string name="lib_profile_genres_empty">ジャンルはまだありません。</string>
+    <string name="lib_profile_genre_hint">ジャンルを追加</string>
+    <string name="lib_profile_add">追加</string>
+    <string name="lib_profile_current_hint">書名（既定：最後に読んだ本）</string>
+    <string name="lib_profile_summary">読書のまとめ</string>
+    <string name="lib_profile_total_time">総読書時間</string>
+    <string name="lib_profile_finished">読了した本</string>
+    <string name="lib_profile_streak">連続読書日数</string>
+    <plurals name="lib_profile_streak_days">
+        <item quantity="other">%1$d日</item>
+    </plurals>
+    <string name="lib_profile_today">今日</string>
+    <string name="lib_profile_today_progress">%1$d / %2$d分</string>
+    <string name="lib_profile_accent">プロフィールの色</string>
+    <string name="lib_profile_accent_amber">アンバー</string>
+    <string name="lib_profile_accent_sage">セージ</string>
+    <string name="lib_profile_accent_slate">スレート</string>
+    <string name="lib_profile_accent_rose">ローズ</string>
+    <string name="lib_profile_accent_paper">紙</string>
+    <string name="lib_profile_photo_soon">写真の選択は今後のアップデートで追加されます。</string>
+    <string name="lib_profile_reader">読者</string>
+    <string name="lib_profile_no_book">まだ本がありません</string>
 </resources>

@@ -58,6 +58,7 @@ import io.github.zaryob.fumiha.prototype.data.coveredSlots
 import io.github.zaryob.fumiha.prototype.data.estimatedBookMillis
 import io.github.zaryob.fumiha.prototype.data.PAGE_READING_MILLIS
 import io.github.zaryob.fumiha.prototype.data.POSITION_READING_MILLIS
+import io.github.zaryob.fumiha.prototype.data.PROFILE_ACCENT_DEFAULT
 import io.github.zaryob.fumiha.prototype.data.minutesLeftAt
 import io.github.zaryob.fumiha.prototype.data.CatalogSource
 import io.github.zaryob.fumiha.prototype.data.CatalogView
@@ -67,6 +68,8 @@ import io.github.zaryob.fumiha.prototype.data.DemoStroke
 import io.github.zaryob.fumiha.prototype.data.DictionarySource
 import io.github.zaryob.fumiha.prototype.data.ReaderResult
 import io.github.zaryob.fumiha.prototype.data.readerTabs
+import io.github.zaryob.fumiha.prototype.data.readingStreakDays
+import io.github.zaryob.fumiha.prototype.data.READING_STREAK_WINDOW_DAYS
 import io.github.zaryob.fumiha.prototype.data.restoreReaderTabs
 import io.github.zaryob.fumiha.prototype.data.InkProjection
 import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
@@ -694,7 +697,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     todayBooksMillis = byUiId(totals.todayBooksMillis),
                     weekBooksMillis = byUiId(totals.weekBooksMillis),
                 )
-                state = state.update("readingStats" to stats)
+                // The statistics list runs Monday first; the streak counts back through the whole window.
+                val firstStreakDay = today.minusDays((READING_STREAK_WINDOW_DAYS - 1).toLong())
+                val streakBoundaries = (0L..READING_STREAK_WINDOW_DAYS.toLong()).map {
+                    firstStreakDay.plusDays(it).atStartOfDay(zone).toInstant().toEpochMilli()
+                }
+                val streak = readingStreakDays(repository.readingDays(streakBoundaries))
+                state = state.update("readingStats" to stats, "readingStreak" to streak)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -4867,8 +4876,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         updatePinnedFilters(before)
         if (before.s("screen") != state.s("screen")) {
             updateReadingSession()
-            if (state.s("screen") == "stats") loadReadingStats()
-            else if (before.s("screen") == "stats") statsLoad?.cancel()
+            if (state.s("screen") == "stats" || state.s("screen") == "profile") loadReadingStats()
+            else if (before.s("screen") == "stats" || before.s("screen") == "profile") statsLoad?.cancel()
         }
         if (state.s("r.split") == "translate" && before.i("r.page") != state.i("r.page")) {
             translateCurrentPage()
@@ -4939,7 +4948,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
-        val stored = listOf("hand", "zp", "zones", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
+        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
             "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
@@ -5307,6 +5316,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val tools = preferences.getString("r.qb", null)?.let { raw ->
             runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
         }
+        val profileGenres = preferences.getString("profile.genres", null)?.let { raw ->
+            runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
+        }
         val phone = isPhoneScreen()
         val globalTypography = epubAppearanceDefaults(phone).map { (key, default) ->
             val raw = preferences.getString(key, null)
@@ -5328,6 +5340,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 .coerceIn(0, preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.prototype.data.PEN_SLOT_DEFAULT)
                     .coerceIn(io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN, io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX) - 1),
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
+            "profile.name" to (preferences.getString("profile.name", "") ?: ""),
+            "profile.bio" to (preferences.getString("profile.bio", "") ?: ""),
+            "profile.genres" to (profileGenres ?: emptyList<String>()),
+            "profile.current" to (preferences.getString("profile.current", "") ?: ""),
+            "profile.accent" to (preferences.getString("profile.accent", PROFILE_ACCENT_DEFAULT) ?: PROFILE_ACCENT_DEFAULT),
+            "profile.photo" to (preferences.getString("profile.photo", "") ?: ""),
+            "profile.photoRev" to preferences.getInt("profile.photoRev", 0),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             // The volume keys turn pages unless the reader switched it off, as on the device's own reader.
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", true),

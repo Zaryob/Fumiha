@@ -462,7 +462,7 @@ private fun DailyGoalCard(todayMinutes: Int, goalMinutes: Int) {
 }
 
 @Composable
-private fun durationText(millis: Long): String {
+internal fun durationText(millis: Long): String {
     val minutes = millis / 60_000L
     return when {
         millis in 1L..<60_000L -> stringResource(Res.string.lib_stats_seconds, (millis / 1000L).coerceAtLeast(1))
@@ -523,7 +523,20 @@ private fun voiceLabel(state: UiState): String {
 }
 
 @Composable
+private fun profileCategory(state: UiState) = SettingsCategory(
+    stringResource(Res.string.lib_profile_title),
+    listOf(
+        SettingEntry(
+            state.s("profile.name").ifBlank { stringResource(Res.string.lib_profile_reader) },
+            stringResource(Res.string.lib_profile_settings_help),
+            button(tr("Aç"), "go:profile"),
+        ),
+    ),
+)
+
+@Composable
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
+    profileCategory(state),
     SettingsCategory("Kitaplık", buildList {
         add(SettingEntry("Tarama yolları", control = button(stringResource(Res.string.catalog_add_folder), "catalog:import")))
         state.catalog?.sources.orEmpty().forEach { source ->
@@ -648,6 +661,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry("Lisanslar", tr("Açık kaynak bildirimleri"), button("Göster", "showLicenses:thirdParty")),
     )),
 ) else listOf(
+    profileCategory(state),
     SettingsCategory(
         "Kitaplık",
         listOf(

@@ -1152,6 +1152,42 @@ final class FumihaTests: XCTestCase {
         XCTAssertNil(stats.weekBooksMillis["book-stats-2"])
     }
 
+    func testReadingDaysCountsPerDayOldestFirst() throws {
+        let db = try store.database()
+        try db.upsertBook(
+            id: "book-days-1",
+            filename: "days.pdf",
+            format: .pdf,
+            title: "Days",
+            author: "",
+            pages: 10,
+            size: 1024,
+            modified: 1,
+            added: 1,
+            opened: 1,
+            progress: 10,
+            locationURI: "file:///days.pdf"
+        )
+        let calendar = Calendar.current
+        let now = Date()
+        let todayStart = calendar.startOfDay(for: now)
+        // Calendar arithmetic, so a daylight-saving change does not move a day.
+        let yesterdayStart = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: todayStart))
+        let oldStart = try XCTUnwrap(calendar.date(byAdding: .day, value: -10, to: todayStart))
+        func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000.0).rounded()) }
+
+        try db.recordReadingSession(bookId: "book-days-1", started: ms(todayStart) + 60_000, duration: 15_000)
+        try db.recordReadingSession(bookId: "book-days-1", started: ms(yesterdayStart) + 60_000, duration: 25_000)
+        try db.recordReadingSession(bookId: "book-days-1", started: ms(oldStart) + 60_000, duration: 40_000)
+
+        let days = try db.readingDays(now: now, calendar: calendar)
+        XCTAssertEqual(days.count, 366)
+        XCTAssertEqual(days[365], 15_000)
+        XCTAssertEqual(days[364], 25_000)
+        XCTAssertEqual(days[355], 40_000)
+        XCTAssertEqual(days.reduce(0, +), 80_000)
+    }
+
     func testStatsWeekStartsOnMonday() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

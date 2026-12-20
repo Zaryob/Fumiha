@@ -126,6 +126,7 @@ fun PrototypeLibrary(
         when (state.s("screen")) {
             "search" -> SearchScreen(state, contentMod)
             "stats" -> StatsScreen(state, contentMod)
+            "profile" -> ProfileScreen(state, contentMod)
             "notes" -> Box(contentMod) {
                 val notebook = LocalNotebookPane.current
                 val live = state.catalog != null
@@ -195,6 +196,8 @@ private fun HomeTopBar(state: UiState, screen: String) {
         // On the notebooks' shelf the first place makes a new one; adding books belongs to the library.
         if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source", icon = "plus")
         HomeMoreAction(stringResource(Res.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
+        // The reader's own profile sits at the end of the library bar, as a round avatar.
+        if (screen == "library") ProfileAvatarButton(state)
     }
 }
 

@@ -67,6 +67,15 @@ internal class Reducer(private var state: UiState) {
                 save("r.tocPage", 0)
             }
             "back" -> back()
+            // The profile edits a draft first, so leaving without saving changes nothing.
+            "profileEdit" -> startProfileEdit()
+            "profileSave" -> saveProfile()
+            "profileCancel" -> {
+                save("profile.edit", false)
+                clearProfileDrafts()
+            }
+            "profileGenreAdd" -> addProfileGenre()
+            "profileGenreRemove" -> removeProfileGenre(first.toIntOrNull())
             "sheet" -> toggle("sheet", first)
             "set" -> {
                 val value = payload.substringAfter(':', "")
@@ -633,6 +642,11 @@ internal class Reducer(private var state: UiState) {
             text("screen") == "notes" && text("notes.view").isNotEmpty() -> save("notes.view", null)
             text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
             text("screen") == "zones" && value("zsel") != null -> save("zsel", null)
+            // Back leaves the edit mode first, so leaving the screen never keeps an unsaved draft.
+            text("screen") == "profile" && flag("profile.edit") -> {
+                save("profile.edit", false)
+                clearProfileDrafts()
+            }
             else -> {
                 val stack = list("stack")
                 save("screen", stack.lastOrNull() ?: "library")
@@ -640,6 +654,53 @@ internal class Reducer(private var state: UiState) {
                 save("r.err", false)
             }
         }
+    }
+
+    /** Copies the saved profile into the draft the edit fields write to. */
+    private fun startProfileEdit() {
+        val genres = list("profile.genres").filterIsInstance<String>().take(PROFILE_GENRE_LIMIT)
+        save("profile.draft.name", text("profile.name"))
+        save("profile.draft.bio", text("profile.bio"))
+        save("profile.draft.current", text("profile.current"))
+        save("profile.draft.accent", profileAccent(text("profile.accent")))
+        save("profile.draft.genres", genres)
+        save("profile.genre.input", "")
+        save("profile.edit", true)
+    }
+
+    /** Limits run here too, so a pasted or synced value cannot grow past what the screen shows. */
+    private fun saveProfile() {
+        save("profile.name", text("profile.draft.name").trim().take(PROFILE_NAME_LIMIT))
+        save("profile.bio", text("profile.draft.bio").trim().take(PROFILE_BIO_LIMIT))
+        save("profile.current", text("profile.draft.current").trim().take(PROFILE_CURRENT_LIMIT))
+        save("profile.accent", profileAccent(text("profile.draft.accent")))
+        save("profile.genres", normalizedProfileGenres(list("profile.draft.genres").filterIsInstance<String>()))
+        save("profile.edit", false)
+        clearProfileDrafts()
+    }
+
+    private fun addProfileGenre() {
+        val genre = text("profile.genre.input").trim().take(PROFILE_GENRE_LENGTH)
+        val genres = list("profile.draft.genres").filterIsInstance<String>()
+        if (genre.isNotEmpty() && genres.size < PROFILE_GENRE_LIMIT && genres.none { it.equals(genre, ignoreCase = true) }) {
+            save("profile.draft.genres", genres + genre)
+        }
+        save("profile.genre.input", "")
+    }
+
+    private fun removeProfileGenre(index: Int?) {
+        if (index == null) return
+        val genres = list("profile.draft.genres").filterIsInstance<String>()
+        if (index in genres.indices) save("profile.draft.genres", genres.filterIndexed { position, _ -> position != index })
+    }
+
+    private fun clearProfileDrafts() {
+        save("profile.draft.name", "")
+        save("profile.draft.bio", "")
+        save("profile.draft.current", "")
+        save("profile.draft.accent", PROFILE_ACCENT_DEFAULT)
+        save("profile.draft.genres", emptyList<String>())
+        save("profile.genre.input", "")
     }
 
     private fun selectBooks() {
@@ -1291,7 +1352,13 @@ internal class Reducer(private var state: UiState) {
     }
 
     private companion object {
-        val textFields = setOf("q.text", "set.q", "r.find", "dev", "notes.query", "r.live.text", "r.notes.q")
+        val textFields = setOf(
+            "q.text", "set.q", "r.find", "dev", "notes.query", "r.live.text", "r.notes.q",
+            // Profile text stays text even when it reads like a number, so a name or a title survives.
+            "profile.name", "profile.bio", "profile.current", "profile.accent", "profile.photo",
+            "profile.draft.name", "profile.draft.bio", "profile.draft.current", "profile.draft.accent",
+            "profile.genre.input",
+        )
         val ascendingSorts = setOf("title", "author", "series")
         val filterGroups = listOf("status", "fmt", "tag", "series", "author")
     }

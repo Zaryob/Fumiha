@@ -1,0 +1,437 @@
+package io.github.zaryob.fumiha.prototype.library
+
+import io.github.zaryob.fumiha.prototype.library.resources.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MAX
+import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MIN
+import io.github.zaryob.fumiha.prototype.data.PROFILE_ACCENT_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_BIO_LIMIT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_CURRENT_LIMIT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_GENRE_LENGTH
+import io.github.zaryob.fumiha.prototype.data.PROFILE_GENRE_LIMIT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_NAME_LIMIT
+import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.profileAccent
+import io.github.zaryob.fumiha.prototype.data.profileAccents
+import io.github.zaryob.fumiha.prototype.data.profileInitials
+import io.github.zaryob.fumiha.prototype.ui.Chip
+import io.github.zaryob.fumiha.prototype.ui.Choice
+import io.github.zaryob.fumiha.prototype.ui.HighlightAmber
+import io.github.zaryob.fumiha.prototype.ui.HighlightRose
+import io.github.zaryob.fumiha.prototype.ui.HighlightSage
+import io.github.zaryob.fumiha.prototype.ui.HighlightSlate
+import io.github.zaryob.fumiha.prototype.ui.Icon
+import io.github.zaryob.fumiha.prototype.ui.Ink
+import io.github.zaryob.fumiha.prototype.ui.InkSecondary
+import io.github.zaryob.fumiha.prototype.ui.InkTertiary
+import io.github.zaryob.fumiha.prototype.ui.LocalDispatch
+import io.github.zaryob.fumiha.prototype.ui.PaperLift
+import io.github.zaryob.fumiha.prototype.ui.PaperTint
+import io.github.zaryob.fumiha.prototype.ui.Segment
+import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.prototype.ui.UpperLabel
+import io.github.zaryob.fumiha.prototype.ui.action
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * The reader's own profile: a photo placeholder and name, what they read, and the summary the app
+ * already keeps. Nothing here leaves the device; editing writes a draft first so Cancel changes nothing.
+ */
+@Composable
+internal fun ProfileScreen(state: UiState, modifier: Modifier) {
+    val editing = state.b("profile.edit")
+    val stats = state.value("readingStats") as? CatalogReadingStats
+    val live = state.catalog != null
+    val accent = state.s(if (editing) "profile.draft.accent" else "profile.accent", PROFILE_ACCENT_DEFAULT)
+    val savedName = state.s(if (editing) "profile.draft.name" else "profile.name")
+    val name = if (savedName.isBlank()) stringResource(Res.string.lib_profile_reader) else savedName
+    val bio = state.s(if (editing) "profile.draft.bio" else "profile.bio")
+    Column(modifier.fillMaxSize().imePadding()) {
+        LibraryHeader(
+            title = stringResource(Res.string.lib_profile_title),
+            middle = {
+                Spacer(Modifier.weight(1f))
+                if (!editing) T(stringResource(Res.string.lib_notes_edit), "profileEdit", fontSize = 14)
+            },
+        )
+        // Save and Cancel get their own row: both labels beside the title would not fit a phone in Japanese.
+        if (editing) {
+            Row(
+                Modifier.fillMaxWidth().bottomLine(1.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                T(stringResource(Res.string.lib_notes_save_changes), "profileSave")
+                T(stringResource(Res.string.lib_notes_cancel), "profileCancel", outlined = false)
+            }
+        }
+        // A slow or failed statistics read must not keep the profile itself off the screen.
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            ProfileBand(name, bio, accent)
+            if (editing) EditProfile(state) else ProfileDetails(state)
+            if (live && stats == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    UpperLabel(stringResource(Res.string.lib_profile_summary))
+                    LibraryText(
+                        stringResource(if (state.b("readingStatsError")) Res.string.lib_stats_error else Res.string.lib_stats_loading),
+                        color = InkSecondary,
+                    )
+                }
+            } else {
+                ReadingSummary(state, stats)
+            }
+        }
+    }
+}
+
+/** The round avatar in the library header; it opens the profile. */
+@Composable
+internal fun ProfileAvatarButton(state: UiState, modifier: Modifier = Modifier) {
+    val label = stringResource(Res.string.lib_profile_open)
+    Box(
+        modifier.size(48.dp).action("go:profile").semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        ProfileAvatar(state.s("profile.name"), state.s("profile.accent"), 38.dp)
+    }
+}
+
+@Composable
+private fun ProfileBand(name: String, bio: String, accent: String) {
+    Column(
+        Modifier.fillMaxWidth().background(accentColor(accent)).border(1.5.dp, Ink).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ProfileAvatar(name, accent, 76.dp, fill = PaperLift)
+        LibraryText(name, size = 24, bold = true, serif = true, align = TextAlign.Center, maxLines = 2)
+        if (bio.isNotBlank()) {
+            LibraryText(bio, size = 15, align = TextAlign.Center, color = InkSecondary, maxLines = 4)
+        }
+    }
+}
+
+@Composable
+private fun ProfileAvatar(name: String, accent: String, size: Dp, fill: Color? = null) {
+    val initials = profileInitials(name)
+    Box(
+        Modifier.size(size).clip(CircleShape).background(fill ?: accentColor(accent)).border(1.5.dp, Ink, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (initials.isEmpty()) Icon("profile") else LibraryText(
+            initials,
+            size = (size.value * 0.36f).toInt().coerceAtLeast(11),
+            bold = true,
+            serif = true,
+            maxLines = 1,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileDetails(state: UiState) {
+    val genres = state.strings("profile.genres")
+    val override = state.s("profile.current")
+    val recent = state.recent.firstOrNull()
+    val title = override.ifBlank { recent?.t.orEmpty() }
+    val recentId = recent?.takeIf { override.isBlank() }?.id
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            UpperLabel(stringResource(Res.string.lib_profile_genres))
+            if (genres.isEmpty()) {
+                LibraryText(stringResource(Res.string.lib_profile_genres_empty), color = InkSecondary)
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    genres.forEach { ProfileTag(it) }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            UpperLabel(stringResource(Res.string.lib_hero_reading_label))
+            if (title.isBlank()) {
+                LibraryText(stringResource(Res.string.lib_profile_no_book), color = InkSecondary)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .then(if (recentId != null) Modifier.action("open:$recentId") else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LibraryText(title, size = 17, bold = true, serif = true, maxLines = 2)
+                        if (recentId != null) LibraryText(recent.a, color = InkSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileTag(text: String) {
+    Box(Modifier.background(PaperLift).border(1.dp, Ink).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        LibraryText(text, bold = true, maxLines = 1)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditProfile(state: UiState) {
+    val genres = state.strings("profile.draft.genres")
+    val input = state.s("profile.genre.input")
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        ProfileField(
+            stringResource(Res.string.lib_profile_name),
+            "profile.draft.name",
+            state.s("profile.draft.name"),
+            stringResource(Res.string.lib_profile_name_hint),
+            PROFILE_NAME_LIMIT,
+        )
+        ProfileField(
+            stringResource(Res.string.lib_profile_bio),
+            "profile.draft.bio",
+            state.s("profile.draft.bio"),
+            stringResource(Res.string.lib_profile_bio_hint),
+            PROFILE_BIO_LIMIT,
+            minLines = 3,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            UpperLabel(stringResource(Res.string.lib_profile_genres))
+            if (genres.isEmpty()) {
+                LibraryText(stringResource(Res.string.lib_profile_genres_empty), color = InkSecondary)
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    genres.forEachIndexed { index, genre ->
+                        Chip(genre, "", removeAction = "profileGenreRemove:$index")
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileTextField(
+                    "profile.genre.input",
+                    input,
+                    stringResource(Res.string.lib_profile_genre_hint),
+                    PROFILE_GENRE_LENGTH,
+                    Modifier.weight(1f),
+                )
+                T(
+                    stringResource(Res.string.lib_profile_add),
+                    "profileGenreAdd",
+                    disabled = genres.size >= PROFILE_GENRE_LIMIT || input.isBlank(),
+                )
+            }
+        }
+        ProfileField(
+            stringResource(Res.string.lib_hero_reading_label),
+            "profile.draft.current",
+            state.s("profile.draft.current"),
+            stringResource(Res.string.lib_profile_current_hint),
+            PROFILE_CURRENT_LIMIT,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            UpperLabel(stringResource(Res.string.lib_profile_accent))
+            Segment(
+                profileAccents.map { key ->
+                    Choice(accentLabel(key), "set:profile.draft.accent:$key", key == profileAccent(state.s("profile.draft.accent")))
+                },
+                Modifier.fillMaxWidth(),
+            )
+        }
+        LibraryText(stringResource(Res.string.lib_profile_photo_soon), color = InkTertiary)
+    }
+}
+
+@Composable
+private fun ProfileField(
+    label: String,
+    path: String,
+    value: String,
+    hint: String,
+    maxChars: Int,
+    minLines: Int = 1,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        UpperLabel(label)
+        ProfileTextField(path, value, hint, maxChars, Modifier.fillMaxWidth(), minLines)
+        LibraryText(
+            stringResource(Res.string.lib_profile_counter, value.length.coerceAtMost(maxChars), maxChars),
+            color = InkTertiary,
+        )
+    }
+}
+
+@Composable
+private fun ProfileTextField(
+    path: String,
+    value: String,
+    hint: String,
+    maxChars: Int,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    val dispatch = LocalDispatch.current
+    var focused by remember { mutableStateOf(false) }
+    // The field keeps its own text so the cursor stays put while the state is written on each key.
+    var input by remember(path) { mutableStateOf(TextFieldValue(value)) }
+    // Adding a genre clears the box from the reducer; follow it without disturbing the cursor otherwise.
+    LaunchedEffect(value) {
+        if (value != input.text) input = TextFieldValue(value, TextRange(value.length))
+    }
+    BasicTextField(
+        value = input,
+        onValueChange = { next ->
+            val text = if (next.text.length > maxChars) next.text.take(maxChars) else next.text
+            input = if (text == next.text) next else TextFieldValue(text, TextRange(text.length))
+            if (text != value) dispatch("set:$path:$text")
+        },
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .background(PaperLift)
+            .border(if (focused) 2.dp else 1.dp, Ink)
+            .semantics { contentDescription = hint },
+        singleLine = minLines == 1,
+        minLines = minLines,
+        maxLines = if (minLines == 1) 1 else minLines + 2,
+        textStyle = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start),
+        cursorBrush = SolidColor(Ink),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (input.text.isEmpty()) LibraryText(hint, size = 17, bold = true, color = InkTertiary, maxLines = 1)
+                inner()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ReadingSummary(state: UiState, stats: CatalogReadingStats?) {
+    val totalMillis = stats?.totalMillis ?: 128L * 3_600_000L
+    val finished = state.books.count { it.p == 100 }
+    val streak = state.i("readingStreak")
+    val todayMinutes = ((stats?.todayMillis ?: 42L * 60_000L) / 60_000L).toInt().coerceAtLeast(0)
+    val goal = state.i("opt.goal", DAILY_GOAL_DEFAULT).coerceIn(DAILY_GOAL_MIN, DAILY_GOAL_MAX)
+    val fraction = (todayMinutes.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        UpperLabel(stringResource(Res.string.lib_profile_summary))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ProfileStat(stringResource(Res.string.lib_profile_total_time), durationText(totalMillis), Modifier.weight(1f))
+            ProfileStat(stringResource(Res.string.lib_profile_finished), finished.toString(), Modifier.weight(1f))
+            ProfileStat(
+                stringResource(Res.string.lib_profile_streak),
+                pluralStringResource(Res.plurals.lib_profile_streak_days, streak, streak),
+                Modifier.weight(1f),
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().background(PaperLift).border(1.5.dp, Ink).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                LibraryText(stringResource(Res.string.lib_profile_today), bold = true)
+                LibraryText(
+                    stringResource(Res.string.lib_profile_today_progress, todayMinutes, goal),
+                    bold = true,
+                    serif = true,
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(8.dp).border(1.dp, Ink)) {
+                if (fraction > 0f) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Ink))
+                }
+            }
+            if (todayMinutes >= goal) LibraryText(stringResource(Res.string.lib_stats_goal_done))
+        }
+    }
+}
+
+@Composable
+private fun ProfileStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.background(PaperLift).border(1.5.dp, Ink).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        LibraryText(label, maxLines = 2)
+        LibraryText(value, size = 22, bold = true, serif = true, maxLines = 2)
+    }
+}
+
+/** The accent colours are the design system's highlight tones; all stay apart in greyscale. */
+private fun accentColor(key: String): Color = when (profileAccent(key)) {
+    "sage" -> HighlightSage
+    "slate" -> HighlightSlate
+    "rose" -> HighlightRose
+    "paper" -> PaperTint
+    else -> HighlightAmber
+}
+
+@Composable
+private fun accentLabel(key: String): String = stringResource(
+    when (profileAccent(key)) {
+        "sage" -> Res.string.lib_profile_accent_sage
+        "slate" -> Res.string.lib_profile_accent_slate
+        "rose" -> Res.string.lib_profile_accent_rose
+        "paper" -> Res.string.lib_profile_accent_paper
+        else -> Res.string.lib_profile_accent_amber
+    },
+)

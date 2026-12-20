@@ -597,7 +597,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return result
         }
-        return FumihaIosRootKt.applyReadingStats(
+        let applied = FumihaIosRootKt.applyReadingStats(
             state: state,
             todayMillis: stats.todayMillis,
             daysMillis: Self.mondayWeek(fromLastSevenDays: stats.daysMillis).map { KotlinLong(value: $0) },
@@ -605,6 +605,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             booksMillis: byUiId(stats.booksMillis),
             todayBooksMillis: byUiId(stats.todayBooksMillis),
             weekBooksMillis: byUiId(stats.weekBooksMillis)
+        )
+        // The statistics chart keeps its Monday-first week; the streak looks back over the whole window.
+        let streakDays = (try? store.database().readingDays()) ?? []
+        return FumihaIosRootKt.updateFieldsInState(
+            state: applied,
+            updates: ["readingStreak": Int32(readingStreakDays(from: streakDays, activeTodayExtraMs: 0))]
         )
     }
 
@@ -1747,7 +1753,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             controller.reduceAction(action: action)
             let nextState = controller.currentState()
             if speaker.active && !nextState.b(path: "r.tts", default: false) { speaker.stop() }
-            if nextState.s(path: "screen", default: "") == "stats" {
+            if nextState.s(path: "screen", default: "") == "stats" || nextState.s(path: "screen", default: "") == "profile" {
                 refreshReadingStats()
             } else if nextState.s(path: "screen", default: "") == "search" {
                 refreshLibrarySearchResults(state: nextState)
@@ -1903,21 +1909,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func readingStreakDays(from daysMillis: [Int64], activeTodayExtraMs: Int64) -> Int {
-        guard !daysMillis.isEmpty else { return activeTodayExtraMs > 0 ? 1 : 0 }
-        var adjusted = daysMillis
-        if adjusted.count == 7 {
-            adjusted[6] += max(0, activeTodayExtraMs)
-        }
-        var idx = adjusted.count - 1
-        if adjusted[idx] <= 0 && adjusted.count >= 2 {
-            idx -= 1
-        }
-        var streak = 0
-        while idx >= 0, adjusted[idx] > 0 {
-            streak += 1
-            idx -= 1
-        }
-        return streak
+        // The common helper counts the streak, so Android and iOS agree on where a streak ends.
+        Int(ProfileKt.readingStreakDays(
+            daysMillis: daysMillis.map { KotlinLong(value: $0) },
+            activeTodayExtraMillis: activeTodayExtraMs
+        ))
     }
 
     func watchRemoteStatePayload() -> WatchReaderState {
@@ -1965,7 +1961,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let weekTotalMs = (stats?.daysMillis.reduce(0, +) ?? 0) + activeSessionMs
         let todayMinutes = Int(todayTotalMs / 60_000)
         let weekMinutes = Int(weekTotalMs / 60_000)
-        let streakDays = readingStreakDays(from: stats?.daysMillis ?? [], activeTodayExtraMs: activeSessionMs)
+        let streakDays = readingStreakDays(from: (try? store.database().readingDays()) ?? [], activeTodayExtraMs: activeSessionMs)
         let todayPages = todayPagesReadCount()
         let goalMinutes = dailyReadingGoalMinutes()
 
@@ -2999,6 +2995,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         var payload: [String: Any] = [
             "hand": state.s(path: "hand", default: "right"),
+            // The profile is the reader's own and stays on this device until sync carries it.
+            "profile.name": state.s(path: "profile.name", default: ""),
+            "profile.bio": state.s(path: "profile.bio", default: ""),
+            "profile.genres": state.strings(path: "profile.genres"),
+            "profile.current": state.s(path: "profile.current", default: ""),
+            "profile.accent": state.s(path: "profile.accent", default: "amber"),
+            "profile.photo": state.s(path: "profile.photo", default: ""),
+            "profile.photoRev": Int(state.i(path: "profile.photoRev", default: 0)),
             "labels": state.b(path: "labels", default: false),
             "lib.view": state.s(path: "lib.view", default: "cover"),
             "lib.sort": state.s(path: "lib.sort", default: "recent"),

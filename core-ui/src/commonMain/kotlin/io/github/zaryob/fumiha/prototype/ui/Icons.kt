@@ -44,6 +44,7 @@ private val iconPaths = mapOf(
     "select" to "M4 4h16v16H4zM8 12l3 3 5-6",
     "stats" to "M4 20V10M10 20V4M16 20v-8M22 20H2",
     "settings" to "M4 6h16M4 12h16M4 18h16M9 3v6M15 9v6M8 15v6",
+    "profile" to "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6",
     "bookmark" to "M6 3h12v18l-6-5-6 5z",
     "toc" to "M4 6a1 1 0 1 0 0 .1M4 12a1 1 0 1 0 0 .1M4 18a1 1 0 1 0 0 .1M9 6h11M9 12h11M9 18h7",
     "layout" to "M4 4h16v16H4zM12 4v16M4 12h8",

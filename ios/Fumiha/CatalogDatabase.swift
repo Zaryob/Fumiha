@@ -566,6 +566,32 @@ final class CatalogDatabase: @unchecked Sendable {
         }
     }
 
+    /// Reading time per calendar day over the `days` days ending today, oldest first.
+    func readingDays(days: Int = 366, now: Date = Date(), calendar: Calendar = .current) throws -> [Int64] {
+        let count = max(1, days)
+        let todayStart = calendar.startOfDay(for: now)
+        guard let windowStart = calendar.date(byAdding: .day, value: -(count - 1), to: todayStart) else { return [] }
+        let windowStartMs = Int64((windowStart.timeIntervalSince1970 * 1000.0).rounded())
+
+        return try queue.sync {
+            var totals = [Int64](repeating: 0, count: count)
+            let rows = try query(
+                "SELECT started, duration FROM reading_sessions WHERE started >= ?",
+                bindings: [.int64(windowStartMs)]
+            ) { stmt in
+                (sqlite3_column_int64(stmt, 0), sqlite3_column_int64(stmt, 1))
+            }
+            for (started, duration) in rows where duration > 0 {
+                let dayStart = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(started) / 1000.0))
+                let index = calendar.dateComponents([.day], from: windowStart, to: dayStart).day ?? -1
+                if totals.indices.contains(index) {
+                    totals[index] += duration
+                }
+            }
+            return totals
+        }
+    }
+
     func readingCoverage(bookId: String, revision: String) throws -> Data? {
         try queue.sync {
             try query(
