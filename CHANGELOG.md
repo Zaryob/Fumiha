@@ -4,6 +4,12 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.0.4 — 2026-12-21
+
+- Read a scanned PDF whose outline names every page as a book without chapters, and keep real one-page chapters.
+- Let the contents list scroll to its end.
+- Add top and bottom page margins for flowing books, with screens that end on whole lines; books keep their layout and ink until the margins are changed.
+
 ## v1.0.3 — 2026-12-21
 
 - Add a reader profile: name, photo, a short bio, favourite genres, an accent and a reading summary, carried through sync.
