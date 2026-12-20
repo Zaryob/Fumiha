@@ -1407,6 +1407,7 @@ final class FumihaTests: XCTestCase {
         XCTAssertFalse(opened.isFixedLayout)
         XCTAssertEqual(opened.pageCount, 2)
         XCTAssertEqual(opened.chapters().map(\.title), ["Bölüm 1", "Bölüm 2"])
+        XCTAssertEqual(opened.chapters().map(\.page), [1, 2])
         XCTAssertTrue(opened.pageText(at: 0).contains("İstanbul sabahında"))
     }
 

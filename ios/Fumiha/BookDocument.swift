@@ -303,17 +303,20 @@ enum OpenedBookDocument {
         }
     }
 
+    // Chapters leave this file numbered from 1, as the reader's pages are; inside it they stay 0-based page and spine indices.
     func chapters() -> [DocumentChapter] {
+        let zeroBased: [DocumentChapter]
         switch self {
         case let .pdf(doc):
-            return Self.extractPdfOutline(doc)
+            zeroBased = Self.extractPdfOutline(doc)
         case let .flow(book):
-            return book.toc
+            zeroBased = book.toc
         case .cbz, .cbr:
-            return []
+            zeroBased = []
         case let .djvu(book):
-            return book.toc
+            zeroBased = book.toc
         }
+        return zeroBased.map { DocumentChapter(title: $0.title, page: $0.page + 1, level: $0.level) }
     }
 
     func pageText(at index: Int) -> String {

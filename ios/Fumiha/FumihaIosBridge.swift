@@ -4327,7 +4327,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let chapters = opened.chapters()
         if !chapters.isEmpty {
             for ch in chapters {
-                let p = max(1, min(pages, Int(ch.page) + 1))
+                let p = max(1, min(pages, Int(ch.page)))
                 entries.append(SharedBookMapEntry(
                     kind: .section,
                     progress: normProgress(p),
