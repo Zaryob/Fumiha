@@ -840,6 +840,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let scale = host.traitCollection.displayScale
             guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
                   bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
+            // A custom-rendered page sets its number from the shared state, not from a PDFView page change,
+            // so the state's page is the one ink belongs to even before the position catches up.
             self.controller.projectPage(book: self.activeBookUiId, page: Int32(pageNumber),
                 left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
                 width: Float(bounds.width * scale), height: Float(bounds.height * scale))
@@ -877,8 +879,6 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         host.flowWebView.onPages = { [weak self, weak host] index, count in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
-            // Each screen of the chapter keeps its own ink.
-            self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(index))
             let state = self.controller.currentState()
             self.applyReadingPosition(ReadingPosition(
                 page: Int(state.i(path: "r.page", default: 1)),
@@ -887,6 +887,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 screens: count,
                 isFlowing: true
             ))
+            // Each screen of the chapter keeps its own ink, and every report may bring a new layout.
+            guard let position = self.readingPosition else { return }
+            self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(position.screen))
         }
 
         host.flowWebView.onSwipe = { [weak self, weak host] delta in
