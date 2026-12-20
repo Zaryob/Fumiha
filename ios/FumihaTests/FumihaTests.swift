@@ -3336,6 +3336,27 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(exited.pages, 4)
     }
 
+    func testReadingPositionPercent() {
+        XCTAssertEqual(ReadingPosition(page: 1, pages: 4, isFlowing: false).percent, 25)
+        XCTAssertEqual(ReadingPosition(page: 3, pages: 4, isFlowing: false).percent, 75)
+        XCTAssertEqual(ReadingPosition(page: 4, pages: 4, isFlowing: false).percent, 100)
+
+        XCTAssertEqual(ReadingPosition(page: 1, pages: 2, screen: 0, screens: 10, isFlowing: true).percent, 5)
+        XCTAssertEqual(ReadingPosition(page: 1, pages: 2, screen: 9, screens: 10, isFlowing: true).percent, 50)
+        XCTAssertEqual(ReadingPosition(page: 2, pages: 2, screen: 8, screens: 10, isFlowing: true).percent, 95)
+        XCTAssertEqual(ReadingPosition(page: 2, pages: 2, screen: 9, screens: 10, isFlowing: true).percent, 100)
+
+        XCTAssertEqual(ReadingPosition(page: 2, pages: 4, screen: 0, screens: 1, isFlowing: true).percent, 50)
+
+        XCTAssertEqual(ReadingPosition(page: 0, pages: 4, isFlowing: false).page, 1)
+        XCTAssertEqual(ReadingPosition(page: 9, pages: 4, isFlowing: false).page, 4)
+        let clampedScreens = ReadingPosition(page: 1, pages: 4, screen: 2, screens: 0, isFlowing: true)
+        XCTAssertEqual(clampedScreens.screens, 1)
+        XCTAssertEqual(clampedScreens.screen, 0)
+
+        XCTAssertEqual(ReadingPosition(page: 1, pages: 4, screen: 3, screens: 10, isFlowing: true).placeInChapter, 0.3)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
