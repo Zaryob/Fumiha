@@ -186,6 +186,8 @@
     <string name="reader_margin_narrow">Dar</string>
     <string name="reader_margin_balanced">Dengeli</string>
     <string name="reader_margin_wide">Geniş</string>
+    <string name="reader_margin_top">Üst kenar boşluğu</string>
+    <string name="reader_margin_bottom">Alt kenar boşluğu</string>
     <string name="reader_open_split_desk">Yan Masada aç</string>
     <string name="reader_open_full_notebook">Tam ekran defter</string>
     <string name="reader_group_reading">Okuma araçları</string>

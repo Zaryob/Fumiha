@@ -407,7 +407,12 @@ enum OpenedBookDocument {
         case let .djvu(book):
             zeroBased = book.toc
         }
-        return zeroBased.map { DocumentChapter(title: $0.title, page: $0.page + 1, level: $0.level) }
+        let numbered = zeroBased.map { DocumentChapter(title: $0.title, page: $0.page + 1, level: $0.level) }
+        // A PDF whose outline labels its pages has no chapters to name, count or list.
+        if case .pdf = self, ChapterHeadingKt.isPageIndexOutline(chapters: numbered, pages: Int32(pageCount)) {
+            return []
+        }
+        return numbered
     }
 
     func pageText(at index: Int) -> String {

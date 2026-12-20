@@ -6791,7 +6791,7 @@ private const val POSITION_WRITE_INTERVAL_MS = 500L
 private const val INK_PDF_EXPORT_BOOK = "inkPdfExportBook"
 private const val NOTES_EXPORT_BOOK = "notesExportBook"
 private const val STUDY_EXPORT_NOTEBOOK = "studyExportNotebook"
-private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.weight")
+private val EPUB_PRESET_KEYS = setOf("r.f.size", "r.f.line", "r.f.margin", "r.f.marginTop", "r.f.marginBottom", "r.f.weight")
 private val LIBRARY_FILTER_GROUPS = listOf("status", "fmt", "tag", "series", "author")
 
 private fun folderKey(source: String, folder: String): String = "$source\n$folder"

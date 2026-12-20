@@ -3794,6 +3794,111 @@ final class FumihaTests: XCTestCase {
         return url
     }
 
+    func testPageIndexPdfOutlineIsNotChapters() throws {
+        let url = try makeOutlinedPDF(named: "scan.pdf", pageCount: 12, pageIndexed: true)
+        let doc = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertEqual(doc.pageCount, 12)
+        XCTAssertEqual(OpenedBookDocument.pdf(doc).chapters().count, 0)
+    }
+
+    func testRealPdfOutlineStaysChapters() throws {
+        let url = try makeOutlinedPDF(named: "chapters.pdf", pageCount: 12, pageIndexed: false)
+        let doc = try XCTUnwrap(PDFDocument(url: url))
+        let chapters = OpenedBookDocument.pdf(doc).chapters()
+        XCTAssertEqual(chapters.map(\.title), ["Chapter 1", "Chapter 2", "Chapter 3"])
+        XCTAssertEqual(chapters.map { Int($0.page) }, [1, 5, 9])
+    }
+
+    func testFlowStyleCarriesTopAndBottomMargins() {
+        let style = FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24,
+            marginTop: 36, marginBottom: 44, align: "left", hyphenate: false, indent: 0,
+            paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false, background: "paper",
+            night: false, verticalRTL: false)
+        let css = style.buildCssText()
+        XCTAssertTrue(css.contains("padding: 36.0px 12.0px 44.0px"))
+        XCTAssertTrue(style.layoutSignature.hasSuffix("|36.0|44.0"))
+        XCTAssertTrue(style.snapsToLines)
+        XCTAssertNotEqual(style.layoutSignature, FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24,
+            marginTop: 32, marginBottom: 44, align: "left", hyphenate: false, indent: 0,
+            paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false, background: "paper",
+            night: false, verticalRTL: false).layoutSignature)
+    }
+
+    func testLegacyMarginsKeepTheOldLayoutSignature() {
+        // A reader who changes nothing must keep the layout key of the previous version, or the
+        // ink on every existing EPUB page would no longer belong to the layout it was drawn in.
+        let legacy = FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24,
+            marginTop: 28, marginBottom: 28, align: "left", hyphenate: false, indent: 0,
+            paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false, background: "paper",
+            night: false, verticalRTL: false)
+        XCTAssertEqual(legacy.layoutSignature,
+                       "18.0|serif|400|1.55|24.0|left|false|0.0|0.6|0.0|false|false|")
+        XCTAssertFalse(legacy.snapsToLines)
+        // The default style starts at that edge too.
+        XCTAssertEqual(FlowTypographyStyle.default.marginTop, FlowTypographyStyle.legacyEdge)
+        XCTAssertEqual(FlowTypographyStyle.default.marginBottom, FlowTypographyStyle.legacyEdge)
+        XCTAssertFalse(FlowTypographyStyle.default.snapsToLines)
+    }
+
+    /// A PDF written out with its outline in the file: either a label for every page, as a scanning
+    /// tool leaves it, or three chapters. Written by hand because an outline added to a document
+    /// that was only opened is not saved when it is written back.
+    private func makeOutlinedPDF(named filename: String, pageCount: Int, pageIndexed: Bool) throws -> URL {
+        let url = tempRoot.appending(path: filename)
+        let entries: [(label: String, pageIndex: Int)] = pageIndexed
+            ? (0..<pageCount).map { ("Book h - \(String(format: "%04d", $0 + 1))", $0) }
+            : [("Chapter 1", 0), ("Chapter 2", 4), ("Chapter 3", 8)]
+        let pageObject = { (index: Int) in 3 + index }
+        let outlineRoot = 3 + pageCount
+        let firstItem = outlineRoot + 1
+        let lastObject = 3 + pageCount + entries.count
+
+        var objects: [Int: String] = [:]
+        objects[1] = "<< /Type /Catalog /Pages 2 0 R /Outlines \(outlineRoot) 0 R >>"
+        let kids = (0..<pageCount).map { "\(pageObject($0)) 0 R" }.joined(separator: " ")
+        objects[2] = "<< /Type /Pages /Count \(pageCount) /Kids [\(kids)] >>"
+        for index in 0..<pageCount {
+            objects[pageObject(index)] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 420] >>"
+        }
+        for (index, entry) in entries.enumerated() {
+            let number = firstItem + index
+            var item = "<< /Title (\(entry.label)) /Parent \(outlineRoot) 0 R " +
+                "/Dest [\(pageObject(entry.pageIndex)) 0 R /Fit]"
+            if index > 0 { item += " /Prev \(number - 1) 0 R" }
+            if index < entries.count - 1 { item += " /Next \(number + 1) 0 R" }
+            objects[number] = item + " >>"
+        }
+        objects[outlineRoot] = "<< /Type /Outlines /First \(firstItem) 0 R " +
+            "/Last \(firstItem + entries.count - 1) 0 R /Count \(entries.count) >>"
+
+        var data = Data("%PDF-1.4\n".utf8)
+        var offsets: [Int: Int] = [:]
+        for number in 1...lastObject {
+            guard let body = objects[number] else { continue }
+            offsets[number] = data.count
+            data.append(Data("\(number) 0 obj\n\(body)\nendobj\n".utf8))
+        }
+        let xrefStart = data.count
+        var xref = "xref\n0 \(lastObject + 1)\n0000000000 65535 f \n"
+        for number in 1...lastObject {
+            if let offset = offsets[number] {
+                xref += String(format: "%010d 00000 n \n", offset)
+            } else {
+                xref += "0000000000 65535 f \n"
+            }
+        }
+        xref += "trailer\n<< /Size \(lastObject + 1) /Root 1 0 R >>\nstartxref\n\(xrefStart)\n%%EOF\n"
+        data.append(Data(xref.utf8))
+        try data.write(to: url)
+
+        let reopened = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertEqual(reopened.outlineRoot?.numberOfChildren, entries.count)
+        return url
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,

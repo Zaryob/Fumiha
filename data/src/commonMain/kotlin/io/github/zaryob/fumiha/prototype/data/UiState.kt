@@ -1029,7 +1029,7 @@ val readingBackgrounds = setOf("doc", "light", "sepia", "night")
 const val CUSTOM_THEME_COUNT = 2
 data class CustomReadingTheme(val slot: Int, val name: String, val saved: Boolean, val values: Map<String, Any?>)
 val customThemeSnapshotKeys = listOf(
-    "r.f.size", "r.f.family", "r.f.weight", "r.f.line", "r.f.margin",
+    "r.f.size", "r.f.family", "r.f.weight", "r.f.line", "r.f.margin", "r.f.marginTop", "r.f.marginBottom",
     "r.a.align", "r.a.cols", "r.a.hyph", "r.a.indent", "r.a.para", "r.a.letter", "r.a.nopub",
     "r.bg", "r.night",
 )
@@ -1123,7 +1123,11 @@ fun initialCatalogState(): UiState {
             ),
             "qb" to listOf("pen", "eraser", "touchx", "menu", "toc", "notebook", "bm", "prev", "next", "tts"),
             "quick" to true, "quickOpen" to false, "splitStyle" to "h",
-            "f" to mapOf("size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400),
+            "f" to mapOf(
+                "size" to 19, "family" to "serif", "line" to 1.55, "margin" to 56, "weight" to 400,
+                "marginTop" to PAGE_MARGIN_LEGACY_EDGE.toInt(),
+                "marginBottom" to PAGE_MARGIN_LEGACY_EDGE.toInt(),
+            ),
             "a" to mapOf("align" to "auto"),
             "pdf" to mapOf("zoom" to "fit", "manual" to 100, "grid" to 1),
             "pen" to mapOf("on" to false, "tool" to "pen", "shape" to "line", "w" to 3, "color" to "#1E1D1B", "expanded" to true, "palm" to false, "scribbleErase" to false, "circleHighlight" to true, "sub" to null),

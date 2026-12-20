@@ -36,6 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_BOTTOM_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.ui.Ink
 import io.github.zaryob.fumiha.prototype.ui.Paper
@@ -105,7 +108,13 @@ internal fun PagedTextPage(
     val weightNum = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
     val lineMult = state.n("r.f.line", 1.55).coerceIn(1.0, 2.2).toFloat()
     val marginDpVal = state.n("r.f.margin", 56.0).coerceIn(8.0, 140.0).dp
-    val vertPadDp = maxOf(22.dp, marginDpVal * 0.55f)
+    // Until a margin is chosen its value is 0: the page keeps the padding it had before these
+    // margins existed, so the update moves no text and no page number.
+    val legacyVertPadDp = maxOf(22.dp, marginDpVal * 0.55f)
+    val topPadDpVal = state.n("r.f.marginTop", PAGE_MARGIN_TOP_DEFAULT)
+        .takeIf { it > 0.0 }?.coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)?.dp ?: legacyVertPadDp
+    val bottomPadDpVal = state.n("r.f.marginBottom", PAGE_MARGIN_BOTTOM_DEFAULT)
+        .takeIf { it > 0.0 }?.coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)?.dp ?: legacyVertPadDp
     val alignLeft = state.s("r.a.align") == "left"
     val hyphenate = state.b("r.a.hyph")
     val indent = state.b("r.a.indent")
@@ -151,13 +160,14 @@ internal fun PagedTextPage(
         modifier
             .fillMaxSize()
             .background(pageBackground)
-            .padding(horizontal = marginDpVal, vertical = vertPadDp),
+            .padding(start = marginDpVal, top = topPadDpVal, end = marginDpVal, bottom = bottomPadDpVal),
     ) {
         val contentWidthPx = with(density) { maxWidth.toPx().roundToInt() }.coerceAtLeast(64)
         val contentHeightPx = with(density) { maxHeight.toPx().roundToInt() }.coerceAtLeast(64)
         val textSizePx = with(density) { fontSize.sp.toPx() }
         val padXPx = with(density) { marginDpVal.toPx() }
-        val padYPx = with(density) { vertPadDp.toPx() }
+        // Hit testing starts at the top margin; the bottom one only takes room from the page.
+        val padYPx = with(density) { topPadDpVal.toPx() }
 
         val pages by produceState<List<IntRange>?>(
             null,

@@ -463,7 +463,7 @@ private fun ReadingScreen(
                 return@BoxWithConstraints
             }
             if (contents) {
-                ContentsSheet(state, book, viewportWidth, viewportHeight, Modifier.align(Alignment.TopStart))
+                ContentsSheet(state, book, viewportWidth, Modifier.align(Alignment.TopStart))
             } else if (menu) {
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
             } else {

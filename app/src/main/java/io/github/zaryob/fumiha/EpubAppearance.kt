@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_BOTTOM_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_TOP_DEFAULT
 import io.github.zaryob.fumiha.prototype.data.UiState
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.ColumnCount
@@ -22,6 +24,8 @@ internal fun epubAppearanceDefaults(phone: Boolean = false): Map<String, Any> = 
     "r.f.weight" to 400.0,
     "r.f.line" to 1.55,
     "r.f.margin" to if (phone) PHONE_MARGIN_DEFAULT else TABLET_MARGIN_DEFAULT,
+    "r.f.marginTop" to PAGE_MARGIN_TOP_DEFAULT,
+    "r.f.marginBottom" to PAGE_MARGIN_BOTTOM_DEFAULT,
     "r.a.align" to EpubAutoAlignment.AUTO,
     "r.a.cols" to "auto",
     "r.a.hyph" to true,

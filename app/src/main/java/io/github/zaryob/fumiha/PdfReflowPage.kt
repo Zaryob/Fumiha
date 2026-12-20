@@ -43,6 +43,9 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_BOTTOM_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
 import io.github.zaryob.fumiha.prototype.reader.PdfFigureBox
@@ -85,7 +88,13 @@ internal fun PdfReflowPage(
     val weightNum = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
     val lineMult = state.n("r.f.line", 1.55).coerceIn(1.0, 2.2).toFloat()
     val marginDp = state.n("r.f.margin", PHONE_MARGIN_DEFAULT).coerceIn(8.0, 140.0).dp
-    val vertPadDp = maxOf(22.dp, marginDp * 0.65f)
+    // Until a margin is chosen its value is 0: the page keeps the padding it had before these
+    // margins existed, so the update moves no text.
+    val legacyVertPadDp = maxOf(22.dp, marginDp * 0.65f)
+    val topPadDp = state.n("r.f.marginTop", PAGE_MARGIN_TOP_DEFAULT)
+        .takeIf { it > 0.0 }?.coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)?.dp ?: legacyVertPadDp
+    val bottomPadDp = state.n("r.f.marginBottom", PAGE_MARGIN_BOTTOM_DEFAULT)
+        .takeIf { it > 0.0 }?.coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)?.dp ?: legacyVertPadDp
     val hyphenate = state.b("r.a.hyph", true)
     val alignSetting = state.s("r.a.align", EpubAutoAlignment.AUTO)
 
@@ -241,7 +250,7 @@ internal fun PdfReflowPage(
                             Modifier
                                 .widthIn(max = 720.dp)
                                 .fillMaxWidth()
-                                .padding(horizontal = marginDp, vertical = vertPadDp),
+                                .padding(start = marginDp, top = topPadDp, end = marginDp, bottom = bottomPadDp),
                             verticalArrangement = Arrangement.spacedBy((fontSize * 0.72f).dp),
                         ) {
                             pageContent.items.forEach { item ->

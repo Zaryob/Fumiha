@@ -186,6 +186,8 @@
     <string name="reader_margin_narrow">Narrow</string>
     <string name="reader_margin_balanced">Balanced</string>
     <string name="reader_margin_wide">Wide</string>
+    <string name="reader_margin_top">Top margin</string>
+    <string name="reader_margin_bottom">Bottom margin</string>
     <string name="reader_open_split_desk">Open beside book</string>
     <string name="reader_open_full_notebook">Full-screen notebook</string>
     <string name="reader_group_reading">Reading tools</string>

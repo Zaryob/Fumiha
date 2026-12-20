@@ -185,6 +185,8 @@
     <string name="reader_margin_narrow">狭い</string>
     <string name="reader_margin_balanced">標準</string>
     <string name="reader_margin_wide">広い</string>
+    <string name="reader_margin_top">上余白</string>
+    <string name="reader_margin_bottom">下余白</string>
     <string name="reader_open_split_desk">本の横に開く</string>
     <string name="reader_open_full_notebook">全画面ノート</string>
     <string name="reader_group_reading">読書ツール</string>

@@ -37,6 +37,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -107,6 +108,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.prototype.data.notebookInkColor
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_BOTTOM_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_VERTICAL_MAX
+import io.github.zaryob.fumiha.prototype.data.lineSnapPadding
 import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
 import io.github.zaryob.fumiha.prototype.data.UiState
 import io.github.zaryob.fumiha.prototype.data.InkProjection
@@ -1728,25 +1733,43 @@ class ReadingActivity : FragmentActivity() {
             minTwoColumnDp = TWO_COLUMN_WIDTH,
         )
         val preferences = document.look(state, landscape)
-        AndroidView(
-            factory = { context ->
-                FragmentContainerView(context).apply {
-                    id = View.generateViewId()
-                    isFocusableInTouchMode = true
-                    descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
-                }.also { container = it }
-            },
-            modifier = modifier.onGloballyPositioned {
-                epubOrigin = it.positionInRoot()
-                epubSize = it.size
-            },
-        )
-        // While the pen is out the book view takes no touch of its own: a pen stroke or a resting
-        // hand must not turn the page or start a selection under the ink. With the device's own pen
-        // engine the pen never reaches the view, so a finger keeps its taps and long presses there,
-        // and the palm lock is what keeps a resting hand off the page.
-        if (state.b("r.pen.on") && !io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput.current) {
-            Box(modifier.pointerInteropFilter { true })
+        val topMargin = state.n("r.f.marginTop", PAGE_MARGIN_TOP_DEFAULT)
+            .coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)
+        val bottomMargin = state.n("r.f.marginBottom", PAGE_MARGIN_BOTTOM_DEFAULT)
+            .coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)
+        // The engine's line box is its type size times the line-height setting, in CSS pixels.
+        val lineDp = (state.n("r.f.size", 19.0) / 19.0 * 16.0) * state.n("r.f.line", 1.55)
+        BoxWithConstraints(modifier) {
+            // A page as tall as a whole number of lines cannot cut its last line at the foot. Both
+            // margins default to 0 and snapping waits for one of them: the view keeps the size it
+            // had before these margins existed, so the layout key of existing EPUB ink does not
+            // change and the ink still shows.
+            val snapPadding = if (topMargin > 0.0 || bottomMargin > 0.0) {
+                lineSnapPadding(maxHeight.value - topMargin - bottomMargin, lineDp)
+            } else 0.0
+            AndroidView(
+                factory = { context ->
+                    FragmentContainerView(context).apply {
+                        id = View.generateViewId()
+                        isFocusableInTouchMode = true
+                        descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                    }.also { container = it }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topMargin.dp, bottom = (bottomMargin + snapPadding).dp)
+                    .onGloballyPositioned {
+                        epubOrigin = it.positionInRoot()
+                        epubSize = it.size
+                    },
+            )
+            // While the pen is out the book view takes no touch of its own: a pen stroke or a resting
+            // hand must not turn the page or start a selection under the ink. With the device's own pen
+            // engine the pen never reaches the view, so a finger keeps its taps and long presses there,
+            // and the palm lock is what keeps a resting hand off the page.
+            if (state.b("r.pen.on") && !io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput.current) {
+                Box(Modifier.matchParentSize().pointerInteropFilter { true })
+            }
         }
         val layoutKey = preferences.toString()
         LaunchedEffect(document, layoutKey, epubSize) {

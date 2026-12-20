@@ -188,6 +188,8 @@ struct FlowTypographyStyle: Equatable {
     let fontWeight: String
     let lineHeight: Double
     let margin: Double
+    let marginTop: Double
+    let marginBottom: Double
     let align: String
     let hyphenate: Bool
     let indent: Double
@@ -201,11 +203,21 @@ struct FlowTypographyStyle: Equatable {
     let customFontPath: String
     let customFacesJson: String
 
-    /// What decides how a chapter breaks into screens, apart from the view's size.
+    /// The fixed top and bottom edge a page had before these margins could be set.
+    static let legacyEdge = 28.0
+
+    /// A page snaps to whole lines once a margin is set; at the legacy edge it keeps the old layout.
+    var snapsToLines: Bool { marginTop != Self.legacyEdge || marginBottom != Self.legacyEdge }
+
+    /// What decides how a chapter breaks into screens, apart from the view's size. At the legacy
+    /// margins it is the signature it always was, so ink written by the previous version still
+    /// belongs to this layout; the margins join it only once a reader sets one.
     var layoutSignature: String {
-        "\(fontSize)|\(fontFamily)|\(fontWeight)|\(lineHeight)|\(margin)|\(align)|" +
+        let base = "\(fontSize)|\(fontFamily)|\(fontWeight)|\(lineHeight)|\(margin)|\(align)|" +
             "\(hyphenate)|\(indent)|\(paragraphSpacing)|\(letterSpacing)|\(ignorePublisher)|" +
             "\(verticalRTL)|\(customFontName)"
+        guard snapsToLines else { return base }
+        return "\(base)|\(marginTop)|\(marginBottom)"
     }
 
     /// The full layout signature, including the view size the chapter is laid out in.
@@ -219,6 +231,8 @@ struct FlowTypographyStyle: Equatable {
         fontWeight: "400",
         lineHeight: 1.55,
         margin: 24,
+        marginTop: 28,
+        marginBottom: 28,
         align: "left",
         hyphenate: false,
         indent: 0,
@@ -239,6 +253,8 @@ struct FlowTypographyStyle: Equatable {
         fontWeight: String,
         lineHeight: Double,
         margin: Double,
+        marginTop: Double = 28,
+        marginBottom: Double = 28,
         align: String,
         hyphenate: Bool,
         indent: Double,
@@ -257,6 +273,8 @@ struct FlowTypographyStyle: Equatable {
         self.fontWeight = fontWeight
         self.lineHeight = lineHeight
         self.margin = margin
+        self.marginTop = marginTop
+        self.marginBottom = marginBottom
         self.align = align
         self.hyphenate = hyphenate
         self.indent = indent
@@ -277,6 +295,8 @@ struct FlowTypographyStyle: Equatable {
         self.fontWeight = state.s(path: "r.f.weight", default: "400")
         self.lineHeight = state.n(path: "r.f.line", default: 1.55)
         self.margin = state.n(path: "r.f.margin", default: 24)
+        self.marginTop = state.n(path: "r.f.marginTop", default: Self.legacyEdge)
+        self.marginBottom = state.n(path: "r.f.marginBottom", default: Self.legacyEdge)
         self.align = state.s(path: "r.a.align", default: "left")
         self.hyphenate = state.b(path: "r.a.hyph", default: false)
         self.indent = state.n(path: "r.a.indent", default: 0)
@@ -357,9 +377,11 @@ struct FlowTypographyStyle: Equatable {
         // made the type larger and the column much narrower than the same settings give there.
         let side = max(12, margin * 20.0 / 56.0)
         let textSize = fontSize * 16.0 / 19.0
-        let edge = 28.0
+        let edgeTop = max(0, marginTop)
+        let edgeBottom = max(0, marginBottom)
+        let edge = edgeTop + edgeBottom
         let geometry = verticalRTL
-            ? "width: 100vw !important; column-width: calc(100vh - \(edge * 2)px) !important; column-gap: \(edge * 2)px !important;"
+            ? "width: 100vw !important; column-width: calc(100vh - \(edge)px) !important; column-gap: \(edge)px !important;"
             : "column-width: calc(100vw - \(side * 2)px) !important; column-gap: \(side * 2)px !important;"
 
         return """
@@ -391,7 +413,7 @@ struct FlowTypographyStyle: Equatable {
         body {
             height: 100vh !important;
             max-width: none !important;
-            padding: \(edge)px \(side)px !important;
+            padding: \(edgeTop)px \(side)px \(edgeBottom)px !important;
             column-fill: auto !important;
             \(geometry)
         }
@@ -405,7 +427,7 @@ struct FlowTypographyStyle: Equatable {
         }
         img, svg {
             max-width: 100% !important;
-            max-height: calc(100vh - \(edge * 2)px) !important;
+            max-height: calc(100vh - \(edge)px) !important;
             height: auto !important;
             object-fit: contain;
             break-inside: avoid;
@@ -634,7 +656,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         controller.removeAllUserScripts()
         loadCount += 1
         let config: [String: Any] = [
-            "css": style.buildCssText(), "vertical": style.verticalRTL, "start": start, "load": loadCount,
+            "css": style.buildCssText(), "vertical": style.verticalRTL, "snap": style.snapsToLines,
+            "start": start, "load": loadCount,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: config),
               let json = String(data: data, encoding: .utf8) else { return }
@@ -758,7 +781,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
               jsonArray.count >= 2
         else { return }
         let cssLiteral = String(jsonArray.dropFirst().dropLast())
-        webView.evaluateJavaScript("window.__fumihaApplyStyle(\(cssLiteral), \(style.verticalRTL));", completionHandler: nil)
+        webView.evaluateJavaScript(
+            "window.__fumihaApplyStyle(\(cssLiteral), \(style.verticalRTL), \(style.snapsToLines));",
+            completionHandler: nil)
         injectedStyle = style
     }
 
@@ -833,6 +858,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         var config = window.__fumihaConfig || {};
         var root = document.documentElement;
         var vertical = !!config.vertical;
+        var snap = !!config.snap;
+        var snappedHeight = false;
         var rtl = false;
         var page = 0;
         var pages = 1;
@@ -962,9 +989,33 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             }
             return best;
         }
+        // A screen holds whole lines: its height is cut back to a multiple of the line height, so
+        // the line at its foot is never half shown and then repeated at the head of the next screen.
+        function snapHeight() {
+            if (!document.body) return;
+            if (!snap || vertical) {
+                if (snappedHeight) {
+                    document.body.style.removeProperty('height');
+                    snappedHeight = false;
+                }
+                return;
+            }
+            var bodyStyle = getComputedStyle(document.body);
+            var line = parseFloat(bodyStyle.lineHeight);
+            var padTop = parseFloat(bodyStyle.paddingTop) || 0;
+            var padBottom = parseFloat(bodyStyle.paddingBottom) || 0;
+            if (!isFinite(line) || line <= 0) return;
+            var available = window.innerHeight - padTop - padBottom;
+            if (available <= 0) return;
+            var snapped = Math.floor(available / line) * line;
+            if (snapped <= 0) return;
+            document.body.style.setProperty('height', (snapped + padTop + padBottom) + 'px', 'important');
+            snappedHeight = true;
+        }
         function layout() {
             if (!document.body) return false;
             rtl = getComputedStyle(root).direction === 'rtl';
+            snapHeight();
             laidOut = extent();
             if (laidOut <= 0) return false;
             var el = document.scrollingElement || root;
@@ -988,8 +1039,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             veil(false);
         }
         window.__fumihaLayout = show;
-        window.__fumihaApplyStyle = function(cssText, isVertical) {
+        window.__fumihaApplyStyle = function(cssText, isVertical, snaps) {
             vertical = !!isVertical;
+            snap = !!snaps;
             setStyle(cssText);
             show();
         };

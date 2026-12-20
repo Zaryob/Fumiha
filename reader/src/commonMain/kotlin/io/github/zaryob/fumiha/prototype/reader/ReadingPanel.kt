@@ -92,6 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import io.github.zaryob.fumiha.prototype.data.minutesLeftInBook
+import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.prototype.data.screenSleepMinutes
 import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.inkSheetPage
@@ -368,7 +369,7 @@ private fun SubListBackRow(title: String, action: String = "set:r.more:null") {
 @Composable
 private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
     when (panel) {
-        "toc" -> Contents(state, book, viewportHeight)
+        "toc" -> Contents(state, book)
         "look" -> if (flow && !book.fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
         "layout" -> LayoutPanel(state)
         "notebook" -> {
@@ -842,10 +843,10 @@ private data class Entry(
 )
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, height: Dp, sheet: Boolean = false) {
+private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, sheet: Boolean = false) {
     val toc = state.s("r.toc")
     if (state.catalog != null && toc == "find") {
-        LiveSearch(state, height)
+        LiveSearch(state)
         return
     }
     val p = state.i("r.page")
@@ -1010,11 +1011,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     }
     // The row that offers to put back what was just deleted stands where the deleted entry was.
     val removedText = if (live && toc in listOf("notes", "bm")) removedSummary(state) else null
-    val notesChromePx = (if (live && toc == "notes") 125f else 0f) + (if (removedText != null) 50f else 0f)
-    val per = if (sheet) ((height.value - 210f - notesChromePx) / 50f).toInt().coerceAtLeast(3)
-    else ((height.value * .4f - 230f - notesChromePx) / 50f).toInt().coerceAtLeast(2)
-    val pages = ceil(entries.size.toDouble() / per).toInt()
-    val page = state.i("r.tocPage").coerceIn(0, (pages - 1).coerceAtLeast(0))
+    // Every row is in one list that scrolls to its end: a long contents was once cut at the panel's
+    // edge with no way down, its pager below the fold.
+    val entryScroll = key(toc) { rememberScrollState() }
     if (live && toc == "notes") {
         val dispatch = LocalDispatch.current
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1094,7 +1093,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
         }
     }
-    Column(Modifier.weight(1f).fillMaxWidth()) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(entryScroll)) {
         if (removedText != null) RemovedRow(removedText, Modifier.fillMaxWidth().height(50.dp).bottomRule(1.dp).padding(horizontal = 10.dp))
         if (entries.isEmpty()) {
             Column(
@@ -1110,7 +1109,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 }
             }
         }
-        entries.drop(page * per).take(per).forEach { entry ->
+        entries.forEach { entry ->
             val action = entry.action ?: when {
                 live && toc == "bm" -> "bookmarkGo:${entry.page}"
                 live && toc == "ink" -> if (entry.page == 0) "inkGo:notebook" else "inkGo:${entry.page}"
@@ -1159,12 +1158,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         }
         if (toc != "find") Spacer(Modifier.weight(1f))
         if (sheet) Caption(stringResource(Res.string.reader_total, entries.size))
-        if (pages > 1) Pager("tpage", page, pages)
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiState, height: Dp) {
+private fun androidx.compose.foundation.layout.ColumnScope.LiveSearch(state: UiState) {
     val dispatch = LocalDispatch.current
     val focus = LocalFocusManager.current
     val query = state.s("r.find")
@@ -1487,6 +1485,8 @@ private fun LookFlow(state: UiState) {
         ReaderControl(state, "r.f.line", "Satır aralığı", 1.0, 2.2, .05)
         MarginPresetRow(state)
         ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+        ReaderControl(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
+        ReaderControl(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
     }
 }
 
@@ -1498,6 +1498,8 @@ private fun LiveSpacingControls(state: UiState) {
     ReaderControl(state, "r.a.letter", "Karakter aralığı", 0.0, .15, .01, "rem")
     MarginPresetRow(state)
     ReaderControl(state, "r.f.margin", "Kenar boşluğu", 8.0, 140.0, 4.0, "dp")
+    ReaderControl(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
+    ReaderControl(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
 }
 
 @Composable
@@ -1703,6 +1705,8 @@ private fun LookFixed(state: UiState, isPdf: Boolean = true) {
             MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
             ReaderControl(state, "r.f.line", "Satır aralığı", 1.1, 2.2, 0.05)
             MarginPresetRow(state)
+            ReaderControl(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
+            ReaderControl(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
             LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
             Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
             MenuListRow(label = stringResource(Res.string.reader_layout_options), action = "panel:layout", lastRow = true)
@@ -1938,7 +1942,7 @@ internal fun ToolGrid(
  * bookmarks, notes and handwriting under one header, one page of entries at a time.
  */
 @Composable
-internal fun ContentsSheet(state: UiState, book: DemoBook, viewportWidth: Dp, viewportHeight: Dp, modifier: Modifier) {
+internal fun ContentsSheet(state: UiState, book: DemoBook, viewportWidth: Dp, modifier: Modifier) {
     val toc = state.s("r.toc").ifEmpty { "toc" }
     val wide = viewportWidth >= 600.dp
     val title = when (toc) {
@@ -1984,7 +1988,7 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, viewportWidth: Dp, vi
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clipToBounds(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Contents(state, book, viewportHeight, sheet = true)
+            Contents(state, book, sheet = true)
         }
     }
 }

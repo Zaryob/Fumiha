@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.data.decodePdfText
 import io.github.zaryob.fumiha.engine.DocumentChapter
+import io.github.zaryob.fumiha.prototype.data.isPageIndexOutline
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.Inflater
@@ -61,7 +62,7 @@ internal fun readPdfStructure(size: Long, bytes: PdfBytes, budgetMillis: Long = 
  */
 internal fun pdfChapters(entries: List<PdfOutlineEntry>, pages: Int): List<DocumentChapter> {
     val usable = entries.usable(pages)
-    if (usable.isEmpty()) return emptyList()
+    if (usable.isEmpty() || usable.isPageIndex(pages)) return emptyList()
     val level = usable.chapterLevel()
     return usable.filter { it.level <= level }
         .map { DocumentChapter(it.heading(), it.page) }
@@ -76,7 +77,7 @@ internal fun pdfChapters(entries: List<PdfOutlineEntry>, pages: Int): List<Docum
  */
 internal fun pdfSections(entries: List<PdfOutlineEntry>, pages: Int): List<DocumentChapter> {
     val usable = entries.usable(pages)
-    if (usable.isEmpty()) return emptyList()
+    if (usable.isEmpty() || usable.isPageIndex(pages)) return emptyList()
     val level = usable.chapterLevel()
     val listed = usable.filter { it.level <= level + PDF_SECTION_DEPTH }
     if (listed.none { it.level > level }) return emptyList()
@@ -86,6 +87,10 @@ internal fun pdfSections(entries: List<PdfOutlineEntry>, pages: Int): List<Docum
 private const val PDF_SECTION_DEPTH = 2
 
 private fun List<PdfOutlineEntry>.usable(pages: Int) = filter { it.page in 1..pages && it.title.isNotBlank() }
+
+/** Whether these bookmarks label every page rather than naming chapters; such a book has no chapters. */
+private fun List<PdfOutlineEntry>.isPageIndex(pages: Int): Boolean =
+    isPageIndexOutline(map { DocumentChapter(it.heading(), it.page, it.level) }, pages)
 
 private fun List<PdfOutlineEntry>.chapterLevel(): Int {
     val deepest = maxOf { it.level }

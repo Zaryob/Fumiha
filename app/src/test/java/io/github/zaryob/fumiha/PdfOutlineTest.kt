@@ -215,4 +215,13 @@ class PdfOutlineTest {
         assertTrue(pdfSections(listOf(PdfOutlineEntry("A", 1, 0), PdfOutlineEntry("B", 2, 0)), pages = 10).isEmpty())
         assertTrue(pdfSections(emptyList(), pages = 10).isEmpty())
     }
+
+    @Test fun aPageIndexOutlineMakesNoChapters() {
+        // A scanning tool's outline: one entry per page, titled with one prefix and its page.
+        val scan = (1..192).map {
+            PdfOutlineEntry("Frederic Gros - Yurumenin Felsefesi h - ${it.toString().padStart(4, '0')}", it, 0)
+        }
+        assertTrue(pdfChapters(scan, pages = 192).isEmpty())
+        assertTrue(pdfSections(scan, pages = 192).isEmpty())
+    }
 }
