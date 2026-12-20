@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.chapterHeading
 import io.github.zaryob.fumiha.prototype.ui.B
 import io.github.zaryob.fumiha.prototype.ui.Choice
 import io.github.zaryob.fumiha.prototype.ui.Control
@@ -67,10 +68,9 @@ import io.github.zaryob.fumiha.prototype.ui.uppercaseLocalized
 internal const val PageCount = 312
 @Composable
 internal fun chapterLabel(state: UiState, page: Int): String {
-    val chapters = state.document.chapters
-    if (chapters.isEmpty()) return ""
-    val chapter = chapters.indexOfLast { it.page <= page }.coerceAtLeast(0)
-    return stringResource(Res.string.reader_chapter, chapter + 1, chapters[chapter].title)
+    val heading = chapterHeading(state.document.chapters, page) ?: return ""
+    return if (heading.title.isEmpty()) stringResource(Res.string.reader_chapter_number, heading.number)
+    else stringResource(Res.string.reader_chapter, heading.number, heading.title)
 }
 
 internal data class Tool(val key: String, val icon: String, val label: String)

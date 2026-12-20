@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reader_chapter">Chapter %1$d · %2$s</string>
+    <string name="reader_chapter_number">Chapter %1$d</string>
     <string name="reader_page_number">Page %1$d</string>
     <string name="reader_page_short">p. %1$d</string>
     <string name="reader_figure">Figure %1$d</string>
