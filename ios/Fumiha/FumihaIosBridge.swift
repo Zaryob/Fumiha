@@ -99,6 +99,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
     private var currentRegionIndex: Int = 0
     private var isSyncingPage = false
+    private var readingPosition: ReadingPosition?
 
     private weak var comparisonPdfView: PDFView?
     private var comparisonBookUiId: Int32 = 0
@@ -876,16 +877,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         host.flowWebView.onPages = { [weak self, weak host] index, count in
             guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
-            let before = self.controller.currentState()
-            self.rememberChapterPlace(page: Int(before.i(path: "r.page", default: 1)), index: index, count: count)
             // Each screen of the chapter keeps its own ink.
             self.controller.epubScreen(signature: host.flowWebView.layoutSignature, screen: Int32(index))
             let state = self.controller.currentState()
-            guard state.i(path: "r.part", default: 0) != Int32(index + 1) ||
-                  state.i(path: "r.parts", default: 0) != Int32(count) else { return }
-            self.controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                "r.part": Int32(index + 1), "r.parts": Int32(count),
-            ]))
+            self.applyReadingPosition(ReadingPosition(
+                page: Int(state.i(path: "r.page", default: 1)),
+                pages: Int(state.document.pages),
+                screen: index,
+                screens: count,
+                isFlowing: true
+            ))
         }
 
         host.flowWebView.onSwipe = { [weak self, weak host] delta in
@@ -1692,6 +1693,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 updateAwakeTimer(inReader: false, state: nextState)
                 activeBookUiId = 0
                 activeOpenedDocument = nil
+                readingPosition = nil
                 refreshCatalog()
                 publishWatchRemoteState()
             } else if nextState.s(path: "screen", default: "") == "reader" {
@@ -1713,6 +1715,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func openBook(uiId: Int32, initialPage: Int? = nil) {
         guard var book = bookById[uiId] else { return }
+        readingPosition = nil
         let fileURL = store.bookFile(book)
         let resolvedFormat = BookFormat.companion.detect(name: fileURL.lastPathComponent, mime: "")
             ?? BookFormat.companion.detect(name: book.filename, mime: "")
@@ -1765,6 +1768,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let totalPages = Int32(totalCount)
         let page = Int32(max(1, min(totalCount, initialPage ?? book.page)))
         let bookmarks = book.bookmarks.sorted().map { KotlinInt(value: Int32($0)) }
+        let isFlowing = !opened.isFixedLayout
+        let opening = openingReadingPosition(page: Int(page), pages: totalCount, isFlowing: isFlowing)
+        readingPosition = opening
 
         let next = FumihaIosRootKt.openBookInState(
             state: controller.currentState(),
@@ -1773,7 +1779,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             totalPages: totalPages,
             bookmarks: bookmarks,
             chapters: chapters,
-            isReflowable: !opened.isFixedLayout
+            isReflowable: isFlowing,
+            progress: KotlinInt(value: Int32(opening.percent))
         )
         let withRegions = restoringPageRegions(for: book, in: next)
         let withBookAppearance = restoringBookAppearance(for: book, isFixed: opened.isFixedLayout, in: withRegions)
@@ -3237,9 +3244,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let currentState = controller.currentState()
         if pageOneBased == currentState.i(path: "r.page", default: 1) { return }
 
-        let next = FumihaIosRootKt.updatePageInState(state: currentState, page: pageOneBased, bookmarks: nil)
+        let position = positionForPage(Int(pageOneBased), state: currentState, isFlowing: false)
+        let next = FumihaIosRootKt.updatePageInState(
+            state: currentState,
+            page: pageOneBased,
+            bookmarks: nil,
+            progress: KotlinInt(value: Int32(position.percent))
+        )
         controller.replaceState(next: next)
-        persistCurrentBookPosition(from: next)
+        applyReadingPosition(position)
         speaker.move(to: Int(pageOneBased))
         publishWatchRemoteState()
     }
@@ -3256,8 +3269,67 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func persistCurrentBookPosition(from state: UiState) {
         let uiId = state.i(path: "r.book", default: 0)
-        guard uiId > 0, var book = bookById[uiId] else { return }
+        guard uiId > 0, let book = bookById[uiId] else { return }
         let page = max(1, Int(state.i(path: "r.page", default: Int32(book.page))))
+        let progress: Int
+        if let position = readingPosition, position.page == page {
+            progress = position.percent
+        } else {
+            progress = CatalogDatabase.progressForPage(page, total: book.pages)
+        }
+        saveBookPosition(page: page, progress: progress, state: state)
+    }
+
+    /// Writes the reading position to the screen state, the book record and the saved chapter place together.
+    private func applyReadingPosition(_ position: ReadingPosition) {
+        if readingPosition == position { return }
+        readingPosition = position
+
+        let state = controller.currentState()
+        var updates: [String: Any] = [
+            "r.page": Int32(position.page),
+            "r.progress": Int32(position.percent),
+        ]
+        if position.isFlowing {
+            updates["r.part"] = Int32(position.screen + 1)
+            updates["r.parts"] = Int32(position.screens)
+        }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: updates))
+
+        if position.isFlowing {
+            rememberChapterPlace(page: position.page, index: position.screen, count: position.screens)
+        }
+        saveBookPosition(page: position.page, progress: position.percent, state: controller.currentState())
+    }
+
+    /// The position a page turn lands on. A flowing book keeps the screen it was on only while the
+    /// chapter stays the same; a new chapter starts at its first screen.
+    private func positionForPage(_ page: Int, state: UiState, isFlowing: Bool) -> ReadingPosition {
+        let pages = max(1, Int(state.document.pages))
+        guard isFlowing else {
+            return ReadingPosition(page: page, pages: pages, isFlowing: false)
+        }
+        let sameChapter = page == Int(state.i(path: "r.page", default: 1))
+        let screens = sameChapter ? Int(state.i(path: "r.parts", default: 0)) : 1
+        let screen = sameChapter ? Int(state.i(path: "r.part", default: 0)) - 1 : 0
+        return ReadingPosition(page: page, pages: pages, screen: screen, screens: screens, isFlowing: true)
+    }
+
+    /// The position a book opens on. The saved chapter place is a share of the chapter, so it is mapped
+    /// onto a fine screen grid until the web view reports the chapter's real screens.
+    private func openingReadingPosition(page: Int, pages: Int, isFlowing: Bool) -> ReadingPosition {
+        guard isFlowing else {
+            return ReadingPosition(page: page, pages: pages, isFlowing: false)
+        }
+        let grid = 1000
+        let place = chapterPlace(page: page) ?? 0
+        let screen = min(grid - 1, max(0, Int((place * Double(grid)).rounded())))
+        return ReadingPosition(page: page, pages: pages, screen: screen, screens: grid, isFlowing: true)
+    }
+
+    private func saveBookPosition(page: Int, progress: Int, state: UiState) {
+        let uiId = state.i(path: "r.book", default: 0)
+        guard uiId > 0, var book = bookById[uiId] else { return }
         let bookmarks = Set(state.ints(path: "r.bms").map { Int($0.int32Value) })
         if book.page != page {
             selectionTask?.cancel()
@@ -3267,7 +3339,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             translateCurrentPage(allowDownload: false)
         }
         book.page = page
-        book.progress = CatalogDatabase.progressForPage(page, total: book.pages)
+        book.progress = progress
         book.bookmarks = bookmarks
         book.lastOpened = Date()
         bookById[uiId] = book
@@ -3352,7 +3424,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         if number != state.i(path: "r.page", default: 1) {
             currentRegionIndex = 0
-            controller.replaceState(next: FumihaIosRootKt.updatePageInState(state: state, page: Int32(number), bookmarks: nil))
+            let isFlowing = state.b(path: "r.epub", default: false)
+            let position = positionForPage(number, state: state, isFlowing: isFlowing)
+            controller.replaceState(next: FumihaIosRootKt.updatePageInState(
+                state: state,
+                page: Int32(position.page),
+                bookmarks: nil,
+                progress: KotlinInt(value: Int32(position.percent))
+            ))
+            applyReadingPosition(position)
             persistAndSyncReaderState()
         }
         if case .flow = activeOpenedDocument {
@@ -4245,10 +4325,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         activeOpenedDocument = opened
         activeHostView?.flowWebView.invalidateChapter()
         let current = controller.currentState()
+        let page = Int(current.i(path: "r.page", default: 1))
+        let progress = readingPosition?.page == page ? readingPosition.map { KotlinInt(value: Int32($0.percent)) } : nil
         let updated = FumihaIosRootKt.refreshDocumentTimelineInState(
             state: current,
             pages: Int32(opened.pageCount),
-            chapters: opened.chapters()
+            chapters: opened.chapters(),
+            progress: progress
         )
         controller.replaceState(next: updated)
         persistAndSyncReaderState()

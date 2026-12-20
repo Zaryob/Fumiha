@@ -1098,10 +1098,11 @@ fun openBookInState(
     bookmarks: List<Int>,
     chapters: List<DocumentChapter>,
     isReflowable: Boolean = false,
+    progress: Int? = null,
 ): UiState {
     val safePages = totalPages.coerceAtLeast(1)
     val safePage = page.coerceIn(1, safePages)
-    val progress = ((safePage * 100f) / safePages).toInt().coerceIn(0, 100)
+    val fallbackProgress = ((safePage * 100f) / safePages).toInt().coerceIn(0, 100)
     return state
         .reduce("open:$bookId")
         .withDocument(DocumentTimeline(pages = safePages, chapters = chapters, passages = emptyList()))
@@ -1111,7 +1112,7 @@ fun openBookInState(
             "r.page" to safePage,
             "r.prev" to safePage,
             "r.bms" to bookmarks,
-            "r.progress" to progress,
+            "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
             "r.ink" to null, "r.splitInk" to null, "r.inkHistory" to null,
             "r.undoInk" to null, "r.redoInk" to null, "r.undoSplitInk" to null, "r.redoSplitInk" to null,
             "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkProjection" to null,
@@ -1136,13 +1137,14 @@ fun updatePageInState(
     state: UiState,
     page: Int,
     bookmarks: List<Int>? = null,
+    progress: Int? = null,
 ): UiState {
     val total = state.document.pages.coerceAtLeast(1)
     val safePage = page.coerceIn(1, total)
-    val progress = ((safePage * 100f) / total).toInt().coerceIn(0, 100)
+    val fallbackProgress = ((safePage * 100f) / total).toInt().coerceIn(0, 100)
     val base = state.update(
         "r.page" to safePage,
-        "r.progress" to progress,
+        "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
     )
     return if (bookmarks != null) base.update("r.bms" to bookmarks) else base
 }
@@ -1336,13 +1338,19 @@ fun refreshDocumentTimelineInState(
     state: UiState,
     pages: Int,
     chapters: List<DocumentChapter>,
+    progress: Int? = null,
 ): UiState {
     val safePages = pages.coerceAtLeast(1)
     val safePage = state.i("r.page", 1).coerceIn(1, safePages)
-    val progress = ((safePage * 100f) / safePages).toInt().coerceIn(0, 100)
+    val fallbackProgress = ((safePage * 100f) / safePages).toInt().coerceIn(0, 100)
     return state
         .withDocument(DocumentTimeline(pages = safePages, chapters = chapters, passages = emptyList()))
-        .update("r.page" to safePage, "r.progress" to progress, "r.search.results" to emptyList<ReaderResult>(), "r.search.status" to "")
+        .update(
+            "r.page" to safePage,
+            "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
+            "r.search.results" to emptyList<ReaderResult>(),
+            "r.search.status" to "",
+        )
 }
 
 fun customThemeSlotCount(): Int = CUSTOM_THEME_COUNT
