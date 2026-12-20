@@ -38,7 +38,9 @@ import org.readium.r2.shared.publication.epub.EpubLayout
 import org.readium.r2.shared.publication.epub.layoutOf
 import org.readium.r2.shared.publication.presentation.presentation
 import org.readium.r2.shared.publication.services.content.content
+import org.readium.r2.shared.publication.services.PositionsService
 import org.readium.r2.shared.publication.services.positions
+import org.readium.r2.shared.publication.services.positionsServiceFactory
 import org.readium.r2.shared.publication.services.search.StringSearchService
 import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.publication.services.search.searchServiceFactory
@@ -853,6 +855,20 @@ internal class EpubDocument private constructor(
                     onCreatePublication = {
                         hyphenatePages(gate)
                         servicesBuilder.searchServiceFactory = searchWithoutAids
+                        // The positions are the same for an unchanged file: take them from its cache
+                        // instead of reading every chapter again.
+                        val keptPositions = EpubPositionsCache.forBook(
+                            context, uri, manifest.readingOrder.map { it.url().toString() },
+                        )
+                        if (keptPositions != null) {
+                            val enginePositions = servicesBuilder.positionsServiceFactory
+                            servicesBuilder.positionsServiceFactory = { services ->
+                                val engine = enginePositions?.invoke(services) as? PositionsService
+                                val cached = keptPositions.read()
+                                if (engine == null && cached == null) null
+                                else CachedPositionsService(engine, cached, keptPositions::write)
+                            }
+                        }
                     },
                 )
                     .getOrElse { throw IOException(it.message) }

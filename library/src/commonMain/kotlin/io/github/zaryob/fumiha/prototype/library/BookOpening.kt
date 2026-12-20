@@ -123,12 +123,15 @@ fun BookOpeningOverlay() {
         if (opening.waitsForPage) {
             // The sheet under the cover is blank until the first page is laid out: hold the cover
             // over it, and let it go with the page unseen if the book never shows one in time.
+            val drawn = BookOpening.firstPageShown(opening)
             withTimeoutOrNull((PAGE_WAIT_MS - opening.began.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)) {
                 snapshotFlow { BookOpening.firstPageShown(opening) }.first { it }
             }
-            // One frame more, so the page is drawn beneath before the cover starts to go.
-            withFrameNanos { }
-            whole.animateTo(0f, tween(Motion.SHORT, easing = Motion.Exit))
+            // A page shown before this frame has had its frame to be drawn; one that arrives just
+            // now waits one more, so the cover never lifts off a blank sheet.
+            if (!drawn) withFrameNanos { }
+            // Quick, so the text is fully seen sooner; the page is already under it.
+            whole.animateTo(0f, tween(Motion.QUICK, easing = Motion.Exit))
         }
         BookOpening.opening = null
     }

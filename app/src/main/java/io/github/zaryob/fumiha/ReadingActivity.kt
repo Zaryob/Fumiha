@@ -571,6 +571,8 @@ class ReadingActivity : FragmentActivity() {
                                 model.pdfOcr?.let { PdfOcrView(it, ::dispatch) }
                             }
                             else -> {
+                                // The library is idle: let the first book opened find its engine ready.
+                                WarmUpWebViewOnIdle { state.s("screen") != "reader" && model.document == null }
                                 val revision by model.coverChanges.collectAsStateWithLifecycle()
                                 val covers = remember(revision) { CatalogCovers(revision) { id -> model.cover(id)?.asImageBitmap() } }
                                 CompositionLocalProvider(LocalCatalogCovers provides covers) {
@@ -1843,7 +1845,9 @@ class ReadingActivity : FragmentActivity() {
         LaunchedEffect(navigator, marks, focus, night, state.markColors) {
             navigator?.showMarks(document, marks, state.markColors, night)
             navigator?.showFocus(document.restore(focus?.locator), night)
-            settleEpubMarks()
+            // A chapter not laid out yet has nothing to move: it settles its marks as it loads, in
+            // onPageLoaded, so the opening page is not asked to lay them out twice before it is drawn.
+            if (navigator?.pageLoaded == true) settleEpubMarks()
         }
         // A mark saved, a note begun or the strip closed: the selection on the page has been used.
         val toolMode = state.s("r.tool.mode")
