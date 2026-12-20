@@ -41,6 +41,10 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var index = 0
     private var detectedLanguage = Locale.preferredLanguages.first ?? "en-US"
     private var preparedSentences: [Int: String] = [:]
+    private var preparedPage: (number: Int, result: PageWords)?
+    private var preparedPageTask: Task<Void, Never>?
+    private var preparedPageToken = 0
+    private var readingBackwards = false
     private var playbackToken = 0
     private var voice: AVSpeechSynthesisVoice?
     private var fallback: AVSpeechSynthesisVoice?
@@ -117,6 +121,9 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         guard active else { return }
         source = nil
         cancelSentence()
+        preparedPage = nil
+        preparedPageTask?.cancel()
+        preparedPageTask = nil
         timer?.cancel()
         sleepMinutes = 0
         paused = false
@@ -141,6 +148,10 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
         prepareTask = nil
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
+        preparedPage = nil
+        preparedPageTask?.cancel()
+        preparedPageTask = nil
+        preparedPageToken &+= 1
         utterance = nil
         synthesizer.stopSpeaking(at: .immediate)
     }
@@ -148,7 +159,10 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private func load(_ number: Int, backwards: Bool = false, from selection: StartPosition? = nil) {
         guard let source else { return }
         Self.log.debug("load page \(number) t=\(Self.logTime(), privacy: .public)")
+        // The page prefetched while the last sentences were spoken survives the cancel below.
+        let cachedPage = preparedPage
         cancelSentence()
+        readingBackwards = backwards
         preparedSentences.removeAll(keepingCapacity: false)
         sentences = []
         page = number
@@ -156,7 +170,12 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             var target = number
             do {
                 while (1...pages).contains(target) {
-                    let result = try await source.read(target)
+                    let result: PageWords
+                    if let cachedPage, cachedPage.number == target {
+                        result = cachedPage.result
+                    } else {
+                        result = try await source.read(target)
+                    }
                     try Task.checkCancellation()
                     let parts = Self.sentences(in: result.text, joinWrappedLines: source is PDFTextSource)
                     if !parts.isEmpty {
@@ -311,6 +330,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             changed()
             return
         }
+        prefetchNextPageIfNeeded()
         if !sessionActive {
             do {
                 let audio = AVAudioSession.sharedInstance()
@@ -383,6 +403,27 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
                 guard !Task.isCancelled, self.active, self.page == pageNum else { return }
                 self.preparedSentences[nextIdx] = prepared
             }
+        }
+    }
+
+    /// Reads the next page's text while the last sentences of this one are still being spoken,
+    /// so the voice does not stop at a page end to wait for it.
+    private func prefetchNextPageIfNeeded() {
+        guard !readingBackwards, page + 1 <= pages,
+              index >= sentences.count - 2,
+              preparedPage?.number != page + 1,
+              preparedPageTask == nil,
+              let source else { return }
+        let next = page + 1
+        preparedPageToken &+= 1
+        let token = preparedPageToken
+        preparedPageTask = Task { @MainActor [weak self] in
+            let result = try? await source.read(next)
+            guard let self, self.preparedPageToken == token else { return }
+            self.preparedPageTask = nil
+            guard let result, self.active, self.page == next - 1 else { return }
+            self.preparedPage = (next, result)
+            Self.log.debug("page \(next) ready t=\(Self.logTime(), privacy: .public)")
         }
     }
 
