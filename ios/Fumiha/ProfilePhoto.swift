@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import FumihaKit
 import UIKit
 
 /// The profile photo and the draft a pick writes first, in the app's own Application Support.
@@ -58,4 +60,89 @@ enum ProfilePhotoProcessor {
             return false
         }
     }
+}
+
+/// A profile as a sync brought it, in plain Swift values so it can cross between threads. The
+/// photo is base64, one copy of the 512x512 JPEG; `photoHash` is what says it is the same photo.
+struct SyncedProfile: Sendable, Equatable {
+    let name: String
+    let bio: String
+    let genres: [String]
+    let current: String
+    let accent: String
+    let photoHash: String
+    let photo: String
+    let updatedAt: Int64
+
+    init(_ profile: SyncProfile) {
+        name = profile.name
+        bio = profile.bio
+        genres = profile.genres
+        current = profile.current
+        accent = profile.accent
+        photoHash = profile.photoHash
+        photo = profile.photo
+        updatedAt = profile.updatedAt
+    }
+
+    init(
+        name: String, bio: String, genres: [String], current: String, accent: String,
+        photoHash: String, photo: String, updatedAt: Int64
+    ) {
+        self.name = name
+        self.bio = bio
+        self.genres = genres
+        self.current = current
+        self.accent = accent
+        self.photoHash = photoHash
+        self.photo = photo
+        self.updatedAt = updatedAt
+    }
+
+    /// The same profile for the shared sync model.
+    var kotlin: SyncProfile {
+        SyncProfile(
+            name: name, bio: bio, genres: genres, current: current, accent: accent,
+            photoHash: photoHash, photo: photo, updatedAt: updatedAt
+        )
+    }
+}
+
+/// The photo's SHA-256 in lower-case hex; Android writes the same, so the two can compare.
+func profilePhotoHash(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+}
+
+/// Puts the photo a sync brought in the profile folder as photo.jpg in one step, unless the file
+/// already holds those bytes. Returns the name and revision the profile should now hold: the
+/// same revision when the saved photo was already this one, one higher when it was written, and
+/// an empty name with revision 0 when the other device removed it. Nil when the photo could not
+/// be read or written, so the profile is left as it was.
+func applySyncedProfilePhoto(
+    _ profile: SyncedProfile,
+    currentName: String,
+    currentRev: Int32,
+    directory: URL = ProfilePhotoStore.directory
+) -> (photo: String, rev: Int32)? {
+    let manager = FileManager.default
+    let target = directory.appending(path: ProfilePhotoStore.fileName)
+    if profile.photo.isEmpty {
+        try? manager.removeItem(at: target)
+        try? manager.removeItem(at: directory.appending(path: ProfilePhotoStore.draftName))
+        return ("", 0)
+    }
+    guard let data = Data(base64Encoded: profile.photo), !data.isEmpty else { return nil }
+    let wanted = profile.photoHash.isEmpty ? profilePhotoHash(data) : profile.photoHash
+    let present = (try? Data(contentsOf: target)).map(profilePhotoHash)
+    if present == wanted {
+        return (currentName.isEmpty ? ProfilePhotoStore.fileName : currentName, currentRev)
+    }
+    do {
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        // An atomic write leaves the old photo in place if the new one cannot be written whole.
+        try data.write(to: target, options: .atomic)
+    } catch {
+        return nil
+    }
+    return (ProfilePhotoStore.fileName, currentRev + 1)
 }

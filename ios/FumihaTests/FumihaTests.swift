@@ -475,7 +475,7 @@ final class FumihaTests: XCTestCase {
                     BackupStudyNotebook(id: $0, title: $0, template: "dot", bookId: nil, bookKey: nil, updatedAt: 10, cover: "")
                 },
                 studyEntries: [], studyPages: []
-            ), settings: [:], settingsAt: 0, generation: "")
+            ), settings: [:], settingsAt: 0, generation: "", profile: nil)
         }
         func remoteNotebooks() throws -> [String] {
             try XCTUnwrap(SyncState.companion.fromJson(raw: try String(contentsOf: remote, encoding: .utf8)))
@@ -502,6 +502,43 @@ final class FumihaTests: XCTestCase {
         try newer.write(to: remote, atomically: true, encoding: .utf8)
         XCTAssertThrowsError(try icloud.sync(local: state(["n"])))
         XCTAssertEqual(try String(contentsOf: remote, encoding: .utf8), newer)
+    }
+
+    func testAProfilePhotoFromASyncIsWrittenAndTheRevisionBumpedOnce() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "synced-profile-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let photo = Data((0..<64).map { UInt8($0) })
+        func profile(_ photo: Data?) -> SyncedProfile {
+            SyncedProfile(
+                name: "Ada", bio: "", genres: ["Şiir"], current: "", accent: "sage",
+                photoHash: photo.map(profilePhotoHash) ?? "",
+                photo: photo?.base64EncodedString() ?? "",
+                updatedAt: 70
+            )
+        }
+        // The photo lands as photo.jpg and the screen is told to reload it.
+        let first = try XCTUnwrap(applySyncedProfilePhoto(
+            profile(photo), currentName: "", currentRev: 0, directory: folder
+        ))
+        XCTAssertEqual(first.photo, ProfilePhotoStore.fileName)
+        XCTAssertEqual(first.rev, 1)
+        XCTAssertEqual(try Data(contentsOf: folder.appending(path: ProfilePhotoStore.fileName)), photo)
+        // The same photo, unchanged: no second write and no reload.
+        let again = try XCTUnwrap(applySyncedProfilePhoto(
+            profile(photo), currentName: ProfilePhotoStore.fileName, currentRev: 1, directory: folder
+        ))
+        XCTAssertEqual(again.photo, ProfilePhotoStore.fileName)
+        XCTAssertEqual(again.rev, 1)
+        // A newer profile with no photo removes it and clears the revision.
+        let removed = try XCTUnwrap(applySyncedProfilePhoto(
+            profile(nil), currentName: ProfilePhotoStore.fileName, currentRev: 1, directory: folder
+        ))
+        XCTAssertEqual(removed.photo, "")
+        XCTAssertEqual(removed.rev, 0)
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: folder.appending(path: ProfilePhotoStore.fileName).path
+        ))
     }
 
     func testNearbySessionKeyMatchesAndroid() {

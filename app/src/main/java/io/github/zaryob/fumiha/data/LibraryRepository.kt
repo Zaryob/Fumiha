@@ -118,13 +118,18 @@ class LibraryRepository private constructor(private val context: Context) {
      * runs to its end even when the screen that asked for it goes, and the merged state counts as
      * agreed for the next sync only once this library holds it.
      */
-    internal suspend fun syncDrive(drive: DriveSync, settings: Map<String, String>, settingsAt: Long): DriveSyncResult =
+    internal suspend fun syncDrive(
+        drive: DriveSync,
+        settings: Map<String, String>,
+        settingsAt: Long,
+        profile: SyncProfile? = null,
+    ): DriveSyncResult =
         readingSessionScope.async {
             val local = mutex.withLock {
                 migrateBookmarks()
                 database.backup()
             }
-            val pending = drive.sync(SyncState(local, settings, settingsAt))
+            val pending = drive.sync(SyncState(local, settings, settingsAt, profile = profile))
             withContext(NonCancellable) {
                 val applied = change { database.applySync(local, pending.merged.library) }
                 drive.accept(pending)

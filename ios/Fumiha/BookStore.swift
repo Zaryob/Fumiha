@@ -204,8 +204,8 @@ final class BookStore: @unchecked Sendable {
 
     /// This device's part of a sync: its library now. Reading settings are not shared from iOS yet,
     /// so a copy from Android keeps its own.
-    func syncState() throws -> SyncState {
-        SyncState(library: try database().exportBackup(), settings: [:], settingsAt: 0, generation: "")
+    func syncState(profile: SyncProfile? = nil) throws -> SyncState {
+        SyncState(library: try database().exportBackup(), settings: [:], settingsAt: 0, generation: "", profile: profile)
     }
 
     func applySync(local: LibraryBackup, merged: LibraryBackup) throws {

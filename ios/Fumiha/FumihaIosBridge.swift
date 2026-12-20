@@ -733,13 +733,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let icloud = icloud
         Task { @MainActor in
             defer { icloudSyncing = false }
+            // Read on the main thread, where the profile lives; plain values cross to the sync.
+            let sent = syncedProfile(from: controller.currentState())
             do {
-                try await Task.detached(priority: .utility) {
-                    let local = try store.syncState()
+                let brought = try await Task.detached(priority: .utility) {
+                    let local = try store.syncState(profile: sent?.kotlin)
                     let pending = try icloud.sync(local: local)
                     try store.applySync(local: local.library, merged: pending.merged.library)
                     try icloud.accept(pending)
+                    return pending.merged.profile.map { SyncedProfile($0) }
                 }.value
+                // The profile saved later on another device takes this one's place, photo and all.
+                applySyncedProfile(brought, sent: sent)
                 refreshCatalog()
                 if !quiet { showMessage(String(localized: "Synced with iCloud")) }
             } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
@@ -750,6 +755,66 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             showSyncState()
         }
+    }
+
+    /// The profile this device sends with a sync, or nil when it was never saved here. A photo
+    /// the profile no longer names, or one whose file is gone, is not sent.
+    private func syncedProfile(from state: UiState) -> SyncedProfile? {
+        let savedName = state.s(path: "profile.photo", default: "")
+        let data = savedName.isEmpty
+            ? nil
+            : try? Data(contentsOf: ProfilePhotoStore.directory.appending(path: savedName))
+        let name = state.s(path: "profile.name", default: "")
+        let bio = state.s(path: "profile.bio", default: "")
+        let current = state.s(path: "profile.current", default: "")
+        let genres = state.strings(path: "profile.genres")
+        var updatedAt = state.l(path: "profile.updatedAt", default: 0)
+        // A profile saved before this version kept no time. It was written all the same, so it
+        // travels with the oldest time there is: any later save on another device wins over it.
+        if updatedAt == 0,
+           !(name.isEmpty && bio.isEmpty && current.isEmpty && genres.isEmpty && data == nil) {
+            updatedAt = 1
+        }
+        if updatedAt == 0 { return nil }
+        return SyncedProfile(
+            name: name,
+            bio: bio,
+            genres: genres,
+            current: current,
+            accent: state.s(path: "profile.accent", default: "amber"),
+            photoHash: data.map(profilePhotoHash) ?? "",
+            photo: data?.base64EncodedString() ?? "",
+            updatedAt: updatedAt
+        )
+    }
+
+    /// Takes the profile a sync merged in. An edit in progress keeps its draft and the sync tries
+    /// again next time. The photo goes in in one step and the revision is bumped so the screen
+    /// reloads it; a removal clears both the file and the revision.
+    private func applySyncedProfile(_ merged: SyncedProfile?, sent: SyncedProfile?) {
+        guard let merged, merged != sent else { return }
+        let state = controller.currentState()
+        guard !(state.s(path: "screen", default: "") == "profile"
+            && state.b(path: "profile.edit", default: false)) else { return }
+        guard let applied = applySyncedProfilePhoto(
+            merged,
+            currentName: state.s(path: "profile.photo", default: ""),
+            currentRev: state.i(path: "profile.photoRev", default: 0)
+        ) else { return }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: state,
+            updates: [
+                "profile.name": merged.name,
+                "profile.bio": merged.bio,
+                "profile.current": merged.current,
+                "profile.accent": merged.accent,
+                "profile.genres": merged.genres,
+                "profile.photo": applied.photo,
+                "profile.photoRev": applied.rev,
+                "profile.updatedAt": merged.updatedAt,
+            ]
+        ))
+        persistPreferences()
     }
 
     private func showMessage(_ text: String) {
@@ -1127,7 +1192,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "profileSave":
             // The draft photo takes the saved photo's place before the reducer records its name;
             // the reducer still runs (false) unless the move failed and the edit stays open (true).
-            return !prepareProfilePhotoForSave(state: state)
+            if !prepareProfilePhotoForSave(state: state) { return true }
+            // Saving, a new photo or a removed one is a whole-profile write for the sync; the wall
+            // clock lives here, not in the shared reducer.
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(),
+                updates: ["profile.updatedAt": Int64((Date().timeIntervalSince1970 * 1000).rounded())]
+            ))
+            return false
 
         case "profileCancel":
             discardProfilePhotoDraft()
@@ -2962,6 +3034,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 continue
             }
+            // A wall clock time does not fit an Int; its last digits are what a merge compares.
+            if key == "profile.updatedAt", let stamp = value as? NSNumber {
+                updates[key] = stamp.int64Value
+                continue
+            }
             if let numVal = value as? NSNumber {
                 if CFBooleanGetTypeID() == CFGetTypeID(numVal) {
                     updates[key] = numVal.boolValue
@@ -3048,6 +3125,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "profile.accent": state.s(path: "profile.accent", default: "amber"),
             "profile.photo": state.s(path: "profile.photo", default: ""),
             "profile.photoRev": Int(state.i(path: "profile.photoRev", default: 0)),
+            "profile.updatedAt": state.l(path: "profile.updatedAt", default: 0),
             "labels": state.b(path: "labels", default: false),
             "lib.view": state.s(path: "lib.view", default: "cover"),
             "lib.sort": state.s(path: "lib.sort", default: "recent"),

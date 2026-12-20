@@ -8,6 +8,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlin.math.min
 
 /** The profile photo lives in the app's own files, never in a folder other apps can read. */
@@ -99,6 +100,42 @@ internal fun writeProfilePhoto(context: Context, uri: Uri, target: File): Boolea
     if (part.renameTo(target)) return true
     part.delete()
     return false
+}
+
+/** The photo's SHA-256 in lower-case hex; the iOS build writes the same, so the two can compare. */
+internal fun profilePhotoHash(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+/**
+ * Puts a photo a sync brought in the profile folder as photo.jpg, in one step, unless the file
+ * already holds those bytes. Returns the revision the profile should now carry: unchanged when
+ * the saved photo was already this one, one higher when it was written, and 0 when the other
+ * device removed it. Null when it could not be written, so the profile is left as it was.
+ */
+internal fun applySyncedProfilePhoto(dir: File, bytes: ByteArray?, hash: String, currentRev: Int): Int? {
+    val target = File(dir, PROFILE_PHOTO_NAME)
+    if (bytes == null || bytes.isEmpty()) {
+        target.delete()
+        File(dir, PROFILE_PHOTO_DRAFT).delete()
+        return 0
+    }
+    val wanted = hash.ifEmpty { profilePhotoHash(bytes) }
+    val present = target.takeIf { it.isFile }?.let { runCatching { profilePhotoHash(it.readBytes()) }.getOrNull() }
+    if (present == wanted) return currentRev
+    if (!dir.exists() && !dir.mkdirs()) return null
+    val part = File(dir, target.name + ".part")
+    val written = runCatching {
+        FileOutputStream(part).use { out ->
+            out.write(bytes)
+            out.fd.sync()
+        }
+        true
+    }.getOrDefault(false)
+    if (!written || !part.renameTo(target)) {
+        part.delete()
+        return null
+    }
+    return currentRev + 1
 }
 
 /** Keeps at least twice the final side, so the square stays sharp after cropping. */

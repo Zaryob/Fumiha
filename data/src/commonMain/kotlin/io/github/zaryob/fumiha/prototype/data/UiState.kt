@@ -323,6 +323,8 @@ data class UiState internal constructor(
     fun s(path: String, default: String = "") = value(path)?.toString() ?: default
     fun b(path: String, default: Boolean = false) = value(path) as? Boolean ?: default
     fun i(path: String, default: Int = 0) = (value(path) as? Number)?.toInt() ?: default
+    /** A wall clock value, which an Int would cut down; the profile's save time is one. */
+    fun l(path: String, default: Long = 0L) = (value(path) as? Number)?.toLong() ?: default
     fun n(path: String, default: Double = 0.0) = (value(path) as? Number)?.toDouble() ?: default
     fun list(path: String): List<Any?> = value(path) as? List<*> ?: emptyList()
     fun strings(path: String) = list(path).filterIsInstance<String>()

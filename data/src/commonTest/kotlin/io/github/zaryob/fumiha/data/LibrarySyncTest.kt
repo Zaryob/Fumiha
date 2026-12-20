@@ -216,4 +216,94 @@ class LibrarySyncTest {
         assertTrue(changes.putNotebooks.isEmpty())
         assertTrue(syncChanges(local, local, local).let { !it.touchesNotebooks && it.touchedBooks.isEmpty() })
     }
+
+    // The profile travels as one optional part of the same file; see SyncProfile.
+
+    private fun profile(
+        updatedAt: Long,
+        name: String = "Ada",
+        photo: String = "",
+        hash: String = "",
+    ) = SyncProfile(
+        name = name, bio = "Kıyıda bir yaz", genres = listOf("Şiir", "Roman"), current = "Dune",
+        accent = "sage", photoHash = hash, photo = photo, updatedAt = updatedAt,
+    )
+
+    private fun profileState(profile: SyncProfile?) =
+        SyncState(LibraryBackup(emptyList(), listOf(book("1", 1, "p1"))), emptyMap(), 0, "", profile)
+
+    @Test
+    fun theProfileAndItsPhotoGoIntoTheFileOnceAndComeBackOut() {
+        val photo = "aGVsbG8taGVsbG8="
+        val profile = profile(updatedAt = 70, photo = photo, hash = "abc123")
+        val raw = profileState(profile).toJson()
+        // One copy of the photo, not one in the state and another in the file.
+        assertEquals(1, raw.windowed(photo.length).count { it == photo })
+        val again = SyncState.read(raw)
+        assertEquals(profile, again.profile)
+        assertEquals("p1", again.library.books.single().location)
+        // A file with no photo carries no photo bytes at all.
+        val noPhoto = SyncState.read(profileState(profile(updatedAt = 71, hash = "")).toJson()).profile!!
+        assertTrue(noPhoto.photo.isEmpty())
+        assertTrue(noPhoto.photoHash.isEmpty())
+    }
+
+    @Test
+    fun theProfileSavedLastWinsAndATieKeepsThisDevice() {
+        val older = profileState(profile(updatedAt = 10, name = "Eski"))
+        val newer = profileState(profile(updatedAt = 20, name = "Yeni"))
+        assertEquals("Yeni", mergeSync(older, newer).profile!!.name)
+        assertEquals("Yeni", mergeSync(newer, older).profile!!.name)
+        // The same moment on both devices: each keeps the profile it holds.
+        val tie = profileState(profile(updatedAt = 20, name = "Burada"))
+        assertEquals("Burada", mergeSync(tie, newer).profile!!.name)
+        assertEquals("Yeni", mergeSync(newer, tie).profile!!.name)
+    }
+
+    @Test
+    fun aDeviceThatNeverSavedAProfileNeverWritesOverOneThatWasSaved() {
+        val untouched = profileState(profile(updatedAt = 0, name = ""))
+        val saved = profileState(profile(updatedAt = 50, name = "Ada"))
+        assertEquals("Ada", mergeSync(untouched, saved).profile!!.name)
+        assertEquals("Ada", mergeSync(saved, untouched).profile!!.name)
+        // No profile at all on the other side is not a profile either.
+        assertEquals("Ada", mergeSync(saved, profileState(null)).profile!!.name)
+        assertEquals("Ada", mergeSync(profileState(null), saved).profile!!.name)
+        // Nothing saved on either side leaves nothing to carry.
+        assertEquals(null, mergeSync(profileState(null), untouched).profile)
+    }
+
+    @Test
+    fun removingThePhotoTravelsToTheOtherDevice() {
+        val withPhoto = profileState(profile(updatedAt = 10, photo = "cGhvdG8=", hash = "h1"))
+        val without = profileState(profile(updatedAt = 20, name = "Ada"))
+        val merged = mergeSync(withPhoto, without).profile!!
+        assertEquals("", merged.photo)
+        assertEquals("", merged.photoHash)
+        assertEquals(20L, merged.updatedAt)
+        // The older photo does not come back, whichever way round the merge runs.
+        assertEquals("", mergeSync(without, withPhoto).profile!!.photo)
+    }
+
+    @Test
+    fun aFileWrittenByAnOlderVersionStillReadsAndThisDevicesProfileSurvives() {
+        val mine = profileState(profile(updatedAt = 40, photo = "cGhvdG8=", hash = "h1"))
+        // An older app reads the same file and writes it back without the profile field.
+        val rewritten = mine.copy(profile = null)
+        val raw = rewritten.toJson()
+        val read = SyncState.read(raw)
+        assertEquals(null, read.profile)
+        assertEquals("p1", read.library.books.single().location)
+
+        val plan = planSync(mine, listOf(raw), base = null)
+        assertEquals(mine.profile, plan.merged.profile)
+        // The profile was not in the cloud copy, so this device puts it back.
+        assertTrue(plan.write)
+        assertEquals(mine.profile, SyncState.read(plan.merged.toJson()).profile)
+
+        // And if the older app rewrites it again after that, the profile comes back again.
+        val again = planSync(mine, listOf(raw), base = plan.merged.toJson())
+        assertEquals(mine.profile, again.merged.profile)
+        assertTrue(again.write)
+    }
 }

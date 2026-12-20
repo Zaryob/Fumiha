@@ -14,6 +14,7 @@ import android.text.Html
 import android.os.Bundle
 import android.os.SystemClock
 import android.net.Uri
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.DriveSync
 import io.github.zaryob.fumiha.data.isNearbyAddress
+import io.github.zaryob.fumiha.data.SyncProfile
 import io.github.zaryob.fumiha.data.SyncUnreadableException
 import io.github.zaryob.fumiha.share.NearbyShare
 import io.github.zaryob.fumiha.convert.MobiDrmException
@@ -60,6 +62,12 @@ import io.github.zaryob.fumiha.prototype.data.estimatedBookMillis
 import io.github.zaryob.fumiha.prototype.data.PAGE_READING_MILLIS
 import io.github.zaryob.fumiha.prototype.data.POSITION_READING_MILLIS
 import io.github.zaryob.fumiha.prototype.data.PROFILE_ACCENT_DEFAULT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_BIO_LIMIT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_CURRENT_LIMIT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_GENRE_LIMIT
+import io.github.zaryob.fumiha.prototype.data.PROFILE_NAME_LIMIT
+import io.github.zaryob.fumiha.prototype.data.normalizedProfileGenres
+import io.github.zaryob.fumiha.prototype.data.profileAccent
 import io.github.zaryob.fumiha.prototype.data.minutesLeftAt
 import io.github.zaryob.fumiha.prototype.data.CatalogSource
 import io.github.zaryob.fumiha.prototype.data.CatalogView
@@ -789,6 +797,80 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
         state = state.update("profile.draft.photo" to PROFILE_PHOTO_NAME)
         return true
+    }
+
+    /** The profile this device sends with a sync, or null when it was never saved here. */
+    private fun localSyncProfile(): SyncProfile? {
+        val savedName = preferences.getString("profile.photo", "") ?: ""
+        // A photo the profile no longer names, or one whose file is gone, is not sent.
+        val bytes = savedName.takeIf { it.isNotEmpty() }?.let { name ->
+            File(getApplication<Application>().filesDir, "$PROFILE_PHOTO_DIR/$name")
+                .takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
+        }
+        val genres = preferences.getString("profile.genres", null)?.let { raw ->
+            runCatching { JSONArray(raw).let { array -> List(array.length()) { array.optString(it) } } }.getOrNull()
+        }.orEmpty()
+        val name = preferences.getString("profile.name", "") ?: ""
+        val bio = preferences.getString("profile.bio", "") ?: ""
+        val current = preferences.getString("profile.current", "") ?: ""
+        val filled = name.isNotEmpty() || bio.isNotEmpty() || current.isNotEmpty() ||
+            genres.isNotEmpty() || bytes != null
+        var updatedAt = preferences.getLong("profile.updatedAt", 0L)
+        // A profile saved before this version kept no time. It was written all the same, so it
+        // travels with the oldest time there is: any later save on another device wins over it.
+        if (updatedAt == 0L && filled) updatedAt = 1L
+        if (updatedAt == 0L) return null
+        return SyncProfile(
+            name = name,
+            bio = bio,
+            genres = genres,
+            current = current,
+            accent = preferences.getString("profile.accent", PROFILE_ACCENT_DEFAULT) ?: PROFILE_ACCENT_DEFAULT,
+            photoHash = bytes?.let(::profilePhotoHash) ?: "",
+            photo = bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: "",
+            updatedAt = updatedAt,
+        )
+    }
+
+    /**
+     * Takes the profile a sync merged in. An edit in progress keeps its draft and the sync tries
+     * again next time. The photo goes in in one step and the revision is bumped so the screen
+     * reloads it; removing one clears the revision and the file.
+     */
+    private fun applySyncedProfile(profile: SyncProfile) {
+        if (state.s("screen") == "profile" && state.b("profile.edit")) return
+        val bytes = if (profile.photo.isEmpty()) null else {
+            runCatching { Base64.decode(profile.photo, Base64.NO_WRAP) }.getOrNull() ?: return
+        }
+        val dir = File(getApplication<Application>().filesDir, PROFILE_PHOTO_DIR)
+        val rev = applySyncedProfilePhoto(dir, bytes, profile.photoHash, preferences.getInt("profile.photoRev", 0)) ?: return
+        val name = if (bytes == null || bytes.isEmpty()) "" else PROFILE_PHOTO_NAME
+        val genres = normalizedProfileGenres(profile.genres)
+        val accent = profileAccent(profile.accent)
+        val text = profile.name.trim().take(PROFILE_NAME_LIMIT)
+        val bio = profile.bio.trim().take(PROFILE_BIO_LIMIT)
+        val current = profile.current.trim().take(PROFILE_CURRENT_LIMIT)
+        preferences.edit {
+            putString("profile.name", text)
+            putString("profile.bio", bio)
+            putString("profile.current", current)
+            putString("profile.accent", accent)
+            putString("profile.genres", JSONArray(genres).toString())
+            putString("profile.photo", name)
+            putInt("profile.photoRev", rev)
+            putLong("profile.updatedAt", profile.updatedAt)
+        }
+        // The screen reads the profile from the state, so it is told as well as the preferences.
+        state = state.update(
+            "profile.name" to text,
+            "profile.bio" to bio,
+            "profile.current" to current,
+            "profile.accent" to accent,
+            "profile.genres" to genres,
+            "profile.photo" to name,
+            "profile.photoRev" to rev,
+            "profile.updatedAt" to profile.updatedAt,
+        )
     }
 
     fun openedExternally(book: Book) = write { repository.markOpened(book.id) }
@@ -4948,6 +5030,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun reduce(action: String) {
         val before = state
         state = state.reduce(action)
+        // Saving the profile, a new photo or a removed one is a whole-profile write for the sync;
+        // the time is taken here, where the wall clock lives, not in the shared reducer.
+        if (action == "profileSave") state = state.update("profile.updatedAt" to System.currentTimeMillis())
         if (before.b("r.menuHint") && state.b("r.menu")) {
             preferences.edit { putBoolean("readerMenuSeen", true) }
             state = state.update("r.menuHint" to false)
@@ -5027,7 +5112,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
-        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
+        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
             "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
@@ -5038,6 +5123,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 is String -> putString(key, value)
                 is Boolean -> putBoolean(key, value)
                 is Int -> putInt(key, value)
+                // A wall clock time does not fit a Float: its last digits are what a merge compares.
+                is Long -> putLong(key, value)
                 is Number -> putFloat(key, value.toFloat())
                 is List<*> -> putString(key, JSONArray(value).toString())
             }
@@ -5192,8 +5279,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 scrapbook.awaitWrites()
                 val settings = epubAppearanceDefaults.keys.mapNotNull { key -> preferences.getString(key, null)?.let { key to it } }.toMap()
                 val settingsAt = preferences.getLong(SETTINGS_CHANGED_AT, 0L)
-                val result = repository.syncDrive(drive, settings, settingsAt)
+                val profile = withContext(Dispatchers.IO) { localSyncProfile() }
+                val result = repository.syncDrive(drive, settings, settingsAt, profile)
                 val merged = result.merged
+                // The profile saved later on another device takes this one's place, photo and all.
+                merged.profile?.takeIf { it != profile }?.let(::applySyncedProfile)
                 if (merged.settingsAt > settingsAt) {
                     preferences.edit {
                         for ((key, value) in merged.settings) if (key in epubAppearanceDefaults) putString(key, value)
@@ -5426,6 +5516,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "profile.accent" to (preferences.getString("profile.accent", PROFILE_ACCENT_DEFAULT) ?: PROFILE_ACCENT_DEFAULT),
             "profile.photo" to (preferences.getString("profile.photo", "") ?: ""),
             "profile.photoRev" to preferences.getInt("profile.photoRev", 0),
+            "profile.updatedAt" to preferences.getLong("profile.updatedAt", 0L),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             // The volume keys turn pages unless the reader switched it off, as on the device's own reader.
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", true),

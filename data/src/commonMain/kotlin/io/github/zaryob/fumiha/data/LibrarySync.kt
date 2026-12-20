@@ -17,6 +17,13 @@ data class SyncState(
      * old one, gets a new one, so what this device remembers of the old copy is not held against it.
      */
     val generation: String = "",
+    /**
+     * The reader's profile, when there is one to carry. It is optional on purpose: a device running
+     * a version from before the profile was synced reads the file, ignores this key and writes the
+     * file back without it. This device then keeps its own copy (see [mergeProfile]) and puts it
+     * back in on the next sync, so an older app can never lose the profile for good.
+     */
+    val profile: SyncProfile? = null,
 ) {
     fun toJson(): String = buildString {
         append("{\"version\":").append(SYNC_VERSION)
@@ -30,7 +37,14 @@ data class SyncState(
             append(':')
             appendQuoted(value)
         }
-        append("},\"library\":")
+        append('}')
+        // The profile stands before the library: the reader above finds the library by its own
+        // field name and reads everything before it as small fields.
+        profile?.let {
+            append(",\"profile\":")
+            append(it.toJson())
+        }
+        append(",\"library\":")
         append(library.toJson())
         append('}')
     }
@@ -62,6 +76,7 @@ data class SyncState(
                         .mapNotNull { (key, value) -> (key as? String)?.let { k -> (value as? String)?.let { k to it } } }.toMap(),
                     settingsAt = (fields["settingsAt"] as? Number)?.toLong() ?: 0L,
                     generation = fields["generation"] as? String ?: "",
+                    profile = (fields["profile"] as? Map<*, *>)?.let { SyncProfile.read(it) },
                 )
             } catch (error: Exception) {
                 throw SyncUnreadableException("Cannot read the library", error)
@@ -74,6 +89,73 @@ data class SyncState(
         } catch (_: SyncUnreadableException) {
             null
         }
+    }
+}
+
+/**
+ * The reader's own profile as the sync carries it: the words on the profile, its accent, and the
+ * photo itself as base64, with the photo's hash so a device can tell it is the same photo without
+ * decoding it. [updatedAt] is wall clock milliseconds, set when the profile or its photo was last
+ * saved; it is what decides which device's profile stands. Zero means this device never saved one.
+ *
+ * A profile with no photo and a newer [updatedAt] means the photo was removed, and removes it on
+ * the other device too. A profile is never written twice into the file: one base64 copy is the
+ * whole cost, some tens of kilobytes.
+ */
+data class SyncProfile(
+    val name: String = "",
+    val bio: String = "",
+    val genres: List<String> = emptyList(),
+    val current: String = "",
+    val accent: String = "",
+    /** The photo's SHA-256 in hex, or empty when there is no photo. */
+    val photoHash: String = "",
+    /** The 512x512 JPEG in base64, or empty when there is no photo. */
+    val photo: String = "",
+    val updatedAt: Long = 0L,
+) {
+    /** Whether this device ever saved a profile. */
+    val edited: Boolean get() = updatedAt > 0L
+
+    fun toJson(): String = buildString {
+        append("{\"updatedAt\":").append(updatedAt)
+        append(",\"name\":")
+        appendQuoted(name)
+        append(",\"bio\":")
+        appendQuoted(bio)
+        append(",\"genres\":[")
+        genres.forEachIndexed { index, genre ->
+            if (index > 0) append(',')
+            appendQuoted(genre)
+        }
+        append("],\"current\":")
+        appendQuoted(current)
+        append(",\"accent\":")
+        appendQuoted(accent)
+        // An empty photo is left out rather than written as "": a removal needs no bytes.
+        if (photoHash.isNotEmpty()) {
+            append(",\"photoHash\":")
+            appendQuoted(photoHash)
+        }
+        if (photo.isNotEmpty()) {
+            append(",\"photo\":")
+            appendQuoted(photo)
+        }
+        append('}')
+    }
+
+    companion object {
+        /** Reads what a device wrote; anything that is not there reads as empty, never as an error. */
+        fun read(fields: Map<*, *>): SyncProfile = SyncProfile(
+            name = fields["name"] as? String ?: "",
+            bio = fields["bio"] as? String ?: "",
+            genres = (fields["genres"] as? List<*>).orEmpty().mapNotNull { it as? String },
+            current = fields["current"] as? String ?: "",
+            accent = fields["accent"] as? String ?: "",
+            photoHash = fields["photoHash"] as? String ?: "",
+            photo = fields["photo"] as? String ?: "",
+            updatedAt = (fields["updatedAt"] as? Number)?.toLong() ?: 0L,
+        )
     }
 }
 
@@ -123,7 +205,22 @@ fun mergeSync(local: SyncState, remote: SyncState, base: SyncState? = null): Syn
         settings,
         maxOf(local.settingsAt, remote.settingsAt),
         remote.generation,
+        mergeProfile(local.profile, remote.profile),
     )
+}
+
+/**
+ * The profile both devices take: the one saved last, by wall clock. A profile never saved here
+ * (no time, as a device that never edited it sends none) never writes over one that was. A tie
+ * keeps what this device holds, so a file written by an older version, which carries no profile
+ * at all, leaves this device's profile standing; [planSync] then writes it back to the cloud.
+ */
+fun mergeProfile(local: SyncProfile?, remote: SyncProfile?): SyncProfile? = when {
+    remote == null -> local
+    // Nothing worth carrying from the other side is not a profile.
+    local == null -> remote.takeIf { it.edited || it.photo.isNotEmpty() }
+    remote.updatedAt > local.updatedAt -> remote
+    else -> local
 }
 
 fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBackup? = null): LibraryBackup {
