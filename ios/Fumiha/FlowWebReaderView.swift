@@ -487,6 +487,9 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private var injectedStyle: FlowTypographyStyle?
     /// Counts the chapters loaded, so that a page count from the one just left is not taken for the new one's.
     private var loadCount = 0
+    private var lastBookCacheKey: String?
+    private var layoutLogLabel = "chapter change"
+    private var loggedLayoutCount = -1
 
     override init(frame: CGRect) {
         let controller = WKUserContentController()
@@ -594,6 +597,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             }
             return
         }
+
+        layoutLogLabel = cacheKey == lastBookCacheKey ? "chapter change" : "first chapter"
+        lastBookCacheKey = cacheKey
+        OpenLog.mark("\(layoutLogLabel) start \(safeIndex)")
 
         speech = nil
         loadedChapterKey = fullKey
@@ -773,6 +780,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             isPaginated = true
             pageIndex = index
             pageCount = count
+            if loggedLayoutCount != loadCount {
+                loggedLayoutCount = loadCount
+                OpenLog.mark("\(layoutLogLabel) laid out")
+            }
             // Every report, even of the same screen: a new chapter or layout needs its ink sheet.
             onPages?(index, count)
         } else if message.name == "fumihaSelection" {
@@ -889,10 +900,10 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             post('fumihaPages', { page: page, pages: pages, load: config.load });
         }
         function layout() {
-            if (!document.body) return;
+            if (!document.body) return false;
             rtl = getComputedStyle(root).direction === 'rtl';
             laidOut = extent();
-            if (laidOut <= 0) return;
+            if (laidOut <= 0) return false;
             var el = document.scrollingElement || root;
             var end = lastEdge();
             end.style.left = '0px';
@@ -903,8 +914,13 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             var rect = anchor && anchor !== 'end' ? rectOf(anchor) : null;
             place(anchor === 'end' ? pages - 1 : rect ? pageOf(rect) : start > 0 ? Math.round(start * pages) : page);
             report();
+            return true;
         }
         function show() {
+            // The veil goes as soon as there is a page to show. Lifting it before the body
+            // exists is what made the gap before a chapter look blank, and waiting for
+            // late fonts made it long; the page is laid out again when they arrive.
+            if (!document.body) return;
             layout();
             veil(false);
         }
@@ -932,6 +948,11 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         // Pictures and fonts that arrive late move the text; the page is counted again.
         window.addEventListener('load', show, false);
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(show);
+        // A font that arrives after the page is already shown still moves the text, so the
+        // pages are counted again once it has loaded.
+        if (document.fonts && document.fonts.addEventListener) {
+            document.fonts.addEventListener('loadingdone', show, false);
+        }
         window.addEventListener('resize', layout, false);
         // A link to a note, a sentence read aloud or a dragged selection leaves the page between
         // two screens; it settles on the nearer one.
@@ -944,8 +965,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             mark();
             report();
         }, false);
-        // A page that never finishes loading is still shown.
-        setTimeout(function() { veil(false); }, 1500);
+        // A page that never finishes loading is still shown, laid out once more if it can be.
+        setTimeout(function() { layout(); veil(false); }, 400);
         document.addEventListener('click', function(e) {
             if (e.target && e.target.closest && e.target.closest('a[href]')) return;
             var sel = window.getSelection ? window.getSelection().toString().trim() : '';

@@ -1,16 +1,107 @@
 import CoreGraphics
 import Foundation
 import FumihaKit
+import os
 import PDFKit
 import UIKit
 
+/// Book-open timings in milliseconds since boot, so the gap between two lines is a subtraction.
+enum OpenLog {
+    private static let log = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "io.github.zaryob.fumiha",
+        category: "Open"
+    )
+
+    static func mark(_ step: String) {
+        let time = String(format: "%.3f", Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000)
+        log.debug("\(step, privacy: .public) t=\(time, privacy: .public)")
+    }
+}
+
 struct FlowChapter: Sendable {
     let index: Int
-    let title: String
-    let html: String
-    let plainText: String
     let baseURL: URL?
     let fileURL: URL?
+    private let titleValue: String?
+    private let content: FlowChapterContent
+
+    /// A chapter whose text is already in hand, as the plain-text formats have it.
+    init(index: Int, title: String, html: String, plainText: String, baseURL: URL?, fileURL: URL?) {
+        self.index = index
+        self.baseURL = baseURL
+        self.fileURL = fileURL
+        self.titleValue = title
+        self.content = FlowChapterContent(html: html, plainText: plainText, fallbackTitle: title)
+    }
+
+    /// A chapter read from the archive the first time its HTML or text is asked for, so that
+    /// opening a book does not parse every chapter. A nil title is the HTML's, read on demand.
+    init(index: Int, title: String?, baseURL: URL?, fileURL: URL?, loadHTML: @escaping @Sendable () -> String) {
+        self.index = index
+        self.baseURL = baseURL
+        self.fileURL = fileURL
+        self.titleValue = title
+        self.content = FlowChapterContent(loadHTML: loadHTML, fallbackTitle: "Chapter \(index + 1)")
+    }
+
+    var title: String { titleValue ?? content.title }
+    var html: String { content.html }
+    var plainText: String { content.plainText }
+}
+
+/// Reads a chapter's HTML and plain text on first use and keeps them. A lock makes the cache
+/// safe for the background readers — search, speech, export — that share the same book.
+private final class FlowChapterContent: @unchecked Sendable {
+    private let lock = NSLock()
+    private let load: (@Sendable () -> String)?
+    private let fallbackTitle: String
+    private var cachedHTML: String?
+    private var cachedText: String?
+    private var cachedTitle: String?
+
+    init(html: String, plainText: String, fallbackTitle: String) {
+        self.load = nil
+        self.fallbackTitle = fallbackTitle
+        self.cachedHTML = html
+        self.cachedText = plainText
+    }
+
+    init(loadHTML: @escaping @Sendable () -> String, fallbackTitle: String) {
+        self.load = loadHTML
+        self.fallbackTitle = fallbackTitle
+    }
+
+    var html: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return htmlLocked()
+    }
+
+    var plainText: String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedText { return cachedText }
+        let text = HtmlTextExtractor.extractPlainText(from: htmlLocked())
+        cachedText = text
+        return text
+    }
+
+    var title: String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedTitle { return cachedTitle }
+        let title = EpubParser.extractHtmlTitle(htmlLocked()) ?? fallbackTitle
+        cachedTitle = title
+        return title
+    }
+
+    /// Already under the lock: reading a chapter and parsing it must happen once, not per caller.
+    private func htmlLocked() -> String {
+        if let cachedHTML { return cachedHTML }
+        let html = load?() ?? ""
+        cachedHTML = html
+        return html
+    }
 }
 
 struct FlowBook {
@@ -477,30 +568,34 @@ enum BookDocumentLoader {
         fallbackTitle: String? = nil,
         textEncoding: String? = nil
     ) throws -> OpenedBookDocument {
+        OpenLog.mark("open start \(url.lastPathComponent)")
         let baseTitle = fallbackTitle ?? Self.cleanBaseTitle(url)
+        let document: OpenedBookDocument
         switch format {
         case .pdf:
             guard let doc = PDFDocument(url: url) else {
                 throw BookDocumentError.unreadable("PDF could not be opened")
             }
-            return .pdf(doc)
+            document = .pdf(doc)
         case .epub:
-            return .flow(try EpubParser.parse(url: url, extractResourcesToCache: true, fallbackTitle: baseTitle))
+            document = .flow(try EpubParser.parse(url: url, extractResourcesToCache: true, fallbackTitle: baseTitle))
         case .txt:
-            return .flow(try TxtParser.parse(url: url, fallbackTitle: baseTitle, encoding: textEncoding))
+            document = .flow(try TxtParser.parse(url: url, fallbackTitle: baseTitle, encoding: textEncoding))
         case .fb2:
-            return .flow(try Fb2Parser.parse(url: url, fallbackTitle: baseTitle))
+            document = .flow(try Fb2Parser.parse(url: url, fallbackTitle: baseTitle))
         case .mobi:
-            return .flow(try MobiParser.parse(url: url, fallbackTitle: baseTitle))
+            document = .flow(try MobiParser.parse(url: url, fallbackTitle: baseTitle))
         case .cbz:
-            return .cbz(try CbzBook(url: url))
+            document = .cbz(try CbzBook(url: url))
         case .cbr:
-            return .cbr(try CbrBook(url: url, fallbackTitle: baseTitle))
+            document = .cbr(try CbrBook(url: url, fallbackTitle: baseTitle))
         case .djvu:
-            return .djvu(try DjvuBook(url: url))
+            document = .djvu(try DjvuBook(url: url))
         default:
             throw BookDocumentError.unsupportedFormat(url.lastPathComponent)
         }
+        OpenLog.mark("document parsed \(url.lastPathComponent)")
+        return document
     }
 
     private static func cleanBaseTitle(_ url: URL) -> String {
@@ -627,27 +722,39 @@ private enum EpubParser {
             tocTitleByChapter[Int(ch.page)] = ch.title
         }
 
+        // Vertical writing is declared by the chapters that carry text, so the first few tell
+        // it apart. Reading them is far cheaper than reading and parsing the whole book.
+        var detectedVertical = opf.spineDirection.lowercased() == "rtl"
+        var probedHTML: [Int: String] = [:]
+        if !detectedVertical {
+            for idx in 0..<min(8, spinePaths.count) {
+                let html = (try? archive.extractString(named: spinePaths[idx].zipPath)) ?? ""
+                probedHTML[idx] = html
+                if html.contains("vertical-rl") {
+                    detectedVertical = true
+                    break
+                }
+            }
+        }
+
         var chapters: [FlowChapter] = []
         chapters.reserveCapacity(spinePaths.count)
-        var detectedVertical = opf.spineDirection.lowercased() == "rtl"
         for (idx, item) in spinePaths.enumerated() {
-            let html = (try? archive.extractString(named: item.zipPath)) ?? ""
-            if !detectedVertical && html.contains("vertical-rl") {
-                detectedVertical = true
-            }
-            let plain = HtmlTextExtractor.extractPlainText(from: html)
             let chapterDirRel = sanitizeRelativeZipPath((item.zipPath as NSString).deletingLastPathComponent)
             let baseURL = cacheDir.map { $0.appendingPathComponent(chapterDirRel, isDirectory: true) }
             let fileURL = cacheDir.map { $0.appendingPathComponent(sanitizeRelativeZipPath(item.zipPath)) }
-            let title = tocTitleByChapter[idx] ?? extractHtmlTitle(html) ?? "Chapter \(idx + 1)"
+            let zipPath = item.zipPath
+            let probed = probedHTML[idx]
             chapters.append(
                 FlowChapter(
                     index: idx,
-                    title: title,
-                    html: html,
-                    plainText: plain,
+                    title: tocTitleByChapter[idx],
                     baseURL: baseURL,
-                    fileURL: fileURL
+                    fileURL: fileURL,
+                    loadHTML: {
+                        if let probed { return probed }
+                        return (try? archive.extractString(named: zipPath)) ?? ""
+                    }
                 )
             )
         }
@@ -706,7 +813,7 @@ private enum EpubParser {
         normalizeZipKey(path)
     }
 
-    private static func extractHtmlTitle(_ html: String) -> String? {
+    static func extractHtmlTitle(_ html: String) -> String? {
         guard let r1 = html.range(of: "<title[^>]*>", options: [.regularExpression, .caseInsensitive]),
               let r2 = html.range(of: "</title>", options: .caseInsensitive, range: r1.upperBound..<html.endIndex)
         else {
