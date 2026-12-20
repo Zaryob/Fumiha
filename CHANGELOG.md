@@ -4,6 +4,16 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.0.3 — 2026-12-21
+
+- Add a reader profile: name, photo, a short bio, favourite genres, an accent and a reading summary, carried through sync.
+- Count the reading streak over the past year, the same way on every device.
+- On iPhone, count only the screens of a chapter that hold text, so no chapter ends on a blank screen.
+- Store the reading percent the menu shows, so the library card agrees with it after a relaunch.
+- Find the previous sentence of the one-sentence view by its place, not by its words.
+- Let selection handles drag freely on iPhone, and show the book cover on the lock screen while reading aloud.
+- On BOOX, open only the hidden system calls the pen and screen need.
+
 ## v1.0.2 — 2026-12-20
 
 - Hold the cover until a flowing book's first page is drawn, so no blank page shows while a book opens.
