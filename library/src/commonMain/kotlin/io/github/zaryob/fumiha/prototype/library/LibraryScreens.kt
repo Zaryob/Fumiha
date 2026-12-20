@@ -58,6 +58,7 @@ import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MAX
 import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MIN
 import io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_STEP
 import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.prototype.data.screenSleepMinutes
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
 import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
 import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
@@ -562,7 +563,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         SettingEntry(
             "Uyku zamanlayıcısı",
             tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"),
-            options("opt.sleep", "0" to "Kapalı", "10" to "10 dk", "20" to "20 dk", "30" to "30 dk", "45" to "45 dk", "60" to "60 dk", "90" to "90 dk"),
+            options("opt.sleep", *screenSleepMinutes.map { "$it" to if (it == 0) "Kapalı" else "$it dk" }.toTypedArray()),
         ),
         SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")),
         SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),

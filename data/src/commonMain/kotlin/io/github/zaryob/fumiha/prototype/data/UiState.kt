@@ -184,6 +184,9 @@ fun inkStrokeOpacity(kind: String, width: Float): Float = when {
     else -> 1f
 }
 
+/** Minutes the screen may be left untouched before it sleeps; 0 is off. Settings and the reader offer the same ones. */
+val screenSleepMinutes = listOf(0, 15, 30, 45, 60, 90)
+
 val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal", "calligraphy", "calligraphyLeft")
 
 const val PEN_SLOT_MIN = 1

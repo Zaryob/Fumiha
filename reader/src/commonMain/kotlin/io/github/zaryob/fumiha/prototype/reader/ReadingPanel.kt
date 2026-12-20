@@ -92,6 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import io.github.zaryob.fumiha.prototype.data.minutesLeftInBook
+import io.github.zaryob.fumiha.prototype.data.screenSleepMinutes
 import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
 import io.github.zaryob.fumiha.prototype.data.inkSheetPage
 import io.github.zaryob.fumiha.prototype.data.InkSnippet
@@ -503,7 +504,7 @@ private fun DisplayControls(state: UiState) {
 private fun SleepControls(state: UiState) {
     LabeledSegment(
         state, tr("Uyku zamanlayıcısı"), "opt.sleep",
-        "0" to tr("Kapalı"), "15" to tr("15 dk"), "30" to tr("30 dk"), "60" to tr("60 dk"),
+        *screenSleepMinutes.map { "$it" to tr(if (it == 0) "Kapalı" else "$it dk") }.toTypedArray(),
     )
     Caption(tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"))
 }
