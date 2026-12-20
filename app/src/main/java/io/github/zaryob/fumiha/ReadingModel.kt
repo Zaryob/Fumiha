@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.prototype.library.BookOpening
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
 import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
@@ -2137,6 +2138,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (note == null && readingBook?.id == book.id && document != null) {
             state = state.reduce("open:$id")
             persistTabs()
+            // The view is not reloaded, so onPageLoaded will not fire again: the page it already
+            // shows is drawn, and the cover held over it may go now.
+            BookOpening.pageShown(id)
             if (citationTarget != null) openSearchResult(citationTarget)
             else if (citationPage != null) navigate("jump:$citationPage")
             onOpened?.invoke()

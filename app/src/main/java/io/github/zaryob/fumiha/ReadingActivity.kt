@@ -121,6 +121,7 @@ import io.github.zaryob.fumiha.prototype.data.penMarkTools
 import io.github.zaryob.fumiha.prototype.data.penToolWidth
 import androidx.compose.ui.platform.LocalDensity
 import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
+import io.github.zaryob.fumiha.prototype.library.BookOpening
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
@@ -1742,6 +1743,8 @@ class ReadingActivity : FragmentActivity() {
         val customFaces = remember(encodedFaces, customFontPath) { readCustomFontFaces(encodedFaces, customFontPath) }
         DisposableEffect(host, document, customFontName, customFaces) {
             var observe: Job? = null
+            // The book this view shows, so a page it lays out is never taken for another book's.
+            val bookId = model.state.i("r.book")
             val attach = Runnable {
                 if (!host.isAttachedToWindow || isDestroyed) return@Runnable
                 // The EPUB engine found the opening place before the chapter was laid in rows.
@@ -1768,6 +1771,9 @@ class ReadingActivity : FragmentActivity() {
                             layEpubLines(document)
                             opening?.let(model::settleEpubPlace)
                             opening = null
+                            // The cover over this view waits for this: the sheet under it is blank
+                            // until the first page is laid out, and that must not be seen.
+                            BookOpening.pageShown(bookId)
                             settleEpubMarks()
                         },
                     )

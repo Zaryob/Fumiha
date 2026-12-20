@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -23,10 +25,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.prototype.data.DemoBook
 import io.github.zaryob.fumiha.prototype.ui.LocalMotion
 import io.github.zaryob.fumiha.prototype.ui.Motion
 import kotlin.math.roundToInt
+import kotlin.time.TimeSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A book opening from its cover: the cover grows from where it stood on the shelf to fill the
@@ -37,16 +43,70 @@ object BookOpening {
     private val covers = HashMap<Int, Rect>()
     internal var opening by mutableStateOf<Opening?>(null)
 
-    internal class Opening(val book: DemoBook, val from: Rect, val color: Boolean, val images: CatalogCovers?)
+    /** The book whose first page the reader has laid out and drawn, and when it said so. */
+    private var shown by mutableStateOf<PageShown?>(null)
+
+    private class PageShown(val book: Int, val at: TimeSource.Monotonic.ValueTimeMark)
+
+    // A page reported a moment before a cover starts still belongs to it: the reading view can
+    // report its first page before the library dispatches the open action.
+    private const val SHOWN_BEFORE_START_MS = 250L
+
+    internal class Opening(
+        val book: DemoBook,
+        val from: Rect,
+        val color: Boolean,
+        val images: CatalogCovers?,
+        /** A book the reading view lays out asynchronously is blank until its first page is drawn. */
+        val waitsForPage: Boolean,
+        /** When the cover began, so a late overlay still ends the wait at the same moment. */
+        val began: TimeSource.Monotonic.ValueTimeMark,
+    )
 
     /** Where a cover stands in the window, kept as it is laid out. */
     internal fun Modifier.coverPlace(id: Int): Modifier = onGloballyPositioned { covers[id] = it.boundsInWindow() }
 
     internal fun start(book: DemoBook, color: Boolean, images: CatalogCovers?) {
         val from = covers[book.id]?.takeIf { it.width > 0f && it.height > 0f } ?: return
-        opening = Opening(book, from, color, images)
+        val began = TimeSource.Monotonic.markNow()
+        // Keep a page this same book showed a moment ago so an opening reported before the tap is
+        // not erased; anything older belonged to a reading session that has since been closed.
+        shown = shown?.takeIf {
+            it.book == book.id && (began - it.at).inWholeMilliseconds <= SHOWN_BEFORE_START_MS
+        }
+        val format = BookFormat.entries.firstOrNull { it.label == book.f }
+        opening = Opening(
+            book = book,
+            from = from,
+            color = color,
+            images = images,
+            waitsForPage = format != null && openingWaitsForPage(format),
+            began = began,
+        )
+    }
+
+    /** The reader has laid out and drawn the first page of the book with [id]: the cover may go. */
+    fun pageShown(id: Int) {
+        shown = PageShown(id, TimeSource.Monotonic.markNow())
+    }
+
+    internal fun firstPageShown(opening: Opening): Boolean {
+        val page = shown ?: return false
+        if (page.book != opening.book.id) return false
+        // A page shown while this cover is up, or just before it began, is this opening's own.
+        return page.at >= opening.began ||
+            (opening.began - page.at).inWholeMilliseconds <= SHOWN_BEFORE_START_MS
     }
 }
+
+/**
+ * Whether the reading view lays [format] out asynchronously and only then reports its first page,
+ * so its cover must wait for that page instead of fading at once.
+ */
+internal expect fun openingWaitsForPage(format: BookFormat): Boolean
+
+/** How long a cover may stay for a first page that never comes, so a broken book cannot hang on it. */
+private const val PAGE_WAIT_MS = 1500L
 
 @Composable
 fun BookOpeningOverlay() {
@@ -56,13 +116,27 @@ fun BookOpeningOverlay() {
         return
     }
     val progress = remember(opening) { Animatable(0f) }
+    // A book that waits for its page keeps its cover whole until the page is there to be shown.
+    val whole = remember(opening) { Animatable(1f) }
     LaunchedEffect(opening) {
         progress.animateTo(1f, tween(Motion.LONG, easing = Motion.Standard))
+        if (opening.waitsForPage) {
+            // The sheet under the cover is blank until the first page is laid out: hold the cover
+            // over it, and let it go with the page unseen if the book never shows one in time.
+            withTimeoutOrNull((PAGE_WAIT_MS - opening.began.elapsedNow().inWholeMilliseconds).coerceAtLeast(0L)) {
+                snapshotFlow { BookOpening.firstPageShown(opening) }.first { it }
+            }
+            // One frame more, so the page is drawn beneath before the cover starts to go.
+            withFrameNanos { }
+            whole.animateTo(0f, tween(Motion.SHORT, easing = Motion.Exit))
+        }
         BookOpening.opening = null
     }
     var origin by remember { mutableStateOf<Offset?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
-        val here = origin ?: return@BoxWithConstraints
+        // The cover is drawn on the very first frame, before the overlay has been laid out: its
+        // own place is only known afterwards, and waiting for it would show the empty book below.
+        val here = origin ?: Offset.Zero
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
         val from = opening.from.translate(-here.x, -here.y)
@@ -80,8 +154,10 @@ fun BookOpeningOverlay() {
                     scaleY = 1f + (height / from.height - 1f) * p
                     translationX = -from.left * p
                     translationY = -from.top * p
-                    // Whole while it grows, then gone as the book shows under it.
-                    alpha = if (p < 0.55f) 1f else (1f - (p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                    // Whole while it grows, then gone as the book shows under it. A book that waits
+                    // for its first page fades only once that page is drawn.
+                    alpha = if (opening.waitsForPage) whole.value
+                    else if (p < 0.55f) 1f else (1f - (p - 0.55f) / 0.45f).coerceIn(0f, 1f)
                 },
         ) {
             CompositionLocalProvider(LocalCatalogCovers provides opening.images) {

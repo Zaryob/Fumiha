@@ -95,6 +95,7 @@ import io.github.zaryob.fumiha.prototype.data.inkFields
 import io.github.zaryob.fumiha.prototype.data.orderPdfText
 import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
 import io.github.zaryob.fumiha.prototype.data.snapMarkToPdfTextLines
+import io.github.zaryob.fumiha.prototype.library.BookOpening
 import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
 import io.github.zaryob.fumiha.prototype.library.CatalogCovers
 import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
@@ -559,6 +560,8 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         if (!state.b("r.epub")) return
         val position = state.i("r.page")
         val book = state.i("r.book")
+        // The chapter is laid out and drawn: a cover still waiting over it may go.
+        BookOpening.pageShown(book)
         val own = epubInkSheet(epubInkLayout(signature), position, screen)
         val sheet = if (screen == 0 && state.list("r.ink.$book:$own").isEmpty() &&
             state.list("r.ink.$book:$position").isNotEmpty()) position else own
