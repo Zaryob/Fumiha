@@ -122,6 +122,8 @@ dependencies {
     implementation(project(":core-ui"))
     implementation(project(":data"))
     implementation(project(":engine"))
+    implementation(project(":ink"))
+    implementation(project(":notebook"))
     implementation(project(":library"))
     implementation(project(":pdf"))
     implementation(project(":reader"))

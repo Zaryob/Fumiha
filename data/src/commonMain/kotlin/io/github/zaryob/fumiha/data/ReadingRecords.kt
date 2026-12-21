@@ -19,7 +19,7 @@ package io.github.zaryob.fumiha.data
  * A notebook page and the place reached in a book are kept in the library backup, whose own
  * "version" counts its layout; the page's payload carries "v" like a mark.
  */
-const val READING_RECORD_FORMAT = 1
+const val READING_RECORD_FORMAT = io.github.zaryob.fumiha.notebook.NOTEBOOK_RECORD_FORMAT
 
 /** A mark on a book's text, as either app reads it back. */
 data class MarkRecord(

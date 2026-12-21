@@ -15,6 +15,8 @@ kotlin {
             export(project(":engine"))
             export(project(":data"))
             export(project(":core-ui"))
+            export(project(":ink"))
+            export(project(":notebook"))
             export(project(":library"))
             export(project(":reader"))
         }
@@ -25,6 +27,8 @@ kotlin {
             api(project(":engine"))
             api(project(":data"))
             api(project(":core-ui"))
+            api(project(":ink"))
+            api(project(":notebook"))
             api(project(":library"))
             api(project(":reader"))
             implementation("org.jetbrains.compose.ui:ui:1.12.2")

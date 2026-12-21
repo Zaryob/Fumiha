@@ -11,7 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.reader.NATIVE_SAMPLE_STRIDE
 import io.github.zaryob.fumiha.reader.NativeStrokeRenderer
-import io.github.zaryob.fumiha.reader.SoftwareInk
+import io.github.zaryob.fumiha.ink.SoftwareInk
 import io.github.zaryob.fumiha.reader.drawNotebookInk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

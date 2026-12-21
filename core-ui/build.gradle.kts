@@ -21,6 +21,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":engine"))
+            api(project(":ink"))
             api("org.jetbrains.compose.foundation:foundation:1.12.2")
             api("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
             api("org.jetbrains.compose.components:components-resources:1.12.2")

@@ -1,5 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.ink.AndroidInkSurface
+
+import io.github.zaryob.fumiha.ink.SoftwareInk
+
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -92,6 +96,9 @@ import io.github.zaryob.fumiha.state.inkStrokeOpacity
 import io.github.zaryob.fumiha.state.inkPaperExit
 import io.github.zaryob.fumiha.state.isOnInkPaper
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.ink.StrokeData
+import io.github.zaryob.fumiha.ink.displayPoint
+import io.github.zaryob.fumiha.ink.drawVectorStrokeEntry
 import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.engine.usesPressureWidth
@@ -127,7 +134,7 @@ import io.github.zaryob.fumiha.core.ui.NoteTemplateChoices
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperInkPreview
 import io.github.zaryob.fumiha.core.ui.PaperInkStroke
-import io.github.zaryob.fumiha.core.ui.pressureOutline
+import io.github.zaryob.fumiha.ink.pressureOutline
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
 import io.github.zaryob.fumiha.core.ui.PaperTint
@@ -139,30 +146,6 @@ import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlin.math.roundToInt
 
-/**
- * Told the window area a stroke or shape being drawn by the app now covers, and null when it ends,
- * so an E Ink panel can update just that area quickly while the pen moves.
- */
-fun interface InkPreviewFrame {
-    fun onPreview(area: android.graphics.Rect?)
-}
-
-val LocalInkPreviewFrame = staticCompositionLocalOf<InkPreviewFrame?> { null }
-
-/**
- * Redraws a saved stroke with the device's own pen engine so it keeps the look of the hardware
- * preview. [samples] packs [NATIVE_SAMPLE_STRIDE] values per point: x and y in pixels, normalised
- * pressure (-1 when absent) and the pen's tilt (NaN when absent).
- * Returning false falls back to the built-in renderer.
- */
-fun interface NativeStrokeRenderer {
-    fun draw(canvas: android.graphics.Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean
-}
-
-val LocalNativeStrokeRenderer = staticCompositionLocalOf<NativeStrokeRenderer?> { null }
-
-/** Each sample handed to the native renderer: x, y, pressure (-1 if none), tilt x and y (NaN if none). */
-const val NATIVE_SAMPLE_STRIDE = 5
 
 private class PenGesture {
     var pointer = -1

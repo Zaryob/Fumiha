@@ -1,0 +1,592 @@
+package io.github.zaryob.fumiha.ink
+
+import kotlin.math.roundToInt
+
+data class InkProjection(val left: Float, val top: Float, val width: Float, val height: Float)
+data class DemoStroke(
+    val w: Float,
+    val c: String,
+    val pts: String,
+    val kind: String = "",
+    val pageWidth: Float = 0f,
+    val paperAspect: Float = 0f,
+    /** A shape's line style, one of [shapeLineStyles]; empty for a solid line. */
+    val dash: String = "",
+    /** Text content for a keyboard text-box annotation on the ink layer (`kind == "textbox"`). */
+    val text: String = "",
+)
+
+fun DemoStroke.inkFields(): Map<String, Any> =
+    mapOf("w" to w, "c" to c, "pts" to pts, "kind" to kind, "pageWidth" to pageWidth, "paperAspect" to paperAspect) +
+        (if (dash.isNotEmpty()) mapOf("dash" to dash) else emptyMap()) +
+        (if (text.isNotEmpty()) mapOf("text" to text) else emptyMap())
+
+val penMarkTools = setOf("marker", "underline", "strike")
+
+/**
+ * A passage marked line by line is one mark to the reader, not one per line. Marks of the same
+ * kind and colour drawn one after another on neighbouring lines are grouped; each group lists the
+ * positions of its strokes in [strokes], in drawing order.
+ */
+fun inkMarkGroups(strokes: List<DemoStroke>): List<List<Int>> {
+    val groups = mutableListOf<MutableList<Int>>()
+    var previous: DemoStroke? = null
+    var previousTop = 0f
+    var previousBottom = 0f
+    strokes.forEachIndexed { index, stroke ->
+        if (stroke.kind !in penMarkTools) return@forEachIndexed
+        val ys = parseStrokePoints(stroke.pts).map { it.second }.filter { it.isFinite() }
+        if (ys.isEmpty()) return@forEachIndexed
+        val top = ys.min() - stroke.pageWidth / 2
+        val bottom = ys.max() + stroke.pageWidth / 2
+        val reach = maxOf(stroke.pageWidth * INK_MARK_LINE_REACH, INK_MARK_MIN_REACH)
+        val last = previous
+        val joins = last != null && last.kind == stroke.kind && last.c == stroke.c &&
+            top - previousBottom <= reach && previousTop - bottom <= reach
+        if (joins) groups.last() += index else groups += mutableListOf(index)
+        previous = stroke
+        previousTop = top
+        previousBottom = bottom
+    }
+    return groups
+}
+
+// How far apart, in page ink units, two marks may sit and still belong to neighbouring lines.
+private const val INK_MARK_LINE_REACH = 1.6f
+private const val INK_MARK_MIN_REACH = 34f
+
+fun penToolWidth(tool: String, width: Float): Float = width * when (tool) {
+    "pencil" -> 0.75f
+    "brush" -> 1.9f
+    "marker" -> 4.8f
+    "underline", "strike" -> 0.7f
+    "lasso" -> 1.1f
+    "charcoal" -> 1.6f
+    "calligraphy", "calligraphyLeft" -> 2.5f
+    else -> 1f
+}
+
+/** The colour a notebook stroke keeps from the pen in hand, including marker transparency. */
+fun notebookInkColor(tool: String, hex: String): String {
+    val clean = hex.trim().removePrefix("#")
+    val rgb = when (clean.length) {
+        3 -> clean.map { "$it$it" }.joinToString("")
+        6 -> clean
+        8 -> clean.takeLast(6)
+        else -> "1E1D1B"
+    }
+    return if (tool == "marker") "#66$rgb" else "#$rgb"
+}
+
+fun penEraserRadius(mode: String): Float = if (mode == "area") 34f else 18f
+
+/**
+ * The eraser's modes: "stroke" takes whole strokes it touches, "partial" rubs out only the ink
+ * under it like a real eraser, and "area" also clears what a closed loop encloses.
+ */
+fun penEraseMode(saved: String): String = saved.takeIf { it == "area" || it == "partial" } ?: "stroke"
+
+fun parseDemoStroke(map: Map<*, *>): DemoStroke = DemoStroke(
+    w = (map["w"] as? Number)?.toFloat() ?: 3f,
+    c = map["c"]?.toString() ?: "#1E1D1B",
+    pts = map["pts"]?.toString().orEmpty(),
+    kind = map["kind"]?.toString().orEmpty(),
+    pageWidth = (map["pageWidth"] as? Number)?.toFloat() ?: 0f,
+    paperAspect = (map["paperAspect"] as? Number)?.toFloat() ?: 0f,
+    dash = map["dash"]?.toString()?.takeIf { it in shapeLineStyles }.orEmpty(),
+    text = map["text"]?.toString().orEmpty(),
+)
+
+fun parseInkFieldsList(items: List<Any?>): List<DemoStroke> = items.mapNotNull { item ->
+    (item as? Map<*, *>)?.let(::parseDemoStroke)
+}
+
+fun encodeInkFieldsList(strokes: List<DemoStroke>): List<Map<String, Any>> = strokes.map(DemoStroke::inkFields)
+
+fun snapLinearMarkPoints(points: List<Pair<Float, Float>>, tool: String): List<Pair<Float, Float>> {
+    if (tool != "underline" && tool != "strike" || points.size < 2) return points
+    val start = points.first()
+    val end = points.last()
+    val dx = kotlin.math.abs(end.first - start.first)
+    val dy = kotlin.math.abs(end.second - start.second)
+    val horizontalSnap = dx >= maxOf(dy * 0.5f, 12f) || dy <= 18f
+    return if (horizontalSnap) {
+        val avgY = points.map { it.second }.average().toFloat()
+        listOf(start.first to avgY, end.first to avgY)
+    } else {
+        listOf(start, end)
+    }
+}
+
+// A marker keeps its full colour but is multiplied onto the page, so the print underneath stays
+// black instead of being washed out (translucent) or painted over (opaque). Only untyped wide
+// strokes from older saves keep the translucent highlighter look.
+fun inkMultipliesOntoPage(kind: String): Boolean = kind == "marker" || kind == "fill"
+
+fun inkStrokeOpacity(kind: String, width: Float): Float = when {
+    kind.isEmpty() && width >= 10f -> 0.32f
+    kind == "fill" -> 0.42f
+    kind == "pencil" -> 0.74f
+    kind == "charcoal" -> 0.82f
+    else -> 1f
+}
+
+val readerPenTips = listOf("pen", "brush", "ballpoint", "pencil", "marker", "charcoal", "calligraphy", "calligraphyLeft")
+
+const val PEN_SLOT_MIN = 1
+const val PEN_SLOT_DEFAULT = 3
+const val PEN_SLOT_MAX = 5
+
+fun defaultPenPreset(index: Int): ReaderPenPreset {
+    val tool = when (index) {
+        0 -> "pen"
+        1, 2 -> "marker"
+        3 -> "ballpoint"
+        else -> "pencil"
+    }
+    val color = when (index) {
+        1 -> "#D4A017"
+        2 -> "#2E5E8E"
+        3 -> "#B84336"
+        4 -> "#3D7051"
+        else -> "#1E1D1B"
+    }
+    val width = if (index >= 4) 4 else 3
+    return ReaderPenPreset(tool, width, color)
+}
+
+/** 16 e-ink-friendly pen colors (preserving the original 5 in front). */
+val penPalette16: List<Pair<String, String>> = listOf(
+    "#1E1D1B" to "Siyah",
+    "#2E5E8E" to "Mavi",
+    "#D4A017" to "Sarı",
+    "#B84336" to "Kırmızı",
+    "#3D7051" to "Yeşil",
+    "#6B4E9B" to "Mor",
+    "#C86A28" to "Turuncu",
+    "#1E7A8C" to "Turkuaz",
+    "#6E473B" to "Kahverengi",
+    "#B44B7D" to "Pembe",
+    "#4E5D6C" to "Arduvaz",
+    "#7D8C38" to "Zeytin",
+    "#8C867C" to "Gri",
+    "#3A7BD5" to "Gök mavisi",
+    "#D98C5F" to "Mercan",
+    "#F2EFE9" to "Beyaz",
+)
+
+/**
+ * The nibs the fountain pen tip writes with, as on the device's own pen bar: the round nib and the
+ * square calligraphy nib held for the right hand or the left.
+ */
+val fountainPenNibs = listOf("pen", "calligraphy", "calligraphyLeft")
+val readerPenPresetKeys = (0 until PEN_SLOT_MAX).flatMap { index -> listOf("tool", "w", "color").map { "r.pen.presets.$index.$it" } }
+data class ReaderPenPreset(val tool: String, val width: Int, val color: String)
+
+const val PEN_WIDTH_MIN = 1
+const val PEN_WIDTH_MAX = 18
+
+/** Tools whose options panel opens with the tool and is hidden by tapping the selected tool again. */
+val penPanelTools = listOf("eraser", "shapes", "lasso")
+
+/** Maps a position along the thickness rail (0 = thin end, 1 = thick end) to a stored pen width. */
+fun penWidthAtFraction(fraction: Float): Int {
+    if (fraction.isNaN()) return PEN_WIDTH_MIN
+    val span = PEN_WIDTH_MAX - PEN_WIDTH_MIN
+    return PEN_WIDTH_MIN + (fraction.coerceIn(0f, 1f) * span).roundToInt()
+}
+
+fun penWidthFraction(width: Int): Float =
+    (width.coerceIn(PEN_WIDTH_MIN, PEN_WIDTH_MAX) - PEN_WIDTH_MIN).toFloat() / (PEN_WIDTH_MAX - PEN_WIDTH_MIN)
+
+const val READER_INK_WIDTH = 1000
+const val READER_INK_HEIGHT = 1333
+fun parseStrokePoints(pts: String): List<Pair<Float, Float>> =
+    parseInkSamples(pts).map { it.x to it.y }
+
+fun encodeStudyInk(strokes: List<DemoStroke>): String =
+    strokes.filter { it.pts.isNotBlank() }.joinToString(";") { stroke ->
+        val cleanColor = stroke.c.replace('|', ' ').replace(';', ' ').ifBlank { "#1E1D1B" }
+        val cleanPts = stroke.pts.replace('|', ' ').replace(';', ' ').trim()
+        val aspect = stroke.paperAspect.takeIf { it.isFinite() && it > 0f }
+        "${stroke.w}|$cleanColor|$cleanPts" + (aspect?.let { "|$it" } ?: "")
+    }
+
+fun decodeStudyInk(raw: String): List<DemoStroke> = raw.split(';').mapNotNull { token ->
+    val parts = token.split('|')
+    if (parts.size < 3) return@mapNotNull null
+    val w = parts[0].toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 3f
+    val c = parts[1].ifBlank { "#1E1D1B" }
+    val pts = parts[2].trim()
+    val aspect = parts.getOrNull(3)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 0f
+    if (pts.isBlank()) null else DemoStroke(w = w, c = c, pts = pts, paperAspect = aspect)
+}
+
+fun boundingBoxOfPoints(points: List<Pair<Float, Float>>): List<Float>? {
+    if (points.isEmpty()) return null
+    var minX = Float.POSITIVE_INFINITY
+    var minY = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    var maxY = Float.NEGATIVE_INFINITY
+    for ((x, y) in points) {
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (x > maxX) maxX = x
+        if (y > maxY) maxY = y
+    }
+    return listOf(minX, minY, maxX, maxY)
+}
+
+private fun pointNearSegment(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float, maxDistSq: Float): Boolean {
+    val dx = bx - ax
+    val dy = by - ay
+    val lenSq = dx * dx + dy * dy
+    val t = if (lenSq == 0f) 0f else (((px - ax) * dx + (py - ay) * dy) / lenSq).coerceIn(0f, 1f)
+    val cx = ax + t * dx
+    val cy = ay + t * dy
+    val rx = px - cx
+    val ry = py - cy
+    return rx * rx + ry * ry <= maxDistSq
+}
+
+private fun segmentsWithinDistance(
+    ax: Float, ay: Float, bx: Float, by: Float,
+    cx: Float, cy: Float, dx: Float, dy: Float,
+    maxDistSq: Float,
+): Boolean {
+    fun orient(px: Float, py: Float, qx: Float, qy: Float, rx: Float, ry: Float): Float =
+        (qx - px) * (ry - py) - (qy - py) * (rx - px)
+
+    fun onSeg(px: Float, py: Float, qx: Float, qy: Float, rx: Float, ry: Float): Boolean =
+        rx in minOf(px, qx) - 1e-3f..maxOf(px, qx) + 1e-3f &&
+            ry in minOf(py, qy) - 1e-3f..maxOf(py, qy) + 1e-3f
+
+    val o1 = orient(ax, ay, bx, by, cx, cy)
+    val o2 = orient(ax, ay, bx, by, dx, dy)
+    val o3 = orient(cx, cy, dx, dy, ax, ay)
+    val o4 = orient(cx, cy, dx, dy, bx, by)
+    if ((o1 > 0f && o2 < 0f || o1 < 0f && o2 > 0f) && (o3 > 0f && o4 < 0f || o3 < 0f && o4 > 0f)) {
+        return true
+    }
+    if (kotlin.math.abs(o1) < 1e-4f && onSeg(ax, ay, bx, by, cx, cy)) return true
+    if (kotlin.math.abs(o2) < 1e-4f && onSeg(ax, ay, bx, by, dx, dy)) return true
+    if (kotlin.math.abs(o3) < 1e-4f && onSeg(cx, cy, dx, dy, ax, ay)) return true
+    if (kotlin.math.abs(o4) < 1e-4f && onSeg(cx, cy, dx, dy, bx, by)) return true
+
+    return pointNearSegment(ax, ay, cx, cy, dx, dy, maxDistSq) ||
+        pointNearSegment(bx, by, cx, cy, dx, dy, maxDistSq) ||
+        pointNearSegment(cx, cy, ax, ay, bx, by, maxDistSq) ||
+        pointNearSegment(dx, dy, ax, ay, bx, by, maxDistSq)
+}
+
+fun findErasedStrokeIndices(
+    strokes: List<DemoStroke>,
+    eraserPoints: List<Pair<Float, Float>>,
+    radius: Float,
+): Set<Int> {
+    if (strokes.isEmpty() || eraserPoints.isEmpty()) return emptySet()
+    val hit = linkedSetOf<Int>()
+    strokes.forEachIndexed { index, stroke ->
+        if (strokeErasedBy(stroke, parseStrokePoints(stroke.pts), eraserPoints, radius)) hit.add(index)
+    }
+    return hit
+}
+
+/** Whether the eraser path touches [stroke], whose points [pts] the caller has already read. */
+internal fun strokeErasedBy(
+    stroke: DemoStroke,
+    pts: List<Pair<Float, Float>>,
+    eraserPoints: List<Pair<Float, Float>>,
+    radius: Float,
+): Boolean {
+    if (pts.isEmpty() || eraserPoints.isEmpty()) return false
+    val maxD = radius + maxOf(stroke.w, stroke.pageWidth) / 2f
+    val maxDSq = maxD * maxD
+    return when {
+        stroke.kind == "fill" && pts.size >= 3 -> {
+            eraserPoints.any { (ex, ey) -> pointInLoop(ex, ey, pts) } ||
+                eraserPoints.any { (ex, ey) -> pts.zipWithNext().any { (a, b) -> pointNearSegment(ex, ey, a.first, a.second, b.first, b.second, maxDSq) } }
+        }
+        stroke.kind == "textbox" && pts.isNotEmpty() -> {
+            val (tx, ty) = pts[0]
+            val lines = stroke.text.lines().ifEmpty { listOf("") }
+            val lineH = (stroke.w * 2.2f).coerceAtLeast(22f)
+            val boxW = (lines.maxOf { it.length } * stroke.w * 1.15f).coerceIn(90f, 520f)
+            val boxH = (lines.size * lineH).coerceAtLeast(lineH)
+            eraserPoints.any { (ex, ey) ->
+                ex in (tx - radius)..(tx + boxW + radius) && ey in (ty - lineH - radius)..(ty + boxH + radius)
+            }
+        }
+        pts.size == 1 -> {
+            val (sx, sy) = pts[0]
+            eraserPoints.any { (ex, ey) -> (ex - sx) * (ex - sx) + (ey - sy) * (ey - sy) <= maxDSq } ||
+                eraserPoints.zipWithNext().any { (e0, e1) ->
+                    pointNearSegment(sx, sy, e0.first, e0.second, e1.first, e1.second, maxDSq)
+                }
+        }
+        else -> {
+            // A lone eraser point is a segment of no length.
+            val last = (eraserPoints.lastIndex - 1).coerceAtLeast(0)
+            (0..last).any { i ->
+                val (ax, ay) = eraserPoints[i]
+                val (bx, by) = eraserPoints[minOf(i + 1, eraserPoints.lastIndex)]
+                val left = minOf(ax, bx) - maxD
+                val right = maxOf(ax, bx) + maxD
+                val top = minOf(ay, by) - maxD
+                val bottom = maxOf(ay, by) + maxD
+                (0 until pts.lastIndex).any { j ->
+                    val (cx, cy) = pts[j]
+                    val (dx, dy) = pts[j + 1]
+                    // Most pairs are nowhere near each other, and this is far cheaper to find out.
+                    maxOf(cx, dx) >= left && minOf(cx, dx) <= right && maxOf(cy, dy) >= top && minOf(cy, dy) <= bottom &&
+                        segmentsWithinDistance(ax, ay, bx, by, cx, cy, dx, dy, maxDSq)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The eraser path as a closed region when it was drawn as a loop, so the area eraser clears what
+ * the loop encloses and not only the ink under its outline. A back-and-forth rub also ends near
+ * where it began but encloses almost nothing, and stays a plain rub.
+ */
+fun eraserLoop(points: List<Pair<Float, Float>>): List<Pair<Float, Float>>? {
+    if (points.size < 6) return null
+    val perimeter = points.zipWithNext().sumOf { (a, b) ->
+        kotlin.math.hypot((b.first - a.first).toDouble(), (b.second - a.second).toDouble())
+    }.toFloat()
+    val first = points.first()
+    val last = points.last()
+    val gap = kotlin.math.hypot((last.first - first.first).toDouble(), (last.second - first.second).toDouble()).toFloat()
+    if (perimeter < 90f || gap > perimeter * 0.25f) return null
+    var twiceArea = 0.0
+    for (i in points.indices) {
+        val (x1, y1) = points[i]
+        val (x2, y2) = points[(i + 1) % points.size]
+        twiceArea += x1.toDouble() * y2 - x2.toDouble() * y1
+    }
+    val area = kotlin.math.abs(twiceArea) / 2.0
+    return points.takeIf { area >= perimeter.toDouble() * perimeter * 0.012 }
+}
+
+fun pointInLoop(x: Float, y: Float, loop: List<Pair<Float, Float>>): Boolean {
+    var inside = false
+    var j = loop.lastIndex
+    for (i in loop.indices) {
+        val (xi, yi) = loop[i]
+        val (xj, yj) = loop[j]
+        if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+        j = i
+    }
+    return inside
+}
+
+fun eraseStrokesWithMode(
+    strokes: List<DemoStroke>,
+    eraserPoints: List<Pair<Float, Float>>,
+    radius: Float,
+    areaMode: Boolean,
+    // The partial eraser rubs only along its path; a loop it closes does not clear its inside.
+    fillLoop: Boolean = true,
+): List<DemoStroke> {
+    if (strokes.isEmpty() || eraserPoints.isEmpty()) return strokes
+    val hitIndices = findErasedStrokeIndices(strokes, eraserPoints, radius)
+    if (!areaMode) {
+        return if (hitIndices.isEmpty()) strokes else strokes.filterIndexed { index, _ -> index !in hitIndices }
+    }
+    val loop = if (fillLoop) eraserLoop(eraserPoints) else null
+    if (hitIndices.isEmpty() && loop == null) return strokes
+    val eraserSegs = eraserPoints.zipWithNext()
+    fun pointErased(x: Float, y: Float, extraHalfW: Float): Boolean {
+        if (loop != null && pointInLoop(x, y, loop)) return true
+        val dSq = (radius + extraHalfW) * (radius + extraHalfW)
+        return eraserPoints.any { (ex, ey) -> (ex - x) * (ex - x) + (ey - y) * (ey - y) <= dSq } ||
+            eraserSegs.any { (a, b) -> pointNearSegment(x, y, a.first, a.second, b.first, b.second, dSq) }
+    }
+    val out = ArrayList<DemoStroke>(strokes.size + 4)
+    strokes.forEachIndexed { index, stroke ->
+        if (index !in hitIndices && loop == null) {
+            out += stroke
+            return@forEachIndexed
+        }
+        val samples = parseInkSamples(stroke.pts)
+        if (samples.size < 2) {
+            val only = samples.firstOrNull()
+            if (index !in hitIndices && (only == null || loop == null || !pointInLoop(only.x, only.y, loop))) out += stroke
+            return@forEachIndexed
+        }
+        val halfW = (maxOf(stroke.w, stroke.pageWidth) / 4f).coerceAtMost(8f)
+        // Resample long spans so area eraser splits clean gaps even on 2-point straight strokes.
+        val dense = ArrayList<InkSample>(samples.size)
+        for (i in samples.indices) {
+            val cur = samples[i]
+            if (i > 0) {
+                val prev = samples[i - 1]
+                val dx = cur.x - prev.x
+                val dy = cur.y - prev.y
+                val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                val steps = (dist / 6f).toInt().coerceIn(1, 200)
+                for (step in 1 until steps) {
+                    val f = step.toFloat() / steps
+                    val p = if (prev.pressure != null && cur.pressure != null) {
+                        prev.pressure!! + (cur.pressure!! - prev.pressure!!) * f
+                    } else prev.pressure ?: cur.pressure
+                    dense += InkSample(prev.x + dx * f, prev.y + dy * f, p, prev.tiltX, prev.tiltY)
+                }
+            }
+            dense += cur
+        }
+        if (dense.none { pointErased(it.x, it.y, halfW) }) {
+            out += stroke
+            return@forEachIndexed
+        }
+        val run = ArrayList<InkSample>()
+        fun flushRun() {
+            if (run.size >= 2) {
+                out += stroke.copy(pts = encodeInkSamples(run))
+            }
+            run.clear()
+        }
+        for (sample in dense) {
+            if (pointErased(sample.x, sample.y, halfW)) {
+                flushRun()
+            } else {
+                // Coalesce nearly-collinear dense points inside surviving runs to keep stroke size small.
+                if (run.size >= 2) {
+                    val a = run[run.size - 2]
+                    val b = run.last()
+                    val cross = kotlin.math.abs((b.x - a.x) * (sample.y - a.y) - (b.y - a.y) * (sample.x - a.x))
+                    val segLen = kotlin.math.hypot((sample.x - a.x).toDouble(), (sample.y - a.y).toDouble())
+                    if (segLen > 0.0 && cross / segLen < 0.25 && sample.pressure == b.pressure) {
+                        run[run.lastIndex] = sample
+                    } else {
+                        run += sample
+                    }
+                } else {
+                    run += sample
+                }
+            }
+        }
+        flushRun()
+    }
+    return out
+}
+
+fun applyEraseInkAtPayload(
+    before: List<Any?>,
+    payload: String,
+    defaultEraseMode: String,
+): Pair<List<Any?>, Boolean> {
+    val parts = payload.split(':')
+    // Support both legacy "<surface>:<radius>:<pts>" and "<surface>:<area|partial|stroke>:<radius>:<pts>".
+    val explicitMode = parts.getOrNull(1)?.takeIf { it == "area" || it == "partial" || it == "stroke" }
+    val mode = penEraseMode(explicitMode ?: defaultEraseMode)
+    val areaMode = mode != "stroke"
+    val radiusIndex = if (explicitMode != null) 2 else 1
+    val radius = parts.getOrNull(radiusIndex)?.toFloatOrNull() ?: 28f
+    val ptsRaw = parts.drop(radiusIndex + 1).joinToString(":")
+    val pts = parseStrokePoints(ptsRaw)
+    if (before.isEmpty() || pts.isEmpty()) return before to false
+    val strokes = parseInkFieldsList(before)
+    if (!areaMode) {
+        val removed = findErasedStrokeIndices(strokes, pts, radius)
+        if (removed.isEmpty()) return before to false
+        return before.filterIndexed { index, _ -> index !in removed } to true
+    }
+    val updated = eraseStrokesWithMode(strokes, pts, radius, areaMode = true, fillLoop = mode == "area")
+    if (updated == strokes) return before to false
+    return encodeInkFieldsList(updated) to true
+}
+
+/** The shapes the pen draws, in the order the shape picker shows them, as on the device's own reader. */
+val penShapes = listOf("line", "wave", "arrow", "triangle", "circle", "rect", "trapezoid", "pentagon", "hexagon")
+
+/** A shape's line styles: solid, then dotted and the dashed kinds, as on the device's own reader. */
+val shapeLineStyles = listOf("solid", "dot", "dash", "longdash", "dashdot", "dashdotdot", "longshort")
+
+/**
+ * A line style's on and off lengths for a line [width] wide, in the same units; null for a solid
+ * line. A zero-length "on" with a round cap draws a dot.
+ */
+fun shapeDashIntervals(style: String, width: Float): FloatArray? {
+    val w = width.coerceAtLeast(1f)
+    val dot = 0.01f
+    return when (style) {
+        "dot" -> floatArrayOf(dot, w * 2.4f)
+        "dash" -> floatArrayOf(w * 3f, w * 2.2f)
+        "longdash" -> floatArrayOf(w * 6f, w * 2.4f)
+        "dashdot" -> floatArrayOf(w * 4.5f, w * 2f, dot, w * 2f)
+        "dashdotdot" -> floatArrayOf(w * 4.5f, w * 1.8f, dot, w * 1.8f, dot, w * 1.8f)
+        "longshort" -> floatArrayOf(w * 6.5f, w * 2f, w * 2f, w * 2f)
+        else -> null
+    }
+}
+
+/** The corners of a regular polygon with [sides] sides fitted in a box, one corner at the top. */
+private fun regularPolygon(sides: Int, cx: Float, cy: Float, rx: Float, ry: Float): List<Pair<Float, Float>> =
+    (0..sides).map { step ->
+        val theta = -kotlin.math.PI / 2 + step * 2 * kotlin.math.PI / sides
+        (cx + rx * kotlin.math.cos(theta)).toFloat() to (cy + ry * kotlin.math.sin(theta)).toFloat()
+    }
+
+fun buildShapeStrokePoints(
+    shape: String,
+    start: Pair<Float, Float>,
+    end: Pair<Float, Float>,
+): List<Pair<Float, Float>> {
+    val (x1, y1) = start
+    val (x2, y2) = end
+    val left = minOf(x1, x2)
+    val right = maxOf(x1, x2)
+    val top = minOf(y1, y2)
+    val bottom = maxOf(y1, y2)
+    return when (shape) {
+        "rect" -> listOf(x1 to y1, x2 to y1, x2 to y2, x1 to y2, x1 to y1)
+        // Point up, between the two corners the drag spans.
+        "triangle" -> listOf((left + right) / 2f to top, right to bottom, left to bottom, (left + right) / 2f to top)
+        "trapezoid" -> {
+            val inset = (right - left) / 4f
+            listOf(left + inset to top, right - inset to top, right to bottom, left to bottom, left + inset to top)
+        }
+        "pentagon" -> regularPolygon(5, (left + right) / 2f, (top + bottom) / 2f, (right - left) / 2f, (bottom - top) / 2f)
+        "hexagon" -> regularPolygon(6, (left + right) / 2f, (top + bottom) / 2f, (right - left) / 2f, (bottom - top) / 2f)
+        // The head's two barbs are drawn out from the tip and back, so the arrow stays one line.
+        "arrow" -> {
+            val angle = kotlin.math.atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
+            val length = kotlin.math.hypot((x2 - x1).toDouble(), (y2 - y1).toDouble())
+            val barb = (length * 0.22).coerceIn(10.0, 48.0)
+            fun barbAt(turn: Double) = (x2 - barb * kotlin.math.cos(angle + turn)).toFloat() to
+                (y2 - barb * kotlin.math.sin(angle + turn)).toFloat()
+            listOf(start, end, barbAt(0.5), end, barbAt(-0.5))
+        }
+        // A wave along the drag, a few crests long however far it reaches.
+        "wave" -> {
+            val dx = x2 - x1
+            val dy = y2 - y1
+            val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (length < 1f) listOf(start, end) else {
+                val nx = -dy / length
+                val ny = dx / length
+                val waves = (length / 46f).coerceAtLeast(1f)
+                val amplitude = 9f
+                (0..96).map { step ->
+                    val t = step / 96f
+                    val offset = amplitude * kotlin.math.sin(t * waves * 2 * kotlin.math.PI).toFloat()
+                    (x1 + dx * t + nx * offset) to (y1 + dy * t + ny * offset)
+                }
+            }
+        }
+        "circle" -> {
+            val cx = (x1 + x2) / 2f
+            val cy = (y1 + y2) / 2f
+            val rx = kotlin.math.abs(x2 - x1) / 2f
+            val ry = kotlin.math.abs(y2 - y1) / 2f
+            (0..32).map { step ->
+                val theta = (step / 32.0) * 2.0 * kotlin.math.PI
+                (cx + rx * kotlin.math.cos(theta)).toFloat() to (cy + ry * kotlin.math.sin(theta)).toFloat()
+            }
+        }
+        else -> listOf(start, end)
+    }
+}

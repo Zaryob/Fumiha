@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.ink.CommonSoftwareInk
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -37,6 +39,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.ink.StrokeData
+import io.github.zaryob.fumiha.ink.displayPoint
+import io.github.zaryob.fumiha.ink.drawVectorStrokeEntry
 import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.parseInkSamples

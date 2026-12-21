@@ -28,7 +28,6 @@ internal expect fun DrawScope.drawSoftwareSampleStroke(
     color: Color,
 ): Boolean
 
-internal expect fun createGrainImageBitmap(size: Int, alphas: ByteArray): ImageBitmap
 
 expect fun currentUptimeMillis(): Long
 

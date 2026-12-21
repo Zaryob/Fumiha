@@ -27,6 +27,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":engine"))
+            api(project(":ink"))
+            api(project(":notebook"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

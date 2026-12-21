@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import io.github.zaryob.fumiha.engine.inkWidthFactor
 import io.github.zaryob.fumiha.engine.parseInkSamples
+import io.github.zaryob.fumiha.ink.pressureOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -165,23 +166,3 @@ fun PaperInkPreview(
     }
 }
 
-fun pressureOutline(points: List<Pair<Offset, Float?>>, width: Float): Path = Path().apply {
-    val radii = points.map { (_, pressure) -> width * inkWidthFactor(pressure) / 2f }
-    points.forEachIndexed { index, (point, _) ->
-        val radius = radii[index]
-        addOval(Rect(point.x - radius, point.y - radius, point.x + radius, point.y + radius), Path.Direction.Clockwise)
-        if (index == 0) return@forEachIndexed
-        val previous = points[index - 1].first
-        val vector = point - previous
-        val length = vector.getDistance()
-        if (length == 0f) return@forEachIndexed
-        val normal = Offset(-vector.y / length, vector.x / length)
-        val start = normal * radii[index - 1]
-        val end = normal * radius
-        moveTo(previous.x - start.x, previous.y - start.y)
-        lineTo(point.x - end.x, point.y - end.y)
-        lineTo(point.x + end.x, point.y + end.y)
-        lineTo(previous.x + start.x, previous.y + start.y)
-        close()
-    }
-}

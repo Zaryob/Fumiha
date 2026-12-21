@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.ink.StrokeData
 import io.github.zaryob.fumiha.engine.usesPressureWidth
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.InkProjection
@@ -86,26 +87,17 @@ import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
-import io.github.zaryob.fumiha.core.ui.pressureOutline
+import io.github.zaryob.fumiha.ink.pressureOutline
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.tr
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
-internal data class StrokeData(
-    val width: Float,
-    val color: String,
-    val points: List<InkSample>,
-    val kind: String,
-    val pageWidth: Float = 0f,
-    val dash: String = "",
-    val text: String = "",
-)
 
 val LocalNativeStylusInput = staticCompositionLocalOf { false }
 
 /** Whether the device has a pen of its own: then only the pen draws, and a hand only taps. */
-val LocalPenOnlyDrawing = staticCompositionLocalOf { false }
+val LocalPenOnlyDrawing get() = io.github.zaryob.fumiha.ink.LocalPenOnlyDrawing
 
 /**
  * The live note's writing pad: where it sits in the window, so the device's pen engine can write
@@ -168,10 +160,6 @@ internal expect fun rememberNotebookStrokeDrawer(): DrawScope.(
     sheetHeight: Float,
 ) -> Unit
 
-internal fun DrawScope.displayPoint(paper: InkSample, projection: InkProjection?) = Offset(
-    (projection?.left ?: 0f) + paper.x / READER_INK_WIDTH * (projection?.width ?: size.width),
-    (projection?.top ?: 0f) + paper.y / io.github.zaryob.fumiha.state.READER_INK_HEIGHT * (projection?.height ?: size.height),
-)
 
 internal val monochromeInkWhitelist = setOf(
     "#000", "#000000", "#1E1D1B",
@@ -199,54 +187,6 @@ internal fun resolveDisplayInkColor(hex: String, colorScreen: Boolean, nightMode
     }
 }
 
-internal fun DrawScope.drawVectorStrokeEntry(
-    entry: StrokeData,
-    displayed: List<Pair<Offset, Float?>>,
-    displayWidth: Float,
-    color: Color,
-    multiplyStroke: Boolean,
-    effect: PathEffect?,
-    shapeDash: PathEffect?,
-    isLassoPreview: Boolean,
-) {
-    if (entry.kind == "fill" && displayed.size >= 3) {
-        val fillPath = Path().apply {
-            displayed.forEachIndexed { index, (point, _) ->
-                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
-            }
-            close()
-        }
-        drawPath(
-            fillPath,
-            color,
-            blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
-        )
-        return
-    }
-    val blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver
-    if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
-        drawPath(pressureOutline(displayed, displayWidth), color, blendMode = blendMode)
-    } else if (displayed.size == 1) {
-        drawCircle(color, displayWidth / 2f, displayed.first().first, blendMode = blendMode)
-    } else {
-        val line = Path().apply {
-            displayed.forEachIndexed { index, (point, _) ->
-                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
-            }
-        }
-        drawPath(
-            line,
-            color,
-            style = Stroke(
-                width = displayWidth,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-                pathEffect = effect ?: shapeDash,
-            ),
-            blendMode = blendMode,
-        )
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

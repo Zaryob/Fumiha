@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha.reader
 
+import io.github.zaryob.fumiha.ink.SoftwareInk
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -110,10 +112,6 @@ internal actual fun DrawScope.drawSoftwareSampleStroke(
     return drawn
 }
 
-internal actual fun createGrainImageBitmap(size: Int, alphas: ByteArray): ImageBitmap {
-    val pixels = IntArray(size * size) { idx -> ((alphas[idx].toInt() and 0xFF) shl 24) or 0x00FFFFFF }
-    return android.graphics.Bitmap.createBitmap(pixels, size, size, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
-}
 
 actual fun currentUptimeMillis(): Long = SystemClock.uptimeMillis()
 

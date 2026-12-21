@@ -20,6 +20,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":data"))
+            api(project(":ink"))
+            api(project(":notebook"))
             implementation(project(":core-ui"))
             implementation("org.jetbrains.compose.foundation:foundation:1.12.2")
             implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")

@@ -26,7 +26,7 @@ import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.state.FakePrototypeRepository
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
-import io.github.zaryob.fumiha.reader.AndroidInkSurface
+import io.github.zaryob.fumiha.ink.AndroidInkSurface
 import io.github.zaryob.fumiha.reader.LiveNotePad
 import io.github.zaryob.fumiha.reader.LocalLiveNotePad
 import io.github.zaryob.fumiha.reader.NoteInkPad
