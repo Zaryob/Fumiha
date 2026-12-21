@@ -82,6 +82,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -126,6 +128,7 @@ import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.bottomRule
@@ -139,6 +142,13 @@ import kotlin.math.roundToInt
 
 // E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
 private val STATUS_ROW_HEIGHT = 48.dp
+/**
+ * The one bar's width in a wide, low window: a 48 dp target with room for its rule against the
+ * page. `WindowLayout.usesSideBar` decides when it is drawn.
+ */
+internal val SideBarWidth = 56.dp
+/** The status line stays under the page, thin enough to leave nearly the whole height to it. */
+internal val SideStatusHeight = 24.dp
 private const val SELECTION_DRAG_INTERVAL_MS = 120L
 private const val FILL_HINT_DURATION_MS = 3000L
 
@@ -208,8 +218,14 @@ private fun ReadingScreen(
     val penSupported = (book.fixed && !reflowPdf) || split == "ink" || (live && state.b("r.epub"))
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
-    val statusHeight = if (status) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
+    // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
+    // whole height but for a thin status line. E-ink screens keep the bars they have.
+    val sideBar = window.usesSideBar && !LocalEInk.current
+    // A side bar already takes the status line out of the page's height, so the page reserves
+    // nothing for it; everywhere else the status row keeps its full height.
+    val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
     val footerHeight = statusHeight
+    val toolOpen = state.s("r.tool.mode").isNotEmpty()
     val spread = state.pdfSpread() && page < state.document.pages
     val touch by rememberUpdatedState(state.readerTouchEnabled())
     val selectingPdf by rememberUpdatedState(state.b("r.pdf.select"))
@@ -224,23 +240,33 @@ private fun ReadingScreen(
         }
     }
     val currentTap by rememberUpdatedState(onTap)
+    val barTabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
+        .ifEmpty { listOf(book) }
+    // The status line the side bar leaves under the page: thin, and still the way into the menu.
+    val sideStatus: (@Composable () -> Unit)? = if (status && !toolOpen) {
+        { ReadingStatus(state, Modifier, thin = true) }
+    } else null
 
-    ReaderPageLayout(
-        state,
-        showSelection = !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"),
-        modifier = modifier,
-        header = {
-            if (menu && !contents && !fullNotebook) {
-                ReaderTopBar(
-                    tabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
-                        .ifEmpty { listOf(book) },
-                    active = book.id,
-                    detail = chapterLabel(state, page),
-                    message = tr(state.s("msg")),
-                )
-            }
-        },
-    ) {
+    ReaderSideBarFrame(
+        sideBar = sideBar,
+        bar = { ReaderSideBar(barTabs, book.id) },
+        statusLine = sideStatus,
+    ) { frame ->
+        ReaderPageLayout(
+            state,
+            showSelection = !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"),
+            modifier = modifier.then(frame),
+            header = {
+                if (!sideBar && menu && !contents && !fullNotebook) {
+                    ReaderTopBar(
+                        tabs = barTabs,
+                        active = book.id,
+                        detail = chapterLabel(state, page),
+                        message = tr(state.s("msg")),
+                    )
+                }
+            },
+        ) {
         val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
         val narrowTab = state.s("r.narrowPane", "notebook").ifEmpty { "notebook" }
         val surfaceBg = when (state.readingBackground()) {
@@ -265,9 +291,9 @@ private fun ReadingScreen(
             val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
             val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
             val sideBySideSplit = split.isNotEmpty() && !fullNotebook && splitHorizontal && !narrowSplitTabs
-            val toolOpen = state.s("r.tool.mode").isNotEmpty()
-            // On a phone the pen waits in the status row, off the text, until it is taken.
-            val penInStatus = status && window.isSmallScreen && (penSupported || (!live && pen)) &&
+            // On a phone the pen waits in the status row, off the text, until it is taken. The
+            // side bar's status line is too thin to hold it, so the pen keeps its own button.
+            val penInStatus = !sideBar && status && window.isSmallScreen && (penSupported || (!live && pen)) &&
                 !pen && !state.b("r.quick")
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge.
             val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
@@ -451,7 +477,7 @@ private fun ReadingScreen(
                     val notebookBounds = notebookSurface.padding(bottom = statusHeight)
                     if (live && notebook != null && split == "text") notebook(notebookBounds, "split")
                     else SplitPane(state, book, notebookBounds, splitHorizontal, comparisonContent)
-                    if (status && !toolOpen) {
+                    if (status && !toolOpen && !sideBar) {
                         // An occluding hinge stays empty, so the status row stays inside the book pane.
                         val statusBounds = if (geometry.hinge > 0.dp) {
                             Modifier.align(if (splitSwap) Alignment.BottomEnd else Alignment.BottomStart).width(geometry.book)
@@ -469,7 +495,7 @@ private fun ReadingScreen(
                     else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(stackedBookShare).fillMaxWidth()
                 }
                 renderPage(pageSurface)
-                if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
+                if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
                 if (splitNotebook && (!narrowSplitTabs || narrowTab == "book")) {
                     notebook(pageSurface.padding(bottom = footerHeight), "source")
                 }
@@ -510,10 +536,19 @@ private fun ReadingScreen(
                 notebook?.invoke(Modifier.fillMaxSize(), "overlay")
                 return@BoxWithConstraints
             }
+            // In a wide, low window the menu and the contents sheet open beside the bar, from the
+            // page's right edge — which is the window's right edge less the bar, whatever the
+            // book's direction. Elsewhere they keep their usual places.
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val sheetSide = if (sideBar) (if (rtl) Alignment.TopStart else Alignment.TopEnd) else Alignment.TopStart
+            val menuPlace = if (sideBar) {
+                // Wide enough for the six strip words beside the bar, with the page still showing.
+                Modifier.align(if (rtl) Alignment.CenterStart else Alignment.CenterEnd).widthIn(max = 520.dp)
+            } else Modifier.align(Alignment.BottomCenter)
             if (contents) {
-                ContentsSheet(state, book, Modifier.align(Alignment.TopStart))
+                ContentsSheet(state, book, Modifier.align(sheetSide))
             } else if (menu) {
-                ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
+                ReadingPanel(state, book, flow, viewportHeight, menuPlace)
             } else {
                 val returnNoteId = state.s("r.returnNote.noteId")
                 if (returnNoteId.isNotEmpty() && !state.liveNoteOpen()) {
@@ -701,6 +736,104 @@ private fun ReadingScreen(
                 }
             }
         }
+    }
+    }
+}
+
+/**
+ * The reading window: the page, and — when the window is wide and low — one bar down its right
+ * edge with a thin status line under the page. Any other window gets the page alone, exactly as
+ * it was before.
+ */
+@Composable
+internal fun ReaderSideBarFrame(
+    sideBar: Boolean,
+    bar: @Composable () -> Unit,
+    statusLine: (@Composable () -> Unit)?,
+    page: @Composable (Modifier) -> Unit,
+) {
+    if (!sideBar) {
+        page(Modifier)
+        return
+    }
+    // The bar is a system-like bar: it stays on the physical right edge even when the book reads
+    // right to left, so the page and its status line make room on that side by direction.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(Modifier.fillMaxSize().testTag("reader-side-layout")) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = if (rtl) SideBarWidth else 0.dp, end = if (rtl) 0.dp else SideBarWidth),
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth().testTag("reader-page-region")) {
+                page(Modifier.fillMaxSize())
+            }
+            if (statusLine != null) {
+                Box(Modifier.fillMaxWidth().height(SideStatusHeight).testTag("reader-side-status")) {
+                    statusLine()
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(SideBarWidth)
+                .align(if (rtl) Alignment.CenterStart else Alignment.CenterEnd)
+                .testTag("reader-side-bar"),
+        ) { bar() }
+    }
+}
+
+/**
+ * The reader's one bar in a wide, low window: the top bar's actions and the open book's tabs,
+ * stacked with their words kept for reading out rather than shown. A rule on its left keeps it
+ * apart from the page.
+ */
+@Composable
+private fun ReaderSideBar(tabs: List<DemoBook>, active: Int) {
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .width(SideBarWidth)
+            .registerOverlayBounds("readerSideBar")
+            .background(Paper)
+            .consumeBackgroundTaps()
+            .drawBehind {
+                val line = 1.5.dp.toPx()
+                drawRect(Ink, Offset(0f, 0f), Size(line, size.height))
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ReaderTopAction("back", "Kitaplık", "lib")
+        tabs.forEach { tab -> ReaderSideTab(tab, selected = tab.id == active) }
+        tabs.firstOrNull { it.id == active }?.let { tab ->
+            ReaderTopAction("close", "Kapat", "tabclose:${tab.id}")
+        }
+    }
+}
+
+@Composable
+private fun ReaderSideTab(book: DemoBook, selected: Boolean) {
+    Column(
+        Modifier
+            .width(SideBarWidth)
+            .height(48.dp)
+            .semantics { contentDescription = book.t; this.selected = selected }
+            .action("open:${book.id}", role = Role.Tab),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon("open", Modifier.size(20.dp), Ink)
+        Box(
+            Modifier
+                .padding(top = 3.dp)
+                .width(20.dp)
+                .height(2.dp)
+                .background(if (selected) Ink else Color.Transparent),
+        )
     }
 }
 
@@ -955,7 +1088,7 @@ internal fun readingTimeText(minutes: Int, guess: Boolean = false): String {
 }
 
 @Composable
-private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean = false) {
+private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean = false, thin: Boolean = false) {
     val page = state.i("r.page")
     val count = state.document.pages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
@@ -989,6 +1122,30 @@ private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean =
         "sepia" -> Color(0xFF5D5344)
         // Full ink on paper: grey type this small is dithered on E Ink and hard to read.
         else -> Ink
+    }
+    // Under a side bar the row is one thin line: where the reader is and nothing it has to say twice.
+    if (thin) {
+        MirroredRow(
+            modifier
+                .fillMaxWidth()
+                .height(SideStatusHeight)
+                .background(statusBg)
+                .action("zact:menu")
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(chapterProgress, Modifier.weight(1f), color = statusInk, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "$displayed / $count",
+                Modifier.testTag("reader-page-indicator"),
+                color = statusInk,
+                fontSize = 11.sp,
+                maxLines = 1,
+                textAlign = TextAlign.End,
+            )
+        }
+        return
     }
     val corner = roundCornerRoom()
     MirroredRow(

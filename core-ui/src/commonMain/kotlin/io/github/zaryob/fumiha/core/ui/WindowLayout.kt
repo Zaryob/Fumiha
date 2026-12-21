@@ -106,6 +106,17 @@ data class WindowLayout(
 
     /** Shorter than 700 dp: a low window, where stacked content has to give way. */
     val isLowWindow: Boolean get() = heightDp < 700
+
+    /**
+     * Whether the reader puts its one bar down the window's right edge instead of above and
+     * below the page: the window lies across (wider than it is tall) and has less than 480 dp
+     * of height to spare, so a top and a bottom bar would each take a line off the page. A
+     * phone on its side, a foldable's cover screen held across and a narrow window split on a
+     * desktop all answer yes; tablets, desktop windows, upright phones and e-ink readers keep
+     * their usual bars. A device lying half-folded on a table has its own two bands instead.
+     */
+    val usesSideBar: Boolean
+        get() = isShortWindow && widthDp > heightDp && posture != WindowPosture.Tabletop
 }
 
 /**

@@ -88,6 +88,22 @@ class WindowLayoutTest {
     }
 
     @Test
+    fun sideBarNeedsAWindowWiderThanItIsTallAndLow() {
+        // A phone on its side: 480 dp is the short-window line, and the window must lie across.
+        assertTrue(WindowLayout(widthDp = 850, heightDp = 390).usesSideBar)
+        assertTrue(WindowLayout(widthDp = 667, heightDp = 375).usesSideBar)
+        assertTrue(WindowLayout(widthDp = 850, heightDp = 479).usesSideBar)
+        assertFalse(WindowLayout(widthDp = 850, heightDp = 480).usesSideBar)
+        assertFalse(WindowLayout(widthDp = 390, heightDp = 850).usesSideBar)
+        assertFalse(WindowLayout(widthDp = 390, heightDp = 390).usesSideBar)
+        // A ten-inch tablet on its side is wide but not low, so its bars stay where they were.
+        assertFalse(WindowLayout(widthDp = 1120, heightDp = 840).usesSideBar)
+        assertFalse(WindowLayout(widthDp = 1024, heightDp = 768).usesSideBar)
+        // Half-folded on a table, the reader has its own two bands and keeps them.
+        assertFalse(WindowLayout(widthDp = 850, heightDp = 390, posture = WindowPosture.Tabletop).usesSideBar)
+    }
+
+    @Test
     fun noFoldAndFlatPostureAreTheDefaults() {
         val window = WindowLayout(widthDp = 800, heightDp = 600)
         assertNull(window.fold)
