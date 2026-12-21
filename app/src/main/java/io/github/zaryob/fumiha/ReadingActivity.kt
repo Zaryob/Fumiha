@@ -478,7 +478,8 @@ class ReadingActivity : FragmentActivity() {
             DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
             // Nothing moves on a BOOX's e-ink panel, nor when the reader or Android asks for less motion.
             val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
-            ProvideWindowLayout {
+            val windowFold = rememberWindowFold(this@ReadingActivity)
+            ProvideWindowLayout(fold = windowFold.fold, posture = windowFold.posture) {
             val window = LocalWindowLayout.current
             LaunchedEffect(window.widthDp, window.heightDp) {
                 if (window.isSpecified) model.noteWindowLayout(window.widthDp, window.heightDp)

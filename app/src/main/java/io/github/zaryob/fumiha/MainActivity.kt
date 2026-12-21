@@ -42,7 +42,8 @@ class MainActivity : ComponentActivity() {
         val navigation = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
         setContent {
-            ProvideWindowLayout {
+            val windowFold = rememberWindowFold(this@MainActivity)
+            ProvideWindowLayout(fold = windowFold.fold, posture = windowFold.posture) {
             BooxTheme {
                 val model: LibraryViewModel = viewModel()
                 LibraryScreen(

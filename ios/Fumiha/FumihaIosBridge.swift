@@ -68,6 +68,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private let defaults: UserDefaults
     private let customTemplateStore: IosCustomPaperTemplateStore
     private(set) lazy var controller = FumihaIosController(platform: Platform(self))
+    // Keeps the hosting controller alive for as long as the bridge, so its layout callbacks keep
+    // reporting the window's reserved regions.
+    private var windowHost: FumihaWindowHostController?
 
     // Keep the weak link on the ARC side so the catalog closes even if Kotlin GC runs later.
     private final class Platform: NSObject, FumihaIosPlatform {
@@ -284,7 +287,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     func makeViewController() -> UIViewController {
-        controller.makeViewController()
+        let host = FumihaWindowHostController(content: controller.makeViewController(), controller: controller)
+        windowHost = host
+        return host
     }
 
     static func libraryPositionLabel(for book: Book, isFixed: Bool) -> String {
@@ -6073,5 +6078,78 @@ private extension Data {
             }
         }
         return kotlinBytes
+    }
+}
+
+/// Hosts the Compose controller and reports the window's reserved regions to it. A dual-screen
+/// phone marks the hinge between its two screens as a division, and a fully covered area as an
+/// occlusion; either becomes the fold the layouts read. A device with no such region reports none,
+/// which leaves the layout exactly as it was before folds existed.
+private final class FumihaWindowHostController: UIViewController {
+    private let content: UIViewController
+    private weak var controller: FumihaIosController?
+
+    init(content: UIViewController, controller: FumihaIosController) {
+        self.content = content
+        self.controller = controller
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        addChild(content)
+        content.view.frame = view.bounds
+        content.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(content.view)
+        content.didMove(toParent: self)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        content.view.frame = view.bounds
+        reportReservedRegions()
+    }
+
+    private func reportReservedRegions() {
+        guard let controller else { return }
+        guard #available(iOS 27.1, *) else {
+            controller.reportReservedRegion(
+                orientation: nil, startDp: 0, endDp: 0,
+                separatesWindow: false, occludes: false, halfOpened: false
+            )
+            return
+        }
+        let regions = view.reservedRegions(kind: .division) + view.reservedRegions(kind: .occlusion)
+        guard let region = regions.first(where: { $0.isActive && spansWindow($0.frame) }) else {
+            controller.reportReservedRegion(
+                orientation: nil, startDp: 0, endDp: 0,
+                separatesWindow: false, occludes: false, halfOpened: false
+            )
+            return
+        }
+        // The region's frame is in the view's points, which are the dp Compose measures in.
+        let frame = region.frame
+        let vertical = frame.height >= frame.width
+        controller.reportReservedRegion(
+            orientation: vertical ? "vertical" : "horizontal",
+            startDp: Float(vertical ? frame.minX : frame.minY),
+            endDp: Float(vertical ? frame.maxX : frame.maxY),
+            separatesWindow: region.kind == .division,
+            occludes: region.kind == .occlusion,
+            halfOpened: true
+        )
+    }
+
+    /// A hinge runs the whole way across the window in one direction, like Android's folding
+    /// feature. A camera housing or the island is a small reserved region and is not a fold.
+    private func spansWindow(_ frame: CGRect) -> Bool {
+        let bounds = view.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return false }
+        return frame.height >= bounds.height * 0.9 || frame.width >= bounds.width * 0.9
     }
 }

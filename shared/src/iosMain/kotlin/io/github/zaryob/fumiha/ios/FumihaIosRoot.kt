@@ -135,6 +135,9 @@ import io.github.zaryob.fumiha.reader.decodeScrapPages
 import io.github.zaryob.fumiha.reader.encode
 import io.github.zaryob.fumiha.reader.notebookPreview
 import io.github.zaryob.fumiha.reader.toStudyExportViews
+import io.github.zaryob.fumiha.core.ui.FoldBounds
+import io.github.zaryob.fumiha.core.ui.FoldLine
+import io.github.zaryob.fumiha.core.ui.FoldOrientation
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateImageBitmap
@@ -144,6 +147,9 @@ import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
+import io.github.zaryob.fumiha.core.ui.WindowPosture
+import io.github.zaryob.fumiha.core.ui.foldLineOf
+import io.github.zaryob.fumiha.core.ui.foldPosture
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -264,6 +270,40 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     /// the page's own end handle. Null when nothing is selected.
     /// Set by the iOS bridge from the page's own selection message.
     var flowSelectionBottom by mutableStateOf<Float?>(null)
+
+    // The hinge the host last reported. Every device without a division or occlusion region has none.
+    private var windowFold by mutableStateOf<FoldLine?>(null)
+    private var windowPosture by mutableStateOf(WindowPosture.Flat)
+
+    /**
+     * Reports the reserved regions of the hosting view, which the Swift host reads whenever the
+     * view lays out. [orientation] is "vertical" for a fold running top to bottom and "horizontal"
+     * for one running left to right; [startDp] and [endDp] are the region's edges in dp. A null
+     * orientation means the window has no hinge and leaves the layout flat.
+     */
+    fun reportReservedRegion(
+        orientation: String?,
+        startDp: Float,
+        endDp: Float,
+        separatesWindow: Boolean,
+        occludes: Boolean,
+        halfOpened: Boolean,
+    ) {
+        if (orientation == null) {
+            windowFold = null
+            windowPosture = WindowPosture.Flat
+            return
+        }
+        val foldOrientation =
+            if (orientation == "vertical") FoldOrientation.Vertical else FoldOrientation.Horizontal
+        windowFold = foldLineOf(
+            orientation = foldOrientation,
+            bounds = FoldBounds(startDp = startDp, endDp = endDp),
+            separatesWindow = separatesWindow,
+            occludes = occludes,
+        )
+        windowPosture = foldPosture(halfOpened = halfOpened, orientation = foldOrientation)
+    }
 
     fun attachNotebookBackend(backend: FumihaIosNotebookBackend) {
         notebookBackend = backend
@@ -797,7 +837,7 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     fun makeViewController(): UIViewController = ComposeUIViewController {
         // The hosting view's window, not the display: Stage Manager and Split View are measured
         // by the space they really have.
-        ProvideWindowLayout {
+        ProvideWindowLayout(fold = windowFold, posture = windowPosture) {
             FumihaIosAppRoot(controller = this, platform = platform)
         }
     }

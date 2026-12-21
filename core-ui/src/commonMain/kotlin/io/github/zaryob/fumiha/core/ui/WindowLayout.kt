@@ -30,13 +30,24 @@ enum class FoldOrientation { Vertical, Horizontal }
  * window's left edge for a vertical fold and from its top edge for a horizontal one.
  * [separatesWindow] says whether the two halves are separate windows (a book fold) rather than one
  * continuous surface.
+ *
+ * [start] and [end] are the two edges of the hinge area, measured the same way as [position]: the
+ * left and right edges of a vertical fold, the top and bottom edges of a horizontal one. They are
+ * equal when the fold is a line with no thickness. [occludes] marks a hinge that hides whatever is
+ * drawn under it, so the UI has to keep clear of the whole [start]..[end] strip.
  */
 @Immutable
 data class FoldLine(
     val position: Dp,
     val orientation: FoldOrientation,
     val separatesWindow: Boolean,
-)
+    val start: Dp = position,
+    val end: Dp = position,
+    val occludes: Boolean = false,
+) {
+    /** How wide the hinge area is across the fold. */
+    val thickness: Dp get() = end - start
+}
 
 /** How the device is held. [Flat] is every device without a hinge. */
 enum class WindowPosture { Flat, HalfOpened, Book, Tabletop }

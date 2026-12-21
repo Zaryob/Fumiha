@@ -46,7 +46,8 @@ class PrototypeActivity : ComponentActivity() {
             val state = model.state
             val screen = state.s("screen")
             BackHandler { model.dispatch("back") }
-            ProvideWindowLayout {
+            val windowFold = rememberWindowFold(this@PrototypeActivity)
+            ProvideWindowLayout(fold = windowFold.fold, posture = windowFold.posture) {
             PrototypeTheme(state.s("labels") == "all", state.leftHand, model::dispatch) {
                 Box(Modifier.fillMaxSize().background(Paper).testTag("prototype:$screen")) {
                     when (screen) {
