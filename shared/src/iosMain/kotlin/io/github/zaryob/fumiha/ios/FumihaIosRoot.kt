@@ -1018,6 +1018,8 @@ private fun FumihaIosAppRoot(
     }
     // One Pencil hover per window: a second window on an iPad must not draw the first one's hover.
     val pencilHover = remember { PencilHoverState() }
+    // The one pen a book and a notebook beside it share; its bar lives in the notebook.
+    val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,
@@ -1026,6 +1028,7 @@ private fun FumihaIosAppRoot(
     ) {
         CompositionLocalProvider(
             LocalPencilHover provides pencilHover,
+            io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
             LocalCatalogCovers provides covers,
             LocalProfilePhoto provides profilePhoto,
             LocalNotebookPane provides { mod, placement ->

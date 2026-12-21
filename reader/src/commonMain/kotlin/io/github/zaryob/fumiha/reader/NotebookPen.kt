@@ -1,0 +1,98 @@
+package io.github.zaryob.fumiha.reader
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.zaryob.fumiha.state.UiState
+
+/**
+ * The one pen a book and a notebook beside it share. The notebook's bar is the only pen menu on
+ * screen; it picks the pen, the eraser, the colour and the width, which both surfaces already keep
+ * in `r.pen.*`. The link remembers the order the two were written in, so undo goes back through the
+ * strokes as they were made, across both, and redo comes forward the same way.
+ */
+class NotebookPenLink {
+    /** A notebook stands beside the book with its pen picked, so the book writes with that pen too. */
+    var penPicked by mutableStateOf(false)
+
+    private var written by mutableStateOf(emptyList<String>())
+    private var undone by mutableStateOf(emptyList<String>())
+
+    /** The pen wrote or erased on [surface], [PEN_ON_BOOK] or [PEN_ON_NOTEBOOK]. */
+    fun wrote(surface: String) {
+        written = (written + surface).takeLast(PEN_ORDER_KEPT)
+        undone = emptyList()
+    }
+
+    /**
+     * The surface undo takes back now: the one written on last that still has something to take
+     * back. Turning the book's page or the notebook's changes what each can undo, so an entry whose
+     * surface has nothing left is passed over rather than leaving the button dead.
+     */
+    fun undoSurface(book: Boolean, notebook: Boolean): String? = written.nextOf(book, notebook)
+
+    /** The surface redo brings back now, by the same rule. */
+    fun redoSurface(book: Boolean, notebook: Boolean): String? = undone.nextOf(book, notebook)
+
+    fun undid(surface: String) {
+        written = written.withoutLast(surface)
+        undone = undone + surface
+    }
+
+    fun redid(surface: String) {
+        undone = undone.withoutLast(surface)
+        written = written + surface
+    }
+}
+
+internal const val PEN_ON_BOOK = "book"
+internal const val PEN_ON_NOTEBOOK = "notebook"
+private const val PEN_ORDER_KEPT = 200
+
+private fun List<String>.nextOf(book: Boolean, notebook: Boolean): String? =
+    lastOrNull { if (it == PEN_ON_BOOK) book else notebook }
+        ?: PEN_ON_NOTEBOOK.takeIf { notebook }
+        ?: PEN_ON_BOOK.takeIf { book }
+
+private fun List<String>.withoutLast(surface: String): List<String> {
+    val at = lastIndexOf(surface)
+    return if (at < 0) this else filterIndexed { index, _ -> index != at }
+}
+
+val LocalNotebookPen = staticCompositionLocalOf { null as NotebookPenLink? }
+
+/**
+ * Whether a notebook stands beside the book in this layout. A notebook split, and the third panel
+ * of a window that folds in three, put the two on screen together; a notebook opened full or in a
+ * window of its own has no book beside it to write on.
+ */
+fun notebookBesideBook(split: String, threePanels: Boolean): Boolean =
+    split == "text" || (threePanels && split in listOf("ink", "doc", "other"))
+
+/**
+ * Whether the book's own pen lets a finger draw: its pen is out and its touch lock is off. Beside a
+ * notebook that rule stays the book's own; the notebook's bar never overrides it.
+ */
+fun bookPenLetsFingerDraw(state: UiState): Boolean = state.b("r.pen.on") && !state.penPalmLock()
+
+/** The action that undoes on [surface]. */
+fun sharedUndoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "undo:page" else "scrapUndo"
+
+/** The action that redoes on [surface]. */
+fun sharedRedoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "redo:page" else "scrapRedo"
+
+/**
+ * Whether the book's page keeps its taps and zone turns. The book's own pen takes them while it is
+ * out, unless the device's pen engine leaves a finger the page (then [fingerPage] holds). Beside a
+ * notebook the book's own pen is down ([bookPen] false), so a finger still turns the page.
+ */
+fun pageZonesActive(zoneEnabled: Boolean, bookPen: Boolean, fingerPage: Boolean): Boolean =
+    zoneEnabled && (!bookPen || fingerPage)
+
+/**
+ * Whether the shared pen writes from the stylus alone. A finger on the book is the page's, unless
+ * the book's own rule lets a finger draw ([bookLetsFingerDraw]); then that rule stays the book's.
+ */
+fun sharedPenStylusOnly(sharedPen: Boolean, bookPen: Boolean, bookLetsFingerDraw: Boolean): Boolean =
+    sharedPen && !bookPen && !bookLetsFingerDraw

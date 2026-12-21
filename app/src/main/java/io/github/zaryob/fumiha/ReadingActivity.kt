@@ -519,8 +519,11 @@ class ReadingActivity : FragmentActivity() {
             val readerCovers = remember(coverRevision) {
                 io.github.zaryob.fumiha.reader.ReaderCoverLoader(coverRevision) { id -> model.cover(id)?.asImageBitmap() }
             }
+            // The one pen a book and a notebook beside it share; its bar lives in the notebook.
+            val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
                 CompositionLocalProvider(
+                    io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
                     io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
                     io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
                     LocalCustomTemplateBitmap provides { id ->
@@ -565,7 +568,10 @@ class ReadingActivity : FragmentActivity() {
                     val edges = if (clearOfBars) WindowInsets.displayCutout.union(WindowInsets.systemBars) else WindowInsets.displayCutout
                     Box(Modifier.fillMaxSize().background(aroundCamera).padding(edges.asPaddingValues()).background(Paper)) {
                         val penSheet = model.scrapbook.penSheet
-                        if (booxDisplay != null && penSheet != null && !state.b("r.pen.on") && state.s("r.tool.mode").isEmpty()) {
+                        // The pen engine draws on one surface at a time. Beside a book with its pen
+                        // picked, the notebook's sheet has it, even if the book's own pen was out.
+                        if (booxDisplay != null && penSheet != null && (!state.b("r.pen.on") || notebookPenLink.penPicked) &&
+                            state.s("r.tool.mode").isEmpty()) {
                             NotebookPenHost(booxDisplay!!, penSheet, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
                         } else if (model.scrapbook.nativePen) {
                             androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
@@ -592,6 +598,9 @@ class ReadingActivity : FragmentActivity() {
                                         region = overlayBounds["inkViewport"],
                                         overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
                                         hasModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible,
+                                        notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
+                                            state.s("r.split"), window.threePanels,
+                                        ) && !state.b("r.scrap.full"),
                                         onAvailabilityChanged = {
                                             nativeStylusActive = it
                                             penEngineActive = it
@@ -1389,6 +1398,7 @@ class ReadingActivity : FragmentActivity() {
     @Composable
     private fun NotebookPenHost(boox: BooxDisplay, sheet: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>) {
         val notebook = model.scrapbook
+        val penLink = io.github.zaryob.fumiha.reader.LocalNotebookPen.current
         val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
         // The notebook writes with the reader's pen in hand, so a pen set up once writes the same
         // on the page, in the notebook and in the live note.
@@ -1412,7 +1422,10 @@ class ReadingActivity : FragmentActivity() {
             }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true,
                 // The pen bar's panel folds as soon as the pen touches the sheet; the engine takes the
                 // new screen once the pen lifts.
-                onPenDown = { notebook.penTouches++ })
+                onPenDown = {
+                    penLink?.wrote("notebook")
+                    notebook.penTouches++
+                })
         }
         DisposableEffect(session) {
             notebookPenSession = session
@@ -1514,12 +1527,14 @@ class ReadingActivity : FragmentActivity() {
         region: BooxRect?,
         overlays: List<BooxRect>,
         hasModal: Boolean,
+        /** A notebook beside the book has the one pen engine: the page waits while it is in view. */
+        notebookBeside: Boolean,
         onAvailabilityChanged: (Boolean) -> Unit,
         onLivePreview: (NativeInkPreview?) -> Unit,
     ) {
         val kind = state.s("r.pen.tool", "pen")
         val projection = state.value("r.inkProjection") as? InkProjection
-        val canDraw = state.b("r.pen.on") && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
+        val canDraw = state.b("r.pen.on") && !notebookBeside && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
             state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !state.b("r.scrap.full") &&
             state.s("r.split") != "ink" && !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page")) &&
             // While the pen engine holds the screen the panel shows nothing the app draws until the

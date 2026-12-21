@@ -20,7 +20,9 @@ import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.ink.pencilActionForPreference
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGPoint
 import platform.CoreGraphics.CGRectMake
 import kotlinx.cinterop.ObjCAction
 import platform.Foundation.NSSelectorFromString
@@ -90,6 +92,11 @@ internal fun PencilInput(
     onPoint: (InkPhase, PencilPoint) -> Unit,
     /** Where a Pencil held over the screen would touch it, or null once it is lifted away. */
     onHover: (PencilHover?) -> Unit = {},
+    /**
+     * Whether a finger belongs to the page under the pen: then only the Pencil is taken here, and
+     * a finger still turns pages, scrolls and selects text while the pen is picked.
+     */
+    passFingers: Boolean = false,
 ) {
     val density = LocalDensity.current.density
     UIKitView(
@@ -98,6 +105,7 @@ internal fun PencilInput(
         properties = UIKitInteropProperties(interactionMode = UIKitInteropInteractionMode.NonCooperative),
         update = {
             it.scale = density
+            it.passFingers = passFingers
             it.onPoint = onPoint
             it.onHover = onHover
         },
@@ -210,6 +218,8 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     var scale = 1f
     var onPoint: (InkPhase, PencilPoint) -> Unit = { _, _ -> }
     var onHover: (PencilHover?) -> Unit = {}
+    /** A finger is the page's, not the pen's: the view steps aside so the page keeps its gestures. */
+    var passFingers = false
     private var active: UITouch? = null
 
     init {
@@ -217,6 +227,16 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
         multipleTouchEnabled = true
         // An Apple Pencil held just above the screen of an iPad that senses it.
         addGestureRecognizer(UIHoverGestureRecognizer(target = this, action = NSSelectorFromString("hovered:")))
+    }
+
+    override fun hitTest(point: CValue<CGPoint>, withEvent: UIEvent?): UIView? {
+        if (passFingers) {
+            val touches = withEvent?.allTouches
+            val pencilDown = touches?.any { (it as? UITouch)?.type == UITouchTypePencil } == true
+            // A hover (no touch at all) still comes here, so the preview keeps its place.
+            if (touches != null && !pencilDown) return null
+        }
+        return super.hitTest(point, withEvent = withEvent)
     }
 
     @ObjCAction

@@ -6,6 +6,7 @@ import io.github.zaryob.fumiha.core.ui.FoldOrientation
 import io.github.zaryob.fumiha.core.ui.WindowPosture
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -96,5 +97,15 @@ class TabletopLayoutTest {
         assertEquals(600.dp, split.upper.height)
         assertEquals(0.dp, split.hinge.height)
         assertEquals(0.dp, split.lower.height)
+    }
+
+    @Test
+    fun aTallLowerHalfCentresTheLargerControlsAndALowOneKeepsTheThinRow() {
+        // A half tall enough for the larger buttons, centred in it.
+        assertTrue(tabletopCentresSpeech(296.dp))
+        assertTrue(tabletopCentresSpeech(200.dp))
+        // Under 200 dp the row stays as it was, at the top of the half.
+        assertFalse(tabletopCentresSpeech(199.dp))
+        assertFalse(tabletopCentresSpeech(64.dp))
     }
 }

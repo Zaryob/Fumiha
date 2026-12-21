@@ -39,6 +39,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -171,6 +173,17 @@ fun ScrapbookPane(
         else currentUptimeMillis() + ScrapbookController.PLACEMENT_HOLD_MS
     }
     DisposableEffect(book) { onDispose { book.finishEditing(); book.flush() } }
+    // Beside a book the notebook's bar is the one pen menu: it tells the page when its pen is
+    // picked, and remembers the order the two were written in so undo goes back through both.
+    val penLink = LocalNotebookPen.current
+    val besideBook = placement == "split"
+    LaunchedEffect(penLink, besideBook, book.loaded, book.mode, pagesOverview) {
+        if (penLink == null) return@LaunchedEffect
+        penLink.penPicked = besideBook && book.loaded && book.mode == "pen" && !pagesOverview
+    }
+    DisposableEffect(penLink, besideBook) {
+        onDispose { if (besideBook) penLink?.penPicked = false }
+    }
     val notebookTemplate = active?.template ?: state.noteTemplate()
     // The choosers take the page's place, so the pen engine lets go of the sheet underneath.
     if (creatingNotebook || pickingTemplate) {
@@ -406,14 +419,41 @@ fun ScrapbookPane(
                     }
                     // In pen mode the reader's pen bar stands at the left: the same three pens and eraser.
                     if (book.loaded && book.mode == "pen" && !pagesOverview) {
-                        NotePenBar(
-                            state, vertical = true, canUndo = book.canUndo, undoAction = "scrapUndo", canRedo = book.canRedo, redoAction = "scrapRedo",
-                            hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
-                            // Beside a book the sheet fills the pane's width, so the bar stands low, off the lines written first.
-                            modifier = Modifier.align(if (placement == "split") Alignment.BottomStart else Alignment.TopStart), rise = placement == "split",
-                            foldOn = book.penTouches,
-                            onPanelChanged = { book.penPanel = it },
-                        )
+                        // Beside a book, undo and redo go through the strokes in the order they were
+                        // made, whichever of the two they are on.
+                        val shared = penLink?.takeIf { placement == "split" }
+                        val pageInkPath = "r.ink.${state.i("r.book")}:${state.inkSheet()}"
+                        val pageCanUndo = if (state.catalog != null) {
+                            state.b("r.inkHistory.$pageInkPath.undo")
+                        } else {
+                            state.canUndoInk() || state.ink().isNotEmpty()
+                        }
+                        val pageCanRedo = if (state.catalog != null) {
+                            state.b("r.inkHistory.$pageInkPath.redo")
+                        } else {
+                            state.canRedoInk()
+                        }
+                        val undoOn = shared?.undoSurface(pageCanUndo, book.canUndo)
+                        val redoOn = shared?.redoSurface(pageCanRedo, book.canRedo)
+                        val inOrder: (String) -> Unit = { action ->
+                            if (undoOn != null && action == sharedUndoAction(undoOn)) shared.undid(undoOn)
+                            if (redoOn != null && action == sharedRedoAction(redoOn)) shared.redid(redoOn)
+                            dispatch(action)
+                        }
+                        CompositionLocalProvider(LocalDispatch provides inOrder) {
+                            NotePenBar(
+                                state, vertical = true,
+                                canUndo = if (shared != null) undoOn != null else book.canUndo,
+                                undoAction = sharedUndoAction(undoOn),
+                                canRedo = if (shared != null) redoOn != null else book.canRedo,
+                                redoAction = sharedRedoAction(redoOn),
+                                hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
+                                // Beside a book the sheet fills the pane's width, so the bar stands low, off the lines written first.
+                                modifier = Modifier.align(if (placement == "split") Alignment.BottomStart else Alignment.TopStart), rise = placement == "split",
+                                foldOn = book.penTouches,
+                                onPanelChanged = { book.penPanel = it },
+                            )
+                        }
                     }
                 }
                 // Pages.
@@ -779,6 +819,9 @@ fun BarButton(
 /** The sheet itself, scaled to fit; everything on it is positioned in sheet units. */
 @Composable
 private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (String) -> Unit, state: UiState, hang: Boolean = false) {
+    // Read once here: the stroke callback below is not composable, and undo in the bar has to know
+    // that the pen has just written in the notebook.
+    val penLink = LocalNotebookPen.current
     var boxTop by remember { mutableStateOf(0f) }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = if (hang) Alignment.TopCenter else Alignment.Center) {
         val density = LocalDensity.current
@@ -933,7 +976,10 @@ private fun ScrapSheet(book: ScrapbookController, template: String, dispatch: (S
                     val color = state.s("r.pen.color", "#1E1D1B")
                     NotebookInkSurface(
                         tool, parsePaperInkColor(notebookInkColor(tool, color)), width,
-                        onStart = { book.penTouches++ },
+                        onStart = {
+                            penLink?.wrote(PEN_ON_NOTEBOOK)
+                            book.penTouches++
+                        },
                     ) { samples, erasing ->
                         book.commitPenStroke(
                             samples, tool, with(density) { width.dp.toPx() } / scale, color,

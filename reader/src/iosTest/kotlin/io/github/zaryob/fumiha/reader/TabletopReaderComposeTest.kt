@@ -122,4 +122,63 @@ class TabletopReaderComposeTest {
         onNodeWithTag("single-sentence").assertExists()
         onNodeWithText(sentence).assertExists()
     }
+
+    @Test
+    fun theSpeechControlsStandLargerInTheMiddleOfTheLowerHalf() = runComposeUiTest {
+        val state = initialCatalogState().update("r.tts" to true, "r.ttsSentence" to "Bir cümle.")
+        setContent {
+            CompositionLocalProvider(LocalWindowLayout provides tabletop()) {
+                Box(Modifier.size(800.dp, 600.dp)) {
+                    TabletopReader(state, Modifier.fillMaxSize()) { bounds ->
+                        Box(bounds.testTag("reader-page"))
+                    }
+                }
+            }
+        }
+
+        val lower = onNodeWithTag("tabletop-lower").getBoundsInRoot()
+        val bar = onNodeWithTag("tts-bar").getBoundsInRoot()
+        val playPause = onNodeWithTag("tts-play-pause").getBoundsInRoot()
+
+        // Centred in the lower half, not a thin row under the hinge.
+        assertEquals((lower.top.value + lower.bottom.value) / 2f, (bar.top.value + bar.bottom.value) / 2f, 2f)
+        assertTrue(bar.top > lower.top, "the bar is clear of the hinge")
+        // The larger Play/Pause: a target at least 72 dp tall, and wider than that.
+        val playHeight = playPause.bottom.value - playPause.top.value
+        val playWidth = playPause.right.value - playPause.left.value
+        assertTrue(playHeight >= 72f, "Play/Pause is $playHeight dp tall")
+        assertTrue(playWidth >= 72f, "Play/Pause is $playWidth dp wide")
+    }
+
+    @Test
+    fun aLowLowerHalfKeepsTheThinRowUnderTheHinge() = runComposeUiTest {
+        // The hinge at 198..202 dp leaves a lower half of 198 dp, too low for the larger controls.
+        val low = WindowLayout(
+            widthDp = 800,
+            heightDp = 400,
+            fold = FoldLine(
+                position = 200.dp,
+                orientation = FoldOrientation.Horizontal,
+                separatesWindow = true,
+                start = 198.dp,
+                end = 202.dp,
+            ),
+            posture = WindowPosture.Tabletop,
+        )
+        val state = initialCatalogState().update("r.tts" to true, "r.ttsSentence" to "Bir cümle.")
+        setContent {
+            CompositionLocalProvider(LocalWindowLayout provides low) {
+                Box(Modifier.size(800.dp, 400.dp)) {
+                    TabletopReader(state, Modifier.fillMaxSize()) { bounds ->
+                        Box(bounds.testTag("reader-page"))
+                    }
+                }
+            }
+        }
+
+        val lower = onNodeWithTag("tabletop-lower").getBoundsInRoot()
+        val bar = onNodeWithTag("tts-bar").getBoundsInRoot()
+        // The row keeps its place at the top of the lower half, as it always had.
+        assertEquals(lower.top.value, bar.top.value, 1f)
+    }
 }

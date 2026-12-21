@@ -105,15 +105,22 @@ internal actual fun InkLayer(
     modifier: Modifier,
     split: Boolean,
     onFingerTap: ((Offset, Int) -> Unit)?,
+    sharedPen: Boolean,
+    bookPen: Boolean,
 ) {
     val dispatch = LocalDispatch.current
+    // Read once here: the stroke callbacks below are not composable, and undo in the notebook's bar
+    // has to know which surface the pen wrote on last.
+    val penLink = LocalNotebookPen.current
     val book = state.i("r.book")
     val page = state.inkSheet()
     val tool = state.s("r.pen.tool", "pen")
-    val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
+    val enabled = bookPen || sharedPen || (split && state.s("r.split") == "ink")
+    // The notebook's pen writes on the page while a finger keeps the page's own taps and swipes.
+    val sharedStylusOnly = sharedPenStylusOnly(sharedPen, bookPen, bookPenLetsFingerDraw(state))
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
-    val penOnly = !split && LocalPenOnlyDrawing.current
+    val penOnly = !split && (LocalPenOnlyDrawing.current || sharedStylusOnly)
     val markSnapper = if (!split) LocalMarkSnapper.current else null
     val saved = state.ink(split)
     val strokes = remember(saved) {
@@ -131,6 +138,8 @@ internal actual fun InkLayer(
             with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
         } else 0f
         val dash = if (tool == "shapes") state.penDash() else ""
+        // Undo and redo in the notebook's bar take the page back when this is where the pen wrote last.
+        penLink?.wrote(PEN_ON_BOOK)
         dispatch("$command:$width:$color:${encodeInkSamples(points)}:$tool:$markWidth:$dash")
     }
 
@@ -275,6 +284,7 @@ internal actual fun InkLayer(
                     visit(paperPoint(lastOffset), sample)
                     if (gesture.erasing) {
                         val surface = if (split) "split" else "page"
+                        penLink?.wrote(PEN_ON_BOOK)
                         if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
                             dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
@@ -410,7 +420,8 @@ internal actual fun InkLayer(
     ) {
         var hoverAt by remember { mutableStateOf<PencilHover?>(null) }
         if (enabled) key(gesture) {
-            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it })
+            // Beside a notebook the pen is the notebook's, and a finger on the page stays the page's.
+            PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it }, passFingers = sharedStylusOnly)
         }
         // Before the Pencil touches, a mark the width and colour of the pen shows where it will write.
         hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { hover ->

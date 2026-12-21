@@ -316,10 +316,18 @@ private fun ReadingScreen(
                 else -> false
             }
             val indexInPanel = threePanel && split in listOf("text", "ink")
+            // A notebook beside the book shares the one pen. Its bar is the only pen menu while it
+            // is in view, and its pen writes on either surface; the book's own pen then keeps out
+            // of the way, even if it was already out before the notebook opened.
+            val notebookInView = live && notebook != null && !fullNotebook && notebookBesideBook(split, threePanel)
+            val bookPen = pen && !notebookInView
+            val sharedPen = notebookInView && LocalNotebookPen.current?.penPicked == true
             // On a phone the pen waits in the status row, off the text, until it is taken. The
             // side bar's status line is too thin to hold it, so the pen keeps its own button.
-            val penInStatus = !sideBar && status && window.isSmallScreen && (penSupported || (!live && pen)) &&
-                !pen && !state.b("r.quick")
+            // The status row keeps its mark only while the book has its own pen button; beside a
+            // notebook the notebook's bar is the one pen control.
+            val penInStatus = !notebookInView && !sideBar && status && window.isSmallScreen &&
+                (penSupported || (!live && pen)) && !pen && !state.b("r.quick")
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge.
             val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
             // Everything that rides on the reading page, wherever the page is placed.
@@ -338,7 +346,7 @@ private fun ReadingScreen(
             // With the device's own pen engine a finger never draws, so the page keeps its taps, long
             // presses and swipes while the pen is out; only the pen's own touches are set aside.
             val fingerPage = pen && LocalNativeStylusInput.current
-            if (zoneEnabled && (!pen || fingerPage) && !state.liveNoteOpen() && (!live || (!state.b("r.epub") && !reflowPdf) || menu)) {
+            if (pageZonesActive(zoneEnabled, bookPen, fingerPage) && !state.liveNoteOpen() && (!live || (!state.b("r.epub") && !reflowPdf) || menu)) {
                 val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
                 val penTouches = if (fingerPage) Modifier.pointerInput(Unit) {
                     // Seen before the page's gestures, so a pen touching down while its engine is
@@ -474,8 +482,14 @@ private fun ReadingScreen(
                     )
                 }
             }
-            if (!spread && (pen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
-                InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
+            if (!spread && (bookPen || sharedPen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+                InkLayer(
+                    state,
+                    if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(),
+                    onFingerTap = onTap,
+                    sharedPen = sharedPen,
+                    bookPen = bookPen,
+                )
             }
             }
             if (indexInPanel) {
@@ -680,7 +694,7 @@ private fun ReadingScreen(
                     }
                 }
                 val miniPen = compactScreen && !pen && !state.b("r.quick") && !penGrown
-                val showFloating = !toolOpen && !penInStatus &&
+                val showFloating = !toolOpen && !penInStatus && !notebookInView &&
                     (penAllowed || state.b("r.quick")) &&
                     !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
@@ -1411,7 +1425,7 @@ private fun ReaderError(state: UiState, modifier: Modifier) {
 }
 
 @Composable
-internal fun TtsBar(state: UiState, modifier: Modifier) {
+internal fun TtsBar(state: UiState, modifier: Modifier, large: Boolean = false) {
     if (state.catalog != null) {
         val paused = state.b("r.ttsPaused")
         val options = state.b("r.ttsOptions")
@@ -1420,6 +1434,13 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
         val ground = if (night) Color(0xFF121212) else Paper
         val ink = if (night) Color(0xFFC2C0BA) else Ink
         val corner = roundCornerRoom()
+        // On a tabletop's lower half the bar fills more of it: the same buttons, a taller row and a
+        // larger Play/Pause, so the hand finds them from across the hinge.
+        val rowHeight = when {
+            large -> 104.dp
+            LocalDensity.current.fontScale > 1.3f -> 84.dp
+            else -> 60.dp
+        }
         // The sentence itself is underlined on the page, so it is not repeated here.
         Column(
             modifier.fillMaxWidth().registerOverlayBounds("ttsBar").background(ground).consumeBackgroundTaps()
@@ -1427,20 +1448,21 @@ internal fun TtsBar(state: UiState, modifier: Modifier) {
                 .padding(bottom = corner),
         ) {
             if (options) SpeechOptions(state)
-            MirroredRow(Modifier.fillMaxWidth().padding(horizontal = corner / 2).height(if (LocalDensity.current.fontScale > 1.3f) 84.dp else 60.dp)) {
+            MirroredRow(Modifier.fillMaxWidth().padding(horizontal = corner / 2).height(rowHeight)) {
                 val cell = Modifier.weight(1f)
-                SpeechButton("stop", stringResource(Res.string.tools_speech_finish), "tts", cell, ink = ink)
-                SpeechButton("prevch", stringResource(Res.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(Res.string.tools_speech_back), ink = ink)
+                SpeechButton("stop", stringResource(Res.string.tools_speech_finish), "tts", cell, ink = ink, large = large)
+                SpeechButton("prevch", stringResource(Res.string.tools_speech_previous), "ttsSkip:-1", cell, short = stringResource(Res.string.tools_speech_back), ink = ink, large = large)
                 SpeechButton(if (paused) "play" else "pause",
-                    stringResource(if (paused) Res.string.tools_speech_resume else if (state.b("r.ttsWaiting")) Res.string.tools_speech_making else Res.string.tools_speech_pause), "ttsPause", cell, main = true, ink = ink)
-                SpeechButton("nextch", stringResource(Res.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(Res.string.tools_speech_ahead), ink = ink)
+                    stringResource(if (paused) Res.string.tools_speech_resume else if (state.b("r.ttsWaiting")) Res.string.tools_speech_making else Res.string.tools_speech_pause),
+                    "ttsPause", cell.testTag("tts-play-pause"), main = true, ink = ink, large = large)
+                SpeechButton("nextch", stringResource(Res.string.tools_speech_next), "ttsSkip:1", cell, short = stringResource(Res.string.tools_speech_ahead), ink = ink, large = large)
                 // One sentence alone on the screen, or back to the page with it underlined.
                 val single = state.b("r.ttsSingle")
                 SpeechButton(if (single) "page" else "aa",
                     stringResource(if (single) Res.string.tools_speech_page else Res.string.tools_speech_single),
-                    "tog:r.ttsSingle", cell, ink = ink)
+                    "tog:r.ttsSingle", cell, ink = ink, large = large)
                 SpeechButton(null, stringResource(Res.string.tools_speech_options), "tog:r.ttsOptions", cell,
-                    sign = speedText(state.n("r.speed", 1.0)), active = options, short = stringResource(Res.string.tools_speech_speed), ink = ink)
+                    sign = speedText(state.n("r.speed", 1.0)), active = options, short = stringResource(Res.string.tools_speech_speed), ink = ink, large = large)
             }
         }
         return
@@ -1470,6 +1492,8 @@ internal fun SpeechButton(
     /** What stands under the sign on a phone, where the whole name is cut short. */
     short: String = label,
     ink: Color = Ink,
+    /** On a tabletop's lower half: a taller button and a larger sign, still the same button. */
+    large: Boolean = false,
 ) {
     val shown = if (LocalWindowLayout.current.isPhoneWidth) short else label
     Column(
@@ -1483,7 +1507,7 @@ internal fun SpeechButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(if (large) 40.dp else 28.dp), contentAlignment = Alignment.Center) {
             // Play and pause turn into each other: the old sign shrinks away as the new one grows.
             val moving = io.github.zaryob.fumiha.core.ui.LocalMotion.current
             androidx.compose.animation.AnimatedContent(
@@ -1496,11 +1520,12 @@ internal fun SpeechButton(
                 },
                 contentAlignment = Alignment.Center,
             ) { shown ->
-                if (shown != null) Icon(shown, Modifier.size(if (main) 28.dp else 24.dp), ink)
-                else Text(sign, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (shown != null) Icon(shown, Modifier.size(if (large) 34.dp else if (main) 28.dp else 24.dp), ink)
+                else Text(sign, color = ink, fontSize = if (large) 19.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
-        Text(shown, color = ink, fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.Center,
+        Text(shown, color = ink, fontSize = if (large) 14.sp else 13.sp, lineHeight = if (large) 17.sp else 15.sp,
+            maxLines = 2, textAlign = TextAlign.Center,
             fontWeight = if (main || active) FontWeight.Bold else FontWeight.Medium, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -65,6 +65,15 @@ fun tabletopSplit(
     )
 }
 
+/** The lower band from which the tabletop's controls are drawn larger and centred, not a thin row. */
+val TabletopCentredControlsFrom = 200.dp
+
+/**
+ * Whether the tabletop's lower band is tall enough for the larger controls, centred in the half
+ * below the hinge. A low half keeps the thin row it has always had.
+ */
+fun tabletopCentresSpeech(lowerHeight: Dp): Boolean = lowerHeight >= TabletopCentredControlsFrom
+
 /**
  * The reader half-folded on a table, its page and its read-aloud controls on the two sides of the
  * hinge. [page] draws the book in the upper band, or the one-sentence view takes its place when it
@@ -97,7 +106,14 @@ fun TabletopReader(
             }
             Spacer(Modifier.fillMaxWidth().height(split.hinge.height).testTag("tabletop-hinge"))
             Box(Modifier.fillMaxWidth().weight(1f).testTag("tabletop-lower")) {
-                TtsBar(state, Modifier.align(Alignment.TopCenter))
+                if (tabletopCentresSpeech(split.lower.height)) {
+                    // The whole lower half is the controls' room now: they stand larger, in its middle.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        TtsBar(state, Modifier.fillMaxWidth(), large = true)
+                    }
+                } else {
+                    TtsBar(state, Modifier.align(Alignment.TopCenter))
+                }
             }
         }
     }

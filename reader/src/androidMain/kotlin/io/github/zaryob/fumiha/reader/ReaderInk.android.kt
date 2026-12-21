@@ -99,6 +99,8 @@ import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.ink.StrokeData
 import io.github.zaryob.fumiha.ink.displayPoint
 import io.github.zaryob.fumiha.ink.drawVectorStrokeEntry
+import io.github.zaryob.fumiha.ink.inkPressure
+import io.github.zaryob.fumiha.ink.inkTilt
 import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.engine.usesPressureWidth
@@ -183,19 +185,30 @@ internal actual fun InkLayer(
     modifier: Modifier,
     split: Boolean,
     onFingerTap: ((Offset, Int) -> Unit)?,
+    sharedPen: Boolean,
+    bookPen: Boolean,
 ) {
     val dispatch = LocalDispatch.current
+    // Read once here: the stroke callbacks below are not composable, and undo in the notebook's bar
+    // has to know which surface the pen wrote on last.
+    val penLink = LocalNotebookPen.current
     val book = state.i("r.book")
     val page = state.inkSheet()
     val tool = state.s("r.pen.tool", "pen")
-    val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
+    val enabled = bookPen || sharedPen || (split && state.s("r.split") == "ink")
+    // Beside a notebook the shared pen is the stylus's alone: a finger keeps the page's own taps,
+    // swipes and selections. The book's own pen keeps its rule (a finger draws when touch lock is off).
+    val sharedStylusOnly = sharedPenStylusOnly(sharedPen, bookPen, bookPenLetsFingerDraw(state))
     // A tap still folds open pen bars and panels when page taps are otherwise switched off.
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
     val nativeStylus = !split && LocalNativeStylusInput.current
-    val freehand = enabled && !nativeStylus && tool in readerPenTips
+    // Compose's own filter, not the Android ink view, carries the shared pen: it passes a finger
+    // straight to the page under it, while the ink view would keep the touch and turn nothing.
+    // The filter samples the stylus exactly as the ink view does, so the stroke is the same.
+    val freehand = enabled && !nativeStylus && !sharedStylusOnly && tool in readerPenTips
     // On a device with its own pen a hand never draws, even where the app takes the pen itself.
-    val penOnly = !split && (nativeStylus || LocalPenOnlyDrawing.current)
+    val penOnly = !split && (nativeStylus || LocalPenOnlyDrawing.current || sharedStylusOnly)
     val nativeRenderer = LocalNativeStrokeRenderer.current
     val nativePreview = if (!split) LocalNativeLiveInkPreview.current else null
     val markSnapper = if (!split) LocalMarkSnapper.current else null
@@ -221,6 +234,8 @@ internal actual fun InkLayer(
             with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
         } else 0f
         val dash = if (tool == "shapes") state.penDash() else ""
+        // Undo and redo in the notebook's bar take the page back when this is where the pen wrote last.
+        penLink?.wrote(PEN_ON_BOOK)
         dispatch("$command:$width:$color:${encodeInkSamples(points)}:$tool:$markWidth:$dash")
     }
     val previewFrame = if (split) null else LocalInkPreviewFrame.current
@@ -255,7 +270,7 @@ internal actual fun InkLayer(
             )
             return if (projection == null) Offset(point.x.coerceIn(0f, inkW), point.y.coerceIn(0f, inkH)) else point
         }
-        fun visit(raw: Offset) {
+        fun visit(raw: Offset, pressure: Float? = null, tilt: Pair<Int, Int>? = null) {
             val shape = gesture.shapeMode
             val point = when {
                 projection == null -> raw
@@ -302,7 +317,7 @@ internal actual fun InkLayer(
                     }
                 }
             } else if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 2f } != true) {
-                gesture.points.add(InkSample(point.x, point.y))
+                gesture.points.add(InkSample(point.x, point.y, pressure, tilt?.first, tilt?.second))
             }
         }
         when (event.actionMasked) {
@@ -314,7 +329,7 @@ internal actual fun InkLayer(
                 gesture.erased.clear()
                 val type = event.getToolType(0)
                 val stylusOrEraser = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
-                if ((stylusOrEraser && nativeStylus) || (!stylusOrEraser && state.penPalmLock())) {
+                if ((stylusOrEraser && nativeStylus) || (!stylusOrEraser && (state.penPalmLock() || sharedStylusOnly))) {
                     gesture.pointer = -1
                     gesture.penTool = false
                     gesture.fingerDrawPending = false
@@ -336,7 +351,11 @@ internal actual fun InkLayer(
                 gesture.fingerDrawPending = deferToTapCheck
                 if (gesture.penTool) {
                     gesture.shapeStart = startPt
-                    visit(startPt)
+                    visit(
+                        startPt,
+                        inkPressure(tool, event.getPressure(0), stylusOrEraser, gesture.erasing, null),
+                        inkTilt(tool, event, 0),
+                    )
                 }
                 true
             }
@@ -356,12 +375,22 @@ internal actual fun InkLayer(
                         visit(gesture.pointerStartPoint)
                     }
                     if (gesture.penTool) {
+                        // The same pressure, lean and past points the ink view keeps when the pen
+                        // is the book's own, so the stroke is the same on either side of a notebook.
+                        val stylus = event.getToolType(idx) == MotionEvent.TOOL_TYPE_STYLUS ||
+                            event.getToolType(idx) == MotionEvent.TOOL_TYPE_ERASER
+                        fun pressure(raw: Float) =
+                            inkPressure(tool, raw, stylus, gesture.erasing, gesture.points.lastOrNull()?.pressure)
                         if (gesture.shapeMode == null) {
                             repeat(event.historySize) { h ->
-                                visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h)))
+                                visit(
+                                    paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h)),
+                                    pressure(event.getHistoricalPressure(idx, h)),
+                                    inkTilt(tool, event, idx, h),
+                                )
                             }
                         }
-                        visit(paperPoint(x, y))
+                        visit(paperPoint(x, y), pressure(event.getPressure(idx)), inkTilt(tool, event, idx))
                         reportPreview()
                     } else if ((Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
                         gesture.fingerMoved = true
@@ -371,9 +400,17 @@ internal actual fun InkLayer(
             }
             MotionEvent.ACTION_UP -> {
                 if (gesture.penTool) {
-                    visit(paperPoint(event.x, event.y))
+                    val idx = event.actionIndex
+                    val stylus = event.getToolType(idx) == MotionEvent.TOOL_TYPE_STYLUS ||
+                        event.getToolType(idx) == MotionEvent.TOOL_TYPE_ERASER
+                    visit(
+                        paperPoint(event.x, event.y),
+                        inkPressure(tool, event.getPressure(idx), stylus, gesture.erasing, gesture.points.lastOrNull()?.pressure),
+                        inkTilt(tool, event, idx),
+                    )
                     if (gesture.erasing) {
                         val surface = if (split) "split" else "page"
+                        penLink?.wrote(PEN_ON_BOOK)
                         if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
                             dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
@@ -551,11 +588,12 @@ internal actual fun InkLayer(
                 widthDp = width,
                 projection = projection,
                 penOnly = penOnly || state.penPalmLock(),
-                onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock()) ::tapPage else null,
+                onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock() && !sharedStylusOnly) ::tapPage else null,
             ) { samples, erasing ->
                 if (erasing) {
                     val surface = if (split) "split" else "page"
                     val mode = state.eraseModeFor(tool)
+                    penLink?.wrote(PEN_ON_BOOK)
                     dispatch("eraseInkAt:$surface:$mode:${penEraserRadius(mode).roundToInt()}:${encodeInkSamples(samples)}")
                 } else {
                     saveStroke(samples, width, color)

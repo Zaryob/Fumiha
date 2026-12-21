@@ -130,6 +130,16 @@ internal expect fun InkLayer(
     modifier: Modifier,
     split: Boolean = false,
     onFingerTap: ((Offset, Int) -> Unit)? = null,
+    /**
+     * A notebook beside the book has its pen picked: the shared pen writes on this page too, from
+     * the stylus alone, while a finger keeps turning pages and selecting text.
+     */
+    sharedPen: Boolean = false,
+    /**
+     * Whether the book's own pen is the one in force. False beside a notebook, where the notebook's
+     * bar decides; the page still shows the ink it holds, but takes no new strokes.
+     */
+    bookPen: Boolean = state.b("r.pen.on"),
 )
 
 @Composable

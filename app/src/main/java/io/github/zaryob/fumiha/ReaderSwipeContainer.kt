@@ -8,11 +8,11 @@ import kotlin.math.abs
 
 /**
  * Which way a finger dragged the page: -1 to the left, 1 to the right. Zero means it is not a
- * swipe: too little travel, more down than across, or a finger held long enough that the page is
- * drawing a selection, which the drag belongs to.
+ * swipe: too little travel, more down than across, a finger held long enough that the page is
+ * drawing a selection, which the drag belongs to, or a stylus, whose drag is the ink's.
  */
-internal fun swipeDirection(dx: Float, dy: Float, slop: Float, heldMs: Long, longPressMs: Long): Int =
-    if (heldMs > longPressMs) 0 else dragDirection(dx, dy, slop)
+internal fun swipeDirection(dx: Float, dy: Float, slop: Float, heldMs: Long, longPressMs: Long, stylus: Boolean = false): Int =
+    if (stylus || heldMs > longPressMs) 0 else dragDirection(dx, dy, slop)
 
 /** The way a drag goes, once it is known to be a sideways drag at all. */
 internal fun dragDirection(dx: Float, dy: Float, least: Float): Int = when {
@@ -35,7 +35,8 @@ private const val SWIPE_LEAST_DP = 32
  * The container the book is laid in. A finger dragged sideways turns the page, chapter ends
  * included; everything else (a tap, a long press, a selection, two
  * fingers) is left to the page itself. The drag is taken before the chapter's own view sees it,
- * so the page does not scroll and then turn as well.
+ * so the page does not scroll and then turn as well. A stylus is never taken: its drag belongs to
+ * the ink, which sits over the page whether the pen is the book's or the notebook's beside it.
  */
 internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     /** A swipe was made: -1 to the left, 1 to the right. */
@@ -51,6 +52,7 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     private var downY = 0f
     private var downAt = 0L
     private var swiping = false
+    private var stylus = false
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -59,12 +61,14 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 downAt = ev.eventTime
                 swiping = false
+                val tool = ev.getToolType(0)
+                stylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
             }
             MotionEvent.ACTION_MOVE -> {
                 // Two fingers are a pinch or a page held still, never a turn.
                 if (ev.pointerCount > 1) {
                     swiping = false
-                } else if (!swiping && swipeAllowed()) {
+                } else if (!stylus && !swiping && swipeAllowed()) {
                     swiping = swipeDirection(
                         dx = ev.x - downX, dy = ev.y - downY, slop = slop.toFloat(),
                         heldMs = ev.eventTime - downAt, longPressMs = longPressMs,
@@ -76,6 +80,7 @@ internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
     }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (stylus) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_UP -> {
                 if (swiping) {

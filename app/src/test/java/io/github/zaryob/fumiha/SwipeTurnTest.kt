@@ -40,4 +40,18 @@ class SwipeTurnTest {
     fun aFingerHeldFirstIsDrawingASelectionNotTurningThePage() {
         assertEquals(0, direction(-240f, 8f, heldMs = 900))
     }
+
+    @Test
+    fun aStylusDragIsTheInksAndNeverTurnsThePage() {
+        // The pen in the notebook beside the book still writes on the page with the same drag a
+        // finger uses to turn it; the page must not turn under the stylus.
+        assertEquals(
+            0,
+            swipeDirection(dx = -240f, dy = 12f, slop = slop, heldMs = 120, longPressMs = longPress, stylus = true),
+        )
+        assertEquals(
+            0,
+            swipeDirection(dx = 240f, dy = 12f, slop = slop, heldMs = 120, longPressMs = longPress, stylus = true),
+        )
+    }
 }

@@ -28,8 +28,6 @@ import androidx.ink.strokes.InProgressStroke
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.StrokeInput
 import io.github.zaryob.fumiha.ink.InkSample
-import io.github.zaryob.fumiha.ink.normalizeInkPressure
-import io.github.zaryob.fumiha.ink.recordsInkTilt
 import io.github.zaryob.fumiha.ink.usesPressureWidth
 import io.github.zaryob.fumiha.ink.InkProjection
 import io.github.zaryob.fumiha.ink.READER_INK_HEIGHT
@@ -87,7 +85,6 @@ private class InkView(
     private val inkColor = color
     // The tips the app draws itself, drawn while written exactly as they will be kept.
     private val software = SoftwareInk.draws(tool)
-    private val leaning = recordsInkTilt(tool)
     private val brush = Brush.createWithColorIntArgb(
         if (pressurePen) StockBrushes.pressurePen() else StockBrushes.marker(), color, widthPx, 0.1f,
     )
@@ -162,7 +159,7 @@ private class InkView(
             elapsed = 0L
             moved = false
             leftPaper = false
-            record(origin.x, origin.y, event.getPressure(index), downTime, tilt(event, index, -1))
+            record(origin.x, origin.y, event.getPressure(index), downTime, inkTilt(tool, event, index))
             if (samples.isNotEmpty() && (stylus || onFingerTap == null)) begin()
             return true
         }
@@ -182,9 +179,9 @@ private class InkView(
         if (drawing) {
             for (h in 0 until event.historySize) {
                 record(event.getHistoricalX(i, h), event.getHistoricalY(i, h),
-                    event.getHistoricalPressure(i, h), event.getHistoricalEventTime(h), tilt(event, i, h))
+                    event.getHistoricalPressure(i, h), event.getHistoricalEventTime(h), inkTilt(tool, event, i, h))
             }
-            record(at.x, at.y, event.getPressure(i), event.eventTime, tilt(event, i, -1))
+            record(at.x, at.y, event.getPressure(i), event.eventTime, inkTilt(tool, event, i))
             invalidate()
         }
         if (up) {
@@ -213,19 +210,6 @@ private class InkView(
         invalidate()
     }
 
-    /**
-     * How far a stylus leans, as degrees along each side of the page, for the pencil and the
-     * charcoal, which lay a wider band when the pen is held at a slant. [h] is a past position, or -1.
-     */
-    private fun tilt(event: MotionEvent, i: Int, h: Int): Pair<Int, Int>? {
-        if (!leaning || event.getToolType(i) != MotionEvent.TOOL_TYPE_STYLUS) return null
-        val lean = if (h < 0) event.getAxisValue(MotionEvent.AXIS_TILT, i) else event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, h)
-        val facing = if (h < 0) event.getAxisValue(MotionEvent.AXIS_ORIENTATION, i) else event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, i, h)
-        if (!lean.isFinite() || !facing.isFinite() || lean <= 0f) return null
-        val degrees = Math.toDegrees(lean.toDouble())
-        return (degrees * kotlin.math.sin(facing.toDouble())).toInt() to (-degrees * kotlin.math.cos(facing.toDouble())).toInt()
-    }
-
     private fun record(x: Float, y: Float, rawPressure: Float, time: Long, tilt: Pair<Int, Int>? = null) {
         if (leftPaper || !x.isFinite() || !y.isFinite()) return
         var px = (x - paper.left) / paper.width * READER_INK_WIDTH
@@ -239,8 +223,9 @@ private class InkView(
             py = edge.second
         }
         if (last != null && last.x == px && last.y == py) return
-        val usePressure = pressurePen && type == InputToolType.STYLUS && !erasing
-        val pressure = if (usePressure) normalizeInkPressure(rawPressure, 1f) ?: last?.pressure else null
+        val stylus = type == InputToolType.STYLUS
+        val usePressure = inkKeepsPressure(tool, stylus, erasing)
+        val pressure = inkPressure(tool, rawPressure, stylus, erasing, last?.pressure)
         samples.add(InkSample(px, py, pressure, tilt?.first, tilt?.second))
         val sx = if (leftPaper) paper.left + px / READER_INK_WIDTH * paper.width else x
         val sy = if (leftPaper) paper.top + py / READER_INK_HEIGHT * paper.height else y
