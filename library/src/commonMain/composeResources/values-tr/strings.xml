@@ -34,6 +34,13 @@
         <item quantity="other">%1$d kitabı sil</item>
     </plurals>
     <string name="lib_delete_one">“%1$s” silinsin mi?</string>
+    <plurals name="lib_remove_books">
+        <item quantity="one">%1$d kitabı kitaplıktan kaldır</item>
+        <item quantity="other">%1$d kitabı kitaplıktan kaldır</item>
+    </plurals>
+    <string name="lib_remove_one">“%1$s” kitaplıktan kaldırılsın mı?</string>
+    <string name="lib_delete_body">Bu kitaptaki okuma yerin, vurguların, notların ve el yazın da silinecek. Defterlerin kalır. Bu geri alınamaz.</string>
+    <string name="lib_remove_body">Kitap kitaplıktan kalkar; sonra Ayarlar’dan geri getirebilirsin.</string>
     <plurals name="lib_page_count">
         <item quantity="one">%1$d sayfa</item>
         <item quantity="other">%1$d sayfa</item>

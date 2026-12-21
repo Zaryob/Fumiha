@@ -284,7 +284,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             // named for the screen, not for a light the device does not have.
             if (hasDisplayHardware(state)) MenuStripButton("light", stringResource(Res.string.reader_menu_light), "panel:display", panel == "display", cell)
             else MenuStripButton("contrast", stringResource(Res.string.reader_display), "panel:display", panel == "display", cell)
-            MenuStripButton("notes", stringResource(Res.string.reader_menu_notebook), "notebookOpen", false, cell)
+            MenuStripButton("notes", stringResource(Res.string.reader_menu_notebook_full), "notebookOpen", false, cell)
             MenuStripButton("split", stringResource(Res.string.reader_menu_split), "panel:split", panel == "split", cell, short = stringResource(Res.string.reader_menu_split_short))
             MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more" || panel == "refresh", cell)
         }

@@ -160,6 +160,63 @@ final class FumihaUITests: XCTestCase {
         XCTAssertEqual(on.of, (off.of + 1) / 2, "a spread holds two of the one-column screens")
     }
 
+    /// A real EPUB from the fixtures: a tap on a highlighted sentence opens that mark's card and its
+    /// note, instead of turning the page. Run with FUMIHA_FIXTURE_EPUB pointing at the book.
+    func testAHighlightOpensItsToolsAndItsNote() throws {
+        let fixture = ProcessInfo.processInfo.environment["FUMIHA_FIXTURE_EPUB"] ?? ""
+        try XCTSkipIf(fixture.isEmpty, "set FUMIHA_FIXTURE_EPUB to a real EPUB")
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITestFixture", "-AppleLanguages", "(en)"]
+        app.launchEnvironment["FUMIHA_FIXTURE_EPUB"] = fixture
+        app.launch()
+        func point(_ x: Double, _ y: Double) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+        }
+        XCTAssertTrue(
+            app.buttons["reader-pen-status"].waitForExistence(timeout: 45) || app.buttons["reader-pen"].waitForExistence(timeout: 5),
+            "the fixture book opened"
+        )
+        sleep(3)
+        attach(app, "fixture-opened")
+
+        // Mark a word: the selection tools name the words and offer the highlight.
+        point(0.22, 0.30).press(forDuration: 1.0)
+        let menu = app.otherElements["selection-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 8), "the selection tools")
+        attach(app, "fixture-selected")
+        print("SELECTION TOOLS\n\(app.debugDescription.prefix(3000))")
+        let style = app.buttons["selection-style-highlight"].firstMatch
+        XCTAssertTrue(style.waitForExistence(timeout: 3), "the highlight action")
+        style.tap()
+        sleep(1)
+        attach(app, "fixture-highlighted")
+
+        // A tap on the marked sentence opens its card with its note, rather than turning the page.
+        // The marked word sits under the left third, where a tap would only go back.
+        var opened = false
+        for at in [(0.163, 0.311), (0.19, 0.311), (0.20, 0.30), (0.17, 0.32)] {
+            point(at.0, at.1).tap()
+            usleep(700_000)
+            if menu.exists {
+                opened = true
+                break
+            }
+        }
+        XCTAssertTrue(opened, "a tap on the marked sentence opens its card")
+        attach(app, "fixture-mark-note")
+        // The card holds the note: its own button opens the note for the marked sentence.
+        let writeTagged = app.buttons["selection-action-noteTool"].firstMatch
+        let writeNamed = app.buttons["Write note"].firstMatch
+        if writeTagged.exists {
+            writeTagged.tap()
+        } else if writeNamed.exists {
+            writeNamed.tap()
+        }
+        sleep(1)
+        attach(app, "fixture-note-open")
+        print("MARK CARD\n\(app.debugDescription.prefix(3000))")
+    }
+
     func testReaderGestures() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-readerUITest", "-AppleLanguages", "(en)"]

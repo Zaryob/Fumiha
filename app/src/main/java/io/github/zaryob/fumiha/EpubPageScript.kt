@@ -28,6 +28,12 @@ internal const val EPUB_SCREEN_SCRIPT =
 /** A page busy laying itself out answers late; after this long its ink is shown as it was before. */
 internal const val EPUB_SCREEN_WAIT_MS = 15_000L
 
+/** How long a new layout is given before its screens are counted again, so the row is not a step behind. */
+internal const val EPUB_SCREENS_SETTLE_MS = 600L
+
+/** How long between the further counts that catch an engine still re-counting after a new layout. */
+internal const val EPUB_SCREENS_RETRY_MS = 700L
+
 internal val EPUB_PAGE_SCRIPT = """
 (function(){
   if(window.__fumiha){window.__fumiha.settle();return;}

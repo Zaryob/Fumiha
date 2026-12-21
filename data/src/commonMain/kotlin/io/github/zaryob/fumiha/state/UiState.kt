@@ -65,6 +65,13 @@ data class CatalogView(
     val loading: Boolean = false,
     val hasSources: Boolean = false,
     val appVersion: String = "",
+    /**
+     * Whether removing a book from the library deletes it here, rather than hiding it so it can be
+     * brought back. The delete sheet asks in the words the platform's removal really does.
+     */
+    val removeDeletesBook: Boolean = false,
+    /** Whether the settings' sleep timer is honoured here; iOS leaves sleeping to the system. */
+    val supportsSleepTimer: Boolean = true,
 )
 /** Minutes the screen may be left untouched before it sleeps; 0 is off. Settings and the reader offer the same ones. */
 val screenSleepMinutes = listOf(0, 15, 30, 45, 60, 90)

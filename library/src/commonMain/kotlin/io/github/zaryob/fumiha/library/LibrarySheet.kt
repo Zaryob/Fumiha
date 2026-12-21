@@ -223,16 +223,29 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
             }
         }
         "del" -> {
-            val title = if (state.b("lib.select")) {
-                pluralStringResource(Res.plurals.lib_delete_books, state.ints("lib.sel").size, state.ints("lib.sel").size)
-            } else {
-                stringResource(Res.string.lib_delete_one, book?.t.orEmpty())
+            // A library that deletes must say so; one that only hides must not pretend it deletes.
+            val deletes = state.catalog?.removeDeletesBook == true
+            val count = if (state.b("lib.select")) state.ints("lib.sel").size else 1
+            val title = when {
+                deletes && count > 1 -> pluralStringResource(Res.plurals.lib_delete_books, count, count)
+                deletes -> stringResource(Res.string.lib_delete_one, book?.t.orEmpty())
+                count > 1 -> pluralStringResource(Res.plurals.lib_remove_books, count, count)
+                else -> stringResource(Res.string.lib_remove_one, book?.t.orEmpty())
             }
-            Sheet(title, close, modifier) {
+            Sheet(title, close, modifier, showClose = !deletes) {
                 if (!live) LibraryText(tr("Kitaplıktan kaldırmak dosyaya dokunmaz. Dosyayı silmek geri alınamaz ve klasörde yazma izni ister."))
+                if (live) {
+                    LibraryText(stringResource(if (deletes) Res.string.lib_delete_body else Res.string.lib_remove_body))
+                }
                 MirroredRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    T("Kitaplıktan kaldır", if (live) "catalog:hide" else "stub:Kitap kitaplıktan kaldırıldı", icon = "books")
-                    if (!live) T("Dosyayı sil", "stub:Dosya silindi", icon = "trash")
+                    when {
+                        !live -> {
+                            T("Kitaplıktan kaldır", "stub:Kitap kitaplıktan kaldırıldı", icon = "books")
+                            T("Dosyayı sil", "stub:Dosya silindi", icon = "trash")
+                        }
+                        deletes -> T("Sil", "catalog:delete", icon = "trash")
+                        else -> T("Kitaplıktan kaldır", "catalog:hide", icon = "books")
+                    }
                     T("Vazgeç", close)
                 }
             }

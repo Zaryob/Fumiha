@@ -8,6 +8,37 @@ import kotlin.test.assertTrue
 import kotlin.test.Test
 
 class ReducerTest {
+    @Test fun escapeClosesTheMenuThenTheSplitAndNeverTheBook() {
+        var state = initialCatalogState().update(
+            "screen" to "reader", "r.book" to 2, "r.page" to 7, "r.menu" to true, "r.split" to "ink",
+        )
+        val menuClosed = state.reduce("escape")
+        assertFalse(menuClosed.b("r.menu"))
+        assertEquals("ink", menuClosed.s("r.split"))
+        assertEquals("reader", menuClosed.s("screen"))
+        assertEquals(7, menuClosed.i("r.page"))
+
+        val splitClosed = menuClosed.reduce("escape")
+        assertNull(splitClosed.value("r.split"))
+        assertEquals("reader", splitClosed.s("screen"))
+        assertEquals(7, splitClosed.i("r.page"))
+
+        // Nothing open: Escape leaves the book exactly where it is.
+        val still = splitClosed.reduce("escape")
+        assertEquals("reader", still.s("screen"))
+        assertEquals(7, still.i("r.page"))
+    }
+
+    @Test fun escapeClosesAToolsCardBeforeTheMenu() {
+        val state = initialCatalogState().update(
+            "screen" to "reader", "r.book" to 2, "r.tool.mode" to "selection", "r.menu" to true,
+        )
+        val closed = state.reduce("escape")
+        assertNull(closed.value("r.tool.mode"))
+        assertTrue(closed.b("r.menu"))
+        assertEquals("reader", closed.s("screen"))
+    }
+
     @Test fun openingPenModeUsesTheSavedActivePreset() {
         val state = initialCatalogState().update(
             "r.pen.slot" to 2, "r.pen.presets.2.tool" to "marker",

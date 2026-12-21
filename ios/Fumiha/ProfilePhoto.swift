@@ -73,6 +73,8 @@ struct SyncedProfile: Sendable, Equatable {
     let photoHash: String
     let photo: String
     let updatedAt: Int64
+    /// Nil only for a file written before removal was stated; false means no photo was ever saved.
+    let photoRemoved: Bool?
 
     init(_ profile: SyncProfile) {
         name = profile.name
@@ -83,11 +85,12 @@ struct SyncedProfile: Sendable, Equatable {
         photoHash = profile.photoHash
         photo = profile.photo
         updatedAt = profile.updatedAt
+        photoRemoved = profile.photoRemoved?.boolValue
     }
 
     init(
         name: String, bio: String, genres: [String], current: String, accent: String,
-        photoHash: String, photo: String, updatedAt: Int64
+        photoHash: String, photo: String, updatedAt: Int64, photoRemoved: Bool? = false
     ) {
         self.name = name
         self.bio = bio
@@ -97,13 +100,15 @@ struct SyncedProfile: Sendable, Equatable {
         self.photoHash = photoHash
         self.photo = photo
         self.updatedAt = updatedAt
+        self.photoRemoved = photoRemoved
     }
 
     /// The same profile for the shared sync model.
     var kotlin: SyncProfile {
         SyncProfile(
             name: name, bio: bio, genres: genres, current: current, accent: accent,
-            photoHash: photoHash, photo: photo, updatedAt: updatedAt
+            photoHash: photoHash, photo: photo, updatedAt: updatedAt,
+            photoRemoved: photoRemoved.map { KotlinBoolean(bool: $0) }
         )
     }
 }

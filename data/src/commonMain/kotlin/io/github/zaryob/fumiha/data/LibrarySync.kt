@@ -98,9 +98,11 @@ data class SyncState(
  * decoding it. [updatedAt] is wall clock milliseconds, set when the profile or its photo was last
  * saved; it is what decides which device's profile stands. Zero means this device never saved one.
  *
- * A profile with no photo and a newer [updatedAt] means the photo was removed, and removes it on
- * the other device too. A profile is never written twice into the file: one base64 copy is the
- * whole cost, some tens of kilobytes.
+ * A photo is taken away only when [photoRemoved] says it was removed. No photo at all is not a
+ * removal: a device that saved a name and a bio without ever having a photo leaves the other
+ * device's photo where it is. A file written before removal was stated carries null, and is read
+ * the old way, so nothing that was already synced changes meaning. A profile is never written
+ * twice into the file: one base64 copy is the whole cost, some tens of kilobytes.
  */
 data class SyncProfile(
     val name: String = "",
@@ -113,6 +115,11 @@ data class SyncProfile(
     /** The 512x512 JPEG in base64, or empty when there is no photo. */
     val photo: String = "",
     val updatedAt: Long = 0L,
+    /**
+     * Whether the photo was removed on the device that saved this profile. Null means the file was
+     * written before removal was stated, which reads as a removal, as it always did.
+     */
+    val photoRemoved: Boolean? = null,
 ) {
     /** Whether this device ever saved a profile. */
     val edited: Boolean get() = updatedAt > 0L
@@ -141,6 +148,9 @@ data class SyncProfile(
             append(",\"photo\":")
             appendQuoted(photo)
         }
+        // Stated even when false: a reader that knows this key can tell "never had a photo" from a
+        // file written before removal was stated, and an older reader simply ignores it.
+        photoRemoved?.let { append(",\"photoRemoved\":").append(it) }
         append('}')
     }
 
@@ -155,6 +165,7 @@ data class SyncProfile(
             photoHash = fields["photoHash"] as? String ?: "",
             photo = fields["photo"] as? String ?: "",
             updatedAt = (fields["updatedAt"] as? Number)?.toLong() ?: 0L,
+            photoRemoved = fields["photoRemoved"] as? Boolean,
         )
     }
 }
@@ -214,13 +225,28 @@ fun mergeSync(local: SyncState, remote: SyncState, base: SyncState? = null): Syn
  * (no time, as a device that never edited it sends none) never writes over one that was. A tie
  * keeps what this device holds, so a file written by an older version, which carries no profile
  * at all, leaves this device's profile standing; [planSync] then writes it back to the cloud.
+ *
+ * The winning profile's words stand, but its silence about the photo is not a removal. When it
+ * says the photo is simply not there ([SyncProfile.photoRemoved] false), the other device's photo
+ * is kept, so saving a name on a new device never wipes the photo everywhere. Only an explicit
+ * removal, or a file from before removal was stated, takes the photo away.
  */
 fun mergeProfile(local: SyncProfile?, remote: SyncProfile?): SyncProfile? = when {
     remote == null -> local
     // Nothing worth carrying from the other side is not a profile.
     local == null -> remote.takeIf { it.edited || it.photo.isNotEmpty() }
-    remote.updatedAt > local.updatedAt -> remote
-    else -> local
+    remote.updatedAt > local.updatedAt -> remote.withPhotoOf(local)
+    else -> local.withPhotoOf(remote)
+}
+
+/** This profile's words with [other]'s photo, unless this profile removed its own. */
+private fun SyncProfile.withPhotoOf(other: SyncProfile?): SyncProfile {
+    if (photo.isNotEmpty() || photoHash.isNotEmpty()) return this
+    // False: no photo was ever saved here, so the other device's photo stays. Null: the file was
+    // written before removal was stated, and no photo then meant removed, as it still does.
+    if (photoRemoved != false) return this
+    if (other == null || other.photo.isEmpty()) return this
+    return copy(photo = other.photo, photoHash = other.photoHash)
 }
 
 fun mergeLibraries(local: LibraryBackup, remote: LibraryBackup, base: LibraryBackup? = null): LibraryBackup {

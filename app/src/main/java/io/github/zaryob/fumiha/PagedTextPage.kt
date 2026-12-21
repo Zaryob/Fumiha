@@ -322,6 +322,19 @@ private fun paginateWithStaticLayout(
     return pages.ifEmpty { listOf(0 until len) }
 }
 
+/**
+ * The part of [slice] a saved mark paints: its own locator range, so the same words standing
+ * elsewhere on the page stay plain; an old mark with no locator falls back to its first match.
+ */
+internal fun savedMarkRange(slice: String, sliceStart: Int, locator: String?, quote: String): IntRange? {
+    val saved = decodePagedOffset(locator)?.first
+    val hit = saved ?: slice.indexOf(quote, 0, ignoreCase = true).takeIf { it >= 0 }?.plus(sliceStart)
+        ?: return null
+    val start = (hit - sliceStart).coerceIn(0, slice.length)
+    val end = (hit + quote.length - sliceStart).coerceIn(0, slice.length)
+    return if (end > start) start until end else null
+}
+
 private fun buildPagedAnnotatedString(
     document: PagedTextDocument,
     slice: String,
@@ -346,31 +359,28 @@ private fun buildPagedAnnotatedString(
     for (mark in marks) {
         val quote = mark.target.text.trim()
         if (quote.isEmpty()) continue
-        var from = 0
-        while (true) {
-            val hit = slice.indexOf(quote, from, ignoreCase = true)
-            if (hit < 0) break
-            val style = if (mark.style == "strike") {
-                SpanStyle(textDecoration = TextDecoration.LineThrough)
-            } else if (mark.underline) {
-                SpanStyle(textDecoration = TextDecoration.Underline)
-            } else {
-                val bg = if (colorEnabled && mark.colorIndex in 0..3) {
-                    when (mark.colorIndex) {
-                        1 -> Color(0xFFB8CFE6)
-                        3 -> Color(0xFFE6BFD0)
-                        2 -> Color(0xFFBBD7C5)
-                        else -> Color(0xFFF2DE9B)
-                    }
-                } else {
-                    Color(0xFFD6D2C9)
+        // Only the saved range is painted. The same words can stand elsewhere on the page, and
+        // an old mark with no range falls back to its first match here, never to every match.
+        val range = savedMarkRange(slice, sliceStart, mark.target.locator, quote) ?: continue
+        val style = if (mark.style == "strike") {
+            SpanStyle(textDecoration = TextDecoration.LineThrough)
+        } else if (mark.underline) {
+            SpanStyle(textDecoration = TextDecoration.Underline)
+        } else {
+            val bg = if (colorEnabled && mark.colorIndex in 0..3) {
+                when (mark.colorIndex) {
+                    1 -> Color(0xFFB8CFE6)
+                    3 -> Color(0xFFE6BFD0)
+                    2 -> Color(0xFFBBD7C5)
+                    else -> Color(0xFFF2DE9B)
                 }
-                // The light letters of a night page are lost on a light ground; there they turn dark.
-                SpanStyle(background = bg, color = if (night) NIGHT_MARK_INK else Color.Unspecified)
+            } else {
+                Color(0xFFD6D2C9)
             }
-            addStyle(style, hit, hit + quote.length)
-            from = hit + quote.length
+            // The light letters of a night page are lost on a light ground; there they turn dark.
+            SpanStyle(background = bg, color = if (night) NIGHT_MARK_INK else Color.Unspecified)
         }
+        addStyle(style, range.first, range.last + 1)
     }
     val needle = focus?.text?.trim().orEmpty()
     if (needle.isNotEmpty() && (speaking || needle.length <= 200)) {

@@ -411,6 +411,8 @@ fun Sheet(
     title: String,
     closeAction: String,
     modifier: Modifier = Modifier,
+    /** A question that offers its own ways out may stand without the header's close. */
+    showClose: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -429,7 +431,7 @@ fun Sheet(
                 // Every sheet is headed as the notebooks' are; grey capitals were the faintest thing on it.
                 Text(tr(title), Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 2)
-                T("Kapat", closeAction)
+                if (showClose) T("Kapat", closeAction)
             }
         }
         content()

@@ -1149,8 +1149,7 @@ private fun ReaderPageLayout(
     }
 }
 
-/** A reading time as the status row and the progress panel show it: minutes, or hours and minutes. */
-@Composable
+/** A reading time as the status row and the progress panel show it: minutes, or hours and minutes. */@Composable
 internal fun readingTimeText(minutes: Int, guess: Boolean = false): String {
     // A guess is rounded as a person would say it: "about 4 h 30 min", not "4 h 37 min".
     val shown = if (!guess) minutes else if (minutes < 10) minutes else if (minutes < 60) (minutes + 2) / 5 * 5 else (minutes + 15) / 30 * 30
@@ -1158,6 +1157,19 @@ internal fun readingTimeText(minutes: Int, guess: Boolean = false): String {
     else if (shown % 60 == 0) stringResource(Res.string.reader_time_whole_hours, shown / 60)
     else stringResource(Res.string.reader_time_hours, shown / 60, shown % 60)
     return if (guess) stringResource(Res.string.reader_time_about, time) else time
+}
+
+/**
+ * Which screen of the chapter the status row counts, and how many there are. A flowing book is
+ * counted by the screens the person turns; until the engine says how many the chapter is laid out
+ * in, null means no count is shown, because the book's own positions do not match the turns.
+ */
+internal fun chapterScreensOf(
+    parts: Int, part: Int, page: Int, chapterStart: Int, chapterEnd: Int, flowing: Boolean,
+): Pair<Int, Int>? = when {
+    parts > 0 -> part.coerceIn(1, parts) to parts
+    flowing -> null
+    else -> (page - chapterStart + 1).coerceAtLeast(1) to (chapterEnd - chapterStart + 1).coerceAtLeast(1)
 }
 
 @Composable
@@ -1178,12 +1190,16 @@ private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean =
         val end = (chapters.getOrNull(index + 1)?.page ?: (count + 1)) - 1
         // Where a chapter is one page of the book, the platform says which of its own pages is shown.
         val parts = state.i("r.parts")
-        val at = if (parts > 0) state.i("r.part", 1) else (page - start + 1).coerceAtLeast(1)
-        val of = if (parts > 0) parts else (end - start + 1).coerceAtLeast(1)
+        val screens = chapterScreensOf(parts, state.i("r.part", 1), page, start, end, state.b("r.epub"))
         // Once the reader's pace in this book is known, how long the chapter still takes.
         val left = state.minutesLeftInChapter()?.let { readingTimeText(it, guess) }
-        if (left == null) stringResource(Res.string.reader_status_chapter, at, of)
-        else stringResource(Res.string.reader_status_chapter_left, at, of, left)
+        when {
+            // A flowing book that has not said its screens shows no count at all: the book's own
+            // positions move by more than one screen, and a count that does not match is a lie.
+            screens == null -> ""
+            left == null -> stringResource(Res.string.reader_status_chapter, screens.first, screens.second)
+            else -> stringResource(Res.string.reader_status_chapter_left, screens.first, screens.second, left)
+        }
     }
     val statusBg = when (state.readingBackground()) {
         "night" -> Color(0xFF121212)

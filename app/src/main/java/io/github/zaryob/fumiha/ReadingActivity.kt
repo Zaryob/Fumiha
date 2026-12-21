@@ -128,7 +128,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -922,6 +921,13 @@ class ReadingActivity : FragmentActivity() {
 
     private fun dispatchReaderKey(event: KeyEvent): Boolean {
         val state = model.state
+        // Escape closes what is open and stops there; it never leaves the book, as Back can.
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && event.action == KeyEvent.ACTION_DOWN &&
+            state.s("screen") == "reader" && model.document != null
+        ) {
+            model.dispatch("escape")
+            return true
+        }
         val reading = state.s("screen") == "reader" && model.document != null && !state.b("r.menu") &&
             // A selection's menu does not hold the page: turning it puts the menu away.
             state.s("r.tool.mode").let { it.isEmpty() || it == "selection" || it == "annotation" } &&
@@ -1889,7 +1895,7 @@ class ReadingActivity : FragmentActivity() {
     private fun EpubPage(document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
         if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return
-        var container by remember { mutableStateOf<FragmentContainerView?>(null) }
+        var container by remember { mutableStateOf<ReaderSwipeContainer?>(null) }
         var navigator by remember { mutableStateOf<EpubView?>(null) }
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
@@ -1938,10 +1944,22 @@ class ReadingActivity : FragmentActivity() {
             } else 0.0
             AndroidView(
                 factory = { context ->
-                    FragmentContainerView(context).apply {
+                    ReaderSwipeContainer(context).apply {
                         id = View.generateViewId()
                         isFocusableInTouchMode = true
                         descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                        // A swipe turns as it does on iOS, chapter ends included; an open menu closes first.
+                        onSwipe = { direction ->
+                            val now = model.state
+                            when {
+                                now.b("r.menu") -> dispatch("zone:4")
+                                now.readerTouchEnabled() -> dispatch("turn:${swipeTurn(direction, now.rightToLeft)}")
+                            }
+                        }
+                        swipeAllowed = {
+                            val now = model.state
+                            now.s("r.sel").isEmpty() && now.s("r.tool.mode").isEmpty() && !now.b("r.pen.on")
+                        }
                     }.also { container = it }
                 },
                 modifier = Modifier
@@ -2014,7 +2032,11 @@ class ReadingActivity : FragmentActivity() {
                             target == null || !model.goEpub(target)
                         },
                         showFootnote = model::showFootnote,
-                        onPageChanged = { layEpubLines(document) },
+                        onPageChanged = {
+                            layEpubLines(document)
+                            // The engine laid the chapter in another number of screens; count anew.
+                            model.onEpubPageChanged(document)
+                        },
                         onPageLoaded = {
                             layEpubLines(document)
                             opening?.let(model::settleEpubPlace)

@@ -527,8 +527,11 @@ internal fun SplitPane(
                 val page = state.i("r.compare.page", 1)
                 val total = state.i("r.compare.total")
                 if (total > 0) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Laid side by side or three panels deep, the pane can be too narrow for one
+                    // line: the bar wraps, so no label is cut short.
+                    FlowRow(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         B("left", stringResource(Res.string.reader_compare_previous), "compareTurn:-1", disabled = page == 1, io = true)
                         PageNumber(page, total, stringResource(Res.string.reader_compare_page), "compareJump")
                         Caption("/ $total")

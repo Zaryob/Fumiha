@@ -34,6 +34,29 @@ struct FumihaApp: App {
             }
             return bridge
         }
+        if ProcessInfo.processInfo.arguments.contains("-readerUITestFixture"),
+           let path = ProcessInfo.processInfo.environment["FUMIHA_FIXTURE_EPUB"] {
+            // A real EPUB from the test fixtures, copied into the simulator's container by the test
+            // host: the reader opens it as any imported book, not as a generated stand-in.
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let store = BookStore(root: root.appending(path: "Books"))
+            let prefs = UserDefaults(suiteName: "FumihaReaderUITests")!
+            prefs.removePersistentDomain(forName: "FumihaReaderUITests")
+            let bridge = FumihaIosBridge(store: store, defaults: prefs)
+            Task { @MainActor in
+                guard FileManager.default.fileExists(atPath: path) else { return }
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                _ = try await store.importBook(from: URL(fileURLWithPath: path))
+                bridge.refreshCatalog()
+                for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+                    try await Task.sleep(for: .milliseconds(30))
+                }
+                if let book = bridge.controller.currentState().books.first {
+                    bridge.controller.dispatch(action: "open:\(book.id)")
+                }
+            }
+            return bridge
+        }
         if ProcessInfo.processInfo.arguments.contains("-readerUITestFlow") {
             let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
             let store = BookStore(root: root.appending(path: "Books"))

@@ -29,6 +29,12 @@
         <item quantity="other">%1$d冊を削除</item>
     </plurals>
     <string name="lib_delete_one">「%1$s」を削除しますか？</string>
+    <plurals name="lib_remove_books">
+        <item quantity="other">%1$d冊をライブラリから外す</item>
+    </plurals>
+    <string name="lib_remove_one">「%1$s」をライブラリから外しますか？</string>
+    <string name="lib_delete_body">この本の読書位置、ハイライト、メモ、手書きも削除されます。ノートは残ります。この操作は取り消せません。</string>
+    <string name="lib_remove_body">本はライブラリから外れ、あとで「設定」から戻せます。</string>
     <plurals name="lib_page_count">
         <item quantity="other">%1$dページ</item>
     </plurals>

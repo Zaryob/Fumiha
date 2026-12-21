@@ -61,6 +61,7 @@ import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.screenSleepMinutes
 import io.github.zaryob.fumiha.state.CatalogNoteKind
 import io.github.zaryob.fumiha.state.CatalogNoteResult
+import io.github.zaryob.fumiha.state.CatalogView
 import io.github.zaryob.fumiha.state.CatalogReadingStats
 import io.github.zaryob.fumiha.state.DictionarySource
 import io.github.zaryob.fumiha.core.ui.CardShape
@@ -534,6 +535,15 @@ private fun profileCategory(state: UiState) = SettingsCategory(
     ),
 )
 
+/**
+ * Whether the "Removed books" row belongs here: only a library that hides its books has books to
+ * bring back. A reader whose removal is final must not be offered a button that does nothing.
+ */
+internal fun showsRemovedBooks(catalog: CatalogView?): Boolean = catalog?.removeDeletesBook != true
+
+/** Whether the sleep timer is honoured here; a platform that leaves sleeping to the system shows no row. */
+internal fun showsSleepTimer(catalog: CatalogView?): Boolean = catalog?.supportsSleepTimer != false
+
 @Composable
 private fun settingsCategories(state: UiState): List<SettingsCategory> = if (state.catalog != null) listOf(
     profileCategory(state),
@@ -547,7 +557,11 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
         add(SettingEntry(stringResource(Res.string.catalog_calibre), control = button(stringResource(Res.string.catalog_browse), "openCalibre")))
         add(SettingEntry("Kitaplığı yenile", control = button("Yenile", "catalog:refresh")))
         add(SettingEntry("Açılışta klasörleri tara", control = toggle("opt.autoScan")))
-        add(SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")))
+        // Only a library that hides its books has books to bring back; a reader whose removal is
+        // final must not be offered a button that does nothing.
+        if (showsRemovedBooks(state.catalog)) {
+            add(SettingEntry("Kaldırılan kitaplar", control = button("Geri getir", "catalog:restore")))
+        }
     }),
     SettingsCategory("Okuma görünümü", listOf(
         SettingEntry("Yazı boyutu", tr("Okuma panelindeki ayarla aynıdır"), number("r.f.size", 12.0, 36.0, 1.0)),
@@ -571,39 +585,42 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             toggle("opt.exitConfirm"),
         ),
     )),
-    SettingsCategory("Ekran ve yenileme", listOf(
-        SettingEntry(
+    SettingsCategory("Ekran ve yenileme", buildList {
+        add(SettingEntry(
             "Düğme etiketleri",
             tr("Kapalıyken bilinen eylemler yalnız ikonla gösterilir; uzun basınca adı görünür"),
             options("labels", "auto" to "Yalnız ikon", "all" to "İkon + etiket"),
-        ),
-        SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")),
-        SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)", "fast" to "Hızlı")),
-        SettingEntry(
+        ))
+        add(SettingEntry("Renkli e-ink", tr("Cihazdan algılanır; kalem, vurgu ve kapak renklerini açar"), toggle("color")))
+        add(SettingEntry("Yenileme modu", tr("Kalite ile hız arasında"), options("r.rf.mode", "normal" to "Normal", "regal" to "Kalite (Regal)", "fast" to "Hızlı")))
+        add(SettingEntry(
             "Tam yenileme sıklığı",
             tr("Kaç sayfada bir"),
             options("r.rf.every", "0" to stringResource(Res.string.catalog_device_refresh_default), "1" to "1", "3" to "3", "5" to "5",
                 "10" to "10", "20" to "20", "30" to "30", "50" to "50"),
-        ),
-        SettingEntry("Okurken ekranı açık tut", tr("Kitap açıkken ekran kendiliğinden kararmaz"), toggle("opt.awake")),
-        SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")),
-        SettingEntry(
+        ))
+        add(SettingEntry("Okurken ekranı açık tut", tr("Kitap açıkken ekran kendiliğinden kararmaz"), toggle("opt.awake")))
+        add(SettingEntry("Hareketi azalt", tr("Geçişler ve kayan öğeler durur. E-ink ekranda hareket zaten kapalıdır."), toggle("opt.reduceMotion")))
+        add(SettingEntry(
             "Sayfa çevirme hareketi",
             control = options("r.turnAnim", "none" to tr("Yok"), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
-        ),
-        SettingEntry(
-            "Uyku zamanlayıcısı",
-            tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"),
-            options("opt.sleep", *screenSleepMinutes.map { "$it" to if (it == 0) "Kapalı" else "$it dk" }.toTypedArray()),
-        ),
-        SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")),
-        SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")),
-        SettingEntry(
+        ))
+        // A row is only shown where the timer is honoured; iOS leaves sleeping to the system.
+        if (showsSleepTimer(state.catalog)) {
+            add(SettingEntry(
+                "Uyku zamanlayıcısı",
+                tr("Bu süre boyunca dokunulmazsa ışık söner ve cihaz uykuya bırakılır"),
+                options("opt.sleep", *screenSleepMinutes.map { "$it" to if (it == 0) "Kapalı" else "$it dk" }.toTypedArray()),
+            ))
+        }
+        add(SettingEntry("Durum çubuğu", tr("Saat, pil, bölüm, ilerleme, kalan süre"), toggle("r.status")))
+        add(SettingEntry("Hızlı çubuk", tr("Kalem, silgi, hareketler ve en çok 10 kısayol"), toggle("r.quick")))
+        add(SettingEntry(
             "Hızlı çubuk düğmeleri",
             pluralStringResource(Res.plurals.lib_shortcut_count, state.strings("r.qb").size, state.strings("r.qb").size),
             button("Düzenle", "go:qbset"),
-        ),
-    )),
+        ))
+    }),
     SettingsCategory("Sesli okuma", listOf(
         SettingEntry("Hız", control = number("r.speed", 0.5, 3.0, 0.1)),
         SettingEntry("Ses", voiceLabel(state), button("Değiştir", "ttsVoices")),

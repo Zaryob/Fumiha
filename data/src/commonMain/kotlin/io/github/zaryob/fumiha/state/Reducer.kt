@@ -67,6 +67,9 @@ internal class Reducer(private var state: UiState) {
                 save("r.tocPage", 0)
             }
             "back" -> back()
+            // A keyboard's Escape closes what is open: a panel, a search, the contents, the menu,
+            // then the split. It never leaves the book, unlike Back.
+            "escape" -> escape()
             // The profile edits a draft first, so leaving without saving changes nothing.
             "profileEdit" -> startProfileEdit()
             "profileSave" -> saveProfile()
@@ -622,8 +625,7 @@ internal class Reducer(private var state: UiState) {
             .forEach { (key, value) -> save("r.$key", value) }
     }
 
-    private fun back() {
-        when {
+    private fun back() {        when {
             reader && !flag("r.err") -> when {
                 flag("r.exitConfirm") -> save("r.exitConfirm", false)
                 flag("r.live.open") -> save("r.live.open", false)
@@ -669,6 +671,37 @@ internal class Reducer(private var state: UiState) {
         }
     }
 
+    /** Escape closes what is open and stops there; the book itself is never left. */
+    private fun escape() {
+        when {
+            reader && !flag("r.err") -> when {
+                flag("r.exitConfirm") -> save("r.exitConfirm", false)
+                flag("r.live.open") -> save("r.live.open", false)
+                text("r.tool.mode").isNotEmpty() -> save("r.tool.mode", null)
+                text("r.sel").isNotEmpty() -> save("r.sel", null)
+                text("r.more").isNotEmpty() -> save("r.more", null)
+                text("r.panel").isNotEmpty() -> save("r.panel", null)
+                flag("r.menu") -> save("r.menu", false)
+                flag("r.ttsOptions") -> save("r.ttsOptions", false)
+                int("r.pdf.grid") > 1 -> save("r.pdf.grid", 1)
+                flag("r.pen.on") -> {
+                    save("r.pen.on", false)
+                    save("r.pen.sub", null)
+                }
+                text("r.split").isNotEmpty() -> save("r.split", null)
+                else -> Unit
+            }
+            lib -> when {
+                text("sheet").isNotEmpty() -> save("sheet", null)
+                flag("lib.select") -> selectBooks()
+                else -> Unit
+            }
+            text("screen") == "notes" && text("sheet").isNotEmpty() -> save("sheet", null)
+            text("screen") == "notes" && text("notes.menu").isNotEmpty() -> save("notes.menu", null)
+            else -> Unit
+        }
+    }
+
     /** Copies the saved profile into the draft the edit fields write to. */
     private fun startProfileEdit() {
         val genres = list("profile.genres").filterIsInstance<String>().take(PROFILE_GENRE_LIMIT)
@@ -692,8 +725,16 @@ internal class Reducer(private var state: UiState) {
         save("profile.accent", profileAccent(text("profile.draft.accent")))
         save("profile.genres", normalizedProfileGenres(list("profile.draft.genres").filterIsInstance<String>()))
         val savedRev = int("profile.photoRev")
+        val beforePhoto = text("profile.photo")
         val nextPhoto = text("profile.draft.photo")
         save("profile.photo", nextPhoto)
+        // Say plainly whether the photo was taken away. A profile saved with no photo and none
+        // removed keeps saying "not removed", so a sync does not read silence as a removal.
+        save("profile.photoRemoved", when {
+            nextPhoto.isNotEmpty() -> false
+            beforePhoto.isNotEmpty() -> true
+            else -> flag("profile.photoRemoved")
+        })
         // A new photo bumps the revision so its loader reloads; removing one clears both keys.
         if (int("profile.draft.photoRev") != savedRev) {
             save("profile.photoRev", if (nextPhoto.isEmpty()) 0 else savedRev + 1)

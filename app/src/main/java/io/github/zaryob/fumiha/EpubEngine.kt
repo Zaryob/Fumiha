@@ -13,6 +13,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commitNow
 import io.github.zaryob.fumiha.state.UiState
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
@@ -39,6 +40,45 @@ internal typealias EpubPlace = Locator
 
 /** The number the place is counted by in the book, from 1. */
 internal val EpubPlace.position: Int? get() = locations.position
+
+/**
+ * What the chapter in view measures: the view's width and height, the whole of its scroll, and how
+ * far into it the view stands. Which of those is a screen is not the page's to guess: the reader
+ * knows whether the book runs in vertical lines, and that is what [screenCount] is told.
+ */
+private const val SCREEN_COUNT_SCRIPT = """
+(function () {
+  var d = document.scrollingElement || document.documentElement;
+  return [window.innerWidth || 0, window.innerHeight || 0,
+          d.scrollWidth || 0, d.scrollHeight || 0,
+          window.scrollX || 0, window.scrollY || 0].join(',');
+})()
+"""
+
+/** A chapter with more screens than this is not a laid-out chapter; the measure went wrong. */
+internal const val SCREEN_COUNT_LIMIT = 10_000
+
+/**
+ * Which of the chapter's screens the view is on, and how many there are, from what the page
+ * measures. One turn is one screen: in two columns lying across, that is the whole width of the
+ * view, not one column. Every book is turned across, a book in vertical lines included, where the
+ * place runs leftwards and the scroll is negative. Null when there is nothing to measure yet.
+ */
+internal fun screenCount(width: Int, scrollWidth: Int, scrollX: Int): Pair<Int, Int>? {
+    if (width <= 0 || scrollWidth <= 0) return null
+    val total = (scrollWidth + width - 1) / width
+    if (total !in 1..SCREEN_COUNT_LIMIT) return null
+    val screen = (abs(scrollX) + width / 2) / width + 1
+    return screen.coerceIn(1, total) to total
+}
+
+/** The same answer, read from what [SCREEN_COUNT_SCRIPT] wrote: width, height, scroll width, scroll height, x, y. */
+internal fun screenCountOf(raw: String?): Pair<Int, Int>? {
+    val parts = raw?.trim()?.trim('"')?.split(',') ?: return null
+    if (parts.size != 6) return null
+    val values = parts.map { it.trim().toIntOrNull() ?: return null }
+    return screenCount(width = values[0], scrollWidth = values[2], scrollX = values[4])
+}
 
 /** The file of the book the place stands in. */
 internal val EpubPlace.file: String get() = href.toString()
@@ -104,7 +144,11 @@ internal class EpubTap(val x: Float, val y: Float, val width: Int, val height: I
  * the one in view. Nothing else in the reader holds the EPUB engine's own view.
  */
 @OptIn(ExperimentalReadiumApi::class)
-internal class EpubView private constructor(private val fragment: EpubNavigatorFragment) {
+internal class EpubView private constructor(
+    private val fragment: EpubNavigatorFragment,
+    /** The page of the chapter the engine last laid out, from zero, and how many it laid it in. */
+    private val enginePages: IntArray,
+) {
     private var markTaps: DecorableNavigator.Listener? = null
 
     /** Whether a chapter has been laid out in the view yet. */
@@ -130,6 +174,22 @@ internal class EpubView private constructor(private val fragment: EpubNavigatorF
 
     /** The place of the first element the page shows. */
     suspend fun firstVisiblePlace(): EpubPlace? = fragment.firstVisibleElementLocator()
+
+    /**
+     * Which of the chapter's screens is in view, and how many screens it is laid out in now, as the
+     * person turns them. A book the engine lays out itself is counted by its own pagination, which
+     * counts one turn as one screen, two columns lying across included; a book in vertical lines,
+     * which the reader pages itself, is measured. [measured] asks the page itself, for a layout the
+     * engine has not counted again yet. Null until the chapter has been laid out.
+     */
+    suspend fun screens(vertical: Boolean, measured: Boolean = false): Pair<Int, Int>? {
+        if (!vertical && !measured) {
+            val at = enginePages[0]
+            val total = enginePages[1]
+            if (total in 1..SCREEN_COUNT_LIMIT && at in 0 until total) return (at + 1) to total
+        }
+        return screenCountOf(evaluateJavascript(SCREEN_COUNT_SCRIPT))
+    }
 
     suspend fun selection(): EpubSelection? = fragment.currentSelection()?.let { EpubSelection(it.locator, it.rect) }
     fun clearSelection() = fragment.clearSelection()
@@ -206,6 +266,8 @@ internal class EpubView private constructor(private val fragment: EpubNavigatorF
             onPageLoaded: () -> Unit,
         ): EpubView {
             var shown: EpubView? = null
+            // The engine's own count of the chapter's screens, before anyone else's measure.
+            val enginePages = intArrayOf(-1, 0)
             val config = EpubNavigatorFragment.Configuration(
                 shouldApplyInsetsPadding = false,
                 selectionActionModeCallback = selectionMenu,
@@ -243,7 +305,11 @@ internal class EpubView private constructor(private val fragment: EpubNavigatorF
                     }
                 },
                 paginationListener = object : EpubNavigatorFragment.PaginationListener {
-                    override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) = onPageChanged()
+                    override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) {
+                        enginePages[0] = pageIndex
+                        enginePages[1] = totalPages
+                        onPageChanged()
+                    }
 
                     override fun onPageLoaded() {
                         shown?.pageLoaded = true
@@ -253,7 +319,7 @@ internal class EpubView private constructor(private val fragment: EpubNavigatorF
                 configuration = config,
             )
             val fragment = factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment
-            return EpubView(fragment).also {
+            return EpubView(fragment, enginePages).also {
                 shown = it
                 manager.commitNow(allowStateLoss = true) { add(container, fragment) }
             }

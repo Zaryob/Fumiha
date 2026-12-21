@@ -1175,7 +1175,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             accent: state.s(path: "profile.accent", default: "amber"),
             photoHash: data.map(profilePhotoHash) ?? "",
             photo: data?.base64EncodedString() ?? "",
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            photoRemoved: state.b(path: "profile.photoRemoved", default: false)
         )
     }
 
@@ -1203,6 +1204,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "profile.photo": applied.photo,
                 "profile.photoRev": applied.rev,
                 "profile.updatedAt": merged.updatedAt,
+                // A file from before removal was stated says it by having no photo at all.
+                "profile.photoRemoved": merged.photoRemoved ?? merged.photo.isEmpty,
             ]
         ))
         persistPreferences()
@@ -1367,6 +1370,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
 
+        host.flowWebView.onMarkTap = { [weak self, weak host] id in
+            guard let self, let host, host === self.activeHostView, !host.flowWebView.isHidden else { return }
+            _ = self.handleAnnotationAction(
+                command: "annotationInspect", payload: id, state: self.controller.currentState()
+            )
+        }
+
         host.onTap = { [weak self] point, size in
             guard let self, size.width > 0, size.height > 0 else { return }
             let state = self.controller.currentState()
@@ -1464,6 +1474,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             verticalRTL: verticalRTL,
             twoPageSpread: twoPageSpread(state: state, verticalRTL: verticalRTL, size: pageSize(host))
         )
+        let flowStart = pendingFlowStart.flatMap { $0.page == page ? $0.at : nil }
+        if flowStart != nil { pendingFlowStart = nil }
         host.update(
             openedDocument: doc,
             bookId: bookId,
@@ -1471,7 +1483,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             regionIndex: currentRegionIndex,
             options: options,
             flowStyle: flowStyle,
-            flowStart: chapterPlace(page: Int(page)),
+            flowStart: flowStart ?? chapterPlace(page: Int(page)),
             isSyncingPage: &isSyncingPage
         )
         host.showHighlights(selection: pdfSelection, speech: speechTarget)
@@ -2154,7 +2166,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "saveDefaultAppearance":
             persistGlobalDefaults(from: state)
-            showMessage("Varsayılan görünüm kaydedildi.")
+            showMessage(String(localized: "Default appearance saved."))
             return true
 
         case "resetBookAppearance":
@@ -2173,7 +2185,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                     "r.pdf.folderProfile": true,
                 ]))
-                showMessage("Klasör PDF görünümü kaydedildi.")
+                showMessage(String(localized: "Folder PDF appearance saved."))
             }
             return true
 
@@ -2252,7 +2264,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "pdfOcr":
             guard let source = pdfTextSource else {
-                showMessage("OCR sadece PDF sayfalarında çalışır.")
+                showMessage(String(localized: "OCR works on PDF pages only."))
                 return true
             }
             controller.showOcr()
@@ -2265,7 +2277,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
         case "pdfOcrScanPage":
             guard pdfTextSource != nil else {
-                showMessage("OCR sadece PDF sayfalarında çalışır.")
+                showMessage(String(localized: "OCR works on PDF pages only."))
                 return true
             }
             let currentPage = max(1, Int(state.i(path: "r.page", default: 1)))
@@ -2359,6 +2371,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             if command == "jump" || command == "ch" { currentRegionIndex = 0 }
             controller.reduceAction(action: action)
+            if command == "jump" || command == "ch" {
+                rememberJump(from: state)
+            } else if command == "backpos" {
+                forgetJump()
+            }
             if controller.currentState().b(path: "r.tts", default: false) != speaker.active { toggleSpeech() }
             persistAndSyncReaderState()
             return true
@@ -2721,6 +2738,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "deleteShelf":
             if let shelfId = Int64(arg) {
                 try? store.deleteShelf(id: shelfId)
+                // The shelf is gone, so its sheet must go with it. Leaving it open would show the
+                // shelf that took its place in the list, and a second tap would delete that one.
+                controller.reduceAction(action: "set:lib.shelf:null")
+                controller.reduceAction(action: "set:lib.page:0")
+                controller.reduceAction(action: "sheet:")
                 refreshCatalog()
             }
             return true
@@ -2740,7 +2762,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             return true
 
-        case "hide":
+        case "delete":
+            // The delete sheet's word for removal: the book and its own marks go for good, while
+            // its notebooks and their quotes stay. The file this app keeps is removed too.
             for id in targetUiIds(in: state) {
                 if let book = bookById[id] {
                     try? store.remove(book)
@@ -2751,6 +2775,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 controller.reduceAction(action: "selend")
             }
             refreshCatalog()
+            return true
+
+        case "hide":
+            // A library that hides its books keeps them and their marks for a later bring-back, as
+            // Android does. iOS removes a book for good, so the sheet's word is "delete" here.
+            controller.reduceAction(action: "sheet:")
             return true
 
         case "exportBackup":
@@ -2921,6 +2951,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             refreshStudyNotebooks(preferredActiveId: payload.isEmpty ? nil : payload)
             let resolved = controller.currentState().s(path: "notes.active", default: "")
             if !resolved.isEmpty {
+                // A notebook picked while a book is open becomes that book's, to open again from it.
+                if state.s(path: "screen", default: "") == "reader", let book = bookById[activeBookUiId] {
+                    defaults.set(resolved, forKey: bookNotebookKey(book))
+                }
                 openNotebookInMain(resolved, reload: false)
             }
             return true
@@ -2943,6 +2977,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             controller.reduceAction(action: "noteOpen:\(targetId)")
             refreshStudyNotebooks(preferredActiveId: targetId)
             openNotebookInMain(targetId, reload: false)
+            // The book keeps the notebook it was opened with.
+            if let activeBook { defaults.set(targetId, forKey: bookNotebookKey(activeBook)) }
             return true
 
         case "noteAddEntry":
@@ -3253,7 +3289,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
         }
         guard !exportViews.isEmpty else {
-            showMessage("Bu defterde dışa aktarılacak kayıt yok.")
+            showMessage(String(localized: "There is nothing in this notebook to export."))
             return
         }
         let filename = ReaderNotesExporter.studyNotebookFilename(title: notebook.title, format: format)
@@ -3293,9 +3329,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return id
     }
 
-    private func ensureBookNotebookId(in db: CatalogDatabase, book: Book?, state: UiState, nowMs: Int64) -> String {
+    func ensureBookNotebookId(in db: CatalogDatabase, book: Book?, state: UiState, nowMs: Int64) -> String {
         if let book, let existing = try? db.studyNotebooks(binned: false).first(where: { $0.bookId == book.id }) {
             return existing.id
+        }
+        // A notebook the book used before is the book's own even when it was made on its own.
+        if let book, let remembered = defaults.string(forKey: bookNotebookKey(book)),
+           (try? db.studyNotebooks(binned: false).contains(where: { $0.id == remembered })) == true {
+            return remembered
         }
         let active = state.s(path: "notes.active", default: "")
         if !active.isEmpty, (try? db.studyNotebooks(binned: false).contains(where: { $0.id == active })) == true {
@@ -3316,6 +3357,31 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     // MARK: - Reader Layouts & Comparison
+
+    /// A jump from contents, search or a note leaves the page it was made from, so "Go back" can
+    /// return there. Turning a page is not a jump and writes nothing.
+    private func rememberJump(from before: UiState) {
+        let now = controller.currentState()
+        let page = before.i(path: "r.page", default: 1)
+        guard now.s(path: "screen", default: "") == "reader",
+              now.i(path: "r.page", default: 1) != page else { return }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
+            "r.prev": page,
+            "r.canReturn": true,
+            "r.canForward": false,
+        ]))
+    }
+
+    /// "Go back" was taken, so there is nowhere else to go back to until another jump.
+    private func forgetJump() {
+        let now = controller.currentState()
+        guard now.b(path: "r.canReturn", default: false) else { return }
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
+            "r.canReturn": false,
+            // No step forward is kept after going back, so the row offers none that would do nothing.
+            "r.canForward": false,
+        ]))
+    }
 
     private func handleReaderCommand(payload: String, state: UiState) -> Bool {
         let sub = payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? payload
@@ -3456,6 +3522,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard let book = bookById[activeBookUiId],
               let saved = defaults.dictionary(forKey: placeKey(book)), saved["page"] as? Int == page else { return nil }
         return saved["at"] as? Double
+    }
+
+    /// Where a chapter must open for a jump to a note: a share of its text, kept until that page shows.
+    private var pendingFlowStart: (page: Int32, at: Double)?
+
+    /// How far into a chapter a note's sentence lies, as a share of the chapter's text, so the
+    /// chapter opens at the sentence and not at its first screen. Nil when there is nothing to
+    /// divide: a chapter with no text, or an offset the note never had.
+    nonisolated static func flowStartShare(offset: Int, letters: Int) -> Double? {
+        guard offset >= 0, letters > 0 else { return nil }
+        return min(0.999, Double(offset) / Double(letters))
     }
 
     /// A chapter is one page of the book, and the web view lays it out in screens of its own.
@@ -3717,6 +3794,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "profile.photo": state.s(path: "profile.photo", default: ""),
             "profile.photoRev": Int(state.i(path: "profile.photoRev", default: 0)),
             "profile.updatedAt": state.l(path: "profile.updatedAt", default: 0),
+            "profile.photoRemoved": state.b(path: "profile.photoRemoved", default: false),
             "labels": state.b(path: "labels", default: false),
             "lib.view": state.s(path: "lib.view", default: "cover"),
             "lib.sort": state.s(path: "lib.sort", default: "recent"),
@@ -3827,12 +3905,28 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 payload["r.customThemes.\(slot)"] = encoded
             }
         }
+        // "This book" changes only this book. Its look is kept in the book's own record above; the
+        // defaults every other book without a saved look falls back on must stay as they were.
+        if state.s(path: "r.scope", default: "all") == "book" {
+            for key in Self.appearanceKeys { payload.removeValue(forKey: key) }
+        }
         defaults.set(payload, forKey: Self.prefsStorageKey)
     }
 
     private static let globalDefaultsKey = "fumiha.global.appearance.v1"
 
+    /// Every key the look panel can change, so a book can hold its own and the defaults stay whole.
+    private static let appearanceKeys: [String] = [
+        "r.theme", "r.f.size", "r.f.family", "r.f.weight", "r.f.line",
+        "r.f.margin", "r.f.marginTop", "r.f.marginBottom",
+        "r.a.align", "r.a.cols", "r.a.hyph", "r.a.indent", "r.a.para", "r.a.letter",
+        "r.a.nopub", "r.a.noruby", "r.a.head", "r.a.dark", "r.a.light", "r.a.mode", "r.a.dir",
+        "r.bg", "r.bgBeforeNight", "r.night", "r.hlc", "r.a.enc",
+    ]
+
     private func bookAppearanceKey(_ book: Book) -> String { "fumiha.book.appearance.v1.\(book.id)" }
+    /// The notebook last used with a book, so the same one opens from it again, as on Android.
+    private func bookNotebookKey(_ book: Book) -> String { "fumiha.book.notebook.v1.\(book.id)" }
     private func pdfFolderKey(_ book: Book) -> String {
         let dir = (book.filename as NSString).deletingLastPathComponent
         return "fumiha.pdf.folder.v1.\(dir.isEmpty ? book.format : dir)"
@@ -3888,23 +3982,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard state.s(path: "screen", default: "") == "reader",
               state.s(path: "r.scope", default: "all") == "book",
               let book = bookById[activeBookUiId] else { return }
-        let profile: [String: Any] = [
-            "r.f.size": state.n(path: "r.f.size", default: 19.0),
-            "r.f.family": state.s(path: "r.f.family", default: "serif"),
-            "r.f.weight": state.n(path: "r.f.weight", default: 400.0),
-            "r.f.line": state.n(path: "r.f.line", default: 1.55),
-            "r.f.margin": state.n(path: "r.f.margin", default: 56.0),
-            "r.f.marginTop": state.n(path: "r.f.marginTop", default: 28.0),
-            "r.f.marginBottom": state.n(path: "r.f.marginBottom", default: 28.0),
-            "r.a.align": state.s(path: "r.a.align", default: "left"),
-            "r.a.hyph": state.b(path: "r.a.hyph", default: false),
-            "r.a.indent": state.n(path: "r.a.indent", default: 0.0),
-            "r.a.para": state.n(path: "r.a.para", default: 0.6),
-            "r.a.letter": state.n(path: "r.a.letter", default: 0.0),
-            "r.a.nopub": state.b(path: "r.a.nopub", default: false),
-            "r.bg": state.s(path: "r.bg", default: "doc"),
-            "r.night": state.b(path: "r.night", default: false),
-        ]
+        var profile: [String: Any] = [:]
+        for key in Self.appearanceKeys {
+            if let value = state.value(path: key) { profile[key] = value }
+        }
         defaults.set(profile, forKey: bookAppearanceKey(book))
     }
 
@@ -3954,7 +4035,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             notebookText: notebookText,
             selectedIds: options.selectedIds
         ) else {
-            showMessage("Dışa aktarılacak vurgu veya not yok.")
+            showMessage(String(localized: "There are no highlights or notes to export."))
             return
         }
         let format = ["pdf", "md", "txt"].contains(state.s(path: "opt.exp", default: "pdf"))
@@ -3988,7 +4069,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 mode: .exportFile(tempURL.deletingLastPathComponent())
             )
         } catch {
-            showMessage("Notlar dışa aktarılamadı: \(error.localizedDescription)")
+            showMessage(String(localized: "The notes could not be exported: \(error.localizedDescription)"))
         }
     }
 
@@ -3998,7 +4079,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let inkBySlot = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
         let title = book.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? book.filename : book.title
         guard let pdfData = ReaderNotesExporter.renderInkPdfData(title: title, inkBySlot: inkBySlot) else {
-            showMessage("Dışa aktarılacak el yazısı yok.")
+            showMessage(String(localized: "There is no handwriting to export."))
             return
         }
         let filename = ReaderNotesExporter.inkPdfFilename(book: book)
@@ -4013,7 +4094,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 mode: .exportFile(tempDir)
             )
         } catch {
-            showMessage("El yazısı PDF dışa aktarılamadı: \(error.localizedDescription)")
+            showMessage(String(localized: "The handwriting PDF could not be exported: \(error.localizedDescription)"))
         }
     }
 
@@ -4659,9 +4740,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                         ]
                     ))
                     persistAndSyncReaderState()
-                    showMessage("Yazı tipi eklendi: \(family.name)")
+                    showMessage(String(localized: "Font added: \(family.name)"))
                 } catch {
-                    showMessage("Yazı tipi dosyası açılamadı: \(error.localizedDescription)")
+                    showMessage(String(localized: "The font file could not be opened: \(error.localizedDescription)"))
                 }
             }
 
@@ -4674,7 +4755,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "exportedFileName": exported.lastPathComponent,
                     "exportedFileMime": mime,
                 ]))
-                showMessage("Kaydedildi: \(exported.lastPathComponent)")
+                showMessage(String(localized: "Saved: \(exported.lastPathComponent)"))
             }
             try? FileManager.default.removeItem(at: tempDir)
 
@@ -4695,7 +4776,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 case let .needsPdfPageChoice(path, displayName, pageCount):
                     self.controller.notifyPendingPdfTemplate(handle: path, displayName: displayName, pageCount: Int32(pageCount))
                 case .failed:
-                    self.showMessage("Şablon içe aktarılamadı.")
+                    self.showMessage(String(localized: "The template could not be imported."))
                 }
             }
 
@@ -5039,7 +5120,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "annotationGo":
             guard let row = annotations.first(where: { $0.id == payload }) else { return true }
             currentRegionIndex = 0
+            // A flowing book is one page per chapter: open the chapter at the sentence the note
+            // was taken on, by its share of the chapter's text, not at the chapter's first screen.
+            if case let .flow(flow) = activeOpenedDocument,
+               let offset = (row.fields["flowOffset"] as? NSNumber)?.intValue, offset >= 0 {
+                let index = Int(row.page) - 1
+                if index >= 0, index < flow.chapters.count,
+                   let at = Self.flowStartShare(offset: offset, letters: flow.chapters[index].plainText.count) {
+                    pendingFlowStart = (row.page, at)
+                    activeHostView?.flowWebView.invalidateChapter()
+                }
+            }
             controller.reduceAction(action: "jump:\(row.page)")
+            // A note is a jump: the page it was read from is where "Go back" returns.
+            rememberJump(from: state)
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                 "r.tool.mode": "",
                 "r.tool.id": "",
@@ -5182,11 +5276,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let pageIdx = state.i(path: "r.scrapToast.page", default: 0)
             let itemId = state.s(path: "r.scrapToast.itemId", default: "")
             if controller.undoOpenScrapbookIfMatching(notebookId: noteId, pageIndex: pageIdx) {
-                showMessage("Defter eklemesi geri alındı")
+                showMessage(String(localized: "Notebook addition undone"))
             } else if !itemId.isEmpty, let db = try? store.database() {
                 try? db.deleteStudyEntry(id: itemId)
                 refreshStudyNotebooks(preferredActiveId: noteId.isEmpty ? nil : noteId)
-                showMessage("Geri alındı.")
+                showMessage(String(localized: "Undone."))
             }
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: ["r.scrapToast": NSNull()]))
             return true
@@ -6003,7 +6097,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let term = (payload.isEmpty ? state.s(path: "r.tool.text", default: "") : payload)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty, UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: term) else {
-                showMessage("Bu terim için iOS sözlük tanımı bulunamadı.")
+                showMessage(String(localized: "No iOS dictionary definition was found for this term."))
                 return true
             }
             let ref = UIReferenceLibraryViewController(term: term)
@@ -6529,7 +6623,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "returnToOverlay": false,
             ],
         ]))
-        showMessage("Kaynak kitap yeniden ilişkilendirildi.")
+        showMessage(String(localized: "The source book was linked again."))
     }
 
     private func loadCalibreFeed(url: URL, rememberAddress: Bool) {
@@ -6641,7 +6735,7 @@ final class ReaderKeyCommands: NSObject {
     /// The commands a keyboard shows. The page keys step aside while a text field waits for them.
     func keyCommands() -> [UIKeyCommand] {
         let free = context().pageKeysFree
-        return rows.compactMap { row -> UIKeyCommand? in
+        let rows = rows.compactMap { row -> UIKeyCommand? in
             if row.turnsPage && !free { return nil }
             var flags: UIKeyModifierFlags = []
             if row.command { flags.insert(.command) }
@@ -6651,6 +6745,15 @@ final class ReaderKeyCommands: NSObject {
             command.wantsPriorityOverSystemBehavior = true
             return command
         }
+        // Escape closes what is open and stops there; unlike leaving the reader, it never leaves
+        // the book. It answers on every screen, since what is open decides what it closes.
+        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleEscape(_:)))
+        escape.wantsPriorityOverSystemBehavior = true
+        return rows + [escape]
+    }
+
+    @objc func handleEscape(_ sender: UIKeyCommand) {
+        dispatch("escape")
     }
 
     /// Runs the shortcut a key command stands for, where its screen is the one showing.

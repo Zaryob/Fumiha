@@ -68,6 +68,8 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private var artwork: MPMediaItemArtwork?
     private var artworkTask: Task<Void, Never>?
     private(set) var paused = false
+    /// Whether the system, not the person, paused the reading; only such a pause may resume itself.
+    private var interruptedBySystem = false
     private(set) var sleepMinutes = 0
     /// How loud the next sentence is, for the sleep timer's fade.
     var volume: Float = 1
@@ -479,8 +481,51 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     @objc private func interrupted(_ note: Notification) {
-        if let kind = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-           kind == AVAudioSession.InterruptionType.began.rawValue, active, !paused { togglePause() }
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let kind = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)
+            .map { AVAudioSession.InterruptionOptions(rawValue: $0) } ?? []
+        switch Self.interruptionOutcome(
+            kind: kind, options: options, active: active, paused: paused,
+            interruptedBySystem: interruptedBySystem
+        ) {
+        case .pause:
+            // A call or another app takes the sound away. The reading waits, but this is not the
+            // person's pause, so only this interruption may start it again.
+            interruptedBySystem = true
+            togglePause()
+        case .resume:
+            // The system says the call is over and the reading may go on: it does.
+            togglePause()
+        case .none:
+            break
+        }
+        // An interruption that ended is answered once; a later pause is the person's own.
+        if kind == .ended { interruptedBySystem = false }
+    }
+
+    /// What a system interruption means for the reading: wait, go on by itself, or nothing. Going
+    /// on needs all three: the interruption paused the reading, the system says it may resume, and
+    /// it is still paused. A pause the person made is never undone by the system.
+    enum InterruptionOutcome: Equatable {
+        case none, pause, resume
+    }
+
+    nonisolated static func interruptionOutcome(
+        kind: AVAudioSession.InterruptionType,
+        options: AVAudioSession.InterruptionOptions,
+        active: Bool,
+        paused: Bool,
+        interruptedBySystem: Bool
+    ) -> InterruptionOutcome {
+        switch kind {
+        case .began:
+            return active && !paused ? .pause : .none
+        case .ended:
+            return interruptedBySystem && options.contains(.shouldResume) && active && paused ? .resume : .none
+        @unknown default:
+            return .none
+        }
     }
 
     private func installCommands() {

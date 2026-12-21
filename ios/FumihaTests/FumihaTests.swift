@@ -1,4 +1,5 @@
 import FumihaKit
+import AVFoundation
 import JavaScriptCore
 import MediaPlayer
 import PDFKit
@@ -1945,13 +1946,13 @@ final class FumihaTests: XCTestCase {
         let result = try await view.webView.callAsyncJavaScript("""
             const range = Array.from(CSS.highlights.get('fumiha-speech'))[0];
             return range.startContainer.parentElement.tagName + ':' + range.toString();
-            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+            """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? String, "B:Listen.")
         view.setSpeech(nil)
         let saved = try await view.webView.callAsyncJavaScript("""
             return !CSS.highlights.has('fumiha-speech') &&
                 Array.from(CSS.highlights.get('fumiha-underline'))[0].toString() === 'Read on.';
-            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+            """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(saved as? Bool, true)
     }
 
@@ -2158,11 +2159,11 @@ final class FumihaTests: XCTestCase {
         let result = try await view.webView.callAsyncJavaScript("""
             const mark = Array.from(CSS.highlights.get('fumiha-2'))[0];
             return mark.startContainer.parentElement.tagName + ':' + mark.toString();
-            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+            """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? String, "EM:kitap")
         view.setMarks([])
         let cleared = try await view.webView.callAsyncJavaScript("return !CSS.highlights.has('fumiha-2')",
-                                                                arguments: [:], in: nil, contentWorld: .defaultClient)
+                                                                arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(cleared as? Bool, true)
     }
 
@@ -3721,9 +3722,47 @@ final class FumihaTests: XCTestCase {
         XCTAssertEqual(try pages("fumihaPagesFor(-1, 1700, 800)"), 3)
     }
 
+    /// A note opens its chapter at the sentence it was taken on, a share of the chapter's text in,
+    /// not at the first screen of the chapter.
+    func testANoteOpensAtTheSentenceItWasTakenOn() {
+        XCTAssertEqual(FumihaIosBridge.flowStartShare(offset: 0, letters: 200), 0)
+        XCTAssertEqual(FumihaIosBridge.flowStartShare(offset: 100, letters: 200), 0.5)
+        // A note on the very last letter still opens inside the chapter, never at its end.
+        XCTAssertEqual(FumihaIosBridge.flowStartShare(offset: 200, letters: 200), 0.999)
+        // Nothing to divide: the chapter has no text, or the note kept no offset.
+        XCTAssertNil(FumihaIosBridge.flowStartShare(offset: 10, letters: 0))
+        XCTAssertNil(FumihaIosBridge.flowStartShare(offset: -1, letters: 200))
+    }
+
+    /// A tap on a highlighted sentence opens that mark's tools, and a tap off the marks turns the
+    /// page as it always did. A mark that cannot compare with the caret is not a hit.
+    func testATapOpensTheMarkItFallsOn() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(FlowWebReaderView.markHitScript)
+        let script = """
+        (function () {
+            function mark(id, from, to) {
+                return {id: id, range: {comparePoint: function (node, offset) {
+                    if (node.offset < from) return -1;
+                    if (node.offset > to) return 1;
+                    return 0;
+                }}};
+            }
+            var marks = [
+                mark('a', 0, 10),
+                mark('b', 20, 30),
+                {id: 'gone', range: {comparePoint: function () { throw new Error('gone'); }}}
+            ];
+            function hit(at) { return fumihaMarkAt({startContainer: {offset: at}, startOffset: 0}, marks); }
+            return [hit(5), hit(10), hit(15), hit(25), hit(99)].join(',');
+        })()
+        """
+        let value = try XCTUnwrap(context.evaluateScript(script))
+        XCTAssertEqual(value.toString(), "a,a,,b,")
+    }
+
     /// The same words at another place must not take the predecessor of the earlier one.
-    func testSpokenSentencePreviousFollowsPositionsNotText() {
-        var history = SpokenSentenceHistory()
+    func testSpokenSentencePreviousFollowsPositionsNotText() {        var history = SpokenSentenceHistory()
         let first = NSRange(location: 0, length: 10)
         let second = NSRange(location: 20, length: 10)
 
@@ -4015,6 +4054,198 @@ final class FumihaTests: XCTestCase {
         return url
     }
 
+    // MARK: - Messages, deletion, and the look of one book
+
+    /// A message written in one language is wrong for every other reader. Every reader message is
+    /// localized, and this fails on a new one that is not.
+    func testEveryReaderMessageIsLocalized() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fumiha/FumihaIosBridge.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        let fixed = text.split(separator: "\n").filter { $0.contains("showMessage(\"") }
+        XCTAssertTrue(fixed.isEmpty, "Fixed-text messages must be localized: \(fixed)")
+    }
+
+    @MainActor
+    func testDeletingABookTakesItsMarksAndInkButNotItsNotebooksOrQuotes() async throws {
+        let url = try makeSamplePDF(named: "delete.pdf", pageCount: 2, title: nil, author: nil)
+        let book = try await store.importPDF(from: url)
+        let db = try store.database()
+        try db.saveReaderAttachment(bookId: book.id, kind: "ink", slot: "1", payload: "[]")
+        try db.saveAnnotation(CatalogAnnotationRecord(id: "a1", fields: [
+            "page": NSNumber(value: 1), "text": "a sentence", "style": "highlight",
+        ]), bookId: book.id)
+        try db.saveStudyNotebook(CatalogStudyNotebook(
+            id: "nb-keep", title: "Notes", template: "dot", bookId: book.id,
+            updatedAt: 1, cover: "", deletedAt: 0
+        ))
+        try db.saveStudyEntry(CatalogStudyEntry(
+            id: "e-keep", notebookId: "nb-keep", kind: "quote", body: "", quote: "a sentence",
+            bookId: book.id, bookTitle: book.title, page: 1, location: nil, inkPayload: nil,
+            createdAt: 1, sortOrder: 0
+        ))
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiId = try XCTUnwrap(controller.currentState().books.first?.id)
+        controller.dispatch(action: "set:lib.book:\(uiId)")
+        controller.dispatch(action: "catalog:delete")
+
+        XCTAssertTrue(try db.readerAttachments(bookId: book.id, kind: "ink").isEmpty)
+        XCTAssertTrue(try db.annotations(bookId: book.id).isEmpty)
+        let remaining = try await store.books()
+        XCTAssertTrue(remaining.isEmpty)
+        // A notebook made for the book, and a quote it holds, are not the book's own marks.
+        XCTAssertTrue(try db.studyNotebooks(binned: false).contains { $0.id == "nb-keep" })
+        XCTAssertTrue(try db.studyEntries(notebookId: "nb-keep").contains { $0.bookId == book.id })
+    }
+
+    @MainActor
+    func testHidingABookKeepsIt() async throws {
+        let url = try makeSamplePDF(named: "hide.pdf", pageCount: 1, title: nil, author: nil)
+        _ = try await store.importPDF(from: url)
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiId = try XCTUnwrap(controller.currentState().books.first?.id)
+        controller.dispatch(action: "set:lib.book:\(uiId)")
+        controller.dispatch(action: "catalog:hide")
+        let kept = try await store.books()
+        XCTAssertEqual(kept.count, 1)
+    }
+
+    @MainActor
+    func testGoBackReturnsToThePageAJumpLeft() async throws {
+        let epub = try makeSampleEPUB(named: "jump.epub", chapterCount: 3)
+        _ = try await store.importBook(from: epub)
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        bridge.refreshCatalog()
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let controller = bridge.controller
+        let uiId = try XCTUnwrap(controller.currentState().books.first?.id)
+        controller.dispatch(action: "open:\(uiId)")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 1)
+        XCTAssertFalse(controller.currentState().b(path: "r.canReturn", default: true))
+
+        // A jump from the contents leaves the page it was made from.
+        controller.dispatch(action: "jump:2")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 2)
+        XCTAssertTrue(controller.currentState().b(path: "r.canReturn", default: false))
+        XCTAssertEqual(controller.currentState().i(path: "r.prev", default: 0), 1)
+
+        controller.dispatch(action: "backpos")
+        XCTAssertEqual(controller.currentState().i(path: "r.page", default: 0), 1)
+        XCTAssertFalse(controller.currentState().b(path: "r.canReturn", default: true))
+    }
+
+    @MainActor
+    func testDeletingAShelfClosesItsSheetAndReturnsToEveryShelf() async throws {
+        let first = try store.createShelf(name: "First")
+        _ = try store.createShelf(name: "Second")
+        let bridge = FumihaIosBridge(store: store)
+        defer { withExtendedLifetime(bridge) {} }
+        let controller = bridge.controller
+        for _ in 0..<100 where (controller.currentState().catalog?.shelves.count ?? 0) < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        controller.dispatch(action: "set:lib.source:shelves")
+        controller.dispatch(action: "shelf:0")
+        controller.dispatch(action: "sheet:deleteShelf")
+        XCTAssertEqual(controller.currentState().i(path: "lib.shelf", default: -1), 0)
+
+        controller.dispatch(action: "catalog:deleteShelf:\(first.id)")
+        // The sheet goes with the shelf; leaving it open would name whatever took its place.
+        XCTAssertNil(controller.currentState().value(path: "lib.shelf"))
+        XCTAssertTrue(controller.currentState().s(path: "sheet", default: "").isEmpty)
+        XCTAssertEqual(try store.shelves().map(\.name), ["Second"])
+    }
+
+    @MainActor
+    func testThisBooksLookDoesNotChangeTheDefaults() async throws {
+        let epub = try makeSampleEPUB(named: "look.epub", chapterCount: 2)
+        let book = try await store.importBook(from: epub)
+        let suite = "fumiha.test.look.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        bridge.refreshCatalog()
+        for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let uiId = try XCTUnwrap(bridge.controller.currentState().books.first?.id)
+        bridge.controller.dispatch(action: "open:\(uiId)")
+        bridge.controller.dispatch(action: "set:r.scope:book")
+        bridge.controller.dispatch(action: "set:r.f.size:31")
+        bridge.persistPreferences()
+
+        let stored = prefs.dictionary(forKey: "fumiha.ui.prefs.v1") ?? [:]
+        XCTAssertNil(stored["r.f.size"], "This book's look must not become every book's default")
+        let bookLook = prefs.dictionary(forKey: "fumiha.book.appearance.v1.\(book.id)") ?? [:]
+        XCTAssertEqual((bookLook["r.f.size"] as? NSNumber)?.doubleValue, 31.0)
+    }
+
+    @MainActor
+    func testABookRemembersTheNotebookItWasUsedWith() throws {
+        let suite = "fumiha.test.notebook.\(UUID().uuidString)"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let bridge = FumihaIosBridge(store: store, defaults: prefs)
+        defer { withExtendedLifetime(bridge) {} }
+        let db = try store.database()
+        try db.saveStudyNotebook(CatalogStudyNotebook(
+            id: "nb-book", title: "Book notes", template: "dot", bookId: nil,
+            updatedAt: 1, cover: "", deletedAt: 0
+        ))
+        let book = Book(id: "book-key", filename: "book.epub", format: "EPUB", title: "Book", pages: 2)
+        prefs.set("nb-book", forKey: "fumiha.book.notebook.v1.\(book.id)")
+        XCTAssertEqual(
+            bridge.ensureBookNotebookId(in: db, book: book, state: bridge.controller.currentState(), nowMs: 2),
+            "nb-book"
+        )
+    }
+
+    func testTheSystemResumesOnlyAnInterruptionItStarted() {
+        typealias Outcome = BookSpeaker.InterruptionOutcome
+        typealias Options = AVAudioSession.InterruptionOptions
+        // A call begins while reading: the reading waits, not as the person's pause.
+        XCTAssertEqual(BookSpeaker.interruptionOutcome(
+            kind: .began, options: [], active: true, paused: false, interruptedBySystem: false
+        ), .pause)
+        // The call ends and the system says the reading may go on: it does.
+        XCTAssertEqual(BookSpeaker.interruptionOutcome(
+            kind: .ended, options: [.shouldResume], active: true, paused: true, interruptedBySystem: true
+        ), .resume)
+        // Without the system's word, or for a pause the person made, nothing resumes by itself.
+        XCTAssertEqual(BookSpeaker.interruptionOutcome(
+            kind: .ended, options: [], active: true, paused: true, interruptedBySystem: true
+        ), .none)
+        XCTAssertEqual(BookSpeaker.interruptionOutcome(
+            kind: .ended, options: [.shouldResume], active: true, paused: true, interruptedBySystem: false
+        ), .none)
+    }
+
+    func testTheIosLibrarySaysWhatItsRemovalAndSleepTimerReallyDo() {
+        let state = FumihaIosRootKt.applyCatalogSnapshot(
+            state: FumihaIosRootKt.initialIosState(),
+            books: [], shelves: [], recent: [], loading: false, appVersion: "1"
+        )
+        // Removing a book here deletes it for good, and the system owns sleeping.
+        XCTAssertEqual(state.catalog?.removeDeletesBook, true)
+        XCTAssertEqual(state.catalog?.supportsSleepTimer, false)
+    }
+
     private func makeSamplePDF(
         named filename: String,
         pageCount: Int,
@@ -4056,7 +4287,10 @@ final class FumihaTests: XCTestCase {
         ]
         let shortcuts = ReaderKeyCommands(dispatch: { dispatched.append($0) }, context: { context })
         let host = FumihaWindowHostController(content: UIViewController(), shortcuts: shortcuts)
-        let commands = try XCTUnwrap(host.keyCommands)
+        let all = try XCTUnwrap(host.keyCommands)
+        // Escape closes what is open, not a shared shortcut; it is checked on its own below.
+        XCTAssertTrue(all.contains { $0.input == UIKeyCommand.inputEscape })
+        let commands = all.filter { $0.input != UIKeyCommand.inputEscape }
 
         XCTAssertEqual(commands.map { $0.input }, [
             UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow,
@@ -4082,8 +4316,9 @@ final class FumihaTests: XCTestCase {
         context.reader = true
         context.pageKeysFree = false
         let shortcuts = ReaderKeyCommands(dispatch: { _ in }, context: { context })
-        // The command keys carry no text, so they stay; the arrows and the space bar do not.
-        XCTAssertEqual(shortcuts.keyCommands().map { $0.input }, ["f", "n", "d", "[", "]"])
+        // The command keys carry no text, so they stay; the arrows and the space bar do not. Escape
+        // closes what is open and carries no text either.
+        XCTAssertEqual(shortcuts.keyCommands().map { $0.input }, ["f", "n", "d", "[", "]", UIKeyCommand.inputEscape])
     }
 
     func testAShortcutStaysOffOnAnotherScreen() {

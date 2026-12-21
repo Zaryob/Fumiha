@@ -477,6 +477,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
 
     let webView: WKWebView
     var onTap: ((CGPoint, CGSize) -> Void)?
+    /// A tap on a marked sentence, named by the mark's id, so its own tools can open.
+    var onMarkTap: ((String) -> Void)?
     /// The selected words, where they start, and how far down the page they reach in points.
     var onSelectionChange: ((String, Int32, CGFloat) -> Void)?
     /// The screen of the chapter that is shown, counted from zero, and how many the chapter has.
@@ -499,17 +501,20 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     var opensNextChapterAtEnd = false
 
     struct Mark: Equatable {
+        let id: String
         let quote: String
         let offset: Int
         let style: String
 
         init(spokenText: String, offset: Int) {
+            id = ""
             quote = spokenText
             self.offset = offset
             style = "speech"
         }
 
         init(_ row: CatalogAnnotationRecord) {
+            id = row.id
             quote = row.quote
             offset = (row.fields["flowOffset"] as? NSNumber)?.intValue ?? -1
             style = ["underline", "strike", "wavy"].contains(row.style)
@@ -552,6 +557,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
         controller.add(weakProxy, name: "fumihaTap")
         controller.add(weakProxy, name: "fumihaSelection")
         controller.add(weakProxy, name: "fumihaPages")
+        controller.add(weakProxy, name: "fumihaMark")
 
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
@@ -584,6 +590,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaTap")
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaSelection")
             webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaPages")
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "fumihaMark")
         }
     }
 
@@ -725,13 +732,14 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     private func renderMarks(speechOnly: Bool = false) {
         // Keep the document's text nodes intact so selection offsets survive font and layout changes.
         let active = speechOnly ? [speech].compactMap { $0 } : marks
-        let rows: [[String: Any]] = active.map { ["quote": $0.quote, "offset": $0.offset, "style": $0.style] }
+        let rows: [[String: Any]] = active.map { ["id": $0.id, "quote": $0.quote, "offset": $0.offset, "style": $0.style] }
         webView.callAsyncJavaScript("""
             if (!CSS.highlights || !document.body) return;
             const keys = speechOnly ? ['speech'] : ['0', '1', '2', '3', 'underline', 'strike', 'wavy'];
             for (const key of keys) {
                 CSS.highlights.delete('fumiha-' + key);
             }
+            if (!speechOnly) window.__fumihaMarkRanges = [];
             if (!rows.length) return;
             const nodes = [];
             const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -742,7 +750,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 text += node.data;
             }
             const norm = s => s.replace(/\\s+/g, ' ').trim();
-            for (const {quote, offset, style} of rows) {
+            for (const {id, quote, offset, style} of rows) {
                 if (!quote) continue;
                 let start = offset;
                 let matchLen = quote.length;
@@ -778,6 +786,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 const key = 'fumiha-' + style;
                 if (!CSS.highlights.has(key)) CSS.highlights.set(key, new Highlight());
                 CSS.highlights.get(key).add(range);
+                if (!speechOnly && id) window.__fumihaMarkRanges.push({id: id, range: range});
                 if (speechOnly) {
                     const rect = range.getClientRects()[0];
                     if (rect && (rect.top < 0 || rect.bottom > innerHeight || rect.left < 0 || rect.right > innerWidth)) {
@@ -786,7 +795,7 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                     }
                 }
             }
-            """, arguments: ["rows": rows, "speechOnly": speechOnly], in: nil, in: .defaultClient, completionHandler: nil)
+            """, arguments: ["rows": rows, "speechOnly": speechOnly], in: nil, in: .page, completionHandler: nil)
     }
 
     func applyStyle(_ style: FlowTypographyStyle) {
@@ -821,6 +830,8 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 // The page counts in its own units, which are not the view's points while it is scaled.
                 onTap?(CGPoint(x: x / w * size.width, y: y / h * size.height), size)
             }
+        } else if message.name == "fumihaMark" {
+            if let id = dict["id"] as? String, !id.isEmpty { onMarkTap?(id) }
         } else if message.name == "fumihaPages" {
             guard (dict["load"] as? NSNumber)?.intValue == loadCount else { return }
             let count = max(1, (dict["pages"] as? NSNumber)?.intValue ?? 1)
@@ -867,10 +878,26 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
     }
     """
 
+    /// Which mark a tap falls on, on its own, so the answer is tested without a web view. A mark
+    /// that cannot compare with the caret (it belongs to another document) is skipped.
+    nonisolated static let markHitScript = """
+    function fumihaMarkAt(caret, marks) {
+        for (var i = 0; i < marks.length; i++) {
+            try {
+                if (marks[i].range.comparePoint(caret.startContainer, caret.startOffset) === 0) {
+                    return marks[i].id;
+                }
+            } catch (ignored) {}
+        }
+        return '';
+    }
+    """
+
     private static let bootstrapScript = """
     (function() {
         if (window.__fumihaInstalled) return;
         \(pageMathScript)
+        \(markHitScript)
         window.__fumihaInstalled = true;
         var config = window.__fumihaConfig || {};
         var root = document.documentElement;
@@ -1117,6 +1144,17 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
                 sel.removeAllRanges();
                 post('fumihaSelection', { text: '', offset: -1, bottom: -1 });
                 return;
+            }
+            // A tap on a marked sentence opens that mark's tools; the page does not turn under it.
+            var markRanges = window.__fumihaMarkRanges || [];
+            if (markRanges.length && document.caretRangeFromPoint
+                && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fumihaMark) {
+                var caret = document.caretRangeFromPoint(e.clientX, e.clientY);
+                var marked = caret ? fumihaMarkAt(caret, markRanges) : '';
+                if (marked) {
+                    window.webkit.messageHandlers.fumihaMark.postMessage({id: marked});
+                    return;
+                }
             }
             if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fumihaTap) {
                 window.webkit.messageHandlers.fumihaTap.postMessage({

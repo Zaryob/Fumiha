@@ -86,3 +86,18 @@
 "Previous quote" = "Previous quote";
 "Next quote" = "Next quote";
 "The notebook page could not be saved." = "The notebook page could not be saved.";
+"Default appearance saved." = "Default appearance saved.";
+"Folder PDF appearance saved." = "Folder PDF appearance saved.";"OCR works on PDF pages only." = "OCR works on PDF pages only.";
+"There is nothing in this notebook to export." = "There is nothing in this notebook to export.";
+"There are no highlights or notes to export." = "There are no highlights or notes to export.";
+"The notes could not be exported: %@" = "The notes could not be exported: %@";
+"There is no handwriting to export." = "There is no handwriting to export.";
+"The handwriting PDF could not be exported: %@" = "The handwriting PDF could not be exported: %@";
+"Font added: %@" = "Font added: %@";
+"The font file could not be opened: %@" = "The font file could not be opened: %@";
+"Saved: %@" = "Saved: %@";
+"The template could not be imported." = "The template could not be imported.";
+"Notebook addition undone" = "Notebook addition undone";
+"Undone." = "Undone.";
+"No iOS dictionary definition was found for this term." = "No iOS dictionary definition was found for this term.";
+"The source book was linked again." = "The source book was linked again.";

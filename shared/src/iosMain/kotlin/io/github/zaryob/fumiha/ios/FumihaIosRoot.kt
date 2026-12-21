@@ -1286,7 +1286,7 @@ private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 fun initialIosState(): UiState = initialCatalogState()
-    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0"))
+    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true, supportsSleepTimer = false))
     .update("screen" to "library", "lib.view" to "cover", "r.quick" to false)
 
 fun applyCatalogSnapshot(
@@ -1303,6 +1303,10 @@ fun applyCatalogSnapshot(
         recent = recent,
         loading = loading,
         appVersion = appVersion,
+        // Removing a book here takes it and its marks away for good, unlike Android's hide; the
+        // system owns sleeping, so the sleep timer has nothing to do here.
+        removeDeletesBook = true,
+        supportsSleepTimer = false,
     ),
 )
 
@@ -1327,6 +1331,12 @@ fun openBookInState(
             "r.book" to bookId,
             "r.page" to safePage,
             "r.prev" to safePage,
+            // A book opens with no place to go back to; a jump from contents makes one.
+            "r.canReturn" to false,
+            "r.canForward" to false,
+            // The chapter count belongs to the flowing view and is written when it reports.
+            "r.part" to 0,
+            "r.parts" to 0,
             "r.bms" to bookmarks,
             "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
             "r.ink" to null, "r.splitInk" to null, "r.inkHistory" to null,

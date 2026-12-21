@@ -181,6 +181,36 @@ class ProfileReducerTest {
     }
 
     @Test
+    fun savingWithoutAPhotoSaysItWasNotRemoved() {
+        var state = initialCatalogState().update("profile.name" to "Ada")
+        state = state.reduce("profileEdit")
+            .reduce("set:profile.draft.bio:Kıyıda bir yaz")
+            .reduce("profileSave")
+        assertEquals("", state.s("profile.photo"))
+        // No photo here is not a removal: a sync must keep the photo the other device holds.
+        assertFalse(state.b("profile.photoRemoved"))
+    }
+
+    @Test
+    fun removingAPhotoIsStatedWhenSaved() {
+        var state = initialCatalogState().update("profile.photo" to "photo.jpg", "profile.photoRev" to 2)
+        state = state.reduce("profileEdit").reduce("profilePhotoRemoved").reduce("profileSave")
+        assertEquals("", state.s("profile.photo"))
+        assertTrue(state.b("profile.photoRemoved"))
+    }
+
+    @Test
+    fun choosingAPhotoAgainSaysItIsNotRemoved() {
+        var state = initialCatalogState()
+            .update("profile.photo" to "", "profile.photoRev" to 0, "profile.photoRemoved" to true)
+        state = state.reduce("profileEdit")
+            .reduce("profilePhotoChosen:photo.draft.jpg")
+            .reduce("profileSave")
+        assertEquals("photo.draft.jpg", state.s("profile.photo"))
+        assertFalse(state.b("profile.photoRemoved"))
+    }
+
+    @Test
     fun photoActionsOutsideEditModeChangeNothing() {
         val state = initialCatalogState()
             .update("profile.photo" to "photo.jpg", "profile.photoRev" to 1)

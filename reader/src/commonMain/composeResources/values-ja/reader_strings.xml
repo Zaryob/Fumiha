@@ -173,6 +173,7 @@
     <string name="reader_menu_view">表示</string>
     <string name="reader_menu_pen">ペン</string>
     <string name="reader_menu_notebook">ノート</string>
+    <string name="reader_menu_notebook_full">全画面ノート</string>
     <string name="reader_menu_more">その他</string>
     <string name="reader_notebook_quote">ノートの引用 · %1$s · p. %2$d</string>
     <string name="reader_scrap_undone">ノートから削除しました</string>
@@ -252,7 +253,7 @@
     <string name="reader_refresh_every_hint">全画面リフレッシュまでにめくるページ数です。少ないほど残像が早く消え、多いほど画面のちらつきが減ります。</string>
     <string name="reader_split_same">この本の別のページ</string>
     <string name="reader_split_other">別の本</string>
-    <string name="reader_split_notebook">ノート</string>
+    <string name="reader_split_notebook">本の横にノート</string>
     <string name="reader_split_ink">手書きメモ</string>
     <string name="reader_split_style">分割</string>
     <string name="reader_split_side_by_side">左右に並べる</string>

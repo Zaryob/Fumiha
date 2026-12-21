@@ -34,6 +34,13 @@
         <item quantity="other">Delete %1$d books</item>
     </plurals>
     <string name="lib_delete_one">Delete “%1$s”?</string>
+    <plurals name="lib_remove_books">
+        <item quantity="one">Remove %1$d book from your library</item>
+        <item quantity="other">Remove %1$d books from your library</item>
+    </plurals>
+    <string name="lib_remove_one">Remove “%1$s” from your library?</string>
+    <string name="lib_delete_body">Your reading place, highlights, notes and handwriting in this book will be deleted too. Your notebooks stay. This cannot be undone.</string>
+    <string name="lib_remove_body">The book leaves your library and can be brought back later from Settings.</string>
     <plurals name="lib_page_count">
         <item quantity="one">%1$d page</item>
         <item quantity="other">%1$d pages</item>

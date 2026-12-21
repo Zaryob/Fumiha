@@ -94,6 +94,7 @@ import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.LocalDictionary
 import io.github.zaryob.fumiha.data.MissingStarDictFiles
 import io.github.zaryob.fumiha.data.NotePaperTemplate
+import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.data.OPENED_BOOKS
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.data.StudyNotebook
@@ -582,6 +583,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var pageTranslationJob: Job? = null
     private var narration: Job? = null
     private var speechEngine: SpeechEngine? = null
+    /** A page turn the person asked for, which the engine has not answered with a move yet. */
+    private var personMove = false
+    /** A page turn the voice asked for, which the engine has not answered with a move yet. */
+    private var voiceMove = false
+    /** Set when the person turned while the reading was paused: the resume goes on from the page in view. */
+    private var speechResumeAtView = false
     private val voicePace by lazy { VoicePace(preferences) }
     private var slowVoiceTold = false
     private val neuralVoice = NeuralVoiceStore(application)
@@ -878,6 +885,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             photoHash = bytes?.let(::profilePhotoHash) ?: "",
             photo = bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: "",
             updatedAt = updatedAt,
+            photoRemoved = preferences.getBoolean("profile.photoRemoved", false),
         )
     }
 
@@ -899,6 +907,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val text = profile.name.trim().take(PROFILE_NAME_LIMIT)
         val bio = profile.bio.trim().take(PROFILE_BIO_LIMIT)
         val current = profile.current.trim().take(PROFILE_CURRENT_LIMIT)
+        // A file from before removal was stated says it by having no photo at all; record that
+        // plainly here, so the next sync does not send silence that reads as a removal.
+        val removed = profile.photoRemoved ?: profile.photo.isEmpty()
         preferences.edit {
             putString("profile.name", text)
             putString("profile.bio", bio)
@@ -908,6 +919,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             putString("profile.photo", name)
             putInt("profile.photoRev", rev)
             putLong("profile.updatedAt", profile.updatedAt)
+            putBoolean("profile.photoRemoved", removed)
         }
         // The screen reads the profile from the state, so it is told as well as the preferences.
         state = state.update(
@@ -919,6 +931,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "profile.photo" to name,
             "profile.photoRev" to rev,
             "profile.updatedAt" to profile.updatedAt,
+            "profile.photoRemoved" to removed,
         )
     }
 
@@ -1407,8 +1420,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     scrapbook.flush()
                 }
                 if (next != "translate") pageTranslationJob?.cancel()
+                // Opening the drawing split does not put the pen in the person's hand: the split's
+                // own surface draws, while the book half keeps its swipes to turn the page.
                 state = state.update("r.split" to next, "r.scrap.highlights" to false,
-                    "r.pen.on" to (next == "ink"), "r.menu" to false, "r.pen.surface" to null)
+                    "r.pen.on" to penAfterSplitChange(next, state.b("r.pen.on")), "r.menu" to false, "r.pen.surface" to null)
                 if (next == "translate") translateCurrentPage()
             }
             "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
@@ -1730,6 +1745,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val anchorOffset = pendingPagedCharOffset ?: pagedVisualPages?.getOrNull(state.i("r.page") - 1)?.first
         doc.updateVisualTimeline(pageRanges)
         pagedVisualPages = pageRanges
+        // A note keeps its words, not its old page number: the pages moved with the type, so the
+        // notes list and the export now show where each note really is.
+        if (annotations.isNotEmpty()) updateAnnotations(annotations)
         val targetPage = if (anchorOffset != null) {
             pendingPagedCharOffset = null
             (pageRanges.indexOfFirst { anchorOffset <= it.last }.takeIf { it >= 0 } ?: pageRanges.lastIndex) + 1
@@ -1782,6 +1800,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         // A page turned inside the book view puts away the menu of a selection left on the old page.
         if (page != prevPage && state.s("r.tool.mode") in listOf("selection", "annotation")) dismissTool()
         val shown = page.coerceIn(1, document.timeline.pages)
+        // The voice turning the page is reading on; a page the person turned is where reading
+        // starts again, instead of being pulled back to the sentence the voice had reached. Both
+        // are marks tied to this one move: a new layout carries neither, and restarts nothing.
+        val person = personMove
+        val voice = voiceMove
+        personMove = false
+        voiceMove = false
+        speechTurn(personMoved = person, voiceMoved = voice)
         state = state.update(
             "r.page" to shown,
             "r.progress" to progress,
@@ -1789,6 +1815,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.inkSheet" to epubSheet(shown),
         )
         if (epubScreen?.first != locator) askEpubScreen(document, locator)
+        askEpubScreens(document)
         savePosition(locatorJson, progress.coerceAtLeast(1))
         if (state.s("r.split") == "translate" && locatorJson != prevLocatorJson) translateCurrentPage()
         val slot = (document.progressFraction(locator) * EPUB_COVERAGE_SLOTS).toInt()
@@ -1803,6 +1830,37 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** The place the book is at and which screen of its chapter that is, once the page has said. */
     private var epubScreen: Pair<EpubPlace, Int?>? = null
     private var epubScreenAsk: Job? = null
+    private var epubScreensAsk: Job? = null
+
+    /** The engine has laid the chapter out: how many screens it holds may have changed. */
+    fun onEpubPageChanged(document: EpubDocument) {
+        if (this.document === document) askEpubScreens(document)
+    }
+
+    /**
+     * Asks the engine how many screens the chapter is laid out in and which one is in view. The row
+     * counts what the person turns, so it needs the engine's screens, not the book's positions.
+     * [afterMs] and [attempts] let a new layout settle before it is measured: a type size, a
+     * rotation or the notebook beside the page breaks the chapter into other screens, and the
+     * engine re-counts them a moment after the reader has asked.
+     */
+    private fun askEpubScreens(document: EpubDocument, afterMs: Long = 0, attempts: Int = 1, measured: Boolean = false) {
+        epubScreensAsk?.cancel()
+        epubScreensAsk = viewModelScope.launch {
+            if (afterMs > 0) delay(afterMs)
+            repeat(attempts) { attempt ->
+                if (this@ReadingModel.document !== document) return@launch
+                val screens = withTimeoutOrNull(1_500) { epubNavigator?.screens(document.vertical, measured) }
+                // The measure is taken after the wait, so it speaks for the page as it is now.
+                if (screens != null && this@ReadingModel.document === document &&
+                    (state.i("r.part") != screens.first || state.i("r.parts") != screens.second)
+                ) {
+                    state = state.update("r.part" to screens.first, "r.parts" to screens.second)
+                }
+                if (attempt < attempts - 1) delay(EPUB_SCREENS_RETRY_MS)
+            }
+        }
+    }
 
     /**
      * The sheet the ink of the screen in view is kept on. A position can take two screens, and each
@@ -1867,6 +1925,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             epubScreen = null
             document.current?.let { askEpubScreen(document, it) }
         }
+        // A new type size, a rotation or the notebook beside the chapter counts its screens anew;
+        // the page is asked itself, as the engine has not counted the new layout yet.
+        if (relaid) askEpubScreens(document, EPUB_SCREENS_SETTLE_MS, attempts = 3, measured = true)
         val sheet = epubSheet(state.i("r.page"))
         if (projection != state.value("r.inkProjection") || sheet != state.i("r.inkSheet")) {
             state = state.update("r.inkProjection" to projection, "r.inkPage" to state.i("r.page"), "r.inkSheet" to sheet)
@@ -2205,10 +2266,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             selectedIds = selectedIds,
         )
         val chapters = state.document.chapters
+        // A text-flow book's pages are known on this thread; the export runs off it.
+        val textPages = if (document is PagedTextDocument) pagedVisualPages else null
         val app = getApplication<Application>()
         write {
             try {
-                val notes = repository.readerNotes(book.id)
+                val notes = repository.readerNotes(book.id).withCurrentNotePages(textPages)
                 writeExportedNotesToUri(app, uri, book, notes, format, options, chapters)
                 val fallback = notesExportFilename(book, format)
                 val displayName = exportDisplayName(app, uri, fallback)
@@ -2379,6 +2442,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.reduce("open:$id").update(
             "r.filename" to book.filename, "r.loading" to true, "r.page" to 1,
             "r.prev" to 1, "r.canReturn" to false, "r.progress" to (book.progress ?: 0),
+            // The chapter count is the engine's to say; until it does, the row shows none.
+            "r.part" to 0, "r.parts" to 0,
             "r.exitConfirm" to false, "r.rtl" to false, "r.flow" to "auto", "r.flowChoice" to false,
             "r.translate.srcAuto" to true, "r.translate.unsupportedLang" to "", "r.translate.status" to "", "r.translate.text" to "",
             "r.epub" to (book.format == BookFormat.EPUB || book.format == BookFormat.MOBI || book.format == BookFormat.FB2), "r.pdf.panX" to 0, "r.pdf.panY" to 0,
@@ -2535,6 +2600,17 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (relinkOnFailure != null) {
                     readingBook = null
                     showRelinkDialog(relinkOnFailure.copy(oldBookId = book.id, oldBookTitle = book.title))
+                } else if (error is java.io.FileNotFoundException || error is SecurityException) {
+                    // The file was moved or deleted: offer to choose it again, as opening a quote
+                    // whose book has gone already does, instead of only saying it could not open.
+                    readingBook = null
+                    showRelinkDialog(
+                        PendingRelink(
+                            noteId = "", oldBookId = book.id, oldBookTitle = book.title,
+                            page = state.i("r.page").coerceAtLeast(1), entryId = "", target = null,
+                        ),
+                        stayInReader = true,
+                    )
                 } else {
                     val errorRes = when (error) {
                         is SecurityException -> R.string.catalog_access_error
@@ -2575,14 +2651,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     /** A link inside the book is about to be followed. */
-    fun onEpubLink() = leavePlace()
+    fun onEpubLink() {
+        personMove = true
+        leavePlace()
+    }
 
     /** Steps back through the places left by jumping, or forward again. */
     private fun retrace(forward: Boolean) {
         val now = here() ?: return
         val place = (if (forward) trail.forward(now) else trail.back(now)) ?: return
-        if (place.locator != null) goEpub(place.locator)
-        else {
+        if (place.locator != null) {
+            personMove = true
+            if (!goEpub(place.locator)) personMove = false
+        } else {
             state = state.update("r.page" to place.page.coerceIn(1, state.document.pages),
                 "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.column" to 0)
             if (place.pdf != null) state = place.pdf.restore(state)
@@ -2609,12 +2690,28 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         if (epub != null) {
             val navigator = epubNavigator ?: return
             when (command) {
-                "turn" -> when {
-                    epub.vertical -> viewModelScope.launch {
-                        navigator.turnVerticalPage(forward = delta > 0) { place -> onEpubPosition(epub, place) }
+                "turn" -> {
+                    // The turn is marked as whoever asked for it, and only when the engine takes it.
+                    val (person, voice) = turnMarks(personAsked = !following, taken = true)
+                    personMove = person
+                    voiceMove = voice
+                    val moved = when {
+                        epub.vertical -> {
+                            viewModelScope.launch {
+                                if (!navigator.turnVerticalPage(forward = delta > 0) { place -> onEpubPosition(epub, place) }) {
+                                    personMove = false
+                                    voiceMove = false
+                                }
+                            }
+                            true
+                        }
+                        delta > 0 -> navigator.goForward()
+                        else -> navigator.goBackward()
                     }
-                    delta > 0 -> navigator.goForward()
-                    else -> navigator.goBackward()
+                    if (!moved) {
+                        personMove = false
+                        voiceMove = false
+                    }
                 }
                 else -> {
                     val target = when (command) {
@@ -2661,6 +2758,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "r.pdf.column" to if (steppedLayout && command == "turn" && delta < 0) lastColumnIndex else 0,
             )
             displayedCoverage = null
+            if (state.i("r.page") != page) speechTurn(personMoved = !following, voiceMoved = following)
             if (document is PdfDocument && state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1) {
                 loadPdfReflow()
             }
@@ -2678,6 +2776,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             if (jumping) leavePlace(seeking = seeking)
             state = next.update("r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward, "r.prev" to state.i("r.prev"))
             displayedCoverage = null
+            if (state.i("r.page") != page) speechTurn(personMoved = !following, voiceMoved = following)
         }
     }
 
@@ -2687,7 +2786,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun jumpEpub(epub: EpubDocument, target: EpubPlace, seeking: Boolean = false): Boolean {
         val from = epub.current?.let { Place(state.i("r.page"), it) }
-        if (!goEpub(target)) return false
+        personMove = true
+        if (!goEpub(target)) {
+            personMove = false
+            return false
+        }
         leavePlace(from, seeking)
         return true
     }
@@ -3929,7 +4032,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun setSpeechPaused(paused: Boolean) {
-        if (narration?.isActive != true || speechPaused.value == paused) return
+        if (narration?.isActive != true) return
+        // A reading paused while the person turned elsewhere goes on from the page in view, not
+        // from the sentence the old run had reached, which would pull the book back to it.
+        if (!paused && speechResumeAtView) {
+            state = state.update("r.ttsPaused" to false)
+            ReadAloud.paused(false)
+            followPageInSpeech()
+            return
+        }
+        if (speechPaused.value == paused) return
         speechPaused.value = paused
         if (paused) restartSentence()
         ReadAloud.paused(paused)
@@ -4051,17 +4163,41 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update("r.annotations" to items.map {
             // A note written by hand only still shows that it has one.
             val note = it.note.ifBlank { if (it.ink.isNotEmpty()) "✎" else "" }
+            // A text-flow book is laid out again when the type changes; the page follows the words.
+            val page = currentNotePage(it.target)
             ReaderResult(
                 id = it.id,
                 text = listOf(note, it.target.text).filter(String::isNotBlank).joinToString(" · "),
-                page = it.target.page,
+                page = page,
                 style = it.style,
                 colorIndex = it.colorIndex,
-                chapter = chapterForPage(it.target.page, chapters).orEmpty(),
+                chapter = chapterForPage(page, chapters).orEmpty(),
                 createdAt = it.createdAt,
                 note = it.note,
                 quote = it.target.text,
             )
+        })
+    }
+
+    /** The page a note is on now, for a book whose pages move with the type. */
+    private fun currentNotePage(target: TextTarget): Int {
+        if (document !is PagedTextDocument) return target.page
+        return notePage(target, pagedVisualPages)
+    }
+
+    private fun notePage(target: TextTarget, pages: List<IntRange>?): Int =
+        pagedNotePage(target.page, target.locator, pages)
+
+    /**
+     * The notes with the page each is on now, for the export of a text-flow book. Only the copy
+     * being written is changed; what is stored keeps the page it was written at.
+     */
+    private fun ReaderNotes.withCurrentNotePages(pages: List<IntRange>?): ReaderNotes {
+        if (pages.isNullOrEmpty()) return this
+        return copy(annotations = annotations.mapValues { (id, raw) ->
+            val mark = ReaderAnnotation.decode(id, raw) ?: return@mapValues raw
+            val page = notePage(mark.target, pages)
+            if (page == mark.target.page) raw else mark.copy(target = mark.target.copy(page = page)).encode()
         })
     }
 
@@ -4456,6 +4592,36 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    /**
+     * The person turned the page while the book was being read aloud. The reading starts again
+     * from the page in view, the way it does on iOS, instead of pulling them back to the old run.
+     */
+    private fun followPageInSpeech() {
+        if (narration?.isActive != true || state.b("r.ttsPaused")) return
+        // The run being replaced must not stop the reading in its finally: this is the same reading.
+        narrationRun++
+        narration?.cancel()
+        narration = null
+        // The old run's follow is dropped too, or it would turn the page on from the sentence it knew.
+        quietSpeech()
+        makingAhead?.cancel()
+        makingAhead = null
+        speechEngine = null
+        speechPaused.value = false
+        speechResumeAtView = false
+        state = state.update("r.ttsPaused" to false)
+        startSpeech()
+    }
+
+    /** A move of the place, read as what it means for the reading going on, if any. */
+    private fun speechTurn(personMoved: Boolean, voiceMoved: Boolean) {
+        when (speechTurnFor(personMoved, voiceMoved, speaking = narration?.isActive == true, paused = state.b("r.ttsPaused"))) {
+            SpeechTurn.FOLLOW -> followPageInSpeech()
+            SpeechTurn.WAIT_FOR_RESUME -> speechResumeAtView = true
+            SpeechTurn.NONE -> Unit
+        }
+    }
+
     /** Reads aloud from the page in view, or from the sentence [from] was chosen in. */
     private fun startSpeech(from: TextTarget? = null) {
         val active = document ?: return
@@ -4465,6 +4631,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val run = ++narrationRun
         val firstPage = from?.page?.takeIf { active !is EpubDocument } ?: state.i("r.page")
         speechSkip = 0
+        // A reading that starts here is the reading from here; an old paused move has nothing to say.
+        speechResumeAtView = false
         state = state.update("r.tts" to true, "r.menu" to false, "r.panel" to null, "r.ttsOptions" to false, "r.speed" to state.n("r.speed", 1.0), "r.sleep" to 0)
         narration = viewModelScope.launch {
             var spoke = false
@@ -4668,13 +4836,35 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         }
                         answer == "forward" || answer == "backward" -> {
                             val forward = answer == "forward"
-                            when {
+                            // The voice moving to the next screen is reading on, not the person turning.
+                            // The mark is tied to this one move: when the engine has nowhere to go,
+                            // it is dropped at once, and the person's next turn stays theirs.
+                            val (person, voice) = turnMarks(personAsked = false, taken = true)
+                            personMove = person
+                            voiceMove = voice
+                            val moved = when {
                                 (document as? EpubDocument)?.vertical == true -> navigator.turnVerticalPage(forward)
                                 forward -> navigator.goForward()
                                 else -> navigator.goBackward()
                             }
+                            if (!moved) {
+                                personMove = false
+                                voiceMove = false
+                            }
                         }
-                        !sent && (!here || attempt >= 3) -> sent = goEpub(target)
+                        !sent && (!here || attempt >= 3) -> {
+                            // Going to the place the voice is at is a move of its own; already being
+                            // there is not, and leaves no mark behind.
+                            val changes = (document as? EpubDocument)?.current != target
+                            val (person, voice) = turnMarks(personAsked = false, taken = changes)
+                            personMove = person
+                            voiceMove = voice
+                            sent = goEpub(target)
+                            if (!sent) {
+                                personMove = false
+                                voiceMove = false
+                            }
+                        }
                     }
                     delay(180)
                 }
@@ -5202,7 +5392,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             it.format.isFixedLayout
         }?.let { pdfAppearance.remember(it.id, before, state) }
         if (before.s("r.pdf.turn") != state.s("r.pdf.turn")) state = state.update("r.rtl" to rightToLeft(document))
-        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
+        val stored = listOf("hand", "zp", "zones", "profile.name", "profile.bio", "profile.genres", "profile.current", "profile.accent", "profile.photo", "profile.photoRev", "profile.updatedAt", "profile.photoRemoved", "opt.volKeys", "opt.invKeys", "opt.exitConfirm", "opt.sentence", "opt.exp", "opt.expFolder", "opt.expChapter", "opt.expTime", "opt.expPage", "opt.awake", "opt.sleep", "opt.reduceMotion", "r.turnAnim",
             "labels", "color", "r.status", "r.night", "r.bg", "r.bgBeforeNight", "lib.view", "lib.sort", "lib.asc", "notes.sort", "r.a.enc",
             "r.rf.mode", "r.rf.every", "r.adv", "r.quick", "r.qb", "r.qbStyle", "r.qbSize", "r.fab.x", "r.fab.y",
             "r.splitRatio", "r.splitSwap", "r.splitStyle", "r.pen.dock", "r.pen.palm", "r.pen.scribbleErase", "r.pen.circleHighlight", "r.pen.w", "r.pen.color", "r.pen.slot", "r.pen.slotCount", "r.pen.shape", "r.pen.dash", "r.speed") + readerPenPresetKeys
@@ -5628,6 +5818,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "profile.photo" to (preferences.getString("profile.photo", "") ?: ""),
             "profile.photoRev" to preferences.getInt("profile.photoRev", 0),
             "profile.updatedAt" to preferences.getLong("profile.updatedAt", 0L),
+            "profile.photoRemoved" to preferences.getBoolean("profile.photoRemoved", false),
             "opt.autoScan" to repository.preferences().autoScanFolders,
             // The volume keys turn pages unless the reader switched it off, as on the device's own reader.
             "opt.volKeys" to preferences.getBoolean("opt.volKeys", true),
@@ -6759,7 +6950,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun showRelinkDialog(request: PendingRelink) {
+    private fun showRelinkDialog(request: PendingRelink, stayInReader: Boolean = false) {
         pendingRelink = request
         val needle = request.oldBookTitle.trim()
         val candidateMatches = books.values
@@ -6772,8 +6963,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             .map { it.id to it.title }
         state = state.update(
             "r.loading" to false,
-            "r.err" to false,
-            "screen" to if (state.s("screen") == "reader") "notes" else state.s("screen"),
+            "r.err" to stayInReader,
+            "screen" to if (!stayInReader && state.s("screen") == "reader") "notes" else state.s("screen"),
             "r.returnNote" to null,
             "r.tool.mode" to "relink",
             "r.tool.id" to request.noteId,
@@ -6850,15 +7041,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             return
         }
         val noteTitle = state.studyNotebooks().firstOrNull { it.id == request.noteId }?.title.orEmpty()
-        write {
-            repository.relinkStudyBook(
-                oldBookId = request.oldBookId.ifBlank { null },
-                newBookId = chosenBook.id,
-                newBookTitle = chosenBook.title,
-                oldBookTitle = request.oldBookTitle,
-                entryId = request.entryId.ifBlank { null },
-            )
-            refreshStudyNotebooks(request.noteId.ifEmpty { null })
+        // A book chosen again from the library has no note to carry over; nothing else is relinked.
+        if (request.noteId.isNotEmpty() || request.entryId.isNotEmpty()) {
+            write {
+                repository.relinkStudyBook(
+                    oldBookId = request.oldBookId.ifBlank { null },
+                    newBookId = chosenBook.id,
+                    newBookTitle = chosenBook.title,
+                    oldBookTitle = request.oldBookTitle,
+                    entryId = request.entryId.ifBlank { null },
+                )
+                refreshStudyNotebooks(request.noteId.ifEmpty { null })
+            }
         }
         report(app.getString(R.string.tools_relink_success))
         state = state.update(
@@ -7161,3 +7355,21 @@ private const val SLEEP_FADE_MS = 20_000L
 private const val SLEEP_CHAPTER_FADE_MS = 1_500L
 private const val SLEEP_FADE_STEPS = 10
 private const val DRIVE_LEAVING_GAP_MS = 15_000L
+
+/**
+ * The pen after the split changes. Opening the drawing split leaves the pen in the person's hand
+ * as it was; it never puts it there for a finger that only wanted to turn the book's page.
+ */
+internal fun penAfterSplitChange(next: String?, penWasOn: Boolean): Boolean =
+    if (next == "ink") penWasOn else false
+
+/**
+ * The page a text-flow note is on now, from the offset its locator keeps and the pages laid out
+ * now. The stored page is only a fallback: it was true when the note was written, not after the
+ * type changed.
+ */
+internal fun pagedNotePage(fallbackPage: Int, locator: String?, pages: List<IntRange>?): Int {
+    val offset = decodePagedOffset(locator)?.first ?: return fallbackPage
+    if (pages.isNullOrEmpty()) return fallbackPage
+    return (pages.indexOfFirst { offset <= it.last }.takeIf { it >= 0 } ?: pages.lastIndex) + 1
+}

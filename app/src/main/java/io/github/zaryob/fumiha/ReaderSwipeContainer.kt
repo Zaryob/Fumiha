@@ -1,0 +1,96 @@
+package io.github.zaryob.fumiha
+
+import android.content.Context
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import kotlin.math.abs
+
+/**
+ * Which way a finger dragged the page: -1 to the left, 1 to the right. Zero means it is not a
+ * swipe: too little travel, more down than across, or a finger held long enough that the page is
+ * drawing a selection, which the drag belongs to.
+ */
+internal fun swipeDirection(dx: Float, dy: Float, slop: Float, heldMs: Long, longPressMs: Long): Int =
+    if (heldMs > longPressMs) 0 else dragDirection(dx, dy, slop)
+
+/** The way a drag goes, once it is known to be a sideways drag at all. */
+internal fun dragDirection(dx: Float, dy: Float, least: Float): Int = when {
+    abs(dx) < least || abs(dx) <= abs(dy) -> 0
+    dx < 0f -> -1
+    else -> 1
+}
+
+/**
+ * The turn a swipe asks for: the page is pulled the way the finger goes, so forward is to the left,
+ * and to the right in a book that runs from right to left. The touch zones have no say: the left
+ * hand's layout and a reader's own zones move what a tap does, not which way a page is pulled.
+ */
+internal fun swipeTurn(direction: Int, rightToLeft: Boolean): Int = if (rightToLeft) direction else -direction
+
+/** A shorter drag is an unsteady tap, and turns nothing. */
+private const val SWIPE_LEAST_DP = 32
+
+/**
+ * The container the book is laid in. A finger dragged sideways turns the page, chapter ends
+ * included; everything else (a tap, a long press, a selection, two
+ * fingers) is left to the page itself. The drag is taken before the chapter's own view sees it,
+ * so the page does not scroll and then turn as well.
+ */
+internal class ReaderSwipeContainer(context: Context) : FrameLayout(context) {
+    /** A swipe was made: -1 to the left, 1 to the right. */
+    var onSwipe: ((direction: Int) -> Unit)? = null
+
+    /** Whether a swipe may turn the page now: not while a selection or a tool holds the page. */
+    var swipeAllowed: () -> Boolean = { true }
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val least = SWIPE_LEAST_DP * context.resources.displayMetrics.density
+    private val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var swiping = false
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                downAt = ev.eventTime
+                swiping = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                // Two fingers are a pinch or a page held still, never a turn.
+                if (ev.pointerCount > 1) {
+                    swiping = false
+                } else if (!swiping && swipeAllowed()) {
+                    swiping = swipeDirection(
+                        dx = ev.x - downX, dy = ev.y - downY, slop = slop.toFloat(),
+                        heldMs = ev.eventTime - downAt, longPressMs = longPressMs,
+                    ) != 0
+                }
+            }
+        }
+        return swiping
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_UP -> {
+                if (swiping) {
+                    // The drag was already judged a swipe when it began; a slow one still counts.
+                    val direction = dragDirection(ev.x - downX, ev.y - downY, least)
+                    swiping = false
+                    if (direction != 0) onSwipe?.invoke(direction)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> swiping = false
+            MotionEvent.ACTION_MOVE -> if (swiping) {
+                if (ev.pointerCount > 1) swiping = false else return true
+            }
+        }
+        return swiping
+    }
+}

@@ -224,9 +224,10 @@ class LibrarySyncTest {
         name: String = "Ada",
         photo: String = "",
         hash: String = "",
+        removed: Boolean? = null,
     ) = SyncProfile(
         name = name, bio = "Kıyıda bir yaz", genres = listOf("Şiir", "Roman"), current = "Dune",
-        accent = "sage", photoHash = hash, photo = photo, updatedAt = updatedAt,
+        accent = "sage", photoHash = hash, photo = photo, updatedAt = updatedAt, photoRemoved = removed,
     )
 
     private fun profileState(profile: SyncProfile?) =
@@ -276,13 +277,48 @@ class LibrarySyncTest {
     @Test
     fun removingThePhotoTravelsToTheOtherDevice() {
         val withPhoto = profileState(profile(updatedAt = 10, photo = "cGhvdG8=", hash = "h1"))
-        val without = profileState(profile(updatedAt = 20, name = "Ada"))
+        val without = profileState(profile(updatedAt = 20, name = "Ada", removed = true))
         val merged = mergeSync(withPhoto, without).profile!!
         assertEquals("", merged.photo)
         assertEquals("", merged.photoHash)
         assertEquals(20L, merged.updatedAt)
         // The older photo does not come back, whichever way round the merge runs.
         assertEquals("", mergeSync(without, withPhoto).profile!!.photo)
+    }
+
+    @Test
+    fun aProfileSavedWithoutAPhotoKeepsTheOtherDevicesPhoto() {
+        // A new device saves a name and a bio; it never had a photo, so its silence about the
+        // photo is not a removal and must not wipe the one the other device holds.
+        val withPhoto = profileState(profile(updatedAt = 10, photo = "cGhvdG8=", hash = "h1", removed = false))
+        val without = profileState(profile(updatedAt = 20, name = "Ada Lovelace", removed = false))
+        val there = mergeSync(withPhoto, without).profile!!
+        assertEquals("Ada Lovelace", there.name)
+        assertEquals(20L, there.updatedAt)
+        assertEquals("cGhvdG8=", there.photo)
+        assertEquals("h1", there.photoHash)
+        // And the same when the photo-carrying side is this device.
+        val here = mergeSync(without, withPhoto).profile!!
+        assertEquals("cGhvdG8=", here.photo)
+        assertEquals("h1", here.photoHash)
+    }
+
+    @Test
+    fun aFileFromBeforeRemovalWasStatedStillMeansThePhotoWasRemoved() {
+        // Old files have no photoRemoved key at all; that silence is the old meaning: removed.
+        val withPhoto = profileState(profile(updatedAt = 10, photo = "cGhvdG8=", hash = "h1"))
+        val older = profileState(profile(updatedAt = 20, name = "Ada"))
+        assertEquals("", mergeSync(withPhoto, older).profile!!.photo)
+        assertEquals("", mergeSync(older, withPhoto).profile!!.photo)
+    }
+
+    @Test
+    fun whatTheProfileSaysAboutItsPhotoSurvivesTheFile() {
+        fun readBack(removed: Boolean?) =
+            SyncState.read(profileState(profile(updatedAt = 30, removed = removed)).toJson()).profile!!
+        assertEquals(false, readBack(false).photoRemoved)
+        assertEquals(true, readBack(true).photoRemoved)
+        assertEquals(null, readBack(null).photoRemoved)
     }
 
     @Test
