@@ -252,6 +252,15 @@ private fun ReadingScreen(
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
+            // A device lying half-folded on a table reads aloud in two halves: the page above the
+            // hinge, the speech controls below it. A menu, a notebook split or the notebook itself
+            // takes the window back to its usual layout.
+            val tabletopActive = tabletopSplit(
+                posture = window.posture,
+                fold = window.fold,
+                readAloud = tts || state.b("r.ttsSingle"),
+                windowHeight = viewportHeight,
+            ) != null && split.isEmpty() && !fullNotebook && !menu
             val narrowSplitTabs = splitNotebook && splitHorizontal && !window.isWideWidth
             val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
             val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
@@ -260,7 +269,8 @@ private fun ReadingScreen(
             // On a phone the pen waits in the status row, off the text, until it is taken.
             val penInStatus = status && window.isSmallScreen && (penSupported || (!live && pen)) &&
                 !pen && !state.b("r.quick")
-            val effectivePenDock = state.penDock()
+            // On a tabletop split the pen bar stays along the window's bottom, off the hinge.
+            val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
             // Everything that rides on the reading page, wherever the page is placed.
             val renderPage: @Composable (Modifier) -> Unit = { pageSurface ->
             // The pen bar floats over the page: opening it must not resize or shift what is being read.
@@ -417,7 +427,15 @@ private fun ReadingScreen(
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
             }
-            if (sideBySideSplit) {
+            if (tabletopActive) {
+                // The page keeps the status row at the foot of its own half, as it does on a flat window.
+                TabletopReader(state, Modifier.fillMaxSize()) { bounds ->
+                    Box(bounds) {
+                        renderPage(Modifier.fillMaxSize())
+                        if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            } else if (sideBySideSplit) {
                 SplitPanes(
                     bookFirst = !splitSwap,
                     bookShare = splitBookShare,
@@ -522,13 +540,14 @@ private fun ReadingScreen(
                 }
                 // As tall as the bar turns out: it is taller where its labels take two lines.
                 var speechBarHeight by remember { mutableStateOf(0) }
-                if (tts && !(live && menu) && state.b("r.ttsSingle")) {
+                // On a tabletop both of these live in the frame that already split the window.
+                if (tts && !(live && menu) && state.b("r.ttsSingle") && !tabletopActive) {
                     // Over the page, which stays where the sentence is, down to the bar and no less:
                     // a strip of the page left showing between the two looked like a fault.
                     val bar = with(LocalDensity.current) { speechBarHeight.toDp() } + if (live) 0.dp else statusHeight
                     SingleSentenceView(state, Modifier.fillMaxSize().padding(bottom = bar))
                 }
-                if (tts && !(live && menu)) {
+                if (tts && !(live && menu) && !tabletopActive) {
                     // In the place of the status row, so it hides no line of the page being read.
                     TtsBar(
                         state,
