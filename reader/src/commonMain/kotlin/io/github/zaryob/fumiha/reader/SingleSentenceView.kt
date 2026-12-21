@@ -50,24 +50,57 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 fun SingleSentenceView(state: UiState, modifier: Modifier) {
-    val sentence = state.s("r.ttsFull").ifEmpty { state.s("r.ttsSentence") }
-    val previous = state.s("r.ttsPrev")
     val dispatch = LocalDispatch.current
-    val night = state.readingBackground() == "night"
     val ground = when (state.readingBackground()) {
         "night" -> Color(0xFF121212)
         "sepia" -> Color(0xFFF6EFE2)
         else -> Paper
     }
-    val ink = if (night) Color(0xFFC2C0BA) else Ink
-    val eink = state.b("r.epd")
-    val vertical = state.b("r.ttsVertical")
     // A book read right to left, or in vertical lines, goes back with a touch on the right.
-    val backwards = state.b("r.rtl") || vertical
+    val backwards = state.b("r.rtl") || state.b("r.ttsVertical")
     val back = stringResource(Res.string.reader_single_previous)
     val pause = stringResource(if (state.b("r.ttsPaused")) Res.string.tools_speech_resume else Res.string.tools_speech_pause)
     val on = stringResource(Res.string.reader_single_next)
     Column(modifier.fillMaxSize().background(ground).testTag("single-sentence")) {
+        SpokenSentence(state, Modifier.fillMaxSize())
+    }
+    // The three places to touch, over the text, and a long press anywhere on it.
+    Row(modifier.fillMaxSize()) {
+        val zones = listOf(
+            0.3f to (if (backwards) "ttsSkip:1" to on else "ttsSkip:-1" to back),
+            0.4f to ("ttsPause" to pause),
+            0.3f to (if (backwards) "ttsSkip:-1" to back else "ttsSkip:1" to on),
+        )
+        for ((weight, zone) in zones) {
+            val (action, label) = zone
+            Box(
+                Modifier.weight(weight).fillMaxHeight()
+                    .semantics { contentDescription = label }
+                    .pointerInput(action) {
+                        detectTapGestures(
+                            onTap = { dispatch(action) },
+                            onLongPress = { dispatch("ttsHold") },
+                        )
+                    },
+            )
+        }
+    }
+}
+
+/**
+ * The sentence being read and the one before it, faded, laid into [modifier] and set as large as
+ * that room allows. The one-sentence view covers it with the three touch zones; a flip phone's
+ * cover screen puts its two buttons under it instead.
+ */
+@Composable
+internal fun SpokenSentence(state: UiState, modifier: Modifier) {
+    val sentence = state.s("r.ttsFull").ifEmpty { state.s("r.ttsSentence") }
+    val previous = state.s("r.ttsPrev")
+    val night = state.readingBackground() == "night"
+    val ink = if (night) Color(0xFFC2C0BA) else Ink
+    val eink = state.b("r.epd")
+    val vertical = state.b("r.ttsVertical")
+    Column(modifier) {
         if (previous.isNotEmpty()) {
             BasicText(
                 previous,
@@ -113,27 +146,6 @@ fun SingleSentenceView(state: UiState, modifier: Modifier) {
                         textAlign = TextAlign.Center, lineHeight = 1.42.em),
                 )
             }
-        }
-    }
-    // The three places to touch, over the text, and a long press anywhere on it.
-    Row(modifier.fillMaxSize()) {
-        val zones = listOf(
-            0.3f to (if (backwards) "ttsSkip:1" to on else "ttsSkip:-1" to back),
-            0.4f to ("ttsPause" to pause),
-            0.3f to (if (backwards) "ttsSkip:-1" to back else "ttsSkip:1" to on),
-        )
-        for ((weight, zone) in zones) {
-            val (action, label) = zone
-            Box(
-                Modifier.weight(weight).fillMaxHeight()
-                    .semantics { contentDescription = label }
-                    .pointerInput(action) {
-                        detectTapGestures(
-                            onTap = { dispatch(action) },
-                            onLongPress = { dispatch("ttsHold") },
-                        )
-                    },
-            )
         }
     }
 }

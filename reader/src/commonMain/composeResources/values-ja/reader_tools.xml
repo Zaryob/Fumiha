@@ -195,5 +195,7 @@
     <string name="tools_speech_page">ページ</string>
     <string name="reader_single_previous">前の文</string>
     <string name="reader_single_next">次の文</string>
+    <string name="reader_cover_start">読み上げる</string>
+    <string name="reader_cover_open">ページを開く</string>
     <string name="tools_sleep_chapter">章の終わり</string>
 </resources>

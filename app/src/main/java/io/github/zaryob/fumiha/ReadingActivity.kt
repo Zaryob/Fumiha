@@ -358,9 +358,24 @@ class ReadingActivity : FragmentActivity() {
         if (uri != null) model.importProfilePhoto(uri)
     }
 
+    // Half of a phone in split screen is the size of a flip phone's cover screen; only the window
+    // itself can say which one it is. Android has cover screens; iOS does not.
+    private val windowSharing = WindowSharing(this)
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        windowSharing.refresh()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        windowSharing.refresh()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         supportFragmentManager.expectRestoredEpubViews()
         super.onCreate(savedInstanceState)
+        windowSharing.refresh()
         supportFragmentManager.keepEpubViewsOffline()
         supportFragmentManager.dropRestoredEpubViews()
         enableEdgeToEdge()
@@ -489,14 +504,25 @@ class ReadingActivity : FragmentActivity() {
             // Nothing moves on a BOOX's e-ink panel, nor when the reader or Android asks for less motion.
             val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
             val windowFold = rememberWindowFold(this@ReadingActivity)
-            ProvideWindowLayout(fold = windowFold.fold, posture = windowFold.posture) {
+            ProvideWindowLayout(
+                fold = windowFold.fold,
+                posture = windowFold.posture,
+                sharesScreen = windowSharing.sharesScreen,
+                hasCoverScreen = true,
+            ) {
             val window = LocalWindowLayout.current
             LaunchedEffect(window.widthDp, window.heightDp) {
                 if (window.isSpecified) model.noteWindowLayout(window.widthDp, window.heightDp)
             }
+            // A flip phone's cover screen asks for the open book's cover while the library is not on screen.
+            val coverRevision by model.coverChanges.collectAsStateWithLifecycle()
+            val readerCovers = remember(coverRevision) {
+                io.github.zaryob.fumiha.reader.ReaderCoverLoader(coverRevision) { id -> model.cover(id)?.asImageBitmap() }
+            }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
                 CompositionLocalProvider(
                     io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
+                    io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
                     LocalCustomTemplateBitmap provides { id ->
                         model.templateBitmapRevision
                         model.customTemplateBitmap(id)

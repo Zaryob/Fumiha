@@ -195,5 +195,7 @@
     <string name="tools_speech_page">Page</string>
     <string name="reader_single_previous">Previous sentence</string>
     <string name="reader_single_next">Next sentence</string>
+    <string name="reader_cover_start">Read aloud</string>
+    <string name="reader_cover_open">Open the page</string>
     <string name="tools_sleep_chapter">End of chapter</string>
 </resources>

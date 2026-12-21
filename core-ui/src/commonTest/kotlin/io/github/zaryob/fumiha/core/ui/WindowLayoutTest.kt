@@ -127,6 +127,101 @@ class WindowLayoutTest {
     }
 
     @Test
+    fun coverWindowBoundariesAreThreeHundredAndFourHundredEighty() {
+        // Small on both sides and standing upright, on a platform that has cover screens.
+        assertTrue(cover(300, 480).isCoverWindow)
+        assertTrue(cover(340, 480).isCoverWindow)
+        assertTrue(cover(479, 480).isCoverWindow)
+        assertFalse(cover(299, 400).isCoverWindow)
+        assertFalse(cover(400, 299).isCoverWindow)
+        assertFalse(cover(481, 480).isCoverWindow)
+        assertFalse(cover(400, 481).isCoverWindow)
+        // A square is two halves of a landscape phone, not a cover.
+        assertFalse(cover(400, 400).isCoverWindow)
+        assertFalse(cover(300, 300).isCoverWindow)
+    }
+
+    @Test
+    fun aCoverWindowIsNotAPhoneUprightOrOnItsSide() {
+        assertFalse(cover(412, 915).isCoverWindow)
+        assertFalse(cover(360, 800).isCoverWindow)
+        assertFalse(cover(915, 412).isCoverWindow)
+        assertFalse(cover(800, 360).isCoverWindow)
+    }
+
+    @Test
+    fun aPhoneOrSmallReaderInFullScreenIsNotACover() {
+        // Ordinary phones, also with a large display size: all taller than the widest cover.
+        assertFalse(cover(320, 569).isCoverWindow)
+        assertFalse(cover(360, 640).isCoverWindow)
+        assertFalse(cover(411, 731).isCoverWindow)
+        assertFalse(cover(360, 720).isCoverWindow)
+        assertFalse(cover(432, 768).isCoverWindow)
+        // Small 300-ppi e-ink readers in dp: 4" to 6" screens at their usual densities.
+        assertFalse(cover(320, 533).isCoverWindow)
+        assertFalse(cover(400, 533).isCoverWindow)
+        assertFalse(cover(536, 724).isCoverWindow)
+        assertFalse(cover(480, 800).isCoverWindow)
+        // A small 4" reader is narrower than a cover, and a 6" one wider.
+        assertFalse(cover(240, 400).isCoverWindow)
+    }
+
+    @Test
+    fun halfAPhoneInSplitScreenIsNotACoverOnlyBecauseItSharesTheScreen() {
+        // The halves a phone leaves when another app is beside it, in dp: stacked on 360x800,
+        // 393x873, 412x915 and 430x932 phones. Every one is small and upright, like a cover.
+        val halves = listOf(360 to 395, 393 to 431, 412 to 452, 430 to 461)
+        for ((width, height) in halves) {
+            val shared = WindowLayout(widthDp = width, heightDp = height, hasCoverScreen = true, sharesScreen = true)
+            assertFalse(shared.isCoverWindow)
+            // Size alone would have called it a cover: that is why the window must say it shares.
+            val alone = WindowLayout(widthDp = width, heightDp = height, hasCoverScreen = true)
+            assertTrue(alone.isCoverWindow)
+        }
+        // A cover-sized window that shares the screen is never a cover, however it is shaped.
+        assertFalse(WindowLayout(widthDp = 400, heightDp = 480, hasCoverScreen = true, sharesScreen = true).isCoverWindow)
+    }
+
+    @Test
+    fun aPlatformWithoutCoverScreensNeverShowsOne() {
+        // iOS: a small iPad window in Stage Manager or Split View is a real reader window.
+        assertFalse(WindowLayout(widthDp = 400, heightDp = 480).isCoverWindow)
+        assertFalse(WindowLayout(widthDp = 360, heightDp = 395).isCoverWindow)
+        assertFalse(WindowLayout(widthDp = 320, heightDp = 400).isCoverWindow)
+        // The two facts default to false: an unmeasured preview draws the reader, not a cover.
+        val fallback = WindowLayout()
+        assertFalse(fallback.hasCoverScreen)
+        assertFalse(fallback.sharesScreen)
+        assertFalse(fallback.isCoverWindow)
+    }
+
+    @Test
+    fun aCoverWindowIsNotALowWindowThatTakesTheSideBar() {
+        val low = cover(850, 390)
+        assertTrue(low.usesSideBar)
+        assertFalse(low.isCoverWindow)
+        val phoneOnItsSide = cover(667, 375)
+        assertTrue(phoneOnItsSide.usesSideBar)
+        assertFalse(phoneOnItsSide.isCoverWindow)
+    }
+
+    @Test
+    fun noCoverWindowUsesTheSideBar() {
+        // Every cover-sized window is taller than it is wide, so none of them is a low window.
+        for (width in 300..480 step 10) {
+            for (height in (width + 1)..480 step 10) {
+                val window = cover(width, height)
+                assertTrue(window.isCoverWindow)
+                assertFalse(window.usesSideBar)
+            }
+        }
+    }
+
+    /** A window on a platform that has cover screens and does not share the display. */
+    private fun cover(widthDp: Int, heightDp: Int): WindowLayout =
+        WindowLayout(widthDp = widthDp, heightDp = heightDp, hasCoverScreen = true)
+
+    @Test
     fun anUnmeasuredWindowIsNotSpecified() {
         val fallback = WindowLayout()
         assertFalse(fallback.isSpecified)

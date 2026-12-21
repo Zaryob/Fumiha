@@ -195,5 +195,7 @@
     <string name="tools_speech_page">Sayfa</string>
     <string name="reader_single_previous">Önceki cümle</string>
     <string name="reader_single_next">Sonraki cümle</string>
+    <string name="reader_cover_start">Sesli oku</string>
+    <string name="reader_cover_open">Sayfayı aç</string>
     <string name="tools_sleep_chapter">Bölüm bitince</string>
 </resources>

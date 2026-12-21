@@ -54,12 +54,17 @@ data class FoldLine(
 enum class WindowPosture { Flat, HalfOpened, Book, Tabletop }
 
 /**
- * The window the UI is drawn in: its size, its width class, its fold line and its posture.
+ * The window the UI is drawn in: its size, its width class, its fold line, its posture, and the
+ * part of the screen it owns.
  *
  * Every layout decision that used to ask the screen or the configuration for a width breakpoint
  * reads this value instead, so a window in Split View, Stage Manager or on a foldable is measured
  * by the space it actually has rather than by the display behind it. The named breakpoints below
  * keep the exact numbers each layout adopted; they are not meant to be unified.
+ *
+ * [hasCoverScreen] says whether this platform has flip phones with a cover screen at all; [sharesScreen]
+ * says whether this window shares the display with another app. Both come from the platform root,
+ * because a size on its own cannot tell a cover screen from half of a phone in split screen.
  */
 @Immutable
 data class WindowLayout(
@@ -67,6 +72,8 @@ data class WindowLayout(
     val heightDp: Int = 0,
     val fold: FoldLine? = null,
     val posture: WindowPosture = WindowPosture.Flat,
+    val sharesScreen: Boolean = false,
+    val hasCoverScreen: Boolean = false,
 ) {
     /** Whether a real window size has been measured. The platform roots always set one. */
     val isSpecified: Boolean get() = widthDp > 0 && heightDp > 0
@@ -107,6 +114,29 @@ data class WindowLayout(
 
     /** Shorter than 700 dp: a low window, where stacked content has to give way. */
     val isLowWindow: Boolean get() = heightDp < 700
+
+    /**
+     * Whether the window is a flip phone's cover screen: the platform has cover screens
+     * ([hasCoverScreen]), the window does not share the display with another app
+     * ([sharesScreen]), it is small in both directions, from [COVER_WINDOW_MIN_DP] to
+     * [COVER_WINDOW_MAX_DP] dp on each side, and taller than it is wide.
+     *
+     * Size alone cannot tell a cover from half of a phone in split screen: 360x800 dp split in
+     * two leaves a 360x395 dp window, and 393x873, 412x915 and 430x932 leave halves in the same
+     * range. Such a half is where the person was reading beside another app, so it is never a
+     * cover. A platform that has no flip phones (iOS, where a small iPad window is a real reader
+     * window) says so at its root rather than being guessed from a size coincidence.
+     *
+     * An upright phone is too tall, a phone on its side too wide, and a split-screen half also
+     * shares the screen: a cover screen is the one small surface that stands upright on its own.
+     * A low window that takes the side bar is wider than it is tall as well, so every layout that
+     * exists today stays as it is.
+     */
+    val isCoverWindow: Boolean
+        get() = hasCoverScreen && !sharesScreen &&
+            widthDp in COVER_WINDOW_MIN_DP..COVER_WINDOW_MAX_DP &&
+            heightDp in COVER_WINDOW_MIN_DP..COVER_WINDOW_MAX_DP &&
+            heightDp > widthDp
 
     /**
      * Whether the reader puts its one bar down the window's right edge instead of above and
@@ -166,6 +196,13 @@ data class WindowLayout(
 const val TWO_PAGE_MIN_WIDTH_DP = 700
 
 /**
+ * The smallest and largest side, in dp, of a flip phone's cover screen. Below 300 dp nothing
+ * readable fits on it; above 480 dp the surface is a small phone or a split pane, not a cover.
+ */
+const val COVER_WINDOW_MIN_DP = 300
+const val COVER_WINDOW_MAX_DP = 480
+
+/**
  * Whether a window [widthDp] by [heightDp] dp may show two pages across, for platforms that ask
  * without holding a [WindowLayout] (the iOS reader measures its own page, not the Compose window).
  */
@@ -182,11 +219,17 @@ val LocalWindowLayout = staticCompositionLocalOf { WindowLayout() }
  * Measures the hosting window and provides it as [LocalWindowLayout]. The size comes from
  * [LocalWindowInfo.containerSize], which is the window (not the display), so Stage Manager,
  * Split View and a windowed desktop app are measured by the space they really have.
+ *
+ * The platform root also says whether the platform has flip phones with a cover screen
+ * ([hasCoverScreen]) and, on Android, whether this window shares the screen with another app
+ * ([sharesScreen]); neither can be read from a size.
  */
 @Composable
 fun ProvideWindowLayout(
     fold: FoldLine? = null,
     posture: WindowPosture = WindowPosture.Flat,
+    sharesScreen: Boolean = false,
+    hasCoverScreen: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val info = LocalWindowInfo.current
@@ -198,7 +241,10 @@ fun ProvideWindowLayout(
     val container = info.containerSize
     val widthPx = container.width
     val heightPx = container.height
-    val layout = remember(widthPx, heightPx, density, fallbackWidth, fallbackHeight, fold, posture) {
+    val layout = remember(
+        widthPx, heightPx, density, fallbackWidth, fallbackHeight,
+        fold, posture, sharesScreen, hasCoverScreen,
+    ) {
         val measuredWidth = if (widthPx > 0 && density > 0f) (widthPx / density).roundToInt() else 0
         val measuredHeight = if (heightPx > 0 && density > 0f) (heightPx / density).roundToInt() else 0
         WindowLayout(
@@ -206,6 +252,8 @@ fun ProvideWindowLayout(
             heightDp = measuredHeight.takeIf { it > 0 } ?: fallbackHeight,
             fold = fold,
             posture = posture,
+            sharesScreen = sharesScreen,
+            hasCoverScreen = hasCoverScreen,
         )
     }
     CompositionLocalProvider(LocalWindowLayout provides layout, content = content)

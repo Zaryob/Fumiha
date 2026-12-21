@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -31,6 +32,20 @@ import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 
 class PrototypeActivity : ComponentActivity() {
+    // Half of a phone in split screen is the size of a flip phone's cover screen; only the window
+    // itself can say which one it is. Android has cover screens; iOS does not.
+    private val windowSharing = WindowSharing(this)
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        windowSharing.refresh()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        windowSharing.refresh()
+    }
+
     private val model by viewModels<PrototypeModel> {
         viewModelFactory {
             initializer { PrototypeModel(FakePrototypeRepository(applicationContext)) }
@@ -39,6 +54,7 @@ class PrototypeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        windowSharing.refresh()
         enableEdgeToEdge()
         hideSystemBars()
         if (savedInstanceState == null) loadDebugTour(intent)
@@ -47,7 +63,12 @@ class PrototypeActivity : ComponentActivity() {
             val screen = state.s("screen")
             BackHandler { model.dispatch("back") }
             val windowFold = rememberWindowFold(this@PrototypeActivity)
-            ProvideWindowLayout(fold = windowFold.fold, posture = windowFold.posture) {
+            ProvideWindowLayout(
+                fold = windowFold.fold,
+                posture = windowFold.posture,
+                sharesScreen = windowSharing.sharesScreen,
+                hasCoverScreen = true,
+            ) {
             PrototypeTheme(state.s("labels") == "all", state.leftHand, model::dispatch) {
                 Box(Modifier.fillMaxSize().background(Paper).testTag("prototype:$screen")) {
                     when (screen) {

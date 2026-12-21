@@ -27,6 +27,26 @@ data class WindowFold(
     val posture: WindowPosture = WindowPosture.Flat,
 )
 
+/** Whether this activity's window shares the screen with another app: split, freeform or picture in picture. */
+fun Activity.sharesScreen(): Boolean = isInMultiWindowMode || isInPictureInPictureMode
+
+/**
+ * Keeps whether the activity's window shares the screen with another app readable in composition,
+ * so the root can feed it to `ProvideWindowLayout` next to the fold. Half of a phone in split
+ * screen is as small and upright as a flip phone's cover, but it is where someone was reading
+ * beside another app, so the reader must not take it over. The activity calls [refresh] from its
+ * multi-window and picture-in-picture callbacks; `onCreate` refreshes it once the window exists.
+ */
+class WindowSharing(private val activity: Activity) {
+    private val state = mutableStateOf(false)
+
+    val sharesScreen: Boolean get() = state.value
+
+    fun refresh() {
+        state.value = activity.sharesScreen()
+    }
+}
+
 /**
  * Follows the window's fold and posture while [activity] is started, so the root can feed them to
  * `ProvideWindowLayout`. A device without a hinge reports no layout features and stays flat.

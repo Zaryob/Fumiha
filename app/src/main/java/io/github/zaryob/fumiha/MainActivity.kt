@@ -9,6 +9,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import io.github.zaryob.fumiha.data.OPENED_BOOKS
 import android.os.Bundle
@@ -36,14 +37,34 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    // Half of a phone in split screen is the size of a flip phone's cover screen; only the window
+    // itself can say which one it is. Android has cover screens; iOS does not.
+    private val windowSharing = WindowSharing(this)
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        windowSharing.refresh()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        windowSharing.refresh()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        windowSharing.refresh()
         val status = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         val navigation = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
         setContent {
             val windowFold = rememberWindowFold(this@MainActivity)
-            ProvideWindowLayout(fold = windowFold.fold, posture = windowFold.posture) {
+            ProvideWindowLayout(
+                fold = windowFold.fold,
+                posture = windowFold.posture,
+                sharesScreen = windowSharing.sharesScreen,
+                hasCoverScreen = true,
+            ) {
             BooxTheme {
                 val model: LibraryViewModel = viewModel()
                 LibraryScreen(

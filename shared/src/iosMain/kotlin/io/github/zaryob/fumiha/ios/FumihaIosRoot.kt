@@ -857,7 +857,9 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     fun makeViewController(): UIViewController = ComposeUIViewController {
         // The hosting view's window, not the display: Stage Manager and Split View are measured
         // by the space they really have.
-        ProvideWindowLayout(fold = windowFold, posture = windowPosture) {
+        // A small iPad window in Stage Manager or Split View is a real reader window, not a flip
+        // phone's cover: iOS has no cover screens, whatever size the window happens to be.
+        ProvideWindowLayout(fold = windowFold, posture = windowPosture, hasCoverScreen = false) {
             FumihaIosAppRoot(controller = this, platform = platform)
         }
     }

@@ -180,6 +180,20 @@ private fun ReadingScreen(
     comparisonContent: (@Composable (Modifier) -> Unit)?,
 ) {
     val book = state.books.firstOrNull { it.id == state.i("r.book") } ?: return
+    val window = LocalWindowLayout.current
+    // A wrong guess is one tap away from the page: the cover keeps a way out, and opening the phone
+    // puts the cover back when the window next closes.
+    var openBookOnCover by remember { mutableStateOf(false) }
+    LaunchedEffect(window.isCoverWindow) {
+        if (!window.isCoverWindow) openBookOnCover = false
+    }
+    // A flip phone's cover screen is the reader's one small, upright surface: the player while a
+    // book is read aloud, or where the reader left off. Every other window keeps its layout, and a
+    // window that shares the screen with another app is never a cover (see `isCoverWindow`).
+    if (window.isCoverWindow && !openBookOnCover) {
+        CoverScreen(state, book, modifier, onOpenBook = { openBookOnCover = true })
+        return
+    }
     val live = state.catalog != null
     val page = state.i("r.page")
     val flow = state.flow(book)
@@ -198,7 +212,6 @@ private fun ReadingScreen(
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
     val noteImeVisible = split == "text" && WindowInsets.ime.getBottom(density) > 0
-    val window = LocalWindowLayout.current
     // A half-opened book is fifty-fifty on its fold; a flat window keeps the stop it was left on.
     val splitStop = if (window.posture == WindowPosture.Book) SplitStop.Even else splitStopOf(state.s("r.splitRatio"))
     val splitBookShare = splitStop.bookShare
@@ -1375,7 +1388,7 @@ private fun speedText(speed: Double) = "${formatOneDecimal(speed)}×"
 
 /** One of the buttons under a book being read: a sign over its name, like the reader's menu. */
 @Composable
-private fun SpeechButton(
+internal fun SpeechButton(
     icon: String?, label: String, action: String, modifier: Modifier,
     main: Boolean = false, sign: String = "", active: Boolean = false,
     /** What stands under the sign on a phone, where the whole name is cut short. */
