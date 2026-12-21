@@ -32,6 +32,20 @@ class TwoPageSpreadTest {
     }
 
     @Test
+    fun aWindowFoldingInThreeKeepsTheWholeWidthForTheSpread() {
+        // Two folds at a third and two thirds: a gutter on either one would leave a whole part
+        // empty, so the two pages take the whole width and the spread is not inset at all.
+        val folds = listOf(
+            FoldLine(position = 400.dp, orientation = FoldOrientation.Vertical, separatesWindow = true),
+            FoldLine(position = 800.dp, orientation = FoldOrientation.Vertical, separatesWindow = true),
+        )
+        val window = WindowLayout(widthDp = 1200, heightDp = 800, fold = folds.first(), folds = folds)
+        assertEquals(1200, window.spreadWidthDp)
+        assertEquals(0.dp to 0.dp, window.twoPageInsets)
+        assertTrue(window.canShowTwoPages)
+    }
+
+    @Test
     fun aSeparatingVerticalFoldKeepsThePagesEvenOnItself() {
         val fold = FoldLine(position = 500.dp, orientation = FoldOrientation.Vertical, separatesWindow = true)
         val spread = window(1000, 700).copy(fold = fold)

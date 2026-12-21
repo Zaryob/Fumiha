@@ -506,13 +506,14 @@ class ReadingActivity : FragmentActivity() {
             val windowFold = rememberWindowFold(this@ReadingActivity)
             ProvideWindowLayout(
                 fold = windowFold.fold,
+                folds = windowFold.folds,
                 posture = windowFold.posture,
                 sharesScreen = windowSharing.sharesScreen,
                 hasCoverScreen = true,
             ) {
             val window = LocalWindowLayout.current
-            LaunchedEffect(window.widthDp, window.heightDp) {
-                if (window.isSpecified) model.noteWindowLayout(window.widthDp, window.heightDp)
+            LaunchedEffect(window.widthDp, window.heightDp, window.threePanels) {
+                if (window.isSpecified) model.noteWindowLayout(window.widthDp, window.heightDp, window.threePanels)
             }
             // A flip phone's cover screen asks for the open book's cover while the library is not on screen.
             val coverRevision by model.coverChanges.collectAsStateWithLifecycle()
@@ -1906,8 +1907,9 @@ class ReadingActivity : FragmentActivity() {
         )
         val preferences = document.look(state, landscape)
         // A two-column page keeps clear of a separating fold, so the gutter between its pages
-        // lies on it. Without a fold, or beside a notebook that already gives the book one side,
-        // these are zero and the view keeps its whole width.
+        // lies on it. Without a fold, beside a notebook that already gives the book one side, or
+        // on a window folding in three (where no single fold can hold the gutter), these are zero
+        // and the view keeps its whole width.
         val window = LocalWindowLayout.current
         val twoColumns = preferences.columnCount == ColumnCount.TWO
         val (spreadLeft, spreadRight) = if (twoColumns && state.s("r.split").isEmpty()) {

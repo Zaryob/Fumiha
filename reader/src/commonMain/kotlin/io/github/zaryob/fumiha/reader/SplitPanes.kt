@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -81,6 +83,50 @@ fun SplitPanes(
                 onDragShare = onDragShare,
                 onStop = onStop,
             )
+        }
+    }
+}
+
+/**
+ * Places three panels between the two vertical folds of a phone that folds in three, in the order
+ * [left], [book], [right]. Each panel sits clear of the hinge strip beside it, so no text or
+ * control lies on a hinge, and the two folds themselves are the dividers: there is nothing to
+ * drag. A zero-thickness fold draws a hairline where its hinge is; a thick or occluding one keeps
+ * its whole strip empty.
+ *
+ * [modifier] is measured for the width, and the layout comes from the window's two folds; a
+ * window that does not have them gets no panels, and the caller keeps its existing layout.
+ */
+@Composable
+fun ThreePanelPanes(
+    modifier: Modifier = Modifier,
+    left: @Composable (Modifier) -> Unit,
+    book: @Composable (Modifier) -> Unit,
+    right: @Composable (Modifier) -> Unit,
+) {
+    val window = LocalWindowLayout.current
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val geometry = threePanelGeometry(maxWidth, window.folds) ?: return@BoxWithConstraints
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val stroke = 1.dp.toPx()
+                for (fold in window.folds) {
+                    if (fold.occludes || fold.thickness > 0.dp) continue
+                    val x = fold.position.toPx()
+                    drawLine(Ink.copy(alpha = 0.55f), Offset(x, 0f), Offset(x, size.height), stroke)
+                }
+            },
+        ) {
+            // Each panel is its own sized box, so its bounds are the panel's and never the hinge's.
+            Box(Modifier.offset(x = geometry.leftStart).width(geometry.left).fillMaxHeight().testTag("three-panel-left")) {
+                left(Modifier.fillMaxSize())
+            }
+            Box(Modifier.offset(x = geometry.bookStart).width(geometry.book).fillMaxHeight().testTag("three-panel-book")) {
+                book(Modifier.fillMaxSize())
+            }
+            Box(Modifier.offset(x = geometry.rightStart).width(geometry.right).fillMaxHeight().testTag("three-panel-right")) {
+                right(Modifier.fillMaxSize())
+            }
         }
     }
 }

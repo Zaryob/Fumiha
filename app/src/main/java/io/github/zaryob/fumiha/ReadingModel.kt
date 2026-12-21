@@ -1244,7 +1244,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     pdfSelectionJob?.cancel()
                     state = state.update("r.pdf.select" to false, "msg" to "")
                 }
-                !state.b("r.menu") && state.s("r.split") in listOf("doc", "other") -> closeComparison()
+                !state.b("r.menu") && state.s("r.split") in COMPARISON_SPLITS -> closeComparison()
                 state.s("sheet") == "authors" -> reduce("sheet:filter")
                 state.s("screen") == "notes" && !state.b("notes.browse") && state.b("notes.fromShelf") -> dispatch("notesIndex")
                 else -> reduce(action)
@@ -5224,10 +5224,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** The hosting window's narrow side, once a platform root has measured it. */
     private var windowSmallestWidthDp: Int? = null
 
+    /** Whether the window currently leaves room for the reader's three panels between its folds. */
+    private var windowShowsThreePanels: Boolean = false
+
     /** Called from the composition when the window size changes; the fallback covers first load. */
-    fun noteWindowLayout(widthDp: Int, heightDp: Int) {
+    fun noteWindowLayout(widthDp: Int, heightDp: Int, threePanels: Boolean = false) {
         windowSmallestWidthDp = minOf(widthDp, heightDp)
+        windowShowsThreePanels = threePanels
     }
+
+    /**
+     * Whether the notebook already stands in the third panel beside an open comparison. The
+     * window folds in three, so the reader shows the book, the second book and the notebook at
+     * once; asking for the notebook then has nothing to open and must leave the comparison where
+     * it is. On a flat or one-hinge window this is false and today's behaviour stands.
+     */
+    private val notebookBesideComparison: Boolean
+        get() = notebookStaysBesideComparison(state.s("r.split"), windowShowsThreePanels)
 
     private fun isPhoneScreen(): Boolean =
         (windowSmallestWidthDp ?: getApplication<Application>().resources.configuration.smallestScreenWidthDp) < 600
@@ -6207,7 +6220,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val old = comparisonDocument
         comparisonDocument = null
         if (old != null && old !== document) old.close()
-        if (state.s("r.split") in listOf("doc", "other")) {
+        // The notebook may be leaving the third panel with the comparison: typed text still saved.
+        flushNotebook()
+        if (state.s("r.split") in COMPARISON_SPLITS) {
             state = state.update("r.split" to null, "r.compare" to null)
         }
     }
@@ -6437,7 +6452,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val page = state.i("r.live.page").takeIf { it > 0 } ?: state.i("r.page").coerceAtLeast(1)
         val capturedLocation = state.s("r.live.location").ifEmpty { currentLocation.orEmpty() }.takeIf { it.isNotEmpty() }
         val book = readingBook
-        val stageOnly = openSplitAfter && state.s("r.split") != "text" && quote.isNotEmpty() && body.isEmpty() && ink.isEmpty()
+        // The notebook already stands in the third panel beside a comparison: the quote goes into
+        // it where it is, so neither the split nor the comparison changes.
+        val beside = notebookBesideComparison
+        val stageOnly = openSplitAfter && !beside && state.s("r.split") != "text" && quote.isNotEmpty() && body.isEmpty() && ink.isEmpty()
         val entry = if (!stageOnly && (quote.isNotEmpty() || body.isNotEmpty() || ink.isNotEmpty())) {
             StudyNoteEntry(
                 id = "entry-${System.currentTimeMillis()}",
@@ -6457,8 +6475,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 createdAt = System.currentTimeMillis(),
             )
         } else null
-        reduce(if (openSplitAfter) "liveToSplit" else "liveSave")
-        if (openSplitAfter && state.s("r.split") in listOf("doc", "other")) closeComparison()
+        reduce(if (openSplitAfter && !beside) "liveToSplit" else "liveSave")
+        if (openSplitAfter && !beside && state.s("r.split") in COMPARISON_SPLITS) closeComparison()
         if (stageOnly && book != null) {
             scrapQuote(book, TextTarget(page, quote, capturedLocation.orEmpty()), scrapbook.newId("q"))?.let(::stageScrapQuote)
             return
@@ -6534,12 +6552,17 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return
         val target = draftSelection ?: return
         val quote = scrapQuote(book, target, scrapbook.newId("q")) ?: return
-        if (state.s("r.split") in listOf("doc", "other")) closeComparison()
+        // With the notebook already standing in the third panel beside a comparison, the quote is
+        // staged in that notebook and the comparison stays; everywhere else the notebook opens.
+        val beside = notebookBesideComparison
+        if (!beside && state.s("r.split") in COMPARISON_SPLITS) closeComparison()
         dismissTool()
         stageScrapQuote(quote)
         rememberBookNotebook()
         scrapbook.mode = "select"
-        state = if (placement == "split") {
+        state = if (beside) {
+            state.update("r.scrap.highlights" to false, "r.menu" to false, "r.panel" to null)
+        } else if (placement == "split") {
             val style = state.s("r.splitStyle").ifEmpty { "h" }
             state.update("r.split" to "text", "r.splitStyle" to style, "r.scrap.highlights" to false,
                 "r.pen.on" to false, "r.menu" to false, "r.panel" to null)
@@ -6608,7 +6631,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun activeScrapDragQuote(): ScrapItem? {
-        if (state.s("r.tool.mode") !in listOf("selection", "annotation") || state.s("r.split") != "text" || state.b("r.scrap.full")) return null
+        // The notebook stands beside the comparison in the third panel too, so a selection can be
+        // dragged into it from either book without the comparison having to change.
+        val notebookInView = state.s("r.split") == "text" || notebookBesideComparison
+        if (state.s("r.tool.mode") !in listOf("selection", "annotation") || !notebookInView || state.b("r.scrap.full")) return null
         val book = readingBook ?: return null
         return draftSelection?.let { scrapQuote(book, it, state.s("r.tool.id").ifEmpty { "selection" }) }
     }
@@ -6629,7 +6655,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      */
     private fun openBookNotebook() {
         val book = readingBook ?: return
-        if (state.s("r.split") in listOf("doc", "other")) closeComparison()
+        // Full screen over the comparison keeps the second book open underneath: when the notebook
+        // closes again the three panels return as they were. Elsewhere the comparison makes way.
+        if (!notebookBesideComparison && state.s("r.split") in COMPARISON_SPLITS) closeComparison()
         dismissTool()
         state = state.update("r.scrap.full" to true, "r.scrap.highlights" to false, "r.pen.on" to false,
             "r.menu" to false, "r.panel" to null, "r.split" to state.s("r.split").takeIf { it.isNotEmpty() && it != "text" })
@@ -6648,7 +6676,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         // In the reader the page is written beside the book; in the notebook it is the notebook's own.
         if (state.s("screen") == "reader") {
             if (readingBook == null) return
-            if (state.s("r.split") != "text") dispatch("split:text")
+            // The notebook already stands in the third panel beside a comparison: the page is
+            // added there, and asking for the split would take the second book's place away.
+            if (state.s("r.split") != "text" && !notebookBesideComparison) dispatch("split:text")
         }
         if (scrapbook.loaded) {
             scrapbook.addPage()
@@ -6683,7 +6713,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val target = decodeCitation(item.location, item.page.coerceAtLeast(1)) ?: TextTarget(item.page.coerceAtLeast(1), item.text)
         val onReader = state.s("screen") == "reader"
         val overlay = onReader && state.b("r.scrap.full")
-        val inline = onReader && !overlay && state.s("r.split") == "text" && readingBook?.id == item.bookKey && document != null
+        // Beside a comparison the notebook is the third panel, and its quotes still turn the book
+        // in the first panel: the second book and the notebook stay where they are.
+        val notebookInline = state.s("r.split") == "text" || notebookBesideComparison
+        val inline = onReader && !overlay && notebookInline && readingBook?.id == item.bookKey && document != null
         val request = PendingRelink(scrapbook.notebookId, item.bookKey, item.bookTitle, target.page, item.id, target,
             scrapPage = scrapbook.pageIndex, returnToOverlay = overlay)
         scrapbook.finishEditing()

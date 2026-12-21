@@ -304,6 +304,18 @@ private fun ReadingScreen(
             val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
             val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
             val sideBySideSplit = split.isNotEmpty() && !fullNotebook && splitHorizontal && !narrowSplitTabs
+            // A phone that folds in three shows its panels between the two hinges: the index, the
+            // book and the notebook for a notebook split; the book, the comparison and the
+            // notebook for a comparison. Nothing opens on its own, and no split keeps today's page.
+            // The menu, the contents sheet and the tool panels open over these panels rather than
+            // replacing them: the three keep their place and size, so the book is never laid out
+            // again just because something opened above it.
+            val threePanel = window.threePanels && !fullNotebook && when (split) {
+                "text", "doc", "other" -> notebook != null
+                "ink" -> true
+                else -> false
+            }
+            val indexInPanel = threePanel && split in listOf("text", "ink")
             // On a phone the pen waits in the status row, off the text, until it is taken. The
             // side bar's status line is too thin to hold it, so the pen keeps its own button.
             val penInStatus = !sideBar && status && window.isSmallScreen && (penSupported || (!live && pen)) &&
@@ -466,7 +478,52 @@ private fun ReadingScreen(
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
             }
-            if (tabletopActive) {
+            if (indexInPanel) {
+                // The index on the left turns the book; the notebook (typed or drawn on) keeps the
+                // right, and the book keeps the middle. The source strip stays at the book's foot
+                // for a typed notebook, as it does beside it today.
+                ThreePanelPanes(
+                    modifier = Modifier.fillMaxSize(),
+                    left = { contentsPane -> ContentsSheet(state, book, contentsPane, embedded = true) },
+                    book = { bookPane ->
+                        Box(bookPane) {
+                            renderPage(Modifier.fillMaxSize())
+                            if (splitNotebook) {
+                                notebook?.invoke(Modifier.fillMaxSize().padding(bottom = footerHeight), "source")
+                            }
+                            if (status && !toolOpen && !sideBar) {
+                                ReadingStatus(
+                                    state,
+                                    Modifier.align(Alignment.BottomCenter).testTag("three-panel-status"),
+                                    penMark = penInStatus,
+                                )
+                            }
+                        }
+                    },
+                    right = { notePane ->
+                        if (split == "text") notebook?.invoke(notePane, "split")
+                        else SplitPane(state, book, notePane, horizontal = true, comparisonContent = comparisonContent)
+                    },
+                )
+            } else if (threePanel) {
+                // The comparison takes the middle: the book on the left, the second book between
+                // the folds and the notebook on the right.
+                ThreePanelPanes(
+                    modifier = Modifier.fillMaxSize(),
+                    left = { bookPane ->
+                        Box(bookPane) {
+                            renderPage(Modifier.fillMaxSize())
+                            if (status && !toolOpen && !sideBar) {
+                                ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
+                            }
+                        }
+                    },
+                    book = { comparePane ->
+                        SplitPane(state, book, comparePane, horizontal = true, comparisonContent = comparisonContent)
+                    },
+                    right = { notePane -> notebook?.invoke(notePane, "split") },
+                )
+            } else if (tabletopActive) {
                 // The page keeps the status row at the foot of its own half, as it does on a flat window.
                 TabletopReader(state, Modifier.fillMaxSize()) { bounds ->
                     Box(bounds) {
@@ -559,7 +616,10 @@ private fun ReadingScreen(
                 Modifier.align(if (rtl) Alignment.CenterStart else Alignment.CenterEnd).widthIn(max = 520.dp)
             } else Modifier.align(Alignment.BottomCenter)
             if (contents) {
-                ContentsSheet(state, book, Modifier.align(sheetSide))
+                // Beside a notebook the three-panel layout already stands the index in its left panel,
+                // so the menu never draws a second list over the page. Beside a comparison that
+                // panel holds the book, and the index opens over it as it always has.
+                if (!indexInPanel) ContentsSheet(state, book, Modifier.align(sheetSide))
             } else if (menu) {
                 ReadingPanel(state, book, flow, viewportHeight, menuPlace)
             } else {

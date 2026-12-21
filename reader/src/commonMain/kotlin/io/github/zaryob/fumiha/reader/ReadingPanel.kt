@@ -1941,9 +1941,13 @@ internal fun ToolGrid(
 /**
  * The book's index as a sheet down the left side, as the device's reader shows it: contents,
  * bookmarks, notes and handwriting under one header, one page of entries at a time.
+ *
+ * [embedded] is the same list standing as the left panel of a phone that folds in three. It keeps
+ * the whole panel's width and leaves the divider to the fold beside it, and it has nothing to
+ * close: choosing a chapter turns the book in the middle panel and leaves the list where it is.
  */
 @Composable
-internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier) {
+internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, embedded: Boolean = false) {
     val toc = state.s("r.toc").ifEmpty { "toc" }
     val wide = LocalWindowLayout.current.isTabletWidth
     val title = when (toc) {
@@ -1955,22 +1959,25 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier) {
     }
     Column(
         modifier
-            .then(if (wide) Modifier.fillMaxWidth(.5f) else Modifier.fillMaxWidth())
+            .then(if (!embedded && wide) Modifier.fillMaxWidth(.5f) else Modifier.fillMaxWidth())
             .fillMaxHeight()
+            // Register the panel whatever its place: the device's own pen must not draw over it.
             .registerOverlayBounds("readingPanel")
             .background(Paper)
             .drawBehind {
+                // The fold beside an embedded panel is the divider; a sheet draws its own edge.
+                if (embedded) return@drawBehind
                 val line = 1.5.dp.toPx()
                 drawRect(Ink, Offset(size.width - line, 0f), Size(line, size.height))
             }
             .consumeBackgroundTaps()
-            .testTag("reader-contents"),
+            .testTag(if (embedded) "reader-contents-panel" else "reader-contents"),
     ) {
         MirroredRow(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            B("back", "Kapat", "zact:menu", io = true)
+            if (!embedded) B("back", "Kapat", "zact:menu", io = true)
             Text(title, Modifier.weight(1f), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true, selected = toc == "find")

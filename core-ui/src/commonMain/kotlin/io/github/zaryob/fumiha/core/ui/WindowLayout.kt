@@ -65,6 +65,11 @@ enum class WindowPosture { Flat, HalfOpened, Book, Tabletop }
  * [hasCoverScreen] says whether this platform has flip phones with a cover screen at all; [sharesScreen]
  * says whether this window shares the display with another app. Both come from the platform root,
  * because a size on its own cannot tell a cover screen from half of a phone in split screen.
+ *
+ * [folds] carries every folding feature the window reports, in order from the left (a horizontal
+ * fold is ordered by its distance from the top). A one-hinge phone still has one entry, and a
+ * window without a hinge has none. [fold] stays the first of them, so every rule built on it keeps
+ * its exact meaning on one-hinge and hingeless windows.
  */
 @Immutable
 data class WindowLayout(
@@ -74,6 +79,7 @@ data class WindowLayout(
     val posture: WindowPosture = WindowPosture.Flat,
     val sharesScreen: Boolean = false,
     val hasCoverScreen: Boolean = false,
+    val folds: List<FoldLine> = emptyList(),
 ) {
     /** Whether a real window size has been measured. The platform roots always set one. */
     val isSpecified: Boolean get() = widthDp > 0 && heightDp > 0
@@ -149,13 +155,27 @@ data class WindowLayout(
     val usesSideBar: Boolean
         get() = isShortWindow && widthDp > heightDp && posture != WindowPosture.Tabletop
 
+    /** Every fold the window reports, with [fold] standing in when a root only knows one. */
+    private val allFolds: List<FoldLine>
+        get() = folds.ifEmpty { listOfNotNull(fold) }
+
+    /**
+     * Whether two folds run across the window and leave it in three parts. A two-page gutter can
+     * sit on one fold only by wasting the third part, so a spread keeps the whole width there
+     * instead of following either hinge. One-fold windows are not this shape.
+     */
+    val twoVerticalFolds: Boolean
+        get() = allFolds.count { it.orientation == FoldOrientation.Vertical } >= 2
+
     /**
      * The width, in dp, a two-page spread gets once the pages are kept clear of a separating
      * vertical fold: the narrower half twice over, so the gutter between the pages sits on the
-     * fold. A flat window and a fold that leaves the window whole get the window's own width.
+     * fold. A flat window, a fold that leaves the window whole, and a window folding in three
+     * (whose gutter cannot sit on a fold without wasting a part) get the window's own width.
      */
     val spreadWidthDp: Int
         get() {
+            if (twoVerticalFolds) return widthDp
             val fold = fold ?: return widthDp
             if (!fold.separatesWindow || fold.orientation != FoldOrientation.Vertical) return widthDp
             val position = fold.position.value
@@ -174,10 +194,13 @@ data class WindowLayout(
 
     /**
      * How far a two-page spread is inset from the window's left and right edges so that the gutter
-     * between its two pages sits on the fold. Zero when the window has no separating vertical fold.
+     * between its two pages sits on the fold. Zero when the window has no separating vertical fold,
+     * and zero when it folds in three: no single fold can hold the gutter without leaving one of
+     * the three parts empty, so the spread takes the whole width.
      */
     val twoPageInsets: Pair<Dp, Dp>
         get() {
+            if (twoVerticalFolds) return 0.dp to 0.dp
             val fold = fold ?: return 0.dp to 0.dp
             if (!fold.separatesWindow || fold.orientation != FoldOrientation.Vertical) return 0.dp to 0.dp
             val position = fold.position.value
@@ -187,6 +210,41 @@ data class WindowLayout(
                 0.dp to (widthDp - 2f * position).dp
             }
         }
+
+    /**
+     * Whether the reader may lay three panels across: the window reports exactly two vertical
+     * folds, and the three parts they leave — left of the first, between the two, right of the
+     * second — are each at least [THREE_PANEL_MIN_DP] (300) dp wide, measured clear of the hinge
+     * strips themselves.
+     *
+     * This is not a width rule. A wide tablet, an e-ink reader or a desktop window with no fold,
+     * and a one-hinge foldable, all answer no however wide they are; only a phone that folds in
+     * three, fully open, has three parts wide enough to read, write and choose a chapter in.
+     * A window that is folded down to two or one parts reports fewer folds and keeps today's
+     * layout; a part pinched below the readable width also keeps it.
+     */
+    val threePanels: Boolean
+        get() {
+            if (!isSpecified || isCoverWindow) return false
+            // A low window keeps its one bar down the right edge; three columns would have to
+            // share that width and one of them would fall under the bar. It keeps its layout.
+            if (usesSideBar) return false
+            // A horizontal fold would cut across the three columns, so three panels across is
+            // never the right shape for it.
+            if (folds.any { it.orientation == FoldOrientation.Horizontal }) return false
+            val vertical = folds.filter { it.orientation == FoldOrientation.Vertical }
+                .sortedBy { it.position.value }
+            if (vertical.size != 2) return false
+            val first = vertical[0]
+            val second = vertical[1]
+            // A hinge keeps its whole strip empty, so measure each part clear of start..end.
+            val left = first.start.value
+            val middle = second.start.value - first.end.value
+            val right = widthDp - second.end.value
+            return left >= THREE_PANEL_MIN_DP &&
+                middle >= THREE_PANEL_MIN_DP &&
+                right >= THREE_PANEL_MIN_DP
+        }
 }
 
 /**
@@ -194,6 +252,13 @@ data class WindowLayout(
  * pages are too narrow to read, and the reader keeps one.
  */
 const val TWO_PAGE_MIN_WIDTH_DP = 700
+
+/**
+ * The narrowest part of a three-panel window that is still usable: a phone that folds in three
+ * leaves three upright columns, and each has to be about a phone's width to hold a contents list,
+ * a page or a notebook. Below it the reader keeps its one- or two-panel layout.
+ */
+const val THREE_PANEL_MIN_DP = 300
 
 /**
  * The smallest and largest side, in dp, of a flip phone's cover screen. Below 300 dp nothing
@@ -227,6 +292,7 @@ val LocalWindowLayout = staticCompositionLocalOf { WindowLayout() }
 @Composable
 fun ProvideWindowLayout(
     fold: FoldLine? = null,
+    folds: List<FoldLine> = emptyList(),
     posture: WindowPosture = WindowPosture.Flat,
     sharesScreen: Boolean = false,
     hasCoverScreen: Boolean = false,
@@ -243,7 +309,7 @@ fun ProvideWindowLayout(
     val heightPx = container.height
     val layout = remember(
         widthPx, heightPx, density, fallbackWidth, fallbackHeight,
-        fold, posture, sharesScreen, hasCoverScreen,
+        fold, folds, posture, sharesScreen, hasCoverScreen,
     ) {
         val measuredWidth = if (widthPx > 0 && density > 0f) (widthPx / density).roundToInt() else 0
         val measuredHeight = if (heightPx > 0 && density > 0f) (heightPx / density).roundToInt() else 0
@@ -254,6 +320,8 @@ fun ProvideWindowLayout(
             posture = posture,
             sharesScreen = sharesScreen,
             hasCoverScreen = hasCoverScreen,
+            // A root that only knows one fold still tells the layouts about it.
+            folds = folds.ifEmpty { listOfNotNull(fold) },
         )
     }
     CompositionLocalProvider(LocalWindowLayout provides layout, content = content)

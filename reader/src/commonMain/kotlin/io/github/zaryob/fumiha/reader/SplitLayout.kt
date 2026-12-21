@@ -90,3 +90,55 @@ fun splitGeometry(
         pinned = false,
     )
 }
+
+/**
+ * Where the three panels of a phone that folds in three sit. [left], [book] and [right] are the
+ * panel widths, and each [ThreePanelGeometry.leftStart]/[bookStart]/[rightStart] is its distance
+ * from the window's left edge. Every panel is measured clear of the hinge strip it touches, so no
+ * text or control is ever laid on a hinge. The two dividers are the folds themselves, at
+ * [firstDivider] and [secondDivider], and are not draggable.
+ *
+ * Null when the window does not report exactly two vertical folds, or when any of the three parts
+ * has no width: the caller then keeps its existing layout.
+ */
+@Immutable
+data class ThreePanelGeometry(
+    val left: Dp,
+    val book: Dp,
+    val right: Dp,
+    val leftStart: Dp,
+    val bookStart: Dp,
+    val rightStart: Dp,
+    val firstDivider: Dp,
+    val secondDivider: Dp,
+)
+
+/** The three panels between two vertical folds, or null when they do not fit. */
+fun threePanelGeometry(windowWidth: Dp, folds: List<FoldLine>): ThreePanelGeometry? {
+    val width = windowWidth.coerceAtLeast(0.dp)
+    if (folds.any { it.orientation != FoldOrientation.Vertical }) return null
+    val vertical = folds.sortedBy { it.position.value }
+    if (vertical.size != 2) return null
+    val first = vertical[0]
+    val second = vertical[1]
+    if (first.position >= second.position) return null
+    val leftStart = 0.dp
+    val left = first.start.coerceIn(0.dp, width)
+    val bookStart = first.end.coerceIn(0.dp, width)
+    val bookEnd = second.start.coerceIn(0.dp, width)
+    val rightStart = second.end.coerceIn(0.dp, width)
+    if (bookEnd < bookStart || rightStart > width) return null
+    val book = bookEnd - bookStart
+    val right = width - rightStart
+    if (left <= 0.dp || book <= 0.dp || right <= 0.dp) return null
+    return ThreePanelGeometry(
+        left = left,
+        book = book,
+        right = right,
+        leftStart = leftStart,
+        bookStart = bookStart,
+        rightStart = rightStart,
+        firstDivider = first.position.coerceIn(0.dp, width),
+        secondDivider = second.position.coerceIn(0.dp, width),
+    )
+}

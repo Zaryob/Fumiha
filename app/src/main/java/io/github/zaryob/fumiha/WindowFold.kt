@@ -21,10 +21,15 @@ import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.foldLineOf
 import io.github.zaryob.fumiha.core.ui.foldPosture
 
-/** The fold and posture as the window currently reports them. */
+/**
+ * The folds and posture as the window currently reports them. [fold] stays the first fold from the
+ * left, which is what every one-hinge layout was built on; [folds] keeps them all, in order from
+ * the left, so a phone that folds in three can be told apart from one that folds in two.
+ */
 data class WindowFold(
     val fold: FoldLine? = null,
     val posture: WindowPosture = WindowPosture.Flat,
+    val folds: List<FoldLine> = emptyList(),
 )
 
 /** Whether this activity's window shares the screen with another app: split, freeform or picture in picture. */
@@ -66,10 +71,31 @@ fun rememberWindowFold(activity: Activity): WindowFold {
     return fold
 }
 
-/** The fold in this window layout, or a flat window when it has no hinge. */
-fun WindowLayoutInfo.toWindowFold(density: Float): WindowFold =
-    displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()?.toWindowFold(density)
-        ?: WindowFold()
+/**
+ * Every fold in this window layout, in order from the left (a horizontal fold by its distance from
+ * the top). A phone that folds in three reports two; one that folds in two reports one; a window
+ * without a hinge reports none.
+ */
+fun WindowLayoutInfo.toWindowFold(density: Float): WindowFold {
+    if (density <= 0f) return WindowFold()
+    val features = displayFeatures.filterIsInstance<FoldingFeature>()
+    if (features.isEmpty()) return WindowFold()
+    val folds = features.mapNotNull { it.toFoldLine(density) }.sortedBy { it.position.value }
+    // The posture is the first feature's, exactly as when only one feature was read.
+    val first = features.first()
+    return WindowFold(
+        fold = folds.firstOrNull(),
+        posture = foldPosture(
+            halfOpened = first.state == FoldingFeature.State.HALF_OPENED,
+            orientation = if (first.orientation == FoldingFeature.Orientation.VERTICAL) {
+                FoldOrientation.Vertical
+            } else {
+                FoldOrientation.Horizontal
+            },
+        ),
+        folds = folds,
+    )
+}
 
 /**
  * Places a fold in the window. Its bounds are in window pixels; the Compose root measures in dp,
@@ -77,23 +103,30 @@ fun WindowLayoutInfo.toWindowFold(density: Float): WindowFold =
  * and a full occlusion keeps the whole strip it covers.
  */
 fun FoldingFeature.toWindowFold(density: Float): WindowFold {
-    if (density <= 0f) return WindowFold()
+    val line = toFoldLine(density) ?: return WindowFold()
+    return WindowFold(
+        fold = line,
+        posture = foldPosture(
+            halfOpened = state == FoldingFeature.State.HALF_OPENED,
+            orientation = line.orientation,
+        ),
+        folds = listOf(line),
+    )
+}
+
+/** One folding feature as a line in dp, or null when the density cannot divide by it. */
+private fun FoldingFeature.toFoldLine(density: Float): FoldLine? {
+    if (density <= 0f) return null
     val vertical = orientation == FoldingFeature.Orientation.VERTICAL
     val foldOrientation = if (vertical) FoldOrientation.Vertical else FoldOrientation.Horizontal
     val foldBounds = FoldBounds(
         startDp = (if (vertical) bounds.left else bounds.top) / density,
         endDp = (if (vertical) bounds.right else bounds.bottom) / density,
     )
-    return WindowFold(
-        fold = foldLineOf(
-            orientation = foldOrientation,
-            bounds = foldBounds,
-            separatesWindow = isSeparating,
-            occludes = occlusionType == FoldingFeature.OcclusionType.FULL,
-        ),
-        posture = foldPosture(
-            halfOpened = state == FoldingFeature.State.HALF_OPENED,
-            orientation = foldOrientation,
-        ),
+    return foldLineOf(
+        orientation = foldOrientation,
+        bounds = foldBounds,
+        separatesWindow = isSeparating,
+        occludes = occlusionType == FoldingFeature.OcclusionType.FULL,
     )
 }

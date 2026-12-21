@@ -88,6 +88,34 @@ class WindowFoldTest {
     fun aWindowWithoutAHingeIsFlatAndHasNoFold() {
         val window = TestWindowLayoutInfo(emptyList()).toWindowFold(density = 2f)
         assertNull(window.fold)
+        assertTrue(window.folds.isEmpty())
         assertEquals(WindowPosture.Flat, window.posture)
+    }
+
+    @Test
+    fun aPhoneThatFoldsInThreeReportsBothFoldsFromTheLeft() {
+        // The window manager may list the right hinge first; the reader needs them left to right.
+        val window = TestWindowLayoutInfo(
+            listOf(
+                FakeFoldingFeature(
+                    Rect(0, 0, 2400, 2000), 1600, 0,
+                    WindowFoldingFeature.State.FLAT, WindowFoldingFeature.Orientation.VERTICAL,
+                ),
+                FakeFoldingFeature(
+                    Rect(0, 0, 2400, 2000), 800, 0,
+                    WindowFoldingFeature.State.FLAT, WindowFoldingFeature.Orientation.VERTICAL,
+                ),
+            ),
+        ).toWindowFold(density = 2f)
+        assertEquals(listOf(400f, 800f), window.folds.map { it.position.value })
+        // The first fold keeps the meaning every one-hinge layout was built on.
+        assertEquals(400f, window.fold?.position?.value)
+    }
+
+    @Test
+    fun oneHingeHasOneFoldInItsList() {
+        val window = fold()
+        assertEquals(1, window.folds.size)
+        assertEquals(window.fold, window.folds.single())
     }
 }
