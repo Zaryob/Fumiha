@@ -94,6 +94,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -241,6 +242,8 @@ class ReadingActivity : FragmentActivity() {
     private var onyxPenSession: OnyxPenSession? = null
     private var notebookPenSession: OnyxPenSession? = null
     private var livePadPenSession: OnyxPenSession? = null
+    /** Beside the book, the notebook's pen session also writes on the page: it owns the one pen input. */
+    private var sharedPenSession: OnyxPenSession? = null
     private val liveNotePad = io.github.zaryob.fumiha.reader.LiveNotePad()
     private val nativeStrokeRenderer by lazy {
         booxDisplay?.let { display ->
@@ -570,11 +573,32 @@ class ReadingActivity : FragmentActivity() {
                     val edges = if (clearOfBars) WindowInsets.displayCutout.union(WindowInsets.systemBars) else WindowInsets.displayCutout
                     Box(Modifier.fillMaxSize().background(aroundCamera).padding(edges.asPaddingValues()).background(Paper)) {
                         val penSheet = model.scrapbook.penSheet
+                        // A notebook stands beside the book: the one raw input belongs to both, so
+                        // the notebook's session is given the page too, not just its own sheet.
+                        val notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
+                            state.s("r.split"), window.threePanels,
+                        ) && !state.b("r.scrap.full")
+                        val penModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible
                         // The pen engine draws on one surface at a time. Beside a book with its pen
                         // picked, the notebook's sheet has it, even if the book's own pen was out.
                         if (booxDisplay != null && penSheet != null && (!state.b("r.pen.on") || notebookPenLink.penPicked) &&
                             state.s("r.tool.mode").isEmpty()) {
-                            NotebookPenHost(booxDisplay!!, penSheet, overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList())
+                            NotebookPenHost(
+                                booxDisplay!!, penSheet,
+                                // Beside the book both surfaces' bars are the engine's to leave free;
+                                // alone, the notebook keeps the bars it always did.
+                                if (notebookBeside) overlayBounds.filterKeys { it != "inkViewport" }.values.toList()
+                                else overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList(),
+                                bookRegion = overlayBounds["inkViewport"],
+                                bookBeside = notebookBeside,
+                                hasModal = penModal,
+                                // The notebook's session reports for the page as well while it
+                                // writes there; the page's own layers then stand aside for it.
+                                onPagePenAvailability = { available ->
+                                    nativeStylusActive = available
+                                    penEngineActive = available
+                                },
+                            )
                         } else if (model.scrapbook.nativePen) {
                             androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
                         }
@@ -599,13 +623,15 @@ class ReadingActivity : FragmentActivity() {
                                         state = state,
                                         region = overlayBounds["inkViewport"],
                                         overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
-                                        hasModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible,
-                                        notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
-                                            state.s("r.split"), window.threePanels,
-                                        ) && !state.b("r.scrap.full"),
+                                        hasModal = penModal,
+                                        notebookBeside = notebookBeside,
                                         onAvailabilityChanged = {
-                                            nativeStylusActive = it
-                                            penEngineActive = it
+                                            // Beside the notebook its session owns the one pen input,
+                                            // and it reports for the page as well as the sheet.
+                                            if (!notebookBeside) {
+                                                nativeStylusActive = it
+                                                penEngineActive = it
+                                            }
                                         },
                                         onLivePreview = { nativeLivePreview.value = it },
                                     )
@@ -854,7 +880,8 @@ class ReadingActivity : FragmentActivity() {
                 penHoverFromBar = false
             }
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
-                onyxPenSession?.penHovered()
+                // Beside a notebook its session owns the pen input and writes on the page too.
+                (sharedPenSession ?: onyxPenSession)?.penHovered()
                 if (penHoverFolded) return
                 val page = penHoverPage ?: return
                 val x = event.x.roundToInt()
@@ -867,7 +894,7 @@ class ReadingActivity : FragmentActivity() {
                 if (penHoverFromBar || !page.holds(0) || overBar) return
                 if (!model.state.penToolsOpen()) return
                 penHoverFolded = true
-                onyxPenSession?.expectFold()
+                (sharedPenSession ?: onyxPenSession)?.expectFold()
                 dispatch("penFold")
             }
         }
@@ -1281,7 +1308,10 @@ class ReadingActivity : FragmentActivity() {
             notebookPenSession?.requestPanelFlush(fullClear = action == "scrapClearInk")
         }
         if (inkEdit) {
-            onyxPenSession?.requestPanelFlush(fullClear = action.startsWith("clearink")) ?: run { penUiRevision++ }
+            // Beside a notebook its session writes on the page, so it is the one that hands over.
+            (sharedPenSession ?: onyxPenSession)?.requestPanelFlush(fullClear = action.startsWith("clearink")) ?: run {
+                penUiRevision++
+            }
         }
     }
 
@@ -1395,10 +1425,21 @@ class ReadingActivity : FragmentActivity() {
     /**
      * Writes on the notebook sheet through the device's own pen engine, which paints the stroke
      * as the pen moves instead of waiting for the app to redraw the page. The finished stroke is
-     * then handed to the notebook like any other.
+     * then handed to the notebook like any other. Beside the book the same session is also given
+     * the page: the pen engine has one raw input, and it writes on whichever surface the pen
+     * touches first.
      */
     @Composable
-    private fun NotebookPenHost(boox: BooxDisplay, sheet: androidx.compose.ui.geometry.Rect, overlays: List<BooxRect>) {
+    private fun NotebookPenHost(
+        boox: BooxDisplay,
+        sheet: androidx.compose.ui.geometry.Rect,
+        overlays: List<BooxRect>,
+        bookRegion: BooxRect?,
+        bookBeside: Boolean,
+        hasModal: Boolean,
+        /** Whether the page, as well as the sheet, is under the engine's pen now. */
+        onPagePenAvailability: (Boolean) -> Unit,
+    ) {
         val notebook = model.scrapbook
         val penLink = io.github.zaryob.fumiha.reader.LocalNotebookPen.current
         val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
@@ -1406,26 +1447,48 @@ class ReadingActivity : FragmentActivity() {
         // on the page, in the notebook and in the live note.
         val density = LocalDensity.current.density
         val pen = notePen(model.state, sheet, density)
-        val target = OnyxPenTarget(-1, notebook.pageIndex, InkProjection(sheet.left, sheet.top, sheet.width, sheet.height), bounds,
+        val target = OnyxPenTarget(NOTEBOOK_PEN_TARGET, notebook.pageIndex, InkProjection(sheet.left, sheet.top, sheet.width, sheet.height), bounds,
             pen.tool, pen.mode, pen.color, pen.argb, pen.widthDp, pen.widthPx, false)
+        // Beside the book the notebook's bar is the one pen menu, and its pen writes on the page
+        // too. The notebook leads: its bar chose the brush the engine holds.
+        val bookTarget = if (bookBeside && penLink?.penPicked == true) {
+            sharedBookPenTarget(model.state, bookRegion, hasModal, pen)
+        } else null
+        val targets = listOfNotNull(target, bookTarget)
+        val currentBookTarget by androidx.compose.runtime.rememberUpdatedState(bookTarget)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
         val session = remember(host, boox) {
-            OnyxPenSession(host, boox, onStroke = { _, samples, erasing ->
-                // The width in pixels the engine drew with, so the kept stroke is as thick as the one written.
-                val current = notePen(model.state, sheet, density)
-                val scribbled = notebook.commitPenStroke(
-                    samples, current.tool, current.widthPx / sheet.width * notebook.page.width, current.color,
-                    eraseMode = if (erasing) model.state.eraseModeFor(current.tool) else null,
-                    scribbleErase = model.state.penScribbleErase(),
-                )
-                if (scribbled) notebookPenSession?.requestQuickFlush()
-            }, onAvailabilityChanged = { notebook.nativePen = it }, hardwarePreview = true,
-                // The pen bar's panel folds as soon as the pen touches the sheet; the engine takes the
-                // new screen once the pen lifts.
-                onPenDown = {
-                    penLink?.wrote("notebook")
+            OnyxPenSession(host, boox, onStroke = { strokeTarget, samples, erasing ->
+                if (strokeTarget.book == NOTEBOOK_PEN_TARGET) {
+                    // The width in pixels the engine drew with, so the kept stroke is as thick as the one written.
+                    val current = notePen(model.state, sheet, density)
+                    val scribbled = notebook.commitPenStroke(
+                        samples, current.tool, current.widthPx / sheet.width * notebook.page.width, current.color,
+                        eraseMode = if (erasing) model.state.eraseModeFor(current.tool) else null,
+                        scribbleErase = model.state.penScribbleErase(),
+                    )
+                    if (scribbled) notebookPenSession?.requestQuickFlush()
+                } else {
+                    // The page's own stroke, saved through the reader's path; the notebook's bar
+                    // remembers the page was written on, so undo crosses both surfaces.
+                    if (commitNativeInk(strokeTarget, samples, erasing) { notebookPenSession?.requestQuickFlush() }) {
+                        penLink?.wrote("book")
+                    }
+                }
+            }, onAvailabilityChanged = { available ->
+                notebook.nativePen = available
+                // Beside the book this one input writes on the page as well, so the page's own
+                // layers stand aside for it just as they do when the page's pen is alone.
+                if (currentBookTarget != null) {
+                    onPagePenAvailability(available)
+                }
+            }, hardwarePreview = true,
+                // The pen bar's panel folds as soon as the pen touches either surface; the engine
+                // takes the new screen once the pen lifts.
+                onPenDownTarget = { touched ->
+                    if (touched.book == NOTEBOOK_PEN_TARGET) penLink?.wrote("notebook")
                     notebook.penTouches++
                 })
         }
@@ -1435,16 +1498,39 @@ class ReadingActivity : FragmentActivity() {
             updateNativePenFocus()
             onDispose {
                 if (notebookPenSession === session) notebookPenSession = null
+                if (sharedPenSession === session) {
+                    sharedPenSession = null
+                    penHoverPage = null
+                    penSurface = null
+                    if (currentBookTarget != null) onPagePenAvailability(false)
+                }
                 session.detach()
                 notebook.nativePen = false
             }
         }
-        // Anything else that changes the page has to reach the screen, so the engine yields for it.
+        // Hovering over the page folds the notebook's bar as it does over the sheet: this is the
+        // session that owns the pen input while the book stands beside the notebook.
+        SideEffect {
+            if (bookTarget != null) {
+                sharedPenSession = session
+                penHoverPage = bookTarget.bounds
+                penHoverOverlays = overlays
+                penSurface = bookRegion
+                onPagePenAvailability(session.isPenAvailable())
+            } else if (sharedPenSession === session) {
+                sharedPenSession = null
+                penHoverPage = null
+                penSurface = null
+                onPagePenAvailability(false)
+            }
+        }
+        // Anything else that changes either page has to reach the screen, so the engine yields for it.
         // Not whether undo is possible: that turns on with the first stroke, and taking the engine off then
         // would interrupt the writing. Undo and clearing hand the screen over themselves.
         // The pen panel opening or folding is drawn by the app, so it counts too, as on a book page.
-        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.penPanel)
-        LaunchedEffect(session, target, revision, overlays) { session.configure(target, overlays, revision, 0) }
+        val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.penPanel) +
+            if (bookBeside) listOf(penUiRevision) else emptyList()
+        LaunchedEffect(session, targets, revision, overlays) { session.configure(targets, overlays, revision, 0) }
         // As on a book page: the engine lets a panel that opens or folds through faint and see-through,
         // so once it has taken the new bounds it hands the screen back with the handwriting repaint.
         val barKey = notebook.penPanel to pen.tool
@@ -1477,6 +1563,45 @@ class ReadingActivity : FragmentActivity() {
         }
         val widthDp = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
         return NotePen(tool, "line", color, argb, widthDp, computeOnyxStrokeWidthPx(tool, widthDp, density))
+    }
+
+    /**
+     * The book's page as the notebook's bar writes on it: the same pen in hand, the page's own
+     * area and projection, and the width in pixels that page's scale gives it. A finger is left
+     * alone (no touch lock), so the book still turns its pages while the pen is out.
+     */
+    private fun sharedBookPenTarget(
+        state: UiState,
+        region: BooxRect?,
+        hasModal: Boolean,
+        pen: NotePen,
+    ): OnyxPenTarget? {
+        if (region == null || state.s("screen") != "reader") return null
+        val document = model.document
+        if (document !is FixedPageDocument && document !is EpubDocument) return null
+        if (state.b("r.menu") || state.liveNoteOpen() || hasModal || state.s("r.tool.mode").isNotEmpty()) return null
+        if (state.i("r.pdf.grid") > 1 || state.b("r.scrap.full") || state.s("r.split") == "ink" || state.pdfSpread()) return null
+        if (!state.b("r.epub") && state.i("r.inkPage") != state.i("r.page")) return null
+        val projection = state.value("r.inkProjection") as? InkProjection ?: return null
+        val paper = BooxRect(
+            projection.left.roundToInt(), projection.top.roundToInt(),
+            (projection.left + projection.width).roundToInt(), (projection.top + projection.height).roundToInt(),
+        )
+        val bounds = paper.clipTo(region) ?: return null
+        // The eraser's reach is in the page's own pixels, as it is when the page's pen is alone.
+        // The engine holds one brush, the notebook's, which the firmware only takes again when raw
+        // drawing is turned off: the track over the page is drawn as wide as the sheet's until the
+        // pen lifts, and every saved stroke keeps the width of the surface it was written on.
+        val widthPx = if (pen.tool == "eraser") {
+            2f * penEraserRadius(pen.mode) / READER_INK_WIDTH * projection.width
+        } else {
+            pen.widthPx
+        }
+        return OnyxPenTarget(
+            state.i("r.book"), state.inkSheet(), projection, bounds, pen.tool,
+            if (pen.tool == "eraser") pen.mode else state.penShape(),
+            pen.color, pen.argb, pen.widthDp, widthPx, false,
+        )
     }
 
     /**
@@ -1574,17 +1699,20 @@ class ReadingActivity : FragmentActivity() {
             }
         } else null
         // The pen's hover folds the pen bar over the page it writes on, not over the bars themselves.
+        // Beside a notebook, its session owns the pen and the page, and sets these for both.
         androidx.compose.runtime.SideEffect {
-            penHoverPage = target?.bounds
-            penHoverOverlays = overlays
-            penSurface = region.takeIf { target != null }
+            if (!notebookBeside) {
+                penHoverPage = target?.bounds
+                penHoverOverlays = overlays
+                penSurface = region.takeIf { target != null }
+            }
         }
 
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
         val session = remember(host, boox) {
-            OnyxPenSession(host, boox, ::commitNativeInk, onAvailabilityChanged, onLivePreview,
+            OnyxPenSession(host, boox, { target, samples, erasing -> commitNativeInk(target, samples, erasing) }, onAvailabilityChanged, onLivePreview,
                 // The pen bar and its panels fold as soon as the pen writes on the page, as in a
                 // notebook; the engine takes the new screen once the pen lifts.
                 onPenDown = {
@@ -1623,8 +1751,14 @@ class ReadingActivity : FragmentActivity() {
         if (handedOver != true) refreshDisplay(window.decorView)
     }
 
-    private fun commitNativeInk(target: OnyxPenTarget, samples: List<InkSample>, erasing: Boolean) {
-        if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return
+    /** Returns whether the stroke was written; a page that moved away takes it with it. */
+    private fun commitNativeInk(
+        target: OnyxPenTarget,
+        samples: List<InkSample>,
+        erasing: Boolean,
+        quickFlush: () -> Unit = { onyxPenSession?.requestQuickFlush() },
+    ): Boolean {
+        if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return false
         // A pen touch on the page folds the open pen bars into their button, as a finger does. It
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
         if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
@@ -1633,13 +1767,13 @@ class ReadingActivity : FragmentActivity() {
             val radius = penEraserRadius(mode)
             // The pen session hands the screen back once the erased page is drawn.
             model.erasePageInkAt(mode, radius, samples)
-            return
+            return true
         }
         val endpoints = samples.map { it.x to it.y }
         if (target.tool == "lasso") {
-            val bounds = boundingBoxOfPoints(endpoints) ?: return
+            val bounds = boundingBoxOfPoints(endpoints) ?: return false
             dispatch("lassoRect:${bounds.joinToString(":") { it.roundToInt().toString() }}")
-            return
+            return true
         }
         val points = if (target.tool == "shapes" && endpoints.size >= 2) {
             buildShapeStrokePoints(target.shape, endpoints.first(), endpoints.last()).map { (x, y) -> InkSample(x, y) }
@@ -1655,8 +1789,9 @@ class ReadingActivity : FragmentActivity() {
             points,
             markWidth,
             dash,
-            onTransformed = { onyxPenSession?.requestQuickFlush() },
+            onTransformed = quickFlush,
         )
+        return true
     }
 
     @Composable
@@ -2257,6 +2392,8 @@ private const val PEN_FOLD_FLUSH_DELAY_MS = 80L
 
 // The pen bar and its options panel on a notebook page or in the live note; the pen engine keeps off them.
 private val NOTE_PEN_OVERLAYS = setOf("notePenBar", "penPanel")
+/** The notebook's own surface in the pen engine; a book page carries its book number instead. */
+private const val NOTEBOOK_PEN_TARGET = -1
 
 /** How near to a pen bar or panel the pen may hover and still leave it open, for its buttons. */
 private const val PEN_HOVER_MARGIN_PX = 48

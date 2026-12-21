@@ -14,6 +14,7 @@ import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.recordsInkPressure
 import io.github.zaryob.fumiha.engine.recordsInkTilt
 import io.github.zaryob.fumiha.reader.NativeInkPreview
+import kotlin.math.roundToInt
 
 /** Pen tools supported by the BOOX floating stylus bar and TouchHelper raw drawing engine. */
 enum class OnyxPenTool(val toolId: String) {
@@ -126,6 +127,43 @@ internal fun computeStylusLimitAndExcludes(
     return limit to excludes
 }
 
+/**
+ * The pen engine's areas for a book and a notebook in view together: every page it may write on,
+ * and the bars, menus and panels it must leave for the app, each taken from the page it lies on.
+ * With one page this is exactly [computeStylusLimitAndExcludes] as it always was.
+ */
+internal fun computeStylusLimitsAndExcludes(
+    surfaceBounds: BooxRect,
+    floatingOverlays: List<BooxRect>,
+    documentBounds: List<BooxRect>,
+): Pair<List<BooxRect>, List<BooxRect>> {
+    val parts = documentBounds.map { computeStylusLimitAndExcludes(surfaceBounds, floatingOverlays, it) }
+    val limits = parts.map { it.first }.filter { it.isValid }.distinct()
+    if (limits.isEmpty()) return emptyList<BooxRect>() to emptyList()
+    return limits to parts.flatMap { it.second }.distinct()
+}
+
+/** The smallest rectangle holding all of [rects], for one area the firmware takes at a time. */
+internal fun unionOf(rects: List<BooxRect>): BooxRect? = rects.reduceOrNull { a, b ->
+    BooxRect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+}
+
+internal fun BooxRect.holds(x: Float, y: Float): Boolean = x >= left && x <= right && y >= top && y <= bottom
+
+/**
+ * The surface a stroke belongs to, from its first point. One surface in view takes every stroke,
+ * exactly as it did alone; with more, the first point decides, and a point on neither belongs to
+ * none. A stroke is then clipped to its surface and never reaches into the other.
+ */
+internal fun targetForFirstPoint(targets: List<OnyxPenTarget>, x: Float, y: Float): OnyxPenTarget? {
+    if (targets.size == 1) return targets[0]
+    if (!x.isFinite() || !y.isFinite()) return null
+    return targets.firstOrNull { it.bounds.holds(x, y) }
+}
+
+/** Whether a raw point may still be part of a stroke begun on this surface. */
+internal fun OnyxPenTarget.takesRawPoint(x: Float, y: Float, clip: Boolean): Boolean = !clip || bounds.holds(x, y)
+
 internal fun projectOnyxSample(
     x: Float, y: Float, pressure: Float?, page: InkProjection, tilt: Pair<Int, Int>? = null,
 ): InkSample =
@@ -171,6 +209,14 @@ internal interface PenSessionOps {
     fun openRawDrawing()
     fun closeRawDrawing()
     fun setLimitRect(limit: BooxRect, excludes: List<BooxRect>)
+    /**
+     * The areas the engine may write on, all at once. The SDK takes a list of limit rectangles,
+     * so a book and a notebook beside it are two areas of one input. One area still goes through
+     * [setLimitRect], with the same call as before.
+     */
+    fun setLimitRects(limits: List<BooxRect>, excludes: List<BooxRect>) {
+        setLimitRect(limits.first(), excludes)
+    }
     fun setRawDrawingEnabled(enabled: Boolean)
     fun setRawDrawingRenderEnabled(enabled: Boolean)
     fun enableFingerTouch(enabled: Boolean)
@@ -191,6 +237,8 @@ internal interface PenSessionOps {
     fun postDelayed(token: Any, delayMs: Long, block: () -> Unit)
     fun cancelPosted(token: Any)
     fun logInfo(message: String)
+    /** One line per stroke for the owner's hand on a device; the session logs it only in a debug build. */
+    fun logPenStroke(message: String) = Unit
 }
 
 internal class OnyxPenController(
@@ -204,6 +252,8 @@ internal class OnyxPenController(
      * until the pen lifts, since taking the engine off mid-stroke would cut the line.
      */
     private val onPenDown: (() -> Unit)? = null,
+    /** The same touch, with the surface it fell on: a book and a notebook beside it share one pen. */
+    private val onPenDownTarget: ((OnyxPenTarget) -> Unit)? = null,
 ) {
     private var syncAfterStroke = false
     private var attached = false
@@ -212,7 +262,7 @@ internal class OnyxPenController(
     private var available = false
     private var appliedPalmRegion: Pair<BooxRect, List<BooxRect>>? = null
     private var appliedStyle: Triple<String, Float, Int>? = null
-    private var appliedRegion: Pair<BooxRect, List<BooxRect>>? = null
+    private var appliedRegion: Pair<List<BooxRect>, List<BooxRect>>? = null
     private var uiKey: Any? = null
     private var appliedUiKey: Any? = null
     private var lastPausedChange: Any? = null
@@ -220,8 +270,8 @@ internal class OnyxPenController(
     private var appliedInkRevision = 0
     /** Until when a change of the pen bar only folds it away, which the engine need not pause for. */
     private var foldExpectedUntil = 0L
-    /** The book and page the engine last wrote on, to notice the reader moving to another. */
-    private var appliedSheet: Pair<Int, Int>? = null
+    /** The surfaces the engine last wrote on, to notice one of them moving to another page. */
+    private var appliedSheets: Set<Pair<Int, Int>>? = null
     private var repaintPending = false
     private var isDrawingActive = false
     private var inCommit = false
@@ -232,17 +282,28 @@ internal class OnyxPenController(
     private var livePreviewTarget: OnyxPenTarget? = null
     private val livePreviewPoints = mutableListOf<InkSample>()
     private var livePreviewPosted = false
+    private var strokeFirstPoint: InkSample? = null
+    /** Where the stroke's first point fell on the screen, for the device log. */
+    private var strokeFirstRaw: Pair<Float, Float>? = null
+    private var strokeTargetForLog: OnyxPenTarget? = null
+    private var strokeLogged = true
 
-    @Volatile private var target: OnyxPenTarget? = null
+    /**
+     * Every surface the one raw input belongs to, in view at once: the book's page and the
+     * notebook's sheet. The first is the one whose brush the engine holds, as it holds only one.
+     */
+    @Volatile private var configuredTargets: List<OnyxPenTarget> = emptyList()
     @Volatile private var activeStroke: OnyxPenTarget? = null
     @Volatile private var inputEnabled = false
 
     val callbacks = object : PenCallbacks {
-        override fun onBeginRawDrawing(shortcutDrawing: Boolean, point: InkSample?) = beginStroke(point, allowLivePreview = true)
+        override fun onBeginRawDrawing(shortcutDrawing: Boolean, point: InkSample?) =
+            beginStrokeFor(configuredTargets.singleOrNull(), point, allowLivePreview = true)
         override fun onRawDrawingTouchPointMove(point: InkSample) = moveLivePreview(point)
         override fun onEndRawDrawing(outLimitRegion: Boolean) = endStroke()
         override fun onRawDrawingTouchPointListReceived(points: List<InkSample>, isErasing: Boolean) = commit(points, isErasing)
-        override fun onBeginRawErasing(shortcutErasing: Boolean) = beginStroke(null, allowLivePreview = false)
+        override fun onBeginRawErasing(shortcutErasing: Boolean) =
+            beginStrokeFor(configuredTargets.singleOrNull(), null, allowLivePreview = false)
         override fun onEndRawErasing(outLimitRegion: Boolean) = endStroke()
         override fun onRawErasingTouchPointListReceived(points: List<InkSample>) = commit(points, true)
     }
@@ -250,19 +311,37 @@ internal class OnyxPenController(
     private fun usesHardwarePreview(page: OnyxPenTarget): Boolean =
         useHardwareInkPreview && OnyxPenTool.fromToolId(page.tool).usesRawPreview
 
-    private fun beginStroke(startPoint: InkSample?, allowLivePreview: Boolean) {
+    /**
+     * A stroke starts on the surface its first point fell on. A null [strokeTarget] means the point
+     * fell on neither surface in view; the stroke is then no one's and nothing is saved.
+     */
+    internal fun beginStrokeFor(
+        strokeTarget: OnyxPenTarget?,
+        startPoint: InkSample?,
+        allowLivePreview: Boolean,
+        rawPoint: Pair<Float, Float>? = null,
+    ) {
         isDrawingActive = true
-        ops.logInfo("down tool=${target?.tool} inputOn=$inputEnabled flushPaused=$rawRenderPausedForFlush")
+        strokeFirstPoint = startPoint
+        strokeFirstRaw = rawPoint
+        strokeTargetForLog = strokeTarget
+        strokeLogged = false
+        if (strokeTarget == null) {
+            activeStroke = null
+            clearLivePreview()
+            return
+        }
+        ops.logInfo("down tool=${strokeTarget.tool} inputOn=$inputEnabled flushPaused=$rawRenderPausedForFlush")
         onPenDown?.invoke()
+        onPenDownTarget?.invoke(strokeTarget)
         ops.cancelPosted(FLUSH_TOKEN)
         ops.cancelPosted(REARM_TOKEN)
-        val page = target
-        if (rawRenderPausedForFlush && page != null && usesHardwarePreview(page)) {
+        if (rawRenderPausedForFlush && usesHardwarePreview(strokeTarget)) {
             ops.setRawDrawingRenderEnabled(true)
-            applyHardwareStyle(page)
+            applyHardwareStyle(strokeTarget)
             rawRenderPausedForFlush = false
         }
-        val captured = page.takeIf { inputEnabled }
+        val captured = strokeTarget.takeIf { inputEnabled }
         activeStroke = captured
         clearLivePreview()
         if (allowLivePreview && captured != null && !usesHardwarePreview(captured) && captured.tool != "eraser") {
@@ -324,6 +403,9 @@ internal class OnyxPenController(
 
     private fun endStroke() {
         isDrawingActive = false
+        // A stroke the engine ends without ever sending its points is logged too: it is one the
+        // owner's hand made, and it is worth knowing it was not saved.
+        if (!strokeLogged) logStroke(strokeTargetForLog ?: activeStroke, 0, saved = false, why = "no points")
         activeStroke = null
         clearLivePreview()
         resumeHeldSync()
@@ -339,14 +421,27 @@ internal class OnyxPenController(
     private fun commit(points: List<InkSample>, erasing: Boolean) {
         isDrawingActive = false
         clearLivePreview()
-        val captured = activeStroke ?: return
+        val captured = activeStroke
         activeStroke = null
-        if (points.isEmpty()) return
-        val current = target
-        val sessionActive = attached && foreground && current != null
-        if (!sessionActive || current?.book != captured.book || current.page != captured.page) return
+        if (captured == null) {
+            logStroke(strokeTargetForLog, points.size, saved = false, why = if (strokeTargetForLog == null) "no target" else "input off")
+            return
+        }
+        if (points.isEmpty()) {
+            logStroke(captured, 0, saved = false, why = "empty")
+            return
+        }
+        val current = configuredTargets
+        // The stroke belongs to the surface it began on; a page turn or a closing notebook takes
+        // that surface away, and the stroke is not written on whatever took its place.
+        val stillInView = current.any { it.book == captured.book && it.page == captured.page }
+        if (!attached || !foreground || !stillInView) {
+            logStroke(captured, points.size, saved = false, why = if (!stillInView) "target gone" else "session off")
+            return
+        }
         val effectiveErasing = erasing || captured.tool == "eraser"
         ops.logInfo("stroke tool=${captured.tool} pts=${points.size} erasing=$effectiveErasing")
+        logStroke(captured, points.size, saved = true, why = if (effectiveErasing) "erasing" else "")
         quickFlushRequested = false
         inCommit = true
         try {
@@ -377,10 +472,36 @@ internal class OnyxPenController(
         }
     }
 
+    /** One line for the owner's hand on a device: which surface, where it began, and whether it was kept. */
+    private fun logStroke(target: OnyxPenTarget?, points: Int, saved: Boolean, why: String) {
+        val label = when {
+            target == null -> "none"
+            target.book < 0 -> "notebook page=${target.page}"
+            else -> "book=${target.book} page=${target.page}"
+        }
+        val first = (strokeFirstRaw?.let { "(${it.first.roundToInt()},${it.second.roundToInt()})" }
+            ?: strokeFirstPoint?.let { "(${it.x.roundToInt()},${it.y.roundToInt()})" }) ?: "none"
+        ops.logPenStroke(
+            "stroke target=$label first=$first points=$points saved=$saved" + if (why.isEmpty()) "" else " ($why)",
+        )
+        strokeFirstPoint = null
+        strokeFirstRaw = null
+        strokeLogged = true
+    }
+
+    /** Gives the engine one area as it always has, and a book with a notebook beside it both at once. */
+    private fun applyLimits(region: Pair<List<BooxRect>, List<BooxRect>>) {
+        val limits = region.first
+        if (limits.size == 1) ops.setLimitRect(limits[0], region.second) else ops.setLimitRects(limits, region.second)
+    }
+
     /** The pen is near the page, so a stroke is about to begin. */
     fun penHovered() {
         hoveredAt = ops.uptimeMillis()
     }
+
+    /** Whether the engine holds the pen now, as the last availability report said. */
+    fun isAvailable(): Boolean = available
 
     private fun scheduleIdleFlush(delayMs: Long, waits: Int = 0) {
         ops.cancelPosted(FLUSH_TOKEN)
@@ -389,7 +510,7 @@ internal class OnyxPenController(
             // Handing the screen over under a pen about to write takes the new line away for a moment.
             if (waits < HOVER_MAX_WAITS && hoveredAt > 0L && ops.uptimeMillis() - hoveredAt < HOVER_FRESH_MS) {
                 scheduleIdleFlush(HOVER_WAIT_MS, waits + 1)
-            } else if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
+            } else if (!isDrawingActive && attached && foreground && configuredTargets.firstOrNull()?.let(::usesHardwarePreview) == true) {
                 performPanelFlush(fullClear = false)
             }
         }
@@ -404,7 +525,7 @@ internal class OnyxPenController(
             quickFlushRequested = true
             return
         }
-        if (!isDrawingActive && attached && foreground && target?.let(::usesHardwarePreview) == true) {
+        if (!isDrawingActive && attached && foreground && configuredTargets.firstOrNull()?.let(::usesHardwarePreview) == true) {
             scheduleIdleFlush(ERASER_FLUSH_DELAY_MS)
         }
     }
@@ -413,7 +534,7 @@ internal class OnyxPenController(
     fun requestPanelFlush(fullClear: Boolean = false): Boolean {
         // Ink erased while the pen is still down reaches the screen through the app's own drawing;
         // the hand-over waits until the pen lifts.
-        if (isDrawingActive || !attached || !foreground || target == null || !ops.isRawDrawingCreated()) {
+        if (isDrawingActive || !attached || !foreground || configuredTargets.isEmpty() || !ops.isRawDrawingCreated()) {
             return false
         }
         ops.cancelPosted(FLUSH_TOKEN)
@@ -423,7 +544,7 @@ internal class OnyxPenController(
     }
 
     private fun performPanelFlush(fullClear: Boolean) {
-        val page = target ?: return
+        val page = configuredTargets.firstOrNull() ?: return
         ops.logInfo("flush tool=${page.tool} full=$fullClear")
         val usesRaw = usesHardwarePreview(page)
         ops.setRawDrawingRenderEnabled(false)
@@ -435,7 +556,7 @@ internal class OnyxPenController(
         }
         rawRenderPausedForFlush = true
         ops.postDelayed(REARM_TOKEN, PANEL_FLUSH_REARM_MS) {
-            val latest = target
+            val latest = configuredTargets.firstOrNull()
             if (!isDrawingActive && attached && foreground && latest != null &&
                 usesHardwarePreview(latest) && ops.isRawDrawingCreated()
             ) {
@@ -453,27 +574,34 @@ internal class OnyxPenController(
         sync()
     }
 
-    fun configure(page: OnyxPenTarget?, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) {
-        target = page
+    fun configure(page: OnyxPenTarget?, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) =
+        configure(listOfNotNull(page), excluded, uiRevision, inkRevision)
+
+    /**
+     * One raw input, with every surface in view: the book's page and the notebook's sheet beside
+     * it. The first target is the one whose brush the engine is given, since it holds only one.
+     */
+    fun configure(pages: List<OnyxPenTarget>, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) {
+        configuredTargets = pages
         overlays = excluded
         uiKey = uiRevision
         if (inkRevision != appliedInkRevision) {
             appliedInkRevision = inkRevision
             repaintPending = true
         }
-        // Ink the engine painted on the page just left stays on the panel, over the new page, until
+        // Ink the engine painted on a page just left stays on the panel, over the new page, until
         // the app's drawing of that page is let through and the screen is refreshed.
-        val sheet = page?.let { it.book to it.page }
-        if (sheet != null) {
-            if (appliedSheet != null && sheet != appliedSheet) repaintPending = true
-            appliedSheet = sheet
+        val sheets = pages.map { it.book to it.page }.toSet()
+        if (sheets.isNotEmpty()) {
+            if (appliedSheets != null && sheets != appliedSheets) repaintPending = true
+            appliedSheets = sheets
         }
-        if (page != null && onPenDown != null && isDrawingActive) {
+        if (pages.isNotEmpty() && (onPenDown != null || onPenDownTarget != null) && isDrawingActive) {
             if (!syncAfterStroke) ops.logInfo("change held until the pen lifts")
             syncAfterStroke = true
             return
         }
-        if (page == null) closeInput() else sync()
+        if (pages.isEmpty()) closeInput() else sync()
     }
 
     /**
@@ -499,15 +627,16 @@ internal class OnyxPenController(
     }
 
     fun sync() {
-        val page = target
+        val pages = configuredTargets
+        val page = pages.firstOrNull()
         if (!attached || !foreground || page == null || !ops.isSurfaceReady()) {
             pauseInput()
             return
         }
         val (w, h) = ops.surfaceSize()
         val surface = BooxRect(0, 0, w, h)
-        val region = computeStylusLimitAndExcludes(surface, overlays, page.bounds)
-        if (!region.first.isValid) {
+        val region = computeStylusLimitsAndExcludes(surface, overlays, pages.map { it.bounds })
+        if (region.first.isEmpty()) {
             pauseInput()
             return
         }
@@ -520,7 +649,7 @@ internal class OnyxPenController(
         if (ops.isRawDrawingCreated() && ops.isRawDrawingInputEnabled() && inputEnabled &&
             !repaintPending && !rawRenderPausedForFlush && !styleChanged && !regionChanged && !uiChanged
         ) {
-            syncPalmLock(page, region)
+            syncPalmLock(pages, region)
             return
         }
 
@@ -535,18 +664,18 @@ internal class OnyxPenController(
                 // on, it kept refusing the pen where the folded bar had been. The pen is only hovering,
                 // so the switch costs no ink, and switching on resets the brush, which is set again after.
                 ops.setRawDrawingEnabled(false)
-                ops.setLimitRect(region.first, region.second)
+                applyLimits(region)
                 ops.setRawDrawingEnabled(true)
                 val renderPreview = usesHardwarePreview(page)
                 ops.setRawDrawingRenderEnabled(renderPreview)
                 if (renderPreview) applyHardwareStyle(page)
             } else {
-                ops.setLimitRect(region.first, region.second)
+                applyLimits(region)
             }
             ops.enableUiPost()
             appliedRegion = region
             appliedUiKey = uiKey
-            syncPalmLock(page, region)
+            syncPalmLock(pages, region)
             return
         }
 
@@ -555,13 +684,15 @@ internal class OnyxPenController(
         ops.cancelPosted(REARM_TOKEN)
         rawRenderPausedForFlush = false
 
-        val prevLimit = appliedRegion?.first
-        val limitExpanded = prevLimit != null && (
-            region.first.left < prevLimit.left ||
-                region.first.top < prevLimit.top ||
-                region.first.right > prevLimit.right ||
-                region.first.bottom > prevLimit.bottom
-            )
+        val prevLimits = appliedRegion?.first
+        // A page that grows (a sheet that closes, a bar that folds) lets the engine paint over what
+        // the app has not drawn yet, so it settles first. Any area not inside an older one counts.
+        val limitExpanded = prevLimits != null && region.first.any { limit ->
+            prevLimits.none { prev ->
+                limit.left >= prev.left && limit.top >= prev.top &&
+                    limit.right <= prev.right && limit.bottom <= prev.bottom
+            }
+        }
         // While the firmware paints ink it holds back the app's own drawing, so a toolbar or panel
         // that opens in that state arrives half-painted. A change in the pen UI therefore pauses
         // raw drawing until the UI has reached the screen, as the firmware's own reader does.
@@ -621,7 +752,7 @@ internal class OnyxPenController(
             }
             val renderPreview = usesHardwarePreview(page)
             ops.enableFingerTouch(false)
-            ops.setLimitRect(region.first, region.second)
+            applyLimits(region)
             // The firmware builds its brush from the style it holds when raw drawing is switched on.
             // A style set while raw drawing stays on is not picked up and the next stroke is painted
             // with the old brush, so a change of tool, width or colour turns raw drawing off first.
@@ -641,7 +772,7 @@ internal class OnyxPenController(
                 clearLivePreview()
                 ops.enableUiPost()
             }
-            val shouldLogTransition = firstCreate || !wasInputEnabled || styleChanged || prevLimit != region.first
+            val shouldLogTransition = firstCreate || !wasInputEnabled || styleChanged || prevLimits != region.first
             appliedStyle = style
             appliedRegion = region
             appliedUiKey = uiKey
@@ -658,14 +789,18 @@ internal class OnyxPenController(
         }
         inputEnabled = true
         setAvailability(true)
-        syncPalmLock(page, region)
+        syncPalmLock(pages, region)
     }
 
-    private fun syncPalmLock(page: OnyxPenTarget, region: Pair<BooxRect, List<BooxRect>>) {
-        val palmRegion = if (page.palmLock) {
-            val (ox, oy) = ops.surfaceScreenOrigin()
-            fun BooxRect.onScreen() = BooxRect(left + ox, top + oy, right + ox, bottom + oy)
-            region.first.onScreen() to region.second.map { it.onScreen() }
+    private fun syncPalmLock(pages: List<OnyxPenTarget>, region: Pair<List<BooxRect>, List<BooxRect>>) {
+        // One touch-lock area at a time, as the firmware takes one: all the pages the pen may write
+        // on, with their bars left free. With one page this is that page, exactly as before.
+        val palmRegion = if (pages.any { it.palmLock }) {
+            unionOf(region.first)?.let { canvas ->
+                val (ox, oy) = ops.surfaceScreenOrigin()
+                fun BooxRect.onScreen() = BooxRect(left + ox, top + oy, right + ox, bottom + oy)
+                canvas.onScreen() to region.second.map { it.onScreen() }
+            }
         } else null
         if (palmRegion != appliedPalmRegion) {
             if (palmRegion == null) clearPalmLock()
@@ -767,14 +902,36 @@ class OnyxPenSession(
     // Whether the firmware paints the stroke itself while the pen moves. That is the fast path;
     // a surface with a single fixed pen can use it even where the reader's page cannot.
     private val hardwarePreview: Boolean = booxDisplay.useHardwareInkPreview,
+    /** The same touch with the surface it fell on, for a book and a notebook sharing one pen. */
+    onPenDownTarget: ((OnyxPenTarget) -> Unit)? = null,
 ) {
     private var helper: TouchHelper? = null
     private var maxPressure = 0f
     private val posted = mutableMapOf<Any, Runnable>()
-    @Volatile private var currentTargetForProjection: OnyxPenTarget? = null
+    /**
+     * The stroke log exists for the owner's hand on a device. A debug build is debuggable and a
+     * release build is not, so the log is on exactly where it is wanted and off in release.
+     */
+    private val penDebug: Boolean by lazy {
+        (surfaceView.context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
 
-    private fun projectPoint(touchPoint: TouchPoint): InkSample? {
-        val page = currentTargetForProjection ?: return null
+    /**
+     * The surfaces this one raw input writes on. [strokeTarget] is fixed from the first point of a
+     * stroke, so a line that wanders over the other surface stays on the one it began on.
+     */
+    @Volatile private var targets: List<OnyxPenTarget> = emptyList()
+    @Volatile private var strokeTarget: OnyxPenTarget? = null
+
+    /**
+     * The surface the first point of a stroke fell on. One surface takes every stroke, exactly as
+     * before; with more, the engine's first point decides, and a point on neither belongs to none.
+     */
+    private fun targetFor(point: TouchPoint): OnyxPenTarget? =
+        targetForFirstPoint(targets, point.x, point.y)
+
+    private fun projectPoint(touchPoint: TouchPoint, page: OnyxPenTarget?): InkSample? {
+        if (page == null) return null
         if (!touchPoint.x.isFinite() || !touchPoint.y.isFinite()) return null
         val pressure = if (recordsInkPressure(page.tool)) normalizeInkPressure(touchPoint.pressure, maxPressure) else null
         val tilt = if (recordsInkTilt(page.tool)) touchPoint.tiltX to touchPoint.tiltY else null
@@ -782,14 +939,20 @@ class OnyxPenSession(
     }
 
     private val rawCallback = object : RawInputCallback() {
-        override fun onBeginRawDrawing(shortcutDrawing: Boolean, touchPoint: TouchPoint) =
-            controller.callbacks.onBeginRawDrawing(shortcutDrawing, projectPoint(touchPoint))
+        override fun onBeginRawDrawing(shortcutDrawing: Boolean, touchPoint: TouchPoint) {
+            val page = targetFor(touchPoint)
+            strokeTarget = page
+            controller.beginStrokeFor(
+                page, projectPoint(touchPoint, page), allowLivePreview = true,
+                rawPoint = touchPoint.x to touchPoint.y,
+            )
+        }
 
         override fun onEndRawDrawing(outLimitRegion: Boolean, touchPoint: TouchPoint) =
             controller.callbacks.onEndRawDrawing(outLimitRegion)
 
         override fun onRawDrawingTouchPointMoveReceived(touchPoint: TouchPoint) {
-            projectPoint(touchPoint)?.let { controller.callbacks.onRawDrawingTouchPointMove(it) }
+            projectPoint(touchPoint, strokeTarget)?.let { controller.callbacks.onRawDrawingTouchPointMove(it) }
         }
 
         override fun onRawDrawingTouchPointListReceived(touchPointList: TouchPointList) {
@@ -797,8 +960,14 @@ class OnyxPenSession(
             controller.callbacks.onRawDrawingTouchPointListReceived(projectList(touchPointList, erasing = false), false)
         }
 
-        override fun onBeginRawErasing(shortcutErasing: Boolean, touchPoint: TouchPoint) =
-            controller.callbacks.onBeginRawErasing(shortcutErasing)
+        override fun onBeginRawErasing(shortcutErasing: Boolean, touchPoint: TouchPoint) {
+            val page = targetFor(touchPoint)
+            strokeTarget = page
+            controller.beginStrokeFor(
+                page, projectPoint(touchPoint, page), allowLivePreview = false,
+                rawPoint = touchPoint.x to touchPoint.y,
+            )
+        }
 
         override fun onEndRawErasing(outLimitRegion: Boolean, touchPoint: TouchPoint) =
             controller.callbacks.onEndRawErasing(outLimitRegion)
@@ -815,7 +984,9 @@ class OnyxPenSession(
     private fun noteInkArea(list: TouchPointList) {
         val points = list.points.orEmpty().filter { it.x.isFinite() && it.y.isFinite() }
         if (points.isEmpty()) return
-        val margin = ((regionWidth ?: 0f) + INK_AREA_MARGIN_PX).toInt()
+        // The widest brush either surface may have drawn with: the book's eraser reach and the
+        // sheet's can differ, and the panel area handed back must cover the wider track.
+        val margin = ((targets.maxOfOrNull { it.widthPx } ?: regionWidth ?: 0f) + INK_AREA_MARGIN_PX).toInt()
         val stroke = android.graphics.Rect(
             points.minOf { it.x }.toInt() - margin, points.minOf { it.y }.toInt() - margin,
             points.maxOf { it.x }.toInt() + margin, points.maxOf { it.y }.toInt() + margin,
@@ -824,10 +995,14 @@ class OnyxPenSession(
     }
 
     private fun projectList(list: TouchPointList, erasing: Boolean): List<InkSample> {
-        val page = currentTargetForProjection ?: return emptyList()
+        val page = strokeTarget ?: return emptyList()
         val pressureSensitive = !erasing && recordsInkPressure(page.tool)
+        // With more than one surface in view, a stroke is clipped to the one it began on and never
+        // reaches into the other: a line begun on the page stops at the page's edge.
+        val clip = targets.size > 1
         return list.points.orEmpty().mapNotNull { point ->
             if (!point.x.isFinite() || !point.y.isFinite()) return@mapNotNull null
+            if (clip && !page.takesRawPoint(point.x, point.y, clip)) return@mapNotNull null
             val pressure = if (pressureSensitive) normalizeInkPressure(point.pressure, maxPressure) else null
             val tilt = if (pressureSensitive && recordsInkTilt(page.tool)) point.tiltX to point.tiltY else null
             projectOnyxSample(point.x, point.y, pressure, page.projection, tilt)
@@ -887,6 +1062,19 @@ class OnyxPenSession(
             val kept = excludes.map(BooxRect::toAndroidRect).ifEmpty { listOf(android.graphics.Rect(0, 0, 1, 1)) }
             ensureHelper().setLimitRect(limit.toAndroidRect(), kept)
             regionLimit = limit
+        }
+
+        override fun setLimitRects(limits: List<BooxRect>, excludes: List<BooxRect>) {
+            // The SDK's own multi-area form: every page the pen may write on in one call, with the
+            // same stand-in for no exclusions. The engine holds one brush, so it is the first
+            // surface's, the notebook's bar having chosen it; each stroke is still saved at its own
+            // surface's width and projection once the pen lifts.
+            val kept = excludes.map(BooxRect::toAndroidRect).ifEmpty { listOf(android.graphics.Rect(0, 0, 1, 1)) }
+            ensureHelper().setLimitRect(limits.map(BooxRect::toAndroidRect), kept)
+            // The firmware's own handwriting brush takes one area, and a brush left out of it is
+            // whatever the last app set. The smallest rectangle holding both pages covers the book
+            // half too; the engine still paints only where its limits allow. One area is itself.
+            regionLimit = unionOf(limits)
         }
 
         override fun setRawDrawingEnabled(enabled: Boolean) {
@@ -960,9 +1148,15 @@ class OnyxPenSession(
         override fun logInfo(message: String) {
             android.util.Log.i("FumihaInk", message)
         }
+
+        override fun logPenStroke(message: String) {
+            if (penDebug) android.util.Log.d("FumihaPen", message)
+        }
     }
 
-    private val controller = OnyxPenController(ops, onStroke, onAvailabilityChanged, onLivePreview, hardwarePreview, onPenDown)
+    private val controller = OnyxPenController(
+        ops, onStroke, onAvailabilityChanged, onLivePreview, hardwarePreview, onPenDown, onPenDownTarget,
+    )
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) = controller.sync()
@@ -978,8 +1172,17 @@ class OnyxPenSession(
     }
 
     fun configure(page: OnyxPenTarget?, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) {
-        currentTargetForProjection = page
+        targets = listOfNotNull(page)
         controller.configure(page, excluded, uiRevision, inkRevision)
+    }
+
+    /**
+     * The one pen input, given every surface in view: the book's page and the notebook's sheet
+     * beside it. A stroke belongs to the surface its first point fell on.
+     */
+    fun configure(pages: List<OnyxPenTarget>, excluded: List<BooxRect>, uiRevision: Any? = null, inkRevision: Int = 0) {
+        targets = pages
+        controller.configure(pages, excluded, uiRevision, inkRevision)
     }
 
     fun setForeground(isForeground: Boolean) = controller.setForeground(isForeground)
@@ -991,6 +1194,9 @@ class OnyxPenSession(
     fun requestQuickFlush() = controller.requestQuickFlush()
 
     fun penHovered() = controller.penHovered()
+
+    /** Whether the engine holds the pen now; beside a book the notebook's session reports for both. */
+    fun isPenAvailable(): Boolean = controller.isAvailable()
 
     fun detach() {
         surfaceView.holder.removeCallback(surfaceCallback)
