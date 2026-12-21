@@ -1,0 +1,1299 @@
+package io.github.zaryob.fumiha.library
+
+import io.github.zaryob.fumiha.library.resources.*
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import io.github.zaryob.fumiha.core.ui.prototypeBodyTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import io.github.zaryob.fumiha.state.continueMinutesLeft
+import io.github.zaryob.fumiha.state.CatalogFolder
+import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.B
+import io.github.zaryob.fumiha.core.ui.CardShape
+import io.github.zaryob.fumiha.core.ui.Chip
+import io.github.zaryob.fumiha.core.ui.ControlShape
+import io.github.zaryob.fumiha.core.ui.Hairline
+import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.InkTertiary
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalLabels
+import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.Pager
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.PaperLift
+import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.PillShape
+import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.appearSoftly
+import io.github.zaryob.fumiha.core.ui.formatOneDecimal
+import io.github.zaryob.fumiha.core.ui.localizedNameComparator
+import io.github.zaryob.fumiha.core.ui.screenHeightDp
+import io.github.zaryob.fumiha.core.ui.screenWidthDp
+import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.uppercaseLocalized
+import io.github.zaryob.fumiha.state.StudyNotebookView
+import io.github.zaryob.fumiha.state.defaultNotebookCover
+import io.github.zaryob.fumiha.state.notebookCover
+import io.github.zaryob.fumiha.core.ui.NOTEBOOK_COVER_RATIO
+import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.rotate
+import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import kotlin.math.ceil
+import kotlin.math.floor
+
+@Composable
+fun PrototypeLibrary(
+    state: UiState,
+    modifier: Modifier = Modifier,
+    supportedFormats: String = stringResource(Res.string.catalog_supported_formats),
+) {
+    Box(modifier) {
+    FumihaRailShell(state, Modifier.fillMaxSize()) { contentMod ->
+        when (state.s("screen")) {
+            "search" -> SearchScreen(state, contentMod)
+            "stats" -> StatsScreen(state, contentMod)
+            "profile" -> ProfileScreen(state, contentMod)
+            "notes" -> Box(contentMod) {
+                val notebook = LocalNotebookPane.current
+                val live = state.catalog != null
+                if (notebook != null && live) notebook(Modifier.fillMaxSize(), "full")
+                else NotesWorkspace(state, Modifier.fillMaxSize())
+                if ((!live || state.b("notes.browse")) && state.s("sheet") in setOf("add", "home", "source")) {
+                    LibrarySheet(state, itemCount = 0, modifier = Modifier.align(Alignment.BottomCenter))
+                }
+            }
+            "settings" -> SettingsScreen(state, contentMod)
+            else -> LibraryHome(state, contentMod, supportedFormats)
+        }
+    }
+    NearbyShareDialog(state)
+    }
+}
+
+/**
+ * The app's top level: two entries, the library and the notebooks, with search, adding books and a
+ * menu for everything used less often. Screens reached from the menu bring their own header.
+ */
+@Composable
+private fun FumihaRailShell(
+    state: UiState,
+    modifier: Modifier = Modifier,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val screen = state.s("screen")
+    Column(modifier.fillMaxSize().background(Paper)) {
+        // An open notebook has its own header, with the way back to all notebooks and from there to
+        // the library; the home bar above it made two bars stacked on top of the page.
+        // So do the shelf's own screens: a new notebook, its cover, the deleted ones.
+        val notebookOpen = screen == "notes" && state.catalog != null &&
+            (!state.b("notes.browse") || state.s("notes.view") in setOf("new", "cover", "bin"))
+        if (screen == "library" || (screen == "notes" && !notebookOpen)) HomeTopBar(state, screen)
+        content(Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+@Composable
+private fun HomeTopBar(state: UiState, screen: String) {
+    val live = state.catalog != null
+    // On a phone the app's name would push the notebooks off the bar, so the two entries stand there alone.
+    val phone = screenWidthDp() < 480
+    MirroredRow(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .background(Paper)
+            .bottomLine(1.5.dp)
+            .padding(horizontal = if (phone) 14.dp else 22.dp)
+            .testTag("home-top-bar"),
+        horizontalArrangement = Arrangement.spacedBy(if (phone) 2.dp else 16.dp),
+    ) {
+        if (!phone) LibraryText("Fumiha", size = 21, bold = true, serif = true, color = Ink, maxLines = 1, softWrap = false)
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CollectionTab(stringResource(Res.string.lib_rail_library), screen == "library", "lib")
+            CollectionTab(stringResource(Res.string.lib_home_notebooks), screen == "notes", "notesIndex")
+        }
+        if (!live || state.books.isNotEmpty()) {
+            HomeWordAction("Ara", "go:search", icon = "search")
+        }
+        // On the notebooks' shelf the first place makes a new one; adding books belongs to the library.
+        if (!live || screen == "library") HomeWordAction(stringResource(Res.string.lib_home_add), if (live) "sheet:add" else "sheet:source", icon = "plus")
+        HomeMoreAction(stringResource(Res.string.lib_home_more), "sheet:home", selected = state.s("sheet") == "home")
+        // The reader's own profile sits at the end of the library bar, as a round avatar.
+        if (screen == "library") ProfileAvatarButton(state)
+    }
+}
+
+data class CatalogCovers(val revision: Long, val load: suspend (Int) -> ImageBitmap?)
+val LocalCatalogCovers = staticCompositionLocalOf<CatalogCovers?> { null }
+
+/**
+ * The reader's photo, keyed by its file name and the revision the profile keeps beside it. One
+ * image is remembered, so the two avatars on screen do not decode the same file twice.
+ */
+class ProfilePhotoLoader(private val decode: suspend (String) -> ImageBitmap?) {
+    private val mutex = Mutex()
+    private var cachedKey: Pair<String, Int>? = null
+    private var cached: ImageBitmap? = null
+
+    suspend fun load(name: String, revision: Int): ImageBitmap? = mutex.withLock {
+        // An empty name means the photo was removed; drop the image so a later one cannot reuse it.
+        if (name.isEmpty()) {
+            cachedKey = null
+            cached = null
+            return@withLock null
+        }
+        val key = name to revision
+        if (cachedKey != key) {
+            cached = decode(name)
+            cachedKey = key
+        }
+        cached
+    }
+}
+
+val LocalProfilePhoto = staticCompositionLocalOf<ProfilePhotoLoader?> { null }
+
+internal val statuses = linkedMapOf("new" to "Okunmamış", "reading" to "Okunuyor", "done" to "Bitti")
+internal val sortLabels = linkedMapOf(
+    "recent" to "Son okunan", "added" to "Eklenme tarihi", "title" to "Ad",
+    "author" to "Yazar", "size" to "Dosya boyutu", "series" to "Seri sırası",
+)
+internal val filterGroups = linkedMapOf(
+    "status" to "Durum", "fmt" to "Biçim", "tag" to "Etiket", "series" to "Seri", "author" to "Yazar",
+)
+
+internal fun DemoBook.status(): String = when (p) {
+    0 -> "new"
+    100 -> "done"
+    else -> "reading"
+}
+
+internal fun UiState.filteredBooks(): List<DemoBook> {
+    val collator = localizedNameComparator()
+    val sort = s("lib.sort")
+    val direction = if (b("lib.asc")) 1 else -1
+    return libraryBooks().sortedWith { x, y ->
+        val comparison = when (sort) {
+            "recent" -> x.openedAt.compareTo(y.openedAt)
+            "added" -> x.addedAt.compareTo(y.addedAt)
+            "title" -> collator.compare(x.t, y.t)
+            "author" -> collator.compare(x.a, y.a)
+            "size" -> x.mb.compareTo(y.mb)
+            "series" -> collator.compare(x.seriesKey(), y.seriesKey())
+            else -> 0
+        }
+        comparison * direction
+    }
+}
+
+private fun DemoBook.seriesKey(): String = series.ifEmpty { "\uFFFF" } + sn.toString().padStart(3, '0')
+
+private data class LibraryTile(
+    val title: String,
+    val count: Int?,
+    val icon: String,
+    val action: String,
+    val translate: Boolean = false,
+)
+
+private fun folderSubtreeIds(folders: List<CatalogFolder>, root: String): Set<String> {
+    val result = linkedSetOf(root)
+    val queue = ArrayDeque(listOf(root))
+    while (queue.isNotEmpty()) {
+        val current = queue.removeFirst()
+        for (folder in folders) {
+            if (folder.parent == current && result.add(folder.id)) {
+                queue.addLast(folder.id)
+            }
+        }
+    }
+    return result
+}
+
+private fun UiState.folderBooks(folderId: String): Pair<List<CatalogFolder>, List<DemoBook>> {
+    val live = catalog ?: return emptyList<CatalogFolder>() to filteredBooks()
+    val subfolders = live.folders.filter { it.parent == folderId }
+    val directBooks = filteredBooks()
+    if (directBooks.isNotEmpty() || subfolders.isEmpty()) return subfolders to directBooks
+
+    // When a directory only holds subfolders, surface all PDFs/EPUBs in its subtree directly
+    // underneath the subfolder row so opening a PDF root directory immediately lists its PDFs.
+    val subtree = folderSubtreeIds(live.folders, folderId)
+    val formatFilter = strings("lib.f.fmt")
+    val nestedBooks = books.filter { book ->
+        book.folderIds.any(subtree::contains) &&
+            (formatFilter.isEmpty() || book.f in formatFilter) &&
+            (!b("lib.favorites") || book.favorite)
+    }.let { list ->
+        val collator = localizedNameComparator()
+        val sort = s("lib.sort")
+        val direction = if (b("lib.asc")) 1 else -1
+        list.sortedWith { x, y ->
+            val cmp = when (sort) {
+                "recent" -> x.openedAt.compareTo(y.openedAt)
+                "added" -> x.addedAt.compareTo(y.addedAt)
+                "title" -> collator.compare(x.t, y.t)
+                "author" -> collator.compare(x.a, y.a)
+                "size" -> x.mb.compareTo(y.mb)
+                "series" -> collator.compare(x.seriesKey(), y.seriesKey())
+                else -> 0
+            }
+            cmp * direction
+        }
+    }
+    return subfolders to nestedBooks
+}
+
+private fun UiState.libraryTiles(addFolderLabel: String): List<LibraryTile>? {
+    val live = catalog
+    return when {
+        s("lib.source") == "folders" && live != null && s("lib.dir").isEmpty() ->
+            live.folders.filter { it.parent == null }.map {
+                LibraryTile(it.name, it.bookCount, "folder", "dir:${it.id}")
+            } + LibraryTile(addFolderLabel, null, "plus", "catalog:import")
+        s("lib.source") == "folders" && live == null && s("lib.dir").isEmpty() ->
+            books.groupBy { it.dir }.map { (dir, books) -> LibraryTile(dir, books.size, "folder", "dir:$dir") }
+        s("lib.source") == "shelves" && i("lib.shelf", -1) < 0 ->
+            shelves.mapIndexed { index, shelf -> LibraryTile(shelf.n, shelf.ids.size, "shelf", "shelf:$index") } +
+                LibraryTile("Yeni raf", null, "plus", if (catalog == null) "stub:Yeni raf: ad girişi alt kartta açılır" else "sheet:newShelf", translate = true)
+        else -> null
+    }
+}
+
+private data class LibraryDimensions(
+    val columns: Int,
+    val pad: Dp,
+    val gap: Dp,
+    val coverHeight: Dp,
+    val captionHeight: Dp,
+    val pageSize: Int,
+    val narrow: Boolean,
+)
+
+private fun libraryDimensions(
+    width: Dp, height: Dp, heroRows: Int, covers: Boolean, footerHeight: Dp, fontScale: Float, headHeight: Dp? = null,
+): LibraryDimensions {
+    // Under each cover: 7 dp, a two-line 14 sp title, 3 dp, and one 13 sp line, at 1.3 line height.
+    // Measured from the type rather than guessed, so every row fits and the last one is not cut off.
+    val caption = (10f + (2 * 14 * 1.3f + 13 * 1.3f) * fontScale + 2f).dp
+    val columns = when {
+        width < 520.dp -> 3
+        width < 960.dp -> 4
+        else -> 5
+    }
+    val compact = height < 820.dp
+    val pad = if (compact) 18.dp else 24.dp
+    val gap = if (compact) 14.dp else 18.dp
+    // The book being read and the last notebook, beside each other or one under the other.
+    val hero = when {
+        heroRows == 0 -> 0.dp
+        width >= 560.dp -> 146.dp
+        else -> 93.dp * heroRows
+    }
+    val topBar = 60.dp
+    // Once the rows above the grid have been laid out their real height is used, less the grid's
+    // own 8 dp top padding; until then, an estimate.
+    val bodyHeight = (height - (headHeight?.plus(8.dp) ?: (topBar + hero + 20.dp)) - footerHeight).coerceAtLeast(120.dp)
+    val cellWidth = (width - pad * 2 - gap * (columns - 1)).coerceAtLeast(100.dp) / columns
+    var coverHeight = (cellWidth / 0.72f).coerceIn(124.dp, 224.dp)
+    var rows = floor((bodyHeight + gap) / (coverHeight + caption + gap)).toInt()
+    // A leftover strip nearly a row tall is better spent on one more row of slightly smaller covers.
+    val tighter = (bodyHeight + gap) / (rows + 1) - gap - caption
+    if (rows >= 1 && tighter >= coverHeight * 0.75f) {
+        rows += 1
+        coverHeight = tighter
+    }
+    if (rows < 2) {
+        // Two rows of smaller covers where they can still be told apart; a phone on its side has room for one.
+        val two = (bodyHeight - gap) / 2 - caption
+        rows = if (two >= 96.dp) 2 else 1
+        coverHeight = (if (rows == 2) two else bodyHeight - caption).coerceIn(84.dp, maxOf(cellWidth / 0.72f, 84.dp))
+    }
+    val pageSize = if (covers) rows * columns else floor(bodyHeight / 76.dp).toInt().coerceAtLeast(1)
+    return LibraryDimensions(columns, pad, gap, coverHeight, caption, pageSize, narrow = cellWidth < 150.dp)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: String) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
+        val viewportWidth = maxWidth
+        // A phone on its side is too low for anything above the covers: what is being read stands beside them.
+        val beside = maxHeight < 480.dp && maxWidth >= 560.dp
+        val source = state.s("lib.source", "all")
+        val catalog = state.catalog
+        val live = catalog != null
+        val hasBooks = !live || state.books.isNotEmpty()
+        val firstRun = catalog != null && !catalog.hasSources && !hasBooks
+        var measuredFooterHeight by remember { mutableIntStateOf(0) }
+        val footerHeight = if (measuredFooterHeight > 0) with(LocalDensity.current) { measuredFooterHeight.toDp() } else 56.dp
+        val folder = state.s("lib.dir")
+        val shelf = state.shelves.getOrNull(state.i("lib.shelf", -1))
+        val selection = state.b("lib.select")
+        val covers = state.s("lib.view", "cover") == "cover"
+        val selected = state.ints("lib.sel")
+        val recent = state.recent
+        val heroBook = recent.firstOrNull()
+        val showHero = source == "all" && !selection && heroBook != null && !firstRun && folder.isEmpty() && shelf == null
+        // On a small phone the last notebook stays on its own shelf, a word away, and its place goes to a row of books.
+        val bookOnly = maxWidth < 560.dp && maxHeight < 700.dp
+        val heroRows = if (!showHero) 0 else if (bookOnly || state.studyNotebooks().isEmpty()) 1 else 2
+        var measuredHeadHeight by remember { mutableIntStateOf(0) }
+        val headHeight = if (measuredHeadHeight > 0) with(LocalDensity.current) { measuredHeadHeight.toDp() } else null
+        val (folderSubfolders, folderEntries) = remember(state, source, folder) {
+            if (source == "folders" && folder.isNotEmpty() && live) {
+                state.folderBooks(folder)
+            } else {
+                emptyList<CatalogFolder>() to emptyList()
+            }
+        }
+        // A folder's subfolder chips sit inside the grid's own box and wrap freely, so there the estimate is kept.
+        val dimensions = libraryDimensions(
+            if (beside && showHero) maxWidth - HERO_SIDE else maxWidth, maxHeight, if (beside) 0 else heroRows, covers, footerHeight, LocalDensity.current.fontScale,
+            headHeight.takeIf { folderSubfolders.isEmpty() },
+        )
+        val items = remember(state, folderEntries) {
+            if (source == "folders" && folder.isNotEmpty() && live) folderEntries else state.filteredBooks()
+        }
+        val addFolderLabel = stringResource(Res.string.catalog_add_folder)
+        val tiles = remember(state, items, addFolderLabel) { state.libraryTiles(addFolderLabel) }
+        val pageCount = ceil((tiles?.size ?: items.size).toDouble() / dimensions.pageSize).toInt()
+        val requestedPage = state.i("lib.page")
+        val page = requestedPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        if (page != requestedPage) {
+            val dispatch = LocalDispatch.current
+            SideEffect { dispatch("set:lib.page:$page") }
+        }
+        val shown = items.drop(page * dimensions.pageSize).take(dimensions.pageSize)
+        val folderTitle = if (folder.isNotEmpty()) catalog?.folders?.firstOrNull { it.id == folder }?.name ?: folder else ""
+        val activeTitle = when {
+            folder.isNotEmpty() -> folderTitle
+            shelf != null -> shelf.n
+            source == "folders" -> "Klasörler"
+            source == "shelves" -> "Raflar"
+            source == "recent" -> "Son okunanlar"
+            else -> ""
+        }
+        val sheet = state.s("sheet")
+        val filters = filterGroups.flatMap { (group, label) ->
+            state.strings("lib.f.$group").map { value -> Triple(group, label, value) }
+        }
+        val message = state.s("msg")
+        val statusText = when {
+            message.isNotEmpty() -> tr(message)
+            catalog?.loading == true -> stringResource(Res.string.catalog_loading)
+            state.b("scan") -> tr("Taranıyor · 132 / 500 dosya")
+            else -> ""
+        }
+
+        val notebooks = state.studyNotebooks()
+        val lastNotebook = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
+        Row(Modifier.fillMaxSize()) {
+        if (beside && showHero && heroBook != null) {
+            Column(Modifier.width(HERO_SIDE).fillMaxHeight().padding(horizontal = dimensions.pad)) {
+                HeroContinueCard(heroBook, state.color, state.continueMinutesLeft(heroBook.id), state.b("lib.leftGuess"), Modifier.fillMaxWidth(), compact = true)
+                if (lastNotebook != null) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+                    HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true)
+                }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { measuredHeadHeight = it.height }) {
+            heroBook?.takeIf { showHero && !beside }?.let { current ->
+                // Side by side where there is room, the book and the notebook as they lie on a desk;
+                // on a narrow screen one under the other.
+                val minutes = state.continueMinutesLeft(current.id)
+                val guess = state.b("lib.leftGuess")
+                if (viewportWidth >= 560.dp) Row(
+                    Modifier.fillMaxWidth().bottomLine(1.5.dp)
+                        .padding(horizontal = dimensions.pad),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HeroContinueCard(current, state.color, minutes, guess, Modifier.weight(if (lastNotebook == null) 1f else 1.25f))
+                    if (lastNotebook != null) {
+                        Box(Modifier.width(1.dp).height(HERO_COVER).background(Ink))
+                        HeroNotebookCard(lastNotebook, Modifier.weight(1f))
+                    }
+                } else Column(Modifier.fillMaxWidth().bottomLine(1.5.dp).padding(horizontal = dimensions.pad)) {
+                    HeroContinueCard(current, state.color, minutes, guess, Modifier.fillMaxWidth(), compact = true)
+                    if (lastNotebook != null && !bookOnly) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
+                        HeroNotebookCard(lastNotebook, Modifier.fillMaxWidth(), compact = true)
+                    }
+                }
+            }
+
+            if (selection) {
+                MirroredRow(
+                    Modifier.fillMaxWidth().background(Paper).bottomLine(1.5.dp).padding(horizontal = dimensions.pad, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LibraryText(pluralStringResource(Res.plurals.lib_selected_count, selected.size, selected.size), Modifier.weight(1f), size = 15, bold = true)
+                    B("shelf", "Rafa ekle", "sheet:shelfpick", disabled = selected.isEmpty())
+                    if (!live) B("move", "Taşı", "stub:Taşı: hedef klasör seçici açılır", disabled = selected.isEmpty())
+                    B("trash", "Sil", "sheet:del", disabled = selected.isEmpty())
+                    B("select", "Tümünü seç", "selall")
+                    B("close", "Vazgeç", "select")
+                }
+            } else if (!firstRun) {
+                val backAction = when {
+                    source == "recent" -> "set:lib.source:all"
+                    folder.isNotEmpty() -> {
+                        val parentFolder = catalog?.folders?.firstOrNull { it.id == folder }?.parent
+                        if (parentFolder != null) "dir:$parentFolder" else "up"
+                    }
+                    shelf != null -> "up"
+                    else -> null
+                }
+                val sectionTitle = when {
+                    activeTitle.isNotEmpty() -> tr(activeTitle)
+                    source == "favorites" -> stringResource(Res.string.lib_source_favorites)
+                    else -> stringResource(Res.string.lib_tab_books)
+                }
+                CollectionHeadingRow(
+                    state = state,
+                    title = sectionTitle,
+                    backAction = backAction,
+                    canManageShelf = live && shelf?.catalogId != null && folder.isEmpty(),
+                    statusText = statusText,
+                    pad = dimensions.pad,
+                )
+                if (filters.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = dimensions.pad, vertical = 4.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        filters.forEach { (group, label, value) ->
+                            val valueLabel = if (group == "status") statuses.getValue(value) else value
+                            Chip("${tr(label)}: ${tr(valueLabel)}", "sheet:filter", removeAction = "filt:$group:$value")
+                        }
+                    }
+                }
+            }
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                when {
+                    firstRun -> Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier
+                                .widthIn(max = 480.dp)
+                                .background(Paper)
+                                .border(1.5.dp, Ink)
+                                .padding(horizontal = 28.dp, vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            LibraryText(
+                                stringResource(if (catalog?.loading == true) Res.string.catalog_loading else Res.string.catalog_empty),
+                                size = 18,
+                                bold = true,
+                                serif = true,
+                                align = TextAlign.Center,
+                            )
+                            if (catalog?.loading == false) {
+                                LibraryText(supportedFormats, size = 13, align = TextAlign.Center)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    T(stringResource(Res.string.catalog_add_folder), "catalog:import", selected = true)
+                                    T(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
+                                }
+                            }
+                        }
+                    }
+                    source == "shelves" && shelf == null && state.shelves.isEmpty() -> Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        LibraryText(stringResource(Res.string.lib_shelves_empty), size = 16, bold = true, align = TextAlign.Center)
+                        T(tr("Yeni raf"), if (live) "sheet:newShelf" else "stub:Yeni raf", selected = true)
+                    }
+                    tiles != null -> TileGrid(tiles.drop(page * dimensions.pageSize).take(dimensions.pageSize), dimensions)
+                    folderSubfolders.isNotEmpty() || items.isNotEmpty() -> Column(Modifier.fillMaxSize()) {
+                        if (folderSubfolders.isNotEmpty()) {
+                            FlowRow(
+                                Modifier.fillMaxWidth().padding(horizontal = dimensions.pad, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                folderSubfolders.forEach { child ->
+                                    Row(
+                                        Modifier
+                                            .background(Paper)
+                                            .border(1.dp, Ink)
+                                            .action("dir:${child.id}")
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        LibraryText(child.name, size = 13, bold = true, maxLines = 1)
+                                        LibraryText(bookCount(child.bookCount), size = 12, color = InkSecondary)
+                                    }
+                                }
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            LibraryEmpty("Bu klasörde gösterilecek dosya yok.", bold = true, clear = filters.isNotEmpty())
+                        } else if (covers) {
+                            BookGrid(shown, selected, selection, state.color, dimensions)
+                        } else {
+                            Column(Modifier.padding(horizontal = 8.dp)) {
+                                shown.forEach { BookListRow(it, state.color, it.id in selected, selecting = selection) }
+                            }
+                        }
+                    }
+                    source == "favorites" && filters.isEmpty() -> LibraryEmpty("Henüz favori kitap yok.", bold = true)
+                    else -> LibraryEmpty("Bu filtrelerle eşleşen kitap yok.", bold = true, clear = filters.isNotEmpty())
+                }
+            }
+
+            if (!firstRun && !selection) {
+                if (!live || pageCount > 1 || tiles == null) {
+                    MirroredRow(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .background(Paper)
+                            .onSizeChanged { measuredFooterHeight = it.height }
+                            .padding(horizontal = dimensions.pad),
+                    ) {
+                        // A voice being fetched says how far it is here, where it is seen without opening anything.
+                        val status = listOfNotNull(
+                            bookCount(items.size).takeIf { tiles == null },
+                            state.s("lib.voiceStatus").takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ")
+                        if (status.isNotEmpty()) LibraryText(status, size = 13, color = InkSecondary)
+                        Spacer(Modifier.weight(1f))
+                        if (!live || pageCount > 1) Pager("lpage", page, pageCount)
+                    }
+                }
+            }
+        }
+        }
+        LibrarySheet(state, items.size, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+private val HERO_COVER = 116.dp
+
+/** The width the book being read and the last notebook take beside the covers. */
+private val HERO_SIDE = 264.dp
+private val HERO_COVER_COMPACT = 64.dp
+
+/** The book being read: its cover, how far it is, and how long the rest takes. */
+@Composable
+private fun HeroContinueCard(now: DemoBook, color: Boolean, minutesLeft: Int?, guess: Boolean, modifier: Modifier, compact: Boolean = false) {
+    val cover = if (compact) HERO_COVER_COMPACT else HERO_COVER
+    val dispatch = LocalDispatch.current
+    val images = LocalCatalogCovers.current
+    MirroredRow(
+        modifier.padding(vertical = 14.dp).testTag("home-continue").clickable(
+            interactionSource = null, indication = null, role = Role.Button,
+        ) {
+            BookOpening.start(now, color, images)
+            dispatch("open:${now.id}")
+        },
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BookCover(now, color, with(BookOpening) { Modifier.height(cover).width(cover * 0.72f).coverPlace(now.id) }, tiny = compact, padding = 6.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            LibraryText(tr("Okumaya devam et"), size = 13, color = Ink, maxLines = 1)
+            LibraryText(now.t, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = Ink)
+            Box(Modifier.fillMaxWidth().height(6.dp).border(1.dp, Ink)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(now.p.coerceIn(0, 100) / 100f).background(Ink))
+            }
+            val position = now.positionLabel.ifBlank { bookProgress(now) }
+            LibraryText(
+                if (minutesLeft == null) position else stringResource(
+                    if (guess) Res.string.lib_continue_left_about else Res.string.lib_continue_left, position,
+                    // A guess is told in round hours; the reader's own pace to the minute.
+                    if (minutesLeft < 60) stringResource(Res.string.lib_time_minutes, minutesLeft)
+                    else if (guess) stringResource(Res.string.lib_time_whole_hours, (minutesLeft + 30) / 60)
+                    else stringResource(Res.string.lib_time_hours, minutesLeft / 60, minutesLeft % 60),
+                ),
+                size = 14, color = Ink, maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The notebook last written in, in its own cover, beside the book being read. */
+@Composable
+private fun HeroNotebookCard(notebook: StudyNotebookView, modifier: Modifier, compact: Boolean = false) {
+    val height = if (compact) HERO_COVER_COMPACT else HERO_COVER
+    MirroredRow(
+        modifier.padding(vertical = 14.dp).testTag("home-last-notebook").action("noteOpen:${notebook.id}"),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val cover = notebookCover(notebook.cover, notebook.id) ?: defaultNotebookCover(notebook.id)
+        NotebookCoverArt(if (compact) "" else notebook.title, cover.pattern, cover.color, Modifier.height(height).width(height / NOTEBOOK_COVER_RATIO))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            LibraryText(stringResource(Res.string.lib_home_last_notebook), size = 13, color = Ink, maxLines = 1)
+            LibraryText(notebook.title, size = if (compact) 17 else 20, bold = true, serif = true, maxLines = if (compact) 1 else 2, color = Ink)
+            if (notebook.bookTitle.isNotBlank()) LibraryText(notebook.bookTitle, size = 14, color = Ink, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun CollectionHeadingRow(
+    state: UiState,
+    title: String,
+    backAction: String?,
+    canManageShelf: Boolean,
+    statusText: String,
+    pad: Dp,
+) {
+    val activeSource = state.s("lib.source", "all")
+    val selectorLabel = when (activeSource) {
+        "folders" -> stringResource(Res.string.lib_rail_folders)
+        "shelves" -> tr("Raflar")
+        "favorites" -> stringResource(Res.string.lib_source_favorites)
+        else -> stringResource(Res.string.lib_tab_all)
+    }
+    MirroredRow(
+        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (screenHeightDp() < 480) 4.dp else 14.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (backAction != null) {
+            HomeWordAction("‹", backAction, accessibilityLabel = tr("Geri"))
+        }
+        LibraryText(title, size = 22, bold = true, serif = true, color = Ink, maxLines = 1)
+        if (canManageShelf) {
+            HomeWordAction(tr("Yeniden adlandır"), "sheet:renameShelf")
+            HomeWordAction(tr("Sil"), "sheet:deleteShelf")
+        }
+        Spacer(Modifier.weight(1f))
+        if (statusText.isNotEmpty()) {
+            LibraryText(statusText, size = 13, color = InkSecondary, maxLines = 1)
+        }
+        Row(
+            Modifier
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .testTag("home-source")
+                .semantics { contentDescription = selectorLabel }
+                .action("sheet:source", role = Role.Button)
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibraryText("$selectorLabel ⌄", size = 14, bold = true, color = Ink, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun HomeWordAction(
+    label: String,
+    action: String,
+    accessibilityLabel: String = tr(label),
+    /** Shown in the word's place where large type leaves no room for it on a phone. */
+    icon: String? = null,
+) {
+    val display = tr(label)
+    // With type enlarged on a phone the words would push the two collections off the bar.
+    if (icon != null && LocalDensity.current.fontScale > 1.25f && screenWidthDp() < 480) {
+        Box(
+            Modifier.size(48.dp).semantics { contentDescription = accessibilityLabel }.action(action, role = Role.Button),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, Modifier.size(24.dp), Ink) }
+        return
+    }
+    Box(
+        Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = accessibilityLabel }
+            .action(action, role = Role.Button)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        LibraryText(display, size = 14, bold = true, color = Ink, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun HomeMoreAction(
+    label: String,
+    action: String,
+    selected: Boolean,
+) {
+    val display = tr(label)
+    val visibleText = if (LocalLabels.current) display else "···"
+    Box(
+        Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .semantics {
+                contentDescription = display
+                if (selected) this.selected = true
+            }
+            .action(action, role = Role.Button)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        LibraryText(
+            visibleText,
+            modifier = if (selected) Modifier.drawBehind {
+                val h = 2.dp.toPx()
+                drawRect(Ink, Offset(0f, size.height + 3.dp.toPx()), Size(size.width, h))
+            } else Modifier,
+            size = 15,
+            bold = true,
+            color = Ink,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun CollectionTab(label: String, selected: Boolean, action: String) {
+    Box(
+        Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .action(action)
+            .padding(horizontal = 2.dp)
+            .semantics { if (selected) this.selected = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        LibraryText(
+            label,
+            modifier = if (selected) Modifier.drawBehind {
+                val h = 2.dp.toPx()
+                drawRect(Ink, Offset(0f, size.height + 5.dp.toPx()), Size(size.width, h))
+            } else Modifier,
+            // Large type on a phone is held at a third more than usual here, so both names fit the bar.
+            size = if (LocalDensity.current.fontScale > 1.3f && screenWidthDp() < 480) (15 * 1.3f / LocalDensity.current.fontScale).toInt().coerceAtLeast(9) else 15,
+            bold = selected,
+            color = Ink,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+internal fun LibraryHeader(
+    title: String,
+    backAction: String? = "back",
+    meta: String = "",
+    middle: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        Spacer(Modifier.weight(1f))
+    },
+) {
+    MirroredRow(
+        Modifier.fillMaxWidth().height(64.dp).background(Paper).bottomLine(1.dp).padding(start = 20.dp, end = 20.dp, bottom = 1.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (backAction != null) B("back", "Geri", backAction, io = true)
+        LibraryText(tr(title), size = 25, bold = true, serif = true, maxLines = 1, color = Ink)
+        middle()
+        if (meta.isNotEmpty()) LibraryText(meta, maxLines = 1, color = InkSecondary)
+    }
+}
+
+@Composable
+internal fun LibraryBar(
+    border: Dp = 1.dp,
+    adaptive: Boolean = false,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    MirroredRow(
+        Modifier.fillMaxWidth().then(if (adaptive) Modifier.heightIn(min = 56.dp) else Modifier.height(56.dp))
+            .background(Paper).topLine(border).padding(start = 8.dp, end = 8.dp, top = border),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun TileGrid(tiles: List<LibraryTile>, dimensions: LibraryDimensions) {
+    val tileSize = dimensions.columns
+    Column(
+        Modifier.fillMaxWidth().padding(start = dimensions.pad, end = dimensions.pad, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimensions.gap),
+    ) {
+        tiles.chunked(tileSize).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimensions.gap)) {
+                row.forEach { tile ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .aspectRatio(1.35f)
+                            .background(Paper)
+                            .border(1.5.dp, Ink)
+                            .action(tile.action)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(tile.icon)
+                        LibraryText(if (tile.translate) tr(tile.title) else tile.title, size = 15, bold = true, maxLines = 1)
+                        tile.count?.let { LibraryText(bookCount(it), color = InkSecondary) }
+                    }
+                }
+                repeat(tileSize - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookGrid(
+    books: List<DemoBook>,
+    selected: List<Int>,
+    selecting: Boolean,
+    color: Boolean,
+    dimensions: LibraryDimensions,
+) {
+    val dispatch = LocalDispatch.current
+    val images = LocalCatalogCovers.current
+    Column(
+        Modifier.fillMaxWidth().padding(start = dimensions.pad, end = dimensions.pad, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(dimensions.gap),
+    ) {
+        books.chunked(dimensions.columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimensions.gap)) {
+                row.forEach { book ->
+                    val isSelected = book.id in selected
+                    Column(
+                        Modifier.weight(1f).combinedClickable(
+                            interactionSource = null,
+                            indication = null,
+                            role = Role.Button,
+                            onLongClick = { dispatch("info:${book.id}") },
+                            onClick = {
+                                if (!selecting) BookOpening.start(book, color, images)
+                                dispatch("book:${book.id}")
+                            },
+                        ).semantics { if (selecting) this.selected = isSelected },
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(dimensions.coverHeight), contentAlignment = Alignment.TopStart) {
+                            BookCover(
+                                book, color,
+                                with(BookOpening) {
+                                    Modifier.width(dimensions.coverHeight * 0.72f).fillMaxHeight().selectionOutline(isSelected).coverPlace(book.id)
+                                },
+                                padding = dimensions.coverHeight * 0.052f,
+                            )
+                            if (!selecting) ReadingStateTag(book, Modifier.align(Alignment.TopStart).width(dimensions.coverHeight * 0.72f))
+                            if (selecting) {
+                                Box(
+                                    Modifier.align(Alignment.TopStart).padding(6.dp).size(28.dp)
+                                        .background(Paper)
+                                        .border(if (isSelected) 2.dp else 1.dp, Ink),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isSelected) Icon("done", color = Ink)
+                                }
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().height(dimensions.captionHeight).padding(top = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            // The author follows the title at once; the caption's own height keeps the rows level.
+                            LibraryText(book.t, Modifier.fillMaxWidth(), size = 14, bold = true, maxLines = 2, color = Ink)
+                            // The tag on the cover already says new or finished; the line under it need not repeat it.
+                            val tagged = !selecting && book.positionLabel.isBlank() && (book.p == 0 || book.p == 100)
+                            val reached = book.positionLabel.ifBlank { bookProgress(book) }
+                            // Under a phone's narrow cover there is room for the author or the format, not for both.
+                            val progressMeta = when {
+                                tagged && dimensions.narrow && book.a.isNotBlank() -> ""
+                                tagged -> book.f
+                                dimensions.narrow && book.a.isNotBlank() -> reached
+                                else -> "${book.f} · $reached"
+                            }
+                            // Under a phone's narrow cover the title keeps both its lines: the author is the one cut short.
+                            if (book.a.isNotBlank()) {
+                                MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LibraryText(book.a, Modifier.weight(1f), size = 13, color = InkSecondary, maxLines = 1)
+                                    if (progressMeta.isNotEmpty()) LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1, softWrap = false)
+                                }
+                            } else {
+                                LibraryText(progressMeta, size = 13, color = InkSecondary, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                repeat(dimensions.columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * A tag on the cover's top edge for a book not yet opened or read to its end, so either shows at a
+ * glance among the covers.
+ */
+@Composable
+private fun ReadingStateTag(book: DemoBook, modifier: Modifier) {
+    val label = when (book.p) {
+        0 -> tr("Yeni")
+        100 -> tr("Bitti")
+        else -> return
+    }
+    // A small tag held in the cover's corner, as on the device's own shelf: it takes no more of the
+    // cover than it must, so a small cover's own title stays readable.
+    Box(modifier, contentAlignment = Alignment.TopStart) {
+        Box(Modifier.appearSoftly().background(Ink).padding(horizontal = 5.dp, vertical = 1.dp)) {
+            LibraryText(uppercaseLocalized(label), size = 10, bold = true, color = Paper, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+internal fun BookListRow(book: DemoBook, color: Boolean, selected: Boolean = false, search: Boolean = false, selecting: Boolean = false) {
+    val dispatch = LocalDispatch.current
+    val images = LocalCatalogCovers.current
+    val touch = Modifier.combinedClickable(
+        interactionSource = null,
+        indication = null,
+        role = Role.Button,
+        onLongClick = if (search) null else { { dispatch("info:${book.id}") } },
+        onClick = {
+            if (!selecting) BookOpening.start(book, color, images)
+            dispatch(if (search) "open:${book.id}" else "book:${book.id}")
+        },
+    ).semantics { if (selected) this.selected = true }
+    MirroredRow(
+        Modifier
+            .appearSoftly(rise = 8.dp)
+            .fillMaxWidth()
+            .height(80.dp)
+            .background(Paper)
+            .then(
+                if (selected) Modifier.drawBehind {
+                    drawRect(Ink, Offset.Zero, Size(3.dp.toPx(), size.height))
+                } else Modifier
+            )
+            .bottomLine(1.dp)
+            .then(touch)
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        BookCover(book, color, with(BookOpening) { Modifier.height(64.dp).width(46.dp).coverPlace(book.id) }, tiny = true, padding = 4.dp)
+        Column(Modifier.weight(1f)) {
+            LibraryText(book.t, size = 17, bold = true, serif = true, maxLines = if (search) 2 else 1, color = Ink)
+            val author = if (search || book.series.isEmpty()) book.a else "${book.a} · ${book.series} ${book.sn}"
+            LibraryText(author, maxLines = 1, color = InkSecondary)
+            // In search the file name goes under the title: beside it, a long name took the row's
+            // width and left the title a few letters.
+            if (search && book.filename.isNotBlank()) {
+                LibraryText(book.filename, size = 12, color = InkSecondary, maxLines = 1)
+            }
+        }
+        if (search) {
+            Column(horizontalAlignment = Alignment.End) {
+                LibraryText("${book.f} · ${book.positionLabel.ifBlank { stringResource(Res.string.lib_percent, book.p) }}", color = Ink, maxLines = 1)
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.End) {
+                LibraryText("${book.f} · ${book.fileSize()}", color = Ink)
+                val last = when {
+                    book.last >= 999 -> tr("açılmadı")
+                    book.last <= 0 -> tr("Bugün")
+                    else -> pluralStringResource(Res.plurals.lib_days_ago, book.last, book.last)
+                }
+                LibraryText("${bookProgress(book)} · $last", color = InkSecondary)
+            }
+        }
+    }
+}
+
+private val coverColors = listOf(
+    Color(0xFFF0D9A8), Color(0xFFDFE6D6), Color(0xFFCFD9E4),
+    Color(0xFFECD5CF), Color(0xFFDCD8C0), Color(0xFFEFE6C8),
+)
+
+private val monoCoverTones = listOf(
+    PaperLift,
+    Paper,
+    Color(0xFFE6E1D6),
+)
+
+@Composable
+internal fun BookCover(book: DemoBook, color: Boolean, modifier: Modifier = Modifier, tiny: Boolean = false, padding: Dp = 8.dp) {
+    val covers = LocalCatalogCovers.current
+    val image = if (covers == null) null else key(book.id) {
+        val cover by produceState<ImageBitmap?>(null, covers.revision, book.filename) { value = covers.load(book.id) }
+        cover
+    }
+    image?.let { img ->
+        Box(
+            modifier
+                .background(PaperLift)
+                .border(if (tiny) 1.dp else 1.5.dp, Ink)
+                .clipToBounds()
+                .clearAndSetSemantics { },
+        ) {
+            Image(img, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+        return
+    }
+    val paper = if (color) coverColors[book.id % coverColors.size] else monoCoverTones[book.id % monoCoverTones.size]
+    val ink = Ink
+    Box(
+        modifier
+            .background(paper)
+            .border(if (tiny) 1.dp else 1.5.dp, Ink)
+            .clipToBounds()
+            .clearAndSetSemantics { },
+    ) {
+        // Subtle physical book spine fold on left edge.
+        if (!tiny) {
+            Box(Modifier.width(3.dp).fillMaxHeight().background(Ink.copy(alpha = 0.08f)))
+        }
+        // Geometric e-ink editorial motif matching 01-kutuphane concept covers.
+        if (!tiny) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 1.2.dp.toPx()
+                val motifColor = Ink.copy(alpha = 0.24f)
+                val w = size.width
+                val h = size.height
+                when (book.id % 6) {
+                    0 -> {
+                        val y1 = h * 0.77f
+                        val y2 = h * 0.85f
+                        drawPath(Path().apply {
+                            moveTo(w * 0.08f, y1)
+                            quadraticTo(w * 0.35f, y1 - h * 0.04f, w * 0.62f, y1)
+                            quadraticTo(w * 0.80f, y1 + h * 0.03f, w * 0.94f, y1 - h * 0.01f)
+                        }, motifColor, style = Stroke(stroke))
+                        drawPath(Path().apply {
+                            moveTo(w * 0.08f, y2)
+                            quadraticTo(w * 0.35f, y2 - h * 0.03f, w * 0.62f, y2)
+                            quadraticTo(w * 0.80f, y2 + h * 0.03f, w * 0.94f, y2)
+                        }, motifColor, style = Stroke(stroke))
+                        drawCircle(motifColor, radius = w * 0.07f, center = Offset(w * 0.74f, h * 0.69f), style = Stroke(stroke))
+                    }
+                    1 -> {
+                        drawRect(motifColor, Offset(w * 0.14f, h * 0.64f), Size(w * 0.72f, h * 0.25f), style = Stroke(stroke * 0.8f))
+                        drawCircle(motifColor, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.765f), style = Stroke(stroke))
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.675f), Offset(w * 0.5f, h * 0.855f), strokeWidth = stroke)
+                    }
+                    2 -> {
+                        drawOval(motifColor, Offset(w * 0.22f, h * 0.68f), Size(w * 0.56f, h * 0.17f), style = Stroke(stroke))
+                        drawCircle(motifColor, radius = 3.dp.toPx(), center = Offset(w * 0.5f, h * 0.765f))
+                        drawCircle(motifColor, radius = 2.dp.toPx(), center = Offset(w * 0.71f, h * 0.70f))
+                    }
+                    3 -> {
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.88f), Offset(w * 0.5f, h * 0.69f), strokeWidth = stroke)
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.78f), Offset(w * 0.34f, h * 0.68f), strokeWidth = stroke)
+                        drawLine(motifColor, Offset(w * 0.5f, h * 0.78f), Offset(w * 0.66f, h * 0.68f), strokeWidth = stroke)
+                        drawOval(motifColor, Offset(w * 0.27f, h * 0.64f), Size(w * 0.12f, h * 0.045f), style = Stroke(stroke))
+                        drawOval(motifColor, Offset(w * 0.61f, h * 0.64f), Size(w * 0.12f, h * 0.045f), style = Stroke(stroke))
+                    }
+                    4 -> {
+                        val boxW = w * 0.14f
+                        val startX = w * 0.22f
+                        val y = h * 0.72f
+                        repeat(4) { i ->
+                            drawRect(motifColor, Offset(startX + i * boxW, y), Size(boxW, boxW), style = Stroke(stroke))
+                        }
+                        drawLine(motifColor, Offset(w * 0.64f, y - 10.dp.toPx()), Offset(w * 0.64f, y - 2.dp.toPx()), strokeWidth = stroke)
+                    }
+                    else -> {
+                        drawPath(Path().apply {
+                            moveTo(w * 0.2f, h * 0.71f)
+                            quadraticTo(w * 0.5f, h * 0.82f, w * 0.8f, h * 0.71f)
+                        }, motifColor, style = Stroke(stroke))
+                        drawCircle(motifColor, radius = w * 0.065f, center = Offset(w * 0.5f, h * 0.69f))
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(if (tiny) 1f else 0.58f)
+                .clipToBounds()
+                .padding(start = if (!tiny) padding + 4.dp else padding, end = padding, top = padding, bottom = if (tiny) padding else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (!tiny) {
+                LibraryText(book.f, Modifier.fillMaxWidth(), size = 10, bold = true, color = ink.copy(alpha = 0.65f), maxLines = 1)
+            }
+            LibraryText(
+                book.t,
+                Modifier.fillMaxWidth(),
+                size = if (tiny) 9 else 14,
+                bold = true,
+                serif = true,
+                color = ink,
+                maxLines = if (tiny) 3 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!tiny) {
+                LibraryText(book.a, Modifier.fillMaxWidth(), size = 11, bold = false, maxLines = 1, color = ink.copy(alpha = 0.72f))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryEmpty(message: String, bold: Boolean = false, clear: Boolean = false) {
+    Column(
+        Modifier.fillMaxSize().padding(40.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LibraryText(tr(message), size = 17, bold = bold, align = TextAlign.Center)
+        if (clear) T("Filtreleri temizle", "clearf")
+    }
+}
+
+@Composable
+internal fun LibraryText(
+    text: String,
+    modifier: Modifier = Modifier,
+    size: Int = 14,
+    bold: Boolean = false,
+    serif: Boolean = false,
+    maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
+    align: TextAlign = TextAlign.Start,
+    color: Color = Ink,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    minLines: Int = 1,
+) {
+    BasicText(
+        text,
+        modifier,
+        style = TextStyle(
+            color = color,
+            fontSize = size.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+            fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
+            lineHeight = (size * if (serif) 1.2 else 1.3).sp,
+            textAlign = align,
+            platformStyle = prototypeBodyTextStyle().platformStyle,
+        ),
+        maxLines = maxLines,
+        minLines = minLines,
+        softWrap = softWrap,
+        overflow = overflow,
+    )
+}
+
+internal fun Modifier.topLine(width: Dp): Modifier = drawBehind {
+    val stroke = width.toPx()
+    drawRect(Ink, size = Size(size.width, stroke))
+}
+
+internal fun Modifier.bottomLine(width: Dp): Modifier = drawBehind {
+    val stroke = width.toPx()
+    drawRect(Ink, topLeft = Offset(0f, size.height - stroke), size = Size(size.width, stroke))
+}
+
+private fun Modifier.selectionOutline(selected: Boolean): Modifier = if (!selected) this else drawBehind {
+    val offset = 3.dp.toPx()
+    drawRect(
+        Ink,
+        topLeft = Offset(-offset, -offset),
+        size = Size(size.width + 2 * offset, size.height + 2 * offset),
+        style = Stroke(offset),
+    )
+}
+
+@Composable
+internal fun bookCount(count: Int): String = pluralStringResource(Res.plurals.lib_book_count, count, count)
+
+@Composable
+private fun bookProgress(book: DemoBook): String = when (book.p) {
+    0 -> tr("Yeni")
+    100 -> tr("Bitti")
+    else -> stringResource(Res.string.lib_percent, book.p)
+}
+
+/** A small file in whole KB, so that it never reads as 0.0 MB. */
+internal fun DemoBook.fileSize(): String =
+    if (mb < 0.1) "${(mb * 1024).toInt().coerceAtLeast(1)} KB" else "${formatOneDecimal(mb)} MB"

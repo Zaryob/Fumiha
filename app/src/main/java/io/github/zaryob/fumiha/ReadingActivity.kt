@@ -1,9 +1,9 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
-import io.github.zaryob.fumiha.prototype.reader.PdfOcrView
+import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.PdfOcrView
 import android.Manifest
-import io.github.zaryob.fumiha.prototype.ui.motionAllowed
+import io.github.zaryob.fumiha.core.ui.motionAllowed
 import android.content.ActivityNotFoundException
 import android.os.Build
 import io.github.zaryob.fumiha.data.Book
@@ -107,44 +107,44 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.zaryob.fumiha.prototype.data.notebookInkColor
-import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_BOTTOM_DEFAULT
-import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_TOP_DEFAULT
-import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_VERTICAL_MAX
-import io.github.zaryob.fumiha.prototype.data.lineSnapPadding
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.data.InkProjection
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.state.notebookInkColor
+import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
+import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
+import io.github.zaryob.fumiha.state.lineSnapPadding
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
-import io.github.zaryob.fumiha.prototype.data.boundingBoxOfPoints
-import io.github.zaryob.fumiha.prototype.data.buildShapeStrokePoints
-import io.github.zaryob.fumiha.prototype.data.pdfSpread
-import io.github.zaryob.fumiha.prototype.data.penEraseMode
-import io.github.zaryob.fumiha.prototype.data.penEraserRadius
-import io.github.zaryob.fumiha.prototype.data.penMarkTools
-import io.github.zaryob.fumiha.prototype.data.penToolWidth
+import io.github.zaryob.fumiha.state.boundingBoxOfPoints
+import io.github.zaryob.fumiha.state.buildShapeStrokePoints
+import io.github.zaryob.fumiha.state.pdfSpread
+import io.github.zaryob.fumiha.state.penEraseMode
+import io.github.zaryob.fumiha.state.penEraserRadius
+import io.github.zaryob.fumiha.state.penMarkTools
+import io.github.zaryob.fumiha.state.penToolWidth
 import androidx.compose.ui.platform.LocalDensity
-import io.github.zaryob.fumiha.prototype.data.touchZoneIndex
-import io.github.zaryob.fumiha.prototype.library.BookOpening
-import io.github.zaryob.fumiha.prototype.library.CatalogCovers
-import io.github.zaryob.fumiha.prototype.library.LocalCatalogCovers
-import io.github.zaryob.fumiha.prototype.library.LocalProfilePhoto
-import io.github.zaryob.fumiha.prototype.library.ProfilePhotoLoader
-import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
-import io.github.zaryob.fumiha.prototype.reader.LocalMarkSnapper
-import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
-import io.github.zaryob.fumiha.prototype.ui.LocalNotebookPane
-import io.github.zaryob.fumiha.prototype.reader.LocalNativeLiveInkPreview
-import io.github.zaryob.fumiha.prototype.reader.LocalNativeStrokeRenderer
-import io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput
-import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
-import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
-import io.github.zaryob.fumiha.prototype.reader.ReaderSpreadInk
-import io.github.zaryob.fumiha.prototype.ui.LocalOverlayBounds
-import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import io.github.zaryob.fumiha.state.touchZoneIndex
+import io.github.zaryob.fumiha.library.BookOpening
+import io.github.zaryob.fumiha.library.CatalogCovers
+import io.github.zaryob.fumiha.library.LocalCatalogCovers
+import io.github.zaryob.fumiha.library.LocalProfilePhoto
+import io.github.zaryob.fumiha.library.ProfilePhotoLoader
+import io.github.zaryob.fumiha.library.PrototypeLibrary
+import io.github.zaryob.fumiha.reader.LocalMarkSnapper
+import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateBitmap
+import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.reader.LocalNativeLiveInkPreview
+import io.github.zaryob.fumiha.reader.LocalNativeStrokeRenderer
+import io.github.zaryob.fumiha.reader.LocalNativeStylusInput
+import io.github.zaryob.fumiha.reader.NativeInkPreview
+import io.github.zaryob.fumiha.reader.PrototypeReader
+import io.github.zaryob.fumiha.reader.ReaderSpreadInk
+import io.github.zaryob.fumiha.core.ui.LocalOverlayBounds
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -211,7 +211,7 @@ class ReadingActivity : FragmentActivity() {
     private var onyxPenSession: OnyxPenSession? = null
     private var notebookPenSession: OnyxPenSession? = null
     private var livePadPenSession: OnyxPenSession? = null
-    private val liveNotePad = io.github.zaryob.fumiha.prototype.reader.LiveNotePad()
+    private val liveNotePad = io.github.zaryob.fumiha.reader.LiveNotePad()
     private val nativeStrokeRenderer by lazy {
         booxDisplay?.let { display ->
             display.maximumPenPressure().takeIf { it > 0f }?.let { OnyxStrokeRenderer(it, display.useHardwareInkPreview) }
@@ -454,7 +454,7 @@ class ReadingActivity : FragmentActivity() {
             val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
                 CompositionLocalProvider(
-                    io.github.zaryob.fumiha.prototype.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
+                    io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
                     LocalCustomTemplateBitmap provides { id ->
                         model.templateBitmapRevision
                         model.customTemplateBitmap(id)
@@ -470,9 +470,9 @@ class ReadingActivity : FragmentActivity() {
                     },
                     LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
                     LocalNativeStylusInput provides nativeStylusActive,
-                    io.github.zaryob.fumiha.prototype.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
-                    io.github.zaryob.fumiha.prototype.reader.LocalInkPreviewFrame provides inkPreviewRepaint,
-                    io.github.zaryob.fumiha.prototype.reader.LocalLiveNotePad provides liveNotePad,
+                    io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
+                    io.github.zaryob.fumiha.reader.LocalInkPreviewFrame provides inkPreviewRepaint,
+                    io.github.zaryob.fumiha.reader.LocalLiveNotePad provides liveNotePad,
                     LocalNativeStrokeRenderer provides nativeStrokeRenderer,
                     LocalNativeLiveInkPreview provides nativeLivePreview,
                     LocalMarkSnapper provides { samples, tool -> model.snapPageMark(state.i("r.page"), tool, samples) },
@@ -598,9 +598,9 @@ class ReadingActivity : FragmentActivity() {
                                 }
                             }
                         }
-                        io.github.zaryob.fumiha.prototype.library.BookOpeningOverlay()
-                        io.github.zaryob.fumiha.prototype.library.NearbyReceiveDialog(state)
-                        io.github.zaryob.fumiha.prototype.library.SyncOfferDialog(state)
+                        io.github.zaryob.fumiha.library.BookOpeningOverlay()
+                        io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
+                        io.github.zaryob.fumiha.library.SyncOfferDialog(state)
                         val dragQuote = model.activeScrapDragQuote()
                         ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
                             { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
@@ -1607,9 +1607,9 @@ class ReadingActivity : FragmentActivity() {
             // A mark just made comes up softly instead of appearing at once.
             val newest = marks.maxByOrNull { it.createdAt }?.takeIf { System.currentTimeMillis() - it.createdAt < 1_500 }
             val freshAlpha = remember(newest?.id) { androidx.compose.animation.core.Animatable(if (newest == null) 1f else 0f) }
-            val moving = io.github.zaryob.fumiha.prototype.ui.LocalMotion.current
+            val moving = io.github.zaryob.fumiha.core.ui.LocalMotion.current
             LaunchedEffect(newest?.id) {
-                if (newest != null && moving) freshAlpha.animateTo(1f, io.github.zaryob.fumiha.prototype.ui.motionSpec(true, io.github.zaryob.fumiha.prototype.ui.Motion.MEDIUM))
+                if (newest != null && moving) freshAlpha.animateTo(1f, io.github.zaryob.fumiha.core.ui.motionSpec(true, io.github.zaryob.fumiha.core.ui.Motion.MEDIUM))
                 else freshAlpha.snapTo(1f)
             }
             val focus = model.textFocus?.takeIf { it.page == frame.page }
@@ -1767,7 +1767,7 @@ class ReadingActivity : FragmentActivity() {
             // hand must not turn the page or start a selection under the ink. With the device's own pen
             // engine the pen never reaches the view, so a finger keeps its taps and long presses there,
             // and the palm lock is what keeps a resting hand off the page.
-            if (state.b("r.pen.on") && !io.github.zaryob.fumiha.prototype.reader.LocalNativeStylusInput.current) {
+            if (state.b("r.pen.on") && !io.github.zaryob.fumiha.reader.LocalNativeStylusInput.current) {
                 Box(Modifier.matchParentSize().pointerInteropFilter { true })
             }
         }

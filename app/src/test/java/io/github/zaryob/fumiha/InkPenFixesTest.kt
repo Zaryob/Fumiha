@@ -1,14 +1,14 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.engine.InkSample
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
-import io.github.zaryob.fumiha.prototype.data.InkProjection
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
-import io.github.zaryob.fumiha.prototype.data.applyEraseInkAtPayload
-import io.github.zaryob.fumiha.prototype.data.inkFields
-import io.github.zaryob.fumiha.prototype.data.parseInkFieldsList
-import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.applyEraseInkAtPayload
+import io.github.zaryob.fumiha.state.inkFields
+import io.github.zaryob.fumiha.state.parseInkFieldsList
+import io.github.zaryob.fumiha.reader.NativeInkPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -131,7 +131,7 @@ class InkPenFixesTest {
         val fake = FakePenOps()
         val delivered = mutableListOf<Triple<OnyxPenTarget, List<InkSample>, Boolean>>()
         val availability = mutableListOf<Boolean>()
-        val previews = mutableListOf<io.github.zaryob.fumiha.prototype.reader.NativeInkPreview?>()
+        val previews = mutableListOf<io.github.zaryob.fumiha.reader.NativeInkPreview?>()
         val controller = OnyxPenController(
             ops = fake,
             onStroke = { t, pts, erasing -> delivered += Triple(t, pts, erasing) },

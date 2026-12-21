@@ -1,7 +1,7 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
-import io.github.zaryob.fumiha.prototype.reader.SharedSpokenNameCard
+import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.SharedSpokenNameCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,13 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.reader.SharedReaderToolCard
-import io.github.zaryob.fumiha.prototype.reader.SharedRelinkDialog
-import io.github.zaryob.fumiha.prototype.ui.Ink
-import io.github.zaryob.fumiha.prototype.ui.InkSecondary
-import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.reader.SharedReaderToolCard
+import io.github.zaryob.fumiha.reader.SharedRelinkDialog
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.T
 
 @Composable
 internal fun ReaderToolDialog(
@@ -232,7 +232,7 @@ private fun AndroidDocumentDialogContent(
 }
 
 private fun inkMarkLabel(kind: String): Int = when (kind) {
-    "underline" -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_underline_pen
-    "strike" -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_strike_pen
-    else -> io.github.zaryob.fumiha.prototype.reader.R.string.reader_marker_pen
+    "underline" -> io.github.zaryob.fumiha.reader.R.string.reader_underline_pen
+    "strike" -> io.github.zaryob.fumiha.reader.R.string.reader_strike_pen
+    else -> io.github.zaryob.fumiha.reader.R.string.reader_marker_pen
 }

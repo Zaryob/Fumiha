@@ -1,7 +1,7 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.PdfTextDialog
-import io.github.zaryob.fumiha.prototype.reader.ReflowedText
+import io.github.zaryob.fumiha.reader.PdfTextDialog
+import io.github.zaryob.fumiha.reader.ReflowedText
 import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.foundation.background
@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.zaryob.fumiha.prototype.reader.PdfFigureBox
-import io.github.zaryob.fumiha.prototype.ui.MirroredRow
-import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.reader.PdfFigureBox
+import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

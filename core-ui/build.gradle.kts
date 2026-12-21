@@ -9,7 +9,7 @@ kotlin {
     jvmToolchain(17)
 
     android {
-        namespace = "io.github.zaryob.fumiha.prototype.ui"
+        namespace = "io.github.zaryob.fumiha.core.ui"
         compileSdk = 37
         minSdk = 26
         androidResources { enable = true }
@@ -33,7 +33,7 @@ kotlin {
 
 compose.resources {
     publicResClass = false
-    packageOfResClass = "io.github.zaryob.fumiha.prototype.ui.resources"
+    packageOfResClass = "io.github.zaryob.fumiha.core.ui.resources"
     generateResClass = always
 }
 

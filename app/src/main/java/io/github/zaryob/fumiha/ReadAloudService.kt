@@ -27,7 +27,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.R as ReaderR
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay

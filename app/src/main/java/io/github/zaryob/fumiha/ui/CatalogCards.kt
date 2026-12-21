@@ -47,7 +47,7 @@ import io.github.zaryob.fumiha.data.BookLayout
 import io.github.zaryob.fumiha.data.Bookshelf
 import io.github.zaryob.fumiha.data.Folder
 import io.github.zaryob.fumiha.data.LibraryPreferences
-import io.github.zaryob.fumiha.prototype.ui.percent
+import io.github.zaryob.fumiha.core.ui.percent
 
 @Composable
 internal fun BookCard(

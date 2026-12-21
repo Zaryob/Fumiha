@@ -6,14 +6,14 @@ import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.pen.data.TouchPointList
-import io.github.zaryob.fumiha.prototype.data.InkProjection
+import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.engine.InkSample
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.recordsInkPressure
 import io.github.zaryob.fumiha.engine.recordsInkTilt
-import io.github.zaryob.fumiha.prototype.reader.NativeInkPreview
+import io.github.zaryob.fumiha.reader.NativeInkPreview
 
 /** Pen tools supported by the BOOX floating stylus bar and TouchHelper raw drawing engine. */
 enum class OnyxPenTool(val toolId: String) {

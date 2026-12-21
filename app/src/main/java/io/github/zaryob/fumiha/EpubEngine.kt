@@ -11,7 +11,7 @@ import androidx.core.view.children
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.commitNow
-import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.state.UiState
 import java.io.File
 import kotlinx.coroutines.flow.StateFlow
 import org.readium.r2.navigator.DecorableNavigator

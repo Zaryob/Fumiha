@@ -1,6 +1,6 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.state.initialCatalogState
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

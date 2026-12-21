@@ -10,8 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.zaryob.fumiha.prototype.data.initialCatalogState
-import io.github.zaryob.fumiha.prototype.reader.SingleSentenceView
+import io.github.zaryob.fumiha.state.initialCatalogState
+import io.github.zaryob.fumiha.reader.SingleSentenceView
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

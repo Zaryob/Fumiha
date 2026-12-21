@@ -10,7 +10,7 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
-import io.github.zaryob.fumiha.prototype.data.TRANSLATION_LANGUAGES
+import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +18,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 internal fun normalizeTranslationLang(raw: String, fallback: String): String =
-    io.github.zaryob.fumiha.prototype.data.normalizeTranslationLang(raw, fallback)
+    io.github.zaryob.fumiha.state.normalizeTranslationLang(raw, fallback)
 
 private val wordSplitRegex = Regex("""[^\p{L}]+""")
 

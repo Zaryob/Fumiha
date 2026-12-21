@@ -22,12 +22,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.zaryob.fumiha.prototype.data.FakePrototypeRepository
-import io.github.zaryob.fumiha.prototype.data.PrototypeRepository
-import io.github.zaryob.fumiha.prototype.library.PrototypeLibrary
-import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
-import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import io.github.zaryob.fumiha.state.FakePrototypeRepository
+import io.github.zaryob.fumiha.state.PrototypeRepository
+import io.github.zaryob.fumiha.library.PrototypeLibrary
+import io.github.zaryob.fumiha.reader.PrototypeReader
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 
 class PrototypeActivity : ComponentActivity() {
     private val model by viewModels<PrototypeModel> {

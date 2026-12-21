@@ -1,9 +1,9 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
-import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.parseStrokePoints
 import kotlin.math.max
 import kotlin.math.min
 
@@ -49,7 +49,7 @@ internal class PdfInkMark(stroke: DemoStroke, width: Float, height: Float) {
     }
 }
 
-internal typealias PdfTextWord = io.github.zaryob.fumiha.prototype.data.PdfTextWord
+internal typealias PdfTextWord = io.github.zaryob.fumiha.state.PdfTextWord
 
 internal fun PdfPageText.wordsUnder(mark: PdfInkMark): List<PdfTextWord> = wordsUnder(listOf(mark))
 

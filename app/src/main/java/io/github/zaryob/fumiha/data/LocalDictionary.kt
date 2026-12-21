@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.zaryob.fumiha.R
-import io.github.zaryob.fumiha.prototype.data.DictionarySource
+import io.github.zaryob.fumiha.state.DictionarySource
 import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException

@@ -1,12 +1,12 @@
 package io.github.zaryob.fumiha
 
 import androidx.compose.runtime.Composable
-import io.github.zaryob.fumiha.prototype.library.CalibreDialogState
-import io.github.zaryob.fumiha.prototype.library.CalibreStatus
-import io.github.zaryob.fumiha.prototype.library.CalibreUiDownload
-import io.github.zaryob.fumiha.prototype.library.CalibreUiEntry
-import io.github.zaryob.fumiha.prototype.library.CalibreUiFeed
-import io.github.zaryob.fumiha.prototype.library.SharedCalibreCatalogDialog
+import io.github.zaryob.fumiha.library.CalibreDialogState
+import io.github.zaryob.fumiha.library.CalibreStatus
+import io.github.zaryob.fumiha.library.CalibreUiDownload
+import io.github.zaryob.fumiha.library.CalibreUiEntry
+import io.github.zaryob.fumiha.library.CalibreUiFeed
+import io.github.zaryob.fumiha.library.SharedCalibreCatalogDialog
 import java.net.URI
 
 @Composable

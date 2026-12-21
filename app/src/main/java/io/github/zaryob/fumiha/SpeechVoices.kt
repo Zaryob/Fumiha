@@ -1,11 +1,11 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
-import io.github.zaryob.fumiha.prototype.reader.SheetRow
-import io.github.zaryob.fumiha.prototype.reader.DeviceVoice
-import io.github.zaryob.fumiha.prototype.reader.DeviceVoicesPage
-import io.github.zaryob.fumiha.prototype.reader.SharedOwnNamesSection
-import io.github.zaryob.fumiha.prototype.reader.SharedSpokenNameCard
+import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.SheetRow
+import io.github.zaryob.fumiha.reader.DeviceVoice
+import io.github.zaryob.fumiha.reader.DeviceVoicesPage
+import io.github.zaryob.fumiha.reader.SharedOwnNamesSection
+import io.github.zaryob.fumiha.reader.SharedSpokenNameCard
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,13 +43,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.reader.SharedOwnNamesSection
-import io.github.zaryob.fumiha.prototype.reader.ShelfScreenBar
-import io.github.zaryob.fumiha.prototype.ui.Ink
-import io.github.zaryob.fumiha.prototype.ui.Paper
-import io.github.zaryob.fumiha.prototype.ui.T
-import io.github.zaryob.fumiha.prototype.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.reader.SharedOwnNamesSection
+import io.github.zaryob.fumiha.reader.ShelfScreenBar
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import java.util.Locale
 
 /** The device's own voice, whichever suits the book's language. */

@@ -1,6 +1,6 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.R as ReaderR
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import io.github.zaryob.fumiha.prototype.ui.BlackSlider
-import io.github.zaryob.fumiha.prototype.ui.SliderMarker
-import io.github.zaryob.fumiha.prototype.ui.SliderMarkerShape
-import io.github.zaryob.fumiha.prototype.ui.T
+import io.github.zaryob.fumiha.core.ui.BlackSlider
+import io.github.zaryob.fumiha.core.ui.SliderMarker
+import io.github.zaryob.fumiha.core.ui.SliderMarkerShape
+import io.github.zaryob.fumiha.core.ui.T
 import kotlin.math.roundToInt
 
 internal enum class MapMark { SECTION, PAGES, BOOKMARK, HIGHLIGHT, NOTE, INK }
@@ -93,7 +93,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
 
     Dialog(onDismissRequest = { dispatch("closeBookMap") }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         // The same paper and ink as the rest of the reader, not a white sheet of its own.
-        Column(Modifier.fillMaxSize().background(io.github.zaryob.fumiha.prototype.ui.Paper).padding(horizontal = 24.dp, vertical = 16.dp),
+        Column(Modifier.fillMaxSize().background(io.github.zaryob.fumiha.core.ui.Paper).padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {

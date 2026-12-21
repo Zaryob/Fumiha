@@ -1,6 +1,6 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.reader.R as ReaderR
 import android.app.Application
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -39,10 +39,10 @@ import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.datedTemplate
 import io.github.zaryob.fumiha.engine.toLocalDate
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
-import io.github.zaryob.fumiha.prototype.data.encodeStudyInk
-import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
-import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.encodeStudyInk
+import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateBitmap
+import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred

@@ -1,8 +1,8 @@
 package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.data.Book
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.data.pdfSpread
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.pdfSpread
 import kotlin.math.roundToInt
 
 internal data class PdfReadingPosition(

@@ -1,6 +1,6 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.data.notebookInkColor
+import io.github.zaryob.fumiha.state.notebookInkColor
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample

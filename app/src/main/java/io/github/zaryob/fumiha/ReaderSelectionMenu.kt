@@ -1,7 +1,7 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.ui.appearSoftly
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
+import io.github.zaryob.fumiha.core.ui.appearSoftly
+import io.github.zaryob.fumiha.reader.R as ReaderR
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -29,8 +29,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.reader.SharedSelectionMenu
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.reader.SharedSelectionMenu
 import kotlin.math.roundToInt
 
 private const val GRIP_DRAG_INTERVAL_MS = 120L

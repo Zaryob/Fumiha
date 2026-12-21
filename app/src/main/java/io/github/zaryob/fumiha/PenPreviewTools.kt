@@ -16,7 +16,7 @@ internal val PREVIEWED_PEN_TOOLS = setOf("shapes", "underline", "strike", "fill"
 internal class InkPreviewRepaint(
     private val boox: BooxDisplay,
     private val view: android.view.View,
-) : io.github.zaryob.fumiha.prototype.reader.InkPreviewFrame {
+) : io.github.zaryob.fumiha.reader.InkPreviewFrame {
     private var holding = false
     private var shown: android.graphics.Rect? = null
     private var pending: android.graphics.Rect? = null

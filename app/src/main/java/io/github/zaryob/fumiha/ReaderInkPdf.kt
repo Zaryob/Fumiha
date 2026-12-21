@@ -1,18 +1,18 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.data.inkSheetPage
+import io.github.zaryob.fumiha.state.inkSheetPage
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.pdf.PdfDocument
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
-import io.github.zaryob.fumiha.prototype.data.inkMultipliesOntoPage
-import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
-import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
-import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
+import io.github.zaryob.fumiha.state.inkStrokeOpacity
+import io.github.zaryob.fumiha.state.shapeDashIntervals
+import io.github.zaryob.fumiha.state.parseStrokePoints
 import org.json.JSONArray
 import java.io.OutputStream
 

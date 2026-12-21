@@ -21,7 +21,7 @@ import io.github.zaryob.fumiha.data.BookLocation
 import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.data.calibreRoot
 import io.github.zaryob.fumiha.engine.BookFormat
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.state.DemoStroke
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.net.InetAddress

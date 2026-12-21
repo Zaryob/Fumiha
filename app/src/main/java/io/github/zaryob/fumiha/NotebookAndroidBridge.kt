@@ -11,45 +11,45 @@ import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.engine.DatedPlanner
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.toCalendarDate
-import io.github.zaryob.fumiha.prototype.data.StudyEntryView
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.reader.NotebookHost
-import io.github.zaryob.fumiha.prototype.reader.PendingPdfTemplate
-import io.github.zaryob.fumiha.prototype.reader.appendEntryToPages as sharedAppendEntryToPages
-import io.github.zaryob.fumiha.prototype.reader.at as sharedAt
-import io.github.zaryob.fumiha.prototype.reader.decodeScrapPage as sharedDecodeScrapPage
-import io.github.zaryob.fumiha.prototype.reader.decodeScrapPages as sharedDecodeScrapPages
-import io.github.zaryob.fumiha.prototype.reader.encode as sharedEncode
-import io.github.zaryob.fumiha.prototype.reader.encodeNonEmptyPages as sharedEncodeNonEmptyPages
-import io.github.zaryob.fumiha.prototype.reader.erased as sharedErased
-import io.github.zaryob.fumiha.prototype.reader.estimateScrapHeight as sharedEstimateScrapHeight
-import io.github.zaryob.fumiha.prototype.reader.followingPage as sharedFollowingPage
-import io.github.zaryob.fumiha.prototype.reader.formatRelativeDayTime
-import io.github.zaryob.fumiha.prototype.reader.isPageFlick as sharedIsPageFlick
-import io.github.zaryob.fumiha.prototype.reader.movingPage as sharedMovingPage
-import io.github.zaryob.fumiha.prototype.reader.notebookPreview as sharedNotebookPreview
-import io.github.zaryob.fumiha.prototype.reader.pagesFromEntries as sharedPagesFromEntries
-import io.github.zaryob.fumiha.prototype.reader.penStroke as sharedPenStroke
-import io.github.zaryob.fumiha.prototype.reader.plannerPages as sharedPlannerPages
-import io.github.zaryob.fumiha.prototype.reader.scrapPageItemCount as sharedScrapPageItemCount
-import io.github.zaryob.fumiha.prototype.reader.scribbleErased as sharedScribbleErased
-import io.github.zaryob.fumiha.prototype.reader.toStudyExportViews as sharedToStudyExportViews
-import io.github.zaryob.fumiha.prototype.reader.withDuplicate as sharedWithDuplicate
-import io.github.zaryob.fumiha.prototype.reader.withoutPage as sharedWithoutPage
+import io.github.zaryob.fumiha.state.StudyEntryView
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.reader.NotebookHost
+import io.github.zaryob.fumiha.reader.PendingPdfTemplate
+import io.github.zaryob.fumiha.reader.appendEntryToPages as sharedAppendEntryToPages
+import io.github.zaryob.fumiha.reader.at as sharedAt
+import io.github.zaryob.fumiha.reader.decodeScrapPage as sharedDecodeScrapPage
+import io.github.zaryob.fumiha.reader.decodeScrapPages as sharedDecodeScrapPages
+import io.github.zaryob.fumiha.reader.encode as sharedEncode
+import io.github.zaryob.fumiha.reader.encodeNonEmptyPages as sharedEncodeNonEmptyPages
+import io.github.zaryob.fumiha.reader.erased as sharedErased
+import io.github.zaryob.fumiha.reader.estimateScrapHeight as sharedEstimateScrapHeight
+import io.github.zaryob.fumiha.reader.followingPage as sharedFollowingPage
+import io.github.zaryob.fumiha.reader.formatRelativeDayTime
+import io.github.zaryob.fumiha.reader.isPageFlick as sharedIsPageFlick
+import io.github.zaryob.fumiha.reader.movingPage as sharedMovingPage
+import io.github.zaryob.fumiha.reader.notebookPreview as sharedNotebookPreview
+import io.github.zaryob.fumiha.reader.pagesFromEntries as sharedPagesFromEntries
+import io.github.zaryob.fumiha.reader.penStroke as sharedPenStroke
+import io.github.zaryob.fumiha.reader.plannerPages as sharedPlannerPages
+import io.github.zaryob.fumiha.reader.scrapPageItemCount as sharedScrapPageItemCount
+import io.github.zaryob.fumiha.reader.scribbleErased as sharedScribbleErased
+import io.github.zaryob.fumiha.reader.toStudyExportViews as sharedToStudyExportViews
+import io.github.zaryob.fumiha.reader.withDuplicate as sharedWithDuplicate
+import io.github.zaryob.fumiha.reader.withoutPage as sharedWithoutPage
 import java.time.LocalDate
 import java.time.temporal.WeekFields
 import java.util.Locale
 
-internal const val SCRAP_WIDTH = io.github.zaryob.fumiha.prototype.reader.SCRAP_WIDTH
-internal const val SCRAP_HEIGHT = io.github.zaryob.fumiha.prototype.reader.SCRAP_HEIGHT
-internal const val SCRAP_PAGE_GONE = io.github.zaryob.fumiha.prototype.reader.SCRAP_PAGE_GONE
+internal const val SCRAP_WIDTH = io.github.zaryob.fumiha.reader.SCRAP_WIDTH
+internal const val SCRAP_HEIGHT = io.github.zaryob.fumiha.reader.SCRAP_HEIGHT
+internal const val SCRAP_PAGE_GONE = io.github.zaryob.fumiha.reader.SCRAP_PAGE_GONE
 
-internal typealias ScrapItem = io.github.zaryob.fumiha.prototype.reader.ScrapItem
-internal typealias PenFeel = io.github.zaryob.fumiha.prototype.reader.PenFeel
-internal typealias ScrapStroke = io.github.zaryob.fumiha.prototype.reader.ScrapStroke
-internal typealias ScrapPage = io.github.zaryob.fumiha.prototype.reader.ScrapPage
-internal typealias NotebookPreview = io.github.zaryob.fumiha.prototype.reader.NotebookPreview
-internal typealias ScrapbookController = io.github.zaryob.fumiha.prototype.reader.ScrapbookController
+internal typealias ScrapItem = io.github.zaryob.fumiha.reader.ScrapItem
+internal typealias PenFeel = io.github.zaryob.fumiha.reader.PenFeel
+internal typealias ScrapStroke = io.github.zaryob.fumiha.reader.ScrapStroke
+internal typealias ScrapPage = io.github.zaryob.fumiha.reader.ScrapPage
+internal typealias NotebookPreview = io.github.zaryob.fumiha.reader.NotebookPreview
+internal typealias ScrapbookController = io.github.zaryob.fumiha.reader.ScrapbookController
 
 internal fun penStroke(id: String, width: Float, color: String, kind: String, samples: List<InkSample>): ScrapStroke =
     sharedPenStroke(id, width, color, kind, samples)
@@ -98,7 +98,7 @@ internal fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Floa
 
 internal fun ScrapPage.scribbleErased(
     sweep: List<Pair<Float, Float>>,
-    radius: Float = io.github.zaryob.fumiha.prototype.data.penEraserRadius("stroke"),
+    radius: Float = io.github.zaryob.fumiha.state.penEraserRadius("stroke"),
 ): ScrapPage = sharedScribbleErased(sweep, radius)
 
 internal fun isPageFlick(total: Offset, durationMs: Long, minDistance: Float): Boolean =
@@ -111,12 +111,12 @@ internal fun plannerPages(kind: DatedPlanner, today: LocalDate, locale: Locale):
 
 @Composable
 internal fun ScrapbookDragHandle(book: ScrapbookController, item: ScrapItem, onClick: () -> Unit, onDrop: () -> Unit = {}) {
-    io.github.zaryob.fumiha.prototype.reader.ScrapbookDragHandle(book, item, onClick, onDrop)
+    io.github.zaryob.fumiha.reader.ScrapbookDragHandle(book, item, onClick, onDrop)
 }
 
 @Composable
 internal fun PagePreview(page: ScrapPage, notebookTemplate: String, colorScreen: Boolean, modifier: Modifier) {
-    io.github.zaryob.fumiha.prototype.reader.PagePreview(page, notebookTemplate, colorScreen, modifier)
+    io.github.zaryob.fumiha.reader.PagePreview(page, notebookTemplate, colorScreen, modifier)
 }
 
 @Composable
@@ -129,7 +129,7 @@ internal fun ScrapbookPane(
 ) {
     val pickCustomFile = LocalPickCustomTemplateFile.current
     val host = remember(model, pickCustomFile) { ReadingModelNotebookHost(model, pickCustomFile) }
-    io.github.zaryob.fumiha.prototype.reader.ScrapbookPane(host, state, placement, modifier, dispatch)
+    io.github.zaryob.fumiha.reader.ScrapbookPane(host, state, placement, modifier, dispatch)
 }
 
 private class ReadingModelNotebookHost(

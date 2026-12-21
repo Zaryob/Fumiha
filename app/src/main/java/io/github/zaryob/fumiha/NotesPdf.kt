@@ -1,6 +1,6 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.data.inkSheetPage
+import io.github.zaryob.fumiha.state.inkSheetPage
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -14,15 +14,15 @@ import android.text.TextPaint
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.ReaderNotes
 import io.github.zaryob.fumiha.engine.DocumentChapter
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
-import io.github.zaryob.fumiha.prototype.data.shapeDashIntervals
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
-import io.github.zaryob.fumiha.prototype.data.StudyEntryView
-import io.github.zaryob.fumiha.prototype.data.inkMultipliesOntoPage
-import io.github.zaryob.fumiha.prototype.data.inkStrokeOpacity
-import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderResources
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.shapeDashIntervals
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.StudyEntryView
+import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
+import io.github.zaryob.fumiha.state.inkStrokeOpacity
+import io.github.zaryob.fumiha.state.parseStrokePoints
+import io.github.zaryob.fumiha.reader.R as ReaderResources
 import java.io.OutputStream
 
 private const val PAGE_WIDTH = 595

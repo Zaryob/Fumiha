@@ -1,0 +1,214 @@
+package io.github.zaryob.fumiha.core.ui
+
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+val Ink = Color(0xFF1E1D1B)
+val Paper = Color(0xFFF6F4EF)
+val PaperLift = Color(0xFFFAF8F4)
+val PaperTint = Color(0xFFEEEAE1)
+val PaperDeep = Color(0xFFE4DFD3)
+val InkSecondary = Color(0xFF5B574F)
+val InkTertiary = Color(0xFF8C867C)
+val Hairline = Color(0x1F1E1D1B)
+val HairlineStrong = Color(0x381E1D1B)
+val HighlightAmber = Color(0xFFE4C680)
+val HighlightSage = Color(0xFFA9C2A6)
+val HighlightSlate = Color(0xFF9EB5C7)
+val HighlightRose = Color(0xFFD6A8A0)
+val DisabledInk = InkTertiary
+val LocalLabels = staticCompositionLocalOf { false }
+val LocalLeftHand = staticCompositionLocalOf { false }
+val LocalDispatch = staticCompositionLocalOf<(String) -> Unit> { {} }
+val LocalOverlayBounds = staticCompositionLocalOf<(String, Rect?) -> Unit> { { _, _ -> } }
+
+/**
+ * The app's free-form notebook page, when it has one. The second argument says where it is shown:
+ * "full" as its own screen, "split" beside the book, or "overlay" over the reader.
+ */
+val LocalNotebookPane = staticCompositionLocalOf<(@Composable (Modifier, String) -> Unit)?> { null }
+val LocalCustomTemplateImageBitmap = staticCompositionLocalOf<(String) -> ImageBitmap?> { { null } }
+
+private val PrototypeColorScheme = lightColorScheme(
+    primary = Ink, onPrimary = Paper,
+    primaryContainer = PaperTint, onPrimaryContainer = Ink,
+    secondary = Ink, onSecondary = Paper,
+    secondaryContainer = PaperTint, onSecondaryContainer = Ink,
+    tertiary = InkSecondary, onTertiary = Paper,
+    tertiaryContainer = PaperDeep, onTertiaryContainer = Ink,
+    background = Paper, onBackground = Ink,
+    surface = PaperLift, onSurface = Ink,
+    surfaceVariant = PaperTint, onSurfaceVariant = InkSecondary,
+    surfaceTint = Ink,
+    inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Paper,
+    error = Ink, onError = Paper,
+    errorContainer = PaperDeep, onErrorContainer = Ink,
+    outline = Ink, outlineVariant = Ink, scrim = Paper,
+    surfaceBright = PaperLift, surfaceDim = PaperDeep,
+    surfaceContainer = PaperTint, surfaceContainerHigh = PaperDeep,
+    surfaceContainerHighest = PaperDeep, surfaceContainerLow = PaperLift, surfaceContainerLowest = Paper,
+)
+
+val ControlShape = RoundedCornerShape(8.dp)
+val CardShape = RoundedCornerShape(12.dp)
+val SheetTopShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+val PillShape = RoundedCornerShape(50)
+
+private val PrototypeShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = ControlShape,
+    medium = CardShape,
+    large = RoundedCornerShape(16.dp),
+    extraLarge = PillShape,
+)
+
+private object NoIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        object : Modifier.Node(), DrawModifierNode {
+            override fun ContentDrawScope.draw() = drawContent()
+        }
+
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = 0
+}
+
+private const val LARGE_SCREEN_MIN_DP = 840
+private const val LARGE_SCREEN_UI_SCALE = 1.15f
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PrototypeTheme(
+    labels: Boolean,
+    leftHand: Boolean,
+    dispatch: (String) -> Unit,
+    /** Whether anything may move; see [motionAllowed]. */
+    motion: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    // 10-inch e-ink tablets are held further away and driven by pen or thumb: enlarge every
+    // target and label together so controls match the 59 dp pitch of the device's own reader.
+    val baseDensity = LocalDensity.current
+    val largeScreen = smallestScreenWidthDp() >= LARGE_SCREEN_MIN_DP
+    val density = if (largeScreen) {
+        Density(baseDensity.density * LARGE_SCREEN_UI_SCALE, baseDensity.fontScale.coerceAtLeast(1f))
+    } else baseDensity
+    MaterialTheme(colorScheme = PrototypeColorScheme, shapes = PrototypeShapes) {
+        CompositionLocalProvider(
+            LocalDensity provides density,
+            LocalLabels provides labels,
+            LocalLeftHand provides leftHand,
+            LocalDispatch provides dispatch,
+            LocalMotion provides motion,
+            LocalContentColor provides Ink,
+            LocalLayoutDirection provides LayoutDirection.Ltr,
+            LocalRippleConfiguration provides null,
+            LocalIndication provides NoIndication,
+        ) {
+            ProvideTextStyle(
+                prototypeBodyTextStyle(),
+                content,
+            )
+        }
+    }
+}
+
+@Composable
+fun MirroredRow(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val direction = if (LocalLeftHand.current) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        Row(modifier, horizontalArrangement, verticalAlignment) {
+            val scope = this
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                scope.content()
+            }
+        }
+    }
+}
+
+@Composable
+fun Modifier.action(action: String, enabled: Boolean = true, role: Role = Role.Button): Modifier {
+    val dispatch = LocalDispatch.current
+    return clickable(
+        enabled = enabled,
+        role = role,
+        interactionSource = null,
+        indication = null,
+        onClick = { dispatch(action) },
+    )
+}
+
+fun Modifier.topRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
+    drawRect(color = color, size = Size(size.width, width.toPx()))
+}
+
+fun Modifier.bottomRule(width: Dp = 1.dp, color: Color = Ink): Modifier = drawBehind {
+    val px = width.toPx()
+    drawRect(color = color, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - px), size = Size(size.width, px))
+}
+
+/** Prevents unconsumed background taps inside floating panels from reaching underlying page zones. */
+fun Modifier.consumeBackgroundTaps(): Modifier = pointerInput(Unit) {
+    detectTapGestures { }
+}
+
+/**
+ * Registers this composable's root bounds with the nearest Onyx `TouchHelper` host so floating
+ * toolbars and live cards become finger-clickable `excludeRect` regions when stylus scribble is active.
+ */
+fun Modifier.registerOverlayBounds(key: String): Modifier = composed {
+    val report = LocalOverlayBounds.current
+    DisposableEffect(key) {
+        onDispose { report(key, null) }
+    }
+    onGloballyPositioned { coords ->
+        if (coords.isAttached) report(key, coords.boundsInRoot())
+    }
+}

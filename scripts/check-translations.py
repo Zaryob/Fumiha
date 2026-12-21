@@ -51,7 +51,7 @@ def main():
                 missing += 1
     # A Turkish label handed to tr() shows in Turkish in English and Japanese unless the label table
     # in Strings.kt names a resource for it.
-    labels = root / "core-ui/src/commonMain/kotlin/io/github/zaryob/fumiha/prototype/ui/Strings.kt"
+    labels = root / "core-ui/src/commonMain/kotlin/io/github/zaryob/fumiha/core/ui/Strings.kt"
     keys = set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)" to Res\.string\.', labels.read_text(encoding="utf-8"), re.M))
     sources = subprocess.run(["git", "ls-files", "*.kt"], cwd=root, capture_output=True, text=True).stdout.split()
     for item in sources:

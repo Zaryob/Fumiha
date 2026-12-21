@@ -1,0 +1,927 @@
+package io.github.zaryob.fumiha.reader
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.github.zaryob.fumiha.engine.SpokenNames
+import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.state.TRANSLATION_LANGUAGES
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.penMarkTools
+import io.github.zaryob.fumiha.reader.resources.Res
+import io.github.zaryob.fumiha.reader.resources.reader_marker_pen
+import io.github.zaryob.fumiha.reader.resources.reader_strike_pen
+import io.github.zaryob.fumiha.reader.resources.reader_underline_pen
+import io.github.zaryob.fumiha.reader.resources.scrap_add_to_notebook
+import io.github.zaryob.fumiha.reader.resources.scrap_more
+import io.github.zaryob.fumiha.reader.resources.scrap_source
+import io.github.zaryob.fumiha.reader.resources.tools_add_quote
+import io.github.zaryob.fumiha.reader.resources.tools_close
+import io.github.zaryob.fumiha.reader.resources.tools_copy_selection
+import io.github.zaryob.fumiha.reader.resources.tools_dictionary
+import io.github.zaryob.fumiha.reader.resources.tools_system_dictionary
+import io.github.zaryob.fumiha.reader.resources.tools_dictionary_file
+import io.github.zaryob.fumiha.reader.resources.tools_dictionary_import_help
+import io.github.zaryob.fumiha.reader.resources.tools_footnote
+import io.github.zaryob.fumiha.reader.resources.tools_highlight
+import io.github.zaryob.fumiha.reader.resources.tools_license_fumiha
+import io.github.zaryob.fumiha.reader.resources.tools_license_third_party
+import io.github.zaryob.fumiha.reader.resources.tools_license_title
+import io.github.zaryob.fumiha.reader.resources.tools_licenses_title
+import io.github.zaryob.fumiha.reader.resources.tools_ink_empty
+import io.github.zaryob.fumiha.reader.resources.tools_ink_mark_item
+import io.github.zaryob.fumiha.reader.resources.tools_ink_marks
+import io.github.zaryob.fumiha.reader.resources.tools_ink_ocr
+import io.github.zaryob.fumiha.reader.resources.tools_ink_reading
+import io.github.zaryob.fumiha.reader.resources.tools_listen_here
+import io.github.zaryob.fumiha.reader.resources.tools_mark_selection
+import io.github.zaryob.fumiha.reader.resources.tools_name_fix
+import io.github.zaryob.fumiha.reader.resources.tools_name_forget
+import io.github.zaryob.fumiha.reader.resources.tools_name_hint
+import io.github.zaryob.fumiha.reader.resources.tools_name_reading
+import io.github.zaryob.fumiha.reader.resources.tools_name_save
+import io.github.zaryob.fumiha.reader.resources.tools_name_try
+import io.github.zaryob.fumiha.reader.resources.tools_no_ink_marks
+import io.github.zaryob.fumiha.reader.resources.tools_note_hint
+import io.github.zaryob.fumiha.reader.resources.tools_open_annotation
+import io.github.zaryob.fumiha.reader.resources.tools_relink_choose_file
+import io.github.zaryob.fumiha.reader.resources.tools_relink_matches
+import io.github.zaryob.fumiha.reader.resources.tools_relink_missing
+import io.github.zaryob.fumiha.reader.resources.tools_relink_title
+import io.github.zaryob.fumiha.reader.resources.tools_save_note
+import io.github.zaryob.fumiha.reader.resources.tools_saved_annotation
+import io.github.zaryob.fumiha.reader.resources.tools_search_selection
+import io.github.zaryob.fumiha.reader.resources.tools_sel_blue
+import io.github.zaryob.fumiha.reader.resources.tools_sel_green
+import io.github.zaryob.fumiha.reader.resources.tools_sel_note
+import io.github.zaryob.fumiha.reader.resources.tools_sel_pink
+import io.github.zaryob.fumiha.reader.resources.tools_sel_remove
+import io.github.zaryob.fumiha.reader.resources.tools_sel_save_note
+import io.github.zaryob.fumiha.reader.resources.tools_sel_strike
+import io.github.zaryob.fumiha.reader.resources.tools_sel_wavy
+import io.github.zaryob.fumiha.reader.resources.tools_sel_yellow
+import io.github.zaryob.fumiha.reader.resources.tools_share_selection
+import io.github.zaryob.fumiha.reader.resources.tools_translate
+import io.github.zaryob.fumiha.reader.resources.tools_translate_copy
+import io.github.zaryob.fumiha.reader.resources.tools_translate_download_any
+import io.github.zaryob.fumiha.reader.resources.tools_translate_download_wifi
+import io.github.zaryob.fumiha.reader.resources.tools_translate_downloading
+import io.github.zaryob.fumiha.reader.resources.tools_translate_empty
+import io.github.zaryob.fumiha.reader.resources.tools_translate_error
+import io.github.zaryob.fumiha.reader.resources.tools_translate_need_model
+import io.github.zaryob.fumiha.reader.resources.tools_translate_retry
+import io.github.zaryob.fumiha.reader.resources.tools_translate_same_lang
+import io.github.zaryob.fumiha.reader.resources.tools_translate_working
+import io.github.zaryob.fumiha.reader.resources.tools_underline
+import io.github.zaryob.fumiha.reader.resources.tools_voice_sampling
+import io.github.zaryob.fumiha.core.ui.CardShape
+import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import io.github.zaryob.fumiha.core.ui.HighlightAmber
+import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+private val SHARED_HIGHLIGHT_SWATCHES = listOf(
+    Color(0xFFD4A017),
+    Color(0xFF2E5E8E),
+    Color(0xFF3D7051),
+    Color(0xFFB5527A),
+)
+
+@Composable
+fun SharedReaderToolDialog(
+    state: UiState,
+    dispatch: (String) -> Unit,
+    selectionBottomPx: Float? = null,
+    // A page that answers touches itself (the flowing reader's own selection handles) keeps them:
+    // then the tools float over it without a full-screen layer to close them, and offer Close.
+    dismissOnBackgroundTap: Boolean = true,
+    dragHandle: @Composable (() -> Unit)? = null,
+) {
+    val mode = state.s("r.tool.mode")
+    if (mode.isEmpty()) return
+    val tool = when (mode) {
+        "selectionNote" -> "selection"
+        "annotationNote" -> "annotation"
+        else -> mode
+    }
+    val text = state.s("r.tool.text")
+    if (tool == "name") {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+            SharedSpokenNameCard(state, dispatch)
+        }
+        return
+    }
+    if (tool == "relink") {
+        Dialog(onDismissRequest = { dispatch("dismissTool") }) {
+            SharedRelinkDialog(state = state, text = text, dispatch = dispatch)
+        }
+        return
+    }
+    val titleRes: StringResource = when (tool) {
+        "selection" -> Res.string.tools_mark_selection
+        "annotation" -> Res.string.tools_saved_annotation
+        "inkMarks" -> Res.string.tools_ink_marks
+        "inkMark" -> sharedInkMarkLabel(state.s("r.tool.inkKind"))
+        "dictionary" -> Res.string.tools_dictionary
+        "translate" -> Res.string.tools_translate
+        "footnote" -> Res.string.tools_footnote
+        "licenses" -> if (state.s("r.tool.licenseKind") == "fumiha") Res.string.tools_license_title else Res.string.tools_licenses_title
+        else -> return
+    }
+    var note by remember(tool, text, state.s("r.tool.id")) {
+        mutableStateOf(if (tool == "annotation") state.s("r.tool.note") else "")
+    }
+    if (mode == "selection" || mode == "annotation") {
+        val scrim = if (dismissOnBackgroundTap) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { dispatch("dismissTool") }
+        } else Modifier
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .then(scrim)
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            val landscape = maxWidth > maxHeight
+            val above = selectionBottomPx != null && selectionBottomPx > constraints.maxHeight * .62f
+            val spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(text).isNotEmpty()) {
+                stringResource(Res.string.tools_name_fix)
+            } else null
+            SharedSelectionMenu(
+                state = state,
+                existing = mode == "annotation",
+                landscape = landscape,
+                dispatch = dispatch,
+                modifier = Modifier.align(if (above) Alignment.TopCenter else Alignment.BottomCenter),
+                dragHandle = dragHandle,
+                spokenNameLabel = spokenNameLabel,
+                showClose = !dismissOnBackgroundTap,
+            )
+        }
+        return
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { dispatch("dismissTool") }
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        val interactionSource = remember { MutableInteractionSource() }
+        SharedReaderToolCard(
+            state = state,
+            tool = tool,
+            text = text,
+            title = stringResource(titleRes),
+            note = note,
+            onNoteChange = { note = it },
+            dispatch = dispatch,
+            modifier = Modifier
+                .widthIn(max = 580.dp)
+                .fillMaxWidth()
+                .background(Paper)
+                .border(1.5.dp, Ink)
+                .clickable(interactionSource = interactionSource, indication = null) {}
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SharedReaderToolCard(
+    state: UiState,
+    tool: String,
+    text: String,
+    title: String,
+    note: String,
+    onNoteChange: (String) -> Unit,
+    dispatch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CompositionLocalProvider(LocalDispatch provides dispatch) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    color = Ink,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (text.isNotBlank()) {
+                    T(
+                        stringResource(Res.string.tools_add_quote),
+                        if (tool == "inkMark" || tool == "annotation") "liveOpen" else "liveOpen:$text",
+                        selected = true,
+                        horizontalPadding = 10.dp,
+                        fontSize = 13,
+                    )
+                }
+            }
+
+            if (tool == "inkMarks") {
+                val strokes = state.ink().withIndex().filter { it.value.kind in penMarkTools }
+                if (strokes.isEmpty()) Text(stringResource(Res.string.tools_no_ink_marks), color = InkSecondary)
+                strokes.forEachIndexed { order, stroke ->
+                    val label = stringResource(sharedInkMarkLabel(stroke.value.kind))
+                    T(stringResource(Res.string.tools_ink_mark_item, order + 1, label), "inkMark:${stroke.index}", Modifier.fillMaxWidth())
+                }
+            } else if (tool == "inkMark" && text.isBlank()) {
+                val message = if (state.b("r.tool.inkLoading")) Res.string.tools_ink_reading else Res.string.tools_ink_empty
+                Text(stringResource(message), color = InkSecondary)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(2.5.dp).height(34.dp).background(HighlightAmber))
+                    Text(
+                        text,
+                        Modifier.weight(1f).heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
+                        color = Ink,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    )
+                }
+            }
+
+            if (tool == "translate") {
+                val src = state.s("r.translate.src", "en").ifBlank { "en" }
+                val dst = state.s("r.translate.dst", "tr").ifBlank { "tr" }
+                val selStatus = state.s("r.translate.selStatus")
+                val selResult = state.s("r.translate.selResult")
+                val missingModels = state.s("r.translate.selMissing")
+                var pickingSide by remember { mutableStateOf<String?>(null) }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .border(if (pickingSide == "src") 1.5.dp else 1.dp, Ink, CardShape)
+                            .background(if (pickingSide == "src") Ink else Paper, CardShape)
+                            .clickable(role = Role.Button) { pickingSide = if (pickingSide == "src") null else "src" }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("${src.uppercase()} ▾", color = if (pickingSide == "src") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    T("⇄", "translateSwap", horizontalPadding = 10.dp, fontSize = 13)
+                    Box(
+                        Modifier
+                            .border(if (pickingSide == "dst") 1.5.dp else 1.dp, Ink, CardShape)
+                            .background(if (pickingSide == "dst") Ink else Paper, CardShape)
+                            .clickable(role = Role.Button) { pickingSide = if (pickingSide == "dst") null else "dst" }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("${dst.uppercase()} ▾", color = if (pickingSide == "dst") Paper else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (pickingSide != null) {
+                    val side = pickingSide!!
+                    val activeCode = if (side == "src") src else dst
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TRANSLATION_LANGUAGES.forEach { lang ->
+                            Box(
+                                Modifier
+                                    .border(if (activeCode == lang.code) 1.5.dp else 1.dp, Ink, CardShape)
+                                    .background(if (activeCode == lang.code) Ink else Paper, CardShape)
+                                    .clickable(role = Role.Button) {
+                                        pickingSide = null
+                                        dispatch("translateLang:$side:${lang.code}")
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(lang.label, color = if (activeCode == lang.code) Paper else Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                val statusText = when (selStatus) {
+                    "need_model" -> stringResource(Res.string.tools_translate_need_model, missingModels.ifBlank { "${src.uppercase()} / ${dst.uppercase()}" })
+                    "same_lang" -> stringResource(Res.string.tools_translate_same_lang, src.uppercase())
+                    "downloading" -> stringResource(Res.string.tools_translate_downloading)
+                    "translating" -> stringResource(Res.string.tools_translate_working)
+                    "empty" -> stringResource(Res.string.tools_translate_empty)
+                    "error" -> state.s("r.translate.selError").ifBlank { stringResource(Res.string.tools_translate_error) }
+                    else -> ""
+                }
+                if (statusText.isNotEmpty()) {
+                    Text(statusText, color = InkSecondary, fontSize = 13.sp)
+                }
+                if (selStatus == "need_model") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        T(stringResource(Res.string.tools_translate_download_wifi), "translateSelDownload:wifi", selected = true)
+                        T(stringResource(Res.string.tools_translate_download_any), "translateSelDownload:any")
+                    }
+                }
+                if (selResult.isNotBlank()) {
+                    Text(
+                        selResult,
+                        Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                        color = Ink,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                    )
+                }
+            }
+
+            if (tool == "dictionary") {
+                val selected = state.value("r.tool.dictionary") as? Long
+                val sources = (state.value("r.tool.sources") as? List<*>)?.filterIsInstance<DictionarySource>().orEmpty()
+                val importStatus = state.s("dictionaryImportStatus")
+                if (importStatus.isNotEmpty()) {
+                    Text(importStatus, color = InkSecondary, fontSize = 13.sp)
+                } else if (sources.isEmpty()) {
+                    Text(stringResource(Res.string.tools_dictionary_import_help), color = InkSecondary, fontSize = 13.sp)
+                }
+                if (sources.size == 1) Text(sources.single().name, color = Ink, fontWeight = FontWeight.Bold)
+                if (sources.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sources.forEach { source -> T(source.name, "dictionarySource:${source.id}", selected = source.id == selected) }
+                    }
+                }
+                Text(
+                    state.s("r.tool.definition"),
+                    Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                    color = Ink,
+                    lineHeight = 22.sp,
+                )
+            }
+
+            if (tool == "selection" || tool == "annotation") {
+                Text(stringResource(Res.string.tools_note_hint), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Paper)
+                        .border(1.dp, Ink)
+                        .padding(10.dp),
+                ) {
+                    BasicTextField(
+                        note,
+                        { onNoteChange(it.take(4_000)) },
+                        Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+                        cursorBrush = SolidColor(Ink),
+                        minLines = 2,
+                        maxLines = 6,
+                    )
+                }
+                NoteInkPad(state, "note", state.noteCardInk(), Modifier.fillMaxWidth())
+            } else if (tool == "licenses") {
+                val kind = state.s("r.tool.licenseKind")
+                val intro = if (kind == "fumiha") Res.string.tools_license_fumiha else Res.string.tools_license_third_party
+                val licenseText by produceState(text, kind, text) {
+                    if (text.isNotBlank()) {
+                        value = text
+                    } else {
+                        val file = if (kind == "fumiha") "licenses/fumiha.txt" else "licenses/third_party.txt"
+                        value = runCatching { Res.readBytes("files/$file").decodeToString() }.getOrDefault("")
+                    }
+                }
+                Text(stringResource(intro), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+                if (licenseText.isNotBlank()) {
+                    Text(
+                        licenseText,
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 520.dp)
+                            .background(Paper)
+                            .border(1.dp, Ink)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        color = InkSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (tool == "dictionary") {
+                    if (!state.b("r.tool.importing")) {
+                        T(stringResource(Res.string.tools_dictionary_file), "importDictionary")
+                    }
+                    if (state.b("r.tool.sysDictAvailable")) {
+                        T(stringResource(Res.string.tools_system_dictionary), "systemDictionary:$text")
+                    }
+                } else if (tool == "translate") {
+                    if (state.s("r.translate.selResult").isNotBlank()) {
+                        T(stringResource(Res.string.tools_translate_copy), "copyTranslation", selected = true)
+                    }
+                    if (state.s("r.translate.selStatus") == "error") {
+                        T(stringResource(Res.string.tools_translate_retry), "translateSelection")
+                    }
+                } else if (tool == "inkMark") {
+                    if (!state.b("r.tool.inkLoading") && !state.b("r.tool.inkOcr")) {
+                        T(stringResource(Res.string.tools_ink_ocr), "inkMarkOcr:${state.i("r.tool.inkIndex")}")
+                    }
+                    if (text.isNotBlank()) {
+                        T(stringResource(Res.string.tools_dictionary), "dictionary")
+                        T(stringResource(Res.string.tools_translate), "translateSelection")
+                    }
+                    T(stringResource(Res.string.tools_ink_marks), "inkMarks")
+                } else if (tool == "selection") {
+                    T(stringResource(Res.string.tools_sel_save_note), "saveMark:$note", selected = true)
+                } else if (tool == "annotation") {
+                    T(stringResource(Res.string.tools_save_note), "annotationEdit:$note", selected = true)
+                    T(stringResource(Res.string.tools_sel_remove), "annotationDelete:${state.s("r.tool.id")}", icon = "trash")
+                    T(stringResource(Res.string.tools_open_annotation), "annotationGo:${state.s("r.tool.id")}")
+                }
+                Spacer(Modifier.weight(1f))
+                T(stringResource(Res.string.tools_close), "dismissTool")
+            }
+        }
+    }
+}
+
+@Composable
+fun SharedSelectionMenu(
+    state: UiState,
+    existing: Boolean,
+    landscape: Boolean,
+    dispatch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    dragHandle: @Composable (() -> Unit)? = null,
+    spokenNameLabel: String? = null,
+    showClose: Boolean = false,
+) {
+    val swatch = if (state.color) {
+        SHARED_HIGHLIGHT_SWATCHES[state.i("r.hlc").coerceIn(SHARED_HIGHLIGHT_SWATCHES.indices)].copy(alpha = .45f)
+    } else Ink.copy(alpha = .18f)
+    var more by remember(state.s("r.tool.mode"), state.s("r.tool.id")) { mutableStateOf(false) }
+
+    Column(
+        modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .background(Paper)
+            .border(1.dp, Ink)
+            .consumeBackgroundTaps()
+            // The words the tools act on, announced with them; the menu itself shows no excerpt.
+            .semantics { stateDescription = state.s("r.tool.text").take(200) }
+            .testTag("selection-menu"),
+    ) {
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(
+                "highlight" to Res.string.tools_highlight,
+                "underline" to Res.string.tools_underline,
+                "strike" to Res.string.tools_sel_strike,
+                "wavy" to Res.string.tools_sel_wavy,
+            ).forEachIndexed { index, (style, labelRes) ->
+                if (index > 0) SharedStripDivider()
+                SharedMarkCell(style, stringResource(labelRes), swatch, Modifier.weight(1f)) {
+                    dispatch("markSelection:$style")
+                }
+            }
+        }
+        if (state.color) SharedSelectionColorRow(state, dispatch)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .drawBehind {
+                    val s = 1.dp.toPx()
+                    drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SharedStripCell(
+                text = stringResource(Res.string.scrap_add_to_notebook),
+                tag = "selection-add-notebook",
+                modifier = Modifier.weight(1.4f),
+            ) { dispatch(if (landscape) "scrapAdd:split" else "scrapAdd:full") }
+            SharedStripDivider()
+            SharedStripCell(stringResource(Res.string.tools_sel_note), "selection-action-noteTool", Modifier.weight(1f)) {
+                dispatch("noteTool")
+            }
+            SharedStripDivider()
+            SharedStripCell(stringResource(Res.string.tools_copy_selection), "selection-action-copySelection", Modifier.weight(1f)) {
+                dispatch("copySelection")
+            }
+            if (existing) {
+                SharedStripDivider()
+                SharedStripCell(
+                    text = stringResource(Res.string.tools_sel_remove),
+                    tag = "selection-remove",
+                    modifier = Modifier.weight(1.1f),
+                ) { dispatch("annotationDelete:${state.s("r.tool.id")}") }
+            }
+            if (!existing && dragHandle != null) {
+                SharedStripDivider()
+                dragHandle()
+            }
+            SharedStripDivider()
+            SharedStripCell(
+                text = "···",
+                tag = "selection-more",
+                modifier = Modifier.width(54.dp),
+                accessibilityLabel = stringResource(Res.string.scrap_more),
+                active = more,
+            ) { more = !more }
+        }
+        if (!existing && state.b("r.ttsHere")) {
+            val listen = stringResource(Res.string.tools_listen_here)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .drawBehind {
+                        val s = 1.dp.toPx()
+                        drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                    }
+                    .testTag("selection-listen")
+                    .semantics { contentDescription = listen }
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { dispatch("ttsHere") },
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon("speak", Modifier.size(20.dp), Ink)
+                Text(listen, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+        if (more) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val s = 1.dp.toPx()
+                        drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+                    }
+                    .padding(horizontal = 16.dp),
+            ) {
+                SharedSelectionListRow(stringResource(Res.string.tools_dictionary), "dictionary", dispatch)
+                SharedSelectionListRow(stringResource(Res.string.tools_translate), "translateSelection", dispatch)
+                if (state.b("r.searchSupported")) {
+                    SharedSelectionListRow(stringResource(Res.string.tools_search_selection), "findSelection", dispatch)
+                }
+                if (spokenNameLabel != null) SharedSelectionListRow(spokenNameLabel, "ttsName", dispatch)
+                SharedSelectionListRow(stringResource(Res.string.tools_share_selection), "shareSelection", dispatch,
+                    lastRow = !showClose)
+                // Without a full-screen layer to close the tools, the menu itself offers it.
+                if (showClose) SharedSelectionListRow(stringResource(Res.string.tools_close), "dismissTool", dispatch,
+                    lastRow = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedStripDivider() {
+    Box(Modifier.width(1.dp).fillMaxHeight().background(HairlineStrong))
+}
+
+@Composable
+private fun SharedMarkCell(style: String, label: String, swatch: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .testTag("selection-style-$style")
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.sharedMarkSample(style, swatch),
+            color = Ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SharedSelectionColorRow(state: UiState, dispatch: (String) -> Unit) {
+    val colorLabels = listOf(
+        Res.string.tools_sel_yellow,
+        Res.string.tools_sel_blue,
+        Res.string.tools_sel_green,
+        Res.string.tools_sel_pink,
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .drawBehind {
+                val s = 1.dp.toPx()
+                drawLine(HairlineStrong, Offset(0f, s / 2f), Offset(size.width, s / 2f), s)
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SHARED_HIGHLIGHT_SWATCHES.forEachIndexed { index, color ->
+            val active = state.i("r.hlc") == index
+            val label = stringResource(colorLabels[index])
+            if (index > 0) SharedStripDivider()
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("selection-color-$index")
+                    .semantics(mergeDescendants = true) { if (active) selected = true }
+                    .clickable(role = Role.Button) {
+                        dispatch("set:r.hlc:$index")
+                        dispatch("markSelection:highlight")
+                    },
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .then(if (active) Modifier.border(2.dp, Ink).padding(3.dp) else Modifier)
+                        .size(width = 22.dp, height = 14.dp)
+                        .background(color)
+                        .border(1.dp, Ink),
+                )
+                Text(
+                    label,
+                    color = Ink,
+                    fontSize = 14.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedStripCell(
+    text: String,
+    tag: String,
+    modifier: Modifier,
+    accessibilityLabel: String = text,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .height(48.dp)
+            .testTag(tag)
+            .semantics {
+                contentDescription = accessibilityLabel
+                if (active) selected = true
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            modifier = if (active) Modifier.drawBehind {
+                val h = 2.dp.toPx()
+                drawRect(Ink, Offset(0f, size.height + 2.dp.toPx()), Size(size.width, h))
+            } else Modifier,
+            color = Ink,
+            fontSize = 14.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private fun Modifier.sharedMarkSample(style: String, swatch: Color): Modifier = drawWithContent {
+    val stroke = 1.5.dp.toPx()
+    when (style) {
+        "highlight" -> {
+            drawRect(swatch, Offset(0f, size.height * 0.15f), Size(size.width, size.height * 0.78f))
+            drawContent()
+        }
+        "underline" -> {
+            drawContent()
+            val y = size.height + 1.dp.toPx()
+            drawLine(Ink, Offset(0f, y), Offset(size.width, y), stroke)
+        }
+        "strike" -> {
+            drawContent()
+            val y = size.height * 0.54f
+            drawLine(Ink, Offset(0f, y), Offset(size.width, y), stroke)
+        }
+        "wavy" -> {
+            drawContent()
+            val y = size.height + 2.dp.toPx()
+            val wave = 2.5.dp.toPx()
+            val path = Path().apply {
+                moveTo(0f, y)
+                var x = 0f
+                var up = true
+                while (x < size.width) {
+                    val next = minOf(x + wave * 2f, size.width)
+                    quadraticTo((x + next) / 2f, y + if (up) -wave else wave, next, y)
+                    x = next
+                    up = !up
+                }
+            }
+            drawPath(path, Ink, style = Stroke(1.3.dp.toPx()))
+        }
+        else -> drawContent()
+    }
+}
+
+@Composable
+private fun SharedSelectionListRow(label: String, action: String, dispatch: (String) -> Unit, lastRow: Boolean = false) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .let {
+                if (lastRow) it else it.drawBehind {
+                    val s = 1.dp.toPx()
+                    drawLine(Ink, Offset(0f, size.height - s / 2f), Offset(size.width, size.height - s / 2f), s)
+                }
+            }
+            .testTag("selection-action-$action")
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button) { dispatch(action) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Normal, maxLines = 1)
+    }
+}
+
+private fun sharedInkMarkLabel(kind: String): StringResource = when (kind) {
+    "underline" -> Res.string.reader_underline_pen
+    "strike" -> Res.string.reader_strike_pen
+    else -> Res.string.reader_marker_pen
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SharedSpokenNameCard(state: UiState, dispatch: (String) -> Unit) {
+    val name = state.s("r.tool.name")
+    var reading by remember(name) { mutableStateOf(state.s("r.tool.reading")) }
+    val label = stringResource(Res.string.tools_name_reading)
+    Column(
+        Modifier.fillMaxWidth().background(Paper).border(1.5.dp, Ink).padding(20.dp).testTag("spoken-name"),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            stringResource(Res.string.tools_name_fix),
+            color = Ink,
+            fontFamily = FontFamily.Serif,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(name, color = Ink, fontSize = 22.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.tools_name_hint), color = InkSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).border(1.5.dp, Ink).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                reading,
+                { reading = it.take(120) },
+                Modifier.fillMaxWidth().testTag("spoken-name-field").semantics { contentDescription = label },
+                singleLine = true,
+                textStyle = TextStyle(color = Ink, fontSize = 18.sp),
+                cursorBrush = SolidColor(Ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (reading.isNotBlank()) dispatch("ttsNameSave:$reading") }),
+            )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            T(stringResource(Res.string.tools_name_save), "ttsNameSave:$reading", selected = true, disabled = reading.isBlank())
+            T(
+                stringResource(if (state.b("r.voice.sampling")) Res.string.tools_voice_sampling else Res.string.tools_name_try),
+                "ttsNameTry:$reading",
+                disabled = reading.isBlank(),
+            )
+            if (state.b("r.tool.nameOwn")) T(stringResource(Res.string.tools_name_forget), "ttsNameSave:")
+            T(stringResource(Res.string.tools_close), "dismissTool", outlined = false)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SharedRelinkDialog(state: UiState, text: String, dispatch: (String) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Paper)
+            .border(1.5.dp, Ink)
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+            .testTag("relink-dialog"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(Res.string.tools_relink_title),
+            color = Ink,
+            fontFamily = FontFamily.Serif,
+            fontSize = 18.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        val missingLabel = text.ifBlank { stringResource(Res.string.scrap_source) }
+        Text(stringResource(Res.string.tools_relink_missing, missingLabel), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
+        val matches = (state.value("r.tool.relinkMatches") as? List<*>).orEmpty()
+            .filterIsInstance<Pair<*, *>>()
+        if (matches.isNotEmpty()) {
+            Text(stringResource(Res.string.tools_relink_matches), color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            LazyColumn(Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(matches) { (bookId, bookTitle) ->
+                    val id = bookId?.toString().orEmpty()
+                    val label = bookTitle?.toString().orEmpty()
+                    if (id.isNotEmpty() && label.isNotEmpty()) {
+                        T(label, "relinkSelect:$id", Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            T(stringResource(Res.string.tools_relink_choose_file), "relinkPickFile", selected = true)
+            Spacer(Modifier.weight(1f))
+            T(stringResource(Res.string.tools_close), "dismissTool")
+        }
+    }
+}

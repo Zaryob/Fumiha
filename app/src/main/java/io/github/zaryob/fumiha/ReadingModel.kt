@@ -1,10 +1,10 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
-import io.github.zaryob.fumiha.prototype.library.BookOpening
-import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
-import io.github.zaryob.fumiha.prototype.reader.PdfOcrRun
-import io.github.zaryob.fumiha.prototype.reader.PdfOcrSnapshot
+import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.library.BookOpening
+import io.github.zaryob.fumiha.reader.PdfOcrMode
+import io.github.zaryob.fumiha.reader.PdfOcrRun
+import io.github.zaryob.fumiha.reader.PdfOcrSnapshot
 import androidx.compose.ui.graphics.asImageBitmap
 import android.app.Application
 import android.graphics.Bitmap
@@ -50,64 +50,64 @@ import io.github.zaryob.fumiha.data.StudyNoteEntry
 import io.github.zaryob.fumiha.data.StudyNotebook
 import io.github.zaryob.fumiha.data.UnsupportedDictionary
 import io.github.zaryob.fumiha.data.digest
-import io.github.zaryob.fumiha.prototype.ui.percentText
+import io.github.zaryob.fumiha.core.ui.percentText
 import io.github.zaryob.fumiha.data.resolveBookTitle
-import io.github.zaryob.fumiha.prototype.data.CatalogFolder
-import io.github.zaryob.fumiha.prototype.data.CatalogNoteKind
-import io.github.zaryob.fumiha.prototype.data.CatalogNoteResult
-import io.github.zaryob.fumiha.prototype.data.CatalogReadingStats
-import io.github.zaryob.fumiha.prototype.data.bookReadingMillis
-import io.github.zaryob.fumiha.prototype.data.coveredSlots
-import io.github.zaryob.fumiha.prototype.data.estimatedBookMillis
-import io.github.zaryob.fumiha.prototype.data.PAGE_READING_MILLIS
-import io.github.zaryob.fumiha.prototype.data.POSITION_READING_MILLIS
-import io.github.zaryob.fumiha.prototype.data.PROFILE_ACCENT_DEFAULT
-import io.github.zaryob.fumiha.prototype.data.PROFILE_BIO_LIMIT
-import io.github.zaryob.fumiha.prototype.data.PROFILE_CURRENT_LIMIT
-import io.github.zaryob.fumiha.prototype.data.PROFILE_GENRE_LIMIT
-import io.github.zaryob.fumiha.prototype.data.PROFILE_NAME_LIMIT
-import io.github.zaryob.fumiha.prototype.data.normalizedProfileGenres
-import io.github.zaryob.fumiha.prototype.data.profileAccent
-import io.github.zaryob.fumiha.prototype.data.minutesLeftAt
-import io.github.zaryob.fumiha.prototype.data.CatalogSource
-import io.github.zaryob.fumiha.prototype.data.CatalogView
-import io.github.zaryob.fumiha.prototype.data.DemoBook
-import io.github.zaryob.fumiha.prototype.data.DemoShelf
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
-import io.github.zaryob.fumiha.prototype.data.DictionarySource
-import io.github.zaryob.fumiha.prototype.data.ReaderResult
-import io.github.zaryob.fumiha.prototype.data.readerTabs
-import io.github.zaryob.fumiha.prototype.data.readingStreakDays
-import io.github.zaryob.fumiha.prototype.data.READING_STREAK_WINDOW_DAYS
-import io.github.zaryob.fumiha.prototype.data.restoreReaderTabs
-import io.github.zaryob.fumiha.prototype.data.InkProjection
-import io.github.zaryob.fumiha.prototype.data.READER_INK_HEIGHT
-import io.github.zaryob.fumiha.prototype.data.READER_INK_WIDTH
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.data.applyEraseInkAtPayload
-import io.github.zaryob.fumiha.prototype.data.circleHighlightTools
-import io.github.zaryob.fumiha.prototype.data.decodeStudyInk
-import io.github.zaryob.fumiha.prototype.data.detectCircleHighlightLoop
-import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
-import io.github.zaryob.fumiha.prototype.data.findScribbleErasedIndices
-import io.github.zaryob.fumiha.prototype.data.highlightMarkerColor
-import io.github.zaryob.fumiha.prototype.data.parseInkFieldsList
-import io.github.zaryob.fumiha.prototype.data.readerPenPresetKeys
-import io.github.zaryob.fumiha.prototype.data.scribbleEraseTools
-import io.github.zaryob.fumiha.prototype.data.initialCatalogState
-import io.github.zaryob.fumiha.prototype.data.JumpTrail
-import io.github.zaryob.fumiha.prototype.data.bookNotebooks
-import io.github.zaryob.fumiha.prototype.data.notebookBooks
-import io.github.zaryob.fumiha.prototype.data.liveReaderQuickTools
-import io.github.zaryob.fumiha.prototype.data.QUICK_TOOL_LIMIT
-import io.github.zaryob.fumiha.prototype.data.parseStrokePoints
-import io.github.zaryob.fumiha.prototype.data.inkMarkGroups
-import io.github.zaryob.fumiha.prototype.data.penMarkTools
-import io.github.zaryob.fumiha.prototype.data.inkFields
-import io.github.zaryob.fumiha.prototype.data.pdfSpread
-import io.github.zaryob.fumiha.prototype.data.epubInkLayout
-import io.github.zaryob.fumiha.prototype.data.epubInkSheet
-import io.github.zaryob.fumiha.prototype.data.epubInkWaitingSheet
+import io.github.zaryob.fumiha.state.CatalogFolder
+import io.github.zaryob.fumiha.state.CatalogNoteKind
+import io.github.zaryob.fumiha.state.CatalogNoteResult
+import io.github.zaryob.fumiha.state.CatalogReadingStats
+import io.github.zaryob.fumiha.state.bookReadingMillis
+import io.github.zaryob.fumiha.state.coveredSlots
+import io.github.zaryob.fumiha.state.estimatedBookMillis
+import io.github.zaryob.fumiha.state.PAGE_READING_MILLIS
+import io.github.zaryob.fumiha.state.POSITION_READING_MILLIS
+import io.github.zaryob.fumiha.state.PROFILE_ACCENT_DEFAULT
+import io.github.zaryob.fumiha.state.PROFILE_BIO_LIMIT
+import io.github.zaryob.fumiha.state.PROFILE_CURRENT_LIMIT
+import io.github.zaryob.fumiha.state.PROFILE_GENRE_LIMIT
+import io.github.zaryob.fumiha.state.PROFILE_NAME_LIMIT
+import io.github.zaryob.fumiha.state.normalizedProfileGenres
+import io.github.zaryob.fumiha.state.profileAccent
+import io.github.zaryob.fumiha.state.minutesLeftAt
+import io.github.zaryob.fumiha.state.CatalogSource
+import io.github.zaryob.fumiha.state.CatalogView
+import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.DemoShelf
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.DictionarySource
+import io.github.zaryob.fumiha.state.ReaderResult
+import io.github.zaryob.fumiha.state.readerTabs
+import io.github.zaryob.fumiha.state.readingStreakDays
+import io.github.zaryob.fumiha.state.READING_STREAK_WINDOW_DAYS
+import io.github.zaryob.fumiha.state.restoreReaderTabs
+import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.applyEraseInkAtPayload
+import io.github.zaryob.fumiha.state.circleHighlightTools
+import io.github.zaryob.fumiha.state.decodeStudyInk
+import io.github.zaryob.fumiha.state.detectCircleHighlightLoop
+import io.github.zaryob.fumiha.state.findErasedStrokeIndices
+import io.github.zaryob.fumiha.state.findScribbleErasedIndices
+import io.github.zaryob.fumiha.state.highlightMarkerColor
+import io.github.zaryob.fumiha.state.parseInkFieldsList
+import io.github.zaryob.fumiha.state.readerPenPresetKeys
+import io.github.zaryob.fumiha.state.scribbleEraseTools
+import io.github.zaryob.fumiha.state.initialCatalogState
+import io.github.zaryob.fumiha.state.JumpTrail
+import io.github.zaryob.fumiha.state.bookNotebooks
+import io.github.zaryob.fumiha.state.notebookBooks
+import io.github.zaryob.fumiha.state.liveReaderQuickTools
+import io.github.zaryob.fumiha.state.QUICK_TOOL_LIMIT
+import io.github.zaryob.fumiha.state.parseStrokePoints
+import io.github.zaryob.fumiha.state.inkMarkGroups
+import io.github.zaryob.fumiha.state.penMarkTools
+import io.github.zaryob.fumiha.state.inkFields
+import io.github.zaryob.fumiha.state.pdfSpread
+import io.github.zaryob.fumiha.state.epubInkLayout
+import io.github.zaryob.fumiha.state.epubInkSheet
+import io.github.zaryob.fumiha.state.epubInkWaitingSheet
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
@@ -1160,7 +1160,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.pdf.regionSelect" to false,
                     "r.menu" to false,
                     "r.panel" to null,
-                    "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.tools_pdf_draw_crop_hint),
+                    "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.reader.R.string.tools_pdf_draw_crop_hint),
                 )
             }
             "pdfRegionSelect" -> if (document is FixedPageDocument) {
@@ -1169,7 +1169,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                     "r.pdf.cropSelect" to false,
                     "r.menu" to false,
                     "r.panel" to null,
-                    "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.tools_pdf_draw_region_hint),
+                    "msg" to getApplication<Application>().getString(io.github.zaryob.fumiha.reader.R.string.tools_pdf_draw_region_hint),
                 )
             }
             "pdfRegionClear" -> if (document is FixedPageDocument) {
@@ -1381,7 +1381,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 if (toastNote.isNotEmpty() && scrapbook.notebookId == toastNote && scrapbook.pageIndex == toastPage && scrapbook.canUndo) {
                     scrapbook.undo()
                     refreshBookScrapQuotes()
-                    report(getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.reader_scrap_undone))
+                    report(getApplication<Application>().getString(io.github.zaryob.fumiha.reader.R.string.reader_scrap_undone))
                 }
                 state = state.update("r.scrapToast" to null)
             }
@@ -3264,8 +3264,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * across, and the height to read it at. An underline sits below its words, so it is read a
      * little higher up.
      */
-    private fun epubMarkLine(stroke: io.github.zaryob.fumiha.prototype.data.DemoStroke, projection: InkProjection): FloatArray? {
-        val points = io.github.zaryob.fumiha.prototype.data.parseStrokePoints(stroke.pts)
+    private fun epubMarkLine(stroke: io.github.zaryob.fumiha.state.DemoStroke, projection: InkProjection): FloatArray? {
+        val points = io.github.zaryob.fumiha.state.parseStrokePoints(stroke.pts)
             .filter { (px, py) -> px.isFinite() && py.isFinite() }
             .map { (px, py) ->
                 projection.left + px / READER_INK_WIDTH * projection.width to
@@ -5471,7 +5471,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun persistCustomThemes() {
         preferences.edit {
-            for (slot in 0 until io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT) {
+            for (slot in 0 until io.github.zaryob.fumiha.state.CUSTOM_THEME_COUNT) {
                 val theme = state.customTheme(slot)
                 val obj = JSONObject().apply {
                     put("name", theme.name)
@@ -5486,7 +5486,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun restoreCustomThemes(): Array<Pair<String, Any?>> = buildList {
-        for (slot in 0 until io.github.zaryob.fumiha.prototype.data.CUSTOM_THEME_COUNT) {
+        for (slot in 0 until io.github.zaryob.fumiha.state.CUSTOM_THEME_COUNT) {
             val raw = preferences.getString("r.customThemes.$slot", null) ?: continue
             val obj = runCatching { JSONObject(raw) }.getOrNull() ?: continue
             val name = obj.optString("name").ifBlank { if (slot == 0) "Özel 1" else "Özel 2" }
@@ -5503,7 +5503,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }.toTypedArray()
 
-    private fun restoreSettings(): io.github.zaryob.fumiha.prototype.data.UiState {
+    private fun restoreSettings(): io.github.zaryob.fumiha.state.UiState {
         val defaults = initialCatalogState()
         val hand = preferences.getString("hand", "right")
         val preset = preferences.getString("zp", "classic")
@@ -5531,11 +5531,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             *colorOverride,
             "dev.mono" to BooxDisplay.monochrome(),
             *readerPenPresetKeys.map { key -> key to preferences.all[key] }.toTypedArray(),
-            "r.pen.slotCount" to preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.prototype.data.PEN_SLOT_DEFAULT)
-                .coerceIn(io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN, io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX),
+            "r.pen.slotCount" to preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.state.PEN_SLOT_DEFAULT)
+                .coerceIn(io.github.zaryob.fumiha.state.PEN_SLOT_MIN, io.github.zaryob.fumiha.state.PEN_SLOT_MAX),
             "r.pen.slot" to preferences.getInt("r.pen.slot", 0)
-                .coerceIn(0, preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.prototype.data.PEN_SLOT_DEFAULT)
-                    .coerceIn(io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MIN, io.github.zaryob.fumiha.prototype.data.PEN_SLOT_MAX) - 1),
+                .coerceIn(0, preferences.getInt("r.pen.slotCount", io.github.zaryob.fumiha.state.PEN_SLOT_DEFAULT)
+                    .coerceIn(io.github.zaryob.fumiha.state.PEN_SLOT_MIN, io.github.zaryob.fumiha.state.PEN_SLOT_MAX) - 1),
             "hand" to hand, "zp" to preset, "zones" to (zones ?: defaults.strings("zones")),
             "profile.name" to (preferences.getString("profile.name", "") ?: ""),
             "profile.bio" to (preferences.getString("profile.bio", "") ?: ""),
@@ -5555,8 +5555,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "opt.reduceMotion" to preferences.getBoolean("opt.reduceMotion", false),
             "r.turnAnim" to (preferences.getString("r.turnAnim", "none") ?: "none"),
             "opt.sleep" to preferences.getInt("opt.sleep", DEFAULT_SLEEP_MINUTES),
-            "opt.goal" to preferences.getInt("opt.goal", io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_DEFAULT)
-                .coerceIn(io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MIN, io.github.zaryob.fumiha.prototype.data.DAILY_GOAL_MAX),
+            "opt.goal" to preferences.getInt("opt.goal", io.github.zaryob.fumiha.state.DAILY_GOAL_DEFAULT)
+                .coerceIn(io.github.zaryob.fumiha.state.DAILY_GOAL_MIN, io.github.zaryob.fumiha.state.DAILY_GOAL_MAX),
             "opt.sentence" to preferences.getBoolean("opt.sentence", true),
             "opt.exp" to (preferences.getString("opt.exp", "pdf") ?: "pdf"),
             "opt.expFolder" to (preferences.getString("opt.expFolder", "ask") ?: "ask"),
@@ -6482,7 +6482,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val width = if (text.length > 330) 880f else 460f
         val title = resolveBookTitle(book.title, book.filename)
         val label = if (book.format == BookFormat.EPUB || (book.id == readingBook?.id && document is EpubDocument)) {
-            getApplication<Application>().getString(io.github.zaryob.fumiha.prototype.reader.R.string.reader_epub_position) + " $page"
+            getApplication<Application>().getString(io.github.zaryob.fumiha.reader.R.string.reader_epub_position) + " $page"
         } else {
             getApplication<Application>().getString(ReaderR.string.scrap_page_short, page)
         }

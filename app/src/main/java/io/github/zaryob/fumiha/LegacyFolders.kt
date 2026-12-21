@@ -25,10 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import io.github.zaryob.fumiha.prototype.data.UiState
-import io.github.zaryob.fumiha.prototype.ui.Ink
-import io.github.zaryob.fumiha.prototype.ui.InkSecondary
-import io.github.zaryob.fumiha.prototype.ui.Paper
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.Paper
 
 /*
  * Earlier builds read book folders straight from storage, with "All files access", and saved

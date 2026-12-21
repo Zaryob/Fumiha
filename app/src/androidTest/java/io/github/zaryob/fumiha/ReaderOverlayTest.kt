@@ -17,12 +17,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.zaryob.fumiha.prototype.data.CatalogView
-import io.github.zaryob.fumiha.prototype.data.DemoBook
-import io.github.zaryob.fumiha.prototype.data.initialCatalogState
-import io.github.zaryob.fumiha.prototype.reader.PrototypeReader
-import io.github.zaryob.fumiha.prototype.reader.R as ReaderR
-import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import io.github.zaryob.fumiha.state.CatalogView
+import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.initialCatalogState
+import io.github.zaryob.fumiha.reader.PrototypeReader
+import io.github.zaryob.fumiha.reader.R as ReaderR
+import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

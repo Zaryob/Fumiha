@@ -4,13 +4,13 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-internal typealias PageBox = io.github.zaryob.fumiha.prototype.data.PageBox
-internal typealias PdfTextLine = io.github.zaryob.fumiha.prototype.data.PdfTextLine
-internal typealias PdfTextBlock = io.github.zaryob.fumiha.prototype.data.PdfTextBlock
-internal typealias PdfTextLayout = io.github.zaryob.fumiha.prototype.data.PdfTextLayout
+internal typealias PageBox = io.github.zaryob.fumiha.state.PageBox
+internal typealias PdfTextLine = io.github.zaryob.fumiha.state.PdfTextLine
+internal typealias PdfTextBlock = io.github.zaryob.fumiha.state.PdfTextBlock
+internal typealias PdfTextLayout = io.github.zaryob.fumiha.state.PdfTextLayout
 
 internal fun orderPdfText(layout: PdfTextLayout): List<PdfTextBlock> =
-    io.github.zaryob.fumiha.prototype.data.orderPdfText(layout)
+    io.github.zaryob.fumiha.state.orderPdfText(layout)
 
 private data class Positioned(val line: PdfTextLine, val bounds: PageBox)
 

@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
-import io.github.zaryob.fumiha.prototype.ui.LocalCustomTemplateBitmap
-import io.github.zaryob.fumiha.prototype.ui.PaperTemplateSurface
-import io.github.zaryob.fumiha.prototype.ui.drawPaperTemplate
+import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateBitmap
+import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.core.ui.drawPaperTemplate
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import androidx.core.content.edit
 import io.github.zaryob.fumiha.data.digest
-import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.state.UiState
 import kotlin.math.roundToInt
 import org.json.JSONArray
 

@@ -13,8 +13,8 @@ import com.onyx.android.sdk.pen.NeoMarkerPenWrapper
 import com.onyx.android.sdk.pen.NeoPenConfig
 import com.onyx.android.sdk.pen.NeoSquarePen
 import com.onyx.android.sdk.pen.PenRenderArgs
-import io.github.zaryob.fumiha.prototype.reader.NATIVE_SAMPLE_STRIDE
-import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
+import io.github.zaryob.fumiha.reader.NATIVE_SAMPLE_STRIDE
+import io.github.zaryob.fumiha.reader.NativeStrokeRenderer
 
 /**
  * Redraws saved fountain, brush, charcoal and marker strokes with the same BOOX pen engine that

@@ -9,7 +9,7 @@ kotlin {
     jvmToolchain(17)
 
     android {
-        namespace = "io.github.zaryob.fumiha.prototype.reader"
+        namespace = "io.github.zaryob.fumiha.reader"
         compileSdk = 37
         minSdk = 26
         androidResources { enable = true }
@@ -36,6 +36,6 @@ kotlin {
 
 compose.resources {
     publicResClass = false
-    packageOfResClass = "io.github.zaryob.fumiha.prototype.reader.resources"
+    packageOfResClass = "io.github.zaryob.fumiha.reader.resources"
     generateResClass = always
 }

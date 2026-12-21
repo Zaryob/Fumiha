@@ -1,0 +1,824 @@
+package io.github.zaryob.fumiha.reader
+
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import android.view.MotionEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.InkProjection
+import androidx.compose.ui.graphics.BlendMode
+import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
+import io.github.zaryob.fumiha.state.inkStrokeOpacity
+import io.github.zaryob.fumiha.state.inkPaperExit
+import io.github.zaryob.fumiha.state.isOnInkPaper
+import io.github.zaryob.fumiha.engine.InkSample
+import io.github.zaryob.fumiha.engine.encodeInkSamples
+import io.github.zaryob.fumiha.engine.parseInkSamples
+import io.github.zaryob.fumiha.engine.usesPressureWidth
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
+import io.github.zaryob.fumiha.state.READER_INK_WIDTH
+import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.boundingBoxOfPoints
+import io.github.zaryob.fumiha.state.buildShapeStrokePoints
+import io.github.zaryob.fumiha.state.shapeDashIntervals
+import io.github.zaryob.fumiha.state.findEnclosingClosedPolygon
+import io.github.zaryob.fumiha.state.findErasedStrokeIndices
+import io.github.zaryob.fumiha.state.findTextBoxIndexAt
+import io.github.zaryob.fumiha.state.penEraserRadius
+import io.github.zaryob.fumiha.state.penMarkTools
+import io.github.zaryob.fumiha.state.penToolWidth
+import io.github.zaryob.fumiha.state.readerPenTips
+import io.github.zaryob.fumiha.state.snapLinearMarkPoints
+import io.github.zaryob.fumiha.state.touchZoneIndex
+import io.github.zaryob.fumiha.core.ui.B
+import io.github.zaryob.fumiha.core.ui.CardShape
+import io.github.zaryob.fumiha.core.ui.CitationPill
+import io.github.zaryob.fumiha.core.ui.DisabledInk
+import io.github.zaryob.fumiha.core.ui.HairlineStrong
+import io.github.zaryob.fumiha.core.ui.HighlightAmber
+import io.github.zaryob.fumiha.core.ui.Icon
+import io.github.zaryob.fumiha.core.ui.Ink
+import io.github.zaryob.fumiha.core.ui.InkSecondary
+import io.github.zaryob.fumiha.core.ui.InkTertiary
+import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.MirroredRow
+import io.github.zaryob.fumiha.core.ui.NoteTemplateChoices
+import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.PaperInkPreview
+import io.github.zaryob.fumiha.core.ui.PaperInkStroke
+import io.github.zaryob.fumiha.core.ui.pressureOutline
+import io.github.zaryob.fumiha.core.ui.PaperLift
+import io.github.zaryob.fumiha.core.ui.PaperTemplateSurface
+import io.github.zaryob.fumiha.core.ui.PaperTint
+import io.github.zaryob.fumiha.core.ui.PillShape
+import io.github.zaryob.fumiha.core.ui.T
+import io.github.zaryob.fumiha.core.ui.action
+import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
+import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
+import io.github.zaryob.fumiha.core.ui.tr
+import kotlin.math.roundToInt
+
+/**
+ * Told the window area a stroke or shape being drawn by the app now covers, and null when it ends,
+ * so an E Ink panel can update just that area quickly while the pen moves.
+ */
+fun interface InkPreviewFrame {
+    fun onPreview(area: android.graphics.Rect?)
+}
+
+val LocalInkPreviewFrame = staticCompositionLocalOf<InkPreviewFrame?> { null }
+
+/**
+ * Redraws a saved stroke with the device's own pen engine so it keeps the look of the hardware
+ * preview. [samples] packs [NATIVE_SAMPLE_STRIDE] values per point: x and y in pixels, normalised
+ * pressure (-1 when absent) and the pen's tilt (NaN when absent).
+ * Returning false falls back to the built-in renderer.
+ */
+fun interface NativeStrokeRenderer {
+    fun draw(canvas: android.graphics.Canvas, kind: String, samples: FloatArray, widthPx: Float, argb: Int): Boolean
+}
+
+val LocalNativeStrokeRenderer = staticCompositionLocalOf<NativeStrokeRenderer?> { null }
+
+/** Each sample handed to the native renderer: x, y, pressure (-1 if none), tilt x and y (NaN if none). */
+const val NATIVE_SAMPLE_STRIDE = 5
+
+private class PenGesture {
+    var pointer = -1
+    var fingerStart = Offset.Zero
+    var fingerMoved = false
+    var fingerDrawPending = false
+    var pointerStartPoint = Offset.Zero
+    var lastPaperPoint: Offset? = null
+    var leftPaper = false
+    var erasing = false
+    var eraseArea = false
+    var eraseMode = "stroke"
+    var lasso = false
+    var shapeMode: String? = null
+    var shapeStart = Offset.Zero
+    var penTool = false
+    var activeColor = "#1E1D1B"
+    var activeWidth = 3f
+    val points = mutableStateListOf<InkSample>()
+    val erased = mutableStateListOf<Int>()
+}
+
+@Composable
+fun ReaderSpreadInk(state: UiState, page: Int, projection: InkProjection, modifier: Modifier = Modifier) {
+    val drawing = remember(state, page, projection) {
+        state.update("r.page" to page, "r.inkProjection" to projection, "r.pen.on" to false)
+    }
+    if (drawing.ink().isNotEmpty()) InkLayer(drawing, modifier)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal actual fun InkLayer(
+    state: UiState,
+    modifier: Modifier,
+    split: Boolean,
+    onFingerTap: ((Offset, Int) -> Unit)?,
+) {
+    val dispatch = LocalDispatch.current
+    val book = state.i("r.book")
+    val page = state.inkSheet()
+    val tool = state.s("r.pen.tool", "pen")
+    val enabled = state.b("r.pen.on") || (split && state.s("r.split") == "ink")
+    // A tap still folds open pen bars and panels when page taps are otherwise switched off.
+    val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
+    val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
+    val nativeStylus = !split && LocalNativeStylusInput.current
+    val freehand = enabled && !nativeStylus && tool in readerPenTips
+    // On a device with its own pen a hand never draws, even where the app takes the pen itself.
+    val penOnly = !split && (nativeStylus || LocalPenOnlyDrawing.current)
+    val nativeRenderer = LocalNativeStrokeRenderer.current
+    val nativePreview = if (!split) LocalNativeLiveInkPreview.current else null
+    val markSnapper = if (!split) LocalMarkSnapper.current else null
+    val saved = state.ink(split)
+    val strokes = remember(saved) {
+        saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
+    }
+    val density = LocalDensity.current
+    // The saved ink as one picture, drawn off the main thread and only for strokes it does not hold
+    // yet. Redrawing every stroke through the pen engine on each change of the page made pages with
+    // much ink slow to open and froze the reader for seconds with charcoal, whose grain the engine
+    // rebuilds from textures every time.
+    var baked by remember { mutableStateOf<BakedInk?>(null) }
+    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    fun tapPage(at: Offset) {
+        val zone = touchZoneIndex(at.x / canvasSize.width.coerceAtLeast(1), at.y / canvasSize.height.coerceAtLeast(1))
+        onFingerTap?.invoke(at, zone)
+    }
+    fun saveStroke(points: List<InkSample>, width: Float, color: String) {
+        val command = if (split) "inksplit" else "ink"
+        val markWidth = if (tool in penMarkTools && projection != null) {
+            with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
+        } else 0f
+        val dash = if (tool == "shapes") state.penDash() else ""
+        dispatch("$command:$width:$color:${encodeInkSamples(points)}:$tool:$markWidth:$dash")
+    }
+    val previewFrame = if (split) null else LocalInkPreviewFrame.current
+    val layerOrigin = remember { floatArrayOf(0f, 0f) }
+    // The window area the stroke being drawn covers, for the panel to update just that.
+    fun reportPreview() {
+        val frame = previewFrame ?: return
+        if (gesture.points.isEmpty() || gesture.erasing) return
+        val size = canvasSize
+        val width = (projection?.width ?: size.width.toFloat())
+        val height = (projection?.height ?: size.height.toFloat())
+        val xs = gesture.points.map { (projection?.left ?: 0f) + it.x / READER_INK_WIDTH * width }
+        val ys = gesture.points.map { (projection?.top ?: 0f) + it.y / READER_INK_HEIGHT * height }
+        val margin = with(density) { gesture.activeWidth.dp.toPx() } + with(density) { 12.dp.toPx() }
+        frame.onPreview(android.graphics.Rect(
+            (layerOrigin[0] + xs.min() - margin).toInt(), (layerOrigin[1] + ys.min() - margin).toInt(),
+            (layerOrigin[0] + xs.max() + margin).toInt() + 1, (layerOrigin[1] + ys.max() + margin).toInt() + 1,
+        ))
+    }
+    val fillNoAreaMessage = stringResource(R.string.reader_pen_fill_no_area)
+    // With the device's own pen engine the pen never reaches this layer and a hand never draws, so
+    // the layer leaves touches alone: a finger keeps the page's own taps, long presses and swipes
+    // (selecting text, opening a mark) while the pen is out.
+    val pointerInput = if (enabled && !nativeStylus && !freehand) Modifier.pointerInteropFilter { event ->
+        val size = canvasSize
+        fun paperPoint(x: Float, y: Float): Offset {
+            val inkW = READER_INK_WIDTH.toFloat()
+            val inkH = READER_INK_HEIGHT.toFloat()
+            val point = Offset(
+                (x - (projection?.left ?: 0f)) / (projection?.width ?: size.width.coerceAtLeast(1).toFloat()) * inkW,
+                (y - (projection?.top ?: 0f)) / (projection?.height ?: size.height.coerceAtLeast(1).toFloat()) * inkH,
+            )
+            return if (projection == null) Offset(point.x.coerceIn(0f, inkW), point.y.coerceIn(0f, inkH)) else point
+        }
+        fun visit(raw: Offset) {
+            val shape = gesture.shapeMode
+            val point = when {
+                projection == null -> raw
+                gesture.leftPaper -> return
+                isOnInkPaper(raw.x, raw.y) -> raw
+                shape != null -> Offset(
+                    raw.x.coerceIn(0f, READER_INK_WIDTH.toFloat()), raw.y.coerceIn(0f, READER_INK_HEIGHT.toFloat()),
+                )
+                gesture.erasing -> return
+                else -> {
+                    gesture.leftPaper = true
+                    val previous = gesture.lastPaperPoint ?: return
+                    val (x, y) = inkPaperExit(previous.x, previous.y, raw.x, raw.y)
+                    Offset(x, y)
+                }
+            }
+            val prevPaper = gesture.lastPaperPoint ?: point
+            gesture.lastPaperPoint = point
+            if (shape != null) {
+                val shapePts = buildShapeStrokePoints(
+                    shape,
+                    gesture.shapeStart.x to gesture.shapeStart.y,
+                    point.x to point.y,
+                )
+                gesture.points.clear()
+                shapePts.forEach { (sx, sy) -> gesture.points.add(InkSample(sx, sy)) }
+            } else if (tool == "underline" || tool == "strike") {
+                val snapped = snapLinearMarkPoints(
+                    listOf(gesture.shapeStart.x to gesture.shapeStart.y, point.x to point.y),
+                    tool,
+                )
+                gesture.points.clear()
+                snapped.forEach { (sx, sy) -> gesture.points.add(InkSample(sx, sy)) }
+            } else if (gesture.erasing) {
+                if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 4f } != true) {
+                    gesture.points.add(InkSample(point.x, point.y))
+                }
+                if (!gesture.eraseArea) {
+                    val radius = penEraserRadius("stroke")
+                    strokes.forEachIndexed { index, stroke ->
+                        if (index !in gesture.erased && onStrokeSegment(stroke, prevPaper, point, radius)) {
+                            gesture.erased.add(index)
+                        }
+                    }
+                }
+            } else if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 2f } != true) {
+                gesture.points.add(InkSample(point.x, point.y))
+            }
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                gesture.pointer = event.getPointerId(0)
+                gesture.fingerStart = Offset(event.x, event.y)
+                gesture.fingerMoved = false
+                gesture.points.clear()
+                gesture.erased.clear()
+                val type = event.getToolType(0)
+                val stylusOrEraser = type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
+                if ((stylusOrEraser && nativeStylus) || (!stylusOrEraser && state.penPalmLock())) {
+                    gesture.pointer = -1
+                    gesture.penTool = false
+                    gesture.fingerDrawPending = false
+                    return@pointerInteropFilter false
+                }
+                gesture.erasing = tool == "eraser" || type == MotionEvent.TOOL_TYPE_ERASER
+                gesture.lasso = tool == "lasso" && !gesture.erasing
+                gesture.shapeMode = if (tool == "shapes" && !gesture.erasing) state.penShape() else null
+                gesture.eraseMode = state.eraseModeFor(tool)
+                gesture.eraseArea = gesture.eraseMode != "stroke"
+                gesture.activeColor = state.s("r.pen.color", "#1E1D1B")
+                gesture.activeWidth = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
+                val startPt = paperPoint(event.x, event.y)
+                gesture.pointerStartPoint = startPt
+                gesture.lastPaperPoint = null
+                gesture.leftPaper = projection != null && !isOnInkPaper(startPt.x, startPt.y)
+                val deferToTapCheck = !stylusOrEraser && onFingerTap != null && touch && tool != "fill" && tool != "textbox"
+                gesture.penTool = !deferToTapCheck && !(penOnly && !stylusOrEraser)
+                gesture.fingerDrawPending = deferToTapCheck
+                if (gesture.penTool) {
+                    gesture.shapeStart = startPt
+                    visit(startPt)
+                }
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val idx = event.findPointerIndex(gesture.pointer)
+                if (idx >= 0) {
+                    val x = event.getX(idx)
+                    val y = event.getY(idx)
+                    // With the device's pen engine only the pen writes; a hand resting on the page
+                    // while writing must not leave ink of its own.
+                    if (!gesture.penTool && gesture.fingerDrawPending && !penOnly &&
+                        (Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
+                        gesture.penTool = true
+                        gesture.fingerDrawPending = false
+                        gesture.fingerMoved = true
+                        gesture.shapeStart = gesture.pointerStartPoint
+                        visit(gesture.pointerStartPoint)
+                    }
+                    if (gesture.penTool) {
+                        if (gesture.shapeMode == null) {
+                            repeat(event.historySize) { h ->
+                                visit(paperPoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h)))
+                            }
+                        }
+                        visit(paperPoint(x, y))
+                        reportPreview()
+                    } else if ((Offset(x, y) - gesture.fingerStart).getDistance() > 12f) {
+                        gesture.fingerMoved = true
+                    }
+                }
+                true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (gesture.penTool) {
+                    visit(paperPoint(event.x, event.y))
+                    if (gesture.erasing) {
+                        val surface = if (split) "split" else "page"
+                        if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
+                            val r = penEraserRadius(gesture.eraseMode).roundToInt()
+                            dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
+                        } else if (gesture.erased.isNotEmpty()) {
+                            dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
+                        }
+                    } else if (tool == "fill") {
+                        val surface = if (split) "split" else "page"
+                        val tap = paperPoint(event.x, event.y)
+                        val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
+                        if (poly != null) {
+                            val pts = poly.joinToString(" ") { (px, py) -> "${px.roundToInt()},${py.roundToInt()}" }
+                            dispatch("inkFill:$surface:${gesture.activeColor}:$pts")
+                        } else {
+                            dispatch("inkFillMiss:$fillNoAreaMessage")
+                        }
+                    } else if (tool == "textbox") {
+                        val surface = if (split) "split" else "page"
+                        val tap = paperPoint(event.x, event.y)
+                        val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
+                        dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
+                    } else if (gesture.lasso && gesture.points.distinct().size > 3) {
+                        val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
+                        if (box != null) {
+                            dispatch("lassoRect:${box[0].roundToInt()}:${box[1].roundToInt()}:${box[2].roundToInt()}:${box[3].roundToInt()}")
+                        } else {
+                            dispatch("lassoNote")
+                        }
+                    } else if (gesture.points.distinct().size > 1) {
+                        val segments = if (!split && (tool == "underline" || tool == "strike") && markSnapper != null) {
+                            markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
+                        } else {
+                            listOf(gesture.points.toList())
+                        }
+                        for (segment in segments) {
+                            if (segment.distinct().size > 1) {
+                                saveStroke(segment, gesture.activeWidth, gesture.activeColor)
+                            }
+                        }
+                    }
+                } else if (touch && !gesture.fingerMoved && onFingerTap != null) {
+                    tapPage(Offset(event.x, event.y))
+                }
+                gesture.points.clear()
+                gesture.erased.clear()
+                gesture.lasso = false
+                gesture.fingerDrawPending = false
+                gesture.shapeMode = null
+                gesture.pointer = -1
+                previewFrame?.onPreview(null)
+                true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                previewFrame?.onPreview(null)
+                gesture.points.clear()
+                gesture.erased.clear()
+                gesture.lasso = false
+                gesture.fingerDrawPending = false
+                gesture.shapeMode = null
+                gesture.pointer = -1
+                true
+            }
+            else -> true
+        }
+    } else Modifier
+
+    val colorScreen = state.color
+    val nightMode = !split && state.readingBackground() == "night"
+    fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
+        drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode)
+
+    LaunchedEffect(saved, canvasSize, projection, colorScreen, nightMode, density) {
+        val size = canvasSize
+        if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
+        val previous = baked
+        // The picture holds the ink up to the first white; see the drawing below for the rest.
+        val cut = bakedInkCount(strokes, nightMode)
+        val next = withContext(InkBakery) {
+            bakeInk(previous, saved.subList(0, cut), strokes.subList(0, cut),
+                InkBakeConfig(size, projection, colorScreen, nightMode, density.density), nativeRenderer)
+        }
+        if (next !== previous) {
+            baked = next
+            previous?.let { old -> if (old.software !== next.software) old.software.recycle() }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { baked?.software?.recycle() }
+    }
+
+    fun DrawScope.clipToPaper(block: DrawScope.() -> Unit) {
+        val left = projection?.left ?: 0f
+        val top = projection?.top ?: 0f
+        clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) { block() }
+    }
+
+    Box(
+        modifier.onSizeChanged { canvasSize = it }
+            .onGloballyPositioned { coords ->
+                val origin = coords.positionInWindow()
+                layerOrigin[0] = origin.x
+                layerOrigin[1] = origin.y
+            }
+            .then(pointerInput).testTag(if (split) "reader-split-ink" else "reader-ink"),
+    ) {
+        // The saved strokes are drawn on their own layer and only again when they change. A shape or
+        // stroke being dragged redraws only the layer above, so the page's other ink, which the
+        // device's engine draws stroke by stroke, is not drawn again for every move of the pen.
+        Canvas(Modifier.matchParentSize()) {
+            val layer = baked
+            val fits = layer != null && layer.config.size == canvasSize && layer.config.projection == projection &&
+                layer.config.colorScreen == colorScreen && layer.config.nightMode == nightMode
+            if (layer != null && fits && gesture.erased.isEmpty()) {
+                // On light paper, Multiply keeps black print underneath highlighters crisp; on a dark
+                // night page Multiply would darken all ink into black, so SrcOver is used instead.
+                drawImage(layer.display, blendMode = if (nightMode) BlendMode.SrcOver else BlendMode.Multiply)
+                // Strokes saved since the picture was made are drawn as they are until it catches up;
+                // after an erase or undo the earlier picture shows for that moment. White vanishes in a
+                // picture multiplied onto the page, so the picture stops at the first white, and the
+                // ink from there on is drawn in the order it was written: white covering what is under
+                // it, the rest multiplied as the picture is, so a colour written over white shows and
+                // print under it stays black.
+                val held = layer.strokes.size
+                if (saved.size > held && saved.subList(0, held) == layer.strokes) {
+                    clipToPaper {
+                        strokes.subList(held, strokes.size).forEach {
+                            if (nightMode || isWhiteInkHex(it.color)) drawEntry(it, isPreview = false, isLassoPreview = false)
+                            else multiplied { drawEntry(it, isPreview = false, isLassoPreview = false) }
+                        }
+                    }
+                }
+            } else {
+                val shown = strokes.filterIndexed { index, _ -> index !in gesture.erased }
+                clipToPaper { shown.forEach { drawEntry(it, isPreview = false, isLassoPreview = false) } }
+            }
+        }
+        Canvas(Modifier.matchParentSize()) {
+            val hwPreview = nativePreview?.value?.takeIf { it.points.isNotEmpty() && gesture.points.isEmpty() }
+            val previewStroke = when {
+                gesture.points.isNotEmpty() && !gesture.erasing ->
+                    StrokeData(gesture.activeWidth, gesture.activeColor, gesture.points, tool,
+                        dash = if (tool == "shapes") state.penDash() else "")
+                hwPreview != null -> {
+                    val previewPoints = when (hwPreview.tool) {
+                        "shapes" -> if (hwPreview.points.size >= 2) {
+                            buildShapeStrokePoints(
+                                hwPreview.shape,
+                                hwPreview.points.first().x to hwPreview.points.first().y,
+                                hwPreview.points.last().x to hwPreview.points.last().y,
+                            ).map { (sx, sy) -> InkSample(sx, sy) }
+                        } else hwPreview.points
+                        "underline", "strike" -> if (hwPreview.points.size >= 2) {
+                            snapLinearMarkPoints(hwPreview.points.map { it.x to it.y }, hwPreview.tool)
+                                .map { (sx, sy) -> InkSample(sx, sy) }
+                        } else hwPreview.points
+                        else -> hwPreview.points
+                    }
+                    StrokeData(hwPreview.width, hwPreview.color, previewPoints, hwPreview.tool,
+                        dash = if (hwPreview.tool == "shapes") state.penDash() else "")
+                }
+                else -> null
+            }
+            if (previewStroke != null) {
+                val lasso = gesture.lasso || hwPreview?.tool == "lasso"
+                clipToPaper { drawEntry(previewStroke, isPreview = true, isLassoPreview = lasso) }
+            }
+        }
+        if (freehand) androidx.compose.runtime.key(book, page, split) {
+            val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
+            val color = state.s("r.pen.color", "#1E1D1B")
+            val display = resolveDisplayInkColor(color, colorScreen, nightMode)
+            AndroidInkSurface(
+                tool = tool,
+                color = display.copy(alpha = if (tool == "marker") 0.4f else inkStrokeOpacity(tool, width)),
+                widthDp = width,
+                projection = projection,
+                penOnly = penOnly || state.penPalmLock(),
+                onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock()) ::tapPage else null,
+            ) { samples, erasing ->
+                if (erasing) {
+                    val surface = if (split) "split" else "page"
+                    val mode = state.eraseModeFor(tool)
+                    dispatch("eraseInkAt:$surface:$mode:${penEraserRadius(mode).roundToInt()}:${encodeInkSamples(samples)}")
+                } else {
+                    saveStroke(samples, width, color)
+                }
+            }
+        }
+    }
+}
+
+/** One stroke as a book page shows it. */
+private fun DrawScope.drawStrokeEntry(
+    entry: StrokeData,
+    projection: InkProjection?,
+    colorScreen: Boolean,
+    nativeRenderer: NativeStrokeRenderer?,
+    isPreview: Boolean,
+    isLassoPreview: Boolean,
+    nightMode: Boolean = false,
+) {
+    if (entry.points.isEmpty()) return
+    val rawColor = resolveDisplayInkColor(entry.color, colorScreen, nightMode)
+    val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
+    val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
+    val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
+    val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
+    val displayWidth = if (entry.pageWidth > 0f && projection != null) {
+        entry.pageWidth / READER_INK_WIDTH * projection.width
+    } else entry.width.dp.toPx()
+    val displayed = entry.points.map { sample -> displayPoint(sample, projection) to sample.pressure }
+    // A shape drawn in a dotted or dashed style, in lengths that follow its width.
+    val shapeDash = shapeDashIntervals(entry.dash, displayWidth)?.let { PathEffect.dashPathEffect(it) }
+    if (entry.kind == "textbox" && entry.text.isNotBlank()) {
+        val anchor = displayed.first().first
+        val scale = (projection?.width ?: size.width) / READER_INK_WIDTH.toFloat()
+        val pxSize = (entry.width * 1.9f * scale).coerceAtLeast(12f)
+        drawIntoCanvas { canvas ->
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = rawColor.toArgb()
+                this.textSize = pxSize
+            }
+            val lineStep = pxSize * 1.28f
+            entry.text.lines().forEachIndexed { idx, line ->
+                canvas.nativeCanvas.drawText(line, anchor.x, anchor.y + idx * lineStep, paint)
+            }
+        }
+        return
+    }
+    if (entry.kind == "fill" && displayed.size >= 3) {
+        val fillPath = Path().apply {
+            displayed.forEachIndexed { index, (point, _) ->
+                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+            }
+            close()
+        }
+        drawPath(
+            fillPath,
+            color,
+            blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver,
+        )
+        return
+    }
+    // Without a device pen engine, the app draws the tips itself. A BOOX keeps its engine's drawing.
+    val renderer = nativeRenderer ?: SoftwareInk.takeIf { it.draws(entry.kind) }
+    // In-progress marker paths change every frame and would fill the native bitmap cache.
+    val cached = renderer === nativeRenderer
+    if (renderer != null && !isLassoPreview && !(cached && isPreview && entry.kind == "marker") && displayed.size > 1) {
+        val packed = FloatArray(displayed.size * NATIVE_SAMPLE_STRIDE)
+        displayed.forEachIndexed { index, (point, pressure) ->
+            val at = index * NATIVE_SAMPLE_STRIDE
+            val sample = entry.points[index]
+            packed[at] = point.x
+            packed[at + 1] = point.y
+            packed[at + 2] = pressure ?: -1f
+            packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
+            packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
+        }
+        var drawn = false
+        // The device's engine gives the pencil and charcoal their grain at full ink, as the
+        // firmware drew them while the pen moved; fading them as well turned a stroke paler
+        // the moment the pen lifted.
+        val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
+        drawIntoCanvas { drawn = renderer.draw(it.nativeCanvas, entry.kind, packed, displayWidth, engineColor.toArgb()) }
+        if (drawn) return
+    }
+    val blendMode = if (multiplyStroke) BlendMode.Multiply else BlendMode.SrcOver
+    if (usesPressureWidth(entry.kind) && displayed.any { it.second != null }) {
+        drawPath(pressureOutline(displayed, displayWidth), color, blendMode = blendMode)
+    } else if (displayed.size == 1) {
+        drawCircle(color, displayWidth / 2f, displayed.first().first, blendMode = blendMode)
+    } else {
+        val line = Path().apply {
+            displayed.forEachIndexed { index, (point, _) ->
+                if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+            }
+        }
+        drawPath(
+            line,
+            color,
+            style = Stroke(width = displayWidth, cap = StrokeCap.Round,
+                join = StrokeJoin.Round, pathEffect = effect ?: shapeDash),
+            blendMode = blendMode,
+        )
+    }
+}
+
+/**
+ * Draws a stroke written on a notebook sheet that fills this canvas, with the very drawing a book
+ * page uses, so a pen looks the same in both. [width] is in sheet units, like the points.
+ */
+fun DrawScope.drawNotebookInk(
+    kind: String,
+    color: String,
+    width: Float,
+    samples: List<InkSample>,
+    colorScreen: Boolean,
+    nativeRenderer: NativeStrokeRenderer?,
+    sheetWidth: Float = READER_INK_WIDTH.toFloat(),
+    sheetHeight: Float = READER_INK_HEIGHT.toFloat(),
+) {
+    val sheet = InkProjection(0f, 0f, size.width, size.height)
+    // A book page's drawing measures every sheet as an upright one; a sheet on its side is fitted to that.
+    val toWidth = READER_INK_WIDTH / sheetWidth
+    val toHeight = READER_INK_HEIGHT / sheetHeight
+    val fitted = if (toWidth == 1f && toHeight == 1f) samples else samples.map { it.copy(x = it.x * toWidth, y = it.y * toHeight) }
+    val pageWidth = width * toWidth
+    val widthDp = pageWidth / READER_INK_WIDTH * size.width / density
+    drawStrokeEntry(StrokeData(widthDp, color, fitted, kind, pageWidth = pageWidth), sheet, colorScreen, nativeRenderer,
+        isPreview = false, isLassoPreview = false)
+}
+
+@Composable
+internal actual fun LiveNoteInkSurface(
+    tool: String,
+    color: Color,
+    widthDp: Float,
+    onCommit: (samples: List<InkSample>, erasing: Boolean) -> Unit,
+) {
+    AndroidInkSurface(tool = tool, color = color, widthDp = widthDp, onStroke = onCommit)
+}
+
+@Composable
+internal actual fun NotebookInkSurface(
+    tool: String,
+    color: Color,
+    widthDp: Float,
+    onStart: () -> Unit,
+    onStroke: (samples: List<InkSample>, erasing: Boolean) -> Unit,
+) {
+    AndroidInkSurface(tool = tool, color = color, widthDp = widthDp, onStart = onStart, onStroke = onStroke)
+}
+
+@Composable
+internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
+    kind: String,
+    color: String,
+    width: Float,
+    samples: List<InkSample>,
+    colorScreen: Boolean,
+    sheetWidth: Float,
+    sheetHeight: Float,
+) -> Unit {
+    val renderer = LocalNativeStrokeRenderer.current
+    return remember(renderer) {
+        { kind, color, width, samples, colorScreen, sheetWidth, sheetHeight ->
+            drawNotebookInk(kind, color, width, samples, colorScreen, renderer, sheetWidth, sheetHeight)
+        }
+    }
+}
+
+private fun onStrokeSegment(stroke: StrokeData, aPt: Offset, bPt: Offset, radius: Float): Boolean {
+    val demo = DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.points), stroke.kind, stroke.pageWidth)
+    return findErasedStrokeIndices(listOf(demo), listOf(aPt.x to aPt.y, bPt.x to bPt.y), radius).isNotEmpty()
+}
+
+/** What a baked ink picture was drawn for: if any of it changes, it is drawn again from the start. */
+private data class InkBakeConfig(
+    val size: IntSize,
+    val projection: InkProjection?,
+    val colorScreen: Boolean,
+    val nightMode: Boolean,
+    val density: Float,
+)
+
+/** The saved strokes [strokes] drawn into [software], with [display] the copy the screen shows. */
+private class BakedInk(
+    val config: InkBakeConfig,
+    val strokes: List<DemoStroke>,
+    val software: android.graphics.Bitmap,
+    val display: androidx.compose.ui.graphics.ImageBitmap,
+)
+
+/** One thread draws the ink pictures, so the pen engine is never driven from two at once. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val InkBakery = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+
+/**
+ * Draws [saved] into a picture. When [previous] was drawn the same way and [saved] only adds
+ * strokes to what it holds, only the added strokes are drawn, onto a copy of it.
+ */
+private suspend fun bakeInk(
+    previous: BakedInk?,
+    saved: List<DemoStroke>,
+    strokes: List<StrokeData>,
+    config: InkBakeConfig,
+    nativeRenderer: NativeStrokeRenderer?,
+): BakedInk {
+    val reuse = previous?.takeIf {
+        it.config == config && !it.software.isRecycled && saved.size >= it.strokes.size && saved.subList(0, it.strokes.size) == it.strokes
+    }
+    if (reuse != null && reuse.strokes.size == saved.size) return reuse
+    val context = kotlin.coroutines.coroutineContext
+    val from = reuse?.strokes?.size ?: 0
+    val software = reuse?.software?.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        ?: android.graphics.Bitmap.createBitmap(config.size.width, config.size.height, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = androidx.compose.ui.graphics.Canvas(software.asImageBitmap())
+        val size = androidx.compose.ui.geometry.Size(config.size.width.toFloat(), config.size.height.toFloat())
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(config.density), androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, size,
+        ) {
+            val projection = config.projection
+            val left = projection?.left ?: 0f
+            val top = projection?.top ?: 0f
+            clipRect(left, top, left + (projection?.width ?: size.width), top + (projection?.height ?: size.height)) {
+                for (index in from until strokes.size) {
+                    context.ensureActive()
+                    drawStrokeEntry(strokes[index], projection, config.colorScreen, nativeRenderer, isPreview = false, isLassoPreview = false, nightMode = config.nightMode)
+                }
+            }
+        }
+    } catch (error: Throwable) {
+        software.recycle()
+        throw error
+    }
+    // The screen draws from graphics memory; the software picture is kept to add the next strokes to.
+    val display = runCatching { software.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull()
+        ?: software.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+    return BakedInk(config, saved, software, display.asImageBitmap())
+}
+
+/** Draws [block] as one group multiplied onto what is already there. */
+private fun DrawScope.multiplied(block: DrawScope.() -> Unit) {
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height),
+            androidx.compose.ui.graphics.Paint().apply { blendMode = BlendMode.Multiply })
+        block()
+        canvas.restore()
+    }
+}

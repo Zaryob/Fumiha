@@ -1,8 +1,8 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_BOTTOM_DEFAULT
-import io.github.zaryob.fumiha.prototype.data.PAGE_MARGIN_TOP_DEFAULT
-import io.github.zaryob.fumiha.prototype.data.UiState
+import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
+import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.state.UiState
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily

@@ -2,7 +2,7 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.data.decodePdfText
 import io.github.zaryob.fumiha.engine.DocumentChapter
-import io.github.zaryob.fumiha.prototype.data.isPageIndexOutline
+import io.github.zaryob.fumiha.state.isPageIndexOutline
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.Inflater

@@ -10,8 +10,8 @@ import io.github.zaryob.fumiha.data.titleFromFilename
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.BuiltInPaperTemplateIds
 import io.github.zaryob.fumiha.engine.COVER_NONE_ID
-import io.github.zaryob.fumiha.prototype.ui.BuiltInPaperTemplateCatalog
-import io.github.zaryob.fumiha.prototype.ui.paperTemplateLabelRes
+import io.github.zaryob.fumiha.core.ui.BuiltInPaperTemplateCatalog
+import io.github.zaryob.fumiha.core.ui.paperTemplateLabelRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

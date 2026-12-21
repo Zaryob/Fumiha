@@ -21,7 +21,7 @@ import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.StudyNotebook
 import io.github.zaryob.fumiha.engine.isCoverTemplateId
-import io.github.zaryob.fumiha.prototype.ui.percentText
+import io.github.zaryob.fumiha.core.ui.percentText
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.max

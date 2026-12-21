@@ -12,8 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
-import io.github.zaryob.fumiha.prototype.data.FakePrototypeRepository
-import io.github.zaryob.fumiha.prototype.ui.PrototypeTheme
+import io.github.zaryob.fumiha.state.FakePrototypeRepository
+import io.github.zaryob.fumiha.core.ui.PrototypeTheme
 import java.util.Locale
 import org.junit.Rule
 import org.junit.Test

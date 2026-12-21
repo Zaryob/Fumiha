@@ -1,6 +1,6 @@
 package io.github.zaryob.fumiha
 
-import io.github.zaryob.fumiha.prototype.reader.PdfOcrMode
+import io.github.zaryob.fumiha.reader.PdfOcrMode
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -30,7 +30,7 @@ import io.github.zaryob.fumiha.data.FoundBook
 import io.github.zaryob.fumiha.data.ScannedSource
 import io.github.zaryob.fumiha.data.Source
 import io.github.zaryob.fumiha.data.digest
-import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.state.initialCatalogState
 import java.io.File
 import java.io.IOException
 import java.io.StringReader

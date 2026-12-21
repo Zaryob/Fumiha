@@ -34,7 +34,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A paper the user brought. One made [forPage] is a page of a PDF turned into a notebook, and is not offered in the picker. */
-typealias CustomPaperTemplate = io.github.zaryob.fumiha.prototype.reader.CustomPaperTemplate
+typealias CustomPaperTemplate = io.github.zaryob.fumiha.reader.CustomPaperTemplate
 
 /** A page of a PDF made into paper, and whether it lies on its side. */
 data class PdfPagePaper(val paper: CustomPaperTemplate, val sideways: Boolean)
@@ -54,7 +54,7 @@ private const val TEMPLATE_CACHE_BYTES = 24 * 1024 * 1024
 private const val THUMBNAIL_CACHE_BYTES = 12 * 1024 * 1024
 private const val THUMBNAIL_SAMPLE = 4
 /** The most pages of a PDF made into one notebook. */
-internal const val PDF_NOTEBOOK_MAX_PAGES = io.github.zaryob.fumiha.prototype.reader.PDF_NOTEBOOK_MAX_PAGES
+internal const val PDF_NOTEBOOK_MAX_PAGES = io.github.zaryob.fumiha.reader.PDF_NOTEBOOK_MAX_PAGES
 private val PDF_MAGIC = byteArrayOf('%'.code.toByte(), 'P'.code.toByte(), 'D'.code.toByte(), 'F'.code.toByte(), '-'.code.toByte())
 
 internal class CustomPaperTemplateStore(
@@ -105,7 +105,7 @@ internal class CustomPaperTemplateStore(
     suspend fun inspectOrImport(uri: Uri): CustomTemplateImportResult = withContext(Dispatchers.IO) {
         try {
             val rawName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-            val displayName = stripExtension(rawName).ifEmpty { context.getString(io.github.zaryob.fumiha.prototype.ui.R.string.paper_tpl_custom) }
+            val displayName = stripExtension(rawName).ifEmpty { context.getString(io.github.zaryob.fumiha.core.ui.R.string.paper_tpl_custom) }
             if (isPdfUri(uri, rawName)) {
                 val pfd = openPdfDescriptor(uri) ?: return@withContext CustomTemplateImportResult.Failed
                 pfd.use { descriptor ->
@@ -147,7 +147,7 @@ internal class CustomPaperTemplateStore(
                     val rendered = renderPdfPageToTemplateBitmap(renderer, pageIndex)
                     val cleanName = displayName.trim().ifEmpty {
                         val fallback = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-                        stripExtension(fallback).ifEmpty { context.getString(io.github.zaryob.fumiha.prototype.ui.R.string.paper_tpl_custom) }
+                        stripExtension(fallback).ifEmpty { context.getString(io.github.zaryob.fumiha.core.ui.R.string.paper_tpl_custom) }
                     }
                     persistTemplateBitmap(rendered, cleanName)
                 } finally {

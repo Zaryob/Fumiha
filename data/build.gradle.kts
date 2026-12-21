@@ -9,7 +9,7 @@ kotlin {
     jvmToolchain(17)
 
     android {
-        namespace = "io.github.zaryob.fumiha.prototype.data"
+        namespace = "io.github.zaryob.fumiha.state"
         compileSdk = 37
         minSdk = 26
         // The sample library the prototype screen opens with is a raw resource.

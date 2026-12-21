@@ -9,10 +9,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.zaryob.fumiha.engine.InkSample
-import io.github.zaryob.fumiha.prototype.reader.NATIVE_SAMPLE_STRIDE
-import io.github.zaryob.fumiha.prototype.reader.NativeStrokeRenderer
-import io.github.zaryob.fumiha.prototype.reader.SoftwareInk
-import io.github.zaryob.fumiha.prototype.reader.drawNotebookInk
+import io.github.zaryob.fumiha.reader.NATIVE_SAMPLE_STRIDE
+import io.github.zaryob.fumiha.reader.NativeStrokeRenderer
+import io.github.zaryob.fumiha.reader.SoftwareInk
+import io.github.zaryob.fumiha.reader.drawNotebookInk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

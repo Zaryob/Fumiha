@@ -51,7 +51,7 @@ import io.github.zaryob.fumiha.data.Bookshelf
 import io.github.zaryob.fumiha.data.LibrarySnapshot
 import io.github.zaryob.fumiha.data.SortOrder
 import io.github.zaryob.fumiha.data.Source
-import io.github.zaryob.fumiha.prototype.ui.percent
+import io.github.zaryob.fumiha.core.ui.percent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat

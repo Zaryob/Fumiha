@@ -1,7 +1,7 @@
 package io.github.zaryob.fumiha
 
 import android.graphics.RectF
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
+import io.github.zaryob.fumiha.state.DemoStroke
 import org.json.JSONArray
 import org.json.JSONObject
 

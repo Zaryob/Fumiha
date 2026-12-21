@@ -12,10 +12,10 @@ import io.github.zaryob.fumiha.engine.inkWidthFactor
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.parseInkSamples
 import io.github.zaryob.fumiha.engine.recordsInkTilt
-import io.github.zaryob.fumiha.prototype.data.DemoStroke
-import io.github.zaryob.fumiha.prototype.data.InkProjection
-import io.github.zaryob.fumiha.prototype.data.findErasedStrokeIndices
-import io.github.zaryob.fumiha.prototype.data.initialCatalogState
+import io.github.zaryob.fumiha.state.DemoStroke
+import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.findErasedStrokeIndices
+import io.github.zaryob.fumiha.state.initialCatalogState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

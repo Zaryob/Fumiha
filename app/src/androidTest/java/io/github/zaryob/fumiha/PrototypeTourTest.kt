@@ -11,7 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import io.github.zaryob.fumiha.prototype.data.FakePrototypeRepository
+import io.github.zaryob.fumiha.state.FakePrototypeRepository
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
