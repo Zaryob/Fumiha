@@ -6085,13 +6085,140 @@ private extension Data {
 /// phone marks the hinge between its two screens as a division, and a fully covered area as an
 /// occlusion; either becomes the fold the layouts read. A device with no such region reports none,
 /// which leaves the layout exactly as it was before folds existed.
-private final class FumihaWindowHostController: UIViewController {
+/// What the reader's keys need before they act: the screen showing, the page read and the quotes
+/// the book's notebooks keep for it.
+struct ReaderKeyContext {
+    var reader = false
+    var notes = false
+    var page: Int32 = 1
+    var quotes: [BookQuote] = []
+    var pageKeysFree = false
+}
+
+/// The reader's keyboard shortcuts: one key command per row of the shared table, so holding ⌘ on an
+/// iPad lists them with their titles, and the same rows answer on a hardware keyboard.
+final class ReaderKeyCommands: NSObject {
+    /// A row of the shared table, with the key's UIKit input.
+    private struct Row {
+        let shortcut: ReaderShortcut
+        let input: String
+        let command: Bool
+        let shift: Bool
+        let turnsPage: Bool
+
+        /// The title, as the shared table names the shortcut and the localizable strings spell it.
+        var title: String {
+            switch shortcut.name {
+            case "PageNext": return "Next page"
+            case "PagePrevious": return "Previous page"
+            case "FindInBook": return "Find in book"
+            case "NewNote": return "New notebook page"
+            case "SplitNotebook": return "Notebook beside the book"
+            case "QuotePrevious": return "Previous quote"
+            case "QuoteNext": return "Next quote"
+            default: return "Reading"
+            }
+        }
+    }
+
+    private let dispatch: (String) -> Void
+    private let context: () -> ReaderKeyContext
+    private let rows: [Row]
+
+    init(dispatch: @escaping (String) -> Void, context: @escaping () -> ReaderKeyContext) {
+        self.dispatch = dispatch
+        self.context = context
+        rows = ReaderShortcutKt.readerShortcutBindings.compactMap { binding in
+            guard let input = ReaderKeyCommands.input(forKey: binding.key.name) else { return nil }
+            return Row(
+                shortcut: binding.shortcut,
+                input: input,
+                command: binding.command,
+                shift: binding.shift,
+                turnsPage: binding.turnsPage
+            )
+        }
+        super.init()
+    }
+
+    /// The commands a keyboard shows. The page keys step aside while a text field waits for them.
+    func keyCommands() -> [UIKeyCommand] {
+        let free = context().pageKeysFree
+        return rows.compactMap { row -> UIKeyCommand? in
+            if row.turnsPage && !free { return nil }
+            var flags: UIKeyModifierFlags = []
+            if row.command { flags.insert(.command) }
+            if row.shift { flags.insert(.shift) }
+            let command = UIKeyCommand(input: row.input, modifierFlags: flags, action: #selector(handleShortcut(_:)))
+            command.discoverabilityTitle = NSLocalizedString(row.title, comment: "Reader keyboard shortcut")
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+    }
+
+    /// Runs the shortcut a key command stands for, where its screen is the one showing.
+    @objc func handleShortcut(_ sender: UIKeyCommand) {
+        let command = sender.modifierFlags.contains(.command)
+        let shift = sender.modifierFlags.contains(.shift)
+        guard let row = rows.first(where: { $0.input == sender.input && $0.command == command && $0.shift == shift })
+        else { return }
+        let context = context()
+        // A new page is also the notebook's own screen's; every other shortcut is the reader's.
+        let allowed = context.reader || (context.notes && row.shortcut.name == "NewNote")
+        guard allowed else { return }
+        guard let action = ReaderShortcutKt.readerShortcutAction(
+            shortcut: row.shortcut,
+            page: context.page,
+            quotes: context.quotes
+        ) else { return }
+        dispatch(action)
+    }
+
+    private static func input(forKey name: String) -> String? {
+        switch name {
+        case "Left": return UIKeyCommand.inputLeftArrow
+        case "Right": return UIKeyCommand.inputRightArrow
+        case "Space": return " "
+        case "F": return "f"
+        case "N": return "n"
+        case "D": return "d"
+        case "BracketLeft": return "["
+        case "BracketRight": return "]"
+        default: return nil
+        }
+    }
+}
+
+final class FumihaWindowHostController: UIViewController {
     private let content: UIViewController
     private weak var controller: FumihaIosController?
+    private(set) var shortcuts: ReaderKeyCommands?
 
     init(content: UIViewController, controller: FumihaIosController) {
         self.content = content
         self.controller = controller
+        super.init(nibName: nil, bundle: nil)
+        shortcuts = ReaderKeyCommands(
+            dispatch: { [weak controller] action in controller?.dispatch(action: action) },
+            context: { [weak controller] in
+                guard let state = controller?.currentState() else { return ReaderKeyContext() }
+                let screen = state.s(path: "screen", default: "library")
+                return ReaderKeyContext(
+                    reader: screen == "reader",
+                    notes: screen == "notes",
+                    page: state.i(path: "r.page", default: 1),
+                    quotes: state.bookQuotes(),
+                    pageKeysFree: state.readerPageKeysFree()
+                )
+            }
+        )
+    }
+
+    /// For tests: the shortcuts act through the given commands instead of a reader controller.
+    init(content: UIViewController, shortcuts: ReaderKeyCommands) {
+        self.content = content
+        self.controller = nil
+        self.shortcuts = shortcuts
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -6099,6 +6226,9 @@ private final class FumihaWindowHostController: UIViewController {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    /// The reader's shortcuts; holding ⌘ lists them, and each answers only on its own screen.
+    override var keyCommands: [UIKeyCommand]? { shortcuts?.keyCommands() }
 
     override func viewDidLoad() {
         super.viewDidLoad()

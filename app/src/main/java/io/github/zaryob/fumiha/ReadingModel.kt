@@ -1449,6 +1449,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "scrapClose" -> closeScrapbookOverlay()
             "notebookOpen" -> openBookNotebook()
+            "noteNewPage" -> addNotebookPage()
             "scrapUndo" -> {
                 scrapbook.finishEditing()
                 scrapbook.undo()
@@ -6639,6 +6640,24 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 ?: state.s("notes.active").ifEmpty { null }
             if (id != null && id != state.s("notes.active")) reduce("noteSelect:$id")
             refreshStudyNotebooks(id)
+        }
+    }
+
+    /** The notebook opens beside the book if it is not there already, with a blank page to write on. */
+    private fun addNotebookPage() {
+        // In the reader the page is written beside the book; in the notebook it is the notebook's own.
+        if (state.s("screen") == "reader") {
+            if (readingBook == null) return
+            if (state.s("r.split") != "text") dispatch("split:text")
+        }
+        if (scrapbook.loaded) {
+            scrapbook.addPage()
+            return
+        }
+        // The notebook is still being read from the store; the page lands once it has arrived.
+        viewModelScope.launch {
+            notebookRefresh?.join()
+            scrapbook.addPage()
         }
     }
 

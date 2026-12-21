@@ -77,3 +77,11 @@
 "Apply" = "適用";
 "The photo could not be read." = "写真を読み込めませんでした。";
 "The photo could not be saved." = "写真を保存できませんでした。";
+"Reading" = "読書";
+"Previous page" = "前のページ";
+"Next page" = "次のページ";
+"Find in book" = "本文内を検索";
+"New notebook page" = "新しいノートページ";
+"Notebook beside the book" = "本の横にノート";
+"Previous quote" = "前の引用";
+"Next quote" = "次の引用";

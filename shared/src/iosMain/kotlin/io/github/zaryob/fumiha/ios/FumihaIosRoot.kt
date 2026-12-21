@@ -530,6 +530,19 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         }
         if (action == "closePdfText") pageText = null
         when (action.substringBefore(':')) {
+            "noteNewPage" -> {
+                // The notebook opens beside the book if it is not there already, with a blank page.
+                val screen = state.s("screen")
+                if (screen != "reader" && screen != "notes") return
+                if (screen == "reader" && state.s("r.split") != "text") {
+                    state = state.update(
+                        "r.split" to "text", "r.scrap.highlights" to false, "r.menu" to false, "r.pen.on" to false,
+                    )
+                }
+                notebookHost.scrapbook.addPage()
+                notebookHost.scrapbook.flush()
+                return
+            }
             "scrapUndo" -> {
                 notebookHost.scrapbook.finishEditing()
                 notebookHost.scrapbook.undo()

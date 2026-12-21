@@ -39,6 +39,8 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.Menu
@@ -138,6 +140,8 @@ import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
 import io.github.zaryob.fumiha.state.lineSnapPadding
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.UiState
+import io.github.zaryob.fumiha.state.ReaderShortcut
+import io.github.zaryob.fumiha.state.readerShortcutAction
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.DemoStroke
 import io.github.zaryob.fumiha.engine.InkSample
@@ -361,7 +365,7 @@ class ReadingActivity : FragmentActivity() {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_DOWN) model.noteReadingActivity()
                 if (event.action == KeyEvent.ACTION_DOWN && wakeTimer.activity()) return true
-                return dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
+                return dispatchShortcutKey(event) || dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
             }
 
             override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -923,6 +927,64 @@ class ReadingActivity : FragmentActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * The reader's keyboard shortcuts, beside the arrows and the volume keys the page has always
+     * answered. A key the reader may not use here — a text field has it, or the screen is not the
+     * reader — is left to the view that holds the keyboard.
+     */
+    private fun dispatchShortcutKey(event: KeyEvent): Boolean {
+        val shortcut = readerShortcutFor(event.keyCode, event.metaState) ?: return false
+        val state = model.state
+        val paging = shortcut == ReaderShortcut.PageNext || shortcut == ReaderShortcut.PagePrevious
+        // The arrows keep their own path, which knows the right-to-left book and the pen's slider.
+        if (paging && event.keyCode != KeyEvent.KEYCODE_SPACE) return false
+        val usable = when (shortcut) {
+            ReaderShortcut.PageNext, ReaderShortcut.PagePrevious ->
+                state.readerPageKeysFree() && model.document != null &&
+                    model.bookMap == null && model.pdfText == null && model.pdfOcr == null
+            ReaderShortcut.NewNote -> state.s("screen") == "reader" || state.s("screen") == "notes"
+            else -> state.s("screen") == "reader" && model.document != null
+        }
+        if (!usable) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            readerShortcutAction(shortcut, state.i("r.page", 1), state.bookQuotes())?.let(::dispatch)
+        }
+        // The key is the reader's: holding it down does not let it through to a view.
+        return true
+    }
+
+    /** Lists the reader's shortcuts where the system shows them, held under Meta and /. */
+    override fun onProvideKeyboardShortcuts(
+        data: MutableList<KeyboardShortcutGroup>,
+        menu: Menu?,
+        category: Int,
+    ) {
+        super.onProvideKeyboardShortcuts(data, menu, category)
+        val previous = getString(ReaderR.string.reader_shortcut_previous_page)
+        val next = getString(ReaderR.string.reader_shortcut_next_page)
+        data += KeyboardShortcutGroup(
+            getString(ReaderR.string.reader_shortcut_group),
+            listOf(
+                KeyboardShortcutInfo(previous, KeyEvent.KEYCODE_DPAD_LEFT, 0),
+                KeyboardShortcutInfo(next, KeyEvent.KEYCODE_DPAD_RIGHT, 0),
+                KeyboardShortcutInfo(next, KeyEvent.KEYCODE_SPACE, 0),
+                KeyboardShortcutInfo(previous, KeyEvent.KEYCODE_SPACE, KeyEvent.META_SHIFT_ON),
+            ),
+        )
+        // Ctrl combinations are the menu's to show; the helper reads them from the alphabetic keys.
+        if (menu == null) return
+        menu.removeGroup(SHORTCUT_GROUP)
+        fun add(title: Int, key: Char, order: Int) {
+            menu.add(SHORTCUT_GROUP, order + 1, order, title)
+                .setAlphabeticShortcut(key, KeyEvent.META_CTRL_ON)
+        }
+        add(ReaderR.string.reader_shortcut_find, 'f', 0)
+        add(ReaderR.string.reader_shortcut_new_note, 'n', 1)
+        add(ReaderR.string.reader_shortcut_split_notebook, 'd', 2)
+        add(ReaderR.string.reader_shortcut_previous_quote, '[', 3)
+        add(ReaderR.string.reader_shortcut_next_quote, ']', 4)
     }
 
     /**
@@ -2071,3 +2133,6 @@ private const val PEN_HOVER_MARGIN_PX = 48
 
 /** The height of the listening bar under the single-sentence view, left alone when a sentence changes. */
 private const val SINGLE_BAR_DP = 96
+
+/** The menu group the keyboard-shortcut helper's Ctrl combinations live in, and are replaced in. */
+private const val SHORTCUT_GROUP = 0x5f10

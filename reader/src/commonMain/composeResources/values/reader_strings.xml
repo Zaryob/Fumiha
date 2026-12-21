@@ -313,4 +313,12 @@
     <string name="reader_pdf_split_rtl">Right-to-left</string>
     <string name="reader_pdf_split_hint">Splits wide two-page scans into separate halves.</string>
     <string name="reader_pen_more_tools">More tools</string>
+    <string name="reader_shortcut_group">Reading</string>
+    <string name="reader_shortcut_previous_page">Previous page</string>
+    <string name="reader_shortcut_next_page">Next page</string>
+    <string name="reader_shortcut_find">Find in book</string>
+    <string name="reader_shortcut_new_note">New notebook page</string>
+    <string name="reader_shortcut_split_notebook">Notebook beside the book</string>
+    <string name="reader_shortcut_previous_quote">Previous quote</string>
+    <string name="reader_shortcut_next_quote">Next quote</string>
 </resources>

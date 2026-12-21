@@ -313,4 +313,12 @@
     <string name="reader_pdf_split_rtl">Sağdan sola</string>
     <string name="reader_pdf_split_hint">Geniş çift sayfa taramalarını iki ayrı yarım sayfaya böler.</string>
     <string name="reader_pen_more_tools">Diğer araçlar</string>
+    <string name="reader_shortcut_group">Okuma</string>
+    <string name="reader_shortcut_previous_page">Önceki sayfa</string>
+    <string name="reader_shortcut_next_page">Sonraki sayfa</string>
+    <string name="reader_shortcut_find">Kitapta ara</string>
+    <string name="reader_shortcut_new_note">Yeni defter sayfası</string>
+    <string name="reader_shortcut_split_notebook">Kitabın yanında defter</string>
+    <string name="reader_shortcut_previous_quote">Önceki alıntı</string>
+    <string name="reader_shortcut_next_quote">Sonraki alıntı</string>
 </resources>

@@ -325,6 +325,23 @@ data class UiState internal constructor(
     }
     fun readerTouchEnabled(): Boolean = b("r.touch") && !(b("r.pen.on") && penPalmLock())
     fun liveNoteOpen(): Boolean = b("r.live.open")
+
+    /**
+     * Whether the page turns are the keyboard's to give: the reader is showing, and no menu,
+     * dialog or text field — the find box, the page box, a note's editor — is waiting for keys.
+     */
+    fun readerPageKeysFree(): Boolean {
+        val tool = s("r.tool.mode")
+        // The pen's width slider takes the page keys while it is open, as it always has.
+        val stylePanel = b("r.pen.on") && penPanel() == "style"
+        return s("screen") == "reader" && !b("r.menu") && !b("r.goto") && !b("r.live.open") &&
+            !b("r.scrap.full") && !b("r.pdf.select") && !b("r.pen.textDraft.open") &&
+            s("r.split") != "text" && !stylePanel &&
+            (tool.isEmpty() || tool == "selection" || tool == "annotation")
+    }
+
+    /** The notebook quotes pointing into the open book, in reading order; see [quotesIntoBook]. */
+    fun bookQuotes(): List<BookQuote> = quotesIntoBook(i("r.book"), list("r.bookScrapQuotes"))
     fun noteTemplate(): String = s("notes.template", "dot")
 
     fun studyNotebooks(): List<StudyNotebookView> = notebooksAt("notes.list")

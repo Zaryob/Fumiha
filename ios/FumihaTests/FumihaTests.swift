@@ -3926,6 +3926,65 @@ final class FumihaTests: XCTestCase {
         }
         return url
     }
+
+    @MainActor
+    func testTheReaderKeyCommandsHoldTheSharedShortcutsAndRunTheirActions() throws {
+        var dispatched: [String] = []
+        var context = ReaderKeyContext()
+        context.reader = true
+        context.page = 25
+        context.pageKeysFree = true
+        context.quotes = [
+            BookQuote(page: 20, noteId: "nb-1", bookId: 4, entryId: "q-b"),
+            BookQuote(page: 30, noteId: "nb-1", bookId: 4, entryId: "q-c"),
+        ]
+        let shortcuts = ReaderKeyCommands(dispatch: { dispatched.append($0) }, context: { context })
+        let host = FumihaWindowHostController(content: UIViewController(), shortcuts: shortcuts)
+        let commands = try XCTUnwrap(host.keyCommands)
+
+        XCTAssertEqual(commands.map { $0.input }, [
+            UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow,
+            " ", " ", "f", "n", "d", "[", "]",
+        ])
+        XCTAssertEqual(commands.map { $0.modifierFlags }, [[], [], [], .shift, .command, .command, .command, .command, .command])
+        XCTAssertEqual(commands.map { $0.discoverabilityTitle }, [
+            "Previous page", "Next page", "Next page", "Previous page",
+            "Find in book", "New notebook page", "Notebook beside the book",
+            "Previous quote", "Next quote",
+        ])
+
+        for command in commands { shortcuts.handleShortcut(command) }
+        XCTAssertEqual(dispatched, [
+            "turn:-1", "turn:1", "turn:1", "turn:-1",
+            "find", "noteNewPage", "split:text",
+            "noteCiteJump:nb-1:4:20:q-b", "noteCiteJump:nb-1:4:30:q-c",
+        ])
+    }
+
+    func testThePageKeysStepAsideWhileATextFieldWaitsForThem() {
+        var context = ReaderKeyContext()
+        context.reader = true
+        context.pageKeysFree = false
+        let shortcuts = ReaderKeyCommands(dispatch: { _ in }, context: { context })
+        // The command keys carry no text, so they stay; the arrows and the space bar do not.
+        XCTAssertEqual(shortcuts.keyCommands().map { $0.input }, ["f", "n", "d", "[", "]"])
+    }
+
+    func testAShortcutStaysOffOnAnotherScreen() {
+        var dispatched: [String] = []
+        var context = ReaderKeyContext()
+        context.notes = true
+        context.pageKeysFree = true
+        var shortcuts = ReaderKeyCommands(dispatch: { dispatched.append($0) }, context: { context })
+        for command in shortcuts.keyCommands() { shortcuts.handleShortcut(command) }
+        // On the notebook's own screen only a new page is offered.
+        XCTAssertEqual(dispatched, ["noteNewPage"])
+
+        context.notes = false
+        shortcuts = ReaderKeyCommands(dispatch: { dispatched.append($0) }, context: { context })
+        for command in shortcuts.keyCommands() { shortcuts.handleShortcut(command) }
+        XCTAssertEqual(dispatched, ["noteNewPage"])
+    }
 }
 
 /// A token store in memory, for the Drive tests; the Keychain is tested on its own.
