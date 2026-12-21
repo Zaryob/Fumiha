@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.state.PHONE_MARGIN_DEFAULT
 
 import io.github.zaryob.fumiha.state.initialCatalogState
 import org.junit.Assert.assertEquals

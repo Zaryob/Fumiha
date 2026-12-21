@@ -1,4 +1,7 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.engine.speechOffset
+import io.github.zaryob.fumiha.engine.spokenText
+import io.github.zaryob.fumiha.engine.SpokenNames
 
 import java.util.Locale
 import org.junit.After

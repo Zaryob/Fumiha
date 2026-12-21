@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.engine.breathLetters
+import io.github.zaryob.fumiha.engine.breaths
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment

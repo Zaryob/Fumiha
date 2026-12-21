@@ -1,4 +1,17 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.pdfViewport
+import io.github.zaryob.fumiha.pdf.FixedPageDocument
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.PdfFrame
+import io.github.zaryob.fumiha.pdf.PdfPreview
+import io.github.zaryob.fumiha.pdf.PdfReflowPage
+import io.github.zaryob.fumiha.pdf.PdfTextView
+import io.github.zaryob.fumiha.pdf.PdfViewport
+import io.github.zaryob.fumiha.pdf.ReadingDocument
+import io.github.zaryob.fumiha.pdf.TextTarget
+import io.github.zaryob.fumiha.pdf.buildPdfToneMatrix
+import io.github.zaryob.fumiha.pdf.sharpenPdfBitmap
+import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.reader.PdfOcrView
@@ -68,6 +81,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -535,6 +549,14 @@ class ReadingActivity : FragmentActivity() {
                                     ComparisonPage(model.comparisonDocument, state, modifier)
                                 }, pageContent = { modifier ->
                                     key(document) {
+                                        val reflowContext = LocalContext.current
+                                        val fontKey = state.s("r.f.family", "serif")
+                                        val customPath = state.s("r.f.customPath")
+                                        val encodedFaces = state.s("r.f.customFaces")
+                                        val weight = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
+                                        val pdfTypeface = remember(reflowContext, fontKey, customPath, encodedFaces, weight) {
+                                            reflowTypeface(reflowContext, fontKey, customPath, encodedFaces, weight)
+                                        }
                                         when (document) {
                                             is FixedPageDocument -> when {
                                                 document is PdfDocument && model.pdfText != null -> Box(modifier)
@@ -547,6 +569,7 @@ class ReadingActivity : FragmentActivity() {
                                                         document = document,
                                                         reflow = model.pdfReflow,
                                                         state = state,
+                                                        typeface = pdfTypeface,
                                                         dispatch = ::dispatch,
                                                         onPageDisplayed = { onDisplayPage(document, state.i("r.page").toString()) },
                                                         modifier = modifier,
@@ -1581,7 +1604,7 @@ class ReadingActivity : FragmentActivity() {
         Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
             val activeBitmap = sharpened?.takeIf { it.first === frame && !it.second.isRecycled }?.second ?: frame.bitmap
             val bitmap = remember(activeBitmap) { activeBitmap.asImageBitmap() }
-            val pageLabel = stringResource(R.string.tools_notes_export_page, frame.page)
+            val pageLabel = stringResource(PdfR.string.tools_notes_export_page, frame.page)
             val summary = if (accessibleText.isNullOrBlank()) pageLabel else "$pageLabel. $accessibleText"
             Canvas(Modifier.fillMaxSize().background(surfaceBg)
                 .testTag(if (comparison) "comparison-page-${frame.page}" else "rendered-page-${frame.page}").semantics {

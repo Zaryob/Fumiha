@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_pdf_browser">Sayfa Tarayıcısı</string>
+    <string name="tools_pdf_browser_columns">%1$d sütun</string>
+    <string name="tools_pdf_browser_jump">Önizlemeye git</string>
+    <string name="tools_pdf_browser_target">Önizleme hedefi</string>
+    <string name="tools_pdf_browser_current">Okuma konumu</string>
+    <string name="tools_pdf_browser_page_number">Sayfa no.</string>
+    <string name="tools_map_single_page">Sayfa %1$d</string>
+    <string name="tools_preview_range">Önizleme %1$d–%2$d / %3$d</string>
+    <string name="tools_notes_export_notebook">Metin not defteri</string>
+    <string name="tools_notes_export_ink">El yazısı</string>
+    <string name="tools_notes_export_ink_notebook">El yazısı not defteri</string>
+    <string name="tools_notes_export_page">Sayfa %1$d</string>
+    <string name="tools_reflow_needs_ocr_title">Taranmış sayfa</string>
+    <string name="tools_reflow_needs_ocr_body">Bu sayfada gömülü metin katmanı yok. Sayfayı metin olarak akıtmak için OCR çalıştırabilir veya orijinal görünüme dönebilirsiniz.</string>
+    <string name="tools_reflow_ocr_button">Bu sayfayı tara (OCR)</string>
+    <string name="tools_reflow_ocr_running">Sayfadaki metin tanınıyor…</string>
+    <string name="tools_reflow_back_original">Orijinal görünüme dön</string>
+    <string name="tools_reflow_empty_after_ocr">Bu sayfada okunabilir metin bulunamadı.</string>
+    <string name="tools_pdf_text_working">Sayfanın metni çıkarılıyor…</string>
+    <string name="tools_pdf_text_error">Bu sayfadan metin çıkarılamadı.</string>
+    <string name="tools_pdf_text_retry">Yeniden dene</string>
+</resources>

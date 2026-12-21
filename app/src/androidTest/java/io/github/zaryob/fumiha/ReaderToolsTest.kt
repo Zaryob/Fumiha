@@ -1,4 +1,18 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.speechText
+import io.github.zaryob.fumiha.pdf.pdfViewport
+import io.github.zaryob.fumiha.pdf.selectText
+import io.github.zaryob.fumiha.pdf.PdfAppearance
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.PdfOcrOptions
+import io.github.zaryob.fumiha.pdf.PdfOcrPage
+import io.github.zaryob.fumiha.pdf.PdfPageText
+import io.github.zaryob.fumiha.pdf.PdfPageTextReader
+import io.github.zaryob.fumiha.pdf.PdfReadingPosition
+import io.github.zaryob.fumiha.pdf.PdfViewport
+import io.github.zaryob.fumiha.pdf.TextTarget
+import io.github.zaryob.fumiha.pdf.writeReaderNotesPdf
+import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.reader.PdfOcrMode
 
@@ -80,7 +94,7 @@ class ReaderToolsTest {
             output.close()
         }
 
-        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             val fit = checkNotNull(pdf.render(PdfViewport(1, 1200, 800, "fit", 1f, 0, 0)))
             assertEquals(600, fit.bitmap.width)
             assertEquals(800, fit.bitmap.height)
@@ -190,7 +204,7 @@ class ReaderToolsTest {
             output.close()
         }
 
-        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             val viewport = PdfViewport(1, 480, 640, "fit", 1f, 0, 0)
             val whole = checkNotNull(pdf.render(viewport))
             val thumbnail = checkNotNull(pdf.thumbnail(1))
@@ -236,7 +250,7 @@ class ReaderToolsTest {
             } finally {
                 comicOut.close()
             }
-            PdfDocument.open(context, Uri.fromFile(landscapeSpread)).use { comicPdf ->
+            openPdfDocument(context, Uri.fromFile(landscapeSpread)).use { comicPdf ->
                 val rtlRightFirst = checkNotNull(comicPdf.render(viewport.copy(layout = "comic", column = 0)))
                 val rtlLeftSecond = checkNotNull(comicPdf.render(viewport.copy(layout = "comic", column = 1)))
                 assertTrue(rtlRightFirst.region.left >= rtlLeftSecond.region.right - 2f)
@@ -285,7 +299,7 @@ class ReaderToolsTest {
             scan.recycle()
         }
         val book = Book("spread", fixture.name, BookFormat.PDF, "Spread", size = fixture.length())
-        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             val reader = PdfPageTextReader(context, files.newFolder())
             reader.ocrBatch().use { batch ->
                 val options = PdfOcrOptions(PdfOcrMode.SPREAD, divisionPercent = 49, force = true)
@@ -303,7 +317,7 @@ class ReaderToolsTest {
     @Test fun imageOnlyPdfUsesOnDeviceRecognitionAndReusesItsCache() = runBlocking {
         val (fixture, book) = scannedPdf()
         val cache = files.newFolder()
-        val result = PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        val result = openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             PdfPageTextReader(context, cache).read(book, pdf, 1)
         }
         assertTrue(result.recognized)
@@ -311,7 +325,7 @@ class ReaderToolsTest {
         val cached = cache.walkTopDown().single { it.extension == "json" }
         assertEquals(result, PdfPageText.decode(cached.readText()))
         assertTrue(result.blocks.first().lines.first().bounds != null)
-        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             val reader = PdfPageTextReader(context, cache)
             assertEquals(result, reader.read(book, pdf, 1))
             assertEquals(listOf(1..1), reader.ocrCoverage(book, pdf))
@@ -353,7 +367,7 @@ class ReaderToolsTest {
 
     @Test fun scannedPdfSpeechUsesRecognizedTextAndSkipsFailures() = runBlocking {
         val (fixture, book) = scannedPdf()
-        val pdf = PdfDocument.open(context, Uri.fromFile(fixture))
+        val pdf = openPdfDocument(context, Uri.fromFile(fixture))
         try {
             val cache = files.newFolder()
             val reader = PdfPageTextReader(context, cache)
@@ -395,7 +409,7 @@ class ReaderToolsTest {
             output.close()
         }
         val book = Book("margins", fixture.name, BookFormat.PDF, "Example", size = fixture.length())
-        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             val reader = PdfPageTextReader(context, files.newFolder())
             val spoken = reader.speechPages(book, pdf, 1, java.util.Locale.ENGLISH, null).toList().flatten()
             assertEquals(listOf("In 1984 the young reader opened the book."), spoken.map { it.text })
@@ -458,7 +472,7 @@ class ReaderToolsTest {
         } finally {
             output.close()
         }
-        PdfDocument.open(context, Uri.fromFile(fixture)).use { pdf ->
+        openPdfDocument(context, Uri.fromFile(fixture)).use { pdf ->
             val result = PdfPageTextReader(context, files.newFolder()).read(
                 Book("article", fixture.name, BookFormat.PDF, "Article"), pdf, 1,
             )
@@ -678,7 +692,18 @@ class ReaderToolsTest {
         val html = buildString { writeReaderNotes(context, book, notes) }
         // A highlight's note written by hand is exported with its handwriting, in the HTML and the PDF.
         assertTrue(html.contains("<polyline points=\"40,50 60,70\""))
-        val pdf = java.io.ByteArrayOutputStream().also { writeReaderNotesPdf(context, book, notes, it) }.toByteArray()
+        val options = NotesExportOptions()
+        val pdf = java.io.ByteArrayOutputStream().also {
+            writeReaderNotesPdf(
+                context,
+                book,
+                context.getString(io.github.zaryob.fumiha.reader.R.string.tools_annotations),
+                pdfNoteEntries(context, book, notes, options, emptyList()),
+                notes.text,
+                pdfInkSheets(context, notes, options),
+                it,
+            )
+        }.toByteArray()
         assertTrue(pdf.size > 100)
 
         assertTrue(html.contains("Wind &amp; Rain"))
@@ -686,8 +711,8 @@ class ReaderToolsTest {
         assertTrue(html.contains("&lt;script&gt;test&lt;/script&gt;"))
         assertTrue(html.contains("Write again\nTomorrow"))
         assertTrue(html.contains("Book &lt;note&gt;"))
-        assertTrue(html.contains(context.getString(R.string.tools_notes_export_page, 2)))
-        assertTrue(html.contains(context.getString(R.string.tools_notes_export_page, 5)))
+        assertTrue(html.contains(context.getString(PdfR.string.tools_notes_export_page, 2)))
+        assertTrue(html.contains(context.getString(PdfR.string.tools_notes_export_page, 5)))
         assertEquals(2, Regex("<polyline points=\"6,10 13,45\"").findAll(html).count())
         assertFalse(html.contains("<script>"))
         assertFalse(html.contains("src="))

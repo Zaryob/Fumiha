@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
+import io.github.zaryob.fumiha.state.PHONE_MARGIN_DEFAULT
 import io.github.zaryob.fumiha.state.UiState
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.ColumnCount
@@ -13,7 +14,6 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.ReadingProgression as PageProgression
 import org.readium.r2.shared.util.Language
 
-internal const val PHONE_MARGIN_DEFAULT = 24.0
 internal const val TABLET_MARGIN_DEFAULT = 56.0
 
 /** Default EPUB typography values; phones start with narrower margins so lines stay comfortable. */

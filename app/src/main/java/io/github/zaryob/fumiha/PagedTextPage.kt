@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.TextTarget
 
 import android.graphics.Typeface
 import android.os.Build

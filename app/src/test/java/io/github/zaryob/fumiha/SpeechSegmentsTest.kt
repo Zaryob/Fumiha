@@ -1,4 +1,13 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.engine.breathLetters
+import io.github.zaryob.fumiha.engine.breaths
+import io.github.zaryob.fumiha.engine.speechPageTurns
+import io.github.zaryob.fumiha.engine.speechSentences
+import io.github.zaryob.fumiha.engine.SpeechSegment
+import io.github.zaryob.fumiha.engine.SpokenNames
+import io.github.zaryob.fumiha.engine.spokenText
+import io.github.zaryob.fumiha.engine.sentenceStart
+import io.github.zaryob.fumiha.engine.speechSegments
 
 import java.util.Locale
 import org.junit.Assert.assertEquals

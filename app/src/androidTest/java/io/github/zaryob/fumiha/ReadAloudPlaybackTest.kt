@@ -1,4 +1,7 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.engine.breaths
+import io.github.zaryob.fumiha.engine.speechSentences
+import io.github.zaryob.fumiha.engine.spokenText
 
 import android.content.Context
 import android.app.Notification

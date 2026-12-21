@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.PdfViewport
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import android.app.Application

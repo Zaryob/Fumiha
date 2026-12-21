@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_pdf_browser">Page Browser</string>
+    <string name="tools_pdf_browser_columns">%1$d columns</string>
+    <string name="tools_pdf_browser_jump">Go to preview</string>
+    <string name="tools_pdf_browser_target">Preview target</string>
+    <string name="tools_pdf_browser_current">Reading position</string>
+    <string name="tools_pdf_browser_page_number">Page no.</string>
+    <string name="tools_map_single_page">Page %1$d</string>
+    <string name="tools_preview_range">Preview %1$d–%2$d of %3$d</string>
+    <string name="tools_notes_export_notebook">Text notebook</string>
+    <string name="tools_notes_export_ink">Handwriting</string>
+    <string name="tools_notes_export_ink_notebook">Handwritten notebook</string>
+    <string name="tools_notes_export_page">Page %1$d</string>
+    <string name="tools_reflow_needs_ocr_title">Scanned page</string>
+    <string name="tools_reflow_needs_ocr_body">This page has no embedded text layer. You can run OCR to read it as reflowed text, or switch back to the original page.</string>
+    <string name="tools_reflow_ocr_button">Recognize this page (OCR)</string>
+    <string name="tools_reflow_ocr_running">Recognizing page text…</string>
+    <string name="tools_reflow_back_original">Back to original page</string>
+    <string name="tools_reflow_empty_after_ocr">No readable text was found on this page.</string>
+    <string name="tools_pdf_text_working">Extracting page text…</string>
+    <string name="tools_pdf_text_error">Could not extract text from this page.</string>
+    <string name="tools_pdf_text_retry">Try again</string>
+</resources>

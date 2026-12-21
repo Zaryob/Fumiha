@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.engine.TurkishHyphens
 
 import android.os.SystemClock
 import kotlinx.coroutines.delay

@@ -1,4 +1,10 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.selectText
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.PdfInkMark
+import io.github.zaryob.fumiha.pdf.PdfPageTextReader
+import io.github.zaryob.fumiha.pdf.pageBox
+import io.github.zaryob.fumiha.pdf.wordsUnder
 
 import android.content.Context
 import android.graphics.Color
@@ -245,7 +251,7 @@ class ReaderIntegrationTest {
                 pdfFile.lastModified(), 0)
             val highlight = PdfInkMark(DemoStroke(12f, "#E4C680", "334,149 505,149", "marker", 20f), 600f, 800f)
             val underline = PdfInkMark(DemoStroke(2f, "#000", "334,184 505,184", "underline", 4f), 600f, 800f)
-            PdfDocument.open(context, uri).use { pdf ->
+            openPdfDocument(context, uri).use { pdf ->
                 if (android.os.Build.VERSION.SDK_INT >= 35) {
                     val native = pdf.search("BRAVO").single().boxes.single().pageBox()
                     assertTrue("Native bounds $native should intersect the pen mark", highlight.covers(native))
@@ -350,7 +356,7 @@ class ReaderIntegrationTest {
                 assertEquals("Fumiha", imported.author)
                 val source = bookUri(context, imported, null, null)
                 assertNotNull(source)
-                PdfDocument.open(context, source!!).use { assertEquals(1, it.timeline.pages) }
+                openPdfDocument(context, source!!).use { assertEquals(1, it.timeline.pages) }
                 assertEquals(imported.id, library.importCalibreBook(entry, item) { error("Duplicate download") }.id)
                 assertEquals(listOf("/opds", "/books", "/files/test.pdf"), synchronized(requests) { requests.toList() })
             } finally {

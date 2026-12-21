@@ -1,4 +1,7 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.READER_SEARCH_LIMIT
+import io.github.zaryob.fumiha.pdf.ReadingDocument
+import io.github.zaryob.fumiha.pdf.TextTarget
 
 import android.text.Html
 import android.util.Xml

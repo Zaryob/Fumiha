@@ -1,0 +1,274 @@
+package io.github.zaryob.fumiha
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Point
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.models.selection.SelectionBoundary
+import android.net.Uri
+import android.os.Build
+import android.util.LruCache
+import androidx.annotation.RequiresApi
+import io.github.zaryob.fumiha.data.DocumentMetadata
+import io.github.zaryob.fumiha.pdf.OpenPdf
+import io.github.zaryob.fumiha.engine.DocumentChapter
+import io.github.zaryob.fumiha.engine.DocumentTimeline
+import java.io.Closeable
+import java.io.IOException
+import kotlin.coroutines.coroutineContext
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import org.json.JSONObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.isRestricted
+import org.readium.r2.shared.publication.epub.EpubLayout
+import org.readium.r2.shared.publication.epub.layoutOf
+import org.readium.r2.shared.publication.presentation.presentation
+import org.readium.r2.shared.publication.services.content.content
+import org.readium.r2.shared.publication.services.PositionsService
+import org.readium.r2.shared.publication.services.positions
+import org.readium.r2.shared.publication.services.positionsServiceFactory
+import org.readium.r2.shared.publication.services.search.StringSearchService
+import org.readium.r2.shared.publication.services.search.search
+import org.readium.r2.shared.publication.services.search.searchServiceFactory
+import org.readium.r2.shared.util.Try
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.asset.AssetRetriever
+import org.readium.r2.shared.util.getOrElse
+import org.readium.r2.shared.util.http.HttpClient
+import org.readium.r2.shared.util.http.HttpError
+import org.readium.r2.shared.util.toAbsoluteUrl
+import org.readium.r2.streamer.PublicationOpener
+import org.readium.r2.streamer.parser.epub.EpubParser
+import io.github.zaryob.fumiha.pdf.READER_SEARCH_LIMIT
+import io.github.zaryob.fumiha.pdf.ReadingDocument
+import io.github.zaryob.fumiha.pdf.TextTarget
+
+internal class EpubDocument private constructor(
+    val publication: Publication,
+    val positions: List<Locator>,
+    private val chapters: Map<Int, Locator>,
+    val mapChapters: List<Pair<String, Locator>>,
+    override val timeline: DocumentTimeline,
+    private val flows: WritingFlows,
+    /** Lets the page the reader goes to load ahead of its neighbours; armed just before going there. */
+    val pageGate: PageGate,
+) : ReadingDocument {
+    private val resourcePositions = buildMap {
+        var start = 0
+        for ((href, count) in positions.groupingBy { it.href }.eachCount()) {
+            put(href, start until start + count)
+            start += count
+        }
+    }
+    private val fixedResources = publication.readingOrder.filter { publication.metadata.presentation.layoutOf(it) == EpubLayout.FIXED }
+        .mapTo(hashSetOf()) { it.url() }
+    var current: Locator? = null
+
+    private val fixed = publication.metadata.presentation.layout == EpubLayout.FIXED
+    private val cjk = publication.isCjk()
+
+    // The style sheets say how the book is written; one that says nothing is judged by its spine.
+    private val ownVertical = !fixed && flows.vertical >= flows.horizontal &&
+        (flows.vertical > 0 || publication.isVerticalCjk())
+
+    /** The reader's choice for this book: "vertical", "horizontal", or anything else to follow the book. */
+    var flow = "auto"
+
+    /** Whether the book is laid out in vertical lines, which the reader pages itself. */
+    val vertical get() = !fixed && when (flow) {
+        "vertical" -> true
+        "horizontal" -> false
+        else -> ownVertical
+    }
+
+    /** Whether the next page lies to the left. Vertical lines run that way; the same book in rows does not. */
+    val rightToLeft get() = when {
+        vertical -> true
+        fixed -> publication.isRightToLeft()
+        cjk || flows.vertical > 0 -> false
+        else -> publication.isRightToLeft()
+    }
+
+    /** Whether the book's own vertical styling has to be overruled to lay it in rows. */
+    val horizontalOverride get() = !fixed && !vertical && (flow == "horizontal" || flows.vertical > 0)
+
+    /** Whether the reader is offered the choice between vertical lines and rows. */
+    val flowChoice = !fixed && (cjk || flows.vertical > 0)
+
+    fun progressFraction(locator: Locator): Double {
+        val locations = locator.locations
+        val resource = resourcePositions[locator.href]
+        val withinResource = if (locator.href in fixedResources) 1.0
+        else locations.progression?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
+        val fraction = if (resource != null && withinResource != null) {
+            val count = resource.last - resource.first + 1
+            (resource.first + count * withinResource) / positions.size
+        } else {
+            locations.totalProgression?.takeIf { it.isFinite() }
+                ?: locations.position?.let { (it - 1).toDouble() / positions.size } ?: 0.0
+        }
+        return fraction.coerceIn(0.0, 1.0)
+    }
+
+    fun progress(locator: Locator): Int {
+        val fraction = progressFraction(locator)
+        return (fraction * 100).roundToInt().coerceAtMost(if (fraction >= 1.0) 100 else 99)
+    }
+
+    fun locator(position: Int, chapter: Boolean = false): Locator? =
+        (if (chapter) chapters[position] else null) ?: positions.getOrNull(position - 1)
+
+    fun locatorForProgress(percent: Int): Locator {
+        val fraction = percent.coerceIn(0, 100) / 100.0
+        val offset = fraction * positions.size
+        val locator = positions[offset.toInt().coerceAtMost(positions.lastIndex)]
+        val resource = resourcePositions.getValue(locator.href)
+        if (locator.href in fixedResources) return locator
+        val size = resource.last - resource.first + 1
+        return locator.copyWithLocations(progression = ((offset - resource.first) / size).coerceIn(0.0, 1.0), totalProgression = fraction)
+    }
+
+    /** Where the file [locator] stands in begins. */
+    fun resourceStart(locator: Locator): Locator? = resourcePositions[locator.href]?.let { positions.getOrNull(it.first) }
+
+    fun restore(location: String?): Locator? =
+        location?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    fun speechIterator(start: Locator? = current): EpubSpeechIterator? =
+        publication.content(start)?.iterator()?.let { EpubSpeechIterator(publication, it) }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    suspend fun search(query: String): List<TextTarget> {
+        val iterator = publication.search(query) ?: return emptyList()
+        try {
+            val results = mutableListOf<TextTarget>()
+            val texts = HashMap<Url, SearchText?>()
+            while (results.size < READER_SEARCH_LIMIT) {
+                coroutineContext.ensureActive()
+                val batch = iterator.next().getOrElse { throw IOException(it.message) } ?: break
+                results += batch.locators.take(READER_SEARCH_LIMIT - results.size).map { locator ->
+                    val context = listOfNotNull(locator.text.before?.takeLast(42), locator.text.highlight, locator.text.after?.take(42))
+                        .joinToString("").trim().ifBlank { locator.title ?: query }
+                    TextTarget(locator.locations.position ?: 0, context, printedPlace(locator, texts).toJSON().toString())
+                }
+            }
+            return results
+        } finally {
+            iterator.close()
+        }
+    }
+
+    /**
+     * The place of a search result as the page can find it again: the search reads a chapter
+     * without its furigana, and the page holds them.
+     */
+    private suspend fun printedPlace(found: Locator, texts: MutableMap<Url, SearchText?>): Locator {
+        if (found.href !in texts) {
+            texts[found.href] = publication.get(found.href)?.let { resource ->
+                try {
+                    resource.read().getOrNull()?.decodeToString()
+                } finally {
+                    resource.close()
+                }
+            }?.let(::searchText)?.takeIf { it.aided }
+        }
+        val text = texts[found.href] ?: return found
+        val printed = text.printed(found.text.highlight ?: return found, found.locations.progression ?: return found)
+        return found.copy(text = printed ?: return found)
+    }
+
+    override fun close() = publication.close()
+
+    companion object {
+        @OptIn(ExperimentalReadiumApi::class)
+        private val searchWithoutAids = StringSearchService.createDefaultFactory(extractorFactory = SearchTextExtractorFactory())
+
+        suspend fun open(context: Context, uri: Uri): EpubDocument {
+            val url = uri.toAbsoluteUrl() ?: throw IOException("EPUB URI unavailable")
+            val offline = object : HttpClient {
+                override suspend fun stream(request: org.readium.r2.shared.util.http.HttpRequest) =
+                    Try.failure(HttpError.IO(IOException("Network resources are disabled")))
+            }
+            val asset = AssetRetriever(context.contentResolver, offline).retrieve(url)
+                .getOrElse { throw IOException(it.message) }
+            val gate = PageGate()
+            val publication = try {
+                PublicationOpener(EpubParser()).open(
+                    asset,
+                    allowUserInteraction = false,
+                    onCreatePublication = {
+                        hyphenatePages(gate)
+                        servicesBuilder.searchServiceFactory = searchWithoutAids
+                        // The positions are the same for an unchanged file: take them from its cache
+                        // instead of reading every chapter again.
+                        val keptPositions = EpubPositionsCache.forBook(
+                            context, uri, manifest.readingOrder.map { it.url().toString() },
+                        )
+                        if (keptPositions != null) {
+                            val enginePositions = servicesBuilder.positionsServiceFactory
+                            servicesBuilder.positionsServiceFactory = { services ->
+                                val engine = enginePositions?.invoke(services) as? PositionsService
+                                val cached = keptPositions.read()
+                                if (engine == null && cached == null) null
+                                else CachedPositionsService(engine, cached, keptPositions::write)
+                            }
+                        }
+                    },
+                )
+                    .getOrElse { throw IOException(it.message) }
+            } catch (error: Exception) {
+                asset.close()
+                throw error
+            }
+            try {
+                if (publication.isRestricted) throw IOException("EPUB is restricted")
+                val positions = publication.positions()
+                val flows = try {
+                    publication.writingFlows()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    WritingFlows()
+                }
+                if (positions.isEmpty()) throw IOException("EPUB has no reading positions")
+                val firstPosition = positions.asReversed().associateBy { it.href }
+                val chapterLinks = publication.tableOfContents.flatMap { it.withChildren() }.mapNotNull { link ->
+                    val locator = publication.locatorFromLink(link) ?: return@mapNotNull null
+                    val position = firstPosition[locator.href]?.locations?.position ?: return@mapNotNull null
+                    val label = link.title?.takeUnless { it.isBlank() } ?: return@mapNotNull null
+                    DocumentChapter(label, position) to locator
+                }
+                val timelineChapters = chapterLinks.distinctBy { it.first.page }
+                return EpubDocument(
+                    publication, positions, timelineChapters.associate { (chapter, locator) -> chapter.page to locator },
+                    chapterLinks.map { (chapter, locator) -> chapter.title to locator },
+                    DocumentTimeline(positions.size, timelineChapters.map { it.first }.sortedBy { it.page }, emptyList()),
+                    flows,
+                    gate,
+                )
+            } catch (error: Exception) {
+                publication.close()
+                throw error
+            }
+        }
+    }
+}
+
+
+private fun org.readium.r2.shared.publication.Link.withChildren(): List<org.readium.r2.shared.publication.Link> =
+    listOf(this) + children.flatMap { it.withChildren() }

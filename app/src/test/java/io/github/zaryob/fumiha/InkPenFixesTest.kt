@@ -1,4 +1,11 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.PdfInkMark
+import io.github.zaryob.fumiha.pdf.PdfTextLayout
+import io.github.zaryob.fumiha.pdf.PdfTextLine
+import io.github.zaryob.fumiha.pdf.PdfTextWord
+import io.github.zaryob.fumiha.pdf.snapMarkToPdfTextLines
+import io.github.zaryob.fumiha.pdf.subdivideParagraphBox
+import io.github.zaryob.fumiha.state.PageBox
 
 import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.state.DemoStroke

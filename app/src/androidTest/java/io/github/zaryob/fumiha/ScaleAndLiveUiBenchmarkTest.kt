@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.PdfViewport
 
 import android.content.Context
 import android.content.Intent
@@ -173,7 +175,7 @@ class ScaleAndLiveUiBenchmarkTest {
 
         // Measure raw Document render turn budget (< 300ms target) for PDF and CBZ
         runBlocking {
-            PdfDocument.open(context, pdfUri).use { doc ->
+            openPdfDocument(context, pdfUri).use { doc ->
                 val viewport = PdfViewport(1, 900, 1200, "fit", 1f, 0, 0)
                 val pdfRenderTimes = (1..6).map { page ->
                     val t0 = SystemClock.elapsedRealtime()

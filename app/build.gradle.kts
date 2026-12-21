@@ -122,6 +122,7 @@ dependencies {
     implementation(project(":data"))
     implementation(project(":engine"))
     implementation(project(":library"))
+    implementation(project(":pdf"))
     implementation(project(":reader"))
 
     val readiumVersion = "3.1.2"
@@ -133,12 +134,9 @@ dependencies {
     implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7")
     implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4.4")
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     // Runs the natural voice; only its 64-bit ARM library is packed, see packaging below.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
-    // Gives the words of a PDF before Android 15.
-    implementation("io.legere:pdfiumandroid:2.0.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")

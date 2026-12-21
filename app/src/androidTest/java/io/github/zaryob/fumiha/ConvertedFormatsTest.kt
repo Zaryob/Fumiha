@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.FixedPageDocument
+import io.github.zaryob.fumiha.pdf.PdfViewport
 
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4

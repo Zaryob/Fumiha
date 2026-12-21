@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.TextTarget
+import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import androidx.compose.foundation.background
@@ -114,7 +116,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                     color = Color.Black, fontWeight = FontWeight.Bold,
                 )
                 if (snapshot.canReturn) T(stringResource(R.string.tools_map_go_back), "bookMapReturn")
-                if (!snapshot.epub) T(stringResource(R.string.tools_pdf_browser), "pdfPreview:4")
+                if (!snapshot.epub) T(stringResource(PdfR.string.tools_pdf_browser), "pdfPreview:4")
             }
             BlackSlider(
                 visibleValue.toDouble(), start.toDouble(), end.toDouble(), 1.0,
@@ -153,7 +155,7 @@ internal fun BookMap(snapshot: BookMapSnapshot, dispatch: (String) -> Unit) {
                         else -> entry.label.ifBlank { stringResource(kind) }
                     }
                     val location = if (snapshot.epub) stringResource(R.string.tools_map_percent, (entry.progress * 100).roundToInt())
-                    else stringResource(R.string.tools_map_single_page, entry.page)
+                    else stringResource(PdfR.string.tools_map_single_page, entry.page)
                     Column(
                         Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { dispatch("bookMapEntry:$index") }
                             .padding(horizontal = 4.dp, vertical = 10.dp),

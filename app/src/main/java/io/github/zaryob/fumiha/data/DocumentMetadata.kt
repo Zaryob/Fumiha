@@ -15,13 +15,13 @@ import android.util.Xml
 import io.github.zaryob.fumiha.djvu.DjvuFile
 import io.github.zaryob.fumiha.openComicArchive
 import io.github.zaryob.fumiha.parseTextDocument
+import io.github.zaryob.fumiha.pdf.OpenPdf
 import kotlinx.coroutines.ensureActive
 import org.xmlpull.v1.XmlPullParser
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
@@ -222,21 +222,6 @@ internal class DocumentMetadata(private val resolver: ContentResolver, private v
     }
 }
 
-/** [stamp] tells one state of the file from another. */
-internal class OpenPdf(
-    val renderer: PdfRenderer, private val copy: File? = null, val stamp: String? = null,
-    /** The same file once more, for another reader of it. */
-    val reopen: () -> ParcelFileDescriptor? = { null },
-) : Closeable {
-    override fun close() {
-        try {
-            renderer.close()
-        } finally {
-            copy?.delete()
-        }
-    }
-}
-
 private const val THUMB_EDGE = 480
 private const val MAX_COPY_BYTES = 256L * 1024 * 1024
 
@@ -409,16 +394,4 @@ private fun FileInputStream.readUpTo(limit: Int): ByteArray {
         total += read
     }
     return if (total == limit) buffer else buffer.copyOf(total)
-}
-
-internal fun String.digest(): String {
-    val bytes = MessageDigest.getInstance("SHA-256").digest(toByteArray())
-    val hex = "0123456789abcdef"
-    return buildString(bytes.size * 2) {
-        for (byte in bytes) {
-            val value = byte.toInt() and 0xff
-            append(hex[value ushr 4])
-            append(hex[value and 15])
-        }
-    }
 }

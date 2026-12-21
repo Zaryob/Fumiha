@@ -1,4 +1,5 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.engine.TurkishHyphens
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

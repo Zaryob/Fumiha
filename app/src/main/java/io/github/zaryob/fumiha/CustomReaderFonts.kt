@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontStyle
@@ -22,6 +23,29 @@ internal data class CustomReaderFontFamily(val name: String, val faces: List<Cus
     fun encode(): String = JSONArray(faces.map { face ->
         JSONObject().put("path", face.path).put("weight", face.weight).put("italic", face.italic)
     }).toString()
+}
+
+/** The typeface a reflowed PDF page draws its text with, from the reader's font settings. */
+internal fun reflowTypeface(context: Context, fontKey: String, customPath: String, encodedFaces: String, weight: Int): Typeface {
+    val base = when (fontKey) {
+        "sans" -> Typeface.SANS_SERIF
+        "mono" -> Typeface.MONOSPACE
+        "accessible_dfa" -> runCatching {
+            Typeface.createFromAsset(context.assets, "readium/readium-css/fonts/AccessibleDfA.otf")
+        }.getOrElse { Typeface.SANS_SERIF }
+        "ia_duospace" -> runCatching {
+            Typeface.createFromAsset(context.assets, "readium/readium-css/fonts/iAWriterDuospace-Regular.ttf")
+        }.getOrElse { Typeface.MONOSPACE }
+        "dyslexic" -> runCatching {
+            Typeface.createFromAsset(context.assets, "readium/fonts/OpenDyslexic-Regular.otf")
+        }.getOrElse { Typeface.SANS_SERIF }
+        "custom" -> readCustomFontFaces(encodedFaces, customPath)
+            .filterNot { it.italic }
+            .minByOrNull { abs(it.weight - weight) }
+            ?.let { runCatching { Typeface.createFromFile(it.path) }.getOrNull() } ?: Typeface.SERIF
+        else -> Typeface.SERIF
+    }
+    return if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, weight, false) else base
 }
 
 internal fun readCustomFontFaces(raw: String, legacyPath: String): List<CustomReaderFontFace> {

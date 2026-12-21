@@ -1,4 +1,51 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.pageReadTo
+import io.github.zaryob.fumiha.pdf.findText
+import io.github.zaryob.fumiha.pdf.pdfViewport
+import io.github.zaryob.fumiha.pdf.rect
+import io.github.zaryob.fumiha.pdf.selectText
+import io.github.zaryob.fumiha.pdf.wordsUnder
+import io.github.zaryob.fumiha.pdf.FixedPageDocument
+import io.github.zaryob.fumiha.pdf.PdfAppearance
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.PdfFrame
+import io.github.zaryob.fumiha.pdf.PdfInkMark
+import io.github.zaryob.fumiha.pdf.PdfOcrOptions
+import io.github.zaryob.fumiha.pdf.PdfOcrPage
+import io.github.zaryob.fumiha.pdf.PdfPageTextReader
+import io.github.zaryob.fumiha.pdf.PdfReadingPosition
+import io.github.zaryob.fumiha.pdf.PdfReflow
+import io.github.zaryob.fumiha.pdf.PdfReflowState
+import io.github.zaryob.fumiha.pdf.PdfSpeechSentence
+import io.github.zaryob.fumiha.pdf.PdfSpreadSplit
+import io.github.zaryob.fumiha.pdf.PdfTextBlock
+import io.github.zaryob.fumiha.pdf.PdfTextLayout
+import io.github.zaryob.fumiha.pdf.PdfTextSnapshot
+import io.github.zaryob.fumiha.pdf.PdfTextWord
+import io.github.zaryob.fumiha.pdf.PdfViewport
+import io.github.zaryob.fumiha.pdf.READER_SEARCH_LIMIT
+import io.github.zaryob.fumiha.pdf.ReadingDocument
+import io.github.zaryob.fumiha.pdf.TextTarget
+import io.github.zaryob.fumiha.pdf.defaultPdfLayout
+import io.github.zaryob.fumiha.pdf.defaultPdfZoom
+import io.github.zaryob.fumiha.pdf.detectColumnRegions
+import io.github.zaryob.fumiha.pdf.nextVerticalStep
+import io.github.zaryob.fumiha.pdf.orderPdfText
+import io.github.zaryob.fumiha.pdf.parseEpubCircleHighlightStrokes
+import io.github.zaryob.fumiha.pdf.recognizedPages
+import io.github.zaryob.fumiha.pdf.snapCircleToPdfTextLines
+import io.github.zaryob.fumiha.pdf.snapMarkToPdfTextLines
+import io.github.zaryob.fumiha.pdf.writeInkPdf
+import io.github.zaryob.fumiha.pdf.writeReaderNotesPdf
+import io.github.zaryob.fumiha.pdf.writeStudyNotebookPdf
+import io.github.zaryob.fumiha.engine.SpeechProgress
+import io.github.zaryob.fumiha.engine.speechOffset
+import io.github.zaryob.fumiha.engine.speechPageTurns
+import io.github.zaryob.fumiha.engine.SpeechSegment
+import io.github.zaryob.fumiha.engine.SpokenNames
+import io.github.zaryob.fumiha.engine.spokenText
+import io.github.zaryob.fumiha.engine.sentenceStart
+import io.github.zaryob.fumiha.engine.speechSegments
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.library.BookOpening
@@ -2099,7 +2146,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             when (format) {
                 "md" -> stream.bufferedWriter().use { it.writeReaderNotesMarkdown(app, book, notes, options, chapters) }
                 "txt" -> stream.bufferedWriter().use { it.writeReaderNotesPlainText(app, book, notes, options, chapters) }
-                else -> writeReaderNotesPdf(app, book, notes, stream, options, chapters)
+                else -> writeReaderNotesPdf(
+                    app,
+                    book,
+                    app.getString(ReaderR.string.tools_annotations),
+                    pdfNoteEntries(app, book, notes, options, chapters),
+                    notes.text.takeIf { options.selectedIds == null },
+                    pdfInkSheets(app, notes, options),
+                    stream,
+                )
             }
         }
     }
@@ -2400,6 +2455,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         saved?.position ?: 1
                     }
                     is PagedTextDocument -> decodedPaged?.second ?: location?.toIntOrNull() ?: 1
+                    else -> location?.toIntOrNull() ?: 1
                 }
                 val page = when (opened) {
                     is FixedPageDocument -> focusTarget?.page?.takeIf { it > 0 } ?: resolvedCitationPage ?: previous
@@ -2413,6 +2469,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                             else -> previous
                         }
                     }
+                    else -> previous
                 }
                 currentLocation = location
                 queuedPosition = book.progress?.let { progress -> location?.let { ReadingPosition(it, progress) } }
@@ -2501,6 +2558,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             Place(page, pdf = PdfReadingPosition.decode(currentLocation)?.takeIf { it.page == page })
         }
         is PagedTextDocument -> state.i("r.page").let { page -> Place(page, offset = pagedVisualPages?.getOrNull(page - 1)?.first) }
+        else -> null
     }
 
     /** Keeps the place being left by a jump. Steps of one drag along the progress rail count as one. */
@@ -2986,6 +3044,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                         is PagedTextDocument -> book.search(query)
                         is DjvuDocument -> book.search(query)
                         is ComicDocument -> emptyList()
+                        else -> emptyList()
                     }
                 }
                 if (document !== book) return@launch
@@ -3655,7 +3714,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         dismissTool()
         state = state.update(
             "r.tool.mode" to "name", "r.tool.name" to name,
-            "r.tool.reading" to (names.reading(name, speechLocale()) ?: name),
+            "r.tool.reading" to (names.reading(name, speechLocale().toLanguageTag()) ?: name),
             "r.tool.nameOwn" to names.own.keys.any { it.equals(name, ignoreCase = true) },
         )
     }
@@ -5809,6 +5868,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             is EpubDocument -> currentLocation ?: return
             null -> return
+            else -> return
         }
         val saved = if (bookmarks.remove(page) == null) location.also { bookmarks[page] = it } else null
         write { repository.saveReaderAttachment(book, "bookmark", page.toString(), saved) }
@@ -6100,7 +6160,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             try {
                 val (source, folder) = scopeLocation(book)
                 val file = accessibleBookLocation(app, book, source, folder) ?: throw SecurityException()
-                withContext(Dispatchers.IO) { opened = PdfDocument.open(app, file.uri.toUri()) }
+                withContext(Dispatchers.IO) { opened = openPdfDocument(app, file.uri.toUri()) }
                 val pdf = checkNotNull(opened)
                 setComparison(pdf, book.title, 1)
                 opened = null

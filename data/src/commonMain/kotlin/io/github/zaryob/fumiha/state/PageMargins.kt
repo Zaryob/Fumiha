@@ -17,6 +17,9 @@ const val PAGE_MARGIN_LEGACY_EDGE = 28.0
 /** The largest top or bottom margin a flowing page may be given. */
 const val PAGE_MARGIN_VERTICAL_MAX = 64.0
 
+/** The side margin a flowing page starts with on a phone, in dp, so its lines stay comfortable. */
+const val PHONE_MARGIN_DEFAULT = 24.0
+
 /**
  * How much of [available] is left over above a whole number of [lineHeight] lines. Trimming it
  * from a page makes the page a whole number of lines tall, so its last line is never cut at the

@@ -5,12 +5,19 @@ import android.net.Uri
 import android.util.Log
 import io.github.zaryob.fumiha.convert.ConvertedBooks
 import io.github.zaryob.fumiha.convert.MobiDrmException
+import io.github.zaryob.fumiha.data.DocumentMetadata
 import io.github.zaryob.fumiha.engine.BookFormat
 import io.github.zaryob.fumiha.engine.DocumentEngine
+import io.github.zaryob.fumiha.pdf.PdfDocument
+import io.github.zaryob.fumiha.pdf.ReadingDocument
 import kotlinx.coroutines.CancellationException
 import java.io.File
 
 internal data class AndroidBookSource(val uri: Uri, val encoding: String?)
+
+/** Opens a PDF with the renderer the app reads fixed pages with. */
+internal suspend fun openPdfDocument(context: Context, uri: Uri): PdfDocument =
+    PdfDocument.open(context, uri, DocumentMetadata(context.contentResolver, context.cacheDir).openPdf(uri))
 
 internal class AndroidDocumentEngine(
     private val context: Context,
@@ -19,7 +26,7 @@ internal class AndroidDocumentEngine(
     private val converted = ConvertedBooks(File(context.cacheDir, "converted-books"))
 
     override suspend fun open(source: AndroidBookSource, format: BookFormat): ReadingDocument = when (format) {
-        BookFormat.PDF -> PdfDocument.open(context, source.uri)
+        BookFormat.PDF -> openPdfDocument(context, source.uri)
         BookFormat.EPUB -> EpubDocument.open(context, source.uri)
         BookFormat.CBZ, BookFormat.CBR -> ComicDocument.openFile(localCopy(source.uri), deleteOnClose = true)
         BookFormat.DJVU -> DjvuDocument.openFile(localCopy(source.uri), deleteOnClose = true)

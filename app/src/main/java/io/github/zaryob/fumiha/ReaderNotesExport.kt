@@ -1,4 +1,6 @@
 package io.github.zaryob.fumiha
+import io.github.zaryob.fumiha.pdf.TextTarget
+import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.state.inkSheetPage
 import android.content.Context
@@ -17,6 +19,8 @@ import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
 import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.reader.R as ReaderResources
+import io.github.zaryob.fumiha.pdf.PdfInkSheet
+import io.github.zaryob.fumiha.pdf.PdfNoteEntry
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,7 +70,7 @@ internal fun readerNoteHeading(
     val chapter = resource ?: chapterForPage(mark.target.page, chapters)
     val pageLabel = when {
         page == null -> null
-        format == BookFormat.PDF -> context.getString(R.string.tools_notes_export_page, page)
+        format == BookFormat.PDF -> context.getString(PdfR.string.tools_notes_export_page, page)
         else -> context.getString(R.string.tools_notes_export_position, page)
     }
     val time = formatExportTimestamp(mark.createdAt)
@@ -86,6 +90,39 @@ internal fun decodeInk(raw: String): List<DemoStroke> {
             dash = stroke.optString("dash").takeIf { it in shapeLineStyles }.orEmpty(),
             text = stroke.optString("text"))
     }
+}
+
+/** The annotations of a notes export, already named and in page order, as the PDF printer takes them. */
+internal fun pdfNoteEntries(
+    context: Context,
+    book: Book,
+    notes: ReaderNotes,
+    options: NotesExportOptions,
+    chapters: List<DocumentChapter>,
+): List<PdfNoteEntry> =
+    notes.annotations.mapNotNull { (id, raw) -> ReaderAnnotation.decode(id, raw) }
+        .filter { options.selectedIds?.contains(it.id) != false }
+        .sortedBy { it.target.page }
+        .map {
+            PdfNoteEntry(
+                heading = readerNoteHeading(context, book.format, it, chapters, options),
+                quote = it.target.text,
+                note = it.note,
+                ink = it.inkStrokes(),
+            )
+        }
+
+/** The handwriting a notes export prints after its text, labelled by page. */
+internal fun pdfInkSheets(context: Context, notes: ReaderNotes, options: NotesExportOptions): List<PdfInkSheet> {
+    if (options.selectedIds != null) return emptyList()
+    val pages = notes.ink.mapNotNull { (slot, raw) ->
+        slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to decodeInk(raw) }
+    }.filter { it.second.isNotEmpty() }.sortedBy { it.first }.map { (page, strokes) ->
+        val label = if (options.includePage) context.getString(PdfR.string.tools_notes_export_page, inkSheetPage(page)) else null
+        PdfInkSheet(label, strokes)
+    }
+    val notebook = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
+    return if (notebook.isEmpty()) pages else pages + PdfInkSheet(context.getString(PdfR.string.tools_notes_export_ink_notebook), notebook)
 }
 
 internal fun Appendable.writeReaderNotes(
@@ -128,7 +165,7 @@ internal fun Appendable.writeReaderNotes(
     }
 
     if (selected == null && notes.text.isNotBlank()) {
-        append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_notebook)), "</h2>\n")
+        append("<h2>", htmlEncode(context.getString(PdfR.string.tools_notes_export_notebook)), "</h2>\n")
         append("<p class=\"note\">", htmlEncode(notes.text), "</p>\n")
     }
 
@@ -137,13 +174,13 @@ internal fun Appendable.writeReaderNotes(
             slot.toIntOrNull()?.takeIf { it > 0 }?.let { it to raw }
         }.sortedBy { it.first }
         if (inkPages.isNotEmpty() || "notebook" in notes.ink) {
-            append("<h2>", htmlEncode(context.getString(R.string.tools_notes_export_ink)), "</h2>\n")
+            append("<h2>", htmlEncode(context.getString(PdfR.string.tools_notes_export_ink)), "</h2>\n")
             for ((page, raw) in inkPages) {
-                val label = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else ""
+                val label = if (options.includePage) context.getString(PdfR.string.tools_notes_export_page, inkSheetPage(page)) else ""
                 appendInk(label, decodeInk(raw))
             }
             notes.ink["notebook"]?.let {
-                appendInk(context.getString(R.string.tools_notes_export_ink_notebook), decodeInk(it))
+                appendInk(context.getString(PdfR.string.tools_notes_export_ink_notebook), decodeInk(it))
             }
         }
     }
@@ -183,7 +220,7 @@ internal fun Appendable.writeReaderNotesMarkdown(
         }
     }
     if (selected == null && notes.text.isNotBlank()) {
-        append("## ", context.getString(R.string.tools_notes_export_notebook), "\n\n")
+        append("## ", context.getString(PdfR.string.tools_notes_export_notebook), "\n\n")
         append(notes.text.trim(), "\n\n")
     }
     if (selected == null) {
@@ -192,9 +229,9 @@ internal fun Appendable.writeReaderNotesMarkdown(
         }.sortedBy { it.first }
         val notebookInk = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
         if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
-            append("## ", context.getString(R.string.tools_notes_export_ink), "\n\n")
+            append("## ", context.getString(PdfR.string.tools_notes_export_ink), "\n\n")
             for ((page, strokes) in inkPages) {
-                val label = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else ""
+                val label = if (options.includePage) context.getString(PdfR.string.tools_notes_export_page, inkSheetPage(page)) else ""
                 if (label.isNotBlank()) append("### ", label, "\n\n")
                 strokes.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
                     append(tb.text.trim(), "\n\n")
@@ -203,7 +240,7 @@ internal fun Appendable.writeReaderNotesMarkdown(
                 append("\n")
             }
             if (notebookInk.isNotEmpty()) {
-                val nbLabel = context.getString(R.string.tools_notes_export_ink_notebook)
+                val nbLabel = context.getString(PdfR.string.tools_notes_export_ink_notebook)
                 append("### ", nbLabel, "\n\n")
                 notebookInk.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
                     append(tb.text.trim(), "\n\n")
@@ -240,13 +277,13 @@ internal fun Appendable.writeReaderNotesPlainText(
             append("\"", mark.target.text.trim(), "\"\n")
             if (mark.note.isNotBlank()) append(mark.note.trim(), "\n")
             if (mark.inkStrokes().isNotEmpty()) {
-                append("[", context.getString(R.string.tools_notes_export_ink), "]\n")
+                append("[", context.getString(PdfR.string.tools_notes_export_ink), "]\n")
             }
             append("\n")
         }
     }
     if (selected == null && notes.text.isNotBlank()) {
-        append(context.getString(R.string.tools_notes_export_notebook), "\n\n")
+        append(context.getString(PdfR.string.tools_notes_export_notebook), "\n\n")
         append(notes.text.trim(), "\n\n")
     }
     if (selected == null) {
@@ -255,9 +292,9 @@ internal fun Appendable.writeReaderNotesPlainText(
         }.sortedBy { it.first }
         val notebookInk = notes.ink["notebook"]?.let(::decodeInk).orEmpty()
         if (inkPages.isNotEmpty() || notebookInk.isNotEmpty()) {
-            append(context.getString(R.string.tools_notes_export_ink), "\n\n")
+            append(context.getString(PdfR.string.tools_notes_export_ink), "\n\n")
             for ((page, strokes) in inkPages) {
-                val pagePart = if (options.includePage) context.getString(R.string.tools_notes_export_page, inkSheetPage(page)) else null
+                val pagePart = if (options.includePage) context.getString(PdfR.string.tools_notes_export_page, inkSheetPage(page)) else null
                 val countLabel = context.resources.getQuantityString(ReaderResources.plurals.tools_ink_strokes, strokes.size, strokes.size)
                 append("[", listOfNotNull(pagePart, countLabel).joinToString(" · "), "]\n")
                 strokes.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
@@ -266,7 +303,7 @@ internal fun Appendable.writeReaderNotesPlainText(
                 append("\n")
             }
             if (notebookInk.isNotEmpty()) {
-                val nbLabel = context.getString(R.string.tools_notes_export_ink_notebook)
+                val nbLabel = context.getString(PdfR.string.tools_notes_export_ink_notebook)
                 val countLabel = context.resources.getQuantityString(ReaderResources.plurals.tools_ink_strokes, notebookInk.size, notebookInk.size)
                 append("[", nbLabel, " · ", countLabel, "]\n")
                 notebookInk.filter { it.kind == "textbox" && it.text.isNotBlank() }.forEach { tb ->
@@ -280,7 +317,7 @@ internal fun Appendable.writeReaderNotesPlainText(
 
 internal fun readerNoteLocation(context: Context, format: BookFormat, target: TextTarget): String? {
     val page = target.page.takeIf { it > 0 }
-    if (format == BookFormat.PDF) return page?.let { context.getString(R.string.tools_notes_export_page, it) }
+    if (format == BookFormat.PDF) return page?.let { context.getString(PdfR.string.tools_notes_export_page, it) }
     val locator = target.locator?.let { runCatching { JSONObject(it) }.getOrNull() }
     val resource = locator?.optString("title")?.takeIf { it.isNotBlank() }
         ?: locator?.optString("href")?.takeIf { it.isNotBlank() }
