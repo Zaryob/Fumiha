@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 import com.onyx.android.sdk.api.device.brightness.BrightnessType
 import com.onyx.android.sdk.device.BaseDevice

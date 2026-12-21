@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -48,7 +48,7 @@ internal fun interpretOnyxBroadcast(
  * Listens for BOOX system notification shade, system floating-button menu, and screen-on events
  * so Fumiha pauses raw hardware stylus rendering cleanly whenever system chrome overlaps the page.
  */
-internal class OnyxSystemReceiver(
+class OnyxSystemReceiver(
     private val onEvent: (OnyxSystemEvent) -> Unit,
 ) : BroadcastReceiver() {
 

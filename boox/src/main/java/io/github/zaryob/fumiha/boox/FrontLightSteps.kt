@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 import com.onyx.android.sdk.api.device.brightness.BrightnessType
 import com.onyx.android.sdk.device.BaseDevice
@@ -10,4 +10,4 @@ internal fun frontLightProviderType(type: BrightnessType, warm: Boolean): Int? =
     BrightnessType.NONE -> null
 }
 
-internal data class FrontLightLevel(val index: Int, val maxIndex: Int)
+data class FrontLightLevel(val index: Int, val maxIndex: Int)

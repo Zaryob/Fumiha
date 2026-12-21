@@ -118,6 +118,7 @@ androidComponents.onVariants { variant ->
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    implementation(project(":boox"))
     implementation(project(":core-ui"))
     implementation(project(":data"))
     implementation(project(":engine"))
@@ -131,9 +132,6 @@ dependencies {
     // The EPUB engine already ships jsoup; the book converters use it to repair MOBI and FB2 markup.
     implementation("org.jsoup:jsoup:1.18.1")
     implementation("androidx.fragment:fragment-ktx:1.8.7")
-    implementation("com.onyx.android.sdk:onyxsdk-device:1.3.7")
-    implementation("com.onyx.android.sdk:onyxsdk-pen:1.5.4.4")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:4.3")
     implementation("com.google.mlkit:translate:17.0.3")
     // Runs the natural voice; only its 64-bit ARM library is packed, see packaging below.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")

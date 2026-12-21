@@ -1,10 +1,10 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 /**
  * The tools whose stroke the firmware cannot draw while the pen moves: shapes and the underline and
  * strike-through marks. The app takes the pen for them and draws them itself.
  */
-internal val PREVIEWED_PEN_TOOLS = setOf("shapes", "underline", "strike", "fill", "textbox")
+val PREVIEWED_PEN_TOOLS = setOf("shapes", "underline", "strike", "fill", "textbox")
 
 /**
  * Puts a stroke or shape the app draws under the pen on the panel quickly. The ordinary refresh of
@@ -13,7 +13,7 @@ internal val PREVIEWED_PEN_TOOLS = setOf("shapes", "underline", "strike", "fill"
  * at the pace the panel can take. When
  * the pen lifts the ordinary refresh comes back and that area is redrawn cleanly once.
  */
-internal class InkPreviewRepaint(
+class InkPreviewRepaint(
     private val boox: BooxDisplay,
     private val view: android.view.View,
 ) : io.github.zaryob.fumiha.reader.InkPreviewFrame {

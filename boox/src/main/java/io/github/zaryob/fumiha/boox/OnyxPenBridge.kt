@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -113,7 +113,7 @@ internal fun eraserTrackStyle(mode: String): Int =
 internal fun eraserTrackParams(style: Int, widthPx: Float): FloatArray =
     if (style == TouchHelper.STROKE_STYLE_DASH) floatArrayOf(5f) else floatArrayOf(widthPx, 0.5f, 0.1f)
 
-internal fun computeOnyxStrokeWidthPx(tool: String, widthDp: Float, density: Float): Float =
+fun computeOnyxStrokeWidthPx(tool: String, widthDp: Float, density: Float): Float =
     (widthDp * density).coerceIn(1f, 96f)
 
 internal fun computeStylusLimitAndExcludes(
@@ -137,7 +137,7 @@ internal fun projectOnyxSample(
         tilt?.second,
     )
 
-internal data class OnyxPenTarget(
+data class OnyxPenTarget(
     val book: Int,
     val page: Int,
     val projection: InkProjection,
@@ -757,7 +757,7 @@ internal class OnyxPenController(
     }
 }
 
-internal class OnyxPenSession(
+class OnyxPenSession(
     private val surfaceView: SurfaceView,
     private val booxDisplay: BooxDisplay,
     onStroke: (OnyxPenTarget, List<InkSample>, Boolean) -> Unit,

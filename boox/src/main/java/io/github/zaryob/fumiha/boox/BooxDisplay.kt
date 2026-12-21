@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 import android.content.Context
 import android.graphics.Rect
@@ -64,7 +64,7 @@ internal fun computeDisableAndExcludeBounds(
  * Adapter around Onyx BOOX hardware APIs (`EpdController`, `EpdDeviceManager`, `Device`,
  * `FrontLightController` / `BrightnessController`) following OnyxAndroidDemo guidelines.
  */
-internal class BooxDisplay private constructor(private val context: Context) {
+class BooxDisplay private constructor(private val context: Context) {
     // The firmware paints the stroke while the pen moves. The Note Air6 C used to be excluded
     // because it kept the previous brush after a tool change; the pen session now restarts raw
     // drawing on every style change, as the firmware's own reader does.

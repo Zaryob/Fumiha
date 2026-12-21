@@ -1,4 +1,4 @@
-package io.github.zaryob.fumiha
+package io.github.zaryob.fumiha.boox
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -23,7 +23,7 @@ import io.github.zaryob.fumiha.reader.NativeStrokeRenderer
  * firmware. Strokes saved without pressure and any engine failure fall back to the built-in
  * renderer.
  */
-internal class OnyxStrokeRenderer(
+class OnyxStrokeRenderer(
     private val maxPressure: Float,
     // The marker engine widens the band with pen pressure. That only matches what was drawn when
     // the firmware painted the live stroke; where the app paints it at a fixed width, the saved
