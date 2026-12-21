@@ -4861,10 +4861,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             default: .highlight
             }
             let color = colors.indices.contains(Int(row.colorIndex)) ? colors[Int(row.colorIndex)] : colors[0]
-            for box in row.boxes where box.count == 4 && box.allSatisfy(\.isFinite) {
-                let bounds = CGRect(x: crop.minX + box[0], y: crop.maxY - box[3],
-                                    width: box[2] - box[0], height: box[3] - box[1]).intersection(crop)
-                guard !bounds.isEmpty else { continue }
+            let pieces = row.boxes.filter { $0.count == 4 && $0.allSatisfy(\.isFinite) }.map { box in
+                CGRect(x: crop.minX + box[0], y: crop.maxY - box[3],
+                       width: box[2] - box[0], height: box[3] - box[1]).intersection(crop)
+            }
+            // Joined here too, so a mark saved word by word is drawn as one. Its note shows once.
+            for (index, bounds) in PDFTextTarget.joinedByLine(pieces).enumerated() {
                 let mark = PDFAnnotation(bounds: bounds, forType: kind, withProperties: nil)
                 mark.color = kind == .highlight ? color : .black
                 if kind == .ink {
@@ -4881,7 +4883,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     }
                     mark.add(path)
                 }
-                mark.contents = row.note
+                if index == 0, !row.note.isEmpty { mark.contents = row.note }
                 page.addAnnotation(mark)
                 pageMarks.append(mark)
             }

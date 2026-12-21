@@ -2097,6 +2097,19 @@ final class FumihaTests: XCTestCase {
     }
 
     /// Reading a book with a cover puts that cover on the now playing card.
+    func testAMarkOnAJustifiedLineIsOnePiece() {
+        let words = [CGRect(x: 10, y: 100, width: 20, height: 12), CGRect(x: 36, y: 100, width: 30, height: 12),
+                     CGRect(x: 71, y: 101, width: 25, height: 11), CGRect(x: 10, y: 84, width: 40, height: 12)]
+        XCTAssertEqual(PDFTextTarget.joinedByLine(words),
+                       [CGRect(x: 10, y: 100, width: 86, height: 12), CGRect(x: 10, y: 84, width: 40, height: 12)])
+        // The same height in the next column is another line.
+        let columns = [CGRect(x: 10, y: 100, width: 100, height: 12), CGRect(x: 150, y: 100, width: 100, height: 12)]
+        XCTAssertEqual(PDFTextTarget.joinedByLine(columns), columns)
+        // Lines that run downwards stay as they are.
+        let upright = [CGRect(x: 100, y: 50, width: 12, height: 200), CGRect(x: 60, y: 50, width: 12, height: 200)]
+        XCTAssertEqual(PDFTextTarget.joinedByLine(upright), upright)
+    }
+
     @MainActor
     func testReadingPublishesTheCoverToNowPlaying() async throws {
         let suiteName = "fumiha.test.artwork.\(UUID().uuidString)"
