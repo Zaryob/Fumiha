@@ -15,6 +15,7 @@ import io.github.zaryob.fumiha.notebook.pagesFromEntries as notebookPagesFromEnt
 import io.github.zaryob.fumiha.notebook.penStroke as notebookPenStroke
 import io.github.zaryob.fumiha.notebook.scrapPageItemCount as notebookScrapPageItemCount
 import io.github.zaryob.fumiha.notebook.scribbleErased as notebookScribbleErased
+import io.github.zaryob.fumiha.notebook.sketchOnlyPage as notebookSketchOnlyPage
 import io.github.zaryob.fumiha.notebook.withDuplicate as notebookWithDuplicate
 import io.github.zaryob.fumiha.notebook.withoutPage as notebookWithoutPage
 import io.github.zaryob.fumiha.notebook.StudyNoteEntry
@@ -56,6 +57,22 @@ fun decodeScrapPages(rows: List<Pair<Int, String>>): List<ScrapPage> = notebookD
 fun List<ScrapPage>.encodeNonEmptyPages(): List<Pair<Int, String>> = this.notebookEncodeNonEmptyPages()
 fun ScrapPage.encode(): String = this.notebookEncode()
 fun decodeScrapPage(raw: String): ScrapPage = notebookDecodeScrapPage(raw)
+
+/**
+ * A sketch as a page of its own, on paper like [lastPagePayload]. It never lands on a page that
+ * already holds ink; a caller saves it as the page after the notebook's last one.
+ */
+fun sketchPagePayload(inkPayload: String, lastPagePayload: String): String {
+    val template = lastPagePayload.takeIf { it.isNotBlank() }?.let { notebookDecodeScrapPage(it).template }
+    val entry = StudyNoteEntry(
+        id = "sketch",
+        notebookId = "",
+        kind = "ink",
+        inkPayload = inkPayload,
+        createdAt = 0,
+    )
+    return notebookSketchOnlyPage(entry, template).notebookEncode()
+}
 fun ScrapPage.erased(mode: String, radius: Float, sweep: List<Pair<Float, Float>>, newId: () -> String): ScrapPage =
     this.notebookErased(mode, radius, sweep, newId)
 fun ScrapPage.scribbleErased(

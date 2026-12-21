@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */; };
+		B9F297000000000000000010 /* NotebookWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F297000000000000000011 /* NotebookWindow.swift */; };
+		B9F297000000000000000012 /* NotebookWindowCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F297000000000000000013 /* NotebookWindowCoordinator.swift */; };
 		B9F300000000000000000001 /* ProfilePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F300000000000000000002 /* ProfilePhoto.swift */; };
 		AD393E89F1EFB70E84F63151 /* BookSpeaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */; };
 		EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B323F5911C2E189A442B06BC /* PDFTextSource.swift */; };
@@ -53,6 +55,7 @@
 		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
 		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
 		F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */; };
+		B9F297000000000000000014 /* NotebookWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F297000000000000000015 /* NotebookWindowTests.swift */; };
 		32BA4F4161A298701C177C98 /* FumihaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -133,6 +136,7 @@
 /* Begin PBXFileReference section */
 		A7F3C2D19E4B5A6C7D8E9F01 /* version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = version.xcconfig; path = ../version.xcconfig; sourceTree = SOURCE_ROOT; };
 		08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaTests.swift; sourceTree = "<group>"; };
+		B9F297000000000000000015 /* NotebookWindowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookWindowTests.swift; sourceTree = "<group>"; };
 		3ADD7A2E51DDFFF189FD9A1E /* FumihaUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaUITests.swift; sourceTree = "<group>"; };
 		249815DC50CF80FBD7E502BC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		4943E1A1807A9F65EBF24CC6 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -148,6 +152,8 @@
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6854EE8B0FE493C8FCE74E91 /* FumihaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FumihaIosBridge.swift; sourceTree = "<group>"; };
+		B9F297000000000000000011 /* NotebookWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookWindow.swift; sourceTree = "<group>"; };
+		B9F297000000000000000013 /* NotebookWindowCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotebookWindowCoordinator.swift; sourceTree = "<group>"; };
 		B9F300000000000000000002 /* ProfilePhoto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProfilePhoto.swift; sourceTree = "<group>"; };
 		EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookSpeaker.swift; sourceTree = "<group>"; };
 		B323F5911C2E189A442B06BC /* PDFTextSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PDFTextSource.swift; sourceTree = "<group>"; };
@@ -257,6 +263,8 @@
 				A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */,
 				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */,
+				B9F297000000000000000011 /* NotebookWindow.swift */,
+				B9F297000000000000000013 /* NotebookWindowCoordinator.swift */,
 				B9F300000000000000000002 /* ProfilePhoto.swift */,
 				EEEE6A92FDAB903DBD999109 /* BookSpeaker.swift */,
 				B323F5911C2E189A442B06BC /* PDFTextSource.swift */,
@@ -284,6 +292,7 @@
 			isa = PBXGroup;
 			children = (
 				08EE3DC98FBB59D7E73783E5 /* FumihaTests.swift */,
+				B9F297000000000000000015 /* NotebookWindowTests.swift */,
 			);
 			name = FumihaTests;
 			path = FumihaTests;
@@ -624,6 +633,8 @@
 				A1B2C3D4E5F60718293A5B01 /* ReadingPosition.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */,
+				B9F297000000000000000010 /* NotebookWindow.swift in Sources */,
+				B9F297000000000000000012 /* NotebookWindowCoordinator.swift in Sources */,
 				B9F300000000000000000001 /* ProfilePhoto.swift in Sources */,
 				AD393E89F1EFB70E84F63151 /* BookSpeaker.swift in Sources */,
 				EA26CD2DEA3455BD1E59E3BA /* PDFTextSource.swift in Sources */,
@@ -672,6 +683,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F4832F64FD716A0549442C1E /* FumihaTests.swift in Sources */,
+				B9F297000000000000000014 /* NotebookWindowTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

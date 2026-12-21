@@ -4,6 +4,17 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- A book in one window and its notebook in another: every scene after the first is a
+	     notebook window. A phone makes one scene and behaves as before. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+	</dict>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>io.github.zaryob.fumiha.notebook-window</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Fumiha uses your local network to browse the Calibre server you choose and to send books straight to your other devices on the same Wi-Fi.</string>
 	<key>NSBonjourServices</key>

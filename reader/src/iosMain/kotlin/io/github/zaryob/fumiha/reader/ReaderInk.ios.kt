@@ -512,6 +512,8 @@ private fun IosSimpleInkSurface(
     val currentOnStart by rememberUpdatedState(onStart)
     val currentOnCommit by rememberUpdatedState(onCommit)
     val penOnly by rememberUpdatedState(LocalPenOnlyDrawing.current)
+    // This window's own hover, read outside the draw lambda: two windows do not share one.
+    val pencilHover = LocalPencilHover.current
 
     LaunchedEffect(tool) {
         livePoints.clear()
@@ -590,7 +592,7 @@ private fun IosSimpleInkSurface(
             },
     ) {
         // A mark the width and colour of the pen shows where a hovering Pencil will write.
-        val hover = PencilSignals.hover
+        val hover = pencilHover?.hover
         if (hover != null && livePoints.isEmpty() && currentTool != "eraser") {
             val at = hover.position - surfaceOrigin
             if (at.x >= 0f && at.y >= 0f && at.x <= size.width && at.y <= size.height) {

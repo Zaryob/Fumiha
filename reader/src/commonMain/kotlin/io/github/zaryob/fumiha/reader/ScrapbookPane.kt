@@ -124,7 +124,10 @@ import kotlin.math.roundToInt
 
 /**
  * The notebook as a free page: quotes, typed text and handwriting sit wherever they were put.
- * [placement] is "full" as its own screen, "split" beside the book, or "overlay" over the reader.
+ * [placement] is "full" as its own screen, "split" beside the book, "overlay" over the reader, or
+ * "window" for a notebook that has a window of its own: there it has no way out and no other
+ * notebook to switch to, because the window's owner holds this one notebook until it is released.
+ * [canOpenWindow] adds "Open in a New Window" to the More menu where the system makes windows.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -134,6 +137,7 @@ fun ScrapbookPane(
     placement: String,
     modifier: Modifier,
     dispatch: (String) -> Unit,
+    canOpenWindow: Boolean = false,
 ) {
     if (placement == "source") {
         ScrapbookSourcePane(host, state, modifier, dispatch)
@@ -141,6 +145,13 @@ fun ScrapbookPane(
     }
     if (placement == "full" && state.b("notes.browse")) {
         NotebookShelf(host, state, modifier, dispatch)
+        return
+    }
+    // The notebook itself is owned by another window: the page here would be a second writer of
+    // the same pages, so it is not shown at all. This window keeps its own copy until it is brought
+    // back, and the button asks the owner to flush, release and hand it over.
+    if (placement != "window" && state.b("notes.elsewhere")) {
+        NotebookElsewherePane(state, placement, modifier, dispatch)
         return
     }
     val book = host.scrapbook
@@ -221,10 +232,17 @@ fun ScrapbookPane(
                     when (placement) {
                         "overlay" -> BarButton("back", stringResource(Res.string.scrap_back_to_book)) { dispatch("scrapClose") }
                         "full" -> BarButton("back", stringResource(Res.string.scrap_back)) { dispatch("back") }
+                        // A window of its own closes with the system's window control, not with a
+                        // button of ours; there is no other notebook to go to in it either.
+                        "window" -> Unit
                     }
                     Row(
                         Modifier.weight(1f).heightIn(min = 48.dp).testTag("scrapbook-title")
-                            .clickable(role = Role.Button) { layoutMenu = false; moreMenu = false; choosing = !choosing }.padding(horizontal = 10.dp),
+                            .then(
+                                if (placement == "window") Modifier
+                                else Modifier.clickable(role = Role.Button) { layoutMenu = false; moreMenu = false; choosing = !choosing }
+                            )
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -234,7 +252,7 @@ fun ScrapbookPane(
                             fontFamily = FontFamily.Serif, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Text(if (choosing) "⌃" else "⌄", color = Ink, fontSize = 18.sp)
+                        if (placement != "window") Text(if (choosing) "⌃" else "⌄", color = Ink, fontSize = 18.sp)
                     }
                     if (oneBar && pending == null) {
                         tools()
@@ -264,6 +282,14 @@ fun ScrapbookPane(
                             if (placement == "split") {
                                 SheetRow(stringResource(Res.string.scrap_layout)) { moreMenu = false; layoutMenu = true }
                                 SheetRow(stringResource(Res.string.scrap_full_screen)) { moreMenu = false; dispatch("notebookOpen") }
+                            }
+                            // Only where the system makes windows and the notebook already has a
+                            // page to show: a window on its own is not offered from inside one.
+                            if (canOpenWindow && placement != "window") {
+                                SheetRow(stringResource(Res.string.scrap_open_window), tag = "scrapbook-open-window") {
+                                    moreMenu = false
+                                    dispatch("notebookOpenWindow")
+                                }
                             }
                             SheetRow(stringResource(Res.string.scrap_export), last = true) { moreMenu = false; dispatch("exportStudyNote") }
                         }
@@ -1175,3 +1201,83 @@ private fun PagesOverview(
 }
 
 private val PAGE_THUMB_MIN = 120.dp
+
+/**
+ * What a window of its own shows before it knows which notebook it has, and what a restored window
+ * shows when its notebook was deleted. Only notebooks that still exist are offered.
+ */
+@Composable
+fun NotebookWindowChooser(state: UiState, modifier: Modifier, onPick: (String) -> Unit) {
+    val notebooks = state.studyNotebooks().sortedByDescending { it.updatedAt }
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp).testTag("notebook-window-chooser"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(Res.string.scrap_window_choose),
+            color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+            modifier = Modifier.testTag("notebook-window-choose-title"),
+        )
+        if (notebooks.isEmpty()) {
+            Text(stringResource(Res.string.scrap_notebook), color = InkSecondary, fontSize = 15.sp)
+            return@Column
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+            notebooks.forEach { notebook ->
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) { onPick(notebook.id) }
+                        .border(1.dp, Ink)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        notebook.title.ifEmpty { stringResource(Res.string.scrap_notebook) },
+                        color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (notebook.count > 0) Text("${notebook.count}", color = InkSecondary, fontSize = 13.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+/**
+ * What the main window shows in the notebook's place when the person asks for a notebook another
+ * window holds. A second writer here would lose strokes, so this one writes nothing; it says where
+ * the notebook is and offers the way to it, the way back, and the way to take it back.
+ */
+@Composable
+private fun NotebookElsewherePane(state: UiState, placement: String, modifier: Modifier, dispatch: (String) -> Unit) {
+    val title = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }?.title
+        ?: stringResource(Res.string.scrap_notebook)
+    Column(modifier.fillMaxSize().background(Paper).testTag("scrapbook-elsewhere")) {
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (placement) {
+                "overlay" -> BarButton("back", stringResource(Res.string.scrap_back_to_book)) { dispatch("scrapClose") }
+                else -> BarButton("back", stringResource(Res.string.scrap_back)) { dispatch("back") }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 440.dp).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(Res.string.scrap_open_elsewhere), color = InkSecondary, fontSize = 15.sp,
+                    textAlign = TextAlign.Center)
+                BarButton(null, stringResource(Res.string.scrap_show_window), text = true,
+                    modifier = Modifier.testTag("scrapbook-show-window")) { dispatch("notebookShowWindow") }
+                BarButton(null, stringResource(Res.string.scrap_bring_back), text = true, emphasized = true,
+                    modifier = Modifier.testTag("scrapbook-bring-back")) { dispatch("notebookBringBack") }
+            }
+        }
+    }
+}

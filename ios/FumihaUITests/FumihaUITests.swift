@@ -273,4 +273,48 @@ final class FumihaUITests: XCTestCase {
         print("PIXELS stroke ink before: \(inkBefore) after: \(inkAfter)")
         XCTAssertGreaterThan(inkAfter, inkBefore + 800, "stroke pixels after: \(inkAfter) before: \(inkBefore)")
     }
+
+    /// The notebook in a window of its own: the page is there in the second scene, the pen is
+    /// picked, and a finger drag leaves ink that the screenshot can see. The main window shows
+    /// the "open in another window" line instead of a second editable copy of the same page.
+    func testNotebookWindowDrawsAStrokeInItsOwnWindow() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-notebookWindowUITest", "-AppleLanguages", "(en)"]
+        app.launch()
+
+        let sheet = app.otherElements["scrapbook-sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 45), "notebook page in its own window")
+        // The main window is back on the book at full width: the notebook went to this window,
+        // where it is the only writer. Without that, the main scene showed an empty page with a
+        // message and no way back to the library or the book.
+        let readerPen = app.buttons["reader-pen-status"]
+        let readerPenPlain = app.buttons["reader-pen"]
+        XCTAssertTrue(
+            readerPen.waitForExistence(timeout: 20) || readerPenPlain.waitForExistence(timeout: 5),
+            "the main window shows the book"
+        )
+        XCTAssertFalse(app.otherElements["scrapbook-elsewhere"].exists,
+                       "no dead-end line in the main window")
+        sleep(1)
+        let penMode = app.buttons["scrapbook-mode-pen"]
+        XCTAssertTrue(penMode.waitForExistence(timeout: 10), "pen mode in the window")
+        penMode.tap()
+        sleep(1)
+
+        let page = sheet.frame.insetBy(dx: 90, dy: 36)
+        XCTAssertGreaterThan(page.width, 100)
+        XCTAssertGreaterThan(page.height, 100)
+        let before = app.screenshot().image
+        attach(app, "notebook-window-before")
+        let inkBefore = darkPixels(in: before, rect: page, below: 0.45)
+
+        sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+            .press(forDuration: 0.1, thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+        sleep(1)
+        let drawn = app.screenshot().image
+        attach(app, "notebook-window-stroke")
+        let inkAfter = darkPixels(in: drawn, rect: page, below: 0.45)
+        print("PIXELS notebook window stroke before: \(inkBefore) after: \(inkAfter)")
+        XCTAssertGreaterThan(inkAfter, inkBefore + 500, "stroke pixels after: \(inkAfter) before: \(inkBefore)")
+    }
 }

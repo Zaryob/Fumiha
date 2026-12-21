@@ -60,6 +60,96 @@ struct FumihaApp: App {
             }
             return bridge
         }
+        if ProcessInfo.processInfo.arguments.contains("-notebookWindowShot")
+            || ProcessInfo.processInfo.arguments.contains("-notebookWindowUITest")
+            || ProcessInfo.processInfo.arguments.contains("-f297BookShot")
+            || ProcessInfo.processInfo.arguments.contains("-f297LibraryShot")
+            || ProcessInfo.processInfo.arguments.contains("-f297AskedShot") {
+            let args = ProcessInfo.processInfo.arguments
+            let uiTest = args.contains("-notebookWindowUITest")
+            let fromLibrary = args.contains("-f297LibraryShot") || args.contains("-f297AskedShot")
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let store = BookStore(root: root.appending(path: "Books"))
+            let prefs = UserDefaults(suiteName: "FumihaNotebookWindowShots")!
+            prefs.removePersistentDomain(forName: "FumihaNotebookWindowShots")
+            let bridge = FumihaIosBridge(store: store, defaults: prefs)
+            Task { @MainActor in
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                let file = root.appending(path: "Reader.pdf")
+                try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 550)).writePDF(to: file) { ctx in
+                    ctx.beginPage()
+                    ("Ada yolunda" as NSString).draw(at: CGPoint(x: 24, y: 56),
+                        withAttributes: [.font: UIFont.boldSystemFont(ofSize: 24)])
+                    ("Sabahın ilk vapuru iskeleden ayrıldı.\nMartılar bir süre peşinden geldi." as NSString)
+                        .draw(in: CGRect(x: 24, y: 115, width: 272, height: 250),
+                              withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
+                }
+                _ = try await store.importPDF(from: file)
+                bridge.refreshCatalog()
+                for _ in 0..<100 where bridge.controller.currentState().books.isEmpty {
+                    try await Task.sleep(for: .milliseconds(30))
+                }
+                if let book = bridge.controller.currentState().books.first {
+                    bridge.controller.dispatch(action: "open:\(book.id)")
+                    let notebookId: String
+                    if fromLibrary {
+                        // Opened from the library: the notebook list first, then the notebook.
+                        notebookId = bridge.makeNotebookUITestFixture()
+                        bridge.controller.dispatch(action: "notesIndex")
+                        try await Task.sleep(for: .milliseconds(500))
+                        bridge.controller.dispatch(action: "noteOpen:\(notebookId)")
+                    } else {
+                        // Opened from the book: its notebook, side by side with the page.
+                        notebookId = ""
+                        bridge.controller.dispatch(action: "split:text")
+                    }
+                    // The window is the real one: the same request the More menu sends.
+                    try await Task.sleep(for: .milliseconds(900))
+                    bridge.openNotebookWindowForUITest()
+                    guard !uiTest else {
+                        // A device brings the new window forward by itself; the simulator test host
+                        // needs the same activation asked for, or the app falls to the home screen.
+                        try await Task.sleep(for: .seconds(1))
+                        (NotebookWindowCoordinator.shared.liveSessions().first as? NotebookWindowBridge)?.bringToFront()
+                        return
+                    }
+                    if !fromLibrary, !args.contains("-f297BookShot") {
+                        try await Task.sleep(for: .milliseconds(1_500))
+                        NotebookWindowCoordinator.shared.drawInShotWindows()
+                        try await Task.sleep(for: .milliseconds(2_000))
+                        NotebookWindowCoordinator.shared.drawInShotWindows()
+                    }
+                    // Long enough to photograph the notebook window, then the main one.
+                    try await Task.sleep(for: .milliseconds(1_500))
+                    bridge.activateMainSceneForUITest()
+                    if args.contains("-f297AskedShot") {
+                        // Asking for the same notebook in this window again: the plain line.
+                        try await Task.sleep(for: .milliseconds(1_200))
+                        bridge.controller.dispatch(action: "noteOpen:\(notebookId)")
+                    }
+                }
+            }
+            return bridge
+        }
+        if ProcessInfo.processInfo.arguments.contains("-notebookChooserShot") {
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let store = BookStore(root: root.appending(path: "Books"))
+            let prefs = UserDefaults(suiteName: "FumihaNotebookWindowShots")!
+            let bridge = FumihaIosBridge(store: store, defaults: prefs)
+            Task { @MainActor in
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                _ = try await store.importPDF(from: try Self.makeShotPDF(at: root))
+                bridge.refreshCatalog()
+                _ = bridge.makeNotebookUITestFixture()
+                try await Task.sleep(for: .milliseconds(600))
+                if let book = bridge.controller.currentState().books.first {
+                    bridge.controller.dispatch(action: "open:\(book.id)")
+                }
+                try await Task.sleep(for: .milliseconds(600))
+                bridge.openEmptyNotebookWindowForUITest()
+            }
+            return bridge
+        }
         if ProcessInfo.processInfo.arguments.contains("-notebookUITest") {
             let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
             let store = BookStore(root: root.appending(path: "Books"))
@@ -79,6 +169,20 @@ struct FumihaApp: App {
     }
 
     #if DEBUG
+    /// A short book for the multi-window screenshots.
+    @MainActor private static func makeShotPDF(at root: URL) throws -> URL {
+        let file = root.appending(path: "Reader.pdf")
+        try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 320, height: 550)).writePDF(to: file) { ctx in
+            ctx.beginPage()
+            ("Ada yolunda" as NSString).draw(at: CGPoint(x: 24, y: 56),
+                withAttributes: [.font: UIFont.boldSystemFont(ofSize: 24)])
+            ("Sabahın ilk vapuru iskeleden ayrıldı.\nMartılar bir süre peşinden geldi." as NSString)
+                .draw(in: CGRect(x: 24, y: 115, width: 272, height: 250),
+                      withAttributes: [.font: UIFont.systemFont(ofSize: 15)])
+        }
+        return file
+    }
+
     /// A flowing book for the gesture tests, laid out over several screens.
     @MainActor private static func writeSampleEPUB(to url: URL) throws {
         let container = """
@@ -134,9 +238,10 @@ struct FumihaApp: App {
     #endif
 
     var body: some Scene {
+        // The first scene is the main one; every later scene is a notebook window that shows one
+        // notebook and nothing else. Which is which is decided in SceneRoleRegistry, per scene.
         WindowGroup {
-            FumihaComposeView(bridge: bridge)
-                .background { DeviceTranslationHost(translator: bridge.translator) }
+            FumihaSceneRoot(bridge: bridge)
                 .onOpenURL { url in bridge.handleIncomingURL(url) }
                 .ignoresSafeArea()
                 .preferredColorScheme(.light)
@@ -144,7 +249,7 @@ struct FumihaApp: App {
     }
 }
 
-private struct FumihaComposeView: UIViewControllerRepresentable {
+struct FumihaComposeView: UIViewControllerRepresentable {
     let bridge: FumihaIosBridge
 
     func makeUIViewController(context: Context) -> UIViewController {

@@ -111,4 +111,9 @@
     <string name="scrap_pdf_notebook_failed">PDF deftere dönüştürülemedi</string>
     <string name="scrap_pdf_pick_page">Şablon yapılacak sayfayı seçin</string>
     <string name="scrap_no_recent_templates">Kullandığın şablonlar burada görünür.</string>
+    <string name="scrap_open_window">Yeni Pencerede Aç</string>
+    <string name="scrap_open_elsewhere">Bu defter başka bir pencerede açık.</string>
+    <string name="scrap_show_window">O Pencereyi Göster</string>
+    <string name="scrap_bring_back">Buraya Getir</string>
+    <string name="scrap_window_choose">Bir Defter Seç</string>
 </resources>

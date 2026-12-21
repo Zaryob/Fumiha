@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,23 +56,32 @@ internal enum class InkPhase { BEGIN, MOVE, PREDICT, END, CANCEL }
 
 /**
  * Where a Pencil hovers and how it is held: [altitude] is its angle above the glass, [azimuth] its
- * lean. The reader gets [position] in its own surface pixels; [PencilSignals] keeps it in window
+ * lean. The reader gets [position] in its own surface pixels; [PencilHoverState] keeps it in window
  * pixels, so a page can subtract its own place in the window.
  */
 internal data class PencilHover(val position: Offset, val altitude: Double, val azimuth: Double)
 
 /**
- * Where a hovering Pencil is over the app's view, in window pixels. A notebook page draws on a plain
- * Compose canvas, which must not have a UIKit view over it, so [PencilInteractionHost] publishes the
- * hover here and the page reads it beside its own pointer samples.
+ * Where a hovering Pencil is over one window's view, in that window's pixels. A notebook page draws
+ * on a plain Compose canvas, which must not have a UIKit view over it, so [PencilInteractionHost]
+ * publishes the hover here and the page reads it beside its own pointer samples.
+ *
+ * One of these belongs to each window, not to the app: two windows on an iPad share this process,
+ * and a hover measured in one window's pixels would draw at the wrong place in the other.
  *
  * Only the hover reaches a page this way. UIKit hands a touch's lean and barrel roll to the view
  * that takes the touch, and such a view would have to sit over the page; a notebook therefore keeps
  * its strokes flat and unrolled, as an older Pencil writes them.
  */
-internal object PencilSignals {
-    var hover by mutableStateOf<PencilHover?>(null)
+class PencilHoverState {
+    internal var hover by mutableStateOf<PencilHover?>(null)
 }
+
+/**
+ * The hover of the window whose Compose tree is being drawn; null outside [PencilInteractionHost].
+ * A window root provides one state to both its host and its pages.
+ */
+val LocalPencilHover = compositionLocalOf<PencilHoverState?> { null }
 
 /** Capture real Pencil samples without the interop delay for scroll views. Compose draws the same strokes as Android. */
 @Composable
@@ -100,11 +110,18 @@ internal fun PencilInput(
  * preference; [onAction] receives one of the `PENCIL_ACTION_*` names.
  */
 @Composable
-fun PencilInteractionHost(enabled: Boolean, onAction: (String) -> Unit) {
+fun PencilInteractionHost(
+    enabled: Boolean,
+    hoverState: PencilHoverState? = null,
+    onAction: (String) -> Unit,
+) {
     val viewController = LocalUIViewController.current
     val density = LocalDensity.current.density
     val delegate = remember { PencilInteractionDelegate() }
     val hoverTarget = remember { PencilHoverTarget() }
+    // Each window's host keeps its own hover; the pages under this provider read this one.
+    val localHover = LocalPencilHover.current
+    val state = hoverState ?: localHover ?: remember { PencilHoverState() }
     val currentOnAction by rememberUpdatedState(onAction)
     val currentDensity by rememberUpdatedState(density)
     SideEffect {
@@ -115,7 +132,7 @@ fun PencilInteractionHost(enabled: Boolean, onAction: (String) -> Unit) {
             // A mouse or trackpad pointer hovers at no height; only the Pencil gets the preview.
             val near = recognizer.zOffset > 0.0 &&
                 recognizer.state != UIGestureRecognizerStateEnded && recognizer.state != UIGestureRecognizerStateCancelled
-            PencilSignals.hover = if (!near) null else recognizer.locationInView(view).useContents {
+            state.hover = if (!near) null else recognizer.locationInView(view).useContents {
                 PencilHover(
                     Offset(x.toFloat() * currentDensity, y.toFloat() * currentDensity),
                     recognizer.altitudeAngle,
@@ -133,7 +150,7 @@ fun PencilInteractionHost(enabled: Boolean, onAction: (String) -> Unit) {
         onDispose {
             view.removeGestureRecognizer(hover)
             hoverTarget.onHover = {}
-            PencilSignals.hover = null
+            state.hover = null
         }
     }
     DisposableEffect(viewController, enabled) {

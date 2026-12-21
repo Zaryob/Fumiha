@@ -122,6 +122,8 @@ import io.github.zaryob.fumiha.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.reader.PdfOcrView
 import io.github.zaryob.fumiha.reader.PdfTextDialog
 import io.github.zaryob.fumiha.reader.PendingPdfTemplate
+import io.github.zaryob.fumiha.reader.LocalPencilHover
+import io.github.zaryob.fumiha.reader.PencilHoverState
 import io.github.zaryob.fumiha.reader.PencilInteractionHost
 import io.github.zaryob.fumiha.reader.PrototypeReader
 import io.github.zaryob.fumiha.reader.ReflowedText
@@ -161,6 +163,7 @@ import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -239,6 +242,8 @@ interface FumihaIosNotebookBackend {
     fun loadStudyPages(notebookId: String): List<IosStudyPageSnapshot>
     fun loadAllStudyPages(): List<IosStudyNotebookPagesSnapshot>
     fun loadLegacyStudyEntries(notebookId: String): List<IosStudyEntrySnapshot>
+    /** Throws when the store refused the write, so a failed save is never mistaken for a saved one. */
+    @Throws(Throwable::class)
     fun saveStudyPages(notebookId: String, pages: List<IosStudyPageSnapshot>)
     fun loadNotebookPagePosition(notebookId: String): Int
     fun saveNotebookPagePosition(notebookId: String, page: Int)
@@ -267,6 +272,17 @@ interface FumihaIosNotebookBackend {
 class FumihaIosController(private val platform: FumihaIosPlatform) {
     var state: UiState by mutableStateOf(initialIosState())
     var coverRevision: Long by mutableLongStateOf(0L)
+    /**
+     * Whether the notebook's More menu offers a window of its own. Set by the iOS host from the
+     * device and the system, so a phone never shows an entry that could not work; Android leaves it
+     * false and is unchanged.
+     */
+    var canOpenNotebookWindow: Boolean by mutableStateOf(false)
+    /**
+     * The notebook a window of its own shows. Empty in the main window and in a notebook window
+     * that still asks which notebook to open; the window's Swift session is its owner meanwhile.
+     */
+    internal var notebookWindowId: String by mutableStateOf("")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var notebookBackend: FumihaIosNotebookBackend? = null
@@ -406,7 +422,9 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         notebookHost.scrapbook.flush()
     }
 
-    fun scrapbookAddText(x: Float, y: Float, text: String) {
+    fun scrapbookAddText(x: Float, y: Float, text: String) = scrapbookAddText(x, y, text, flush = true)
+
+    fun scrapbookAddText(x: Float, y: Float, text: String, flush: Boolean) {
         val book = notebookHost.scrapbook
         if (!book.loaded) return
         val id = book.addText(x, y)
@@ -414,17 +432,26 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
             current.copy(items = current.items.map { if (it.id == id) it.copy(text = text) else it })
         }
         book.finishEditing()
-        book.flush()
+        if (flush) book.flush()
     }
 
-    fun scrapbookCommitPenStroke(tool: String, width: Float, color: String, pointsFlat: List<Float>) {
+    fun scrapbookCommitPenStroke(tool: String, width: Float, color: String, pointsFlat: List<Float>) =
+        scrapbookCommitPenStroke(tool, width, color, pointsFlat, flush = true)
+
+    fun scrapbookCommitPenStroke(
+        tool: String,
+        width: Float,
+        color: String,
+        pointsFlat: List<Float>,
+        flush: Boolean,
+    ) {
         val book = notebookHost.scrapbook
         if (!book.loaded || pointsFlat.size < 2) return
         val samples = pointsFlat.chunked(2).mapNotNull { pair ->
             if (pair.size == 2) io.github.zaryob.fumiha.engine.InkSample(pair[0], pair[1]) else null
         }
         book.commitPenStroke(samples, tool, width, color, eraseMode = null, scribbleErase = false)
-        book.flush()
+        if (flush) book.flush()
     }
 
     fun scrapbookDuplicatePage() {
@@ -477,6 +504,7 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 
     fun scrapbookLoaded(): Boolean = notebookHost.scrapbook.loaded
+    fun notebookWindowHasPendingQuote(): Boolean = notebookHost.scrapbook.pending != null
     fun scrapbookNotebookId(): String = notebookHost.scrapbook.notebookId
     fun scrapbookActivePageCount(): Int = notebookHost.scrapbook.pages.size
     fun scrapbookCurrentPageIndex(): Int = notebookHost.scrapbook.pageIndex
@@ -863,6 +891,86 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
             FumihaIosAppRoot(controller = this, platform = platform)
         }
     }
+
+    // MARK: - A notebook's own window
+
+    /**
+     * The Compose view for a window that shows one notebook and nothing else: no library, no
+     * reader, no shelf. Its Swift session owns the notebook; this side only draws it.
+     */
+    fun makeNotebookWindowViewController(): UIViewController = ComposeUIViewController {
+        // A window has no hinge of its own to follow and needs no cover-screen rule.
+        ProvideWindowLayout(fold = null, posture = WindowPosture.Flat, hasCoverScreen = false) {
+            FumihaIosNotebookWindowRoot(this)
+        }
+    }
+
+    fun hasNotebookWindowNotebook(): Boolean = notebookWindowId.isNotEmpty()
+
+    /**
+     * Opens [notebookId] in this window. The Swift session has already claimed it from the
+     * coordinator, so the pages come from the one shared database connection.
+     */
+    fun openNotebookWindow(notebookId: String) {
+        if (notebookId.isEmpty()) return
+        notebookWindowId = notebookId
+        openScrapbook(notebookId, reload = true)
+    }
+
+    /** Forgets the window's notebook, after its pages were saved or the notebook was deleted. */
+    fun closeNotebookWindow() {
+        notebookWindowId = ""
+        closeScrapbook()
+    }
+
+    /**
+     * Fills this window's state with the notebooks it can offer and the entries of its own
+     * notebook. Only the list and the active notebook matter here: no library is shown.
+     */
+    fun applyNotebookWindowState(
+        notebooks: List<IosStudyNotebookSnapshot>,
+        entries: List<IosStudyEntrySnapshot>,
+        activeId: String,
+    ) {
+        val open = notebooks.filter { it.deletedAt == 0L }
+        val binned = notebooks.filter { it.deletedAt != 0L }
+        val active = activeId.takeIf { id -> open.any { it.id == id } }
+        state = applyStudyNotebooks(
+            state = state,
+            active = open,
+            binned = binned,
+            entries = entries,
+            byBook = emptyMap(),
+            preferredActiveId = active,
+        ).update("notes.browse" to false, "notes.elsewhere" to false)
+    }
+
+    /**
+     * Saves what the window's notebook is holding and waits until the database has it. The sync, a
+     * backup and a restore read the store; they must not read it while a stroke is still in memory.
+     */
+    @Throws(Throwable::class)
+    suspend fun awaitNotebookWindowWrites() {
+        try {
+            flushScrapbook()
+            notebookHost.scrapbook.awaitWrites()
+        } catch (error: CancellationException) {
+            throw error
+        }
+    }
+
+    /** Drops unsaved changes, for a notebook deleted elsewhere: its window closes without saving. */
+    fun forgetNotebookWindowNotebook() {
+        val id = notebookWindowId
+        notebookWindowId = ""
+        if (id.isNotEmpty()) forgetScrapbook(notebookId = id)
+    }
+
+    /** The page a notebook window last showed, so the main bridge can keep it as a preference. */
+    fun notebookWindowPageIndex(): Int = notebookHost.scrapbook.pageIndex
+
+    /** How many pages the open notebook has in memory, so a sketch can go after every one of them. */
+    fun scrapbookPageCount(): Int = notebookHost.scrapbook.pages.size
 }
 
 internal data class IosPdfTextBlock(
@@ -908,30 +1016,23 @@ private fun FumihaIosAppRoot(
             }
         }
     }
+    // One Pencil hover per window: a second window on an iPad must not draw the first one's hover.
+    val pencilHover = remember { PencilHoverState() }
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,
         dispatch = controller::dispatch,
         motion = io.github.zaryob.fumiha.core.ui.motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
-        // The Apple Pencil's double tap and squeeze follow the system preference and reach the
-        // same pen state in the reader and in a notebook.
-        PencilInteractionHost(enabled = state.s("screen") == "reader") { action ->
-            when (action) {
-                PENCIL_ACTION_SWITCH_ERASER, PENCIL_ACTION_SWITCH_PREVIOUS -> {
-                    val target = pencilToolForAction(action, state.s("r.pen.tool"), state.s("r.pen.previous"))
-                    if (target != null) controller.dispatch("penTool:$target")
-                }
-                PENCIL_ACTION_SHOW_COLOR_PALETTE, PENCIL_ACTION_SHOW_CONTEXTUAL_PALETTE ->
-                    controller.dispatch("penPalette")
-                PENCIL_ACTION_SHOW_INK_ATTRIBUTES -> controller.dispatch("penAttributes")
-            }
-        }
         CompositionLocalProvider(
+            LocalPencilHover provides pencilHover,
             LocalCatalogCovers provides covers,
             LocalProfilePhoto provides profilePhoto,
             LocalNotebookPane provides { mod, placement ->
-                ScrapbookPane(controller.notebookHost, state, placement, mod, controller::dispatch)
+                ScrapbookPane(
+                    controller.notebookHost, state, placement, mod, controller::dispatch,
+                    canOpenWindow = controller.canOpenNotebookWindow,
+                )
             },
             LocalCustomTemplateImageBitmap provides { id ->
                 controller.notebookHost.customTemplateBitmap(id)
@@ -944,6 +1045,19 @@ private fun FumihaIosAppRoot(
                 )
             },
         ) {
+            // The Apple Pencil's double tap and squeeze follow the system preference and reach the
+            // same pen state in the reader and in a notebook.
+            PencilInteractionHost(enabled = state.s("screen") == "reader", hoverState = pencilHover) { action ->
+                when (action) {
+                    PENCIL_ACTION_SWITCH_ERASER, PENCIL_ACTION_SWITCH_PREVIOUS -> {
+                        val target = pencilToolForAction(action, state.s("r.pen.tool"), state.s("r.pen.previous"))
+                        if (target != null) controller.dispatch("penTool:$target")
+                    }
+                    PENCIL_ACTION_SHOW_COLOR_PALETTE, PENCIL_ACTION_SHOW_CONTEXTUAL_PALETTE ->
+                        controller.dispatch("penPalette")
+                    PENCIL_ACTION_SHOW_INK_ATTRIBUTES -> controller.dispatch("penAttributes")
+                }
+            }
             Box(
                 Modifier
                     .fillMaxSize()

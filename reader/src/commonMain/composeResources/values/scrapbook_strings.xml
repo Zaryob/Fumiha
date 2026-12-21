@@ -111,4 +111,9 @@
     <string name="scrap_pdf_notebook_failed">The PDF could not be made into a notebook</string>
     <string name="scrap_pdf_pick_page">Choose the page to use as a template</string>
     <string name="scrap_no_recent_templates">Templates you use will appear here.</string>
+    <string name="scrap_open_window">Open in a New Window</string>
+    <string name="scrap_open_elsewhere">This notebook is open in another window.</string>
+    <string name="scrap_show_window">Show That Window</string>
+    <string name="scrap_bring_back">Bring It Back Here</string>
+    <string name="scrap_window_choose">Choose a Notebook</string>
 </resources>

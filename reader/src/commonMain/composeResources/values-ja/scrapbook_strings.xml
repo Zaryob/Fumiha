@@ -108,4 +108,9 @@
     <string name="scrap_pdf_notebook_failed">PDFをノートにできませんでした</string>
     <string name="scrap_pdf_pick_page">テンプレートとして使うページを選んでください</string>
     <string name="scrap_no_recent_templates">使用したテンプレートがここに表示されます。</string>
+    <string name="scrap_open_window">新しいウィンドウで開く</string>
+    <string name="scrap_open_elsewhere">このノートは別のウィンドウで開いています。</string>
+    <string name="scrap_show_window">そのウィンドウを表示</string>
+    <string name="scrap_bring_back">ここに戻す</string>
+    <string name="scrap_window_choose">ノートを選択</string>
 </resources>

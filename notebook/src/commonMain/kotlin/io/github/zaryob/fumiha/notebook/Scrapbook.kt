@@ -375,6 +375,25 @@ fun appendEntryToPages(existing: List<ScrapPage>, entry: StudyNoteEntry): Pair<L
     return pages to pages.lastIndex
 }
 
+/**
+ * A page of its own holding only [entry]'s drawing, on paper like [template]. Nothing already on
+ * the notebook's pages is touched, so a sketch never lands on top of ink.
+ */
+fun sketchOnlyPage(entry: StudyNoteEntry, template: String?): ScrapPage {
+    val page = ScrapPage(template = template?.takeUnless(::isCoverTemplateId))
+    val ink = entryParts(entry).third
+    if (ink.isEmpty()) return page
+    val inkWidth = (ink.maxOf { it.right } - ink.minOf { it.left }).coerceIn(1f, SCRAP_CONTENT)
+    val drawingHeight = ink.maxOf { it.bottom } + SCRAP_GAP
+    val spot = page.firstFreeSpot(inkWidth, drawingHeight) ?: (SCRAP_MARGIN to SCRAP_MARGIN)
+    val moved = ink.map { stroke ->
+        stroke.copy(points = stroke.points.map { (px, py) ->
+            (px + spot.first).coerceIn(0f, page.width) to (py + spot.second).coerceIn(0f, page.height)
+        })
+    }
+    return page.copy(strokes = moved)
+}
+
 private data class RawLegacyStroke(val width: Float, val color: String, val points: List<Pair<Float, Float>>, val aspect: Float)
 
 private fun legacyStrokes(entry: StudyNoteEntry): List<ScrapStroke> {

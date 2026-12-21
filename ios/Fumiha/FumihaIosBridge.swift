@@ -64,9 +64,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case relinkFile
     }
 
-    private let store: BookStore
+    // Shared with notebook windows: one BookStore is one database connection, not two.
+    let store: BookStore
     private let defaults: UserDefaults
-    private let customTemplateStore: IosCustomPaperTemplateStore
+    let customTemplateStore: IosCustomPaperTemplateStore
     private(set) lazy var controller = FumihaIosController(platform: Platform(self))
     // Keeps the hosting controller alive for as long as the bridge, so its layout callbacks keep
     // reporting the window's reserved regions.
@@ -237,6 +238,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         self.speaker = BookSpeaker(defaults: defaults)
         self.dictionaryStore = DictionaryStore(root: store.root)
         super.init()
+        NotebookWindowCoordinator.shared.registerMain(self)
+        // A notebook gets its own window only where the system makes one; a phone never offers it.
+        controller.canOpenNotebookWindow = UIDevice.current.userInterfaceIdiom == .pad
+            && UIApplication.shared.supportsMultipleScenes
         loadSpokenNames()
         restorePreferences()
         syncSpokenNameEntries()
@@ -287,6 +292,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     func makeViewController() -> UIViewController {
+        // One Compose view for the main window, reused when the scene comes back. A second
+        // ComposeUIViewController over the same controller would block in its first layout, and
+        // one UIView can never be in two windows anyway.
+        if let windowHost { return windowHost }
         let host = FumihaWindowHostController(content: controller.makeViewController(), controller: controller)
         windowHost = host
         return host
@@ -589,9 +598,290 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let resolvedActive = next.s(path: "notes.active", default: "")
         if !resolvedActive.isEmpty &&
             (!next.b(path: "notes.browse", default: true) || next.s(path: "r.split", default: "") == "text" || next.b(path: "r.scrap.full", default: false)) {
-            controller.openScrapbook(notebookId: resolvedActive, reload: false)
+            openNotebookInMain(resolvedActive, reload: false)
         }
         scheduleWidgetSnapshotSync(immediate: false)
+    }
+
+    // MARK: - Notebook windows
+
+    /// "Open in a New Window". The notebook is flushed here and let go before the window loads it;
+    /// the reservation keeps this window from opening it again while the scene is being made. The
+    /// main window then returns to its book at full width, or to the notebook list when the person
+    /// opened the window from the library.
+    private func openNotebookWindowFromMain() async {
+        guard controller.canOpenNotebookWindow else { return }
+        let id = controller.currentState().s(path: "notes.active", default: "")
+        guard !id.isEmpty else { return }
+        if let owner = NotebookWindowCoordinator.shared.owner(id) {
+            owner.bringToFront()
+            return
+        }
+        guard await releaseNotebookForWindow(id) else {
+            reportSaveFailure()
+            return
+        }
+        guard NotebookWindowCoordinator.shared.reserve(id) else { return }
+        // Reserving marks it taken; the main window is not showing its place, so no line here.
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+            state: controller.currentState(),
+            updates: ["notes.elsewhere": false]
+        ))
+        requestNotebookScene(id)
+    }
+
+    /// The main window lets go of a notebook another window is about to take. Its last save must be
+    /// in the store first; then its notebook page closes and the window shows the book at full
+    /// width, or the notebook list when it came from the library. False when that save failed.
+    func releaseNotebookForWindow(_ notebookId: String) async -> Bool {
+        let state = controller.currentState()
+        let holds = controller.scrapbookNotebookId() == notebookId
+        if holds {
+            guard await flushScrapbookAndWait() else { return false }
+            controller.closeScrapbook()
+            // A stroke drawn while that save ran is written by the close; wait for it too, or the
+            // window would load the page without it.
+            guard await flushScrapbookAndWait() else {
+                openNotebookInMain(notebookId, reload: false)
+                return false
+            }
+        }
+        var updates: [String: Any] = ["notes.elsewhere": false]
+        if holds {
+            updates["r.scrap.full"] = false
+            if state.s(path: "screen", default: "") == "notes" {
+                // Opened from the library: the notebook list is where this window belongs now.
+                updates["notes.browse"] = true
+            } else if state.s(path: "r.split", default: "") == "text" {
+                // Opened from the book: the page takes the width the notebook was using.
+                updates["r.split"] = NSNull()
+            }
+        }
+        if holds || controller.currentState().s(path: "notes.active", default: "") == notebookId
+            || state.s(path: "notes.active", default: "") == notebookId {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: controller.currentState(), updates: updates
+            ))
+        }
+        return true
+    }
+
+    /// The writes the coordinator held for a window that never came: this window does them itself.
+    func applyNotebookWrites(_ notebookId: String, _ writes: [NotebookWrite]) {
+        guard let db = try? store.database() else { return }
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        for write in writes {
+            switch write {
+            case let .quote(quote):
+                openNotebookInMain(notebookId, reload: false)
+                controller.stageScrapQuote(
+                    id: quote.id,
+                    text: quote.text,
+                    bookKey: quote.bookKey,
+                    bookTitle: quote.bookTitle,
+                    page: quote.page,
+                    location: quote.location,
+                    pageLabel: quote.pageLabel
+                )
+            case let .addEntry(row, sketchInk):
+                try? db.saveStudyEntry(row)
+                if let sketchInk { saveSketchPage(notebookId: row.notebookId, sketchInk: sketchInk, nowMs: nowMs) }
+            case let .updateEntry(row):
+                try? db.saveStudyEntry(row)
+            case let .deleteEntry(entryId, _):
+                try? db.deleteStudyEntry(id: entryId)
+            case let .reorderEntries(id, orderedIds):
+                try? db.reorderStudyEntries(notebookId: id, orderedIds: orderedIds)
+            case let .rename(title):
+                try? db.renameStudyNotebook(id: notebookId, title: title, updatedAt: nowMs)
+            case let .template(template):
+                controller.reduceAction(action: "noteTemplate:\(template)")
+                try? db.updateStudyNotebookTemplate(id: notebookId, template: template, updatedAt: nowMs)
+            case let .cover(cover):
+                try? db.updateStudyNotebookCover(id: notebookId, cover: cover, updatedAt: nowMs)
+            case let .relinkPages(oldKey, newKey, newTitle, entryId):
+                relinkScrapPages(notebookId: notebookId, oldKey: oldKey, newKey: newKey, newTitle: newTitle, entryId: entryId, nowMs: nowMs)
+            }
+        }
+        refreshStudyNotebooks()
+    }
+
+    /// Rewrites this window's stored pages for a book that moved, after flushing what it holds.
+    private func relinkScrapPages(notebookId: String, oldKey: String, newKey: String, newTitle: String, entryId: String?, nowMs: Int64) {
+        guard let db = try? store.database() else { return }
+        controller.flushScrapbook()
+        let pages = (try? db.studyPages(notebookId: notebookId)) ?? []
+        let updated: [(page: Int, payload: String)] = pages.compactMap { row in
+            guard let nextPayload = FumihaIosRootKt.relinkScrapPagesPayload(
+                payload: row.payload,
+                oldKey: oldKey,
+                newKey: newKey,
+                newTitle: newTitle,
+                entryId: entryId ?? ""
+            ) else { return nil }
+            return (page: row.page, payload: nextPayload)
+        }
+        if !updated.isEmpty {
+            try? db.saveStudyPages(notebookId: notebookId, pages: updated, updatedAt: nowMs)
+        }
+        if controller.scrapbookNotebookId() == notebookId {
+            controller.openScrapbook(notebookId: notebookId, reload: true)
+        }
+    }
+
+    /// A sketch on a page of its own after every page already there; never on top of ink.
+    private func saveSketchPage(notebookId: String, sketchInk: String, nowMs: Int64) {
+        guard !notebookId.isEmpty, let db = try? store.database() else { return }
+        let stored = (try? db.studyPages(notebookId: notebookId)) ?? []
+        let afterStored = (stored.map(\.page).max() ?? -1) + 1
+        let inMemory = controller.scrapbookNotebookId() == notebookId ? Int(controller.scrapbookPageCount()) : 0
+        let index = max(afterStored, inMemory)
+        let lastPayload = stored.first { $0.page == index - 1 }?.payload ?? ""
+        let payload = NotebookCompatKt.sketchPagePayload(inkPayload: sketchInk, lastPagePayload: lastPayload)
+        try? db.saveStudyPage(CatalogStudyPage(notebookId: notebookId, page: index, payload: payload, updatedAt: nowMs))
+        if controller.scrapbookNotebookId() == notebookId {
+            controller.openScrapbook(notebookId: notebookId, reload: true)
+        }
+    }
+
+    /// Asks the system for one more scene; the first scene is the main one and is never asked for.
+    private func requestNotebookScene(_ notebookId: String) {
+        let activity = NSUserActivity(activityType: NotebookWindowBridge.activityType)
+        activity.title = String(localized: "Notebook")
+        activity.userInfo = ["notebookId": notebookId]
+        activity.targetContentIdentifier = "notebook:\(notebookId)"
+        activity.isEligibleForHandoff = false
+        activity.isEligibleForSearch = false
+        activity.isEligibleForPrediction = false
+        let options = UIScene.ActivationRequestOptions()
+        options.requestingScene = windowHost?.view.window?.windowScene
+        UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: options) { [weak self] _ in
+            NotebookWindowCoordinator.shared.releaseReservation(notebookId)
+            self?.notebookOwnershipChanged()
+        }
+    }
+
+    #if DEBUG
+    /// The screenshots and UI tests ask for a window exactly as the More menu does.
+    func openNotebookWindowForUITest() {
+        Task { @MainActor [weak self] in
+            await self?.openNotebookWindowFromMain()
+        }
+    }
+
+    /// Brings the main window forward for the screenshots, as tapping its window would.
+    func activateMainSceneForUITest() {
+        if let scene = SceneRoleRegistry.shared.mainScene() {
+            UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil, errorHandler: nil)
+        }
+    }
+
+    /// A window the system's "+" makes: no notebook chosen yet, so it asks which one to open.
+    func openEmptyNotebookWindowForUITest() {
+        let activity = NSUserActivity(activityType: NotebookWindowBridge.activityType)
+        activity.userInfo = [:]
+        activity.isEligibleForHandoff = false
+        activity.isEligibleForSearch = false
+        activity.isEligibleForPrediction = false
+        let options = UIScene.ActivationRequestOptions()
+        options.requestingScene = windowHost?.view.window?.windowScene
+        UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: options, errorHandler: nil)
+    }
+    #endif
+
+    private func flushScrapbookAndWait() async -> Bool {
+        await withCheckedContinuation { continuation in
+            controller.awaitNotebookWindowWrites { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    /// Says, over this window, that a notebook page could not be saved and so did not change hands.
+    private func reportSaveFailure() {
+        guard let presenter = topViewController() else { return }
+        if presenter is UIAlertController { return }
+        let alert = UIAlertController(
+            title: String(localized: "Notebook"),
+            message: String(localized: "The notebook page could not be saved."),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+        presenter.present(alert, animated: true)
+    }
+
+    /// Called by the coordinator whenever a notebook changes hands, so the main window shows the
+    /// short "open in another window" line exactly when one owns the notebook it is showing.
+    func notebookOwnershipChanged() {
+        let state = controller.currentState()
+        let active = state.s(path: "notes.active", default: "")
+        let taken = !active.isEmpty && NotebookWindowCoordinator.shared.isTaken(active)
+        if state.b(path: "notes.elsewhere", default: false) != taken {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: state,
+                updates: ["notes.elsewhere": taken]
+            ))
+        }
+    }
+
+    /// "Bring It Back Here" finished on the window's side: open the notebook here from the store.
+    func adoptNotebookFromWindow(_ notebookId: String) {
+        NotebookWindowCoordinator.shared.releaseReservation(notebookId)
+        let state = controller.currentState()
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+            "notes.active": notebookId,
+            "notes.elsewhere": false,
+        ]))
+        controller.reduceAction(action: "noteOpen:\(notebookId)")
+        refreshStudyNotebooks(preferredActiveId: notebookId)
+        openNotebookInMain(notebookId, reload: true)
+        if let scene = SceneRoleRegistry.shared.mainScene() {
+            UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil, errorHandler: nil)
+        }
+    }
+
+    /// A notebook window closed: its page position is a preference, and preferences live here.
+    func rememberNotebookPage(_ notebookId: String, page: Int) {
+        guard !notebookId.isEmpty else { return }
+        defaults.set(page, forKey: "notes.page.\(notebookId)")
+    }
+
+    /// A notebook window asked to delete a custom template; clearing files is the main window's work.
+    func deleteCustomTemplateFromWindow(id: String) {
+        customTemplateStore.delete(id: id)
+        controller.refreshCustomTemplates()
+    }
+
+    /// A quote's book opens in the main window, which owns the reader and its position.
+    func openScrapSourceFromNotebookWindow(bookKey: String, bookTitle: String, page: Int) {
+        openScrapSourceInReader(bookKey: bookKey, bookTitle: bookTitle, page: page)
+        if let scene = SceneRoleRegistry.shared.mainScene() {
+            UIApplication.shared.requestSceneSessionActivation(scene.session, userActivity: nil, options: nil, errorHandler: nil)
+        }
+    }
+
+    /// Opens a notebook here unless a notebook window owns it. Then this window shows a short line
+    /// saying so instead of a second, editable copy of the same pages: two writers would lose ink.
+    private func openNotebookInMain(_ notebookId: String, reload: Bool = false) {
+        guard !notebookId.isEmpty else { return }
+        let state = controller.currentState()
+        if NotebookWindowCoordinator.shared.isTaken(notebookId) {
+            if controller.scrapbookNotebookId() == notebookId { controller.closeScrapbook() }
+            if !state.b(path: "notes.elsewhere", default: false)
+                || state.s(path: "notes.active", default: "") != notebookId {
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "notes.active": notebookId,
+                    "notes.elsewhere": true,
+                ]))
+            }
+            return
+        }
+        if state.b(path: "notes.elsewhere", default: false) {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(
+                state: state, updates: ["notes.elsewhere": false]
+            ))
+        }
+        controller.openScrapbook(notebookId: notebookId, reload: reload)
     }
 
     private func scheduleWidgetSnapshotSync(immediate: Bool) {
@@ -798,6 +1088,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             defer { syncing = false }
             // Read on the main thread, where the profile lives; plain values cross to the sync.
             let sent = syncedProfile(from: controller.currentState())
+            // A window's wet stroke is saved before the store is read, so the merge sees it.
+            await NotebookWindowCoordinator.shared.flushAll()
             do {
                 let brought = try await Task.detached(priority: .utility) {
                     let local = try store.syncState(profile: sent?.kotlin)
@@ -809,6 +1101,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 // The profile saved later on another device takes this one's place, photo and all.
                 applySyncedProfile(brought, sent: sent)
                 refreshCatalog()
+                // A stroke drawn during the sync was flushed before this reload, so it stays.
+                await NotebookWindowCoordinator.shared.reloadAll()
                 if !quiet { showMessage(String(localized: "Synced with iCloud")) }
             } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
                 // Said even on the quiet syncs: this one cannot sync until it is updated.
@@ -832,6 +1126,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         Task { @MainActor in
             defer { syncing = false }
             let sent = syncedProfile(from: controller.currentState())
+            await NotebookWindowCoordinator.shared.flushAll()
             do {
                 let brought = try await Task.detached(priority: .utility) {
                     let local = try store.syncState(profile: sent?.kotlin)
@@ -842,6 +1137,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }.value
                 applySyncedProfile(brought, sent: sent)
                 refreshCatalog()
+                await NotebookWindowCoordinator.shared.reloadAll()
                 if !quiet { showMessage(String(localized: "Synced with Google Drive")) }
             } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
                 showMessage(String(localized: "Fumiha cannot read the copy in Google Drive; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed."))
@@ -1599,6 +1895,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
             return true
 
+        case "notebookOpenWindow":
+            Task { @MainActor [weak self] in
+                await self?.openNotebookWindowFromMain()
+            }
+            return true
+
+        case "notebookShowWindow":
+            let showId = state.s(path: "notes.active", default: "")
+            if !showId.isEmpty { NotebookWindowCoordinator.shared.owner(showId)?.bringToFront() }
+            return true
+
+        case "notebookBringBack":
+            let bringId = state.s(path: "notes.active", default: "")
+            guard !bringId.isEmpty else { return true }
+            Task { @MainActor in
+                await NotebookWindowCoordinator.shared.bringToMain(bringId)
+            }
+            return true
+
         case "noteCreate", "noteRename", "noteTemplate", "noteCover", "noteDelete", "noteRestore", "notePurge",
              "noteSelect", "noteOpen", "notesIndex", "notebookOpen",
              "noteAddEntry", "noteAddSketch", "noteEntryEdit", "noteEntryDelete", "noteEntryMove",
@@ -1624,6 +1939,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             }
             if payload == "text" || state.s(path: "r.split", default: "") == "text" {
                 let wasText = state.s(path: "r.split", default: "") == "text"
+                // Asking for the notebook beside the book when a window already holds it brings
+                // that window forward; this window does not turn on a second copy of the pages.
+                if !wasText, let db = try? store.database() {
+                    let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                    let targetId = ensureBookNotebookId(
+                        in: db, book: bookById[activeBookUiId], state: state, nowMs: nowMs
+                    )
+                    if let owner = NotebookWindowCoordinator.shared.owner(targetId) {
+                        owner.bringToFront()
+                        return true
+                    }
+                }
                 if wasText { controller.flushScrapbook() }
                 controller.reduceAction(action: action)
                 let isTextNow = controller.currentState().s(path: "r.split", default: "") == "text"
@@ -1631,7 +1958,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
                     let activeId = ensureBookNotebookId(in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs)
                     refreshStudyNotebooks(preferredActiveId: activeId)
-                    controller.openScrapbook(notebookId: activeId, reload: false)
+                    openNotebookInMain(activeId, reload: false)
                 }
                 return true
             }
@@ -2427,17 +2754,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return true
 
         case "exportBackup":
-            do {
-                let json = try store.exportBackupJSON()
-                let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("Fumiha-backup.json")
-                try json.write(to: tempURL, atomically: true, encoding: .utf8)
-                presentPicker(
-                    UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
-                    allowsMultiple: false,
-                    mode: .exportBackup(tempURL)
-                )
-            } catch {
-                showMessage(error.localizedDescription)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // A notebook window's unsaved stroke goes into the backup, so it is saved first.
+                await NotebookWindowCoordinator.shared.flushAll()
+                do {
+                    let json = try self.store.exportBackupJSON()
+                    let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("Fumiha-backup.json")
+                    try json.write(to: tempURL, atomically: true, encoding: .utf8)
+                    self.presentPicker(
+                        UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
+                        allowsMultiple: false,
+                        mode: .exportBackup(tempURL)
+                    )
+                } catch {
+                    self.showMessage(error.localizedDescription)
+                }
             }
             return true
 
@@ -2517,6 +2849,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let id = String(parts[0])
             let newTitle = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !id.isEmpty, !newTitle.isEmpty else { return true }
+            // A rename goes to the window that owns the notebook, so only one place writes it.
+            if NotebookWindowCoordinator.shared.perform(id, .rename(title: newTitle)) { return true }
             try? db.renameStudyNotebook(id: id, title: newTitle, updatedAt: nowMs)
             refreshStudyNotebooks(preferredActiveId: id)
             return true
@@ -2524,8 +2858,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "noteTemplate":
             let tpl = payload.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tpl.isEmpty else { return true }
+            let activeForTemplate = state.s(path: "notes.active", default: "")
+            if !activeForTemplate.isEmpty,
+               NotebookWindowCoordinator.shared.perform(activeForTemplate, .template(tpl)) {
+                return true
+            }
             controller.reduceAction(action: "noteTemplate:\(tpl)")
-            let activeId = state.s(path: "notes.active", default: "")
+            let activeId = activeForTemplate
             if !activeId.isEmpty {
                 try? db.updateStudyNotebookTemplate(id: activeId, template: tpl, updatedAt: nowMs)
                 refreshStudyNotebooks(preferredActiveId: activeId)
@@ -2544,6 +2883,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 cover = payload
             }
             guard !targetId.isEmpty else { return true }
+            if NotebookWindowCoordinator.shared.perform(targetId, .cover(cover)) { return true }
             try? db.updateStudyNotebookCover(id: targetId, cover: cover, updatedAt: nowMs)
             refreshStudyNotebooks(preferredActiveId: targetId)
             return true
@@ -2551,6 +2891,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "noteDelete":
             let id = payload.isEmpty ? state.s(path: "notes.active", default: "") : payload
             guard !id.isEmpty else { return true }
+            // Its window closes and drops what it held; the deleted notebook must not come back.
+            NotebookWindowCoordinator.shared.notebookDeleted(id)
             if controller.scrapbookNotebookId() == id {
                 controller.closeScrapbook()
             }
@@ -2562,11 +2904,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "noteRestore":
             guard !payload.isEmpty else { return true }
             try? db.restoreStudyNotebook(id: payload, updatedAt: nowMs)
+            NotebookWindowCoordinator.shared.notebookRestored(payload)
             refreshStudyNotebooks(preferredActiveId: payload)
             return true
 
         case "notePurge":
             guard !payload.isEmpty else { return true }
+            NotebookWindowCoordinator.shared.notebookDeleted(payload)
             controller.forgetScrapbook(notebookId: payload)
             try? db.permanentlyDeleteStudyNotebook(id: payload)
             refreshStudyNotebooks()
@@ -2577,7 +2921,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             refreshStudyNotebooks(preferredActiveId: payload.isEmpty ? nil : payload)
             let resolved = controller.currentState().s(path: "notes.active", default: "")
             if !resolved.isEmpty {
-                controller.openScrapbook(notebookId: resolved, reload: false)
+                openNotebookInMain(resolved, reload: false)
             }
             return true
 
@@ -2590,9 +2934,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "notebookOpen":
             let activeBook = bookById[activeBookUiId]
             let targetId = ensureBookNotebookId(in: db, book: activeBook, state: state, nowMs: nowMs)
+            // The notebook is in its own window: that window comes forward, rather than this book
+            // being covered by a second copy of the same pages.
+            if let owner = NotebookWindowCoordinator.shared.owner(targetId) {
+                owner.bringToFront()
+                return true
+            }
             controller.reduceAction(action: "noteOpen:\(targetId)")
             refreshStudyNotebooks(preferredActiveId: targetId)
-            controller.openScrapbook(notebookId: targetId, reload: false)
+            openNotebookInMain(targetId, reload: false)
             return true
 
         case "noteAddEntry":
@@ -2624,6 +2974,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 createdAt: nowMs,
                 sortOrder: existingCount
             )
+            // A text note into a notebook a window owns lands in that window's pages and state.
+            if NotebookWindowCoordinator.shared.perform(activeId, .addEntry(entry, sketchInk: nil)) {
+                if inReader {
+                    controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                        "r.splitText.\(activeBookUiId)": "",
+                    ]))
+                }
+                return true
+            }
             try? db.saveStudyEntry(entry)
             if inReader {
                 controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
@@ -2654,8 +3013,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 createdAt: nowMs,
                 sortOrder: existingCount
             )
+            if NotebookWindowCoordinator.shared.perform(activeId, .addEntry(entry, sketchInk: rawInk)) {
+                return true
+            }
             try? db.saveStudyEntry(entry)
-            try? db.saveStudyPage(CatalogStudyPage(notebookId: activeId, page: 0, payload: rawInk, updatedAt: nowMs))
+            // A page of its own: writing the sketch over the first page would wipe the ink there.
+            saveSketchPage(notebookId: activeId, sketchInk: rawInk, nowMs: nowMs)
             refreshStudyNotebooks(preferredActiveId: activeId)
             return true
 
@@ -2681,6 +3044,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     createdAt: current.createdAt,
                     sortOrder: current.sortOrder
                 )
+                if NotebookWindowCoordinator.shared.perform(current.notebookId, .updateEntry(updated)) {
+                    return true
+                }
                 try? db.saveStudyEntry(updated)
                 refreshStudyNotebooks(preferredActiveId: current.notebookId)
             }
@@ -2688,6 +3054,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "noteEntryDelete":
             guard !payload.isEmpty else { return true }
+            if let row = (try? db.allStudyEntries())?.first(where: { $0.id == payload }),
+               NotebookWindowCoordinator.shared.perform(row.notebookId, .deleteEntry(id: payload, notebookId: row.notebookId)) {
+                return true
+            }
             try? db.deleteStudyEntry(id: payload)
             refreshStudyNotebooks()
             return true
@@ -2703,6 +3073,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     let swapIdx = idx + delta
                     if (0..<sameNote.count).contains(swapIdx) {
                         sameNote.swapAt(idx, swapIdx)
+                        if NotebookWindowCoordinator.shared.perform(
+                            target.notebookId,
+                            .reorderEntries(notebookId: target.notebookId, orderedIds: sameNote.map(\.id))
+                        ) {
+                            return true
+                        }
                         try? db.reorderStudyEntries(notebookId: target.notebookId, orderedIds: sameNote.map(\.id))
                         refreshStudyNotebooks(preferredActiveId: target.notebookId)
                     }
@@ -2760,7 +3136,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     "r.scrap.full": true,
                     "r.returnNote": NSNull(),
                 ]))
-                controller.openScrapbook(notebookId: noteId, reload: false)
+                openNotebookInMain(noteId, reload: false)
                 return true
             }
             controller.reduceAction(action: "go:notes")
@@ -2773,7 +3149,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     ]))
                 }
                 refreshStudyNotebooks(preferredActiveId: noteId)
-                controller.openScrapbook(notebookId: noteId, reload: false)
+                openNotebookInMain(noteId, reload: false)
             }
             return true
 
@@ -2799,8 +3175,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     createdAt: nowMs,
                     sortOrder: existingCount
                 )
-                try? db.saveStudyEntry(entry)
-                refreshStudyNotebooks(preferredActiveId: activeId)
+                if !NotebookWindowCoordinator.shared.perform(activeId, .addEntry(entry, sketchInk: nil)) {
+                    try? db.saveStudyEntry(entry)
+                    refreshStudyNotebooks(preferredActiveId: activeId)
+                }
             }
             let currentSplit = controller.currentState().s(path: "r.split", default: "")
             let nextSplit: Any
@@ -2822,61 +3200,82 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "exportStudyNote":
             let activeId = state.s(path: "notes.active", default: "")
-            guard !activeId.isEmpty,
-                  let notebooks = try? db.studyNotebooks(binned: false),
-                  let notebook = notebooks.first(where: { $0.id == activeId }) else { return true }
-            var exportViews = controller.currentScrapExportViews(notebookId: activeId)
-            if exportViews.isEmpty, let legacy = try? db.studyEntries(notebookId: activeId) {
-                exportViews = legacy.map { row in
-                    let strokes = UiStateKt.decodeStudyInk(raw: row.inkPayload ?? "")
-                    return StudyEntryView(
-                        id: row.id,
-                        noteId: row.notebookId,
-                        kind: row.kind,
-                        body: row.body,
-                        quote: row.quote,
-                        bookId: nil,
-                        bookKey: row.bookId,
-                        bookTitle: row.bookTitle,
-                        page: Int32(row.page ?? 0),
-                        citation: "",
-                        location: row.location ?? "",
-                        hasInk: !strokes.isEmpty,
-                        inkStrokes: strokes
-                    )
+            guard !activeId.isEmpty else { return true }
+            // A notebook window's unsaved stroke goes to the store before the file is written.
+            if let owner = NotebookWindowCoordinator.shared.owner(activeId) {
+                let format = exportFormat(state: state)
+                Task { @MainActor [weak self] in
+                    // A failed save leaves the window's stroke out of the file; say so instead.
+                    guard await owner.flushAndWait() else {
+                        self?.reportSaveFailure()
+                        return
+                    }
+                    self?.exportStudyNotebook(activeId, format: format)
                 }
-            }
-            guard !exportViews.isEmpty else {
-                showMessage("Bu defterde dışa aktarılacak kayıt yok.")
                 return true
             }
-            let format = ["pdf", "md", "txt"].contains(state.s(path: "opt.exp", default: "pdf"))
-                ? state.s(path: "opt.exp", default: "pdf") : "pdf"
-            let filename = ReaderNotesExporter.studyNotebookFilename(title: notebook.title, format: format)
-            let tempURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("export-\(UUID().uuidString)")
-                .appendingPathComponent(filename)
-            do {
-                try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try ReaderNotesExporter.writeStudyNotebook(
-                    to: tempURL,
-                    format: format,
-                    title: notebook.title,
-                    entries: exportViews
-                )
-                presentPicker(
-                    UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
-                    allowsMultiple: false,
-                    mode: .exportFile(tempURL.deletingLastPathComponent())
-                )
-            } catch {
-                try? FileManager.default.removeItem(at: tempURL.deletingLastPathComponent())
-                showMessage(error.localizedDescription)
-            }
+            exportStudyNotebook(activeId, format: exportFormat(state: state))
             return true
 
         default:
             return false
+        }
+    }
+
+    private func exportFormat(state: UiState) -> String {
+        let value = state.s(path: "opt.exp", default: "pdf")
+        return ["pdf", "md", "txt"].contains(value) ? value : "pdf"
+    }
+
+    private func exportStudyNotebook(_ activeId: String, format: String) {
+        guard let db = try? store.database(),
+              let notebook = ((try? db.studyNotebooks(binned: false)) ?? []).first(where: { $0.id == activeId })
+        else { return }
+        var exportViews = controller.currentScrapExportViews(notebookId: activeId)
+        if exportViews.isEmpty, let legacy = try? db.studyEntries(notebookId: activeId) {
+            exportViews = legacy.map { row in
+                let strokes = UiStateKt.decodeStudyInk(raw: row.inkPayload ?? "")
+                return StudyEntryView(
+                    id: row.id,
+                    noteId: row.notebookId,
+                    kind: row.kind,
+                    body: row.body,
+                    quote: row.quote,
+                    bookId: nil,
+                    bookKey: row.bookId,
+                    bookTitle: row.bookTitle,
+                    page: Int32(row.page ?? 0),
+                    citation: "",
+                    location: row.location ?? "",
+                    hasInk: !strokes.isEmpty,
+                    inkStrokes: strokes
+                )
+            }
+        }
+        guard !exportViews.isEmpty else {
+            showMessage("Bu defterde dışa aktarılacak kayıt yok.")
+            return
+        }
+        let filename = ReaderNotesExporter.studyNotebookFilename(title: notebook.title, format: format)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("export-\(UUID().uuidString)")
+            .appendingPathComponent(filename)
+        do {
+            try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try ReaderNotesExporter.writeStudyNotebook(
+                to: tempURL,
+                format: format,
+                title: notebook.title,
+                entries: exportViews
+            )
+            presentPicker(
+                UIDocumentPickerViewController(forExporting: [tempURL], asCopy: true),
+                allowsMultiple: false,
+                mode: .exportFile(tempURL.deletingLastPathComponent())
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: tempURL.deletingLastPathComponent())
+            showMessage(error.localizedDescription)
         }
     }
 
@@ -4225,15 +4624,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case .restoreBackup:
             guard let url = urls.first else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let raw = try String(contentsOf: url, encoding: .utf8)
-                let result = try store.restoreBackupJSON(raw)
-                showMessage(String(localized: "Matched \(Int64(result.matched)) books, \(Int64(result.unmatched)) unmatched."))
-                refreshCatalog()
-            } catch {
-                showMessage(error.localizedDescription)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // The window's pages are saved before the restore rewrites the store, and the
+                // window reloads after it, so a stroke on either side of it is not lost.
+                await NotebookWindowCoordinator.shared.flushAll()
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let raw = try String(contentsOf: url, encoding: .utf8)
+                    let result = try self.store.restoreBackupJSON(raw)
+                    await NotebookWindowCoordinator.shared.reloadAll()
+                    self.showMessage(String(localized: "Matched \(Int64(result.matched)) books, \(Int64(result.unmatched)) unmatched."))
+                    self.refreshCatalog()
+                } catch {
+                    self.showMessage(error.localizedDescription)
+                }
             }
 
         case .importFonts:
@@ -4308,6 +4714,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func topViewController() -> UIViewController? {
+        // A picker or an alert belongs to the window that asked: the main window is the one this
+        // bridge draws in, even when a notebook window is the frontmost scene.
+        if let own = windowHost?.view.window?.rootViewController {
+            var current: UIViewController? = own
+            while let presented = current?.presentedViewController { current = presented }
+            return current
+        }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let root = scenes.first(where: { $0.activationState == .foregroundActive })?.windows.first(where: \.isKeyWindow)?.rootViewController
             ?? scenes.first?.windows.first?.rootViewController
@@ -4703,10 +5116,29 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             guard !quote.isEmpty, let db = try? store.database() else { return true }
             let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
             let activeId = ensureBookNotebookId(in: db, book: book, state: state, nowMs: nowMs)
-            refreshStudyNotebooks(preferredActiveId: activeId)
-            controller.openScrapbook(notebookId: activeId, reload: false)
             let page = Int32(max(1, state.i(path: "r.page", default: 1)))
             let pageLabel = state.b(path: "r.epub", default: false) ? "\(page)" : "s. \(page)"
+            // The notebook a window owns receives the quote there; this window keeps none of it.
+            if NotebookWindowCoordinator.shared.isTaken(activeId) {
+                _ = NotebookWindowCoordinator.shared.perform(activeId, .quote(NotebookQuote(
+                    id: "q-\(UUID().uuidString.lowercased())",
+                    text: quote,
+                    bookKey: book?.id ?? "",
+                    bookTitle: book?.title ?? "",
+                    page: page,
+                    location: "",
+                    pageLabel: pageLabel
+                )))
+                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
+                    "r.tool.mode": "",
+                    "r.tool.text": "",
+                    "r.menu": false,
+                    "r.panel": NSNull(),
+                ]))
+                return true
+            }
+            refreshStudyNotebooks(preferredActiveId: activeId)
+            openNotebookInMain(activeId, reload: false)
             controller.stageScrapQuote(
                 id: "q-\(UUID().uuidString.lowercased())",
                 text: quote,
@@ -4772,11 +5204,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
             if !targetNote.isEmpty, let db = try? store.database() {
                 if let targetNb = (try? db.studyNotebooks(binned: false))?.first(where: { $0.id == targetNote }) {
+                    if NotebookWindowCoordinator.shared.isTaken(targetNb.id) {
+                        NotebookWindowCoordinator.shared.owner(targetNb.id)?.bringToFront()
+                        return true
+                    }
                     controller.requestScrapSelection(notebookId: targetNb.id, page: targetPage, itemId: targetItem)
                     defaults.set(Int(targetPage), forKey: "notes.page.\(targetNb.id)")
                     controller.reduceAction(action: "noteOpen:\(targetNb.id)")
                     refreshStudyNotebooks(preferredActiveId: targetNb.id)
-                    controller.openScrapbook(notebookId: targetNb.id, reload: false)
+                    openNotebookInMain(targetNb.id, reload: false)
                 }
             }
             return true
@@ -5714,15 +6150,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let value: Value
         }
 
-        private func onMain<T>(_ work: @MainActor (FumihaIosBridge) -> T) -> T? {
+        private func onMain<T>(_ work: @MainActor (FumihaIosBridge) throws -> T) rethrows -> T? {
             if Thread.isMainThread {
-                return MainActor.assumeIsolated { [weak bridge] in
-                    bridge.map { SendableBox(value: work($0)) }
+                return try MainActor.assumeIsolated { [weak bridge] in
+                    try bridge.map { SendableBox(value: try work($0)) }
                 }?.value
             }
-            return DispatchQueue.main.sync { [weak bridge] in
-                MainActor.assumeIsolated {
-                    bridge.map { SendableBox(value: work($0)) }
+            return try DispatchQueue.main.sync { [weak bridge] in
+                try MainActor.assumeIsolated {
+                    try bridge.map { SendableBox(value: try work($0)) }
                 }
             }?.value
         }
@@ -5770,11 +6206,17 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             } ?? []
         }
 
-        func saveStudyPages(notebookId: String, pages: [IosStudyPageSnapshot]) {
+        func saveStudyPages(notebookId: String, pages: [IosStudyPageSnapshot]) throws {
             let tuples = pages.map { (Int($0.page), $0.payload) }
-            _ = onMain { bridge in
+            try onMain { bridge in
+                // The main window never writes a notebook a window owns: the owner has the only
+                // writable copy, and a second writer here would quietly drop its strokes.
+                assert(!NotebookWindowCoordinator.shared.isOwnedByWindow(notebookId),
+                       "main bridge wrote notebook \(notebookId) that a window owns")
+                guard !NotebookWindowCoordinator.shared.isOwnedByWindow(notebookId) else { return }
                 let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
-                try? bridge.store.database().saveStudyPages(notebookId: notebookId, pages: tuples, updatedAt: nowMs)
+                // A refused write is thrown so a flush can report it instead of pretending to save.
+                try bridge.store.database().saveStudyPages(notebookId: notebookId, pages: tuples, updatedAt: nowMs)
             }
         }
 
@@ -6037,6 +6479,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         pendingRelink = nil
         let resolvedTitle = chosen.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? chosen.filename : chosen.title
         if let db = try? store.database() {
+            if request.scrapPage != nil,
+               NotebookWindowCoordinator.shared.perform(request.noteId, .relinkPages(
+                   oldKey: request.oldBookKey,
+                   newKey: chosen.id,
+                   newTitle: resolvedTitle,
+                   entryId: request.entryId
+               )) {
+                return
+            }
             if request.scrapPage != nil {
                 let pages = (try? db.studyPages(notebookId: request.noteId)) ?? []
                 let updated: [(page: Int, payload: String)] = pages.compactMap { row in
@@ -6114,7 +6565,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 }
 
-private extension Data {
+extension Data {
     func kotlinBytes() -> KotlinByteArray {
         let kotlinBytes = KotlinByteArray(size: Int32(count))
         withUnsafeBytes { rawBuffer in
