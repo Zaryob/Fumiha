@@ -16,6 +16,35 @@ struct PageWords: Codable, Sendable {
         let box: CGRect
         // Older ocr-v1 caches only have line rectangles. Their text stays selectable as a line.
         var words: [Word]? = nil
+
+        /// The words with the ones Vision gave no box for put back. It recognises a short word and
+        /// now and then cannot say where it stands; left out, it could not be selected or marked.
+        /// It stands between its neighbours, or between one of them and the end of the line.
+        var wordsWithGapsFilled: [Word] {
+            let known = (words ?? []).filter { $0.range.location >= 0 && NSMaxRange($0.range) <= text.utf16.count }
+                .sorted { $0.range.location < $1.range.location }
+            guard !known.isEmpty else { return words ?? [] }
+            var filled: [Word] = []
+            var from = 0
+            var left = box.minX
+            func fill(to end: Int, right: CGFloat) {
+                guard end > from, right > left else { return }
+                let gap = NSRange(location: from, length: end - from)
+                let missing = (text as NSString).substring(with: gap)
+                guard missing.unicodeScalars.contains(where: CharacterSet.alphanumerics.contains) else { return }
+                let trimmed = missing.trimmingCharacters(in: .whitespaces)
+                let range = (text as NSString).range(of: trimmed, options: .literal, range: gap)
+                filled.append(Word(range: range, box: CGRect(x: left, y: box.minY, width: right - left, height: box.height)))
+            }
+            for word in known {
+                fill(to: word.range.location, right: word.box.minX)
+                filled.append(word)
+                from = NSMaxRange(word.range)
+                left = word.box.maxX
+            }
+            fill(to: text.utf16.count, right: box.maxX)
+            return filled
+        }
     }
 
     let text: String
@@ -32,7 +61,7 @@ struct PageWords: Codable, Sendable {
         for line in lines {
             let length = line.text.utf16.count
             defer { offset += length + 1 }
-            let words = line.words ?? []
+            let words = line.wordsWithGapsFilled
             let fragments = words.isEmpty ? [Word(range: NSRange(location: 0, length: length), box: line.box)] : words
             for fragment in fragments {
                 let range = fragment.range

@@ -161,7 +161,7 @@ struct PDFTextTarget {
 
     /// Joins the pieces of one line. PDFKit gives a justified line back word by word, and a mark
     /// drawn on each word looks like many marks. Pieces join only when they stand on the same line
-    /// with no more than a word's gap between them, so two columns stay apart, and so do lines that
+    /// with no more than a short word's gap between them, so two columns stay apart, and so do lines that
     /// run downwards, which are far taller than they are wide.
     static func joinedByLine(_ pieces: [CGRect]) -> [CGRect] {
         var lines: [CGRect] = []
@@ -169,7 +169,7 @@ struct PDFTextTarget {
             if let last = lines.last, last.height <= last.width * 4 || piece.height <= piece.width * 4 {
                 let shared = min(last.maxY, piece.maxY) - max(last.minY, piece.minY)
                 let gap = max(last.minX, piece.minX) - min(last.maxX, piece.maxX)
-                if shared >= min(last.height, piece.height) / 2, gap <= max(last.height, piece.height) * 1.5 {
+                if shared >= min(last.height, piece.height) / 2, gap <= max(last.height, piece.height) * 2.5 {
                     lines[lines.count - 1] = last.union(piece)
                     continue
                 }

@@ -2097,6 +2097,23 @@ final class FumihaTests: XCTestCase {
     }
 
     /// Reading a book with a cover puts that cover on the now playing card.
+    func testAWordWithoutABoxKeepsItsPlaceInTheLine() {
+        func word(_ at: Int, _ length: Int, _ x: Double, _ width: Double) -> PageWords.Word {
+            .init(range: NSRange(location: at, length: length), box: CGRect(x: x, y: 0.5, width: width, height: 0.02))
+        }
+        // "them company. So Mara did": Vision gave no box for "So" and none for "did".
+        let line = PageWords.Line(text: "them company. So Mara did", box: CGRect(x: 0.1, y: 0.5, width: 0.5, height: 0.02),
+                                  words: [word(0, 4, 0.1, 0.05), word(5, 8, 0.16, 0.1), word(17, 4, 0.31, 0.05)])
+        let words = line.wordsWithGapsFilled
+        XCTAssertEqual(words.map { (line.text as NSString).substring(with: $0.range) }, ["them", "company.", "So", "Mara", "did"])
+        XCTAssertEqual(words[2].box.minX, 0.26, accuracy: 0.001)
+        XCTAssertEqual(words[2].box.maxX, 0.31, accuracy: 0.001)
+        XCTAssertEqual(words[4].box.maxX, 0.6, accuracy: 0.001)
+        // A line with every box is left as it is.
+        let whole = PageWords.Line(text: "So it", box: line.box, words: [word(0, 2, 0.1, 0.02), word(3, 2, 0.13, 0.02)])
+        XCTAssertEqual(whole.wordsWithGapsFilled.count, 2)
+    }
+
     func testAMarkOnAJustifiedLineIsOnePiece() {
         let words = [CGRect(x: 10, y: 100, width: 20, height: 12), CGRect(x: 36, y: 100, width: 30, height: 12),
                      CGRect(x: 71, y: 101, width: 25, height: 11), CGRect(x: 10, y: 84, width: 40, height: 12)]
