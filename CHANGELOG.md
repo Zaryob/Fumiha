@@ -4,6 +4,13 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.0 — 2026-12-21
+
+- Sync with Google Drive on iPhone and iPad too, once an iOS client id is set; iCloud or Drive, never both.
+- Give the shared modules permanent package names.
+- Move the PDF code into its own module, and the BOOX pen and screen code into another.
+- Split ink and notebooks into their own modules, with a sample app that writes in a notebook.
+
 ## v1.0.4 — 2026-12-21
 
 - Read a scanned PDF whose outline names every page as a book without chapters, and keep real one-page chapters.
