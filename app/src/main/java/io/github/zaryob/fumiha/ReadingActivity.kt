@@ -587,7 +587,9 @@ class ReadingActivity : FragmentActivity() {
                                 booxDisplay!!, penSheet,
                                 // Beside the book both surfaces' bars are the engine's to leave free;
                                 // alone, the notebook keeps the bars it always did.
-                                if (notebookBeside) overlayBounds.filterKeys { it != "inkViewport" }.values.toList()
+                                // The notebook's own pane is one of them for the page's pen; here it is
+                                // where this pen writes, so it is never left out.
+                                if (notebookBeside) overlayBounds.filterKeys { it != "inkViewport" && it != "splitPane" }.values.toList()
                                 else overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList(),
                                 bookRegion = overlayBounds["inkViewport"],
                                 bookBeside = notebookBeside,
