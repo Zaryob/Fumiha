@@ -119,7 +119,13 @@ data class ScrapItem(
 }
 
 /** How the pen was held at one point of a stroke. */
-data class PenFeel(val pressure: Float? = null, val tiltX: Int? = null, val tiltY: Int? = null)
+data class PenFeel(
+    val pressure: Float? = null,
+    val tiltX: Int? = null,
+    val tiltY: Int? = null,
+    /** Pencil Pro barrel roll in degrees, kept only for the calligraphy nibs. */
+    val roll: Int? = null,
+)
 
 data class ScrapStroke(
     val id: String,
@@ -133,7 +139,7 @@ data class ScrapStroke(
 ) {
     fun samples(): List<InkSample> = points.mapIndexed { index, (x, y) ->
         val held = feel.getOrNull(index)
-        InkSample(x, y, held?.pressure, held?.tiltX, held?.tiltY)
+        InkSample(x, y, held?.pressure, held?.tiltX, held?.tiltY, held?.roll)
     }
 
     val left get() = points.minOf { it.first }
@@ -147,13 +153,14 @@ data class ScrapStroke(
 
 fun penStroke(id: String, width: Float, color: String, kind: String, samples: List<InkSample>) = ScrapStroke(
     id, width, color, samples.map { it.x to it.y }, kind,
-    if (samples.all { it.pressure == null && it.tiltX == null }) emptyList()
-    else samples.map { PenFeel(it.pressure, it.tiltX, it.tiltY) },
+    if (samples.all { it.pressure == null && it.tiltX == null && it.roll == null }) emptyList()
+    else samples.map { PenFeel(it.pressure, it.tiltX, it.tiltY, it.roll) },
 )
 
 private fun ScrapStroke.encodeFeel(): String = feel.joinToString(" ") { held ->
     val pressure = held.pressure?.let { (it.coerceIn(0f, 1f) * 1_000f).roundToInt() } ?: -1
-    if (held.tiltX != null && held.tiltY != null) "$pressure:${held.tiltX}:${held.tiltY}" else "$pressure"
+    val tilt = if (held.tiltX != null && held.tiltY != null) "${held.tiltX}:${held.tiltY}" else ":"
+    if (held.roll != null) "$pressure:$tilt:${held.roll}" else "$pressure:$tilt".trimEnd(':')
 }
 
 private fun decodeFeel(raw: String): List<PenFeel> = if (raw.isEmpty()) emptyList() else raw.split(' ').map { token ->
@@ -161,6 +168,7 @@ private fun decodeFeel(raw: String): List<PenFeel> = if (raw.isEmpty()) emptyLis
     PenFeel(
         parts[0].toIntOrNull()?.takeIf { it in 0..1_000 }?.div(1_000f),
         parts.getOrNull(1)?.toIntOrNull(), parts.getOrNull(2)?.toIntOrNull(),
+        parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in -180..180 },
     )
 }
 

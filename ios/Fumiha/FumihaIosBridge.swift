@@ -5933,6 +5933,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return id
     }
 
+    #if DEBUG
+    /// The notebook UI test's page: a dotted notebook in its temporary store, ready to open.
+    func makeNotebookUITestFixture() -> String {
+        createNotebookFromShared(title: "UITest Notebook", paperTemplate: "dot", cloth: "", firstPages: [], landscape: false)
+    }
+    #endif
+
     private func openScrapSourceInReader(bookKey: String, bookTitle: String = "", page: Int) {
         if let uiId = idByBookKey[bookKey],
            let book = bookById[uiId],

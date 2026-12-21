@@ -51,6 +51,8 @@ object CommonSoftwareInk {
         widthPx: Float,
         color: Color,
         multiply: Boolean = inkMultipliesOntoPage(kind),
+        /** Barrel roll in degrees for each sample; NaN (or null) keeps the nib at its fixed angle. */
+        rolls: FloatArray? = null,
     ): Boolean {
         val count = samples.size / SAMPLE_STRIDE
         if (count < 2 || kind !in tips || widthPx <= 0f) return false
@@ -60,7 +62,7 @@ object CommonSoftwareInk {
         val blend = if (multiply) BlendMode.Multiply else BlendMode.SrcOver
         when (kind) {
             "marker" -> drawMarker(scope, xs, ys, widthPx, color, multiply)
-            "calligraphy", "calligraphyLeft" -> drawNib(scope, kind, xs, ys, pressures, widthPx, color, blend)
+            "calligraphy", "calligraphyLeft" -> drawNib(scope, kind, xs, ys, pressures, widthPx, color, blend, rolls)
             "pencil", "charcoal" -> drawGrained(scope, kind, xs, ys, pressures, samples, widthPx, color, blend)
             else -> scope.drawPath(
                 outline(xs, ys, radii(kind, xs, ys, pressures, widthPx)),
@@ -95,6 +97,17 @@ object CommonSoftwareInk {
         )
     }
 
+    /**
+     * The angle of a calligraphy nib in radians. The two nibs lean opposite ways at rest, and a
+     * Pencil Pro's barrel roll ([roll] in degrees) turns the nib around the stroke. A missing or
+     * non-finite roll keeps the fixed lean, so strokes written before iOS 17.5 look unchanged.
+     */
+    fun calligraphyNibAngleRadians(kind: String, roll: Float?): Double {
+        val base = if (kind == "calligraphyLeft") 45.0 else -45.0
+        val turn = roll?.takeIf { it.isFinite() }?.toDouble() ?: 0.0
+        return (base + turn) * PI / 180.0
+    }
+
     private fun drawNib(
         scope: DrawScope,
         kind: String,
@@ -104,20 +117,22 @@ object CommonSoftwareInk {
         widthPx: Float,
         color: Color,
         blendMode: BlendMode,
+        rolls: FloatArray? = null,
     ) {
         val length = widthPx * 2f
         val ratio = (widthPx / NIB_PX_PER_RATIO).coerceIn(1f, 10f)
         val thickness = max(1.5f, length / ratio)
-        val angleRad = (if (kind == "calligraphyLeft") 45.0 else -45.0) * PI / 180.0
-        val ax = cos(angleRad).toFloat()
-        val ay = sin(angleRad).toFloat()
-        val bx = -ay
-        val by = ax
         val hull = FloatArray(16)
         val path = Path()
         for (i in 1 until xs.size) {
             var n = 0
             for (j in intArrayOf(i - 1, i)) {
+                // A Pencil Pro's barrel roll turns the nib; without one the nib keeps its fixed lean.
+                val angleRad = calligraphyNibAngleRadians(kind, rolls?.getOrNull(j))
+                val ax = cos(angleRad).toFloat()
+                val ay = sin(angleRad).toFloat()
+                val bx = -ay
+                val by = ax
                 val half = length / 2f * pressureScale(pressures[j])
                 val t = thickness / 2f
                 for ((sa, sb) in nibCorners) {

@@ -571,6 +571,51 @@ final class FumihaTests: XCTestCase {
         XCTAssertThrowsError(try store.restoreBackupJSON("{\"version\":99,\"shelves\":[],\"books\":[]}"))
     }
 
+    func testPencilPreferencesMapToPenActions() {
+        // The same numbers the Pencil delegate reads from UIPencilInteraction.preferredTapAction.
+        let preferences: [(UIPencilPreferredAction, String)] = [
+            (.ignore, "ignore"),
+            (.switchEraser, "switchEraser"),
+            (.switchPrevious, "switchPrevious"),
+            (.showColorPalette, "showColorPalette"),
+            (.showInkAttributes, "showInkAttributes"),
+        ]
+        for (preference, expected) in preferences {
+            XCTAssertEqual(
+                PencilRulesKt.pencilActionForPreference(preference: Int32(preference.rawValue)),
+                expected,
+                "\(preference) should map to \(expected)"
+            )
+        }
+        if #available(iOS 17.5, *) {
+            XCTAssertEqual(
+                PencilRulesKt.pencilActionForPreference(preference: Int32(UIPencilPreferredAction.showContextualPalette.rawValue)),
+                "showContextualPalette"
+            )
+            // The system runs this shortcut itself; the app leaves it alone.
+            XCTAssertEqual(
+                PencilRulesKt.pencilActionForPreference(preference: Int32(UIPencilPreferredAction.runSystemShortcut.rawValue)),
+                "ignore"
+            )
+        }
+
+        XCTAssertEqual(
+            PencilRulesKt.pencilToolForAction(action: "switchEraser", currentTool: "calligraphy", previousTool: ""),
+            "eraser"
+        )
+        XCTAssertEqual(
+            PencilRulesKt.pencilToolForAction(action: "switchEraser", currentTool: "eraser", previousTool: "calligraphy"),
+            "calligraphy"
+        )
+        XCTAssertEqual(
+            PencilRulesKt.pencilToolForAction(action: "switchPrevious", currentTool: "pen", previousTool: "eraser"),
+            "eraser"
+        )
+        XCTAssertNil(
+            PencilRulesKt.pencilToolForAction(action: "showColorPalette", currentTool: "pen", previousTool: "eraser")
+        )
+    }
+
     func testFumihaKitFormatDetection() {
         XCTAssertEqual(BookFormat.companion.detect(name: "book.pdf", mime: ""), .pdf)
         XCTAssertEqual(BookFormat.companion.detect(name: "book.epub", mime: ""), .epub)
@@ -601,8 +646,8 @@ final class FumihaTests: XCTestCase {
 
     func testFumihaKitInkSampleRoundTrip() {
         let samples = [
-            InkSample(x: 120, y: 240, pressure: KotlinFloat(value: 0.5), tiltX: KotlinInt(value: 10), tiltY: KotlinInt(value: -15)),
-            InkSample(x: 140, y: 260, pressure: KotlinFloat(value: 0.75), tiltX: nil, tiltY: nil),
+            InkSample(x: 120, y: 240, pressure: KotlinFloat(value: 0.5), tiltX: KotlinInt(value: 10), tiltY: KotlinInt(value: -15), roll: nil),
+            InkSample(x: 140, y: 260, pressure: KotlinFloat(value: 0.75), tiltX: nil, tiltY: nil, roll: nil),
         ]
 
         let encoded = InkSamplesKt.encodeInkSamples(points: samples)
@@ -3226,8 +3271,8 @@ final class FumihaTests: XCTestCase {
         let sxInk = 1000.0 / layout.pageWidth
         let syInk = 1400.0 / layout.pageHeight
         let rawSamples = [
-            InkSample(x: (line.bounds.left + 2) * sxInk, y: line.bounds.bottom * syInk, pressure: nil, tiltX: nil, tiltY: nil),
-            InkSample(x: (line.bounds.right - 2) * sxInk, y: (line.bounds.bottom + 2) * syInk, pressure: nil, tiltX: nil, tiltY: nil),
+            InkSample(x: (line.bounds.left + 2) * sxInk, y: line.bounds.bottom * syInk, pressure: nil, tiltX: nil, tiltY: nil, roll: nil),
+            InkSample(x: (line.bounds.right - 2) * sxInk, y: (line.bounds.bottom + 2) * syInk, pressure: nil, tiltX: nil, tiltY: nil, roll: nil),
         ]
         let snapped = FumihaIosRootKt.snapPdfMarkSamples(samples: rawSamples, tool: "underline", layout: layout)
         XCTAssertEqual(snapped.count, 1)

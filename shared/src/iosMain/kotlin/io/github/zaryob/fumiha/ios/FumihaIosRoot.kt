@@ -103,6 +103,12 @@ import io.github.zaryob.fumiha.library.LocalProfilePhoto
 import io.github.zaryob.fumiha.library.ProfilePhotoLoader
 import io.github.zaryob.fumiha.library.PrototypeLibrary
 import io.github.zaryob.fumiha.library.SharedCalibreCatalogDialog
+import io.github.zaryob.fumiha.ink.PENCIL_ACTION_SHOW_COLOR_PALETTE
+import io.github.zaryob.fumiha.ink.PENCIL_ACTION_SHOW_CONTEXTUAL_PALETTE
+import io.github.zaryob.fumiha.ink.PENCIL_ACTION_SHOW_INK_ATTRIBUTES
+import io.github.zaryob.fumiha.ink.PENCIL_ACTION_SWITCH_ERASER
+import io.github.zaryob.fumiha.ink.PENCIL_ACTION_SWITCH_PREVIOUS
+import io.github.zaryob.fumiha.ink.pencilToolForAction
 import io.github.zaryob.fumiha.reader.CustomPaperTemplate
 import io.github.zaryob.fumiha.reader.DeviceVoice
 import io.github.zaryob.fumiha.reader.DeviceVoicesPage
@@ -116,6 +122,7 @@ import io.github.zaryob.fumiha.reader.PdfOcrSnapshot
 import io.github.zaryob.fumiha.reader.PdfOcrView
 import io.github.zaryob.fumiha.reader.PdfTextDialog
 import io.github.zaryob.fumiha.reader.PendingPdfTemplate
+import io.github.zaryob.fumiha.reader.PencilInteractionHost
 import io.github.zaryob.fumiha.reader.PrototypeReader
 import io.github.zaryob.fumiha.reader.ReflowedText
 import io.github.zaryob.fumiha.reader.ScrapItem
@@ -905,6 +912,19 @@ private fun FumihaIosAppRoot(
         dispatch = controller::dispatch,
         motion = io.github.zaryob.fumiha.core.ui.motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
+        // The Apple Pencil's double tap and squeeze follow the system preference and reach the
+        // same pen state in the reader and in a notebook.
+        PencilInteractionHost(enabled = state.s("screen") == "reader") { action ->
+            when (action) {
+                PENCIL_ACTION_SWITCH_ERASER, PENCIL_ACTION_SWITCH_PREVIOUS -> {
+                    val target = pencilToolForAction(action, state.s("r.pen.tool"), state.s("r.pen.previous"))
+                    if (target != null) controller.dispatch("penTool:$target")
+                }
+                PENCIL_ACTION_SHOW_COLOR_PALETTE, PENCIL_ACTION_SHOW_CONTEXTUAL_PALETTE ->
+                    controller.dispatch("penPalette")
+                PENCIL_ACTION_SHOW_INK_ATTRIBUTES -> controller.dispatch("penAttributes")
+            }
+        }
         CompositionLocalProvider(
             LocalCatalogCovers provides covers,
             LocalProfilePhoto provides profilePhoto,

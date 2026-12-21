@@ -3,24 +3,39 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.viewinterop.UIKitInteropInteractionMode
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
+import io.github.zaryob.fumiha.ink.pencilActionForPreference
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import kotlinx.cinterop.ObjCAction
 import platform.Foundation.NSSelectorFromString
+import platform.UIKit.UIDevice
 import platform.UIKit.UIEvent
 import platform.UIKit.UIGestureRecognizerStateCancelled
 import platform.UIKit.UIGestureRecognizerStateEnded
 import platform.UIKit.UIHoverGestureRecognizer
+import platform.UIKit.UIPencilInteraction
+import platform.UIKit.UIPencilInteractionDelegateProtocol
+import platform.UIKit.UIPencilInteractionSqueeze
+import platform.UIKit.UIPencilInteractionTap
 import platform.UIKit.UITouch
 import platform.UIKit.UITouchTypePencil
 import platform.UIKit.UIView
+import platform.darwin.NSObject
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -32,9 +47,31 @@ internal data class PencilPoint(
     val pressure: Float? = null,
     val tiltX: Int? = null,
     val tiltY: Int? = null,
+    /** Pencil Pro barrel roll in degrees; only the calligraphy nibs use it. */
+    val roll: Int? = null,
 )
 
 internal enum class InkPhase { BEGIN, MOVE, PREDICT, END, CANCEL }
+
+/**
+ * Where a Pencil hovers and how it is held: [altitude] is its angle above the glass, [azimuth] its
+ * lean. The reader gets [position] in its own surface pixels; [PencilSignals] keeps it in window
+ * pixels, so a page can subtract its own place in the window.
+ */
+internal data class PencilHover(val position: Offset, val altitude: Double, val azimuth: Double)
+
+/**
+ * Where a hovering Pencil is over the app's view, in window pixels. A notebook page draws on a plain
+ * Compose canvas, which must not have a UIKit view over it, so [PencilInteractionHost] publishes the
+ * hover here and the page reads it beside its own pointer samples.
+ *
+ * Only the hover reaches a page this way. UIKit hands a touch's lean and barrel roll to the view
+ * that takes the touch, and such a view would have to sit over the page; a notebook therefore keeps
+ * its strokes flat and unrolled, as an older Pencil writes them.
+ */
+internal object PencilSignals {
+    var hover by mutableStateOf<PencilHover?>(null)
+}
 
 /** Capture real Pencil samples without the interop delay for scroll views. Compose draws the same strokes as Android. */
 @Composable
@@ -42,7 +79,7 @@ internal fun PencilInput(
     modifier: Modifier,
     onPoint: (InkPhase, PencilPoint) -> Unit,
     /** Where a Pencil held over the screen would touch it, or null once it is lifted away. */
-    onHover: (Offset?) -> Unit = {},
+    onHover: (PencilHover?) -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     UIKitView(
@@ -57,10 +94,105 @@ internal fun PencilInput(
     )
 }
 
+/**
+ * The double tap and squeeze of an Apple Pencil, installed once on the app's view so both the
+ * reader's page ink and a notebook receive them. The action comes straight from the system
+ * preference; [onAction] receives one of the `PENCIL_ACTION_*` names.
+ */
+@Composable
+fun PencilInteractionHost(enabled: Boolean, onAction: (String) -> Unit) {
+    val viewController = LocalUIViewController.current
+    val density = LocalDensity.current.density
+    val delegate = remember { PencilInteractionDelegate() }
+    val hoverTarget = remember { PencilHoverTarget() }
+    val currentOnAction by rememberUpdatedState(onAction)
+    val currentDensity by rememberUpdatedState(density)
+    SideEffect {
+        delegate.onPreference = { preference -> currentOnAction(pencilActionForPreference(preference)) }
+        // The hover recognizer sees where the Pencil is and how it is held above the glass.
+        hoverTarget.onHover = { recognizer ->
+            val view = viewController.view
+            // A mouse or trackpad pointer hovers at no height; only the Pencil gets the preview.
+            val near = recognizer.zOffset > 0.0 &&
+                recognizer.state != UIGestureRecognizerStateEnded && recognizer.state != UIGestureRecognizerStateCancelled
+            PencilSignals.hover = if (!near) null else recognizer.locationInView(view).useContents {
+                PencilHover(
+                    Offset(x.toFloat() * currentDensity, y.toFloat() * currentDensity),
+                    recognizer.altitudeAngle,
+                    recognizer.azimuthAngleInView(view),
+                )
+            }
+        }
+    }
+    // A recognizer that only watches must not cancel or delay the touches Compose reads.
+    DisposableEffect(viewController) {
+        val view = viewController.view
+        val hover = UIHoverGestureRecognizer(target = hoverTarget, action = NSSelectorFromString("hovered:"))
+        hover.cancelsTouchesInView = false
+        view.addGestureRecognizer(hover)
+        onDispose {
+            view.removeGestureRecognizer(hover)
+            hoverTarget.onHover = {}
+            PencilSignals.hover = null
+        }
+    }
+    DisposableEffect(viewController, enabled) {
+        val interaction = UIPencilInteraction()
+        interaction.delegate = delegate
+        val view = viewController.view
+        // The Kotlin UIKit bindings predate UIView's addInteraction, so the two calls go through
+        // the responder's selector. Both methods have existed since iOS 11.
+        if (enabled) view.performSelector(NSSelectorFromString("addInteraction:"), withObject = interaction)
+        onDispose {
+            if (enabled) view.performSelector(NSSelectorFromString("removeInteraction:"), withObject = interaction)
+            interaction.delegate = null
+        }
+    }
+}
+
+private class PencilHoverTarget : NSObject() {
+    var onHover: (UIHoverGestureRecognizer) -> Unit = {}
+
+    @ObjCAction
+    fun hovered(recognizer: UIHoverGestureRecognizer) {
+        onHover(recognizer)
+    }
+}
+
+private class PencilInteractionDelegate : NSObject(), UIPencilInteractionDelegateProtocol {
+    var onPreference: (Int) -> Unit = {}
+
+    override fun pencilInteraction(interaction: UIPencilInteraction, didReceiveTap: UIPencilInteractionTap) {
+        onPreference(preferredAction(squeeze = false))
+    }
+
+    override fun pencilInteraction(interaction: UIPencilInteraction, didReceiveSqueeze: UIPencilInteractionSqueeze) {
+        onPreference(preferredAction(squeeze = true))
+    }
+}
+
+/** The reader's system setting, in the raw numbers [pencilActionForPreference] understands. */
+private fun preferredAction(squeeze: Boolean): Int {
+    // A squeeze only exists on iOS 17.5 and later; an older system reports the tap preference.
+    val action = if (squeeze && osAtLeast(17, 5)) {
+        UIPencilInteraction.preferredSqueezeAction
+    } else {
+        UIPencilInteraction.preferredTapAction
+    }
+    return action.toInt()
+}
+
+private fun osAtLeast(major: Int, minor: Int): Boolean {
+    val parts = UIDevice.currentDevice.systemVersion.split('.')
+    val majorVersion = parts.getOrNull(0)?.toIntOrNull() ?: 0
+    val minorVersion = parts.getOrNull(1)?.toIntOrNull() ?: 0
+    return majorVersion > major || (majorVersion == major && minorVersion >= minor)
+}
+
 private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
     var scale = 1f
     var onPoint: (InkPhase, PencilPoint) -> Unit = { _, _ -> }
-    var onHover: (Offset?) -> Unit = {}
+    var onHover: (PencilHover?) -> Unit = {}
     private var active: UITouch? = null
 
     init {
@@ -75,7 +207,16 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
         // A mouse or trackpad pointer hovers at no height; only the Pencil gets the preview.
         val near = recognizer.zOffset > 0.0 && active == null &&
             recognizer.state != UIGestureRecognizerStateEnded && recognizer.state != UIGestureRecognizerStateCancelled
-        onHover(if (near) recognizer.locationInView(this).useContents { Offset(x.toFloat() * scale, y.toFloat() * scale) } else null)
+        onHover(
+            if (!near) null else recognizer.locationInView(this).useContents {
+                // Altitude and azimuth let the preview show how the Pencil is held, not only where.
+                PencilHover(
+                    Offset(x.toFloat() * scale, y.toFloat() * scale),
+                    recognizer.altitudeAngle,
+                    recognizer.azimuthAngleInView(this@PencilView),
+                )
+            },
+        )
     }
 
     private fun UITouch.sample(): PencilPoint {
@@ -83,8 +224,21 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
         if (type != UITouchTypePencil) return PencilPoint(position, false)
         val lean = (PI / 2 - altitudeAngle) * 180 / PI
         val azimuth = azimuthAngleInView(this@PencilView)
-        return PencilPoint(position, true, normalizeInkPressure(force.toFloat(), maximumPossibleForce.toFloat()),
-            (lean * cos(azimuth)).roundToInt(), (lean * sin(azimuth)).roundToInt())
+        return PencilPoint(
+            position,
+            true,
+            normalizeInkPressure(force.toFloat(), maximumPossibleForce.toFloat()),
+            (lean * cos(azimuth)).roundToInt(),
+            (lean * sin(azimuth)).roundToInt(),
+            rollDegrees(),
+        )
+    }
+
+    /** A Pencil Pro reports how far it is rolled around its own axis; older Pencils report none. */
+    private fun UITouch.rollDegrees(): Int? {
+        if (!osAtLeast(17, 5)) return null
+        val degrees = (rollAngle * 180.0 / PI).roundToInt()
+        return ((degrees + 180) % 360 + 360) % 360 - 180
     }
 
     override fun touchesBegan(touches: Set<*>, withEvent: UIEvent?) {

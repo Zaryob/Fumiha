@@ -522,6 +522,16 @@ fun NotePenBar(
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     var panel by remember { mutableStateOf<String?>(null) }
+    // A squeeze on the Pencil asks for the same palette a second tap on the pen in hand opens.
+    // The request counter is remembered on entry, so an old squeeze cannot open a fresh notebook.
+    val paletteRequest = state.i("r.pen.paletteRequest")
+    var handledPalette by remember { mutableIntStateOf(paletteRequest) }
+    LaunchedEffect(paletteRequest) {
+        if (paletteRequest != handledPalette) {
+            handledPalette = paletteRequest
+            panel = state.s("r.pen.paletteKind", "style")
+        }
+    }
     // A pen touch on the page folds the open panel, as it folds the pen bars on a book page.
     LaunchedEffect(foldOn) { panel = null }
     LaunchedEffect(panel) { onPanelChanged?.invoke(panel) }

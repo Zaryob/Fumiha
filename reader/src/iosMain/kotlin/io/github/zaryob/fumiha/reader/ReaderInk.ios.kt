@@ -30,7 +30,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -45,6 +47,7 @@ import io.github.zaryob.fumiha.ink.drawVectorStrokeEntry
 import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.engine.normalizeInkPressure
 import io.github.zaryob.fumiha.engine.parseInkSamples
+import io.github.zaryob.fumiha.ink.recordsInkRoll
 import io.github.zaryob.fumiha.state.InkProjection
 import io.github.zaryob.fumiha.state.READER_INK_HEIGHT
 import io.github.zaryob.fumiha.state.READER_INK_WIDTH
@@ -69,7 +72,10 @@ import io.github.zaryob.fumiha.reader.resources.reader_pen_fill_no_area
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private class IosPenGesture {
     var fingerStart = Offset.Zero
@@ -191,7 +197,12 @@ internal actual fun InkLayer(
                     }
                 }
             } else if (gesture.points.lastOrNull()?.let { (Offset(it.x, it.y) - point).getDistance() < 2f } != true) {
-                gesture.points.add(InkSample(point.x, point.y, sample?.pressure, sample?.tiltX, sample?.tiltY))
+                gesture.points.add(
+                    InkSample(
+                        point.x, point.y, sample?.pressure, sample?.tiltX, sample?.tiltY,
+                        sample?.roll?.takeIf { recordsInkRoll(tool) },
+                    ),
+                )
             }
         }
 
@@ -237,7 +248,12 @@ internal actual fun InkLayer(
                 // Predictions draw the leading edge only. Never persist or erase with a guessed point.
                 if (gesture.penTool && !gesture.leftPaper && !gesture.erasing && gesture.shapeMode == null && tool !in penMarkTools) {
                     val point = paperPoint(lastOffset)
-                    gesture.predicted.add(InkSample(point.x, point.y, sample.pressure))
+                    gesture.predicted.add(
+                        InkSample(
+                            point.x, point.y, sample.pressure,
+                            roll = sample.roll?.takeIf { recordsInkRoll(tool) },
+                        ),
+                    )
                 }
             }
             InkPhase.MOVE -> {
@@ -369,7 +385,10 @@ internal actual fun InkLayer(
                 packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
             }
             val engineColor = if (entry.kind == "pencil" || entry.kind == "charcoal") rawColor else color
-            if (CommonSoftwareInk.draw(this, entry.kind, packed, displayWidth, engineColor, multiply = multiplyOnPage || multiplyStroke)) return
+            val rolls = if (entry.points.any { it.roll != null }) {
+                FloatArray(entry.points.size) { entry.points[it].roll?.toFloat() ?: Float.NaN }
+            } else null
+            if (CommonSoftwareInk.draw(this, entry.kind, packed, displayWidth, engineColor, multiply = multiplyOnPage || multiplyStroke, rolls = rolls)) return
         }
 
         drawVectorStrokeEntry(
@@ -389,17 +408,16 @@ internal actual fun InkLayer(
             .onSizeChanged { canvasSize = it }
             .testTag(if (split) "reader-split-ink" else "reader-ink"),
     ) {
-        var hoverAt by remember { mutableStateOf<Offset?>(null) }
+        var hoverAt by remember { mutableStateOf<PencilHover?>(null) }
         if (enabled) key(gesture) {
             PencilInput(Modifier.matchParentSize(), ::input, onHover = { hoverAt = it })
         }
-        // Before the Pencil touches, a ring the width and colour of the pen shows where it will write.
-        hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { at ->
+        // Before the Pencil touches, a mark the width and colour of the pen shows where it will write.
+        hoverAt?.takeIf { enabled && gesture.points.isEmpty() && tool != "eraser" }?.let { hover ->
             Canvas(Modifier.matchParentSize()) {
                 val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat()).dp.toPx().coerceAtLeast(2.dp.toPx())
                 val ink = resolveDisplayInkColor(state.s("r.pen.color", "#1E1D1B"), colorScreen, nightMode)
-                drawCircle(ink.copy(alpha = 0.45f), radius = width / 2f + 1.dp.toPx(), center = at)
-                drawCircle(InkSecondary, radius = width / 2f + 3.dp.toPx(), center = at, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                drawPencilHover(hover, tool, width, ink, InkSecondary)
             }
         }
         Canvas(Modifier.matchParentSize()) {
@@ -442,6 +460,42 @@ internal actual fun NotebookInkSurface(
     IosSimpleInkSurface(tool = tool, color = color, widthDp = widthDp, onStart = onStart, onCommit = onStroke)
 }
 
+/**
+ * The light mark a hovering Pencil leaves on the page: the tip's footprint in the tool's width and
+ * colour, a nib line for the calligraphy tips, and a short tick in the direction the Pencil leans.
+ * Nothing animates; it is drawn only while the hover lasts.
+ */
+private fun DrawScope.drawPencilHover(hover: PencilHover, tool: String, widthPx: Float, color: Color, outline: Color = color) {
+    val at = hover.position
+    val radius = (widthPx / 2f).coerceAtLeast(1f)
+    if (tool == "calligraphy" || tool == "calligraphyLeft") {
+        val angle = CommonSoftwareInk.calligraphyNibAngleRadians(tool, null)
+        val half = radius * 1.7f
+        drawLine(
+            color.copy(alpha = 0.55f),
+            Offset(at.x - cos(angle).toFloat() * half, at.y - sin(angle).toFloat() * half),
+            Offset(at.x + cos(angle).toFloat() * half, at.y + sin(angle).toFloat() * half),
+            strokeWidth = radius.coerceAtLeast(1f),
+            cap = StrokeCap.Round,
+        )
+    } else {
+        drawCircle(color.copy(alpha = 0.20f), radius = radius + 1.dp.toPx(), center = at)
+        drawCircle(outline.copy(alpha = 0.55f), radius = radius + 3.dp.toPx(), center = at, style = Stroke(1.dp.toPx()))
+    }
+    // The lean: longer the flatter the Pencil is held, pointing the way the nib leans.
+    val lean = ((PI / 2 - hover.altitude) / (PI / 2)).coerceIn(0.0, 1.0).toFloat()
+    if (lean > 0.05f && hover.azimuth.isFinite()) {
+        val length = radius * (1f + lean * 1.5f)
+        drawLine(
+            color.copy(alpha = 0.35f),
+            at,
+            Offset(at.x + cos(hover.azimuth).toFloat() * length, at.y + sin(hover.azimuth).toFloat() * length),
+            strokeWidth = 1.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
 @Composable
 private fun IosSimpleInkSurface(
     tool: String,
@@ -453,6 +507,7 @@ private fun IosSimpleInkSurface(
     val livePoints = remember { mutableStateListOf<InkSample>() }
     var liveErasing by remember { mutableStateOf(false) }
     var surfaceSize by remember { mutableStateOf(IntSize.Zero) }
+    var surfaceOrigin by remember { mutableStateOf(Offset.Zero) }
     val currentTool by rememberUpdatedState(tool)
     val currentOnStart by rememberUpdatedState(onStart)
     val currentOnCommit by rememberUpdatedState(onCommit)
@@ -467,10 +522,12 @@ private fun IosSimpleInkSurface(
         val w = surfaceSize.width.coerceAtLeast(1).toFloat()
         val h = surfaceSize.height.coerceAtLeast(1).toFloat()
         val pressure = if (stylus && rawPressure > 0f) normalizeInkPressure(rawPressure, 1f) else null
+        // UIKit gives a touch's lean and barrel roll only to the view that takes the touch, and a
+        // view over this page would hide it; the notebook's strokes keep the fixed nib instead.
         return InkSample(
             (pos.x / w * READER_INK_WIDTH).coerceIn(0f, READER_INK_WIDTH.toFloat()),
             (pos.y / h * READER_INK_HEIGHT).coerceIn(0f, READER_INK_HEIGHT.toFloat()),
-            pressure, null, null,
+            pressure, null, null, null,
         )
     }
 
@@ -480,6 +537,7 @@ private fun IosSimpleInkSurface(
         Modifier
             .fillMaxSize()
             .onSizeChanged { surfaceSize = it }
+            .onGloballyPositioned { surfaceOrigin = it.positionInRoot() }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -531,6 +589,14 @@ private fun IosSimpleInkSurface(
                 }
             },
     ) {
+        // A mark the width and colour of the pen shows where a hovering Pencil will write.
+        val hover = PencilSignals.hover
+        if (hover != null && livePoints.isEmpty() && currentTool != "eraser") {
+            val at = hover.position - surfaceOrigin
+            if (at.x >= 0f && at.y >= 0f && at.x <= size.width && at.y <= size.height) {
+                drawPencilHover(hover.copy(position = at), tool, widthDp.dp.toPx().coerceAtLeast(2.dp.toPx()), color)
+            }
+        }
         if (livePoints.isEmpty()) return@Canvas
         val erasing = liveErasing || tool == "eraser"
         if (erasing) {
@@ -579,8 +645,9 @@ private fun IosSimpleInkSurface(
                 packed[at + 3] = sample.tiltX?.toFloat() ?: Float.NaN
                 packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
             }
+            val rolls = FloatArray(livePoints.size) { livePoints[it].roll?.toFloat() ?: Float.NaN }
             val engineColor = if (tool == "pencil" || tool == "charcoal") color else drawColor
-            if (CommonSoftwareInk.draw(this, tool, packed, strokeWidthPx, engineColor, multiply = multiplyStroke)) return@Canvas
+            if (CommonSoftwareInk.draw(this, tool, packed, strokeWidthPx, engineColor, multiply = multiplyStroke, rolls = rolls)) return@Canvas
         }
         val pts = livePoints.map {
             Offset(it.x / READER_INK_WIDTH * size.width, it.y / READER_INK_HEIGHT * size.height)
@@ -639,7 +706,8 @@ internal actual fun rememberNotebookStrokeDrawer(): DrawScope.(
                     packed[at + 4] = sample.tiltY?.toFloat() ?: Float.NaN
                 }
                 val engineColor = if (kind == "pencil" || kind == "charcoal") rawColor else drawColor
-                drawnBySoftware = CommonSoftwareInk.draw(this, kind, packed, displayWidth, engineColor, multiply = multiplyStroke)
+                val rolls = FloatArray(samples.size) { samples[it].roll?.toFloat() ?: Float.NaN }
+                drawnBySoftware = CommonSoftwareInk.draw(this, kind, packed, displayWidth, engineColor, multiply = multiplyStroke, rolls = rolls)
             }
             if (!drawnBySoftware) {
                 val entry = StrokeData(widthDp, color, samples, kind)

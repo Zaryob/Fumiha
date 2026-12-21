@@ -324,6 +324,10 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.tool", first)
                 save("r.pen.presets.${int("r.pen.slot")}.tool", first)
             }
+            // A squeeze on a Pencil Pro opens the pen's palette beside its bar, as a tap on the
+            // pen in hand does. The request counter also opens the notebook's own palette.
+            "penPalette" -> openPenPalette(attributes = false)
+            "penAttributes" -> openPenPalette(attributes = true)
             "penTool" -> {
                 // A panel tool opens its options when picked; tapping it again hides or reopens them.
                 val same = flag("r.pen.on") && first in penPanelTools && text("r.pen.tool") == first
@@ -1094,6 +1098,27 @@ internal class Reducer(private var state: UiState) {
         }
     }
 
+    /**
+     * Opens the pen bar and its settings panel. The colour palette needs a pen in hand, so an
+     * eraser or a shape tool gives way to the pen that was writing before it. Ink attributes open
+     * the eraser's own panel while it is the tool in hand.
+     */
+    private fun openPenPalette(attributes: Boolean) {
+        save("r.pen.on", true)
+        save("r.pen.expanded", true)
+        save("r.quickOpen", true)
+        save("r.menu", false)
+        val current = text("r.pen.tool")
+        val eraser = current == "eraser"
+        if (!attributes && current !in readerPenTips) {
+            val previous = text("r.pen.previous")
+            save("r.pen.tool", previous.takeIf { it in readerPenTips } ?: "pen")
+        }
+        save("r.pen.sub", if (attributes && eraser) null else "style")
+        save("r.pen.paletteKind", if (attributes && eraser) "eraser" else "style")
+        save("r.pen.paletteRequest", int("r.pen.paletteRequest") + 1)
+    }
+
     private fun selectPenPreset(index: Int) {
         val current = state.copy(fields = fields)
         val slotCount = current.penSlotCount()
@@ -1362,6 +1387,14 @@ internal class Reducer(private var state: UiState) {
     private fun flag(path: String) = value(path) == true
     private fun list(path: String): List<Any?> = value(path) as? List<*> ?: emptyList()
     private fun save(path: String, value: Any?) {
+        // Remember the tool that was in hand before this one, so the Pencil can switch back to it.
+        if (path == "r.pen.tool") {
+            val before = text("r.pen.tool")
+            val after = value?.toString()
+            if (!after.isNullOrEmpty() && after != before && before.isNotEmpty()) {
+                fields = fields.updated(listOf("r", "pen", "previous"), before)
+            }
+        }
         fields = fields.updated(path.split('.'), value)
     }
 

@@ -55,6 +55,20 @@ struct FumihaApp: App {
             }
             return bridge
         }
+        if ProcessInfo.processInfo.arguments.contains("-notebookUITest") {
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let store = BookStore(root: root.appending(path: "Books"))
+            let prefs = UserDefaults(suiteName: "FumihaNotebookUITests")!
+            prefs.removePersistentDomain(forName: "FumihaNotebookUITests")
+            let bridge = FumihaIosBridge(store: store, defaults: prefs)
+            Task { @MainActor in
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                let notebookId = bridge.makeNotebookUITestFixture()
+                bridge.refreshCatalog()
+                bridge.controller.dispatch(action: "noteOpen:\(notebookId)")
+            }
+            return bridge
+        }
         #endif
         return FumihaIosBridge(enableWatchRemote: true)
     }
