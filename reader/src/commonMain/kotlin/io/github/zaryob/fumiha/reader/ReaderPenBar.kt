@@ -295,12 +295,10 @@ internal fun PenBar(
 ) {
     val live = state.catalog != null
     val book = state.i("r.book")
-    val isSplit = state.s("r.split") == "ink" && state.s("r.pen.surface") != "page"
-    val area = if (isSplit) "split" else "page"
-    val inkPath = if (isSplit) "r.splitInk.$book" else "r.ink.$book:${state.inkSheet()}"
-    val hasInk = state.ink(split = isSplit).isNotEmpty()
-    val hasUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else (state.canUndoInk(split = isSplit) || hasInk)
-    val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.canRedoInk(split = isSplit)
+    val inkPath = "r.ink.$book:${state.inkSheet()}"
+    val hasInk = state.ink().isNotEmpty()
+    val hasUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else (state.canUndoInk() || hasInk)
+    val hasRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.canRedoInk()
     val tool = state.s("r.pen.tool")
     val dock = dockOverride ?: state.penDock()
     val tag = if (tool == "eraser") "reader-eraser" else "reader-pen"
@@ -316,8 +314,8 @@ internal fun PenBar(
             maxLength = length,
             reversed = anchoredEnd == true,
             floating = anchoredEnd != null,
-            undoAction = "undo:$area",
-            redoAction = "redo:$area",
+            undoAction = "undo:page",
+            redoAction = "redo:page",
             hasUndo = hasUndo,
             hasRedo = hasRedo,
         )
@@ -330,7 +328,7 @@ internal fun PenBar(
                 width = width,
                 maxHeight = height,
                 hasInk = hasInk,
-                clearAction = "clearink:$area",
+                clearAction = "clearink:page",
                 dock = dock,
                 maxWidth = maxPanelWidth,
             )

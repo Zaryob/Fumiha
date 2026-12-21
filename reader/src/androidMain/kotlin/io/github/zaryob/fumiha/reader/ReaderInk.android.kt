@@ -183,7 +183,6 @@ fun ReaderSpreadInk(state: UiState, page: Int, projection: InkProjection, modifi
 internal actual fun InkLayer(
     state: UiState,
     modifier: Modifier,
-    split: Boolean,
     onFingerTap: ((Offset, Int) -> Unit)?,
     sharedPen: Boolean,
     bookPen: Boolean,
@@ -195,24 +194,24 @@ internal actual fun InkLayer(
     val book = state.i("r.book")
     val page = state.inkSheet()
     val tool = state.s("r.pen.tool", "pen")
-    val enabled = bookPen || sharedPen || (split && state.s("r.split") == "ink")
+    val enabled = bookPen || sharedPen
     // Beside a notebook the shared pen is the stylus's alone: a finger keeps the page's own taps,
     // swipes and selections. The book's own pen keeps its rule (a finger draws when touch lock is off).
     val sharedStylusOnly = sharedPenStylusOnly(sharedPen, bookPen, bookPenLetsFingerDraw(state))
     // A tap still folds open pen bars and panels when page taps are otherwise switched off.
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
-    val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
-    val nativeStylus = !split && LocalNativeStylusInput.current
+    val projection = if (state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
+    val nativeStylus = LocalNativeStylusInput.current
     // Compose's own filter, not the Android ink view, carries the shared pen: it passes a finger
     // straight to the page under it, while the ink view would keep the touch and turn nothing.
     // The filter samples the stylus exactly as the ink view does, so the stroke is the same.
     val freehand = enabled && !nativeStylus && !sharedStylusOnly && tool in readerPenTips
     // On a device with its own pen a hand never draws, even where the app takes the pen itself.
-    val penOnly = !split && (nativeStylus || LocalPenOnlyDrawing.current || sharedStylusOnly)
+    val penOnly = nativeStylus || LocalPenOnlyDrawing.current || sharedStylusOnly
     val nativeRenderer = LocalNativeStrokeRenderer.current
-    val nativePreview = if (!split) LocalNativeLiveInkPreview.current else null
-    val markSnapper = if (!split) LocalMarkSnapper.current else null
-    val saved = state.ink(split)
+    val nativePreview = LocalNativeLiveInkPreview.current
+    val markSnapper = LocalMarkSnapper.current
+    val saved = state.ink()
     val strokes = remember(saved) {
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
@@ -222,14 +221,14 @@ internal actual fun InkLayer(
     // much ink slow to open and froze the reader for seconds with charcoal, whose grain the engine
     // rebuilds from textures every time.
     var baked by remember { mutableStateOf<BakedInk?>(null) }
-    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { PenGesture() }
+    val gesture = remember(book, page, enabled, tool, state.penShape(), projection) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     fun tapPage(at: Offset) {
         val zone = touchZoneIndex(at.x / canvasSize.width.coerceAtLeast(1), at.y / canvasSize.height.coerceAtLeast(1))
         onFingerTap?.invoke(at, zone)
     }
     fun saveStroke(points: List<InkSample>, width: Float, color: String) {
-        val command = if (split) "inksplit" else "ink"
+        val command = "ink"
         val markWidth = if (tool in penMarkTools && projection != null) {
             with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
         } else 0f
@@ -238,7 +237,7 @@ internal actual fun InkLayer(
         penLink?.wrote(PEN_ON_BOOK)
         dispatch("$command:$width:$color:${encodeInkSamples(points)}:$tool:$markWidth:$dash")
     }
-    val previewFrame = if (split) null else LocalInkPreviewFrame.current
+    val previewFrame = LocalInkPreviewFrame.current
     val layerOrigin = remember { floatArrayOf(0f, 0f) }
     // The window area the stroke being drawn covers, for the panel to update just that.
     fun reportPreview() {
@@ -409,7 +408,7 @@ internal actual fun InkLayer(
                         inkTilt(tool, event, idx),
                     )
                     if (gesture.erasing) {
-                        val surface = if (split) "split" else "page"
+                        val surface = "page"
                         penLink?.wrote(PEN_ON_BOOK)
                         if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
@@ -418,7 +417,7 @@ internal actual fun InkLayer(
                             dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
                         }
                     } else if (tool == "fill") {
-                        val surface = if (split) "split" else "page"
+                        val surface = "page"
                         val tap = paperPoint(event.x, event.y)
                         val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
                         if (poly != null) {
@@ -428,7 +427,7 @@ internal actual fun InkLayer(
                             dispatch("inkFillMiss:$fillNoAreaMessage")
                         }
                     } else if (tool == "textbox") {
-                        val surface = if (split) "split" else "page"
+                        val surface = "page"
                         val tap = paperPoint(event.x, event.y)
                         val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
@@ -440,7 +439,7 @@ internal actual fun InkLayer(
                             dispatch("lassoNote")
                         }
                     } else if (gesture.points.distinct().size > 1) {
-                        val segments = if (!split && (tool == "underline" || tool == "strike") && markSnapper != null) {
+                        val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
                         } else {
                             listOf(gesture.points.toList())
@@ -478,7 +477,7 @@ internal actual fun InkLayer(
     } else Modifier
 
     val colorScreen = state.color
-    val nightMode = !split && state.readingBackground() == "night"
+    val nightMode = state.readingBackground() == "night"
     fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
         drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode)
 
@@ -514,7 +513,7 @@ internal actual fun InkLayer(
                 layerOrigin[0] = origin.x
                 layerOrigin[1] = origin.y
             }
-            .then(pointerInput).testTag(if (split) "reader-split-ink" else "reader-ink"),
+            .then(pointerInput).testTag("reader-ink"),
     ) {
         // The saved strokes are drawn on their own layer and only again when they change. A shape or
         // stroke being dragged redraws only the layer above, so the page's other ink, which the
@@ -578,7 +577,7 @@ internal actual fun InkLayer(
                 clipToPaper { drawEntry(previewStroke, isPreview = true, isLassoPreview = lasso) }
             }
         }
-        if (freehand) androidx.compose.runtime.key(book, page, split) {
+        if (freehand) androidx.compose.runtime.key(book, page) {
             val width = penToolWidth(tool, state.i("r.pen.w", 3).toFloat())
             val color = state.s("r.pen.color", "#1E1D1B")
             val display = resolveDisplayInkColor(color, colorScreen, nightMode)
@@ -591,7 +590,7 @@ internal actual fun InkLayer(
                 onFingerTap = if (onFingerTap != null && touch && !state.penPalmLock() && !sharedStylusOnly) ::tapPage else null,
             ) { samples, erasing ->
                 if (erasing) {
-                    val surface = if (split) "split" else "page"
+                    val surface = "page"
                     val mode = state.eraseModeFor(tool)
                     penLink?.wrote(PEN_ON_BOOK)
                     dispatch("eraseInkAt:$surface:$mode:${penEraserRadius(mode).roundToInt()}:${encodeInkSamples(samples)}")

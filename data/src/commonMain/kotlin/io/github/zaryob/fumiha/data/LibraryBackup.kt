@@ -57,6 +57,18 @@ data class BackupStudyPage(val notebookId: String, val page: Int, val payload: S
 
 data class RestoreResult(val matched: Int, val unmatched: Int)
 
+/**
+ * The attachment slots a backup or sync file may hold. Released versions refuse a whole file that
+ * holds any other, so this list only grows together with a reader that accepts the new slot.
+ */
+fun isRestorableAttachment(kind: String, slot: String): Boolean = when (kind) {
+    "annotation" -> slot.isNotBlank()
+    "ink" -> slot == "notebook" || slot.toIntOrNull()?.let { it > 0 } == true
+    "notebook" -> slot == "text"
+    "bookmark" -> slot.toIntOrNull()?.let { it > 0 } == true
+    else -> false
+}
+
 data class LibraryBackup(
     val shelves: List<String>,
     val books: List<BackupBook>,
@@ -84,7 +96,10 @@ data class LibraryBackup(
                     book.location?.let { json.field("location", it) }
                     book.opened?.let { json.field("opened", it) }
                     book.placedAt?.let { json.field("placedAt", it) }
-                    json.fieldArray("attachments", book.attachments) { attachment ->
+                    // A slot the reader below would refuse makes the whole file unreadable, on
+                    // this device and on every one that syncs with it; it stays out of the file.
+                    val restorable = book.attachments.filter { isRestorableAttachment(it.kind, it.slot) }
+                    json.fieldArray("attachments", restorable) { attachment ->
                         json.array {
                             json.string(attachment.kind)
                             json.comma(); json.string(attachment.slot)
@@ -331,15 +346,7 @@ data class LibraryBackup(
                 count++
             }
             require(count == 3)
-            require(
-                when (kind) {
-                    "annotation" -> slot.isNotBlank()
-                    "ink" -> slot == "notebook" || slot.toIntOrNull()?.let { it > 0 } == true
-                    "notebook" -> slot == "text"
-                    "bookmark" -> slot.toIntOrNull()?.let { it > 0 } == true
-                    else -> false
-                },
-            )
+            require(isRestorableAttachment(kind, slot))
             return BackupAttachment(kind, slot, payload)
         }
     }

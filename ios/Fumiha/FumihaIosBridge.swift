@@ -1103,6 +1103,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 refreshCatalog()
                 // A stroke drawn during the sync was flushed before this reload, so it stays.
                 await NotebookWindowCoordinator.shared.reloadAll()
+                // The open book may have received strokes the removed drawing split kept.
+                if activeBookUiId > 0, let book = bookById[activeBookUiId] {
+                    await migrateSplitPad(book: book)
+                }
                 if !quiet { showMessage(String(localized: "Synced with iCloud")) }
             } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
                 // Said even on the quiet syncs: this one cannot sync until it is updated.
@@ -1138,6 +1142,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 applySyncedProfile(brought, sent: sent)
                 refreshCatalog()
                 await NotebookWindowCoordinator.shared.reloadAll()
+                // The open book may have received strokes the removed drawing split kept.
+                if activeBookUiId > 0, let book = bookById[activeBookUiId] {
+                    await migrateSplitPad(book: book)
+                }
                 if !quiet { showMessage(String(localized: "Synced with Google Drive")) }
             } catch let error as NSError where error.userInfo["KotlinException"] is SyncUnreadableException {
                 showMessage(String(localized: "Fumiha cannot read the copy in Google Drive; a newer version probably wrote it. Update Fumiha on this device and sync again. Nothing was changed."))
@@ -1940,8 +1948,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             return handleDictionaryAction(command: command, payload: payload, state: state)
 
         case "split":
-            if payload == "translate" || state.s(path: "r.split", default: "") == "translate" {
-                controller.reduceAction(action: action)
+            // A state or a shortcut saved before the drawing split was removed names the notebook.
+            let requested = payload == "ink" ? "text" : payload
+            let actionName = requested == payload ? action : "split:\(requested)"
+            let current = state.s(path: "r.split", default: "") == "ink"
+                ? "text" : state.s(path: "r.split", default: "")
+            if requested == "translate" || current == "translate" {
+                controller.reduceAction(action: actionName)
                 if controller.currentState().s(path: "r.split", default: "") == "translate" {
                     translateCurrentPage(allowDownload: false)
                 } else {
@@ -1949,8 +1962,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
                 return true
             }
-            if payload == "text" || state.s(path: "r.split", default: "") == "text" {
-                let wasText = state.s(path: "r.split", default: "") == "text"
+            if requested == "text" || current == "text" {
+                let wasText = current == "text"
                 // Asking for the notebook beside the book when a window already holds it brings
                 // that window forward; this window does not turn on a second copy of the pages.
                 if !wasText, let db = try? store.database() {
@@ -1964,7 +1977,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     }
                 }
                 if wasText { controller.flushScrapbook() }
-                controller.reduceAction(action: action)
+                controller.reduceAction(action: actionName)
                 let isTextNow = controller.currentState().s(path: "r.split", default: "") == "text"
                 if isTextNow, let db = try? store.database() {
                     let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
@@ -2075,13 +2088,26 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 refreshLibrarySearchResults(state: controller.currentState())
                 return true
             }
+            // An old shortcut may still name the removed drawing split; it opens the notebook.
+            if payload == "r.split:ink" || payload == "r.split:text" {
+                controller.reduceAction(action: action)
+                if let db = try? store.database() {
+                    let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                    let activeId = ensureBookNotebookId(
+                        in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs
+                    )
+                    refreshStudyNotebooks(preferredActiveId: activeId)
+                    openNotebookInMain(activeId, reload: false)
+                }
+                return true
+            }
             return false
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
              "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
             if let book = bookById[activeBookUiId], let slot = controller.editInk(action: action) {
                 do {
-                    let strokes = controller.currentState().ink(split: slot == "notebook")
+                    let strokes = controller.currentState().ink(split: false)
                     try store.saveInk(strokes, book: book, slot: slot)
                 } catch {
                     showMessage(error.localizedDescription)
@@ -2520,7 +2546,68 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         } catch {
             showMessage(error.localizedDescription)
         }
+        // The removed drawing split kept its work on the book; it belongs in the notebook.
+        let openedBook = book
+        Task { await migrateSplitPad(book: openedBook) }
         publishWatchRemoteState()
+    }
+
+    /// Copies what the removed drawing split kept on this book into the book's notebook: its strokes
+    /// on a page of their own, and its typed note on another, once. The pad itself is left as it is.
+    /// What was copied is kept in this device's settings only, never with the book: a backup or sync
+    /// file holding a slot the released versions do not read could not be read at all. Another
+    /// device finds the copy by the stroke ids on the notebook's synced pages.
+    private func migrateSplitPad(book: Book) async {
+        guard let db = try? store.database() else { return }
+        let ink = (try? db.readerAttachments(bookId: book.id, kind: "ink")) ?? [:]
+        let pad = ink[SplitPadMigrationKt.splitPadSlot()] ?? ""
+        let padText = (try? db.readerAttachments(bookId: book.id, kind: "notebook"))?[SplitPadMigrationKt.splitPadTextSlot()] ?? ""
+        guard !pad.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                !padText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        let notebookId = ensureBookNotebookId(
+            in: db, book: book, state: controller.currentState(), nowMs: nowMs
+        )
+        let template = (try? db.studyNotebooks(binned: false))?.first { $0.id == notebookId }?.template ?? "dot"
+        // A notebook open in its own window saves what it holds before the store is read.
+        if let owner = NotebookWindowCoordinator.shared.owner(notebookId) {
+            _ = await owner.flushAndWait()
+        }
+        let existing = (try? db.studyPages(notebookId: notebookId)) ?? []
+        let markerKey = SplitPadMigrationKt.splitPadCopiedKey(bookId: book.id)
+        let marker = defaults.string(forKey: markerKey) ?? ""
+        let firstCopy = marker.isEmpty
+        let screenWidth = max(1.0, UIScreen.main.bounds.width)
+        let plan = SplitPadMigrationKt.planSplitPadCopy(
+            existing: existing.map { SplitPadPage(page: Int32($0.page), payload: $0.payload) },
+            template: template,
+            padStrokesJson: pad,
+            padText: padText,
+            marker: marker,
+            unitsPerDp: Float(1000.0 / (screenWidth / 2.0))
+        )
+        if !plan.pages.isEmpty {
+            try? db.saveStudyPages(
+                notebookId: notebookId,
+                pages: plan.pages.map { (Int($0.page), $0.payload) },
+                updatedAt: nowMs
+            )
+        }
+        if !plan.marker.isEmpty && plan.marker != marker {
+            defaults.set(plan.marker, forKey: markerKey)
+        }
+        // Later strokes from a syncing device still need the open notebook to read them again,
+        // but the person is told only the first time this device moves the pad into the notebook.
+        guard !plan.pages.isEmpty else { return }
+        if let owner = NotebookWindowCoordinator.shared.owner(notebookId) {
+            await owner.reloadFromStore()
+        }
+        refreshStudyNotebooks(preferredActiveId: notebookId)
+        if firstCopy {
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "msg": "El yazısı deftere taşındı",
+            ]))
+        }
     }
 
     private func localDayKey(for date: Date = Date()) -> String {
@@ -4742,6 +4829,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                     let raw = try String(contentsOf: url, encoding: .utf8)
                     let result = try self.store.restoreBackupJSON(raw)
                     await NotebookWindowCoordinator.shared.reloadAll()
+                    // A restored backup may carry strokes the removed drawing split kept.
+                    if self.activeBookUiId > 0, let book = self.bookById[self.activeBookUiId] {
+                        await self.migrateSplitPad(book: book)
+                    }
                     self.showMessage(String(localized: "Matched \(Int64(result.matched)) books, \(Int64(result.unmatched)) unmatched."))
                     self.refreshCatalog()
                 } catch {
@@ -5538,12 +5629,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
     private func handleInkGoAction(payload: String, state: UiState) {
         if payload == "notebook" {
+            // An old bookmark to the drawing split now opens the book's own notebook beside it.
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                "r.split": "ink",
-                "r.pen.on": true,
+                "r.split": "text",
+                "r.scrap.highlights": false,
+                "r.pen.on": false,
                 "r.menu": false,
                 "r.panel": NSNull(),
             ]))
+            if let db = try? store.database() {
+                let nowMs = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+                let activeId = ensureBookNotebookId(
+                    in: db, book: bookById[activeBookUiId], state: controller.currentState(), nowMs: nowMs
+                )
+                refreshStudyNotebooks(preferredActiveId: activeId)
+                openNotebookInMain(activeId, reload: false)
+            }
             return
         }
         guard let rawInt = Int32(payload), rawInt > 0 else { return }

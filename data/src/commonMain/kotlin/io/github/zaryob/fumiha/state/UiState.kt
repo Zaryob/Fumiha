@@ -341,9 +341,11 @@ data class UiState internal constructor(
         val tool = s("r.tool.mode")
         // The pen's width slider takes the page keys while it is open, as it always has.
         val stylePanel = b("r.pen.on") && penPanel() == "style"
+        // A state saved before the drawing split was removed still names it; it is the notebook.
+        val split = s("r.split").let { if (it == "ink") "text" else it }
         return s("screen") == "reader" && !b("r.menu") && !b("r.goto") && !b("r.live.open") &&
             !b("r.scrap.full") && !b("r.pdf.select") && !b("r.pen.textDraft.open") &&
-            s("r.split") != "text" && !stylePanel &&
+            split != "text" && !stylePanel &&
             (tool.isEmpty() || tool == "selection" || tool == "annotation")
     }
 
@@ -424,7 +426,7 @@ data class UiState internal constructor(
 
 
 val liveReaderQuickTools = setOf("pen", "eraser", "touchx", "menu", "bm", "toc", "prev", "next", "zoomreset",
-    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "split", "progress", "look", "display",
+    "refresh", "tts", "backpos", "find", "fminus", "fplus", "prevch", "nextch", "progress", "look", "display",
     "refreshpanel", "notebook", "night")
 
 val readingBackgrounds = setOf("doc", "light", "sepia", "night")

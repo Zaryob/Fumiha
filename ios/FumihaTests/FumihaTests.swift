@@ -2807,9 +2807,10 @@ final class FumihaTests: XCTestCase {
         bridge.controller.dispatch(action: "inkGo:3")
         XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 3)
 
+        // The drawing split is gone: its old bookmark opens the book's notebook beside it.
         bridge.controller.dispatch(action: "inkGo:notebook")
-        XCTAssertEqual(bridge.controller.currentState().s(path: "r.split", default: ""), "ink")
-        XCTAssertTrue(bridge.controller.currentState().b(path: "r.pen.on", default: false))
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.split", default: ""), "text")
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.pen.on", default: false))
 
         bridge.controller.dispatch(action: "lassoRect:0:0:950:300")
         for _ in 0..<50 where !bridge.controller.currentState().liveNoteOpen() {
@@ -4675,6 +4676,35 @@ final class DriveSyncTests: XCTestCase {
                 || error is SyncUnreadableException)
         }
         XCTAssertEqual(writes, 0)
+    }
+
+    /// The old drawing split's pad reaches the notebook once, and a second open adds nothing.
+    func testSplitPadIsCopiedIntoTheNotebookOnce() throws {
+        let pad = ##"[{"w":3.0,"c":"#1E1D1B","pts":"10,20 30,40","kind":"pen"}]"##
+        let first = SplitPadMigrationKt.planSplitPadCopy(
+            existing: [SplitPadPage](),
+            template: "dot",
+            padStrokesJson: pad,
+            padText: "",
+            marker: "",
+            unitsPerDp: 3
+        )
+        XCTAssertEqual(first.pages.count, 1)
+        XCTAssertEqual(first.copiedStrokes, 1)
+        XCTAssertFalse(first.marker.isEmpty)
+        // The same copy id as on Android, which prints its numbers differently: a device that never
+        // saw the copy made finds it by this id on the synced page.
+        XCTAssertTrue(first.pages[0].payload.contains("inkpad-e510bdaa5d6b7a2c-0"))
+        let again = SplitPadMigrationKt.planSplitPadCopy(
+            existing: first.pages,
+            template: "dot",
+            padStrokesJson: pad,
+            padText: "",
+            marker: first.marker,
+            unitsPerDp: 3
+        )
+        XCTAssertTrue(again.pages.isEmpty)
+        XCTAssertEqual(again.marker, first.marker)
     }
 }
 

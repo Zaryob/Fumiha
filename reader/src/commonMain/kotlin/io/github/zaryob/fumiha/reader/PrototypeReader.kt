@@ -203,7 +203,8 @@ private fun ReadingScreen(
     val pen = state.b("r.pen.on")
     val selection = state.s("r.sel")
     val tts = state.b("r.tts")
-    val split = state.s("r.split")
+    // A state saved before the drawing split was removed names the notebook.
+    val split = state.s("r.split").let { if (it == "ink") "text" else it }
     val notebook = LocalNotebookPane.current
     val fullNotebook = live && state.b("r.scrap.full")
     val splitNotebook = live && notebook != null && split == "text" && !fullNotebook
@@ -228,7 +229,7 @@ private fun ReadingScreen(
     val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
     val reflowPdf = live && book.fixed && state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1
     // An EPUB page takes ink too, kept with the layout it was written in.
-    val penSupported = (book.fixed && !reflowPdf) || split == "ink" || (live && state.b("r.epub"))
+    val penSupported = (book.fixed && !reflowPdf) || (live && state.b("r.epub"))
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
     // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
@@ -312,10 +313,9 @@ private fun ReadingScreen(
             // again just because something opened above it.
             val threePanel = window.threePanels && !fullNotebook && when (split) {
                 "text", "doc", "other" -> notebook != null
-                "ink" -> true
                 else -> false
             }
-            val indexInPanel = threePanel && split in listOf("text", "ink")
+            val indexInPanel = threePanel && split == "text"
             // A notebook beside the book shares the one pen. Its bar is the only pen menu while it
             // is in view, and its pen writes on either surface; the book's own pen then keeps out
             // of the way, even if it was already out before the notebook opened.

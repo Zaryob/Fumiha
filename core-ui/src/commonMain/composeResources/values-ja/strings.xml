@@ -308,7 +308,6 @@
     <string name="p_bolunmus_gorunum">分割表示</string>
     <string name="p_ayni_belge">同じ資料</string>
     <string name="p_baska_belge">別の資料</string>
-    <string name="p_el_yazisi_notu">手書きノート</string>
     <string name="p_metin_notu">テキストノート</string>
     <string name="p_bolme_yonu">分割の向き</string>
     <string name="p_yan_yana">左右</string>
@@ -428,8 +427,7 @@
     <string name="p_duz">無地</string>
     <string name="p_masam">マイデスク</string>
     <string name="p_yan_masa">学習デスク</string>
-    <string name="p_split_metin">テキスト</string>
-    <string name="p_split_cizim">手書き</string>
+    <string name="p_el_yazisi_deftere_tasindi">手書きはノートに保存しました</string>
     <string name="p_tam_not">全画面ノート</string>
     <string name="p_deftere_ekle">ノートに追加</string>
     <string name="p_sozluk_tsv">辞書（UTF-8 TSV）</string>

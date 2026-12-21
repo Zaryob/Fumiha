@@ -448,7 +448,7 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
                     trailing = if (making) percent(state.i("r.prep.percent")) else "›",
                 )
             }
-            if ((book.fixed && state.s("r.pdf.layout") != "reflow") || state.b("r.epub") || state.s("r.split") == "ink") {
+            if ((book.fixed && state.s("r.pdf.layout") != "reflow") || state.b("r.epub")) {
                 MenuListRow(label = stringResource(Res.string.reader_pen_mode), action = "penStart")
             }
             MenuListRow(label = stringResource(Res.string.reader_notes_and_highlights), action = "readerIndex:notes")
@@ -539,7 +539,6 @@ private fun SplitControls(state: UiState, book: DemoBook) {
     choice("notes", stringResource(Res.string.reader_split_notebook), "split:text", split == "text")
     choice("books", stringResource(Res.string.reader_split_other), "compare:choose", split == "other")
     if (book.fixed) choice("columns", stringResource(Res.string.reader_split_same), "compare:same", split == "doc")
-    if (book.fixed) choice("pen", stringResource(Res.string.reader_split_ink), "split:ink", split == "ink")
     choice("translate", stringResource(Res.string.reader_split_translate), "split:translate", split == "translate", last = true)
     Spacer(Modifier.height(4.dp))
     LabeledSegment(state, stringResource(Res.string.reader_split_style), "r.splitStyle",
@@ -863,14 +862,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             if (strokes.isEmpty()) null else page to strokes.size
         }.sortedBy { it.first }
     }
-    val notebookStrokes = if (live) state.list("r.splitInk.${book.id}").size else 0
-    val inkEntries = inkForBook.size + if (notebookStrokes > 0) 1 else 0
+    val inkEntries = inkForBook.size
     val notes = if (live) emptyList() else bookNotes(book.id, state.s("r.hl"), p)
     if (sheet) Unit else if (live) StateSegment(
         state, "r.toc", *(listOf("toc" to "İçindekiler", "bm" to stringResource(Res.string.reader_bookmarks, bookmarks.size),
             "notes" to stringResource(Res.string.tools_annotations)) +
             listOfNotNull(
-                ("ink" to stringResource(Res.string.reader_handwriting, inkEntries)).takeIf { book.fixed || notebookStrokes > 0 },
+                ("ink" to stringResource(Res.string.reader_handwriting, inkEntries)).takeIf { book.fixed },
                 ("find" to "Arama").takeIf { state.b("r.searchSupported") },
             )).toTypedArray(),
         modifier = Modifier.fillMaxWidth(),
@@ -976,9 +974,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             if (live) Entry(inkSheetPage(page), stringResource(Res.string.reader_page_short, inkSheetPage(page)), pluralStringResource(Res.plurals.tools_ink_strokes, count, count), "pen",
                 action = "inkGo:$page", snippet = remember(allInk["${book.id}:$page"]) { inkSnippet(state.pageInk(page)) })
             else Entry(page, chapterLabel(state, page), pluralStringResource(Res.plurals.reader_strokes, count, count, page), "pen")
-        } + if (notebookStrokes > 0) listOf(Entry(
-            0, tr("El yazısı notu"), pluralStringResource(Res.plurals.tools_ink_strokes, notebookStrokes, notebookStrokes), "pen",
-        )) else emptyList()
+        }
         "bm" -> bookmarks.map { page ->
             Entry(page, chapterLabel(state, page).ifEmpty { stringResource(Res.string.reader_page_short, page) },
                 stringResource(Res.string.reader_page_short, page), "bookmark", deleteAction = "bmdel:$page".takeIf { live })
@@ -1113,7 +1109,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         entries.forEach { entry ->
             val action = entry.action ?: when {
                 live && toc == "bm" -> "bookmarkGo:${entry.page}"
-                live && toc == "ink" -> if (entry.page == 0) "inkGo:notebook" else "inkGo:${entry.page}"
+                live && toc == "ink" -> "inkGo:${entry.page}"
                 else -> "jump:${entry.page}"
             }
             if (entry.deleteAction != null) {
@@ -1853,8 +1849,8 @@ private fun MorePanel(state: UiState) {
         "split" -> {
             SubHeading("Bölünmüş görünüm")
             val modes = listOf(Tool("doc", "columns", "Aynı belge"), Tool("other", "books", "Başka belge"),
-                Tool("ink", "pen", "El yazısı notu"), Tool("text", "note", "Metin notu"))
-            ToolGrid(modes, 4) { tool, m ->
+                Tool("text", "note", "Metin notu"))
+            ToolGrid(modes, 3) { tool, m ->
                 B(tool.icon, tool.label, "split:${tool.key}", m, selected = state.s("r.split") == tool.key, boxed = true)
             }
             LabeledSegment(state, "Bölme yönü", "r.splitStyle", "h" to "Yan yana", "v" to "Alt alta")
@@ -1891,7 +1887,7 @@ private fun MorePanel(state: UiState) {
                 Tool(if (live) "boox:refresh" else "stub:Tam yenileme yapıldı", "refresh", "Şimdi tam yenile"),
                 Tool(if (live) "rotateScreen" else "stub:Ekran yönü: yatay", "rotate", "Döndür"), Tool("go:zones", "touch", "Dokunma bölgeleri"),
                 Tool("go:qbset", "quick", "Hızlı çubuk"), Tool("tog:r.status", "status", "Durum çubuğu"),
-                Tool(if (live) "split:ink" else "stub:Not için boş sayfa eklendi", "addpage", "Boş sayfa ekle"),
+                Tool(if (live) "noteNewPage" else "stub:Not için boş sayfa eklendi", "addpage", "Boş sayfa ekle"),
                 Tool(if (live) "exportNotes" else "stub:Vurgu ve notlar Markdown olarak kaydedildi", "share", "Notları dışa aktar"),
                 Tool("go:settings", "settings", "Tüm ayarlar"),
             )
@@ -1985,7 +1981,7 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
                 if (state.i("r.page") in state.ints("r.bms")) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add,
             ), "bm", io = true, selected = state.i("r.page") in state.ints("r.bms"))
         }
-        val inkTab = book.fixed || state.list("r.splitInk.${book.id}").isNotEmpty()
+        val inkTab = book.fixed
         MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             ContentsTab("toc", tr("İçindekiler"), "toc", toc)
             ContentsTab("bookmark", stringResource(Res.string.reader_bookmarks_plain), "bm", toc)

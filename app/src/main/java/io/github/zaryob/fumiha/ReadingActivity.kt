@@ -490,7 +490,7 @@ class ReadingActivity : FragmentActivity() {
             }
             // Another book, the library, or a notebook coming or going: one full refresh once it is drawn.
             val shownView = panelView(state.s("screen"), state.i("r.book"), state.b("r.loading"),
-                state.b("r.scrap.full"), state.s("r.split"))
+                state.b("r.scrap.full"), state.s("r.split").let { if (it == "ink") "text" else it })
             val previousView = remember { arrayOf(shownView ?: "") }
             LaunchedEffect(shownView) {
                 val now = shownView ?: return@LaunchedEffect
@@ -576,7 +576,7 @@ class ReadingActivity : FragmentActivity() {
                         // A notebook stands beside the book: the one raw input belongs to both, so
                         // the notebook's session is given the page too, not just its own sheet.
                         val notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
-                            state.s("r.split"), window.threePanels,
+                            state.s("r.split").let { if (it == "ink") "text" else it }, window.threePanels,
                         ) && !state.b("r.scrap.full")
                         val penModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible
                         // The pen engine draws on one surface at a time. Beside a book with its pen
@@ -1582,7 +1582,7 @@ class ReadingActivity : FragmentActivity() {
         val document = model.document
         if (document !is FixedPageDocument && document !is EpubDocument) return null
         if (state.b("r.menu") || state.liveNoteOpen() || hasModal || state.s("r.tool.mode").isNotEmpty()) return null
-        if (state.i("r.pdf.grid") > 1 || state.b("r.scrap.full") || state.s("r.split") == "ink" || state.pdfSpread()) return null
+        if (state.i("r.pdf.grid") > 1 || state.b("r.scrap.full") || state.pdfSpread()) return null
         if (!state.b("r.epub") && state.i("r.inkPage") != state.i("r.page")) return null
         val projection = state.value("r.inkProjection") as? InkProjection ?: return null
         val paper = BooxRect(
@@ -1665,7 +1665,7 @@ class ReadingActivity : FragmentActivity() {
         val projection = state.value("r.inkProjection") as? InkProjection
         val canDraw = state.b("r.pen.on") && !notebookBeside && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
             state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !state.b("r.scrap.full") &&
-            state.s("r.split") != "ink" && !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page")) &&
+            !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page")) &&
             // While the pen engine holds the screen the panel shows nothing the app draws until the
             // pen lifts, so a shape being dragged appeared only once placed. Shapes and marks, which
             // the firmware cannot draw itself, are taken by the app as ordinary pen input instead.

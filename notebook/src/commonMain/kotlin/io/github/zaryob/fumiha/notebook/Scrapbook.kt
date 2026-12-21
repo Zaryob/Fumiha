@@ -525,7 +525,7 @@ fun decodeScrapPage(raw: String): ScrapPage = runCatching {
     )
 }.getOrDefault(ScrapPage())
 
-private object ScrapJson {
+internal object ScrapJson {
     class Writer(private val out: StringBuilder) {
         private var needsComma = false
 

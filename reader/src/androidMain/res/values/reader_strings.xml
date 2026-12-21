@@ -30,7 +30,6 @@
     <string name="reader_zone_action">Action for cell %1$d</string>
     <string name="reader_quick_buttons">%1$d / 10 buttons</string>
     <string name="reader_split_text">%1$s · text note</string>
-    <string name="reader_split_handwriting">%1$s · handwritten note</string>
     <string-array name="reader_body">
         <item>Night had already fallen when the ferry reached the pier. Rain had darkened the quay stones, and the pale lantern light drew trembling lines across the water. While passengers went ashore in twos and threes, he stood at the end of the bow with an old suitcase in his hand.</item>
         <item>He remembered the morning he had left this port years before. Back then, everything had seemed larger and louder to him. |Now the city was silent, like a weary old man struggling to wake from a long sleep.| Even the porters\' cries seemed to come from far away, through a curtain.</item>
@@ -254,7 +253,6 @@
     <string name="reader_split_same">Another page of this book</string>
     <string name="reader_split_other">Another book</string>
     <string name="reader_split_notebook">Notebook</string>
-    <string name="reader_split_ink">Handwriting note</string>
     <string name="reader_split_style">Split</string>
     <string name="reader_split_side_by_side">Side by side</string>
     <string name="reader_split_stacked">One above the other</string>

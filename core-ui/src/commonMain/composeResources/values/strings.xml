@@ -308,7 +308,6 @@
     <string name="p_bolunmus_gorunum">Split view</string>
     <string name="p_ayni_belge">Same document</string>
     <string name="p_baska_belge">Another document</string>
-    <string name="p_el_yazisi_notu">Handwritten note</string>
     <string name="p_metin_notu">Text note</string>
     <string name="p_bolme_yonu">Split direction</string>
     <string name="p_yan_yana">Side by side</string>
@@ -428,8 +427,7 @@
     <string name="p_duz">Blank</string>
     <string name="p_masam">My Desk</string>
     <string name="p_yan_masa">Study Desk</string>
-    <string name="p_split_metin">Text</string>
-    <string name="p_split_cizim">Draw</string>
+    <string name="p_el_yazisi_deftere_tasindi">The drawing was saved in your notebook</string>
     <string name="p_tam_not">Full Notes</string>
     <string name="p_deftere_ekle">Add to notebook</string>
     <string name="p_sozluk_tsv">Dictionary (UTF-8 TSV)</string>

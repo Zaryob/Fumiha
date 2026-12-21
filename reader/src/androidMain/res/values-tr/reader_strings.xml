@@ -30,7 +30,6 @@
     <string name="reader_zone_action">Hücre %1$d eylemi</string>
     <string name="reader_quick_buttons">%1$d / 10 düğme</string>
     <string name="reader_split_text">%1$s · metin notu</string>
-    <string name="reader_split_handwriting">%1$s · el yazısı notu</string>
     <string-array name="reader_body">
         <item>Vapur iskeleye yanaştığında akşam çoktan inmişti. Rıhtımın taşları yağmurdan kararmış, fenerlerin soluk ışığı suyun üstünde titrek çizgiler bırakıyordu. Yolcular birer ikişer karaya çıkarken o, güvertenin en ucunda, elinde eski bir bavulla öylece bekledi.</item>
         <item>Yıllar önce bu limandan ayrıldığı sabahı hatırladı. O zaman her şey daha büyük, daha gürültülü görünmüştü gözüne. |Şimdi ise şehir, uzun bir uykudan uyanmaya çalışan yorgun bir ihtiyar gibi sessizdi.|Hamalların bağırışları bile sanki uzaktan, bir perdenin ardından geliyordu.</item>
@@ -254,7 +253,6 @@
     <string name="reader_split_same">Bu kitabın başka sayfası</string>
     <string name="reader_split_other">Başka bir kitap</string>
     <string name="reader_split_notebook">Defter</string>
-    <string name="reader_split_ink">El yazısı notu</string>
     <string name="reader_split_style">Bölme yönü</string>
     <string name="reader_split_side_by_side">Yan yana</string>
     <string name="reader_split_stacked">Alt alta</string>

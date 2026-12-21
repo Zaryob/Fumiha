@@ -29,7 +29,6 @@
     <string name="reader_zone_action">セル%1$dの動作</string>
     <string name="reader_quick_buttons">%1$d / 10 ボタン</string>
     <string name="reader_split_text">%1$s · テキストメモ</string>
-    <string name="reader_split_handwriting">%1$s · 手書きメモ</string>
     <string-array name="reader_body">
         <item>フェリーが桟橋に着いたとき、すでに夜になっていた。雨に濡れた岸壁の石は黒ずみ、街灯の淡い光が水面に揺れる線を描いていた。乗客が二人、三人と岸へ降りていくあいだ、彼は古いスーツケースを手に、船首の先に立っていた。</item>
         <item>何年も前にこの港を発った朝のことを思い出した。あのころは、何もかもがもっと大きく、騒がしく見えた。|街はいま、長い眠りから覚めようともがく疲れた老人のように静まり返っていた。|荷運びたちの呼び声でさえ、幕の向こうの遠くから聞こえてくるようだった。</item>
@@ -251,7 +250,6 @@
     <string name="reader_split_same">この本の別のページ</string>
     <string name="reader_split_other">別の本</string>
     <string name="reader_split_notebook">ノート</string>
-    <string name="reader_split_ink">手書きメモ</string>
     <string name="reader_split_style">分割</string>
     <string name="reader_split_side_by_side">左右に並べる</string>
     <string name="reader_split_stacked">上下に並べる</string>

@@ -128,7 +128,6 @@ val LocalMarkSnapper = staticCompositionLocalOf<((List<InkSample>, String) -> Li
 internal expect fun InkLayer(
     state: UiState,
     modifier: Modifier,
-    split: Boolean = false,
     onFingerTap: ((Offset, Int) -> Unit)? = null,
     /**
      * A notebook beside the book has its pen picked: the shared pen writes on this page too, from
@@ -204,7 +203,8 @@ internal fun SplitPane(
     state: UiState, book: DemoBook, modifier: Modifier, horizontal: Boolean,
     comparisonContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    val mode = state.s("r.split")
+    // A state saved by an older version may still name the removed drawing split: it is the notebook.
+    val mode = state.s("r.split").let { if (it == "ink") "text" else it }
     val template = state.noteTemplate()
     val notebooks = state.studyNotebooks()
     val activeNb = notebooks.firstOrNull { it.id == state.s("notes.active") } ?: notebooks.firstOrNull()
@@ -214,8 +214,7 @@ internal fun SplitPane(
             else "${book.t} · " + stringResource(Res.string.reader_page_short, state.i("r.page"))
         "other" -> tr("Başka belge seç")
         "translate" -> stringResource(Res.string.reader_split_translate)
-        "text" -> activeNb?.title ?: stringResource(Res.string.reader_split_text, book.t)
-        else -> activeNb?.title ?: stringResource(Res.string.reader_split_handwriting, book.t)
+        else -> activeNb?.title ?: stringResource(Res.string.reader_split_text, book.t)
     }
     val dispatch = LocalDispatch.current
     val activeEntries = state.studyEntries().filter { it.noteId == activeNbId }
@@ -248,14 +247,14 @@ internal fun SplitPane(
                 Text(
                     title,
                     color = Ink,
-                    fontFamily = if (mode == "text" || mode == "ink") FontFamily.Serif else FontFamily.SansSerif,
+                    fontFamily = if (mode == "text") FontFamily.Serif else FontFamily.SansSerif,
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.Bold,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                 )
-                if (mode == "text" || mode == "ink") {
+                if (mode == "text") {
                     Text(
                         "${book.t} · " + stringResource(Res.string.reader_page_short, state.i("r.page")),
                         color = InkSecondary,
@@ -266,7 +265,7 @@ internal fun SplitPane(
                     )
                 }
             }
-            if (mode == "text" || mode == "ink") {
+            if (mode == "text") {
                 T(
                     stringResource(
                         when (splitStop) {
@@ -279,18 +278,12 @@ internal fun SplitPane(
                     horizontalPadding = 10.dp,
                     fontSize = 14,
                 )
-                // Two plain buttons; the chosen one carries the frame. A rounded grey case around them
-                // drew over the inner frame and left half a curve beside "Metin".
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    T("Metin", "set:r.split:text", selected = mode == "text", horizontalPadding = 10.dp, fontSize = 14)
-                    T("Çizim", "set:r.split:ink", selected = mode == "ink", horizontalPadding = 10.dp, fontSize = 14)
-                }
                 T("Tam Not", "go:notes", horizontalPadding = 10.dp, fontSize = 14)
             }
             val close = if (state.catalog != null && mode in listOf("doc", "other")) "compare:close" else "set:r.split:null"
             T("Kapat", close, horizontalPadding = 10.dp, fontSize = 14)
         }
-        if (mode == "text" || mode == "ink") {
+        if (mode == "text") {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -578,15 +571,6 @@ internal fun SplitPane(
                     if (state.catalog != null) "open:${it.id}" else "stub:“${it.t}” yan bölmede açılır",
                     "open",
                 )
-            }
-            else -> {
-                PaperTemplateSurface(
-                    template = template,
-                    modifier = Modifier.weight(1f).fillMaxWidth().clip(CardShape).border(1.dp, HairlineStrong, CardShape).clipToBounds(),
-                ) {
-                    InkLayer(state, Modifier.fillMaxSize(), split = true)
-                }
-                Caption(tr("Kalemle yaz. Kalem çubuğundaki araçlar bu bölmede de geçerli."))
             }
         }
     }

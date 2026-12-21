@@ -90,7 +90,8 @@ internal class Reducer(private var state: UiState) {
             "profileGenreRemove" -> removeProfileGenre(first.toIntOrNull())
             "sheet" -> toggle("sheet", first)
             "set" -> {
-                val value = payload.substringAfter(':', "")
+                // A shortcut or a saved state from before the drawing split was removed names it.
+                val value = payload.substringAfter(':', "").let { if (first == "r.split" && it == "ink") "text" else it }
                 put(first, if (first in textFields) value else parse(value))
                 if (first == "lib.source") {
                     save("lib.dir", null)
@@ -176,7 +177,8 @@ internal class Reducer(private var state: UiState) {
                 menu(true, "toc")
                 put("r.toc", first)
             }
-            "split" -> toggle("r.split", first)
+            // The drawing split is gone; what still names it opens the book's notebook beside it.
+            "split" -> toggle("r.split", if (first == "ink") "text" else first)
             "pendone" -> {
                 save("r.pen.on", false)
                 save("r.pen.sub", null)
@@ -936,9 +938,7 @@ internal class Reducer(private var state: UiState) {
             "zoomsel" -> save("msg", "Yakınlaştırılacak alanı sayfada çiz")
             "zoomreset" -> put("r.pdf.zoom", "fit")
             "find" -> find()
-            "split" -> toggle("r.split", "ink")
             "auto" -> save("msg", "Otomatik sayfa çevirme: 30 sn")
-            "blank" -> save("msg", "Not için boş sayfa eklendi")
             "shot" -> save("msg", "Ekran görüntüsü kaydedildi")
             "rotate" -> save("msg", "Ekran yönü: yatay")
         }

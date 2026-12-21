@@ -38,6 +38,10 @@ import io.github.zaryob.fumiha.pdf.recognizedPages
 import io.github.zaryob.fumiha.pdf.snapCircleToPdfTextLines
 import io.github.zaryob.fumiha.pdf.snapMarkToPdfTextLines
 import io.github.zaryob.fumiha.pdf.writeInkPdf
+import io.github.zaryob.fumiha.notebook.splitPadCopiedKey
+import io.github.zaryob.fumiha.notebook.SPLIT_PAD_SLOT
+import io.github.zaryob.fumiha.notebook.SplitPadPage
+import io.github.zaryob.fumiha.notebook.planSplitPadCopy
 import io.github.zaryob.fumiha.pdf.writeReaderNotesPdf
 import io.github.zaryob.fumiha.pdf.writeStudyNotebookPdf
 import io.github.zaryob.fumiha.engine.SpeechProgress
@@ -571,6 +575,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         },
     )
     private var notebookRefresh: Job? = null
+    /** One choice of a book's notebook at a time: two first opens must not make two notebooks. */
+    private val notebookChoice = Mutex()
     /** Where the selection sits on screen, so its menu can open beside it instead of over it. */
     var selectionAnchor by mutableStateOf<SelectionGeometry?>(null)
     private var pendingRelink: PendingRelink? = null
@@ -1074,6 +1080,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         restoreInk(id, notes.ink)
         state = state.update("r.splitText.$id" to notes.text)
         loadBookmarks(marks)
+        // A sync or a restored backup may have brought strokes the old drawing split kept.
+        migrateSplitPad(book, notes.ink, notes.text)
     }
 
     fun scopeLocation(book: Book): Pair<String?, String?> {
@@ -1262,6 +1270,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 state.s("screen") == "notes" && !state.b("notes.browse") && state.b("notes.fromShelf") -> dispatch("notesIndex")
                 else -> reduce(action)
             }
+            // An old shortcut may still name the removed drawing split; it opens the notebook.
+            "set" -> {
+                reduce(action)
+                if (payload == "r.split:ink" || payload == "r.split:text") openBookNotebookBeside()
+            }
             "bm" -> toggleBookmark()
             "bmdel" -> payload.toIntOrNull()?.let(::deleteBookmark)
             "reader" -> when (payload.substringBefore(':')) {
@@ -1409,21 +1422,23 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "split" -> {
                 if (state.s("r.split") in listOf("doc", "other")) closeComparison()
-                val mode = payload.takeIf { it == "ink" || it == "text" || it == "translate" } ?: return
-                val next = if (mode == state.s("r.split")) null else mode
+                // A shortcut or a saved state from before the drawing split was removed names it.
+                val mode = payload.let { if (it == "ink") "text" else it }
+                    .takeIf { it == "text" || it == "translate" } ?: return
+                val current = state.s("r.split").let { if (it == "ink") "text" else it }
+                val next = if (mode == current) null else mode
                 if (next != "text") {
                     // The notebook kept open beside the book is the book's, as one opened over it is.
-                    if (state.s("r.split") == "text") rememberBookNotebook()
+                    if (current == "text") rememberBookNotebook()
                     scrapbook.pending = null
                     scrapbook.cancelDrag()
                     scrapbook.finishEditing()
                     scrapbook.flush()
                 }
                 if (next != "translate") pageTranslationJob?.cancel()
-                // Opening the drawing split does not put the pen in the person's hand: the split's
-                // own surface draws, while the book half keeps its swipes to turn the page.
                 state = state.update("r.split" to next, "r.scrap.highlights" to false,
                     "r.pen.on" to penAfterSplitChange(next, state.b("r.pen.on")), "r.menu" to false, "r.pen.surface" to null)
+                if (next == "text") openBookNotebookBeside()
                 if (next == "translate") translateCurrentPage()
             }
             "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
@@ -2546,6 +2561,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 loadBookmarks(savedBookmarks)
                 coverage = ReadingCoverage(visited)
                 state = state.update("r.splitText.$id" to notebook)
+                // The removed drawing split kept its work on the book; it belongs in the notebook.
+                migrateSplitPad(book, ink, notebook)
                 document = opened
                 created = null
                 if (opened is EpubDocument) preferences.edit { putInt(BOOK_LENGTH + book.id, opened.timeline.pages) }
@@ -5231,7 +5248,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private fun openInk(slot: String) {
         if (document == null) return
         if (slot == "notebook") {
-            state = state.update("r.split" to "ink", "r.pen.on" to true, "r.menu" to false, "r.panel" to null)
+            // An old bookmark to the drawing split now opens the book's own notebook beside it.
+            state = state.update(
+                "r.split" to "text", "r.scrap.highlights" to false, "r.pen.on" to false,
+                "r.menu" to false, "r.panel" to null,
+            )
+            openBookNotebookBeside()
             return
         }
         val pdf = document as? FixedPageDocument ?: return
@@ -6838,6 +6860,85 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             if (kind != "annotation") return@findNoteAttachments null
             ReaderAnnotation.decode(id, raw)?.let { scrapQuote(book, it.target, it.id) }
         }.sortedWith(compareBy<ScrapItem> { it.bookTitle }.thenBy { it.page })
+    }
+
+    /**
+     * The notebook a book writes in: the one made for it, the one last used with it, else the one
+     * in use. A book with none gets one of its own, as opening the notebook beside it does.
+     */
+    private suspend fun bookNotebook(book: Book): StudyNotebook = notebookChoice.withLock {
+        val notebooks = repository.studyNotebooks()
+        notebooks.firstOrNull { it.bookId == book.id }?.let { return@withLock it }
+        preferences.getString(NOTEBOOK_OF_BOOK + book.id, null)
+            ?.let { id -> notebooks.firstOrNull { it.id == id } }?.let { return@withLock it }
+        notebooks.firstOrNull { it.id == state.s("notes.active") }?.let { return@withLock it }
+        repository.createStudyNotebook(
+            id = "nb-${System.currentTimeMillis()}",
+            title = book.title.ifBlank { book.filename },
+            template = NotePaperTemplate(state.noteTemplate()),
+            bookId = book.id,
+        )
+    }
+
+    /** Opens the book's notebook beside it, the one the drawing split used to stand for. */
+    private fun openBookNotebookBeside() {
+        val book = readingBook ?: return
+        viewModelScope.launch {
+            if (notebookRefresh?.isActive == true) notebookRefresh?.join()
+            val id = bookNotebook(book).id
+            preferences.edit { putString(NOTEBOOK_OF_BOOK + book.id, id) }
+            refreshStudyNotebooks(id)
+        }
+    }
+
+    /**
+     * Copies what the removed drawing split kept on this book into the book's notebook: its strokes
+     * on a page of their own, and its typed note on another, once. The pad itself is left as it is,
+     * so older versions and the export that prints it see the same record. What was copied is kept
+     * in this device's settings only, never with the book: a backup or sync file holding a slot the
+     * released versions do not read could not be read at all. Another device finds the copy by the
+     * stroke ids on the notebook's synced pages.
+     */
+    private fun migrateSplitPad(book: Book, inkBySlot: Map<String, String>, padText: String) {
+        val pad = inkBySlot[SPLIT_PAD_SLOT].orEmpty()
+        if (pad.isBlank() && padText.isBlank()) return
+        write {
+            val notebook = bookNotebook(book)
+            if (scrapbook.notebookId == notebook.id) {
+                scrapbook.flush()
+                scrapbook.awaitWrites()
+            }
+            val existing = repository.studyPages(notebook.id)
+            val marker = preferences.getString(splitPadCopiedKey(book.id), null).orEmpty()
+            val firstCopy = marker.isEmpty()
+            val plan = planSplitPadCopy(
+                existing = existing.map { (page, payload) -> SplitPadPage(page, payload) },
+                template = notebook.template.id,
+                padStrokesJson = pad,
+                padText = padText,
+                marker = marker,
+                unitsPerDp = padUnitsPerDp(),
+            )
+            if (plan.pages.isNotEmpty()) {
+                repository.saveStudyPages(notebook.id, plan.pages.map { it.page to it.payload })
+            }
+            if (plan.marker.isNotEmpty() && plan.marker != marker) {
+                preferences.edit { putString(splitPadCopiedKey(book.id), plan.marker) }
+            }
+            // Later strokes from a syncing device still need the open notebook to read them again,
+            // but the person is told only the first time this device moves the pad into the notebook.
+            if (plan.pages.isEmpty()) return@write
+            if (scrapbook.notebookId == notebook.id) scrapbook.open(notebook.id, reload = true)
+            refreshStudyNotebooks(notebook.id, reload = true)
+            if (firstCopy && readingBook?.id == book.id) report("El yazısı deftere taşındı")
+        }
+    }
+
+    /** The pad's pen widths are screen dp; its sheet was about the reading area, here half a window. */
+    private fun padUnitsPerDp(): Float {
+        val metrics = getApplication<Application>().resources.displayMetrics
+        val widthDp = (metrics.widthPixels / metrics.density).takeIf { it > 1f } ?: 360f
+        return (SCRAP_WIDTH / (widthDp / 2f)).coerceIn(1f, 12f)
     }
 
     /**

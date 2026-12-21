@@ -103,7 +103,6 @@ private class IosPenGesture {
 internal actual fun InkLayer(
     state: UiState,
     modifier: Modifier,
-    split: Boolean,
     onFingerTap: ((Offset, Int) -> Unit)?,
     sharedPen: Boolean,
     bookPen: Boolean,
@@ -115,25 +114,25 @@ internal actual fun InkLayer(
     val book = state.i("r.book")
     val page = state.inkSheet()
     val tool = state.s("r.pen.tool", "pen")
-    val enabled = bookPen || sharedPen || (split && state.s("r.split") == "ink")
+    val enabled = bookPen || sharedPen
     // The notebook's pen writes on the page while a finger keeps the page's own taps and swipes.
     val sharedStylusOnly = sharedPenStylusOnly(sharedPen, bookPen, bookPenLetsFingerDraw(state))
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
-    val projection = if (split || state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
-    val penOnly = !split && (LocalPenOnlyDrawing.current || sharedStylusOnly)
-    val markSnapper = if (!split) LocalMarkSnapper.current else null
-    val saved = state.ink(split)
+    val projection = if (state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
+    val penOnly = LocalPenOnlyDrawing.current || sharedStylusOnly
+    val markSnapper = LocalMarkSnapper.current
+    val saved = state.ink()
     val strokes = remember(saved) {
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val gesture = remember(book, if (split) 0 else page, enabled, tool, state.penShape(), projection) { IosPenGesture() }
+    val gesture = remember(book, page, enabled, tool, state.penShape(), projection) { IosPenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val fillNoAreaMessage = stringResource(Res.string.reader_pen_fill_no_area)
 
     fun saveStroke(points: List<InkSample>, width: Float, color: String) {
-        val command = if (split) "inksplit" else "ink"
+        val command = "ink"
         val markWidth = if (tool in penMarkTools && projection != null) {
             with(density) { width.dp.toPx() } / projection.width * READER_INK_WIDTH
         } else 0f
@@ -283,7 +282,7 @@ internal actual fun InkLayer(
                 if (gesture.penTool) {
                     visit(paperPoint(lastOffset), sample)
                     if (gesture.erasing) {
-                        val surface = if (split) "split" else "page"
+                        val surface = "page"
                         penLink?.wrote(PEN_ON_BOOK)
                         if (gesture.eraseArea && state.catalog != null && gesture.points.isNotEmpty()) {
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
@@ -291,11 +290,10 @@ internal actual fun InkLayer(
                         } else if (state.catalog != null) {
                             if (gesture.erased.isNotEmpty()) dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
                         } else {
-                            val key = if (split) "erasesplit" else "eraseink"
-                            gesture.erased.sortedDescending().forEach { dispatch("$key:$it") }
+                            gesture.erased.sortedDescending().forEach { dispatch("eraseink:$it") }
                         }
                     } else if (tool == "fill") {
-                        val surface = if (split) "split" else "page"
+                        val surface = "page"
                         val tap = paperPoint(lastOffset)
                         val poly = findEnclosingClosedPolygon(saved, tap.x, tap.y)
                         if (poly != null) {
@@ -305,7 +303,7 @@ internal actual fun InkLayer(
                             dispatch("inkFillMiss:$fillNoAreaMessage")
                         }
                     } else if (tool == "textbox") {
-                        val surface = if (split) "split" else "page"
+                        val surface = "page"
                         val tap = paperPoint(lastOffset)
                         val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
@@ -317,7 +315,7 @@ internal actual fun InkLayer(
                             dispatch("lassoNote")
                         }
                     } else if (gesture.points.isNotEmpty()) {
-                        val segments = if (!split && (tool == "underline" || tool == "strike") && markSnapper != null) {
+                        val segments = if ((tool == "underline" || tool == "strike") && markSnapper != null) {
                             markSnapper(gesture.points.toList(), tool).ifEmpty { listOf(gesture.points.toList()) }
                         } else {
                             listOf(gesture.points.toList())
@@ -347,7 +345,7 @@ internal actual fun InkLayer(
 
 
     val colorScreen = state.color
-    val nightMode = !split && state.readingBackground() == "night"
+    val nightMode = state.readingBackground() == "night"
 
     fun DrawScope.clipToPaper(block: DrawScope.() -> Unit) {
         val left = projection?.left ?: 0f
@@ -363,7 +361,7 @@ internal actual fun InkLayer(
         val baseOpacity = if (nightMode && entry.kind == "marker") 0.36f else inkStrokeOpacity(entry.kind, entry.width)
         val color = if (isLassoPreview) InkSecondary else rawColor.copy(alpha = baseOpacity)
         val multiplyStroke = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && inkMultipliesOntoPage(entry.kind)
-        val multiplyOnPage = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color) && !split
+        val multiplyOnPage = !isLassoPreview && !nightMode && !isWhiteInkHex(entry.color)
         val effect = if (isLassoPreview) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())) else null
         val displayWidth = if (entry.pageWidth > 0f && projection != null) {
             entry.pageWidth / READER_INK_WIDTH * projection.width
@@ -416,7 +414,7 @@ internal actual fun InkLayer(
     Box(
         modifier
             .onSizeChanged { canvasSize = it }
-            .testTag(if (split) "reader-split-ink" else "reader-ink"),
+            .testTag("reader-ink"),
     ) {
         var hoverAt by remember { mutableStateOf<PencilHover?>(null) }
         if (enabled) key(gesture) {

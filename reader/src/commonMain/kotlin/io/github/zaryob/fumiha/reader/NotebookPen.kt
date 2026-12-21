@@ -68,7 +68,7 @@ val LocalNotebookPen = staticCompositionLocalOf { null as NotebookPenLink? }
  * window of its own has no book beside it to write on.
  */
 fun notebookBesideBook(split: String, threePanels: Boolean): Boolean =
-    split == "text" || (threePanels && split in listOf("ink", "doc", "other"))
+    split == "text" || (threePanels && split in listOf("doc", "other"))
 
 /**
  * Whether the book's own pen lets a finger draw: its pen is out and its touch lock is off. Beside a

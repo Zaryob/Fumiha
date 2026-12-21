@@ -29,6 +29,12 @@ class ReducerTest {
         assertEquals(7, still.i("r.page"))
     }
 
+    @Test fun anOldDrawingSplitOpensTheBookNotebook() {
+        val state = initialCatalogState().update("screen" to "reader", "r.book" to 2)
+        assertEquals("text", state.reduce("split:ink").s("r.split"))
+        assertEquals("text", state.reduce("set:r.split:ink").s("r.split"))
+    }
+
     @Test fun escapeClosesAToolsCardBeforeTheMenu() {
         val state = initialCatalogState().update(
             "screen" to "reader", "r.book" to 2, "r.tool.mode" to "selection", "r.menu" to true,

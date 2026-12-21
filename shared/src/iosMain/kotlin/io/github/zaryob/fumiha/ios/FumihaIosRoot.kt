@@ -680,19 +680,13 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         state = state.reduce(action)
         val book = state.i("r.book")
         val page = state.inkSheet()
-        val pagePath = "r.ink.$book:$page"
-        val splitPath = "r.splitInk.$book"
-        val split = when {
-            previous.value(pagePath) != state.value(pagePath) -> false
-            previous.value(splitPath) != state.value(splitPath) -> true
-            else -> return null
-        }
-        val path = if (split) splitPath else pagePath
+        val path = "r.ink.$book:$page"
+        if (previous.value(path) == state.value(path)) return null
         state = state.update(
-            "r.inkHistory.$path.undo" to state.canUndoInk(split),
-            "r.inkHistory.$path.redo" to state.canRedoInk(split),
+            "r.inkHistory.$path.undo" to state.canUndoInk(),
+            "r.inkHistory.$path.redo" to state.canRedoInk(),
         )
-        return if (split) "notebook" else page.toString()
+        return page.toString()
     }
 
     internal var voices by mutableStateOf<List<DeviceVoice>?>(null)
