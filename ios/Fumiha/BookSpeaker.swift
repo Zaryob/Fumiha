@@ -519,7 +519,7 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
             }.value
             guard let self, !Task.isCancelled, self.artworkSource?.key == source.key,
                   let picture else { return }
-            self.artwork = MPMediaItemArtwork(boundsSize: picture.image.size) { _ in picture.image }
+            self.artwork = Self.mediaArtwork(picture)
             self.publish()
         }
     }
@@ -527,6 +527,12 @@ final class BookSpeaker: NSObject, AVSpeechSynthesizerDelegate {
     /// A UIImage is immutable once it is built here, so it can be handed to the player.
     private struct ArtworkImage: @unchecked Sendable {
         let image: UIImage
+    }
+
+    /// The system asks for the picture on a queue of its own. A closure written in a main-actor
+    /// method belongs to the main actor and stops the app when it is called there, so it is made here.
+    private nonisolated static func mediaArtwork(_ picture: ArtworkImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: picture.image.size) { _ in picture.image }
     }
 
     /// Decodes the cover at no more than 600 pixels, or draws the same kind of plain cover

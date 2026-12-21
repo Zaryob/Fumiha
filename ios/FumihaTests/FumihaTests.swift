@@ -2110,16 +2110,21 @@ final class FumihaTests: XCTestCase {
         let source = StaticBookTextSource { _ in "One sentence to read aloud." }
         speaker.start(source: source, page: 1, pages: 1, title: "Covered",
                       artwork: .init(key: "artwork-test") { data })
-        var found = false
+        var found: MPMediaItemArtwork?
         for _ in 0..<120 {
             if let info = MPNowPlayingInfoCenter.default().nowPlayingInfo,
-               info[MPMediaItemPropertyArtwork] is MPMediaItemArtwork {
-                found = true
+               let artwork = info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork {
+                found = artwork
                 break
             }
             try await Task.sleep(for: .milliseconds(25))
         }
-        XCTAssertTrue(found)
+        // The system asks for the picture on a queue of its own, never on the main one.
+        nonisolated(unsafe) let artwork = try XCTUnwrap(found)
+        let drawn = await Task.detached {
+            artwork.image(at: CGSize(width: 100, height: 140)) != nil
+        }.value
+        XCTAssertTrue(drawn)
         speaker.stop()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
