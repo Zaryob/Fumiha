@@ -3388,6 +3388,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         let arg = payload.contains(":") ? String(payload.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? "") : ""
         switch sub {
         case "tap":
+            // A tap on a mark opens it, as on a flowing page; anywhere else it is the zone's.
+            let coords = arg.split(separator: ":").dropLast().compactMap { Double($0) }
+            if coords.count == 2, coords.allSatisfy(\.isFinite), let id = pdfMark(atViewPoint: coords) {
+                _ = handleAnnotationAction(command: "annotationInspect", payload: id, state: state)
+                return true
+            }
             if let zone = arg.split(separator: ":").last {
                 controller.dispatch(action: "zone:\(zone)")
             }
@@ -3464,6 +3470,26 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         default:
             return false
         }
+    }
+
+    /// The saved mark under a point of the PDF view, drawn as it is drawn: line by line.
+    private func pdfMark(atViewPoint coords: [Double]) -> String? {
+        guard let host = activeHostView, let document = activePdfDocument else { return nil }
+        let scale = max(host.traitCollection.displayScale, 1)
+        guard let hit = host.pdfPoints(from: CGPoint(x: coords[0] / scale, y: coords[1] / scale), to: nil),
+              hit.page.document === document else { return nil }
+        let number = document.index(for: hit.page) + 1
+        let crop = hit.page.bounds(for: .cropBox)
+        for row in annotations.reversed() where Int(row.page) == number {
+            let pieces = row.boxes.filter { $0.count == 4 && $0.allSatisfy(\.isFinite) }.map { box in
+                CGRect(x: crop.minX + box[0], y: crop.maxY - box[3], width: box[2] - box[0], height: box[3] - box[1])
+            }
+            // A finger is wider than a line of small type, so the mark is met a few points out.
+            if PDFTextTarget.joinedByLine(pieces).contains(where: { $0.insetBy(dx: -4, dy: -4).contains(hit.start) }) {
+                return row.id
+            }
+        }
+        return nil
     }
 
     private func applyPdfDrawRect(_ coordsRaw: String, regionMode: Bool, state: UiState) {
