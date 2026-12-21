@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.engine.SpokenNames
 
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import androidx.compose.foundation.Canvas
@@ -81,12 +82,15 @@ internal fun SelectionLayer(
             layout(constraints.maxWidth, constraints.maxHeight) { menu.place(x, y) }
         }) {
             val config = LocalConfiguration.current
+            val window = LocalWindowLayout.current
+            val widthDp = if (window.isSpecified) window.widthDp else config.screenWidthDp
+            val heightDp = if (window.isSpecified) window.heightDp else config.screenHeightDp
             SharedSelectionMenu(
                 state = state,
                 existing = existing,
-                landscape = config.screenWidthDp > config.screenHeightDp,
+                landscape = widthDp > heightDp,
                 dispatch = dispatch,
-                modifier = Modifier.width((config.screenWidthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
+                modifier = Modifier.width((widthDp.dp - 24.dp).coerceIn(300.dp, 460.dp)),
                 dragHandle = dragHandle,
                 spokenNameLabel = if (state.b("r.ttsHere") && SpokenNames.named(state.s("r.tool.text")).isNotEmpty()) {
                     stringResource(ReaderR.string.tools_name_fix)

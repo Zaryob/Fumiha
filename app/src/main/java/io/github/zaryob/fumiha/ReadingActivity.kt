@@ -168,7 +168,9 @@ import io.github.zaryob.fumiha.reader.PrototypeReader
 import io.github.zaryob.fumiha.reader.ReaderSpreadInk
 import io.github.zaryob.fumiha.core.ui.LocalOverlayBounds
 import io.github.zaryob.fumiha.core.ui.Paper
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
+import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -476,6 +478,11 @@ class ReadingActivity : FragmentActivity() {
             DisposableEffect(inkPreviewRepaint) { onDispose { inkPreviewRepaint?.finish() } }
             // Nothing moves on a BOOX's e-ink panel, nor when the reader or Android asks for less motion.
             val motion = motionAllowed(eInk = booxDisplay != null || state.b("r.epd"), reduceMotion = state.b("opt.reduceMotion"))
+            ProvideWindowLayout {
+            val window = LocalWindowLayout.current
+            LaunchedEffect(window.widthDp, window.heightDp) {
+                if (window.isSpecified) model.noteWindowLayout(window.widthDp, window.heightDp)
+            }
             PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
                 CompositionLocalProvider(
                     io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
@@ -694,6 +701,7 @@ class ReadingActivity : FragmentActivity() {
                         FasterVoiceDialog(state, ::dispatch)
                     }
                 }
+            }
             }
         }
         if (savedInstanceState == null) openIncoming(intent)
@@ -1762,7 +1770,8 @@ class ReadingActivity : FragmentActivity() {
             widthPx = epubSize.width,
             heightPx = epubSize.height,
             density = resources.displayMetrics.density,
-            smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp,
+            // The hosting window's narrow side, so a split window is not read as a tablet.
+            smallestScreenWidthDp = LocalWindowLayout.current.smallestWidthDp,
             minTwoColumnDp = TWO_COLUMN_WIDTH,
         )
         val preferences = document.look(state, landscape)

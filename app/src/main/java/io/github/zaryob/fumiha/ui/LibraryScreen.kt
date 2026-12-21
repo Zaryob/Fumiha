@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -200,7 +201,8 @@ internal fun LibraryScreen(
         Modifier.fillMaxSize().background(BooxColors.Ink).statusBarsPadding()
             .background(BooxColors.Paper).systemBarsPadding().imePadding(),
     ) {
-        val wide = maxWidth >= 700.dp
+        val window = LocalWindowLayout.current
+        val wide = if (window.isSpecified) window.isWideWidth else maxWidth >= 700.dp
         val margin = if (wide) BooxDimensions.PageMargin else BooxDimensions.CompactMargin
         val contentWidth = maxWidth.coerceAtMost(1120.dp)
         val effectiveWidth = contentWidth - margin * 2

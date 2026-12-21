@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.zaryob.fumiha.data.Book
 import io.github.zaryob.fumiha.data.BookLocation
 import io.github.zaryob.fumiha.data.LibraryPreferences
+import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 import io.github.zaryob.fumiha.data.LibraryRepository
 import io.github.zaryob.fumiha.data.Source
 import io.github.zaryob.fumiha.ui.BooxTheme
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
         val navigation = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = navigation)
         setContent {
+            ProvideWindowLayout {
             BooxTheme {
                 val model: LibraryViewModel = viewModel()
                 LibraryScreen(
@@ -50,6 +52,7 @@ class MainActivity : ComponentActivity() {
                     },
                     shareBook = { book, source, folder -> model.report(shareBook(this, book, source, folder)) },
                 )
+            }
             }
         }
     }

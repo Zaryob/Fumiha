@@ -56,14 +56,25 @@ actual fun roundCornerRoom(): Dp {
     return with(LocalDensity.current) { (radius * .3f).toDp() }.coerceAtMost(16.dp)
 }
 
+// The window layout is the one source for width decisions; the configuration answers only until a
+// platform root has measured the hosting window (previews, isolated tests).
 @Composable
-actual fun screenWidthDp(): Int = LocalConfiguration.current.screenWidthDp
+actual fun screenWidthDp(): Int {
+    val window = LocalWindowLayout.current
+    return if (window.isSpecified) window.widthDp else LocalConfiguration.current.screenWidthDp
+}
 
 @Composable
-actual fun screenHeightDp(): Int = LocalConfiguration.current.screenHeightDp
+actual fun screenHeightDp(): Int {
+    val window = LocalWindowLayout.current
+    return if (window.isSpecified) window.heightDp else LocalConfiguration.current.screenHeightDp
+}
 
 @Composable
-actual fun smallestScreenWidthDp(): Int = LocalConfiguration.current.smallestScreenWidthDp
+actual fun smallestScreenWidthDp(): Int {
+    val window = LocalWindowLayout.current
+    return if (window.isSpecified) window.smallestWidthDp else LocalConfiguration.current.smallestScreenWidthDp
+}
 
 @Composable
 actual fun uppercaseLocalized(text: String): String {

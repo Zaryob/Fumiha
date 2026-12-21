@@ -29,6 +29,10 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        // The composition test runs on the iOS simulator, where Compose's test host is available.
+        iosTest.dependencies {
+            implementation("org.jetbrains.compose.ui:ui-test:1.12.2")
+        }
     }
 }
 

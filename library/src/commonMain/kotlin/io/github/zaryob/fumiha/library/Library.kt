@@ -91,6 +91,7 @@ import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.InkTertiary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
 import io.github.zaryob.fumiha.core.ui.LocalLabels
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.MirroredRow
 import io.github.zaryob.fumiha.core.ui.Pager
 import io.github.zaryob.fumiha.core.ui.Paper
@@ -102,8 +103,6 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.appearSoftly
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
-import io.github.zaryob.fumiha.core.ui.screenHeightDp
-import io.github.zaryob.fumiha.core.ui.screenWidthDp
 import io.github.zaryob.fumiha.core.ui.tr
 import io.github.zaryob.fumiha.core.ui.uppercaseLocalized
 import io.github.zaryob.fumiha.state.StudyNotebookView
@@ -172,7 +171,7 @@ private fun FumihaRailShell(
 private fun HomeTopBar(state: UiState, screen: String) {
     val live = state.catalog != null
     // On a phone the app's name would push the notebooks off the bar, so the two entries stand there alone.
-    val phone = screenWidthDp() < 480
+    val phone = LocalWindowLayout.current.isPhoneWidth
     MirroredRow(
         Modifier
             .fillMaxWidth()
@@ -398,8 +397,9 @@ private fun libraryDimensions(
 private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: String) {
     BoxWithConstraints(modifier.fillMaxSize().background(Paper)) {
         val viewportWidth = maxWidth
+        val window = LocalWindowLayout.current
         // A phone on its side is too low for anything above the covers: what is being read stands beside them.
-        val beside = maxHeight < 480.dp && maxWidth >= 560.dp
+        val beside = window.isShortWindow && window.showsSideBySide
         val source = state.s("lib.source", "all")
         val catalog = state.catalog
         val live = catalog != null
@@ -416,7 +416,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
         val heroBook = recent.firstOrNull()
         val showHero = source == "all" && !selection && heroBook != null && !firstRun && folder.isEmpty() && shelf == null
         // On a small phone the last notebook stays on its own shelf, a word away, and its place goes to a row of books.
-        val bookOnly = maxWidth < 560.dp && maxHeight < 700.dp
+        val bookOnly = !window.showsSideBySide && window.isLowWindow
         val heroRows = if (!showHero) 0 else if (bookOnly || state.studyNotebooks().isEmpty()) 1 else 2
         var measuredHeadHeight by remember { mutableIntStateOf(0) }
         val headHeight = if (measuredHeadHeight > 0) with(LocalDensity.current) { measuredHeadHeight.toDp() } else null
@@ -486,7 +486,7 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                 // on a narrow screen one under the other.
                 val minutes = state.continueMinutesLeft(current.id)
                 val guess = state.b("lib.leftGuess")
-                if (viewportWidth >= 560.dp) Row(
+                if (window.showsSideBySide) Row(
                     Modifier.fillMaxWidth().bottomLine(1.5.dp)
                         .padding(horizontal = dimensions.pad),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -737,7 +737,7 @@ private fun CollectionHeadingRow(
         else -> stringResource(Res.string.lib_tab_all)
     }
     MirroredRow(
-        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (screenHeightDp() < 480) 4.dp else 14.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = pad, end = pad, top = if (LocalWindowLayout.current.isShortWindow) 4.dp else 14.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (backAction != null) {
@@ -778,7 +778,7 @@ private fun HomeWordAction(
 ) {
     val display = tr(label)
     // With type enlarged on a phone the words would push the two collections off the bar.
-    if (icon != null && LocalDensity.current.fontScale > 1.25f && screenWidthDp() < 480) {
+    if (icon != null && LocalDensity.current.fontScale > 1.25f && LocalWindowLayout.current.isPhoneWidth) {
         Box(
             Modifier.size(48.dp).semantics { contentDescription = accessibilityLabel }.action(action, role = Role.Button),
             contentAlignment = Alignment.Center,
@@ -851,7 +851,7 @@ private fun CollectionTab(label: String, selected: Boolean, action: String) {
                 drawRect(Ink, Offset(0f, size.height + 5.dp.toPx()), Size(size.width, h))
             } else Modifier,
             // Large type on a phone is held at a third more than usual here, so both names fit the bar.
-            size = if (LocalDensity.current.fontScale > 1.3f && screenWidthDp() < 480) (15 * 1.3f / LocalDensity.current.fontScale).toInt().coerceAtLeast(9) else 15,
+            size = if (LocalDensity.current.fontScale > 1.3f && LocalWindowLayout.current.isPhoneWidth) (15 * 1.3f / LocalDensity.current.fontScale).toInt().coerceAtLeast(9) else 15,
             bold = selected,
             color = Ink,
             maxLines = 1,

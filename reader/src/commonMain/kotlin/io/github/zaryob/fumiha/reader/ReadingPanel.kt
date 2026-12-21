@@ -6,7 +6,7 @@ import io.github.zaryob.fumiha.reader.resources.*
 import io.github.zaryob.fumiha.core.ui.stripTextSize
 import io.github.zaryob.fumiha.core.ui.drawSliderThumb
 import io.github.zaryob.fumiha.core.ui.percent
-import io.github.zaryob.fumiha.core.ui.screenWidthDp
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.SliderThumbRadius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -239,7 +239,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     val panel = state.s("r.panel")
     val moreSub = state.s("r.more")
     // A low screen shows either the page or the panel: half of each was too little of both.
-    val low = viewportHeight < 480.dp
+    val low = LocalWindowLayout.current.isShortWindow
     val bodyMax = (if (low) viewportHeight - 56.dp - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     val tocHeight = (viewportHeight * .44f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax)
     Column(
@@ -276,7 +276,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             // The longest word gets the room the short ones leave, so a phone cuts none of them.
-            val phone = screenWidthDp() < 400
+            val phone = LocalWindowLayout.current.isVeryNarrowWidth
             val cell = Modifier.weight(if (phone) .97f else 1f)
             MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", Modifier.weight(if (phone) 1.15f else 1f))
             MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell, short = stringResource(Res.string.reader_menu_look_short))
@@ -309,9 +309,10 @@ private fun MenuStripButton(icon: String, label: String, action: String, active:
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, Modifier.size(24.dp), Ink)
-        val widthDp = screenWidthDp()
+        val window = LocalWindowLayout.current
+        val widthDp = window.widthDp
         Text(
-            if (widthDp < 480) short else label,
+            if (window.isPhoneWidth) short else label,
             color = Ink,
             fontSize = stripTextSize(if (widthDp < 400) 12 else 13),
             lineHeight = stripTextSize(15),
@@ -622,7 +623,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             }
         }
         // Beside the buttons a phone left the place in the book a few letters wide; there it has its own line.
-        val ownLine = screenWidthDp() < 480
+        val ownLine = LocalWindowLayout.current.isPhoneWidth
         if (ownLine) place(Modifier.fillMaxWidth())
         MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (ownLine) Spacer(Modifier.weight(1f)) else place(Modifier.weight(1f))
@@ -634,7 +635,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                 val reading = state.b("r.tts")
                 val label = stringResource(if (reading) Res.string.tools_speech_finish else Res.string.tools_listen)
                 val icon = if (reading) "stop" else "speak"
-                if (screenWidthDp() >= 600) T(label, "tts", icon = icon, horizontalPadding = 12.dp)
+                if (LocalWindowLayout.current.isTabletWidth) T(label, "tts", icon = icon, horizontalPadding = 12.dp)
                 else B(icon, label, "tts", io = true)
             }
             InlinePageBox(page = shownPage, maxPage = count, label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa"))
@@ -1942,9 +1943,9 @@ internal fun ToolGrid(
  * bookmarks, notes and handwriting under one header, one page of entries at a time.
  */
 @Composable
-internal fun ContentsSheet(state: UiState, book: DemoBook, viewportWidth: Dp, modifier: Modifier) {
+internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier) {
     val toc = state.s("r.toc").ifEmpty { "toc" }
-    val wide = viewportWidth >= 600.dp
+    val wide = LocalWindowLayout.current.isTabletWidth
     val title = when (toc) {
         "bm" -> stringResource(Res.string.reader_bookmarks_plain)
         "notes" -> stringResource(Res.string.tools_annotations)

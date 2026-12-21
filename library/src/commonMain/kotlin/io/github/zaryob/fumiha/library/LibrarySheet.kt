@@ -60,8 +60,7 @@ import io.github.zaryob.fumiha.core.ui.NotebookCoverArt
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import io.github.zaryob.fumiha.core.ui.localizedNameComparator
-import io.github.zaryob.fumiha.core.ui.screenHeightDp
-import io.github.zaryob.fumiha.core.ui.screenWidthDp
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.tr
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -119,7 +118,8 @@ internal fun LibrarySheet(state: UiState, itemCount: Int, modifier: Modifier) {
                 add(tr("Ayarlar") to "go:settings")
             }
             // A phone on its side cannot show them one under the other, and the settings stood out of sight.
-            val across = if (screenHeightDp() < 480 && screenWidthDp() >= 560) 2 else 1
+            val window = LocalWindowLayout.current
+            val across = if (window.isShortWindow && window.showsSideBySide) 2 else 1
             rows.chunked(across).forEachIndexed { index, line ->
                 val last = index == (rows.size - 1) / across
                 if (across == 1) SheetListRow(line[0].first, line[0].second, lastRow = last)

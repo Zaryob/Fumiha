@@ -28,6 +28,7 @@ import io.github.zaryob.fumiha.library.PrototypeLibrary
 import io.github.zaryob.fumiha.reader.PrototypeReader
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
+import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 
 class PrototypeActivity : ComponentActivity() {
     private val model by viewModels<PrototypeModel> {
@@ -45,6 +46,7 @@ class PrototypeActivity : ComponentActivity() {
             val state = model.state
             val screen = state.s("screen")
             BackHandler { model.dispatch("back") }
+            ProvideWindowLayout {
             PrototypeTheme(state.s("labels") == "all", state.leftHand, model::dispatch) {
                 Box(Modifier.fillMaxSize().background(Paper).testTag("prototype:$screen")) {
                     when (screen) {
@@ -52,6 +54,7 @@ class PrototypeActivity : ComponentActivity() {
                         else -> PrototypeLibrary(state)
                     }
                 }
+            }
             }
         }
     }

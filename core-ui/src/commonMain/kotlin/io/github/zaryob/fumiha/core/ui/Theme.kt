@@ -115,7 +115,7 @@ private object NoIndication : IndicationNodeFactory {
     override fun hashCode(): Int = 0
 }
 
-private const val LARGE_SCREEN_MIN_DP = 840
+/** The window's narrow side, the boundary [WindowLayout.isLargeScreen] keeps for these tablets. */
 private const val LARGE_SCREEN_UI_SCALE = 1.15f
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,7 +131,7 @@ fun PrototypeTheme(
     // 10-inch e-ink tablets are held further away and driven by pen or thumb: enlarge every
     // target and label together so controls match the 59 dp pitch of the device's own reader.
     val baseDensity = LocalDensity.current
-    val largeScreen = smallestScreenWidthDp() >= LARGE_SCREEN_MIN_DP
+    val largeScreen = LocalWindowLayout.current.isLargeScreen
     val density = if (largeScreen) {
         Density(baseDensity.density * LARGE_SCREEN_UI_SCALE, baseDensity.fontScale.coerceAtLeast(1f))
     } else baseDensity

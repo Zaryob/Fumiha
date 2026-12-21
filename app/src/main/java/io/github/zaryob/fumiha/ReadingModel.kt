@@ -5220,8 +5220,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }.apply()
     }
 
+    /** The hosting window's narrow side, once a platform root has measured it. */
+    private var windowSmallestWidthDp: Int? = null
+
+    /** Called from the composition when the window size changes; the fallback covers first load. */
+    fun noteWindowLayout(widthDp: Int, heightDp: Int) {
+        windowSmallestWidthDp = minOf(widthDp, heightDp)
+    }
+
     private fun isPhoneScreen(): Boolean =
-        getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
+        (windowSmallestWidthDp ?: getApplication<Application>().resources.configuration.smallestScreenWidthDp) < 600
 
     private fun loadTypography(book: Book?) {
         val prefix = book?.let(::typographyPrefix)

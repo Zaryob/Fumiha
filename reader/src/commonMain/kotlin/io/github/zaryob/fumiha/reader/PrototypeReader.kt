@@ -125,16 +125,15 @@ import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
 import io.github.zaryob.fumiha.core.ui.registerOverlayBounds
 import io.github.zaryob.fumiha.core.ui.roundCornerRoom
-import io.github.zaryob.fumiha.core.ui.screenWidthDp
 import io.github.zaryob.fumiha.core.ui.tr
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
-import io.github.zaryob.fumiha.core.ui.smallestScreenWidthDp
 
 // E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
 private val STATUS_ROW_HEIGHT = 48.dp
@@ -250,7 +249,8 @@ private fun ReadingScreen(
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
-            val narrowSplitTabs = splitNotebook && splitHorizontal && viewportWidth < 700.dp
+            val window = LocalWindowLayout.current
+            val narrowSplitTabs = splitNotebook && splitHorizontal && !window.isWideWidth
             val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
             val pageSurface = when {
                 narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader)
@@ -276,7 +276,7 @@ private fun ReadingScreen(
             // Keep the page inset fixed while a tool card covers the footer and pen controls.
             val toolOpen = state.s("r.tool.mode").isNotEmpty()
             // On a phone the pen waits in the status row, off the text, until it is taken.
-            val penInStatus = status && smallestScreenWidthDp() < 600 && (penSupported || (!live && pen)) &&
+            val penInStatus = status && window.isSmallScreen && (penSupported || (!live && pen)) &&
                 !pen && !state.b("r.quick")
             if (status && !toolOpen) {
                 ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
@@ -463,7 +463,7 @@ private fun ReadingScreen(
                 return@BoxWithConstraints
             }
             if (contents) {
-                ContentsSheet(state, book, viewportWidth, Modifier.align(Alignment.TopStart))
+                ContentsSheet(state, book, Modifier.align(Alignment.TopStart))
             } else if (menu) {
                 ReadingPanel(state, book, flow, viewportHeight, Modifier.align(Alignment.BottomCenter))
             } else {
@@ -510,7 +510,7 @@ private fun ReadingScreen(
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
                 val penAllowed = penSupported || (!live && pen)
-                val compactScreen = smallestScreenWidthDp() < 600
+                val compactScreen = window.isSmallScreen
                 val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
                 // The pen button stays on the page whenever it can be used; on phones, unless the pen
                 // is active or quick tools are turned on, only a small mark of it, to keep it off the text.
@@ -952,7 +952,7 @@ private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean =
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // On a phone the middle takes what the two ends leave, on two lines: cut short, it lost the time left.
-        val phone = screenWidthDp() < 700
+        val phone = !LocalWindowLayout.current.isWideWidth
         val end = if (phone) Modifier else Modifier.weight(1f)
         Text(deviceStatusText(), end, color = statusInk, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
@@ -1176,7 +1176,7 @@ private fun SpeechButton(
     short: String = label,
     ink: Color = Ink,
 ) {
-    val shown = if (screenWidthDp() < 480) short else label
+    val shown = if (LocalWindowLayout.current.isPhoneWidth) short else label
     Column(
         modifier.fillMaxHeight()
             .semantics { selected = active; contentDescription = if (sign.isEmpty()) label else "$label, $sign" }
@@ -1214,7 +1214,7 @@ private fun SpeechButton(
 @Composable
 private fun SpeechOptions(state: UiState) {
     val speed = state.n("r.speed", 1.0)
-    val phone = screenWidthDp() < 480
+    val phone = LocalWindowLayout.current.isPhoneWidth
     val minutes = state.i("r.sleep")
     Column(
         Modifier.fillMaxWidth().bottomRule(1.dp, Ink).padding(horizontal = 22.dp, vertical = 12.dp).testTag("tts-options"),

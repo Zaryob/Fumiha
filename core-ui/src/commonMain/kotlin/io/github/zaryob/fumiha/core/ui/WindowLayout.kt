@@ -1,0 +1,137 @@
+package io.github.zaryob.fumiha.core.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import kotlin.math.roundToInt
+
+/** How wide the window is, in the three width classes the layouts reason about. */
+enum class WindowWidthClass {
+    /** Narrower than 600 dp: a phone held upright. */
+    Compact,
+
+    /** 600 dp up to (not including) 840 dp: a small tablet or a phone on its side. */
+    Medium,
+
+    /** 840 dp and wider: a large tablet or a window with room to spare. */
+    Expanded,
+}
+
+/** Which way a fold runs across the window. */
+enum class FoldOrientation { Vertical, Horizontal }
+
+/**
+ * A hinge or fold in the screen, measured inside the window: [position] is the distance from the
+ * window's left edge for a vertical fold and from its top edge for a horizontal one.
+ * [separatesWindow] says whether the two halves are separate windows (a book fold) rather than one
+ * continuous surface.
+ */
+@Immutable
+data class FoldLine(
+    val position: Dp,
+    val orientation: FoldOrientation,
+    val separatesWindow: Boolean,
+)
+
+/** How the device is held. [Flat] is every device without a hinge. */
+enum class WindowPosture { Flat, HalfOpened, Book, Tabletop }
+
+/**
+ * The window the UI is drawn in: its size, its width class, its fold line and its posture.
+ *
+ * Every layout decision that used to ask the screen or the configuration for a width breakpoint
+ * reads this value instead, so a window in Split View, Stage Manager or on a foldable is measured
+ * by the space it actually has rather than by the display behind it. The named breakpoints below
+ * keep the exact numbers each layout adopted; they are not meant to be unified.
+ */
+@Immutable
+data class WindowLayout(
+    val widthDp: Int = 0,
+    val heightDp: Int = 0,
+    val fold: FoldLine? = null,
+    val posture: WindowPosture = WindowPosture.Flat,
+) {
+    /** Whether a real window size has been measured. The platform roots always set one. */
+    val isSpecified: Boolean get() = widthDp > 0 && heightDp > 0
+
+    val widthClass: WindowWidthClass
+        get() = when {
+            widthDp < 600 -> WindowWidthClass.Compact
+            widthDp < 840 -> WindowWidthClass.Medium
+            else -> WindowWidthClass.Expanded
+        }
+
+    /** The window's narrow side, which answers what the screen's smallest width used to answer. */
+    val smallestWidthDp: Int get() = if (widthDp < heightDp) widthDp else heightDp
+
+    /** Narrower than 400 dp: the tightest phone width, where menu words are shortened. */
+    val isVeryNarrowWidth: Boolean get() = widthDp < 400
+
+    /** Narrower than 480 dp: a phone held upright. */
+    val isPhoneWidth: Boolean get() = widthDp < 480
+
+    /** At least 560 dp: two panes, or a book and its notebook, fit beside each other. */
+    val showsSideBySide: Boolean get() = widthDp >= 560
+
+    /** At least 600 dp: tablet-class width for full labels and side sheets. */
+    val isTabletWidth: Boolean get() = widthDp >= 600
+
+    /** The narrow side is below 600 dp, whatever the window's orientation. */
+    val isSmallScreen: Boolean get() = smallestWidthDp < 600
+
+    /** The narrow side is at least 840 dp: a ten-inch e-ink tablet held either way. */
+    val isLargeScreen: Boolean get() = smallestWidthDp >= 840
+
+    /** At least 700 dp: the reader's split tabs and full status row fit on one line. */
+    val isWideWidth: Boolean get() = widthDp >= 700
+
+    /** Shorter than 480 dp: a phone on its side. */
+    val isShortWindow: Boolean get() = heightDp < 480
+
+    /** Shorter than 700 dp: a low window, where stacked content has to give way. */
+    val isLowWindow: Boolean get() = heightDp < 700
+}
+
+/**
+ * The window layout in force. Platform roots replace the default with a measured value; the
+ * default has no size and is only a fallback for previews and isolated tests.
+ */
+val LocalWindowLayout = staticCompositionLocalOf { WindowLayout() }
+
+/**
+ * Measures the hosting window and provides it as [LocalWindowLayout]. The size comes from
+ * [LocalWindowInfo.containerSize], which is the window (not the display), so Stage Manager,
+ * Split View and a windowed desktop app are measured by the space they really have.
+ */
+@Composable
+fun ProvideWindowLayout(
+    fold: FoldLine? = null,
+    posture: WindowPosture = WindowPosture.Flat,
+    content: @Composable () -> Unit,
+) {
+    val info = LocalWindowInfo.current
+    val density = LocalDensity.current.density
+    // Before the window has been measured, fall back to the platform's own screen width so the
+    // first frame is laid out as it was before this value existed.
+    val fallbackWidth = screenWidthDp()
+    val fallbackHeight = screenHeightDp()
+    val container = info.containerSize
+    val widthPx = container.width
+    val heightPx = container.height
+    val layout = remember(widthPx, heightPx, density, fallbackWidth, fallbackHeight, fold, posture) {
+        val measuredWidth = if (widthPx > 0 && density > 0f) (widthPx / density).roundToInt() else 0
+        val measuredHeight = if (heightPx > 0 && density > 0f) (heightPx / density).roundToInt() else 0
+        WindowLayout(
+            widthDp = measuredWidth.takeIf { it > 0 } ?: fallbackWidth,
+            heightDp = measuredHeight.takeIf { it > 0 } ?: fallbackHeight,
+            fold = fold,
+            posture = posture,
+        )
+    }
+    CompositionLocalProvider(LocalWindowLayout provides layout, content = content)
+}

@@ -112,6 +112,7 @@ import io.github.zaryob.fumiha.core.ui.Icon
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.InkSecondary
 import io.github.zaryob.fumiha.core.ui.LocalDispatch
+import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
@@ -123,7 +124,6 @@ import io.github.zaryob.fumiha.core.ui.tr
 import androidx.compose.ui.geometry.CornerRadius
 import io.github.zaryob.fumiha.core.ui.PaperDeep
 import kotlin.math.roundToInt
-import io.github.zaryob.fumiha.core.ui.smallestScreenWidthDp
 
 private val BarShape = RoundedCornerShape(18.dp)
 // Every button sits the same small gap in from the bar's edge, and its selection is rounded by the
@@ -167,7 +167,7 @@ internal fun BoxScope.FloatingTools(
     val tool = state.s("r.pen.tool")
     val sphereLabel = stringResource(Res.string.reader_pen_sphere)
     val fillModeLabel = if (penOn && tool == "fill") stringResource(Res.string.reader_pen_fill) else null
-    val compact = viewportWidth < 600.dp || smallestScreenWidthDp() < 600
+    val compact = LocalWindowLayout.current.isSmallScreen
     val upper = savedY < .5f
     // Where the button was last laid out, so a drag starts from it and ends as a saved fraction.
     val geometry = remember { IntArray(4) }
@@ -437,7 +437,7 @@ private fun PenStrip(
     }
     // On a phone the bar keeps one short column: the two first pens, the eraser, undo and redo, with
     // the rest behind a button of their own.
-    val compact = smallestScreenWidthDp() < 600
+    val compact = LocalWindowLayout.current.isSmallScreen
     var showAll by remember { mutableStateOf(false) }
     val frequent = slotButtons.take(2) + listOf<@Composable () -> Unit>(
         { PenBarButton("eraser", tr("Silgi"), "penTool:eraser", selected = tool == "eraser") },

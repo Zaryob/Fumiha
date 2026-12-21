@@ -48,6 +48,9 @@ actual fun roundCornerRoom(): Dp = 0.dp
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun screenWidthDp(): Int {
+    // The hosting window first (Stage Manager, Split View), never the display.
+    val window = LocalWindowLayout.current
+    if (window.isSpecified) return window.widthDp
     val containerWidthPx = LocalWindowInfo.current.containerSize.width
     val density = LocalDensity.current.density
     if (containerWidthPx > 0 && density > 0f) {
@@ -59,6 +62,8 @@ actual fun screenWidthDp(): Int {
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun screenHeightDp(): Int {
+    val window = LocalWindowLayout.current
+    if (window.isSpecified) return window.heightDp
     val containerHeightPx = LocalWindowInfo.current.containerSize.height
     val density = LocalDensity.current.density
     if (containerHeightPx > 0 && density > 0f) {
@@ -69,8 +74,12 @@ actual fun screenHeightDp(): Int {
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun smallestScreenWidthDp(): Int = UIScreen.mainScreen.bounds.useContents {
-    min(size.width, size.height).roundToInt()
+actual fun smallestScreenWidthDp(): Int {
+    val window = LocalWindowLayout.current
+    if (window.isSpecified) return window.smallestWidthDp
+    return UIScreen.mainScreen.bounds.useContents {
+        min(size.width, size.height).roundToInt()
+    }
 }
 
 @OptIn(BetaInteropApi::class)

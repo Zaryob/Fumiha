@@ -143,6 +143,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
+import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -794,7 +795,11 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 
     fun makeViewController(): UIViewController = ComposeUIViewController {
-        FumihaIosAppRoot(controller = this, platform = platform)
+        // The hosting view's window, not the display: Stage Manager and Split View are measured
+        // by the space they really have.
+        ProvideWindowLayout {
+            FumihaIosAppRoot(controller = this, platform = platform)
+        }
     }
 }
 
