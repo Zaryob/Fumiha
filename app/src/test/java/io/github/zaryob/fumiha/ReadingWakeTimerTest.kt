@@ -64,6 +64,31 @@ class ReadingWakeTimerTest {
         job.cancel()
     }
 
+    @Test fun theDeviceIsLetGoEarlySoItsOwnCountdownEndsWithTheLight() = runBlocking {
+        val timer = timer()
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 600, deviceSleepMs = 300) }
+        delay(150)
+        assertTrue(screenOn)
+        delay(300)
+        assertFalse("let go while the light is still on", screenOn)
+        assertFalse(timer.asleep)
+        assertEquals(emptyList<String>(), events)
+        assertFalse("a touch then is ordinary reading", timer.activity())
+        assertTrue("and holds the screen again", screenOn)
+        delay(750)
+        assertTrue(timer.asleep)
+        assertEquals(listOf("sleep"), events)
+        job.cancel()
+    }
+
+    @Test fun aVoiceHoldsTheScreenThroughTheDevicesCountdownToo() = runBlocking {
+        val timer = timer()
+        val job = launch { timer.run(keepAwake = true, sleepAfterMs = 400, deviceSleepMs = 400, busy = { true }) }
+        delay(300)
+        assertTrue(screenOn)
+        job.cancel()
+    }
+
     @Test fun switchedOffItNeverHoldsTheScreen() = runBlocking {
         val timer = timer()
         timer.run(keepAwake = false, sleepAfterMs = 100)

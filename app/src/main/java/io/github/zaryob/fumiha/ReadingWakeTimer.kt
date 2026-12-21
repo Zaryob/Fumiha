@@ -21,9 +21,16 @@ internal class ReadingWakeTimer(
     @Volatile var asleep = false
         private set
 
+    /** The screen was let go ahead of time, so that the device's own countdown ends with ours. */
+    @Volatile private var letGo = false
+
     /** A touch, key or page turn. Returns true when it woke the screen, so it should do nothing else. */
     fun activity(): Boolean {
         lastActivity.value = clock()
+        if (letGo) {
+            letGo = false
+            keepScreenOn(true)
+        }
         if (!asleep) return false
         asleep = false
         wakeScreen()
@@ -34,14 +41,25 @@ internal class ReadingWakeTimer(
     /**
      * Runs while the reader is shown with these settings; cancelled when they change.
      * [busy] is true while something else keeps the reader going, such as reading aloud.
+     *
+     * The device starts its own countdown, [deviceSleepMs], only when it is let go. Let go at the
+     * end, it would stand with its light out and its screen still on for that long again; so it is
+     * let go that much earlier, and the light goes out as the device falls asleep.
      */
-    suspend fun run(keepAwake: Boolean, sleepAfterMs: Long, busy: () -> Boolean = { false }) {
+    suspend fun run(
+        keepAwake: Boolean,
+        sleepAfterMs: Long,
+        deviceSleepMs: Long = 0,
+        busy: () -> Boolean = { false },
+    ) {
         if (!keepAwake) {
             keepScreenOn(false)
             return
         }
         lastActivity.value = clock()
+        letGo = false
         keepScreenOn(true)
+        val letGoAfterMs = (sleepAfterMs - deviceSleepMs.coerceAtLeast(0)).coerceAtLeast(0)
         try {
             if (sleepAfterMs <= 0) awaitCancellation()
             while (true) {
@@ -50,12 +68,19 @@ internal class ReadingWakeTimer(
                     delay(BUSY_CHECK_MS)
                 } else if (idle >= sleepAfterMs) {
                     asleep = true
+                    letGo = false
                     keepScreenOn(false)
                     sleepScreen()
                     val stamp = lastActivity.value
                     lastActivity.first { it != stamp }
                 } else {
-                    delay((sleepAfterMs - idle).coerceIn(MIN_CHECK_MS, MAX_CHECK_MS))
+                    val release = idle >= letGoAfterMs && !busy()
+                    if (release != letGo) {
+                        letGo = release
+                        keepScreenOn(!release)
+                    }
+                    val next = if (idle < letGoAfterMs) letGoAfterMs else sleepAfterMs
+                    delay((next - idle).coerceIn(MIN_CHECK_MS, MAX_CHECK_MS))
                 }
             }
         } finally {
@@ -63,6 +88,7 @@ internal class ReadingWakeTimer(
                 asleep = false
                 wakeScreen()
             }
+            letGo = false
             keepScreenOn(false)
         }
     }

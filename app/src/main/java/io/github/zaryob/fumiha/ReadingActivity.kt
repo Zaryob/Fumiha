@@ -422,7 +422,9 @@ class ReadingActivity : FragmentActivity() {
             val keepAwake = reading && state.b("opt.awake", true)
             val sleepMinutes = state.i("opt.sleep", DEFAULT_SLEEP_MINUTES)
             LaunchedEffect(keepAwake, sleepMinutes) {
-                wakeTimer.run(keepAwake, sleepMinutes * 60_000L, busy = { model.state.b("r.tts") })
+                val deviceSleep = android.provider.Settings.System.getLong(
+                    contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 0L)
+                wakeTimer.run(keepAwake, sleepMinutes * 60_000L, deviceSleep, busy = { model.state.b("r.tts") })
             }
             ReportDrawnWhen {
                 state.catalog?.loading == false && (intent.action != Intent.ACTION_VIEW ||
