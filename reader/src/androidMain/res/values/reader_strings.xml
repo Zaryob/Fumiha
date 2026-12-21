@@ -318,4 +318,5 @@
     <string name="reader_shortcut_split_notebook">Notebook beside the book</string>
     <string name="reader_shortcut_previous_quote">Previous quote</string>
     <string name="reader_shortcut_next_quote">Next quote</string>
+    <string name="reader_columns_auto_one_page">One page (auto)</string>
 </resources>

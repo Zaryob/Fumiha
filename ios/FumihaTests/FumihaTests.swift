@@ -3871,6 +3871,72 @@ final class FumihaTests: XCTestCase {
             night: false, verticalRTL: false).layoutSignature)
     }
 
+    func testTwoPageSpreadIsTheOnlyChangeToTheLayoutSignature() {
+        // With one page the signature is byte for byte the one above: the ink written on every
+        // existing EPUB page still belongs to the layout it was drawn in, so updating moves none.
+        // The marker is added only when two pages are really shown.
+        let one = FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24,
+            marginTop: 28, marginBottom: 28, align: "left", hyphenate: false, indent: 0,
+            paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false, background: "paper",
+            night: false, verticalRTL: false, twoPageSpread: false)
+        let two = FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24,
+            marginTop: 28, marginBottom: 28, align: "left", hyphenate: false, indent: 0,
+            paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false, background: "paper",
+            night: false, verticalRTL: false, twoPageSpread: true)
+        XCTAssertEqual(one.layoutSignature, "18.0|serif|400|1.55|24.0|left|false|0.0|0.6|0.0|false|false|")
+        XCTAssertEqual(two.layoutSignature, one.layoutSignature + "|spread")
+
+        // The chapter is laid in columns two pages wide, the gutter twice the side margin.
+        let oneCss = one.buildCssText()
+        let twoCss = two.buildCssText()
+        XCTAssertFalse(oneCss.contains("column-count: 2"))
+        XCTAssertTrue(twoCss.contains("column-count: 2 !important"))
+        XCTAssertTrue(twoCss.contains("column-gap: 24.0px !important"))
+    }
+
+    func testVerticalLinesNeverLieAsTwoPages() {
+        let style = FlowTypographyStyle(
+            fontSize: 18, fontFamily: "serif", fontWeight: "400", lineHeight: 1.55, margin: 24,
+            marginTop: 28, marginBottom: 28, align: "left", hyphenate: false, indent: 0,
+            paragraphSpacing: 0.6, letterSpacing: 0, ignorePublisher: false, background: "paper",
+            night: false, verticalRTL: true, twoPageSpread: true)
+        XCTAssertFalse(style.twoPageSpread)
+        XCTAssertFalse(style.buildCssText().contains("column-count: 2"))
+    }
+
+    /// The window rule: two readable pages (700 dp) and lying across. The same numbers the
+    /// Android reader asks core-ui for, tested there at its boundary.
+    func testTwoPagesNeedSevenHundredPointsAndALandscapeWindow() {
+        XCTAssertTrue(WindowLayoutKt.windowAllowsTwoPages(widthDp: 1280, heightDp: 800))
+        XCTAssertTrue(WindowLayoutKt.windowAllowsTwoPages(widthDp: 700, heightDp: 500))
+        XCTAssertFalse(WindowLayoutKt.windowAllowsTwoPages(widthDp: 699, heightDp: 500))
+        XCTAssertFalse(WindowLayoutKt.windowAllowsTwoPages(widthDp: 800, heightDp: 1280))
+    }
+
+    /// Both columns of a spread are on one screen: the left page and the right page answer with
+    /// the same page number, and the next screen starts after both.
+    func testTheTwoColumnsOfASpreadAreOnePage() throws {
+        let context = try XCTUnwrap(JSContext())
+        var exception: String?
+        context.exceptionHandler = { _, error in exception = error?.toString() }
+        context.evaluateScript(FlowWebReaderView.pageMathScript)
+        XCTAssertNil(exception)
+        func page(_ expression: String) throws -> Int {
+            XCTAssertNil(exception)
+            let value = try XCTUnwrap(context.evaluateScript(expression), "no value for \(expression)")
+            return Int(value.toInt32())
+        }
+        XCTAssertEqual(try page("fumihaPageOfRect({left: 40, right: 460, top: 40}, 1000, false, false, 0, 0)"), 0)
+        XCTAssertEqual(try page("fumihaPageOfRect({left: 540, right: 960, top: 40}, 1000, false, false, 0, 0)"), 0)
+        XCTAssertEqual(try page("fumihaPageOfRect({left: 40, right: 460, top: 40}, 1000, false, false, 1000, 0)"), 1)
+        // Right to left the first page is the right-hand column, and both columns still share it.
+        XCTAssertEqual(try page("fumihaPageOfRect({left: 540, right: 960, top: 40}, 1000, false, true, 0, 0)"), 0)
+        XCTAssertEqual(try page("fumihaPageOfRect({left: 40, right: 460, top: 40}, 1000, false, true, 0, 0)"), 0)
+        XCTAssertEqual(try page("fumihaPageOfRect({left: 540, right: 960, top: 40}, 1000, false, true, -1000, 0)"), 1)
+    }
+
     func testLegacyMarginsKeepTheOldLayoutSignature() {
         // A reader who changes nothing must keep the layout key of the previous version, or the
         // ink on every existing EPUB page would no longer belong to the layout it was drawn in.

@@ -12,6 +12,14 @@ import io.github.zaryob.fumiha.engine.CalendarDate
 @Composable
 internal expect fun deviceStatusText(): String
 
+/**
+ * The label the panel gives "automatic" columns. Android lets the window decide: two pages across
+ * when it is wide enough to hold them, one otherwise. The iOS reader always lays one page for it,
+ * and its label says so.
+ */
+@Composable
+internal expect fun epubAutoColumnsLabel(): String
+
 @Composable
 internal expect fun rememberReaderPreviewFont(
     assetPath: String? = null,

@@ -51,6 +51,11 @@ struct FumihaApp: App {
                 }
                 if let book = bridge.controller.currentState().books.first {
                     bridge.controller.dispatch(action: "open:\(book.id)")
+                    // The two-page test asks for two columns after the book is open, as the
+                    // reader's setting does; the layout warning has no ink to guard here.
+                    if ProcessInfo.processInfo.arguments.contains("-readerTwoPageSpread") {
+                        bridge.controller.dispatch(action: "set:r.a.cols:2")
+                    }
                 }
             }
             return bridge
@@ -105,7 +110,8 @@ struct FumihaApp: App {
             "The town woke slowly, one window at a time, and the harbor bells answered.",
             "She read the same line twice and then wrote a single word in the margin.",
         ]
-        let paragraphs = (0..<40)
+        // Enough for several screens, and several spreads when two pages lie across.
+        let paragraphs = (0..<160)
             .map { "<p>\(sentences[$0 % sentences.count])</p>" }
             .joined()
         // The XHTML namespace is what makes WebKit treat the chapter as a page, not as a

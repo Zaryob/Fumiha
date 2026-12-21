@@ -21,11 +21,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.zaryob.fumiha.engine.CalendarDate
 import io.github.zaryob.fumiha.core.ui.percent
+import io.github.zaryob.fumiha.reader.resources.Res
+import io.github.zaryob.fumiha.reader.resources.reader_columns_auto_one_page
 import kotlin.math.roundToInt
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import platform.Foundation.NSCalendar
@@ -68,6 +71,10 @@ internal actual fun deviceStatusText(): String {
     val battery = if (level >= 0f) (level * 100f).roundToInt().coerceIn(0, 100) else null
     return battery?.let { "$time · ${percent(it)}" } ?: time
 }
+
+@Composable
+internal actual fun epubAutoColumnsLabel(): String =
+    stringResource(Res.string.reader_columns_auto_one_page)
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable

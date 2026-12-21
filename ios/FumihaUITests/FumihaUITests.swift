@@ -29,11 +29,135 @@ final class FumihaUITests: XCTestCase {
         return count
     }
 
+    /// A screenshot with its orientation applied, drawn into a canvas of [size] points. A
+    /// landscape reader's screenshot arrives as portrait pixels marked `.left`; analysing the raw
+    /// `cgImage` would read the screen sideways and call the left page the top one.
+    private func upright(_ image: UIImage, size: CGSize) -> UIImage {
+        guard image.imageOrientation != .up else { return image }
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     private func attach(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// The chapter counter the reader shows, as "x/y": on a spread y counts the spreads of the
+    /// chapter, not the pages, so half as many as the same chapter in one column.
+    private func chapterCounts(_ app: XCUIApplication) -> (at: Int, of: Int)? {
+        let label = app.staticTexts
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "This chapter"))
+            .firstMatch
+        guard label.waitForExistence(timeout: 20) else { return nil }
+        let numbers = label.label.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard numbers.count >= 2 else { return nil }
+        return (numbers[0], numbers[1])
+    }
+
+    /// A flowing book lying across with two pages turned on must show type on both halves of the
+    /// screen, with the gutter between them empty. Read from pixels, not from layout maths: a page
+    /// that only drew the left column, or drew one column stretched across, would pass a count test.
+    /// The chapter counter then proves a turn moves two pages: the same chapter has half as many
+    /// spreads as it has single pages.
+    func testTwoPageSpreadShowsTextOnBothHalves() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["-readerUITestFlow", "-readerTwoPageSpread", "-AppleLanguages", "(en)"]
+        app.launch()
+        // Rotating before launch is not always enough: the scene takes its first shape in
+        // portrait. Ask again once the app is up and wait for the window to change shape.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 30), "the window")
+        let deadline = Date().addingTimeInterval(15)
+        while window.frame.width <= window.frame.height && Date() < deadline {
+            usleep(300_000)
+        }
+        XCTAssertGreaterThan(window.frame.width, window.frame.height, "the window lies across")
+        // The first chapter is laid out only after the book opens and the reader takes its shape.
+        let pen = app.buttons["reader-pen"]
+        let statusPen = app.buttons["reader-pen-status"]
+        XCTAssertTrue(
+            statusPen.waitForExistence(timeout: 30) || pen.waitForExistence(timeout: 30),
+            "the reader opened"
+        )
+        usleep(2_500_000)
+        // The full display, not the app's own snapshot: the latter arrives in the scene's
+        // portrait pixels with the content turned, and its letterboxing is not the page.
+        let source = XCUIScreen.main.screenshot().image
+        let w = window.frame.width, h = window.frame.height
+        let image = upright(source, size: window.frame.size)
+        let uprightShot = XCTAttachment(image: image)
+        uprightShot.name = "spread-landscape"
+        uprightShot.lifetime = .keepAlways
+        add(uprightShot)
+        let top = h * 0.22, height = h * 0.56
+        let left = CGRect(x: w * 0.03, y: top, width: w * 0.42, height: height)
+        let right = CGRect(x: w * 0.55, y: top, width: w * 0.42, height: height)
+        let gutter = CGRect(x: w * 0.475, y: top, width: w * 0.05, height: height)
+        let leftInk = darkPixels(in: image, rect: left, below: 0.5)
+        let rightInk = darkPixels(in: image, rect: right, below: 0.5)
+        let gutterInk = darkPixels(in: image, rect: gutter, below: 0.5)
+        print("PIXELS spread left: \(leftInk) right: \(rightInk) gutter: \(gutterInk)")
+        XCTAssertGreaterThan(leftInk, 250, "text in the left page: \(leftInk)")
+        XCTAssertGreaterThan(rightInk, 250, "text in the right page: \(rightInk)")
+        XCTAssertLessThan(gutterInk, min(leftInk, rightInk) / 2, "the gutter stays empty: \(gutterInk)")
+
+        let on = try XCTUnwrap(chapterCounts(app), "the chapter counter")
+        XCTAssertGreaterThan(on.of, 1, "the sample chapter has several spreads: \(on)")
+        // One turn moves one spread, which is two pages.
+        app.swipeLeft()
+        usleep(1_200_000)
+        let turned = try XCTUnwrap(chapterCounts(app), "the chapter counter after a turn")
+        XCTAssertEqual(turned.at, on.at + 1, "a turn moves one spread on")
+
+        // The same book in one column holds twice the screens, so a spread turn covers two pages.
+        app.terminate()
+        app.launchArguments = ["-readerUITestFlow", "-AppleLanguages", "(en)"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let secondWindow = app.windows.firstMatch
+        let secondDeadline = Date().addingTimeInterval(15)
+        while secondWindow.frame.width <= secondWindow.frame.height && Date() < secondDeadline {
+            usleep(300_000)
+        }
+        XCTAssertGreaterThan(secondWindow.frame.width, secondWindow.frame.height, "the window lies across")
+        XCTAssertTrue(
+            app.buttons["reader-pen-status"].waitForExistence(timeout: 30)
+                || app.buttons["reader-pen"].waitForExistence(timeout: 30),
+            "the reader opened again"
+        )
+        usleep(2_500_000)
+        // "Automatic" stays one page, exactly as before: one column of type that runs through
+        // the middle of the screen, not two pages with an empty gutter between them.
+        let oneSource = XCUIScreen.main.screenshot().image
+        let secondSize = secondWindow.frame.size
+        let oneImage = upright(oneSource, size: secondSize)
+        let oneShot = XCTAttachment(image: oneImage)
+        oneShot.name = "one-page-landscape"
+        oneShot.lifetime = .keepAlways
+        add(oneShot)
+        let oneGutter = darkPixels(
+            in: oneImage,
+            rect: CGRect(
+                x: secondSize.width * 0.475, y: secondSize.height * 0.22,
+                width: secondSize.width * 0.05, height: secondSize.height * 0.56
+            ),
+            below: 0.5
+        )
+        print("PIXELS one page gutter: \(oneGutter)")
+        XCTAssertGreaterThan(oneGutter, 100, "the one-page column runs through the middle: \(oneGutter)")
+
+        let off = try XCTUnwrap(chapterCounts(app), "the one-column chapter counter")
+        print("SPREAD counters on: \(on) off: \(off)")
+        XCTAssertEqual(on.of, (off.of + 1) / 2, "a spread holds two of the one-column screens")
     }
 
     func testReaderGestures() throws {

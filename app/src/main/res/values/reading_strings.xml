@@ -12,4 +12,8 @@
     <string name="notes_export_handwriting">[Handwritten drawing]</string>
     <string name="profile_photo_failed">The photo could not be read.</string>
     <string name="profile_photo_save_failed">The photo could not be saved.</string>
+    <string name="layout_change_title">Change the text layout?</string>
+    <string name="layout_change_message">The drawing in this chapter belongs to the current layout and will not show after the change.</string>
+    <string name="layout_change_keep">Keep</string>
+    <string name="layout_change_apply">Apply</string>
 </resources>

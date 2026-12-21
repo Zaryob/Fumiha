@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /** How wide the window is, in the three width classes the layouts reason about. */
@@ -117,7 +118,59 @@ data class WindowLayout(
      */
     val usesSideBar: Boolean
         get() = isShortWindow && widthDp > heightDp && posture != WindowPosture.Tabletop
+
+    /**
+     * The width, in dp, a two-page spread gets once the pages are kept clear of a separating
+     * vertical fold: the narrower half twice over, so the gutter between the pages sits on the
+     * fold. A flat window and a fold that leaves the window whole get the window's own width.
+     */
+    val spreadWidthDp: Int
+        get() {
+            val fold = fold ?: return widthDp
+            if (!fold.separatesWindow || fold.orientation != FoldOrientation.Vertical) return widthDp
+            val position = fold.position.value
+            return (2f * minOf(position, widthDp - position)).roundToInt().coerceAtLeast(0)
+        }
+
+    /**
+     * Whether the reader may lay an EPUB out as two pages across: the pages get at least
+     * [TWO_PAGE_MIN_WIDTH_DP] dp of width (two 350 dp columns) and together are wider than they
+     * are tall. A low window that keeps its bar down the right edge already spends its width on
+     * the bar, so it shows one page. This is the only place the width rule lives; a caller still
+     * has to leave out the notebook, a second book, vertical lines and fixed-layout books.
+     */
+    val canShowTwoPages: Boolean
+        get() = spreadWidthDp >= TWO_PAGE_MIN_WIDTH_DP && spreadWidthDp > heightDp && !usesSideBar
+
+    /**
+     * How far a two-page spread is inset from the window's left and right edges so that the gutter
+     * between its two pages sits on the fold. Zero when the window has no separating vertical fold.
+     */
+    val twoPageInsets: Pair<Dp, Dp>
+        get() {
+            val fold = fold ?: return 0.dp to 0.dp
+            if (!fold.separatesWindow || fold.orientation != FoldOrientation.Vertical) return 0.dp to 0.dp
+            val position = fold.position.value
+            return if (position >= widthDp / 2f) {
+                (2f * position - widthDp).dp to 0.dp
+            } else {
+                0.dp to (widthDp - 2f * position).dp
+            }
+        }
 }
+
+/**
+ * The narrowest window that shows two readable pages across: two 350 dp columns. Below it the
+ * pages are too narrow to read, and the reader keeps one.
+ */
+const val TWO_PAGE_MIN_WIDTH_DP = 700
+
+/**
+ * Whether a window [widthDp] by [heightDp] dp may show two pages across, for platforms that ask
+ * without holding a [WindowLayout] (the iOS reader measures its own page, not the Compose window).
+ */
+fun windowAllowsTwoPages(widthDp: Int, heightDp: Int): Boolean =
+    WindowLayout(widthDp = widthDp, heightDp = heightDp).canShowTwoPages
 
 /**
  * The window layout in force. Platform roots replace the default with a measured value; the

@@ -318,4 +318,5 @@
     <string name="reader_shortcut_split_notebook">本の横にノート</string>
     <string name="reader_shortcut_previous_quote">前の引用</string>
     <string name="reader_shortcut_next_quote">次の引用</string>
+    <string name="reader_columns_auto_one_page">1ページ（自動）</string>
 </resources>

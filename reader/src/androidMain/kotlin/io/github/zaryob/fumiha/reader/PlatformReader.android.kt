@@ -78,6 +78,9 @@ internal actual fun deviceStatusText(): String {
 }
 
 @Composable
+internal actual fun epubAutoColumnsLabel(): String = "Otomatik"
+
+@Composable
 internal actual fun rememberReaderPreviewFont(
     assetPath: String?,
     customFilePath: String?,

@@ -1163,7 +1163,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             updatePageMarks(numbers: options.spread ? [Int(page), Int(page) + 1] : [Int(page)])
             warmPdfTextLayoutCacheIfNeeded(bookId: bookId, page: page)
         }
-        let flowStyle = FlowTypographyStyle(state: state, verticalRTL: verticalRTL)
+        let flowStyle = FlowTypographyStyle(
+            state: state,
+            verticalRTL: verticalRTL,
+            twoPageSpread: twoPageSpread(state: state, verticalRTL: verticalRTL, size: pageSize(host))
+        )
         host.update(
             openedDocument: doc,
             bookId: bookId,
@@ -1178,6 +1182,32 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         if case .flow = doc {
             host.flowWebView.setMarks(annotations.filter { $0.page == page }.map(FlowWebReaderView.Mark.init))
         }
+    }
+
+    /// The page a flowing book is laid out in. Before the view has been measured its bounds are
+    /// empty, so the window it will fill answers instead: a reader opened lying across must not
+    /// lay its first chapter out as one page and stay that way.
+    private func pageSize(_ host: ReaderPageHostView) -> CGSize {
+        let bounds = host.bounds.size
+        if bounds.width > 0, bounds.height > 0 { return bounds }
+        if let window = host.window?.bounds.size, window.width > 0, window.height > 0 { return window }
+        return UIScreen.main.bounds.size
+    }
+
+    /// Whether a flowing page lies as two pages across: the reader chose "two" columns, the book
+    /// is in rows, no notebook or second book shares the window, and the window has room for two
+    /// readable pages. The one width rule lives in core-ui (`WindowLayout.canShowTwoPages`).
+    /// "Automatic" and "one" stay one page here, so no existing drawing moves when the reader
+    /// updates: the pages only move when the reader asks for two.
+    private func twoPageSpread(state: UiState, verticalRTL: Bool, size: CGSize) -> Bool {
+        guard !verticalRTL,
+              state.s(path: "r.a.cols", default: "auto") == "2",
+              state.s(path: "r.split", default: "").isEmpty,
+              size.width > 0, size.height > 0 else { return false }
+        return WindowLayoutKt.windowAllowsTwoPages(
+            widthDp: Int32(size.width.rounded()),
+            heightDp: Int32(size.height.rounded())
+        )
     }
 
     private func createComparisonPageViewOnMain() -> UIView {
@@ -1217,10 +1247,19 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard !applyingLayoutChange, !layoutWarningVisible,
               case let .flow(book) = activeOpenedDocument else { return false }
         let size = activeHostView?.flowWebView.bounds.size ?? .zero
-        let style = FlowTypographyStyle(state: state, verticalRTL: book.isVerticalRTL)
+        let style = FlowTypographyStyle(
+            state: state,
+            verticalRTL: book.isVerticalRTL,
+            twoPageSpread: twoPageSpread(state: state, verticalRTL: book.isVerticalRTL, size: size)
+        )
         let signature = style.layoutSignature(size: size)
         guard currentLayoutHasInk(state, signature: signature) else { return false }
-        let next = FlowTypographyStyle(state: state.reduce(action: action), verticalRTL: book.isVerticalRTL)
+        let nextState = state.reduce(action: action)
+        let next = FlowTypographyStyle(
+            state: nextState,
+            verticalRTL: book.isVerticalRTL,
+            twoPageSpread: twoPageSpread(state: nextState, verticalRTL: book.isVerticalRTL, size: size)
+        )
         guard signature != next.layoutSignature(size: size) else { return false }
 
         layoutWarningVisible = true

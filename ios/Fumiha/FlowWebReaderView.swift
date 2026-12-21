@@ -199,6 +199,9 @@ struct FlowTypographyStyle: Equatable {
     let background: String
     let night: Bool
     let verticalRTL: Bool
+    /// Two pages across in a wide window: the chapter is laid in columns two pages wide, so a
+    /// screen of it holds a left and a right page with a gutter between them.
+    let twoPageSpread: Bool
     let customFontName: String
     let customFontPath: String
     let customFacesJson: String
@@ -216,8 +219,10 @@ struct FlowTypographyStyle: Equatable {
         let base = "\(fontSize)|\(fontFamily)|\(fontWeight)|\(lineHeight)|\(margin)|\(align)|" +
             "\(hyphenate)|\(indent)|\(paragraphSpacing)|\(letterSpacing)|\(ignorePublisher)|" +
             "\(verticalRTL)|\(customFontName)"
-        guard snapsToLines else { return base }
-        return "\(base)|\(marginTop)|\(marginBottom)"
+        let geometry = snapsToLines ? "\(base)|\(marginTop)|\(marginBottom)" : base
+        // Two pages cut the chapter into other screens. With one page the signature is exactly
+        // the one the ink was written under before the spread existed, so it stays put.
+        return twoPageSpread ? "\(geometry)|spread" : geometry
     }
 
     /// The full layout signature, including the view size the chapter is laid out in.
@@ -242,6 +247,7 @@ struct FlowTypographyStyle: Equatable {
         background: "paper",
         night: false,
         verticalRTL: false,
+        twoPageSpread: false,
         customFontName: "",
         customFontPath: "",
         customFacesJson: ""
@@ -264,6 +270,7 @@ struct FlowTypographyStyle: Equatable {
         background: String,
         night: Bool,
         verticalRTL: Bool,
+        twoPageSpread: Bool = false,
         customFontName: String = "",
         customFontPath: String = "",
         customFacesJson: String = ""
@@ -284,12 +291,14 @@ struct FlowTypographyStyle: Equatable {
         self.background = background
         self.night = night
         self.verticalRTL = verticalRTL
+        // Vertical lines are laid one page at a time, and the reader does not offer them as two.
+        self.twoPageSpread = twoPageSpread && !verticalRTL
         self.customFontName = customFontName
         self.customFontPath = customFontPath
         self.customFacesJson = customFacesJson
     }
 
-    init(state: UiState, verticalRTL: Bool) {
+    init(state: UiState, verticalRTL: Bool, twoPageSpread: Bool = false) {
         self.fontSize = state.n(path: "r.f.size", default: 18)
         self.fontFamily = state.s(path: "r.f.family", default: "serif")
         self.fontWeight = state.s(path: "r.f.weight", default: "400")
@@ -306,6 +315,8 @@ struct FlowTypographyStyle: Equatable {
         self.background = state.readingBackground()
         self.night = state.b(path: "r.night", default: false)
         self.verticalRTL = verticalRTL
+        // Vertical lines are laid one page at a time, and the reader does not offer them as two.
+        self.twoPageSpread = twoPageSpread && !verticalRTL
         self.customFontName = state.s(path: "r.f.customName", default: "")
         self.customFontPath = state.s(path: "r.f.customPath", default: "")
         self.customFacesJson = state.s(path: "r.f.customFaces", default: "")
@@ -371,7 +382,10 @@ struct FlowTypographyStyle: Equatable {
             : ""
 
         // A chapter is laid out as one column a screen wide, so the next screen of text lies beside
-        // this one and no line is cut at the edge. Lines that run downwards stack their screens below.
+        // this one and no line is cut at the edge. Two pages across make that column half a screen
+        // and put a second one beside it: the two columns of a screen share it, and the gutter
+        // between them is twice the side margin, so the next screen starts a page's margin in,
+        // exactly as it did with one column. Lines that run downwards stack their screens below.
         // The size and margin settings are shared with Android, where 19 is the EPUB engine's own
         // text size (16 px) and 56 its own page margin (about 20 px). Taken as plain points they
         // made the type larger and the column much narrower than the same settings give there.
@@ -380,9 +394,12 @@ struct FlowTypographyStyle: Equatable {
         let edgeTop = max(0, marginTop)
         let edgeBottom = max(0, marginBottom)
         let edge = edgeTop + edgeBottom
+        let sideGap = side * 2
         let geometry = verticalRTL
             ? "width: 100vw !important; column-width: calc(100vh - \(edge)px) !important; column-gap: \(edge)px !important;"
-            : "column-width: calc(100vw - \(side * 2)px) !important; column-gap: \(side * 2)px !important;"
+            : twoPageSpread
+                ? "column-count: 2 !important; column-gap: \(sideGap)px !important;"
+                : "column-width: calc(100vw - \(sideGap)px) !important; column-gap: \(sideGap)px !important;"
 
         return """
         \(customCss)

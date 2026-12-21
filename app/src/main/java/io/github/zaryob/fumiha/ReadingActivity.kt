@@ -184,6 +184,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONTokener
+import org.readium.r2.navigator.preferences.ColumnCount
 
 class ReadingActivity : FragmentActivity() {
     private val model: ReadingModel by viewModels()
@@ -259,6 +260,11 @@ class ReadingActivity : FragmentActivity() {
     private var epubSelectionDismiss: Job? = null
     /** Whether the page shows its own selection, which the reader's focus mark must not cover twice. */
     private var epubPageSelection by mutableStateOf(false)
+    /**
+     * Whether the EPUB view was wider than tall as last laid out: what "automatic" columns mean
+     * here. Kept for the ink warning, which asks the same question before a setting moves the page.
+     */
+    private var epubColumnsLandscape = false
     private val onyxReceiver by lazy {
         OnyxSystemReceiver { event ->
             when (event) {
@@ -1211,6 +1217,20 @@ class ReadingActivity : FragmentActivity() {
                 else openBook(this, book, source, folder, true) { model.openedExternally(book) }
                 model.report(message)
             }
+            // Two columns are another layout, and the ink written on the one page belongs to it:
+            // a chapter that has ink asks before the pages move under it. The iOS reader asks the
+            // same question, from the same words, in FumihaIosBridge.warnBeforeLayoutChange.
+            action.startsWith("set:r.a.cols:") &&
+                columnsChangeRelaysThePage(action.substringAfterLast(':')) &&
+                model.state.b("r.epub") &&
+                model.state.list("r.ink.${model.state.i("r.book")}:${model.state.inkSheet()}").isNotEmpty() -> {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.layout_change_title)
+                    .setMessage(R.string.layout_change_message)
+                    .setPositiveButton(R.string.layout_change_apply) { _, _ -> model.dispatch(action) }
+                    .setNegativeButton(R.string.layout_change_keep, null)
+                    .show()
+            }
             else -> model.dispatch(action)
         }
         if (action == "scrapUndo" || action == "scrapRedo" || action == "scrapClearInk") {
@@ -1219,6 +1239,24 @@ class ReadingActivity : FragmentActivity() {
         if (inkEdit) {
             onyxPenSession?.requestPanelFlush(fullClear = action.startsWith("clearink")) ?: run { penUiRevision++ }
         }
+    }
+
+    /**
+     * Whether choosing [value] for the columns setting would actually lay the open EPUB out
+     * differently. Only then is the ink on the layout in view about to be hidden, and only then
+     * does the reader ask before the page moves under it: "automatic" and "two" are the same
+     * layout on a wide tablet lying across, and so are "automatic" and "one" upright.
+     */
+    private fun columnsChangeRelaysThePage(value: String): Boolean {
+        if (model.document !is EpubDocument) return false
+        // "Automatic" is two columns exactly when the book view was wider than tall as last laid
+        // out, the same question shouldUseTwoColumns answers with the view's size.
+        fun twoColumns(setting: String) = when (setting) {
+            "1" -> false
+            "2" -> true
+            else -> epubColumnsLandscape
+        }
+        return twoColumns(value) != twoColumns(model.state.s("r.a.cols", "auto"))
     }
 
     /**
@@ -1829,8 +1867,11 @@ class ReadingActivity : FragmentActivity() {
         var epubOrigin by remember { mutableStateOf(Offset.Zero) }
         val latestOrigin by androidx.compose.runtime.rememberUpdatedState(epubOrigin)
         var epubSize by remember { mutableStateOf(IntSize.Zero) }
+        // How much width the fold insets took from the view last frame, added back when asking
+        // whether the book lies wide: the decision must be the one the uninset view makes.
+        var epubFoldInsetPx by remember { mutableStateOf(0) }
         val landscape = shouldUseTwoColumns(
-            widthPx = epubSize.width,
+            widthPx = epubSize.width + epubFoldInsetPx,
             heightPx = epubSize.height,
             density = resources.displayMetrics.density,
             // The hosting window's narrow side, so a split window is not read as a tablet.
@@ -1838,6 +1879,21 @@ class ReadingActivity : FragmentActivity() {
             minTwoColumnDp = TWO_COLUMN_WIDTH,
         )
         val preferences = document.look(state, landscape)
+        // A two-column page keeps clear of a separating fold, so the gutter between its pages
+        // lies on it. Without a fold, or beside a notebook that already gives the book one side,
+        // these are zero and the view keeps its whole width.
+        val window = LocalWindowLayout.current
+        val twoColumns = preferences.columnCount == ColumnCount.TWO
+        val (spreadLeft, spreadRight) = if (twoColumns && state.s("r.split").isEmpty()) {
+            window.twoPageInsets
+        } else {
+            0.dp to 0.dp
+        }
+        val foldInsetPx = with(LocalDensity.current) { (spreadLeft + spreadRight).roundToPx() }
+        androidx.compose.runtime.SideEffect {
+            epubColumnsLandscape = landscape
+            epubFoldInsetPx = foldInsetPx
+        }
         val topMargin = state.n("r.f.marginTop", PAGE_MARGIN_TOP_DEFAULT)
             .coerceIn(0.0, PAGE_MARGIN_VERTICAL_MAX)
         val bottomMargin = state.n("r.f.marginBottom", PAGE_MARGIN_BOTTOM_DEFAULT)
@@ -1862,7 +1918,14 @@ class ReadingActivity : FragmentActivity() {
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = topMargin.dp, bottom = (bottomMargin + snapPadding).dp)
+                    // The pages stay clear of a separating fold, so the gutter between them lies on
+                    // it; without one these are zero and the view keeps its whole width.
+                    .padding(
+                        start = spreadLeft,
+                        end = spreadRight,
+                        top = topMargin.dp,
+                        bottom = (bottomMargin + snapPadding).dp,
+                    )
                     .onGloballyPositioned {
                         epubOrigin = it.positionInRoot()
                         epubSize = it.size

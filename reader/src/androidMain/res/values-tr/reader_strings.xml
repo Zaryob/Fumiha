@@ -318,4 +318,5 @@
     <string name="reader_shortcut_split_notebook">Kitabın yanında defter</string>
     <string name="reader_shortcut_previous_quote">Önceki alıntı</string>
     <string name="reader_shortcut_next_quote">Sonraki alıntı</string>
+    <string name="reader_columns_auto_one_page">Tek sayfa (otomatik)</string>
 </resources>
