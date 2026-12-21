@@ -284,6 +284,9 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
      */
     internal var notebookWindowId: String by mutableStateOf("")
 
+    /** Whether the sync question is put in this run; the host tells it what it can offer before the first frame. */
+    val syncOfferGate = io.github.zaryob.fumiha.library.SyncOfferGate()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var notebookBackend: FumihaIosNotebookBackend? = null
     internal val notebookHost = IosNotebookHost(scope, this) { notebookBackend }
@@ -552,6 +555,8 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 
     fun dispatch(action: String) {
+        // Anything done before the library is drawn leaves the sync question for the next launch.
+        if (!action.startsWith("sync:")) syncOfferGate.touched()
         if (voices != null && (action == "dismissTool" || action == "back")) {
             voices = null
             return
@@ -1095,7 +1100,7 @@ private fun FumihaIosAppRoot(
                 }
                 io.github.zaryob.fumiha.library.BookOpeningOverlay()
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
-                io.github.zaryob.fumiha.library.SyncOfferDialog(state)
+                io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)
                 controller.voices?.let {
                     DeviceVoicesPage(
                         voices = it,

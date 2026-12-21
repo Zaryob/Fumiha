@@ -716,7 +716,7 @@ class ReadingActivity : FragmentActivity() {
                         }
                         io.github.zaryob.fumiha.library.BookOpeningOverlay()
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
-                        io.github.zaryob.fumiha.library.SyncOfferDialog(state)
+                        io.github.zaryob.fumiha.library.SyncOfferDialog(state, model.syncOfferGate)
                         val dragQuote = model.activeScrapDragQuote()
                         ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
                             { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
@@ -1108,6 +1108,8 @@ class ReadingActivity : FragmentActivity() {
     private fun dispatch(action: String) {
         // Page turns and pen strokes that do not pass through the touch path still count as reading.
         wakeTimer.activity()
+        // Anything done before the library is drawn leaves the sync question for the next launch.
+        if (!action.startsWith("sync:")) model.syncOfferGate.touched()
         val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
             // A tap on the page puts an open selection away instead of turning the page under it, on a

@@ -5570,6 +5570,18 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     // Drive sync: the reading settings, places, marks and notebooks; see DriveSync.
     private val drive by lazy { DriveSync(getApplication()) }
+
+    /** Whether the sync question is put in this run; see [io.github.zaryob.fumiha.library.SyncOfferGate]. */
+    val syncOfferGate = io.github.zaryob.fumiha.library.SyncOfferGate()
+
+    init {
+        // Known before the first frame, so the question comes with the library or waits for the next launch.
+        syncOfferGate.canOffer(
+            drive = drive.available && !drive.connected && !preferences.getBoolean(SYNC_OFFERED, false),
+            icloud = false,
+        )
+    }
+
     private var driveWork: Job? = null
 
     val driveConnected: Boolean get() = drive.connected
@@ -5648,6 +5660,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** The question about syncing is asked once; answering it either way settles it. */
     fun settleSyncOffer() {
         preferences.edit().putBoolean(SYNC_OFFERED, true).apply()
+        syncOfferGate.settle()
         showDriveState()
     }
 
@@ -5656,7 +5669,6 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         state = state.update(
             "sync.available" to drive.available,
             "sync.connected" to drive.connected,
-            "sync.offer" to (drive.available && !drive.connected && !preferences.getBoolean(SYNC_OFFERED, false)),
             "sync.last" to if (last > 0L) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(last)) else "",
         )
     }

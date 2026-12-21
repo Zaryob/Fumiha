@@ -270,6 +270,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 }
             }
         }
+        offerSyncWithLibrary()
         startSync()
         if enableWatchRemote {
             WatchRemoteBridge.shared.activate { [weak self] command in
@@ -1050,11 +1051,20 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "sync.last": driveLast,
                 "sync.icloud.available": icloud.available,
                 "sync.icloud.on": icloud.enabled,
-                // Asked once, and only while there is somewhere to sync to and nothing is connected.
-                "sync.offer": (drive.available || icloud.available) && !drive.active && !icloud.enabled && !defaults.bool(forKey: "sync.offered"),
                 "sync.icloud.last": icloudLast,
             ]
         ))
+    }
+
+    /// Asked once, and only while there is somewhere to sync to and nothing is connected. Told
+    /// before the first frame, so the question comes with the library or waits for the next launch;
+    /// iCloud counts here when an account is signed in, which is known at once.
+    private func offerSyncWithLibrary() {
+        guard !defaults.bool(forKey: "sync.offered"), !drive.active, !defaults.bool(forKey: "sync.icloud.on") else { return }
+        controller.syncOfferGate.canOffer(
+            drive: drive.available,
+            icloud: FileManager.default.ubiquityIdentityToken != nil
+        )
     }
 
     /// Learns whether iCloud can be reached, then syncs with whichever provider is on.
@@ -1698,9 +1708,11 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             switch payload {
             case "later":
                 defaults.set(true, forKey: "sync.offered")
+                controller.syncOfferGate.settle()
                 showSyncState()
             case "drive":
                 defaults.set(true, forKey: "sync.offered")
+                controller.syncOfferGate.settle()
                 if drive.connected {
                     // Connected before: choosing Drive again needs no browser.
                     drive.chooseDrive(icloud)
@@ -1739,6 +1751,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 topViewController()?.present(alert, animated: true)
             case "icloud":
                 defaults.set(true, forKey: "sync.offered")
+                controller.syncOfferGate.settle()
                 drive.chooseICloud(icloud)
                 showSyncState()
                 syncNow(quiet: false)

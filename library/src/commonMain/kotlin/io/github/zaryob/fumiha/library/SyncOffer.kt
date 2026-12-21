@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,18 +27,65 @@ import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.veil
 import org.jetbrains.compose.resources.stringResource
 
+/** The places the sync question offers, fixed when it is put so its buttons never move. */
+data class SyncChoices(val drive: Boolean, val icloud: Boolean)
+
+/**
+ * Whether the sync question is put in this run of the app. It comes with the library's first
+ * frame or not at all: a card that turned up later could land under a finger already on its way
+ * to something else. A run that opens on something other than the library, or in which the person
+ * has done anything before the library is drawn, leaves the question for the next launch. Once
+ * answered or put away it stays away for the rest of the run, whatever the platform reports later.
+ */
+class SyncOfferGate {
+    private var choices: SyncChoices? = null
+    private var decided = false
+    private var asking: SyncChoices? = null
+    private var settled by mutableStateOf(false)
+
+    /**
+     * Told by the platform before the first frame: where this device could keep a copy when
+     * nothing is connected and the question was never answered. Too late once the library is up.
+     */
+    fun canOffer(drive: Boolean, icloud: Boolean) {
+        if (decided) return
+        choices = if (drive || icloud) SyncChoices(drive, icloud) else null
+    }
+
+    /** The library is being drawn; the first time decides the run. */
+    fun libraryShown(): SyncChoices? {
+        if (!decided) {
+            decided = true
+            asking = choices
+        }
+        return showing
+    }
+
+    /** The person did something: if the question was not put yet, it waits for the next launch. */
+    fun touched() {
+        decided = true
+    }
+
+    /** Answered or put away: gone for the rest of the run. */
+    fun settle() {
+        decided = true
+        settled = true
+    }
+
+    /** What the card shows now, or null when there is no card. */
+    val showing: SyncChoices? get() = if (settled) null else asking
+}
+
 /**
  * Asked once, the first time the app opens with somewhere to sync to and nothing connected: whether
  * to keep a copy in the reader's own Google Drive or iCloud. It can be passed over, and the same
  * choice stays in the settings; a build with no provider never shows it.
  */
 @Composable
-fun SyncOfferDialog(state: UiState) {
+fun SyncOfferDialog(state: UiState, gate: SyncOfferGate) {
     // Only over the library: a book or a notebook that is open is not interrupted by it.
-    if (!state.b("sync.offer") || state.s("screen") != "library") return
-    val drive = state.b("sync.available")
-    val icloud = state.b("sync.icloud.available")
-    if (!drive && !icloud) return
+    if (state.s("screen") != "library") return
+    val (drive, icloud) = gate.libraryShown() ?: return
     Box(
         Modifier.fillMaxSize().veil().testTag("sync-offer"),
         contentAlignment = Alignment.Center,
