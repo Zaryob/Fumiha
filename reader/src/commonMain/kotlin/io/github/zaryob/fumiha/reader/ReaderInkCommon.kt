@@ -209,8 +209,8 @@ internal fun SplitPane(
     }
     val dispatch = LocalDispatch.current
     val activeEntries = state.studyEntries().filter { it.noteId == activeNbId }
-    val splitRatio = if (state.s("r.splitRatio") == "40") "40" else "50"
-    val nextRatio = if (splitRatio == "40") "50" else "40"
+    val splitStop = splitStopOf(state.s("r.splitRatio"))
+    val nextStop = SplitStop.entries[(splitStop.ordinal + 1) % SplitStop.entries.size]
     val draft = state.s("r.splitText.${book.id}")
     var addingNotebook by remember { mutableStateOf(false) }
     var newNotebookTitle by remember { mutableStateOf("") }
@@ -258,8 +258,14 @@ internal fun SplitPane(
             }
             if (mode == "text" || mode == "ink") {
                 T(
-                    stringResource(if (splitRatio == "40") Res.string.reader_split_ratio_60_40 else Res.string.reader_split_ratio_50_50),
-                    "set:r.splitRatio:$nextRatio",
+                    stringResource(
+                        when (splitStop) {
+                            SplitStop.Even -> Res.string.reader_split_ratio_50_50
+                            SplitStop.BookSixty -> Res.string.reader_split_ratio_60_40
+                            SplitStop.BookSeventy -> Res.string.reader_split_ratio_70_30
+                        },
+                    ),
+                    "set:r.splitRatio:${nextStop.storedValue}",
                     horizontalPadding = 10.dp,
                     fontSize = 14,
                 )

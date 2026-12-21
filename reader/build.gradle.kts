@@ -13,6 +13,7 @@ kotlin {
         compileSdk = 37
         minSdk = 26
         androidResources { enable = true }
+        withHostTest {}
     }
     iosArm64()
     iosSimulatorArm64()
@@ -32,6 +33,13 @@ kotlin {
             implementation("androidx.ink:ink-brush:1.0.0")
             implementation("androidx.ink:ink-rendering:1.0.0")
             implementation("androidx.ink:ink-strokes:1.0.0")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        // The split composition test runs on the iOS simulator, where Compose's test host is available.
+        iosTest.dependencies {
+            implementation("org.jetbrains.compose.ui:ui-test:1.12.2")
         }
     }
 }

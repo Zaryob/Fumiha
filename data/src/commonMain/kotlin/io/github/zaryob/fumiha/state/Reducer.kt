@@ -1375,6 +1375,9 @@ internal class Reducer(private var state: UiState) {
     private companion object {
         val textFields = setOf(
             "q.text", "set.q", "r.find", "dev", "notes.query", "r.live.text", "r.notes.q",
+            // The split ratio is a stop name ("50", "40", "30"), kept as text so both platforms'
+            // preference stores hand back the same thing they were given.
+            "r.splitRatio",
             // Profile text stays text even when it reads like a number, so a name or a title survives.
             "profile.name", "profile.bio", "profile.current", "profile.accent", "profile.photo",
             "profile.draft.name", "profile.draft.bio", "profile.draft.current", "profile.draft.accent",

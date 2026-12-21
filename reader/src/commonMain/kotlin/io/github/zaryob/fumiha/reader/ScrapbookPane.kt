@@ -271,7 +271,7 @@ fun ScrapbookPane(
                 }
                 if (placement == "split" && layoutMenu && !choosing) {
                     val style = state.s("r.splitStyle", "h")
-                    val ratio = state.s("r.splitRatio", "55").ifEmpty { "55" }
+                    val ratio = splitStopOf(state.s("r.splitRatio", "50"))
                     val swapped = state.b("r.splitSwap")
                     // Opens over the page, as the notebook list does, so the page keeps its size and place.
                     val below = with(LocalDensity.current) { NOTEBOOK_HEADER_HEIGHT.roundToPx() }
@@ -291,8 +291,15 @@ fun ScrapbookPane(
                             BarButton(null, stringResource(Res.string.scrap_stacked), text = true, emphasized = style == "v") {
                                 dispatch("set:r.splitStyle:v")
                             }
-                            listOf("55" to "45/55", "50" to "50/50", "40" to "60/40").forEach { (key, label) ->
-                                BarButton(null, label, text = true, emphasized = ratio == key) { dispatch("set:r.splitRatio:$key") }
+                            SplitStop.entries.forEach { stop ->
+                                val label = when (stop) {
+                                    SplitStop.Even -> "50/50"
+                                    SplitStop.BookSixty -> "60/40"
+                                    SplitStop.BookSeventy -> "70/30"
+                                }
+                                BarButton(null, label, text = true, emphasized = ratio == stop) {
+                                    dispatch("set:r.splitRatio:${stop.storedValue}")
+                                }
                             }
                             BarButton("swap", stringResource(Res.string.scrap_swap_sides), text = true, emphasized = swapped) {
                                 dispatch("tog:r.splitSwap")

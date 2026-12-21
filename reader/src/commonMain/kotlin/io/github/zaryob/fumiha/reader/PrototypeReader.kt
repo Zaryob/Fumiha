@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -126,6 +127,7 @@ import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.action
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.bottomRule
 import io.github.zaryob.fumiha.core.ui.consumeBackgroundTaps
 import io.github.zaryob.fumiha.core.ui.formatOneDecimal
@@ -186,12 +188,13 @@ private fun ReadingScreen(
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
     val noteImeVisible = split == "text" && WindowInsets.ime.getBottom(density) > 0
-    val splitFraction = when {
-        noteImeVisible && !splitHorizontal -> 0.75f
-        state.s("r.splitRatio") == "55" -> 0.55f
-        state.s("r.splitRatio") == "40" -> 0.40f
-        else -> 0.50f
-    }
+    val window = LocalWindowLayout.current
+    // A half-opened book is fifty-fifty on its fold; a flat window keeps the stop it was left on.
+    val splitStop = if (window.posture == WindowPosture.Book) SplitStop.Even else splitStopOf(state.s("r.splitRatio"))
+    val splitBookShare = splitStop.bookShare
+    // The keyboard takes most of a stacked split, leaving the book a quarter.
+    val stackedBookShare = if (noteImeVisible) 0.25f else splitBookShare
+    var dragShare by remember { mutableStateOf<Float?>(null) }
     var marks by remember(book.id, page, flow) { mutableStateOf<MarkBounds?>(null) }
     var topLeft by remember { mutableStateOf(Offset.Zero) }
     val savedPan = Offset(state.n("r.pdf.panX").toFloat(), state.n("r.pdf.panY").toFloat())
@@ -249,19 +252,17 @@ private fun ReadingScreen(
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
             val viewportWidth = maxWidth
-            val window = LocalWindowLayout.current
             val narrowSplitTabs = splitNotebook && splitHorizontal && !window.isWideWidth
             val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
-            val pageSurface = when {
-                narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader)
-                split.isEmpty() -> Modifier.fillMaxSize()
-                splitHorizontal && splitSwap -> Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - splitFraction).fillMaxHeight()
-                splitHorizontal -> Modifier.align(Alignment.TopStart).fillMaxWidth(1f - splitFraction).fillMaxHeight()
-                splitSwap -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(1f - splitFraction).fillMaxWidth()
-                else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(1f - splitFraction).fillMaxWidth()
-            }
             val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
+            val sideBySideSplit = split.isNotEmpty() && !fullNotebook && splitHorizontal && !narrowSplitTabs
+            val toolOpen = state.s("r.tool.mode").isNotEmpty()
+            // On a phone the pen waits in the status row, off the text, until it is taken.
+            val penInStatus = status && window.isSmallScreen && (penSupported || (!live && pen)) &&
+                !pen && !state.b("r.quick")
             val effectivePenDock = state.penDock()
+            // Everything that rides on the reading page, wherever the page is placed.
+            val renderPage: @Composable (Modifier) -> Unit = { pageSurface ->
             // The pen bar floats over the page: opening it must not resize or shift what is being read.
             val documentSurface = if (live) {
                 pageSurface.padding(bottom = footerHeight + sourceControlsHeight)
@@ -273,14 +274,6 @@ private fun ReadingScreen(
             )
             else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
             else FixedPage(state, book, livePan, pageSurface)
-            // Keep the page inset fixed while a tool card covers the footer and pen controls.
-            val toolOpen = state.s("r.tool.mode").isNotEmpty()
-            // On a phone the pen waits in the status row, off the text, until it is taken.
-            val penInStatus = status && window.isSmallScreen && (penSupported || (!live && pen)) &&
-                !pen && !state.b("r.quick")
-            if (status && !toolOpen) {
-                ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
-            }
             // With the device's own pen engine a finger never draws, so the page keeps its taps, long
             // presses and swipes while the pen is out; only the pen's own touches are set aside.
             val fingerPage = pen && LocalNativeStylusInput.current
@@ -423,19 +416,56 @@ private fun ReadingScreen(
             if (!spread && (pen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
                 InkLayer(state, if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(), onFingerTap = onTap)
             }
-            if (splitNotebook && (!narrowSplitTabs || narrowTab == "book")) {
-                notebook(pageSurface.padding(bottom = footerHeight), "source")
             }
-            if (split.isNotEmpty() && !fullNotebook && (!narrowSplitTabs || narrowTab == "notebook")) {
-                val panelBounds = when {
-                    narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader, bottom = statusHeight)
-                    splitHorizontal && splitSwap -> Modifier.align(Alignment.CenterStart).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = statusHeight)
-                    splitHorizontal -> Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitFraction).fillMaxHeight().padding(bottom = statusHeight)
-                    splitSwap -> Modifier.align(Alignment.TopCenter).fillMaxHeight(splitFraction).fillMaxWidth()
-                    else -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(splitFraction).fillMaxWidth().padding(bottom = statusHeight)
+            if (sideBySideSplit) {
+                SplitPanes(
+                    bookFirst = !splitSwap,
+                    bookShare = splitBookShare,
+                    draggedShare = dragShare,
+                    onDragShare = { dragShare = it },
+                    onStop = { stop ->
+                        dragShare = null
+                        dispatch("set:r.splitRatio:${stop.storedValue}")
+                    },
+                ) { geometry, bookSurface, notebookSurface ->
+                    renderPage(bookSurface)
+                    if (splitNotebook) notebook(bookSurface.padding(bottom = footerHeight), "source")
+                    val notebookBounds = notebookSurface.padding(bottom = statusHeight)
+                    if (live && notebook != null && split == "text") notebook(notebookBounds, "split")
+                    else SplitPane(state, book, notebookBounds, splitHorizontal, comparisonContent)
+                    if (status && !toolOpen) {
+                        // An occluding hinge stays empty, so the status row stays inside the book pane.
+                        val statusBounds = if (geometry.hinge > 0.dp) {
+                            Modifier.align(if (splitSwap) Alignment.BottomEnd else Alignment.BottomStart).width(geometry.book)
+                        } else Modifier.align(Alignment.BottomCenter)
+                        ReadingStatus(state, statusBounds, penMark = penInStatus)
+                    }
                 }
-                if (live && notebook != null && split == "text") notebook(panelBounds, "split")
-                else SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
+            } else {
+                val pageSurface = when {
+                    narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader)
+                    split.isEmpty() -> Modifier.fillMaxSize()
+                    splitHorizontal && splitSwap -> Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - splitBookShare).fillMaxHeight()
+                    splitHorizontal -> Modifier.align(Alignment.TopStart).fillMaxWidth(1f - splitBookShare).fillMaxHeight()
+                    splitSwap -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(stackedBookShare).fillMaxWidth()
+                    else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(stackedBookShare).fillMaxWidth()
+                }
+                renderPage(pageSurface)
+                if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
+                if (splitNotebook && (!narrowSplitTabs || narrowTab == "book")) {
+                    notebook(pageSurface.padding(bottom = footerHeight), "source")
+                }
+                if (split.isNotEmpty() && !fullNotebook && (!narrowSplitTabs || narrowTab == "notebook")) {
+                    val panelBounds = when {
+                        narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader, bottom = statusHeight)
+                        splitHorizontal && splitSwap -> Modifier.align(Alignment.CenterStart).fillMaxWidth(splitBookShare).fillMaxHeight().padding(bottom = statusHeight)
+                        splitHorizontal -> Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitBookShare).fillMaxHeight().padding(bottom = statusHeight)
+                        splitSwap -> Modifier.align(Alignment.TopCenter).fillMaxHeight(1f - stackedBookShare).fillMaxWidth()
+                        else -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(1f - stackedBookShare).fillMaxWidth().padding(bottom = statusHeight)
+                    }
+                    if (live && notebook != null && split == "text") notebook(panelBounds, "split")
+                    else SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
+                }
             }
             if (narrowSplitTabs && !menu) {
                 Row(

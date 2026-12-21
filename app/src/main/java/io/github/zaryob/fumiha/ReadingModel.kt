@@ -5650,7 +5650,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.qbStyle" to preferences.getString("r.qbStyle", "v"),
             "r.qbSize" to preferences.getInt("r.qbSize", 100),
             "r.pen.dock" to preferences.getString("r.pen.dock", null),
-            "r.splitRatio" to (preferences.getString("r.splitRatio", "50") ?: "50"),
+            // Older builds saved an Int here; `all` reads either type back as the stop's text.
+            "r.splitRatio" to (preferences.all["r.splitRatio"]?.toString() ?: "50"),
             "r.splitSwap" to preferences.getBoolean("r.splitSwap", false),
             // On a phone two panes beside each other are each too narrow to read; one above the other is not.
             "r.splitStyle" to (preferences.getString("r.splitStyle", null)?.takeIf { it == "h" || it == "v" }
