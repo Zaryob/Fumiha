@@ -161,6 +161,7 @@ import io.github.zaryob.fumiha.library.LocalCatalogCovers
 import io.github.zaryob.fumiha.library.LocalProfilePhoto
 import io.github.zaryob.fumiha.library.ProfilePhotoLoader
 import io.github.zaryob.fumiha.library.PrototypeLibrary
+import io.github.zaryob.fumiha.reader.DemoTourScreen
 import io.github.zaryob.fumiha.reader.LocalMarkSnapper
 import io.github.zaryob.fumiha.core.ui.LocalCustomTemplateBitmap
 import io.github.zaryob.fumiha.core.ui.LocalNotebookPane
@@ -413,6 +414,9 @@ class ReadingActivity : FragmentActivity() {
         }
         setContent {
             val state = model.state
+            // The tour is a world of its own drawn over this one; the app's state is never replaced
+            // and never written by it. Nothing remembers that it was seen.
+            var tourOpen by remember { mutableStateOf(false) }
             val settingsShown = state.s("screen") == "settings"
             LaunchedEffect(settingsShown, state.b("r.tool.importing")) {
                 if (settingsShown) model.refreshDictionarySources()
@@ -526,7 +530,14 @@ class ReadingActivity : FragmentActivity() {
             }
             // The one pen a book and a notebook beside it share; its bar lives in the notebook.
             val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
-            PrototypeTheme(state.s("labels") == "all", state.leftHand, ::dispatch, motion) {
+            PrototypeTheme(
+                state.s("labels") == "all",
+                state.leftHand,
+                // The library's one quiet way in; nothing else can start the tour.
+                { action -> if (action == "tour") tourOpen = true else dispatch(action) },
+                motion,
+            ) {
+                Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
                     io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
@@ -776,6 +787,24 @@ class ReadingActivity : FragmentActivity() {
                         LegacyFolderDialog(state, ::dispatch)
                         FasterVoiceDialog(state, ::dispatch)
                     }
+                }
+                if (tourOpen) {
+                    BackHandler { tourOpen = false }
+                    // Drawn over the app, on its own state, and thrown away when it closes.
+                    Box(Modifier.fillMaxSize().background(Paper)) {
+                        DemoTourScreen(
+                            onClose = { addBook ->
+                                tourOpen = false
+                                if (addBook) dispatch("catalog:openFile")
+                            },
+                            // The sample page is set by the reader's own text page, with the
+                            // person's reading settings, read once and never written back.
+                            page = { page, pageModifier -> TourBookPage(page, pageModifier) },
+                            reading = state,
+                            library = { tourState, libraryModifier -> PrototypeLibrary(tourState, libraryModifier) },
+                        )
+                    }
+                }
                 }
             }
             }

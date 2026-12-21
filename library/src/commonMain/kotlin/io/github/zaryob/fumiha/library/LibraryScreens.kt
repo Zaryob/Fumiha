@@ -672,6 +672,11 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
     )),
 ) + syncCategories(state) + listOf(
     SettingsCategory("Hakkında", listOf(
+        SettingEntry(
+            stringResource(Res.string.catalog_tour_title),
+            stringResource(Res.string.catalog_tour_hint),
+            button(stringResource(Res.string.catalog_tour_action), "tour"),
+        ),
         SettingEntry("Sürüm", "Fumiha ${state.catalog?.appVersion?.ifEmpty { "0.1.0" }}"),
         SettingEntry("Lisans", "GNU General Public License v3.0", button("Oku", "showLicenses:fumiha")),
     ) + usedLibraries.map { (name, licence) -> SettingEntry(name, tr(licence)) } + listOf(

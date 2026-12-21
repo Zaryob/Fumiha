@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_tour_button">Turu başlat</string>
+    <string name="catalog_tour_title">Tur</string>
+    <string name="catalog_tour_hint">Okumayı, işaretleri ve notları bir dakikada dene.</string>
+    <string name="catalog_tour_action">Başlat</string>
+</resources>

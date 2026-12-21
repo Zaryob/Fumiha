@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_tour_button">Take the tour</string>
+    <string name="catalog_tour_title">Tour</string>
+    <string name="catalog_tour_hint">Reading, marks and notes, tried in a minute.</string>
+    <string name="catalog_tour_action">Start</string>
+</resources>

@@ -155,6 +155,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PrototypeTheme
+import io.github.zaryob.fumiha.reader.DemoTourScreen
 import io.github.zaryob.fumiha.core.ui.ProvideWindowLayout
 import io.github.zaryob.fumiha.core.ui.WindowPosture
 import io.github.zaryob.fumiha.core.ui.foldLineOf
@@ -199,6 +200,55 @@ interface FumihaIosPlatform {
     fun loadPageThumbnailBytes(bookId: Int, page: Int): ByteArray?
     fun currentPdfTextLayout(bookId: Int, page: Int): IosPdfTextLayoutSnapshot?
     fun loadPdfFigureBytes(page: Int, left: Float, top: Float, right: Float, bottom: Float): ByteArray?
+    /** A flowing page for the tour's sample book, apart from the open book and its store. */
+    fun createTourPageView(): UIView
+    /**
+     * Sets [html], one chapter of the tour's book, with the reading settings in [state], and marks
+     * on it the [selected], [marked] and [spoken] sentences; an empty one marks nothing.
+     */
+    fun updateTourPageView(
+        view: UIView,
+        state: UiState,
+        key: String,
+        html: String,
+        selected: String,
+        marked: String,
+        markStyle: String,
+        spoken: String,
+    )
+}
+
+/**
+ * The tour's page, set by the same flowing page a book is read in. The page takes no touch of its
+ * own: the tour answers every tap, hold and swipe on it, so none can reach the open book.
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun TourBookPage(page: io.github.zaryob.fumiha.reader.TourPage, platform: FumihaIosPlatform, modifier: Modifier) {
+    val html = remember(page.key, page.chapter, page.paragraphs, page.language) {
+        fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        "<!doctype html><html lang=\"${escape(page.language)}\"><head><meta charset=\"utf-8\"></head><body>" +
+            "<h2>${escape(page.chapter)}</h2>" +
+            page.paragraphs.joinToString("\n") { "<p>${escape(it)}</p>" } +
+            "</body></html>"
+    }
+    UIKitView(
+        factory = { platform.createTourPageView() },
+        update = { view ->
+            platform.updateTourPageView(
+                view = view,
+                state = page.state,
+                key = page.key + ":" + page.language,
+                html = html,
+                selected = page.selected.orEmpty(),
+                marked = page.marked.orEmpty(),
+                markStyle = page.markStyle,
+                spoken = page.spoken.orEmpty(),
+            )
+        },
+        modifier = modifier,
+        properties = androidx.compose.ui.viewinterop.UIKitInteropProperties(interactionMode = null),
+    )
 }
 
 data class IosStudyPageSnapshot(val page: Int, val payload: String)
@@ -999,6 +1049,9 @@ private fun FumihaIosAppRoot(
     platform: FumihaIosPlatform,
 ) {
     val state = controller.state
+    // The tour draws over the app on its own state; nothing here is replaced or written, and
+    // nothing remembers that it was seen.
+    var tourOpen by remember { mutableStateOf(false) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     var pageOrigin by remember { mutableStateOf(Offset.Zero) }
     val covers = remember(controller.coverRevision, platform) {
@@ -1022,9 +1075,11 @@ private fun FumihaIosAppRoot(
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,
-        dispatch = controller::dispatch,
+        // The library's one quiet way in; nothing else can start the tour.
+        dispatch = { action -> if (action == "tour") tourOpen = true else controller.dispatch(action) },
         motion = io.github.zaryob.fumiha.core.ui.motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
+        Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalPencilHover provides pencilHover,
             io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
@@ -1249,6 +1304,28 @@ private fun FumihaIosAppRoot(
                     )
                 }
             }
+        }
+        if (tourOpen) {
+            Box(Modifier.fillMaxSize().background(Paper)) {
+                DemoTourScreen(
+                    onClose = { addBook ->
+                        tourOpen = false
+                        if (addBook) controller.dispatch("catalog:openFile")
+                    },
+                    // The sample page is set by the reader's own flowing page, with the person's
+                    // reading settings, read once and never written back.
+                    page = { page, pageModifier -> TourBookPage(page, platform, pageModifier) },
+                    reading = state,
+                    library = { tourState, libraryModifier ->
+                        PrototypeLibrary(
+                            state = tourState,
+                            modifier = libraryModifier,
+                            supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU",
+                        )
+                    },
+                )
+            }
+        }
         }
     }
 }

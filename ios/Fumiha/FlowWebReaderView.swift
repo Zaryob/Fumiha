@@ -513,6 +513,14 @@ final class FlowWebReaderView: UIView, WKNavigationDelegate, WKScriptMessageHand
             style = "speech"
         }
 
+        /// A mark found by its words alone, with no saved place, as the tour's sample page has.
+        init(quote: String, style: String) {
+            id = ""
+            self.quote = quote
+            offset = -1
+            self.style = style
+        }
+
         init(_ row: CatalogAnnotationRecord) {
             id = row.id
             quote = row.quote
@@ -1209,5 +1217,40 @@ private extension UIColor {
             blue: CGFloat(value & 0xFF) / 255.0,
             alpha: 1.0
         )
+    }
+}
+
+// MARK: - The tour's sample page
+
+extension FlowWebReaderView {
+    /// A flowing page for the tour's sample book. It takes no touch: the tour answers them all.
+    static func tourPage() -> FlowWebReaderView {
+        let view = FlowWebReaderView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    /// Sets one chapter of the tour's book with the reading settings in [state], the way a book's
+    /// chapter is set, and marks the sentences the tour names. A held sentence is washed in the
+    /// blue of a selection, a highlight is kept as the reader keeps one, and the sentence read
+    /// aloud carries the reading mark.
+    func showTourPage(
+        state: UiState, key: String, html: String,
+        selected: String, marked: String, markStyle: String, spoken: String
+    ) {
+        let style = FlowTypographyStyle(state: state, verticalRTL: false)
+        let chapter = FlowChapter(index: 0, title: "", html: html, plainText: "", baseURL: nil, fileURL: nil)
+        let book = FlowBook(
+            title: "", author: "", language: "", chapters: [chapter], toc: [],
+            coverData: nil, isVerticalRTL: false, cacheDir: nil
+        )
+        load(book: book, chapterIndex: 0, cacheKey: "tour:" + key, style: style)
+        var next: [Mark] = []
+        if !marked.isEmpty {
+            next.append(Mark(quote: marked, style: ["line": "underline", "strike": "strike"][markStyle] ?? "0"))
+        }
+        if !selected.isEmpty { next.append(Mark(quote: selected, style: "1")) }
+        setMarks(next)
+        setSpeech(spoken.isEmpty ? nil : Mark(spokenText: spoken, offset: -1))
     }
 }

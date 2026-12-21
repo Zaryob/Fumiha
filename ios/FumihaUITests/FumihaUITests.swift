@@ -374,4 +374,81 @@ final class FumihaUITests: XCTestCase {
         print("PIXELS notebook window stroke before: \(inkBefore) after: \(inkAfter)")
         XCTAssertGreaterThan(inkAfter, inkBefore + 500, "stroke pixels after: \(inkAfter) before: \(inkBefore)")
     }
+
+    // MARK: - The tour, step by step
+
+    /// A card button: its test tag if the shared UI hands it over, its word otherwise. A word the
+    /// reader also uses ("Next", "Close") is taken from the last match: the card is drawn after
+    /// the page, so it is the last one in the tree.
+    private func control(_ app: XCUIApplication, tag: String, label: String) -> XCUIElement {
+        let byTag = app.descendants(matching: .any).matching(identifier: tag).firstMatch
+        if byTag.waitForExistence(timeout: 1) { return byTag }
+        let byLabel = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        if byLabel.count > 0 { return byLabel.element(boundBy: byLabel.count - 1) }
+        return app.staticTexts[label]
+    }
+
+    /// Every step of the tour, and every step played by "Show me", in one language.
+    private func captureTour(
+        _ language: String, locale: String, tag: String,
+        takeTour: String, showMe: String, next: String, close: String, addBook: String
+    ) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 40), "the window")
+        var entry = app.buttons[takeTour]
+        if !entry.waitForExistence(timeout: 20) { entry = app.staticTexts[takeTour] }
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "the tour button in \(language)")
+        entry.tap()
+        sleep(2)
+        for step in 1...7 {
+            attach(app, "\(tag)-step\(step)")
+            guard step < 7 else { break }
+            let show = control(app, tag: "tour-show", label: showMe)
+            XCTAssertTrue(show.waitForExistence(timeout: 10), "Show me on step \(step)")
+            show.tap()
+            // The listening step marks one sentence after another; the first mark is enough here.
+            sleep(step == 6 ? 2 : 2)
+            attach(app, "\(tag)-step\(step)-shown")
+            let advance = control(app, tag: "tour-next", label: next)
+            XCTAssertTrue(advance.waitForExistence(timeout: 10), "Next on step \(step)")
+            advance.tap()
+            sleep(1)
+        }
+        let add = control(app, tag: "tour-add", label: addBook)
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "the end card in \(language)")
+        attach(app, "\(tag)-end")
+        let leave = control(app, tag: "tour-close", label: close)
+        XCTAssertTrue(leave.waitForExistence(timeout: 10), "Close on the last card")
+        leave.tap()
+        sleep(1)
+        attach(app, "\(tag)-closed")
+    }
+
+    func testTourScreenshotsOnThePhone() throws {
+        captureTour(
+            "en", locale: "en_US", tag: "phone-en",
+            takeTour: "Take the tour", showMe: "Show me", next: "Next",
+            close: "Close", addBook: "Add your first book",
+        )
+        captureTour(
+            "tr", locale: "tr_TR", tag: "phone-tr",
+            takeTour: "Turu başlat", showMe: "Göster", next: "Sonraki",
+            close: "Kapat", addBook: "İlk kitabını ekle",
+        )
+        captureTour(
+            "ja", locale: "ja_JP", tag: "phone-ja",
+            takeTour: "ツアーを見る", showMe: "見せて", next: "次へ",
+            close: "閉じる", addBook: "最初の本を追加",
+        )
+    }
+
+    func testTourScreenshotsOnTheTablet() throws {
+        captureTour(
+            "en", locale: "en_US", tag: "tablet-en",
+            takeTour: "Take the tour", showMe: "Show me", next: "Next",
+            close: "Close", addBook: "Add your first book",
+        )
+    }
 }

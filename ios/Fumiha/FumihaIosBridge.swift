@@ -136,6 +136,22 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 bridge?.updateComparisonPageViewOnMain(view: view, bookId: bookId, page: page, background: background)
             }
         }
+
+        func createTourPageView() -> UIView {
+            MainActor.assumeIsolated { FlowWebReaderView.tourPage() }
+        }
+
+        func updateTourPageView(
+            view: UIView, state: UiState, key: String, html: String,
+            selected: String, marked: String, markStyle: String, spoken: String
+        ) {
+            MainActor.assumeIsolated {
+                (view as? FlowWebReaderView)?.showTourPage(
+                    state: state, key: key, html: html,
+                    selected: selected, marked: marked, markStyle: markStyle, spoken: spoken
+                )
+            }
+        }
     }
 
     private var idByBookKey: [String: Int32] = [:]

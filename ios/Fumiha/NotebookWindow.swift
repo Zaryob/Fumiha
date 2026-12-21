@@ -649,6 +649,11 @@ private final class NotebookWindowPlatform: NSObject, FumihaIosPlatform {
 
     func createReaderPageView(bookId: Int32, page: Int32) -> UIView { UIView() }
     func updateReaderPageView(view: UIView, state: UiState) {}
+    func createTourPageView() -> UIView { UIView() }
+    func updateTourPageView(
+        view: UIView, state: UiState, key: String, html: String,
+        selected: String, marked: String, markStyle: String, spoken: String
+    ) {}
     func createComparisonPageView() -> UIView { UIView() }
     func updateComparisonPageView(view: UIView, bookId: Int32, page: Int32, background: String) {}
     func loadCoverBytes(bookId: Int32) -> KotlinByteArray? { nil }

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tour_step_count">Adım %1$d / %2$d</string>
+    <string name="tour_step_1">Sayfayı dokunarak ya da kaydırarak çevir.</string>
+    <string name="tour_step_2">Menüde yazı boyutu var. Bir büyüğünü dene.</string>
+    <string name="tour_step_3">Bir cümleye dokunup bekle, sonra vurgula.</string>
+    <string name="tour_step_4">Sayfaya kalemle ya da parmakla yaz.</string>
+    <string name="tour_step_5">Cümle defterinde duruyor. Kitabın yanında aç.</string>
+    <string name="tour_step_6">Kitap sesli okunurken okunan cümle işaretlenir; işaret sesle birlikte ilerler. Tur bunu sessizce gösteriyor.</string>
+    <string name="tour_step_7">Tur bitti. Hazır olduğunda ilk kitabını ekle.</string>
+    <string name="tour_show_me">Göster</string>
+    <string name="tour_next">Sonraki</string>
+    <string name="tour_close">Kapat</string>
+    <string name="tour_add_book">İlk kitabını ekle</string>
+
+    <string name="tour_language">tr</string>
+    <string name="tour_book_title">Göçmen Kuşların Yolu</string>
+    <string name="tour_book_author">Elif Aydın</string>
+    <string name="tour_chapter">Martın Dokuzu</string>
+    <string name="tour_chapter_two">Öğle Rüzgârı</string>
+    <string-array name="tour_page_one">
+        <item>Kuşlar martın dokuzunda döndü; geçen yıldan bir gün erken.</item>
+        <item>Mara tarihi defterinin kenarına yazdı, |büyükannesi de böyle yapardı; ondan önce onun annesi de.| Sayfa ondan yaşlıydı.</item>
+        <item>Fenerin balkonundan bütün koy bir sayfa gibi açılırdı. Sabahları su gümüş rengindeydi, öğleye doğru maviye döner, akşamüstü yeniden kararırdı. Mara bu renkleri de yazardı; kuşların sayısı kadar önemliydiler.</item>
+        <item>Gökyüzünü okumayı kitap okumaktan çok önce öğrenmişti. Bulutların biçimine, rüzgârın kokusuna, martıların ne kadar alçaktan uçtuğuna bakmayı ona büyükannesi göstermişti. Bir sürünün gelişi, derdi, havaya yazılmış bir cümledir; acele edersen anlamını kaçırırsın.</item>
+        <item>O sabah kahvesini balkona taşıdı ve dürbünü dizlerinin üstüne koydu. Deniz durgundu. Kasabanın çatıları henüz uykudaydı; yalnızca fırının bacasından ince bir duman yükseliyordu.</item>
+        <item>İlk işaret bir sesti ve görüntüden önce geldi: uzaktan, kuzeyden, alçak ve kesintisiz bir uğultu. Mara kalemini aldı, defteri açtı ve bekledi. Beklemek de işin bir parçasıydı.</item>
+        <item>Yıllar önce aynı balkonda büyükannesinin yanında otururken bir kuşu saymayı unuttuğu için ağlamıştı. Büyükannesi gülmüş, defteri kapatmış, onu kucağına almıştı. Sayılar kaçar, demişti, ama gördüğün sende kalır.</item>
+        <item>Şimdi aynı defter onun elindeydi. Köşeleri yumuşamış, sırtı iki kez dikilmişti. Her sayfasında başka bir yılın baharı vardı ve hepsi aynı cümleyle başlıyordu: kuşlar döndü.</item>
+        <item>Aşağıda balıkçılar ağlarını sermeye başlamıştı. Biri başını kaldırıp fenere el salladı; Mara da salladı. Kasabada herkes onun neyi beklediğini bilirdi ve artık kimse bunu tuhaf bulmazdı.</item>
+        <item>Güneş koyun ağzına vardığında uğultu büyüdü, sonra birden kesildi. Mara nefesini tuttu. Gökyüzünün kenarında, suyun hemen üstünde, ince ve koyu bir çizgi belirmişti.</item>
+    </string-array>
+    <string-array name="tour_page_two">
+        <item>Öğleye doğru rüzgâr döndü. İlk sürü burnu alçaktan geçti.</item>
+        <item>Kanatlarının kuru hışırtısını duydu. |“Onları sayamazsın,” derdi büyükannesi. “Olsa olsa yanlarında durursun.”| Arkalarındaki gök sessizce doldu.</item>
+        <item>Aşağıda, kasabada panjurlar açıldı; çocuklar deniz duvarı boyunca koştu.</item>
+        <item>Eli ağrıyana kadar çizdi; öğleden sonra ondan izin almadan geçip gitti.</item>
+        <item>Akşama doğru sürüler seyreldi. Son gelenler yorgundu; kayalıklara konup başlarını kanatlarının altına sokuyorlardı. Mara onları da çizdi. Uyuyan kuşları çizmek en zoruydu.</item>
+        <item>Fırıncının kızı bir somun ekmekle merdivenleri çıktı. Kaç tane, diye sordu. Mara güldü ve defteri ona gösterdi: sayfada hiç sayı yoktu, yalnızca çizgiler, oklar ve bir rüzgâr gülü vardı.</item>
+        <item>Kız uzun süre sayfaya baktı. Sonra kendi parmağıyla gökyüzüne kuşların geldiği yolu çizdi. Mara onun çizgisini de defterin kenarına ekledi ve altına kızın adını yazdı.</item>
+        <item>Gece fenerin ışığı döndükçe koyun suyu bir aydınlanıp bir karardı. Kayalıklarda binlerce kuş uyuyordu. Mara defteri kapatmadı; mürekkep kurusun diye sayfayı açık bıraktı.</item>
+        <item>Sabah sayfanın kenarında küçük bir not duruyordu: yarın yine gelirler. Büyükannesi de her yıl aynı notu yazardı ve her yıl haklı çıkardı.</item>
+    </string-array>
+    <string name="tour_spoken_1">Kanatlarının kuru hışırtısını duydu.</string>
+    <string name="tour_spoken_2">“Onları sayamazsın,” derdi büyükannesi.</string>
+    <string name="tour_spoken_3">“Olsa olsa yanlarında durursun.”</string>
+    <string name="tour_notebook_title">Mara'nın defteri</string>
+    <string name="tour_quote">Onları sayamazsın, derdi büyükannesi. Olsa olsa yanlarında durursun.</string>
+    <string name="tour_citation">s. 2</string>
+</resources>

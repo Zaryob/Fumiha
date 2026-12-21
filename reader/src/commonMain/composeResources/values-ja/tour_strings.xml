@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tour_step_count">%1$d / %2$d</string>
+    <string name="tour_step_1">ページはタップかスワイプでめくれます。</string>
+    <string name="tour_step_2">メニューで文字を大きくしてみましょう。</string>
+    <string name="tour_step_3">一文を長押しして、ハイライトします。</string>
+    <string name="tour_step_4">ペンか指でページに書きこめます。</string>
+    <string name="tour_step_5">文はノートにあります。本のよこで開きましょう。</string>
+    <string name="tour_step_6">読み上げ中は、読んでいる一文に印がつき、声に合わせて先へ進みます。ツアーでは音を出さずに見せています。</string>
+    <string name="tour_step_7">ツアーはここまでです。最初の一冊を追加しましょう。</string>
+    <string name="tour_show_me">見せて</string>
+    <string name="tour_next">次へ</string>
+    <string name="tour_close">閉じる</string>
+    <string name="tour_add_book">最初の本を追加</string>
+
+    <string name="tour_language">ja</string>
+    <string name="tour_book_title">渡り鳥の道</string>
+    <string name="tour_book_author">青木 澄子</string>
+    <string name="tour_chapter">三月九日</string>
+    <string name="tour_chapter_two">昼の風</string>
+    <string-array name="tour_page_one">
+        <item>鳥たちは三月九日に帰ってきた。去年より一日早い。</item>
+        <item>真澄はその日付をノートの余白に書きとめた。|祖母も、そのまた母も、ずっとそうしてきた。|ノートは彼女より古かった。</item>
+        <item>灯台の回廊からは、入江が一枚の頁のように見わたせた。朝の海は銀色で、昼ごろには青くなり、夕方にはまた暗くなる。真澄はその色も書きとめた。鳥の数と同じくらい大切なことだった。</item>
+        <item>彼女は本を読むよりずっと前に、空を読むことを覚えた。雲のかたち、風のにおい、かもめがどれほど低く飛ぶか。見かたを教えてくれたのは祖母だった。群れが来るのは空に書かれた一文のようなもの、急げば意味を取りそこねる、と祖母は言った。</item>
+        <item>その朝、真澄はコーヒーを回廊に運び、双眼鏡をひざにのせた。海は静かだった。町の屋根はまだ眠っていて、パン屋の煙突から細い煙がひとすじ上がっているだけだった。</item>
+        <item>最初のしるしは音だった。姿より先に、北の遠くから、低く途切れない響きが届いた。真澄は鉛筆を取り、ノートを開いて待った。待つことも仕事のうちだった。</item>
+        <item>何年も前、同じ回廊で祖母のとなりに座っていたとき、一羽数えそこねて泣いたことがある。祖母は笑ってノートを閉じ、彼女をひざに抱きあげた。数は逃げていく、でも見たものは残る、と祖母は言った。</item>
+        <item>いま、そのノートは真澄の手にある。角はやわらかくなり、背は二度かがり直された。どの頁にもちがう年の春があり、どれも同じ一文で始まっていた。鳥たちが帰ってきた。</item>
+        <item>下では漁師たちが網を広げはじめていた。ひとりが顔を上げて灯台に手をふり、真澄もふりかえした。彼女が何を待っているのか町のだれもが知っていて、もう不思議に思う人はいなかった。</item>
+        <item>日が入江の口にさしかかると響きは大きくなり、それからふいにやんだ。真澄は息をのんだ。空の端、水面のすぐ上に、細く黒い線があらわれていた。</item>
+    </string-array>
+    <string-array name="tour_page_two">
+        <item>昼ごろ、風が変わった。最初の群れが岬を低く越えていく。</item>
+        <item>羽の乾いたささやきが聞こえた。|「数えることはできないよ」と祖母は言ったものだ。「ただ、そばにいてやるだけ」。|その後ろの空が、静かに満ちていった。</item>
+        <item>下の町では鎧戸が開き、子どもたちが防波堤を走った。</item>
+        <item>手が痛くなるまで描いた。午後は彼女に断りもなく過ぎていった。</item>
+        <item>夕方になると群れはまばらになった。最後に来た鳥たちは疲れていて、岩に降りると翼の下に頭をうずめた。真澄はその姿も描いた。眠る鳥を描くのがいちばんむずかしい。</item>
+        <item>パン屋の娘がパンをひとつ抱えて階段をのぼってきた。何羽いたの、と娘はきいた。真澄は笑ってノートを見せた。頁に数字はなく、線と矢印と風配図があるだけだった。</item>
+        <item>娘は長いあいだ頁を見つめていた。それから自分の指で、鳥たちが来た道を空に描いた。真澄はその線も余白に書きくわえ、下に娘の名前を書いた。</item>
+        <item>夜、灯台の光がめぐるたびに、入江の水は明るくなり、また暗くなった。岩の上では何千羽もの鳥が眠っていた。真澄はノートを閉じなかった。インクがかわくように、頁を開いたままにしておいた。</item>
+        <item>朝になると、余白に小さな書きこみがあった。あしたもまた来る。祖母も毎年同じことを書き、毎年そのとおりになった。</item>
+    </string-array>
+    <string name="tour_spoken_1">羽の乾いたささやきが聞こえた。</string>
+    <string name="tour_spoken_2">「数えることはできないよ」と祖母は言ったものだ。</string>
+    <string name="tour_spoken_3">「ただ、そばにいてやるだけ」。</string>
+    <string name="tour_notebook_title">真澄のノート</string>
+    <string name="tour_quote">数えることはできないよ、と祖母は言った。ただ、そばにいてやるだけ。</string>
+    <string name="tour_citation">2 ページ</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_tour_button">ツアーを見る</string>
+    <string name="catalog_tour_title">ツアー</string>
+    <string name="catalog_tour_hint">読むこと、印をつけること、ノートを一分で試せます。</string>
+    <string name="catalog_tour_action">はじめる</string>
+</resources>

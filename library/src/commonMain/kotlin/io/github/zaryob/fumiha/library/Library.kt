@@ -576,9 +576,15 @@ private fun LibraryHome(state: UiState, modifier: Modifier, supportedFormats: St
                             )
                             if (catalog?.loading == false) {
                                 LibraryText(supportedFormats, size = 13, align = TextAlign.Center)
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     T(stringResource(Res.string.catalog_add_folder), "catalog:import", selected = true)
                                     T(stringResource(Res.string.catalog_choose_book_file), "catalog:openFile")
+                                    // A quiet way in for a new reader; it starts nothing by itself.
+                                    T(stringResource(Res.string.catalog_tour_button), "tour", outlined = false)
                                 }
                             }
                         }

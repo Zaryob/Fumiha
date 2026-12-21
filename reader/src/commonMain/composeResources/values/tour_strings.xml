@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tour_step_count">Step %1$d of %2$d</string>
+    <string name="tour_step_1">Turn the page with a tap or a swipe.</string>
+    <string name="tour_step_2">The menu holds the type size. Try a larger one.</string>
+    <string name="tour_step_3">Touch and hold a sentence, then highlight it.</string>
+    <string name="tour_step_4">Write on the page with the pen, or with a finger.</string>
+    <string name="tour_step_5">The sentence waits in your notebook. Open it beside the book.</string>
+    <string name="tour_step_6">When a book is read aloud, the sentence being read is marked, and the mark moves on with the voice. The tour shows it without sound.</string>
+    <string name="tour_step_7">That is the tour. Add your first book when you are ready.</string>
+    <string name="tour_show_me">Show me</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_close">Close</string>
+    <string name="tour_add_book">Add your first book</string>
+
+    <!-- The language the sample book is written in, so its lines break as that language does. -->
+    <string name="tour_language">en</string>
+    <string name="tour_book_title">The Way of the Birds</string>
+    <string name="tour_book_author">Eleanor Hale</string>
+    <string name="tour_chapter">The Ninth of March</string>
+    <string name="tour_chapter_two">The Noon Wind</string>
+    <string-array name="tour_page_one">
+        <item>The birds came back on the ninth of March, a day earlier than the year before.</item>
+        <item>Mara wrote the date in the margin of her notebook, |as her grandmother had done, and her grandmother's mother before that.| The page was older than she was.</item>
+        <item>From the lighthouse gallery the whole bay lay open like a page. In the mornings the water was silver; by noon it turned blue, and towards evening it darkened again. Mara wrote the colours down too. They mattered as much as the number of birds.</item>
+        <item>She had learned to read the sky long before she learned to read books. Her grandmother had shown her how to watch the shape of the clouds, the smell of the wind, how low the gulls flew. A flock arriving, she used to say, is a sentence written on the air; hurry, and you miss what it means.</item>
+        <item>That morning she carried her coffee out to the gallery and rested the binoculars on her knees. The sea was still. The roofs of the town were asleep, and only the baker's chimney sent up a thin line of smoke.</item>
+        <item>The first sign was a sound, and it came before anything could be seen: far off, from the north, a low and steady hum. Mara picked up her pencil, opened the notebook and waited. Waiting was part of the work.</item>
+        <item>Years ago, sitting on the same gallery beside her grandmother, she had cried because she had forgotten to count a bird. Her grandmother had laughed, closed the notebook and pulled her onto her lap. Numbers run away, she had said, but what you see stays with you.</item>
+        <item>Now the same notebook was in her hands. Its corners had gone soft and its spine had been sewn twice. Every page held a different spring, and every one began with the same sentence: the birds came back.</item>
+        <item>Below, the fishermen had started to spread their nets. One of them looked up and waved at the lighthouse; Mara waved back. Everyone in town knew what she was waiting for, and nobody thought it strange any more.</item>
+        <item>When the sun reached the mouth of the bay the hum grew louder, then stopped all at once. Mara held her breath. At the edge of the sky, just above the water, a thin dark line had appeared.</item>
+    </string-array>
+    <string-array name="tour_page_two">
+        <item>By noon the wind had turned. The first flock crossed the headland low.</item>
+        <item>She heard the dry whisper of their wings. |“You cannot count them,” her grandmother used to say. “You can only keep them company.”| The sky behind them filled, quietly.</item>
+        <item>In the town below, shutters opened, and children ran along the sea wall.</item>
+        <item>She drew until her hand ached, and the afternoon went by without asking her permission.</item>
+        <item>Towards evening the flocks thinned. The last ones were tired; they settled on the rocks and tucked their heads beneath their wings. Mara drew them as well. Sleeping birds were the hardest to draw.</item>
+        <item>The baker's daughter climbed the stairs with a loaf of bread. How many, she asked. Mara laughed and showed her the notebook: there were no numbers on the page, only lines, arrows and a compass rose.</item>
+        <item>The girl looked at the page for a long time. Then she drew a line across the sky with her own finger, the way the birds had come. Mara added her line to the margin and wrote the girl's name beneath it.</item>
+        <item>At night, as the lighthouse beam turned, the water of the bay lit up and went dark again. Thousands of birds slept on the rocks. Mara did not close the notebook; she left the page open so the ink could dry.</item>
+        <item>In the morning a small note stood in the margin: they will come again tomorrow. Her grandmother had written the same note every year, and every year she had been right.</item>
+    </string-array>
+    <string name="tour_spoken_1">She heard the dry whisper of their wings.</string>
+    <string name="tour_spoken_2">“You cannot count them,” her grandmother used to say.</string>
+    <string name="tour_spoken_3">“You can only keep them company.”</string>
+    <string name="tour_notebook_title">Mara's notebook</string>
+    <string name="tour_quote">You cannot count them, her grandmother used to say. You can only keep them company.</string>
+    <string name="tour_citation">page 2</string>
+</resources>

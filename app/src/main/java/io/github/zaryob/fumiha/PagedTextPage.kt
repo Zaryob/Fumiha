@@ -1,6 +1,7 @@
 package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.pdf.TextTarget
 
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.text.Layout
@@ -8,6 +9,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.LineHeightSpan
 import android.text.style.StyleSpan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +48,7 @@ import io.github.zaryob.fumiha.core.ui.Paper
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal class PagedTextRenderHandle {
@@ -99,6 +102,12 @@ internal fun PagedTextPage(
     onMetrics: (PagedTextDocument, List<IntRange>) -> Unit,
     onPageDisplayed: (PagedTextDocument, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Cuts pages with each line exactly as tall as the page draws it, so a page is filled to the
+     * bottom. Off for the reader's own books: their handwriting is kept by page number, and cutting
+     * their pages differently would put it over other text. The tour's sample book uses it.
+     */
+    exactLines: Boolean = false,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -196,6 +205,7 @@ internal fun PagedTextPage(
                     heightPx = contentHeightPx,
                     alignLeft = alignLeft,
                     hyphenate = hyphenate,
+                    exactLines = exactLines,
                 )
             }
         }
@@ -269,6 +279,7 @@ private fun paginateWithStaticLayout(
     heightPx: Int,
     alignLeft: Boolean,
     hyphenate: Boolean,
+    exactLines: Boolean,
 ): List<IntRange> {
     val full = document.fullText
     if (full.isEmpty()) return listOf(0..0)
@@ -283,6 +294,13 @@ private fun paginateWithStaticLayout(
     document.blocks.forEachIndexed { idx, block -> if (block.isHeading) headingSet.add(idx) }
 
     val spannable = SpannableStringBuilder(full)
+    // Every line as tall as the page draws it: the page's text sets each line to exactly the type
+    // size times the line spacing, so the pages are cut with the same measure. Measured with the
+    // spacing multiplied onto the font's own height instead, each line came out taller here than
+    // on the page, and every page ended with several lines of paper left empty.
+    if (exactLines) {
+        spannable.setSpan(ExactLineHeight(ceil(textSizePx * lineMult).toInt()), 0, full.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    }
     document.blockOffsets.forEachIndexed { idx, r ->
         if (idx in headingSet && r.first < r.last) {
             spannable.setSpan(StyleSpan(Typeface.BOLD), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -298,7 +316,7 @@ private fun paginateWithStaticLayout(
         if (cursor >= len) break
         val windowEnd = (cursor + maxWindowChars).coerceAtMost(len)
         val layout = StaticLayout.Builder.obtain(spannable, cursor, windowEnd, paint, widthPx)
-            .setLineSpacing(0f, lineMult)
+            .setLineSpacing(0f, if (exactLines) 1f else lineMult)
             .setIncludePad(false)
             .setAlignment(
                 if (alignLeft) Layout.Alignment.ALIGN_NORMAL
@@ -320,6 +338,23 @@ private fun paginateWithStaticLayout(
         cursor = endExclusive
     }
     return pages.ifEmpty { listOf(0 until len) }
+}
+
+/** Sets each line to [height] pixels, keeping the font's balance of room above and below. */
+private class ExactLineHeight(private val height: Int) : LineHeightSpan {
+    override fun chooseHeight(
+        text: CharSequence,
+        start: Int,
+        end: Int,
+        spanstartv: Int,
+        lineHeight: Int,
+        fm: Paint.FontMetricsInt,
+    ) {
+        val natural = fm.descent - fm.ascent
+        if (natural <= 0 || height <= 0) return
+        fm.descent = ceil(fm.descent * height.toDouble() / natural).toInt()
+        fm.ascent = fm.descent - height
+    }
 }
 
 /**
