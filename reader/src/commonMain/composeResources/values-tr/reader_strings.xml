@@ -247,7 +247,7 @@
     <string name="reader_quick_remove_hint">Çıkarmak için dokunun · sıralamak için basılı tutup sürükleyin</string>
     <string name="reader_quick_add_hint">Eklemek için dokunun</string>
     <string name="reader_quick_full">Çubuk dolu: en çok %1$d düğme</string>
-    <string name="reader_menu_split">Yan yana</string>
+    <string name="reader_menu_split">Yan Yana</string>
     <string name="reader_menu_look_short">Görünüm</string>
     <string name="reader_menu_split_short">Yan yana</string>
     <string name="reader_refresh_every">Tam yenileme sıklığı</string>
@@ -321,4 +321,14 @@
     <string name="reader_shortcut_previous_quote">Önceki alıntı</string>
     <string name="reader_shortcut_next_quote">Sonraki alıntı</string>
     <string name="reader_columns_auto_one_page">Tek sayfa (otomatik)</string>
+    <string name="reader_frame_chapters">Bölümler</string>
+    <string name="reader_frame_notes">Notlar ve vurgular (%1$d)</string>
+    <string name="reader_frame_open_books">Açık kitaplar</string>
+    <string name="reader_frame_reading_now">okunuyor</string>
+    <string name="reader_frame_close_book">Kitabı kapat</string>
+    <string name="reader_frame_refresh">Yenileme</string>
+    <string name="reader_frame_refresh_clear">Net</string>
+    <string name="reader_frame_refresh_balanced">Dengeli</string>
+    <string name="reader_frame_refresh_fast">Hızlı</string>
+    <string name="reader_frame_type_page">Sayfa numarası yazmak için dokun</string>
 </resources>

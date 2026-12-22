@@ -83,7 +83,7 @@ final class FumihaUITests: XCTestCase {
         XCTAssertGreaterThan(window.frame.width, window.frame.height, "the window lies across")
         // The first chapter is laid out only after the book opens and the reader takes its shape.
         let pen = app.buttons["reader-pen"]
-        let statusPen = app.buttons["reader-pen-status"]
+        let statusPen = app.buttons["reader-pen"]
         XCTAssertTrue(
             statusPen.waitForExistence(timeout: 30) || pen.waitForExistence(timeout: 30),
             "the reader opened"
@@ -130,7 +130,7 @@ final class FumihaUITests: XCTestCase {
         }
         XCTAssertGreaterThan(secondWindow.frame.width, secondWindow.frame.height, "the window lies across")
         XCTAssertTrue(
-            app.buttons["reader-pen-status"].waitForExistence(timeout: 30)
+            app.buttons["reader-pen"].waitForExistence(timeout: 30)
                 || app.buttons["reader-pen"].waitForExistence(timeout: 30),
             "the reader opened again"
         )
@@ -173,7 +173,7 @@ final class FumihaUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
         }
         XCTAssertTrue(
-            app.buttons["reader-pen-status"].waitForExistence(timeout: 45) || app.buttons["reader-pen"].waitForExistence(timeout: 5),
+            app.buttons["reader-pen"].waitForExistence(timeout: 45) || app.buttons["reader-pen"].waitForExistence(timeout: 5),
             "the fixture book opened"
         )
         sleep(3)
@@ -232,10 +232,9 @@ final class FumihaUITests: XCTestCase {
             add(a)
             print(app.debugDescription.prefix(2400))
         }
-        // A phone keeps the pen in the reading status row until it is taken; a wide screen shows
-        // its own button.
+        // The round pen button is the pen's one way in on every screen.
         let pen = app.buttons["reader-pen"]
-        let statusPen = app.buttons["reader-pen-status"]
+        let statusPen = app.buttons["reader-pen"]
         let phonePen = statusPen.waitForExistence(timeout: 15)
         XCTAssertTrue(phonePen || pen.waitForExistence(timeout: 15), "pen entry")
         point(0.13, 0.201).press(forDuration: 0.9)
@@ -267,7 +266,7 @@ final class FumihaUITests: XCTestCase {
         func point(_ x: Double, _ y: Double) -> XCUICoordinate {
             app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
         }
-        XCTAssertTrue(app.buttons["reader-pen-status"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["reader-pen"].waitForExistence(timeout: 30))
         sleep(2)
 
         // Long-press a word: the page selects it and the tools name the words they act on.
@@ -344,7 +343,7 @@ final class FumihaUITests: XCTestCase {
         // The main window is back on the book at full width: the notebook went to this window,
         // where it is the only writer. Without that, the main scene showed an empty page with a
         // message and no way back to the library or the book.
-        let readerPen = app.buttons["reader-pen-status"]
+        let readerPen = app.buttons["reader-pen"]
         let readerPenPlain = app.buttons["reader-pen"]
         XCTAssertTrue(
             readerPen.waitForExistence(timeout: 20) || readerPenPlain.waitForExistence(timeout: 5),

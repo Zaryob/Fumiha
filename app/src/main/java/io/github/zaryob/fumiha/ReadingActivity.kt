@@ -920,8 +920,8 @@ class ReadingActivity : FragmentActivity() {
                 fun BooxRect.holds(margin: Int) = x in (left - margin)..(right + margin) && y in (top - margin)..(bottom + margin)
                 val overBar = penHoverOverlays.any { it.holds(PEN_HOVER_MARGIN_PX) }
                 if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) penHoverFromBar = overBar
-                // A pen that has just pressed the pen button stays in range as it lifts and passes over
-                // the page: the bar it opened stays until the pen leaves or touches the page.
+                // A pen that has just pressed a button on the bar stays in range as it lifts and passes
+                // over the page: the panel it opened stays until the pen leaves or touches the page.
                 if (penHoverFromBar || !page.holds(0) || overBar) return
                 if (!model.state.penToolsOpen()) return
                 penHoverFolded = true
@@ -1731,7 +1731,7 @@ class ReadingActivity : FragmentActivity() {
                 }
             }
         } else null
-        // The pen's hover folds the pen bar over the page it writes on, not over the bars themselves.
+        // The pen's hover folds a panel open beside the pen bar over the page it writes on, not over the bars themselves.
         // Beside a notebook, its session owns the pen and the page, and sets these for both.
         androidx.compose.runtime.SideEffect {
             if (!notebookBeside) {
@@ -1746,8 +1746,8 @@ class ReadingActivity : FragmentActivity() {
         val host = surface ?: return
         val session = remember(host, boox) {
             OnyxPenSession(host, boox, { target, samples, erasing -> commitNativeInk(target, samples, erasing) }, onAvailabilityChanged, onLivePreview,
-                // The pen bar and its panels fold as soon as the pen writes on the page, as in a
-                // notebook; the engine takes the new screen once the pen lifts.
+                // A panel open beside the pen bar folds as soon as the pen writes on the page, as in a
+                // notebook; the engine takes the new screen once the pen lifts. The bar itself stays.
                 onPenDown = {
                     runOnUiThread {
                         if (model.state.penToolsOpen()) {
@@ -1792,7 +1792,7 @@ class ReadingActivity : FragmentActivity() {
         quickFlush: () -> Unit = { onyxPenSession?.requestQuickFlush() },
     ): Boolean {
         if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return false
-        // A pen touch on the page folds the open pen bars into their button, as a finger does. It
+        // A pen touch on the page folds a panel open beside the pen bar, as a finger does. It
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
         if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
         if (erasing) {

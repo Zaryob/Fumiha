@@ -138,9 +138,10 @@ private val SphereSize = 76.dp
 private val NeutralInk = listOf("#000", "#1E1D1B", "#777", "#8C867C")
 
 /**
- * The folded pen button and the floating tool bar it opens. The button can be dragged along the page
- * and settles on the nearer side edge, where it is remembered; the tool bar and the pen bar open on
- * that same edge, next to the button.
+ * The round pen button and the bar it opens. One touch takes the pen and opens its bar beside the
+ * button; the bar stays while the page is written on and goes with its own close button. The
+ * button can be dragged along the page and settles on the nearer side edge, where it is remembered.
+ * On a page that takes no ink the button opens the reader's shortcuts instead.
  */
 @Composable
 internal fun BoxScope.FloatingTools(
@@ -150,15 +151,12 @@ internal fun BoxScope.FloatingTools(
     bottomInset: Dp,
     viewportWidth: Dp,
     viewportHeight: Dp,
-    /** Only a small mark of the button, for a phone where the full button would sit on the text. */
-    mini: Boolean = false,
-    /** What a touch on the small mark does instead of what the button does: it grows into the button. */
-    onMiniTap: () -> Unit = {},
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     // The pen bar takes the button's place on its edge; the tool bar opens beside the button.
     val penOpen = penAllowed && state.b("r.pen.on") && state.penExpanded() && state.penDock() in listOf("left", "right")
-    val open = !penOpen && state.b("r.quick") && state.b("r.quickOpen")
+    // Where the page takes ink the button is the pen's, and the shortcuts wait behind the pen bar's "more".
+    val open = !penAllowed && state.b("r.quick") && state.b("r.quickOpen")
     val scale = (state.i("r.qbSize", 100) / 100f).coerceIn(.8f, 1.2f)
     val horizontal = state.s("r.qbStyle") == "h"
     val right = state.fabSide() == "right"
@@ -198,11 +196,8 @@ internal fun BoxScope.FloatingTools(
                             drag = (drag ?: Offset.Zero) + amount
                         }
                     }
-                    .alpha(if (mini) 0.55f else if (compact && !penOn && !open) 0.72f else 1f)
                     .padding(horizontal = if (compact) 4.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
                     .size(48.dp)
-                    // The mark is small, but it is touched on as much as the full button.
-                    .then(if (mini) Modifier.padding(11.dp) else Modifier)
                     .clip(CircleShape)
                     .background(Paper)
                     .border(if (penOn || open) 2.dp else 1.5.dp, Ink, CircleShape)
@@ -210,15 +205,14 @@ internal fun BoxScope.FloatingTools(
                         contentDescription = sphereLabel
                         if (fillModeLabel != null) stateDescription = fillModeLabel
                     }
-                    .then(if (mini) Modifier.clickable(role = Role.Button, interactionSource = null, indication = null) { onMiniTap() }
-                        else Modifier.action("fabTap")),
+                    .action(if (penAllowed) "penSphere" else "fabTap"),
                 contentAlignment = Alignment.Center,
             ) {
                 // With the pen on, the button shows the tool in hand.
                 when {
                     penOn && tool == "shapes" -> PenShapeGlyph(state.penShape(), Ink, Modifier.size(26.dp))
                     penOn -> Icon(penToolIcon(tool), Modifier.size(28.dp), Ink)
-                    penAllowed -> Icon("pen", Modifier.size(if (mini) 16.dp else 28.dp), Ink)
+                    penAllowed -> Icon("pen", Modifier.size(28.dp), Ink)
                     else -> Box(Modifier.size(18.dp).clip(CircleShape).background(Ink))
                 }
             }
@@ -418,16 +412,16 @@ private fun PenStrip(
             }
         },
         { PenBarButton("textbox", stringResource(Res.string.reader_pen_textbox), "penTool:textbox", selected = tool == "textbox") },
-        { PenBarButton("lasso", stringResource(Res.string.reader_pen_lasso), "penTool:lasso", selected = tool == "lasso") },
     )
     // These stay put at the pen button's end while the rest scrolls, so a short bar never cuts them.
     val pinned: List<@Composable () -> Unit> = buildList {
-        if (!floating || !state.b("r.quick")) add { PenBarButton(foldIcon(dock), stringResource(Res.string.reader_pen_collapse), "penSphere") }
+        // Beside the round button that button folds the bar; a bar pinned to an edge has its own.
+        if (!floating) add { PenBarButton(foldIcon(dock), stringResource(Res.string.reader_pen_collapse), "penSphere") }
         add { PenBarButton("close", stringResource(Res.string.reader_pen_done), "pendone") }
         add {
             PenBarButton(
                 "more", stringResource(Res.string.reader_pen_more), "penSub:more",
-                selected = sub == "more" || sub == "dock" || tool == "underline" || tool == "strike",
+                selected = sub == "more" || sub == "dock" || tool == "underline" || tool == "strike" || tool == "lasso",
                 badge = "lock".takeIf { state.penPalmLock() },
             )
         }
@@ -448,14 +442,16 @@ private fun PenStrip(
             Modifier.size(BarItem).semantics { contentDescription = restLabel; if (showAll) this.selected = true }
                 .clickable(role = Role.Button, interactionSource = null, indication = null) { showAll = !showAll },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (showAll) "collapse" else "more", Modifier.size(BarItem * 26 / 48), Ink) }
+        // Its own mark, so it is not taken for the "more" button that stands beside it.
+        ) { Icon(if (showAll) "collapse" else "expand", Modifier.size(BarItem * 26 / 48), Ink) }
     }
     val shown = when {
         !compact -> entries
         showAll -> entries + toggle
         else -> frequent + toggle
     }
-    val items: @Composable () -> Unit = { (if (reversed) shown.asReversed() else shown).forEach { it() } }
+    // The pens keep their order whichever way the bar opens; only the pinned buttons follow the pen button.
+    val items: @Composable () -> Unit = { shown.forEach { it() } }
     val ends: @Composable () -> Unit = { (if (reversed) pinned.asReversed() else pinned).forEach { it() } }
     if (vertical) {
         Column(
@@ -468,7 +464,7 @@ private fun PenStrip(
         ) {
             if (!reversed) ends()
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(barScroll(reversed)),
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) { items() }
@@ -482,7 +478,7 @@ private fun PenStrip(
         ) {
             if (!reversed) ends()
             Row(
-                Modifier.weight(1f, fill = false).horizontalScroll(barScroll(reversed)),
+                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) { items() }
@@ -1452,6 +1448,11 @@ private fun PenMorePanel(state: UiState) {
     val scribbleErase = state.penScribbleErase()
     val circleHighlight = state.penCircleHighlight()
     PanelTitle(stringResource(Res.string.reader_pen_more))
+    // The lasso is picked here, so the bar holds on any screen without scrolling a tool out of sight.
+    val lasso = state.b("r.pen.on") && state.s("r.pen.tool") == "lasso"
+    PenRow("lasso", stringResource(Res.string.reader_pen_lasso),
+        Modifier.semantics { if (lasso) selected = true }.action("penTool:lasso"), selected = lasso)
+    PanelRule()
     val lockState = stringResource(if (locked) Res.string.reader_pen_on else Res.string.reader_pen_off)
     PenRow("lock", stringResource(Res.string.reader_pen_palm_lock),
         Modifier.semantics { stateDescription = lockState; if (locked) selected = true }.action("penPalm"),
@@ -1468,6 +1469,15 @@ private fun PenMorePanel(state: UiState) {
         selected = circleHighlight, state = circleState, switch = true)
     PanelRule()
     PenRow("drag", stringResource(Res.string.reader_pen_dock), Modifier.action("penSub:dock"), trailing = "right")
+    // The reader's own shortcuts, where the page takes ink and the round button is the pen's.
+    val shortcuts = shortcutEntries(state, penSupported = true, cell = 48.dp, penSection = true)
+    if (shortcuts.isNotEmpty()) {
+        PanelRule()
+        PanelLabel(stringResource(Res.string.reader_quick_title))
+        shortcuts.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { it() } }
+        }
+    }
 }
 
 @Composable

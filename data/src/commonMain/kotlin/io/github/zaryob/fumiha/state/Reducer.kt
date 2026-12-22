@@ -175,7 +175,9 @@ internal class Reducer(private var state: UiState) {
             }
             "readerIndex" -> if (first in listOf("toc", "notes", "bm", "ink")) {
                 menu(true, "toc")
-                put("r.toc", first)
+                // Handwriting is listed with the notes.
+                put("r.toc", if (first == "ink") "notes" else first)
+                if (first == "ink") save("r.notes.type", "ink")
             }
             // The drawing split is gone; what still names it opens the book's notebook beside it.
             "split" -> toggle("r.split", if (first == "ink") "text" else first)
@@ -191,7 +193,7 @@ internal class Reducer(private var state: UiState) {
                 save("r.quickOpen", false)
                 menu(false)
             }
-            // A touch on the page folds the pen's bars and panels back into the pen button.
+            // A touch on the page shuts the panel beside the pen bar; the bar stays until it is closed.
             "penFold" -> penFold()
             "penDock" -> {
                 // Keep an explicit side choice while the button moves between edges.
@@ -218,10 +220,8 @@ internal class Reducer(private var state: UiState) {
                     val same = flag("r.pen.on") && int("r.pen.slot") == index && text("r.pen.tool") in readerPenTips
                     selectPenPreset(index)
                     save("r.pen.on", true)
+                    // Tapping the pen already in hand opens its settings; the bar stays for the next pen.
                     save("r.pen.sub", if (same && text("r.pen.sub") != "style") "style" else null)
-                    // Picking another pen is the whole errand: the bar folds back into its button.
-                    // Tapping the pen already in hand opens its settings instead.
-                    if (!same && !flag("r.quick")) save("r.pen.expanded", false)
                 }
             }
             "penPresetAdd" -> {
@@ -343,9 +343,8 @@ internal class Reducer(private var state: UiState) {
                 } else if (first == "shapes" || first == "fill") {
                     save("r.pen.sub", null)
                 } else {
-                    // A newly picked tool folds the bar away; its options open on a second tap.
+                    // A newly picked tool keeps its options shut; they open on a second tap.
                     save("r.pen.sub", "hide".takeIf { first in penPanelTools })
-                    if (!flag("r.quick")) save("r.pen.expanded", false)
                 }
             }
             "inkFillMiss" -> save("msg", payload)
@@ -359,7 +358,6 @@ internal class Reducer(private var state: UiState) {
                 save("r.pen.tool", "shapes")
                 if (first in penShapes) save("r.pen.shape", first)
                 save("r.pen.sub", "hide")
-                if (!flag("r.quick")) save("r.pen.expanded", false)
             }
             // A line style is picked beside the shapes; the panel stays open for the next choice.
             "penDash" -> if (first in shapeLineStyles) {
@@ -850,7 +848,6 @@ internal class Reducer(private var state: UiState) {
 
     private fun penFold() {
         save("r.quickOpen", false)
-        save("r.pen.expanded", false)
         save("r.pen.sub", "hide".takeIf { text("r.pen.tool") in penPanelTools })
     }
 
@@ -920,8 +917,12 @@ internal class Reducer(private var state: UiState) {
             }
             "progress" -> menu(true, "nav")
             "look" -> menu(true, "look")
-            "display" -> menu(true, "display")
-            "refreshpanel" -> menu(true, "refresh")
+            // The screen's settings are part of the look page.
+            "display" -> menu(true, "look")
+            "refreshpanel" -> {
+                menu(true, "look")
+                save("r.more", "refresh")
+            }
             "eraser" -> {
                 save("r.pen.on", !flag("r.pen.on") || text("r.pen.tool") != "eraser")
                 save("r.pen.tool", "eraser")
@@ -1147,7 +1148,7 @@ internal class Reducer(private var state: UiState) {
     private fun openPenPalette(attributes: Boolean) {
         save("r.pen.on", true)
         save("r.pen.expanded", true)
-        save("r.quickOpen", true)
+        save("r.quickOpen", false)
         save("r.menu", false)
         val current = text("r.pen.tool")
         val eraser = current == "eraser"

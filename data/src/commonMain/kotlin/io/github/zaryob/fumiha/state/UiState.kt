@@ -239,11 +239,8 @@ data class UiState internal constructor(
         )
     }
 
-    /**
-     * Whether the pen's tools are showing. With the floating tool bar in use they show while that
-     * bar is open, which only the pen button or a tap on the page closes.
-     */
-    fun penExpanded(): Boolean = if (b("r.quick")) b("r.quickOpen") else value("r.pen.expanded") != false
+    /** Whether the pen's bar is showing. It opens with the pen and stays until its own button closes it. */
+    fun penExpanded(): Boolean = value("r.pen.expanded") != false
     /**
      * Where the folded pen button rests, as fractions of the reading area. It always sits on a side
      * edge; until the reader drags it, it waits at the bottom on the writing hand's side.
@@ -269,13 +266,12 @@ data class UiState internal constructor(
         }
     }
     /**
-     * Whether the pen's bars or a panel beside them are open, rather than folded into the pen
-     * button. Any touch on the page, by hand or by pen, folds them.
+     * Whether something a touch on the page puts away is open: the shortcut bar, or a settings
+     * panel beside the pen bar. The pen bar itself stays while the page is written on.
      */
     fun penToolsOpen(): Boolean = when {
-        b("r.quick") && b("r.quickOpen") -> true
+        b("r.quickOpen") && !b("r.pen.on") -> b("r.quick")
         !b("r.pen.on") -> false
-        !b("r.quick") && value("r.pen.expanded") != false -> true
         else -> penPanel() != null
     }
     fun notePenTool(): String = s("r.pen.tool").takeIf { it in readerPenTips || it == "eraser" } ?: "pen"

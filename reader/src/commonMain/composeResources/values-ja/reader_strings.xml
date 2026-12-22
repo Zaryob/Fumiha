@@ -318,4 +318,14 @@
     <string name="reader_shortcut_previous_quote">前の引用</string>
     <string name="reader_shortcut_next_quote">次の引用</string>
     <string name="reader_columns_auto_one_page">1ページ（自動）</string>
+    <string name="reader_frame_chapters">章</string>
+    <string name="reader_frame_notes">メモとハイライト（%1$d）</string>
+    <string name="reader_frame_open_books">開いている本</string>
+    <string name="reader_frame_reading_now">閲覧中</string>
+    <string name="reader_frame_close_book">本を閉じる</string>
+    <string name="reader_frame_refresh">リフレッシュ</string>
+    <string name="reader_frame_refresh_clear">くっきり</string>
+    <string name="reader_frame_refresh_balanced">バランス</string>
+    <string name="reader_frame_refresh_fast">高速</string>
+    <string name="reader_frame_type_page">タップしてページ番号を入力</string>
 </resources>

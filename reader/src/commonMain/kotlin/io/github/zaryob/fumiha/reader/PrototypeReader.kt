@@ -1,11 +1,8 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.window.Popup
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import io.github.zaryob.fumiha.reader.resources.*
+import io.github.zaryob.fumiha.core.ui.stripTextSize
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -254,8 +251,9 @@ private fun ReadingScreen(
         }
     }
     val currentTap by rememberUpdatedState(onTap)
-    val barTabs = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
-        .ifEmpty { listOf(book) }
+    // Where a phone that folds in three already stands the index in a panel of its own, choosing
+    // the index leaves the page to it: no menu and no bar are drawn over the panels.
+    val indexStandsInPanel = window.threePanels && !fullNotebook && notebook != null && split == "text"
     // The status line the side bar leaves under the page: thin, and still the way into the menu.
     val sideStatus: (@Composable () -> Unit)? = if (status && !toolOpen) {
         { ReadingStatus(state, Modifier, thin = true) }
@@ -263,7 +261,7 @@ private fun ReadingScreen(
 
     ReaderSideBarFrame(
         sideBar = sideBar,
-        bar = { ReaderSideBar(barTabs, book.id) },
+        bar = { ReaderSideBar(state) },
         statusLine = sideStatus,
     ) { frame ->
         ReaderPageLayout(
@@ -271,13 +269,8 @@ private fun ReadingScreen(
             showSelection = !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"),
             modifier = modifier.then(frame),
             header = {
-                if (!sideBar && menu && !contents && !fullNotebook) {
-                    ReaderTopBar(
-                        tabs = barTabs,
-                        active = book.id,
-                        detail = chapterLabel(state, page),
-                        message = tr(state.s("msg")),
-                    )
+                if (!sideBar && menu && !fullNotebook && !(contents && indexStandsInPanel)) {
+                    ReaderTopBar(state, title = book.t, message = tr(state.s("msg")))
                 }
             },
         ) {
@@ -322,12 +315,6 @@ private fun ReadingScreen(
             val notebookInView = live && notebook != null && !fullNotebook && notebookBesideBook(split, threePanel)
             val bookPen = pen && !notebookInView
             val sharedPen = notebookInView && LocalNotebookPen.current?.penPicked == true
-            // On a phone the pen waits in the status row, off the text, until it is taken. The
-            // side bar's status line is too thin to hold it, so the pen keeps its own button.
-            // The status row keeps its mark only while the book has its own pen button; beside a
-            // notebook the notebook's bar is the one pen control.
-            val penInStatus = !notebookInView && !sideBar && status && window.isSmallScreen &&
-                (penSupported || (!live && pen)) && !pen && !state.b("r.quick")
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge.
             val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
             // Everything that rides on the reading page, wherever the page is placed.
@@ -509,7 +496,6 @@ private fun ReadingScreen(
                                 ReadingStatus(
                                     state,
                                     Modifier.align(Alignment.BottomCenter).testTag("three-panel-status"),
-                                    penMark = penInStatus,
                                 )
                             }
                         }
@@ -528,7 +514,7 @@ private fun ReadingScreen(
                         Box(bookPane) {
                             renderPage(Modifier.fillMaxSize())
                             if (status && !toolOpen && !sideBar) {
-                                ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
+                                ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
                             }
                         }
                     },
@@ -566,7 +552,7 @@ private fun ReadingScreen(
                         val statusBounds = if (geometry.hinge > 0.dp) {
                             Modifier.align(if (splitSwap) Alignment.BottomEnd else Alignment.BottomStart).width(geometry.book)
                         } else Modifier.align(Alignment.BottomCenter)
-                        ReadingStatus(state, statusBounds, penMark = penInStatus)
+                        ReadingStatus(state, statusBounds)
                     }
                 }
             } else {
@@ -579,7 +565,7 @@ private fun ReadingScreen(
                     else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(stackedBookShare).fillMaxWidth()
                 }
                 renderPage(pageSurface)
-                if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter), penMark = penInStatus)
+                if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
                 if (splitNotebook && (!narrowSplitTabs || narrowTab == "book")) {
                     notebook(pageSurface.padding(bottom = footerHeight), "source")
                 }
@@ -624,16 +610,13 @@ private fun ReadingScreen(
             // page's right edge — which is the window's right edge less the bar, whatever the
             // book's direction. Elsewhere they keep their usual places.
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val sheetSide = if (sideBar) (if (rtl) Alignment.TopStart else Alignment.TopEnd) else Alignment.TopStart
             val menuPlace = if (sideBar) {
                 // Wide enough for the six strip words beside the bar, with the page still showing.
                 Modifier.align(if (rtl) Alignment.CenterStart else Alignment.CenterEnd).widthIn(max = 520.dp)
             } else Modifier.align(Alignment.BottomCenter)
-            if (contents) {
+            if (contents && indexInPanel) {
                 // Beside a notebook the three-panel layout already stands the index in its left panel,
-                // so the menu never draws a second list over the page. Beside a comparison that
-                // panel holds the book, and the index opens over it as it always has.
-                if (!indexInPanel) ContentsSheet(state, book, Modifier.align(sheetSide))
+                // so the menu never draws a second list over the page.
             } else if (menu) {
                 ReadingPanel(state, book, flow, viewportHeight, menuPlace)
             } else {
@@ -681,22 +664,11 @@ private fun ReadingScreen(
                     GotoPageBar(state, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
                 val penAllowed = penSupported || (!live && pen)
-                val compactScreen = window.isSmallScreen
-                val hideCollapsedSphere = !expanded && split in listOf("text", "doc", "other")
-                // The pen button stays on the page whenever it can be used; on phones, unless the pen
-                // is active or quick tools are turned on, only a small mark of it, to keep it off the text.
-                // A touch on the mark grows it into the button for a while; a second touch takes the pen.
-                var penGrown by remember { mutableStateOf(false) }
-                LaunchedEffect(penGrown) {
-                    if (penGrown) {
-                        kotlinx.coroutines.delay(PEN_GROWN_MS)
-                        penGrown = false
-                    }
-                }
-                val miniPen = compactScreen && !pen && !state.b("r.quick") && !penGrown
-                val showFloating = !toolOpen && !penInStatus && !notebookInView &&
+                // The round pen button is the pen's one way in, the same on every screen: it stands
+                // on the page whenever the page can be written on, and one touch opens the pen bar.
+                // Beside a notebook the notebook's bar is the one pen control.
+                val showFloating = !toolOpen && !notebookInView &&
                     (penAllowed || state.b("r.quick")) &&
-                    !hideCollapsedSphere &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
                 if (showFloating && expanded && penAllowed && !sideDock) {
@@ -713,7 +685,7 @@ private fun ReadingScreen(
                     PenBar(state, penOffsetMod, maxWidth = viewportWidth, maxHeight = viewportHeight - penRoom, dockOverride = effectivePenDock)
                 } else if (showFloating) {
                     FloatingTools(state, penAllowed = penAllowed, penSupported = penSupported, bottomInset = footerHeight,
-                        viewportWidth = viewportWidth, viewportHeight = viewportHeight, mini = miniPen, onMiniTap = { penGrown = true })
+                        viewportWidth = viewportWidth, viewportHeight = viewportHeight)
                 }
                 val toastNoteId = state.s("r.scrapToast.noteId")
                 if (toastNoteId.isNotEmpty() && !fullNotebook) {
@@ -872,12 +844,11 @@ internal fun ReaderSideBarFrame(
 }
 
 /**
- * The reader's one bar in a wide, low window: the top bar's actions and the open book's tabs,
- * stacked with their words kept for reading out rather than shown. A rule on its left keeps it
- * apart from the page.
+ * The reader's one bar in a wide, low window: the top bar's actions, stacked, with their words
+ * kept for reading out rather than shown. A rule on its left keeps it apart from the page.
  */
 @Composable
-private fun ReaderSideBar(tabs: List<DemoBook>, active: Int) {
+private fun ReaderSideBar(state: UiState) {
     Column(
         Modifier
             .fillMaxHeight()
@@ -895,32 +866,7 @@ private fun ReaderSideBar(tabs: List<DemoBook>, active: Int) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")
-        tabs.forEach { tab -> ReaderSideTab(tab, selected = tab.id == active) }
-        tabs.firstOrNull { it.id == active }?.let { tab ->
-            ReaderTopAction("close", "Kapat", "tabclose:${tab.id}")
-        }
-    }
-}
-
-@Composable
-private fun ReaderSideTab(book: DemoBook, selected: Boolean) {
-    Column(
-        Modifier
-            .width(SideBarWidth)
-            .height(48.dp)
-            .semantics { contentDescription = book.t; this.selected = selected }
-            .action("open:${book.id}", role = Role.Tab),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon("open", Modifier.size(20.dp), Ink)
-        Box(
-            Modifier
-                .padding(top = 3.dp)
-                .width(20.dp)
-                .height(2.dp)
-                .background(if (selected) Ink else Color.Transparent),
-        )
+        ReaderBookActions(state, labelled = false)
     }
 }
 
@@ -995,13 +941,12 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The bar over the page while the menu is open: the way back to the shelf, the book's name, and the
+ * two things done with one touch, listening and the book's notebook.
+ */
 @Composable
-private fun ReaderTopBar(
-    tabs: List<DemoBook>,
-    active: Int,
-    detail: String,
-    message: String,
-) {
+private fun ReaderTopBar(state: UiState, title: String, message: String) {
     MirroredRow(
         Modifier
             .fillMaxWidth()
@@ -1010,100 +955,70 @@ private fun ReaderTopBar(
             .background(Paper)
             .consumeBackgroundTaps()
             .bottomRule(1.5.dp, Ink)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("reader-top-bar"),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ReaderTopAction("back", "Kitaplık", "lib")
-        // Open books sit side by side; the one being read is marked by a rule under its title.
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEach { tab ->
-                // The book being read gets the room its title needs; only it can be closed here, which
-                // leaves the others the width of their own crosses.
-                ReaderTab(tab, tab.id == active, detail, Modifier.weight(tabShare(tab, tab.id == active, tabs.size)), closable = tab.id == active)
-            }
-        }
+        Text(
+            title,
+            Modifier.weight(1f).padding(horizontal = 4.dp),
+            color = Ink,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+            lineHeight = 21.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (message.isNotEmpty()) {
             Box(
                 Modifier
+                    .weight(1f, fill = false)
                     .background(Paper)
                     .border(1.dp, Ink)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(message, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        ReaderBookActions(state, labelled = true)
     }
 }
 
-/**
- * How much of the bar a tab takes: as much as its title asks for, within bounds, so a short title
- * leaves its room to a long one. The book being read has its chapter and its cross besides.
- */
-private fun tabShare(tab: DemoBook, selected: Boolean, count: Int): Float =
-    tab.t.length.coerceIn(6, 28).toFloat() + if (selected) (if (count > 2) 14f else 8f) else 0f
-
-@OptIn(ExperimentalFoundationApi::class)
+/** Listening and the book's notebook: each done with one touch, from the top bar or the side bar. */
 @Composable
-private fun ReaderTab(book: DemoBook, selected: Boolean, detail: String, modifier: Modifier = Modifier, closable: Boolean = true) {
-    val close = "${tr("Kapat")}: ${book.t}"
-    val dispatch = LocalDispatch.current
-    // A title cut short is shown whole while the tab is held.
-    var whole by remember { mutableStateOf(false) }
-    Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .semantics { contentDescription = book.t; role = Role.Tab }
-                .combinedClickable(
-                    interactionSource = null, indication = null,
-                    onLongClick = { whole = true },
-                ) { dispatch("open:${book.id}") }
-                .padding(horizontal = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            if (whole) Popup(alignment = Alignment.TopStart, offset = IntOffset(0, 0), onDismissRequest = { whole = false }) {
-                Text(
-                    book.t,
-                    Modifier.widthIn(max = 320.dp).background(Paper).border(1.5.dp, Ink).padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = Ink,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                )
-            }
-            Text(
-                book.t,
-                (if (selected) Modifier.bottomRule(2.dp) else Modifier).padding(bottom = 3.dp),
-                color = Ink,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                fontSize = if (selected) 17.sp else 14.sp,
-                lineHeight = if (selected) 21.sp else 17.sp,
-                maxLines = if (selected) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (selected && detail.isNotEmpty()) {
-                Text(
-                    detail,
-                    color = Ink,
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (closable) Box(
-            Modifier
-                .size(48.dp)
-                .semantics { contentDescription = close }
-                .action("tabclose:${book.id}", role = Role.Button),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon("close", Modifier.size(16.dp), Ink)
-        }
+private fun ReaderBookActions(state: UiState, labelled: Boolean) {
+    if (state.b("r.ttsSupported") || state.b("r.tts")) {
+        val reading = state.b("r.tts")
+        ReaderLabelledAction(
+            icon = if (reading) "stop" else "speak",
+            label = stringResource(if (reading) Res.string.tools_speech_finish else Res.string.tools_listen),
+            action = "tts", tag = "reader-listen", labelled = labelled,
+        )
+    }
+    if (state.catalog != null) {
+        ReaderLabelledAction("notes", stringResource(Res.string.reader_menu_notebook), "notebookOpen", "reader-notebook", labelled)
+    }
+}
+
+@Composable
+private fun ReaderLabelledAction(icon: String, label: String, action: String, tag: String, labelled: Boolean) {
+    Column(
+        Modifier
+            .heightIn(min = 48.dp)
+            .widthIn(min = 52.dp)
+            .testTag(tag)
+            // The word under the icon names the button; without it the name is kept for reading out.
+            .then(if (labelled) Modifier else Modifier.semantics { contentDescription = label })
+            .action(action, role = Role.Button)
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, Modifier.size(22.dp), Ink)
+        if (labelled) Text(label, color = Ink, fontSize = stripTextSize(11), lineHeight = stripTextSize(13),
+            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -1187,7 +1102,7 @@ internal fun chapterScreensOf(
 }
 
 @Composable
-private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean = false, thin: Boolean = false) {
+private fun ReadingStatus(state: UiState, modifier: Modifier, thin: Boolean = false) {
     val page = state.i("r.page")
     val count = state.document.pages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
@@ -1276,15 +1191,6 @@ private fun ReadingStatus(state: UiState, modifier: Modifier, penMark: Boolean =
             maxLines = 1,
             textAlign = TextAlign.End,
         )
-        if (penMark) {
-            val penLabel = stringResource(Res.string.reader_pen_sphere)
-            Box(
-                Modifier.size(40.dp).semantics { contentDescription = penLabel }.testTag("reader-pen-status").action("fabTap"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon("pen", Modifier.size(20.dp), statusInk)
-            }
-        }
     }
 }
 
@@ -1571,6 +1477,3 @@ private fun SpeechOptions(state: UiState) {
 }
 
 private const val REMOVED_NOTICE_MS = 10_000L
-
-/** How long the pen mark, grown into the button at a touch, waits for the pen to be taken. */
-private const val PEN_GROWN_MS = 4_000L

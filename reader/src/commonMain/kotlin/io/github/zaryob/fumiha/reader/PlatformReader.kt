@@ -12,6 +12,9 @@ import io.github.zaryob.fumiha.engine.CalendarDate
 @Composable
 internal expect fun deviceStatusText(): String
 
+/** Whether the reader can put the screen to sleep on a timer of its own; a phone or tablet that sleeps by its own settings cannot. */
+internal expect val readerSleepTimer: Boolean
+
 /**
  * The label the panel gives "automatic" columns. Android lets the window decide: two pages across
  * when it is wide enough to hold them, one otherwise. The iOS reader always lays one page for it,

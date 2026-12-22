@@ -130,11 +130,12 @@ class ThreePanelMenuTest {
             compose.onAllNodesWithTag("reader-contents-panel").assertCountEquals(indexPanels)
         }
         panelsStand()
-        compose.onAllNodesWithTag("reader-contents").assertCountEquals(0)
+        compose.onAllNodesWithTag("reader-menu").assertCountEquals(0)
 
         compose.runOnIdle { uiState = uiState.update("r.menu" to true) }
 
         panelsStand()
-        compose.onAllNodesWithTag("reader-contents").assertCountEquals(indexSheets)
+        // The index is a page of the menu, which opens over the panels where no panel holds it already.
+        compose.onAllNodesWithTag("reader-menu").assertCountEquals(indexSheets)
     }
 }

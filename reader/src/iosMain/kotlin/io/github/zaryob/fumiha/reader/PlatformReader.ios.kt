@@ -50,6 +50,8 @@ import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIDevice
 import platform.posix.memcpy
 
+internal actual val readerSleepTimer: Boolean = false
+
 @Composable
 internal actual fun deviceStatusText(): String {
     var tick by remember { mutableStateOf(0) }

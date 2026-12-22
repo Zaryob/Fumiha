@@ -46,6 +46,8 @@ import java.time.temporal.WeekFields
 import java.util.Date
 import java.util.Locale
 
+internal actual val readerSleepTimer: Boolean = true
+
 @Composable
 internal actual fun deviceStatusText(): String {
     val context = LocalContext.current

@@ -211,27 +211,32 @@ class ReducerTest {
         assertEquals("left", moved.reduce("penDock:right").penDock())
     }
 
-    @Test fun penButtonOpensTheToolBarAndHandwritingAddsThePenTools() {
-        val open = initialCatalogState().reduce("fabTap")
-        assertTrue(open.b("r.quickOpen"))
-        assertFalse(open.b("r.pen.on"))
-        val writing = open.reduce("zact:pen")
-        assertTrue(writing.b("r.pen.on"))
-        assertTrue(writing.penExpanded())
-        assertTrue(writing.b("r.quickOpen"))
-        // Picking a pen or a tool keeps the bar; only the pen button or a tap on the page closes it.
-        assertTrue(writing.reduce("penPreset:1").penExpanded())
-        assertTrue(writing.reduce("penTool:lasso").penExpanded())
-        val closed = writing.reduce("fabTap")
-        assertFalse(closed.penExpanded())
-        assertTrue(closed.b("r.pen.on"))
-        assertTrue(closed.reduce("fabTap").penExpanded())
-        val tapped = writing.reduce("zone:4")
-        assertFalse(tapped.b("r.quickOpen"))
+    @Test fun thePenButtonOpensThePenBarAtOnceAndTheBarStaysWhileItIsUsed() {
+        val open = initialCatalogState().reduce("penSphere")
+        assertTrue(open.b("r.pen.on"))
+        assertTrue(open.penExpanded())
+        assertFalse(open.b("r.quickOpen"))
+        // Picking a pen or a tool, or writing on the page, keeps the bar.
+        assertTrue(open.reduce("penPreset:1").penExpanded())
+        assertTrue(open.reduce("penTool:lasso").penExpanded())
+        assertTrue(open.reduce("penFold").penExpanded())
+        val tapped = open.reduce("zone:4")
         assertTrue(tapped.b("r.pen.on"))
-        val folded = initialCatalogState().update("r.quick" to false).reduce("fabTap")
+        assertTrue(tapped.penExpanded())
+        // The button folds the bar and brings it back; the bar's own close button puts the pen down.
+        val folded = open.reduce("penSphere")
+        assertFalse(folded.penExpanded())
         assertTrue(folded.b("r.pen.on"))
-        assertFalse(folded.b("r.quickOpen"))
+        assertTrue(folded.reduce("penSphere").penExpanded())
+        assertFalse(open.reduce("pendone").b("r.pen.on"))
+        // A shortcut that takes the pen opens the same bar.
+        assertTrue(initialCatalogState().reduce("zact:pen").penExpanded())
+        // On a page that takes no ink the button opens the shortcuts, which a touch on the page puts away.
+        val shortcuts = initialCatalogState().reduce("fabTap")
+        assertTrue(shortcuts.b("r.quickOpen"))
+        assertFalse(shortcuts.b("r.pen.on"))
+        assertTrue(shortcuts.penToolsOpen())
+        assertFalse(shortcuts.reduce("zone:4").b("r.quickOpen"))
     }
 
     @Test fun bookmarkIsDeletedFromItsRow() {
@@ -302,8 +307,8 @@ class ReducerTest {
             .reduce("penPalm")
             .reduce("noteTemplate:grid")
         assertTrue(state.b("r.pen.on"))
-        // Picking a tool folds the bar back into its button; the pen itself stays on.
-        assertFalse(state.penExpanded())
+        // Picking a tool leaves the bar where it is.
+        assertTrue(state.penExpanded())
         assertEquals("right", state.penDock())
         assertEquals("pencil", state.s("r.pen.tool"))
         assertTrue(state.penPalmLock())
@@ -365,7 +370,7 @@ class ReducerTest {
     @Test fun penSlotSelectsFirstThenTogglesItsSettingsPanel() {
         val selected = initialCatalogState().reduce("penSphere").reduce("penPreset:1")
         assertNull(selected.penPanel())
-        assertFalse(selected.penExpanded())
+        assertTrue(selected.penExpanded())
         val open = selected.reduce("penPreset:1")
         assertEquals("style", open.penPanel())
         assertNull(open.reduce("penPreset:1").penPanel())
@@ -373,26 +378,25 @@ class ReducerTest {
         assertNull(open.reduce("penSphere").reduce("penSphere").penPanel())
     }
 
-    @Test fun aPickedToolFoldsTheBarAndItsPanelOpensWhenTheBarIsReopened() {
-        // The pen bar on its own, with the floating tool bar turned off.
+    @Test fun aPickedToolKeepsTheBarAndItsPanelOpensOnASecondTap() {
         val erasing = initialCatalogState().update("r.quick" to false).reduce("penSphere").reduce("penTool:eraser")
         assertNull(erasing.penPanel())
-        assertFalse(erasing.penExpanded())
-        val reopened = erasing.reduce("penSphere")
+        assertTrue(erasing.penExpanded())
+        val reopened = erasing.reduce("penTool:eraser")
         assertTrue(reopened.penExpanded())
         assertEquals("eraser", reopened.penPanel())
         assertEquals("eraser", reopened.reduce("set:r.pen.erase:area").penPanel())
         val hidden = reopened.reduce("penTool:eraser")
         assertNull(hidden.penPanel())
         assertEquals("eraser", hidden.reduce("penTool:eraser").penPanel())
-        // Shapes are chosen from their list, so the bar stays open until one is picked.
+        // Shapes are chosen from their list, which shuts once one is picked.
         val shapes = hidden.reduce("penTool:shapes")
         assertEquals("shapes", shapes.penPanel())
         assertTrue(shapes.penExpanded())
         val circle = shapes.reduce("penShape:circle")
         assertEquals("circle", circle.penShape())
         assertNull(circle.penPanel())
-        assertFalse(circle.penExpanded())
+        assertTrue(circle.penExpanded())
         val more = hidden.reduce("penSub:more")
         assertEquals("more", more.penPanel())
         assertEquals("dock", more.reduce("penSub:dock").penPanel())
@@ -773,15 +777,16 @@ class ReducerTest {
         assertEquals(1, written.reduce("noteClearInk").liveNoteInk().size)
     }
 
-    @Test fun aTouchOnThePageFoldsThePenToolsIntoTheirButton() {
+    @Test fun aTouchOnThePageShutsThePanelBesideThePenBar() {
         val open = initialCatalogState().update("screen" to "reader", "r.pen.on" to true, "r.pen.expanded" to true,
             "r.pen.tool" to "pen", "r.pen.sub" to "style")
         assertTrue(open.penToolsOpen())
         val folded = open.reduce("zone:4")
         assertFalse(folded.penToolsOpen())
-        // The pen stays in hand; only its bars fold away.
+        // The pen stays in hand and its bar stays open; only the panel goes.
         assertTrue(folded.b("r.pen.on"))
-        // An eraser's panel is hidden, not reopened, when the bars come back.
+        assertTrue(folded.penExpanded())
+        // An eraser's panel is hidden, and opens again only when the eraser is tapped.
         val eraser = open.update("r.pen.tool" to "eraser", "r.pen.sub" to null).reduce("penFold")
         assertEquals("hide", eraser.s("r.pen.sub"))
         assertFalse(eraser.penToolsOpen())

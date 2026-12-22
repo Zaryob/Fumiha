@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +56,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
+import io.github.zaryob.fumiha.state.chapterHeading
+import io.github.zaryob.fumiha.state.readerTabs
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -230,9 +239,9 @@ internal fun ReadingPanel(
 }
 
 /**
- * The reader's menu: where the reader is in the book, and under it six buttons. A button opens its
- * own small panel in the place of the progress rail, so one thing is asked at a time; the notebook
- * opens at once.
+ * The reader's menu: where the reader is in the book, and under it the four pages every book and
+ * notebook has in the same places: where to go, how it looks, what stands beside it, and the rest.
+ * A page opens in the place of the position line, so one thing is asked at a time.
  */
 @Composable
 private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, modifier: Modifier) {
@@ -245,6 +254,8 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     Column(
         modifier
             .fillMaxWidth()
+            // A page number typed into the position line stays in sight above the keyboard.
+            .imePadding()
             .registerOverlayBounds("readingPanel")
             .background(Paper)
             .topRule(1.dp)
@@ -252,6 +263,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             .testTag("reader-menu"),
     ) {
         run {
+            val list = panel == "more" || panel == "split" || panel == "notebook"
             val panelBox = when {
                 panel == "toc" -> Modifier.fillMaxWidth().height(tocHeight)
                 else -> Modifier.fillMaxWidth().heightIn(max = bodyMax)
@@ -259,10 +271,10 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             }
             Column(
                 panelBox
-                    .padding(horizontal = 22.dp, vertical = if (panel == "more") 6.dp else 12.dp)
+                    .padding(horizontal = 22.dp, vertical = if (list) 6.dp else 12.dp)
                     .clipToBounds()
                     .testTag("reader-menu-panel"),
-                verticalArrangement = Arrangement.spacedBy(if (panel == "more" || panel == "notebook") 0.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (panel == "more" || panel == "notebook") 0.dp else if (panel.isEmpty()) 2.dp else 10.dp),
             ) {
                 PanelBody(state, book, flow, viewportHeight, panel, live = true)
             }
@@ -275,51 +287,47 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
                 .height(if (fontScale > 1.3f) 84.dp else 66.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            // The longest word gets the room the short ones leave, so a phone cuts none of them.
-            val phone = LocalWindowLayout.current.isVeryNarrowWidth
-            val cell = Modifier.weight(if (phone) .97f else 1f)
-            MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", Modifier.weight(if (phone) 1.15f else 1f))
-            MenuStripButton("aa", tr("Görünüm"), "panel:look", panel == "look" || panel == "layout", cell, short = stringResource(Res.string.reader_menu_look_short))
-            // Without a front light the panel holds the night mode, contrast and sleep timer: it is
-            // named for the screen, not for a light the device does not have.
-            if (hasDisplayHardware(state)) MenuStripButton("light", stringResource(Res.string.reader_menu_light), "panel:display", panel == "display", cell)
-            else MenuStripButton("contrast", stringResource(Res.string.reader_display), "panel:display", panel == "display", cell)
-            MenuStripButton("notes", stringResource(Res.string.reader_menu_notebook_full), "notebookOpen", false, cell)
-            MenuStripButton("split", stringResource(Res.string.reader_menu_split), "panel:split", panel == "split", cell, short = stringResource(Res.string.reader_menu_split_short))
-            MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more" || panel == "refresh", cell)
+            val cell = Modifier.weight(1f)
+            MenuStripButton("toc", tr("İçindekiler"), "readerIndex:toc", panel == "toc", cell, tag = "reader-menu-toc")
+            MenuStripButton("aa", tr("Görünüm"), "panel:look", panel in lookPanels, cell, tag = "reader-menu-look")
+            MenuStripButton("split", stringResource(Res.string.reader_menu_split), "panel:split", panel == "split", cell, tag = "reader-menu-split")
+            MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more", cell, tag = "reader-menu-more")
         }
     }
 }
 
+/** The panels that are the look page or one of its own sub-pages. */
+private val lookPanels = setOf("look", "layout", "display", "refresh")
+
 @Composable
-private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, short: String = label) {
+private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String) {
     Column(
         modifier
             .fillMaxHeight()
+            .testTag(tag)
             .semantics { selected = active; contentDescription = label }
             .action(action)
-            // The open panel's button is framed, so which one is open does not rest on a bolder word.
+            // The open page's button is framed, so which one is open does not rest on a bolder word.
             .then(if (active) Modifier.drawBehind {
                 val stroke = 2.dp.toPx()
                 val inset = 3.dp.toPx() + stroke / 2
                 drawRect(Ink, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
             } else Modifier)
-            .padding(top = 9.dp, bottom = 7.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 9.dp, bottom = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, Modifier.size(24.dp), Ink)
-        val window = LocalWindowLayout.current
-        val widthDp = window.widthDp
+        // Four words share the width, so each stands whole on one line on the narrowest phone.
         Text(
-            if (window.isPhoneWidth) short else label,
+            label,
             color = Ink,
-            fontSize = stripTextSize(if (widthDp < 400) 12 else 13),
+            fontSize = stripTextSize(if (LocalWindowLayout.current.widthDp < 400) 12 else 13),
             lineHeight = stripTextSize(15),
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 2,
+            maxLines = 1,
+            softWrap = false,
             textAlign = TextAlign.Center,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -371,7 +379,7 @@ private fun SubListBackRow(title: String, action: String = "set:r.more:null") {
 private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
     when (panel) {
         "toc" -> Contents(state, book)
-        "look" -> if (flow && !book.fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
+        "look" -> if (live) LookPage(state, book, flow) else if (flow && !book.fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
         "layout" -> LayoutPanel(state)
         "notebook" -> {
             val activeNb = state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") }
@@ -394,9 +402,10 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
             MenuListRow(label = stringResource(Res.string.reader_notes_and_highlights), action = "readerIndex:notes")
             MenuListRow(label = stringResource(Res.string.reader_export_notebook), action = "exportStudyNote", lastRow = true)
         }
-        "display" -> DisplayPanel(state, fixed = live && book.fixed, live = live)
+        // The screen's settings were a page of their own once; a shortcut that still names it lands here.
+        "display" -> if (live) LookPage(state, book, flow) else DisplayPanel(state)
         "refresh" -> {
-            SubListBackRow(stringResource(Res.string.reader_menu_refresh), action = "panel:more")
+            SubListBackRow(stringResource(Res.string.reader_menu_refresh), action = "panel:look")
             RefreshControls(state)
         }
         "split" -> if (live) SplitControls(state, book) else MorePanel(state)
@@ -405,11 +414,28 @@ private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean,
     }
 }
 
+/**
+ * What is used seldom: the other open books, exports, the book's own tools, settings, and the way
+ * out of the book. The pen is not here; its one place is the button on the page.
+ */
 @Composable
 private fun LiveMorePanel(state: UiState, book: DemoBook) {
     val fixed = book.fixed
     val sub = state.s("r.more")
+    val open = state.readerTabs().mapNotNull { id -> state.books.firstOrNull { it.id == id } }
     when (sub) {
+        "books" -> {
+            SubListBackRow(stringResource(Res.string.reader_frame_open_books))
+            val reading = stringResource(Res.string.reader_frame_reading_now)
+            open.forEachIndexed { index, other ->
+                MenuListRow(
+                    label = other.t,
+                    action = "open:${other.id}",
+                    trailing = if (other.id == book.id) reading else "›",
+                    lastRow = index == open.lastIndex,
+                )
+            }
+        }
         "export" -> {
             SubListBackRow(stringResource(Res.string.reader_export))
             MenuListRow(label = stringResource(Res.string.tools_notes_export), action = "exportNotes")
@@ -441,6 +467,10 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
             MenuListRow(label = tr("Tüm ayarlar"), action = "go:settings", lastRow = true)
         }
         else -> {
+            if (open.size > 1) {
+                MenuListRow(label = stringResource(Res.string.reader_frame_open_books), action = "set:r.more:books", trailing = "${open.size} ›")
+            }
+            MenuListRow(label = stringResource(Res.string.reader_export), action = "set:r.more:export")
             if (state.b("r.ttsSupported") && state.b("r.prep.offered")) {
                 val making = state.b("r.prep.running")
                 MenuListRow(
@@ -448,52 +478,85 @@ private fun LiveMorePanel(state: UiState, book: DemoBook) {
                     trailing = if (making) percent(state.i("r.prep.percent")) else "›",
                 )
             }
-            if ((book.fixed && state.s("r.pdf.layout") != "reflow") || state.b("r.epub")) {
-                MenuListRow(label = stringResource(Res.string.reader_pen_mode), action = "penStart")
-            }
-            MenuListRow(label = stringResource(Res.string.reader_notes_and_highlights), action = "readerIndex:notes")
             if (book.f == "PDF") {
                 MenuListRow(label = stringResource(Res.string.tools_pdf_text_view), action = "pdfText")
                 MenuListRow(label = stringResource(Res.string.tools_pdf_ocr), action = "pdfOcr")
             }
-            MenuListRow(label = stringResource(Res.string.reader_export), action = "set:r.more:export")
-            if (state.b("r.epd")) MenuListRow(label = stringResource(Res.string.reader_menu_refresh), action = "panel:refresh")
-            MenuListRow(label = tr("Ayarlar"), action = "set:r.more:settings", lastRow = true)
+            MenuListRow(label = tr("Ayarlar"), action = "set:r.more:settings")
+            MenuListRow(label = stringResource(Res.string.reader_frame_close_book), action = "tabclose:${book.id}", trailing = "✕", lastRow = true)
         }
     }
 }
 
-private fun hasDisplayHardware(state: UiState) =
-    state.b("r.epd") || state.i("r.light.cold.max") > 0 || state.i("r.light.warm.max") > 0
+private fun hasFrontLight(state: UiState) = state.i("r.light.cold.max") > 0 || state.i("r.light.warm.max") > 0
 
+/** The screen's settings as the sample reader shows them. */
 @Composable
-private fun DisplayPanel(state: UiState, fixed: Boolean, live: Boolean) {
-    if (fixed && state.s("r.more") == "pdfTone") {
-        SubListBackRow(stringResource(Res.string.reader_image_adjustments))
-        ReaderControl(state, "r.pdf.enh", "Koyu güçlendirme", 0.0, 100.0, 5.0, "%")
-        ReaderControl(state, "r.pdf.bleach", "Açık renk ağartma", 0.0, 100.0, 5.0, "%")
-        ReaderControl(state, "r.pdf.sharpen", stringResource(Res.string.reader_pdf_sharpen), 0.0, 100.0, 5.0, "%")
-        ReaderControl(state, "r.pdf.watermark", stringResource(Res.string.reader_pdf_watermark_fade), 0.0, 100.0, 5.0, "%")
-        return
-    }
+private fun DisplayPanel(state: UiState) {
     Option(stringResource(Res.string.reader_night_mode), Modifier.fillMaxWidth()) {
         Toggle("r.night", state.isNightMode())
     }
     DisplayControls(state)
-    if (fixed) ReaderControl(state, "r.pdf.contrast", "Kontrast", 0.0, 100.0, 5.0, "%")
-    if (live) SleepControls(state)
-    if (fixed) {
-        MenuListRow(
-            label = stringResource(Res.string.reader_image_adjustments),
-            action = "set:r.more:pdfTone",
-            lastRow = true,
-        )
+}
+
+/**
+ * How the book looks, for every kind of book: first the type, then the page, and under a heading of
+ * its own what belongs to the screen. A sub-page stands alone while it is open.
+ */
+@Composable
+private fun LookPage(state: UiState, book: DemoBook, flow: Boolean) {
+    val fixed = book.fixed
+    when (state.s("r.more")) {
+        "light" -> {
+            SubListBackRow(stringResource(Res.string.reader_menu_light))
+            DisplayControls(state)
+            return
+        }
+        "refresh" -> {
+            SubListBackRow(stringResource(Res.string.reader_menu_refresh))
+            RefreshControls(state)
+            return
+        }
+        "pdfTone" -> if (fixed) {
+            SubListBackRow(stringResource(Res.string.reader_image_adjustments))
+            ReaderControl(state, "r.pdf.enh", "Koyu güçlendirme", 0.0, 100.0, 5.0, "%")
+            ReaderControl(state, "r.pdf.bleach", "Açık renk ağartma", 0.0, 100.0, 5.0, "%")
+            ReaderControl(state, "r.pdf.sharpen", stringResource(Res.string.reader_pdf_sharpen), 0.0, 100.0, 5.0, "%")
+            ReaderControl(state, "r.pdf.watermark", stringResource(Res.string.reader_pdf_watermark_fade), 0.0, 100.0, 5.0, "%")
+            return
+        }
     }
+    val whole = if (flow && !fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
+    if (whole) ScreenSection(state)
+}
+
+/** What belongs to the screen and not to the book, each row only where the device has it. */
+@Composable
+private fun ScreenSection(state: UiState) {
+    val epd = state.b("r.epd")
+    val light = hasFrontLight(state)
+    if (!epd && !light && !readerSleepTimer) return
+    Text(
+        stringResource(Res.string.reader_display),
+        Modifier.fillMaxWidth().padding(top = 6.dp).testTag("reader-look-screen"),
+        color = InkSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+    )
+    if (epd) {
+        LabeledSegment(
+            state, stringResource(Res.string.reader_frame_refresh), "r.rf.mode",
+            "regal" to stringResource(Res.string.reader_frame_refresh_clear),
+            "normal" to stringResource(Res.string.reader_frame_refresh_balanced),
+            "fast" to stringResource(Res.string.reader_frame_refresh_fast),
+        )
+        MenuListRow(stringResource(Res.string.reader_refresh_every), "set:r.more:refresh")
+    }
+    if (light) MenuListRow(stringResource(Res.string.reader_menu_light), "set:r.more:light", lastRow = !readerSleepTimer)
+    if (readerSleepTimer) SleepControls(state)
 }
 
 @Composable
 private fun DisplayControls(state: UiState) {
-    if (!hasDisplayHardware(state)) return
+    if (!hasFrontLight(state)) return
     FrontLightSlider(state, "cold", stringResource(Res.string.reader_front_light))
     FrontLightSlider(state, "warm", stringResource(
         if (state.b("r.light.temperature")) Res.string.reader_front_light_temperature
@@ -514,7 +577,12 @@ private fun SleepControls(state: UiState) {
 /** How the panel redraws: the update mode, and how many page turns pass between full refreshes. */
 @Composable
 private fun RefreshControls(state: UiState) {
-    LabeledSegment(state, tr("Yenileme modu"), "r.rf.mode", "regal" to "Regal", "normal" to "Normal", "fast" to "Hızlı")
+    LabeledSegment(
+        state, tr("Yenileme modu"), "r.rf.mode",
+        "regal" to stringResource(Res.string.reader_frame_refresh_clear),
+        "normal" to stringResource(Res.string.reader_frame_refresh_balanced),
+        "fast" to stringResource(Res.string.reader_frame_refresh_fast),
+    )
     LabeledSegment(
         state,
         stringResource(Res.string.reader_refresh_every),
@@ -610,35 +678,40 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             }
             add(if (epub) 100.0 else count.toDouble())
         }.distinct()
-        // Under the thumb while it is dragged, so the reader sees how much book lies beyond where they are heading.
+        // Under the thumb while it is dragged, so the line says where the reader is heading.
         val heading = if (epub && preview != null) (shownProgress * count / 100f).roundToInt().coerceIn(1, count) else shownPage
-        val bookLeft = state.minutesLeftInBook(heading)?.let { stringResource(Res.string.reader_book_time_left, readingTimeText(it, state.b("r.paceGuess"))) }
-        val chapterAt = chapters.indexOfLast { it.page <= page }
-        val place: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(chapterLabel(state, heading).ifEmpty { book.t }, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(percent(shownProgress), bookLeft).joinToString("  ·  "), color = Ink, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2)
-            }
+        // One line says where the reader is: the chapter and the page of the book. A phone has room
+        // for the chapter's number only.
+        val chapter = chapterHeading(chapters, heading)
+        val chapterText = when {
+            chapter == null -> ""
+            LocalWindowLayout.current.isPhoneWidth || chapter.title.isEmpty() -> stringResource(Res.string.reader_chapter_number, chapter.number)
+            else -> stringResource(Res.string.reader_chapter, chapter.number, chapter.title)
         }
-        // Beside the buttons a phone left the place in the book a few letters wide; there it has its own line.
-        val ownLine = LocalWindowLayout.current.isPhoneWidth
-        if (ownLine) place(Modifier.fillMaxWidth())
-        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (ownLine) Spacer(Modifier.weight(1f)) else place(Modifier.weight(1f))
-            // The way back from a jump, and forward again, stands here only once there is one.
-            if (state.b("r.canReturn")) T(stringResource(Res.string.reader_trail_back), "backpos", horizontalPadding = 12.dp)
-            if (state.b("r.canForward")) T(stringResource(Res.string.reader_trail_forward), "forwardpos", horizontalPadding = 12.dp)
-            if (book.fixed) T(stringResource(Res.string.reader_pages), "pdfPreview:4", horizontalPadding = 12.dp)
-            if (state.b("r.ttsSupported") || state.b("r.tts")) {
-                val reading = state.b("r.tts")
-                val label = stringResource(if (reading) Res.string.tools_speech_finish else Res.string.tools_listen)
-                val icon = if (reading) "stop" else "speak"
-                if (LocalWindowLayout.current.isTabletWidth) T(label, "tts", icon = icon, horizontalPadding = 12.dp)
-                else B(icon, label, "tts", io = true)
+        val place = "$heading / $count"
+        var typing by remember(state.i("r.book")) { mutableStateOf(false) }
+        val typeHint = stringResource(Res.string.reader_frame_type_page)
+        MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (typing) {
+                InlinePageBox(page = shownPage, maxPage = count, epub = epub,
+                    label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa"), onDone = { typing = false })
+            } else {
+                // The line is also the way to a page by its number: a touch turns it into a box to type in.
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .testTag("reader-position")
+                        .semantics(mergeDescendants = true) { stateDescription = typeHint }
+                        .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (chapterText.isNotEmpty()) Text("$chapterText · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(place, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1,
+                        softWrap = false)
+                }
             }
-            InlinePageBox(page = shownPage, maxPage = count, label = if (epub) stringResource(Res.string.reader_epub_position) else tr("Sayfa"))
-            Text("/ $count", color = Ink, fontSize = 15.sp, maxLines = 1)
         }
         // The page follows the thumb once it rests for a moment, so the reader sees where they
         // are heading without the page being redrawn for every step of the drag.
@@ -647,22 +720,14 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
             delay(RAIL_FOLLOW_DELAY_MS)
             dispatch(if (epub) "epubSeek:${target.roundToInt()}" else "set:r.page:${target.roundToInt()}")
         }
-        // A right-to-left book begins at the right end of the rail, and its next chapter lies to the left.
-        val towardLeft = state.forwardOnLeft
-        val previousChapter: @Composable () -> Unit = {
-            B("prevch", "Önceki bölüm", "ch:-1", io = true, disabled = chapterAt <= 0)
-        }
-        val nextChapter: @Composable () -> Unit = {
-            B("nextch", "Sonraki bölüm", "ch:1", io = true, disabled = chapters.isEmpty() || chapterAt >= chapters.lastIndex)
-        }
-        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (towardLeft) nextChapter() else previousChapter()
+        MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
                 ChapterProgressRail(
                     value = preview ?: position,
                     min = if (epub) 0.0 else 1.0,
                     max = if (epub) 100.0 else count.toDouble(),
                     ticks = chTicks,
+                    // A right-to-left book begins at the right end of the rail.
                     reversed = state.rightToLeft,
                     onValueChange = { preview = it },
                     onValueCommit = { next ->
@@ -673,7 +738,9 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
                     },
                 )
             }
-            if (towardLeft) previousChapter() else nextChapter()
+            // The way back from a jump, and forward again, stands beside the rail only once there is one.
+            if (state.b("r.canReturn")) T(stringResource(Res.string.reader_trail_back), "backpos", horizontalPadding = 12.dp)
+            if (state.b("r.canForward")) T(stringResource(Res.string.reader_trail_forward), "forwardpos", horizontalPadding = 12.dp)
         }
         return
     }
@@ -799,13 +866,24 @@ private fun ChapterProgressRail(
     }
 }
 
+/** The box a page number is typed in. It takes the keyboard as it appears and gives way again once it is left. */
 @Composable
-private fun InlinePageBox(page: Int, maxPage: Int, label: String) {
+private fun RowScope.InlinePageBox(page: Int, maxPage: Int, epub: Boolean, label: String, onDone: () -> Unit) {
     val dispatch = LocalDispatch.current
     val focus = LocalFocusManager.current
-    var text by remember(page) { mutableStateOf(TextFieldValue(page.toString())) }
-    if (text.text != page.toString() && text.selection.collapsed && text.text.isEmpty()) {
-        SideEffect { text = TextFieldValue(page.toString()) }
+    val requester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    // The number is selected whole, so the first key typed replaces it.
+    var text by remember { mutableStateOf(TextFieldValue(page.toString(), TextRange(0, page.toString().length))) }
+    LaunchedEffect(Unit) { requester.requestFocus() }
+    val submit = {
+        text.text.toIntOrNull()?.coerceIn(1, maxPage)?.let { target ->
+            // A flowing book is sought by how far through it the place lies; a book of pages by the page.
+            if (epub) dispatch("epubSeek:${((target - 1) * 100.0 / maxPage).roundToInt().coerceIn(0, 100)}")
+            else dispatch("jump:$target")
+        }
+        focus.clearFocus()
+        onDone()
     }
     BasicTextField(
         value = text,
@@ -814,25 +892,32 @@ private fun InlinePageBox(page: Int, maxPage: Int, label: String) {
             text = next.copy(text = filtered)
         },
         modifier = Modifier
-            .width(76.dp)
+            .width(88.dp)
             .heightIn(min = 48.dp)
             .background(Paper)
             .border(1.5.dp, Ink)
+            .focusRequester(requester)
+            .onFocusChanged {
+                if (it.isFocused) focused = true else if (focused) onDone()
+            }
+            .testTag("reader-page-box")
             .semantics { contentDescription = label },
         singleLine = true,
         textStyle = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(Ink),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = {
-            text.text.toIntOrNull()?.let { dispatch("set:r.page:${it.coerceIn(1, maxPage)}") }
-            focus.clearFocus()
-        }),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
         decorationBox = { inner ->
             Box(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                 inner()
             }
         },
     )
+    Text("/ $maxPage", Modifier.weight(1f), color = Ink, fontSize = 15.sp, maxLines = 1)
+    // A number pad has no key that says "go", so the line has its own.
+    CompositionLocalProvider(LocalDispatch provides { submit() }) {
+        T(stringResource(Res.string.reader_goto_go), "submit", selected = true, horizontalPadding = 14.dp, fontSize = 15)
+    }
 }
 
 private data class Entry(
@@ -844,7 +929,8 @@ private data class Entry(
 
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiState, book: DemoBook, sheet: Boolean = false) {
-    val toc = state.s("r.toc")
+    // Handwriting is listed with the notes; a state that still names its old list opens them.
+    val toc = state.s("r.toc").let { if (state.catalog != null && it == "ink") "notes" else it }
     if (state.catalog != null && toc == "find") {
         LiveSearch(state)
         return
@@ -864,20 +950,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     }
     val inkEntries = inkForBook.size
     val notes = if (live) emptyList() else bookNotes(book.id, state.s("r.hl"), p)
-    if (sheet) Unit else if (live) StateSegment(
-        state, "r.toc", *(listOf("toc" to "İçindekiler", "bm" to stringResource(Res.string.reader_bookmarks, bookmarks.size),
-            "notes" to stringResource(Res.string.tools_annotations)) +
-            listOfNotNull(
-                ("ink" to stringResource(Res.string.reader_handwriting, inkEntries)).takeIf { book.fixed },
-                ("find" to "Arama").takeIf { state.b("r.searchSupported") },
-            )).toTypedArray(),
-        modifier = Modifier.fillMaxWidth(),
-    ) else StateSegment(
-        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(Res.string.reader_bookmarks, bookmarks.size),
-        "notes" to stringResource(Res.string.reader_notes, notes.size),
-        "ink" to stringResource(Res.string.reader_handwriting, inkForBook.size), "find" to "Arama",
-        modifier = Modifier.fillMaxWidth(),
-    )
     val annotations = state.list("r.annotations").filterIsInstance<ReaderResult>()
     val notesQuery = state.s("r.notes.q").trim()
     val notesType = state.s("r.notes.type").ifEmpty { "all" }
@@ -890,7 +962,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         val dispatch = LocalDispatch.current
         LaunchedEffect(allInk) { dispatch("inkMarkTexts") }
     }
-    val allNoteEntries = if (toc == "notes" && live) buildList {
+    val allNoteEntries = if (live) buildList {
         annotations.forEach { item ->
             val style = item.style.ifEmpty { "highlight" }
             val pageStr = stringResource(Res.string.reader_page_short, item.page)
@@ -935,6 +1007,23 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 ))
             }
         }
+        // A page written on by hand is one entry, shown by a piece of what was written.
+        if (book.fixed) for ((page, count) in inkForBook) {
+            val pageInk = state.pageInk(page)
+            val marked = inkMarkGroups(pageInk).sumOf { it.size }
+            if (count <= marked) continue
+            val displayPage = inkSheetPage(page)
+            add(Entry(
+                page = displayPage,
+                label = stringResource(Res.string.reader_page_short, displayPage),
+                detail = pluralStringResource(Res.plurals.tools_ink_strokes, count - marked, count - marked),
+                icon = "pen",
+                action = "inkGo:$page",
+                snippet = inkSnippet(pageInk),
+                noteType = "ink",
+                chapter = chapterLabel(state, displayPage),
+            ))
+        }
         state.list("r.bookScrapQuotes").forEach { raw ->
             val map = raw as? Map<*, *> ?: return@forEach
             val noteId = map["noteId"]?.toString().orEmpty()
@@ -956,6 +1045,21 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
             }
         }
     }.sortedBy(Entry::page) else emptyList()
+    if (sheet) Unit else if (live) MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp).bottomRule(1.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Three lists in one place, each a way to somewhere in the book.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IndexTab(stringResource(Res.string.reader_frame_chapters), "toc", toc)
+            IndexTab(stringResource(Res.string.reader_bookmarks, bookmarks.size), "bm", toc)
+            IndexTab(stringResource(Res.string.reader_frame_notes, allNoteEntries.size), "notes", toc)
+        }
+        if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true)
+    } else StateSegment(
+        state, "r.toc", "toc" to "İçindekiler", "bm" to stringResource(Res.string.reader_bookmarks, bookmarks.size),
+        "notes" to stringResource(Res.string.reader_notes, notes.size),
+        "ink" to stringResource(Res.string.reader_handwriting, inkForBook.size), "find" to "Arama",
+        modifier = Modifier.fillMaxWidth(),
+    )
     val filteredNoteEntries = if (toc == "notes" && live) allNoteEntries.filter { entry ->
         (notesQuery.isEmpty() || entry.label.contains(notesQuery, ignoreCase = true) || entry.detail.contains(notesQuery, ignoreCase = true)) &&
             (notesType == "all" || entry.noteType == notesType) &&
@@ -1011,6 +1115,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
     // Every row is in one list that scrolls to its end: a long contents was once cut at the panel's
     // edge with no way down, its pager below the fold.
     val entryScroll = key(toc) { rememberScrollState() }
+    // The list of chapters opens on the one being read, with the one before it still in sight.
+    if (live && !sheet && toc !in listOf("bm", "notes", "find")) {
+        val here = entries.indexOfFirst { it.selected }
+        val row = with(LocalDensity.current) { 50.dp.roundToPx() }
+        LaunchedEffect(book.id) { if (here > 1) entryScroll.scrollTo((here - 1) * row) }
+    }
     if (live && toc == "notes") {
         val dispatch = LocalDispatch.current
         MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1150,6 +1260,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
                 } else {
                     T(stringResource(Res.string.tools_notes_export), "exportNotes")
                     if (book.fixed) T(stringResource(Res.string.reader_pen_marks), "inkMarks")
+                    if (book.fixed && inkEntries > 0) T(stringResource(Res.string.tools_ink_pdf_export), "exportInkPdf", Modifier.weight(2f, fill = false))
                 }
             } else T("Markdown olarak dışa aktar", "stub:Vurgu ve notlar Markdown olarak kaydedildi")
         }
@@ -1407,9 +1518,10 @@ private fun BackgroundColorRow(state: UiState) {
     }
 }
 
+/** Draws the look of a flowing book; says whether it drew the whole page rather than one of its sub-pages. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LookFlow(state: UiState) {
+private fun LookFlow(state: UiState): Boolean {
     if (state.catalog != null) {
         when (state.s("r.more")) {
             "themes" -> {
@@ -1430,16 +1542,18 @@ private fun LookFlow(state: UiState) {
                 LiveTextLayoutControls(state)
             }
             else -> {
-                val theme = themePresets(state).firstOrNull { it.first == state.s("r.theme") }?.second ?: tr("Özel")
-                MenuListRow(tr("Tema"), "set:r.more:themes", trailing = "$theme ›")
+                // The type first, then the page it stands on.
                 ReaderControl(state, "r.f.size", "Yazı boyutu", 12.0, 36.0, 1.0, "pt")
-                BackgroundColorRow(state)
                 MenuListRow(tr("Yazı tipi"), "set:r.more:fonts", trailing = "${fontLabel(state, state.s("r.f.family"))} ›")
                 MenuListRow(stringResource(Res.string.reader_look_spacing), "set:r.more:spacing")
-                MenuListRow(stringResource(Res.string.reader_look_text_layout), "set:r.more:typography", lastRow = true)
+                MenuListRow(stringResource(Res.string.reader_look_text_layout), "set:r.more:typography")
+                val theme = themePresets(state).firstOrNull { it.first == state.s("r.theme") }?.second ?: tr("Özel")
+                MenuListRow(tr("Tema"), "set:r.more:themes", trailing = "$theme ›", lastRow = true)
+                BackgroundColorRow(state)
+                return true
             }
         }
-        return
+        return false
     }
     val advanced = state.b("r.adv")
     ThemePresetSection(state)
@@ -1485,6 +1599,7 @@ private fun LookFlow(state: UiState) {
         ReaderControl(state, "r.f.marginTop", stringResource(Res.string.reader_margin_top), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
         ReaderControl(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
     }
+    return true
 }
 
 /** Every sub-page of the look panel is short enough to show whole: a list cut off at the panel's edge reads as finished. */
@@ -1686,14 +1801,15 @@ private fun PdfLayoutChoices(mode: String, includeReflow: Boolean) {
     }
 }
 
+/** Draws the look of a book of fixed pages; says whether it drew the whole page rather than a sub-page. */
 @Composable
-private fun LookFixed(state: UiState, isPdf: Boolean = true) {
+private fun LookFixed(state: UiState, isPdf: Boolean = true): Boolean {
     if (state.catalog != null) {
         val mode = state.s("r.pdf.layout", "page")
         if (mode == "reflow" && isPdf && state.s("r.more") == "fonts") {
             SubListBackRow(tr("Yazı tipi"))
             FontPreviewCards(state, includeDyslexic = true)
-            return
+            return false
         }
         PdfLayoutChoices(mode, includeReflow = isPdf)
         if (mode == "reflow" && isPdf) {
@@ -1706,16 +1822,19 @@ private fun LookFixed(state: UiState, isPdf: Boolean = true) {
             ReaderControl(state, "r.f.marginBottom", stringResource(Res.string.reader_margin_bottom), 0.0, PAGE_MARGIN_VERTICAL_MAX, 4.0, "dp")
             LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
             Option("Heceleme", Modifier.fillMaxWidth()) { Toggle("r.a.hyph", state.b("r.a.hyph")) }
+            FixedPageTone(state)
             MenuListRow(label = stringResource(Res.string.reader_layout_options), action = "panel:layout", lastRow = true)
-            return
+            return true
         }
         LayoutModeOptions(state, mode)
         LabeledSegment(state, "Yakınlaştırma", "r.pdf.zoom", "fit" to "Ekrana sığdır", "width" to "Genişliğe sığdır", "manual" to "Elle")
         if (state.s("r.pdf.zoom") == "manual") {
             ReaderControl(state, "r.pdf.manual", "Elle (%)", 100.0, 250.0, 10.0, "%")
         }
+        BackgroundColorRow(state)
+        FixedPageTone(state)
         MenuListRow(label = stringResource(Res.string.reader_layout_options), action = "panel:layout", lastRow = true)
-        return
+        return true
     }
     LabeledSegment(state, "Okuma teması", "r.pdf.theme", "orig" to "Orijinal", "net" to "Net görünüm",
         "scroll" to "Kaydırmalı", "two" to "Çift sayfa", "custom" to "Özel")
@@ -1725,6 +1844,14 @@ private fun LookFixed(state: UiState, isPdf: Boolean = true) {
     ReaderControl(state, "r.pdf.enh", "Güçlendirme", 0.0, 100.0, 25.0)
     Scope(state)
     Caption(tr("Yakınlaştırılmışken sürükleme sayfayı kaydırır, kenar dokunuşu sayfa çevirir. Ayrı kaydırma modu yoktur."))
+    return true
+}
+
+/** How dark and how sharp a page of fixed layout is drawn. */
+@Composable
+private fun FixedPageTone(state: UiState) {
+    ReaderControl(state, "r.pdf.contrast", "Kontrast", 0.0, 100.0, 5.0, "%")
+    MenuListRow(label = stringResource(Res.string.reader_image_adjustments), action = "set:r.more:pdfTone")
 }
 
 /** The settings that belong to the chosen page layout; nothing for layouts that have none. */
@@ -1944,7 +2071,7 @@ internal fun ToolGrid(
  */
 @Composable
 internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, embedded: Boolean = false) {
-    val toc = state.s("r.toc").ifEmpty { "toc" }
+    val toc = state.s("r.toc").ifEmpty { "toc" }.let { if (it == "ink") "notes" else it }
     val wide = LocalWindowLayout.current.isTabletWidth
     val title = when (toc) {
         "bm" -> stringResource(Res.string.reader_bookmarks_plain)
@@ -1981,12 +2108,10 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
                 if (state.i("r.page") in state.ints("r.bms")) Res.string.reader_bookmark_remove else Res.string.reader_bookmark_add,
             ), "bm", io = true, selected = state.i("r.page") in state.ints("r.bms"))
         }
-        val inkTab = book.fixed
         MirroredRow(Modifier.fillMaxWidth().height(52.dp).bottomRule(1.5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             ContentsTab("toc", tr("İçindekiler"), "toc", toc)
             ContentsTab("bookmark", stringResource(Res.string.reader_bookmarks_plain), "bm", toc)
             ContentsTab("note", stringResource(Res.string.tools_annotations), "notes", toc)
-            if (inkTab) ContentsTab("pen", tr("El yazısı"), "ink", toc)
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clipToBounds(),
@@ -1994,6 +2119,32 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
         ) {
             Contents(state, book, sheet = true)
         }
+    }
+}
+
+/** One of the index's lists by name; the open one is underlined. */
+@Composable
+private fun RowScope.IndexTab(label: String, key: String, current: String) {
+    val active = key == current || (key == "toc" && current.isEmpty())
+    Box(
+        Modifier
+            .weight(1f, fill = false)
+            .heightIn(min = 44.dp)
+            .semantics { selected = active }
+            .action("set:r.toc:$key", role = Role.Tab)
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = Ink,
+            fontSize = 14.sp,
+            lineHeight = 17.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            textDecoration = if (active) TextDecoration.Underline else null,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
