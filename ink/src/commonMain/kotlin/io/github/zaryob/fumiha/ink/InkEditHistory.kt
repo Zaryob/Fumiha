@@ -6,6 +6,9 @@ class InkEditHistory<T> {
     val canRedo: Boolean get() = redo.isNotEmpty()
     val canUndo: Boolean get() = undo.isNotEmpty()
 
+    /** How many steps can be taken back now. */
+    val undoSteps: Int get() = undo.size
+
     fun record(before: List<T>) {
         pushUndo(before)
         redo.clear()

@@ -530,9 +530,50 @@ fun applyEraseInkAtPayload(
         if (removed.isEmpty()) return before to false
         return before.filterIndexed { index, _ -> index !in removed } to true
     }
+    if (before.any(::hasInkKeptFields)) return eraseKeepingFields(before, pts, radius, fillLoop = mode == "area")
     val updated = eraseStrokesWithMode(strokes, pts, radius, areaMode = true, fillLoop = mode == "area")
     if (updated == strokes) return before to false
     return encodeInkFieldsList(updated) to true
+}
+
+/**
+ * What a saved stroke may carry beside its drawing: its own name, the note it belongs to and the
+ * text that note stands by. A reader that does not know them leaves them out; here they stay with
+ * the stroke through every change of its list.
+ */
+const val INK_ID = "id"
+const val INK_GROUP = "g"
+const val INK_ANCHOR = "a"
+
+private val inkKeptFields = listOf(INK_ID, INK_GROUP, INK_ANCHOR)
+
+private fun hasInkKeptFields(stroke: Any?): Boolean = (stroke as? Map<*, *>)?.let { map -> inkKeptFields.any { map[it] != null } } == true
+
+/**
+ * The rubbing eraser on a list whose strokes carry such fields. A stroke it does not touch stays
+ * the object it was; the pieces of one it cuts keep its note and its anchor, each under a name of
+ * its own made from the stroke's.
+ */
+private fun eraseKeepingFields(
+    before: List<Any?>, eraser: List<Pair<Float, Float>>, radius: Float, fillLoop: Boolean,
+): Pair<List<Any?>, Boolean> {
+    val out = ArrayList<Any?>(before.size + 4)
+    var changed = false
+    for (item in before) {
+        val map = item as? Map<*, *> ?: continue
+        val stroke = listOf(parseDemoStroke(map))
+        val pieces = eraseStrokesWithMode(stroke, eraser, radius, areaMode = true, fillLoop = fillLoop)
+        if (pieces == stroke) {
+            out += item
+            continue
+        }
+        changed = true
+        val kept = inkKeptFields.mapNotNull { key -> (map[key] as? String)?.let { key to it } }.toMap()
+        pieces.forEachIndexed { index, piece ->
+            out += piece.inkFields() + kept + (kept[INK_ID]?.let { mapOf(INK_ID to "$it.$index") } ?: emptyMap())
+        }
+    }
+    return if (changed) out to true else before to false
 }
 
 /** The shapes the pen draws, in the order the shape picker shows them, as on the device's own reader. */

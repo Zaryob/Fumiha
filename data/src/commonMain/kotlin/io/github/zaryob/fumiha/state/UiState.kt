@@ -174,9 +174,10 @@ fun inkJoinedSheet(own: Int): Int = -own
  */
 fun epubInkSharedSheet(own: Int): Int = own / EPUB_INK_LAYOUT_STRIDE * EPUB_INK_LAYOUT_STRIDE + inkSheetPage(own)
 
-/** Whether two saved lists hold the same strokes, however their numbers are written. */
+/** Whether two saved lists hold the same strokes, however their numbers are written, standing by the same text. */
 fun sameInk(one: List<Any?>, other: List<Any?>): Boolean =
-    one == other || io.github.zaryob.fumiha.ink.parseInkFieldsList(one) == io.github.zaryob.fumiha.ink.parseInkFieldsList(other)
+    one == other || io.github.zaryob.fumiha.ink.parseInkFieldsList(one) == io.github.zaryob.fumiha.ink.parseInkFieldsList(other) &&
+        one.filterIsInstance<Map<*, *>>().map(::inkAnchorFields) == other.filterIsInstance<Map<*, *>>().map(::inkAnchorFields)
 
 /** Where the strokes of [sheet] of [book] are kept while the book is open. */
 fun inkPath(book: Int, sheet: Int): String = if (sheet < 0) "r.inkJoined.$book:${-sheet}" else "r.ink.$book:$sheet"
