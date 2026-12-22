@@ -322,6 +322,7 @@
     <string name="reader_shortcut_next_quote">Sonraki alıntı</string>
     <string name="reader_columns_auto_one_page">Tek sayfa (otomatik)</string>
     <string name="reader_frame_chapters">Bölümler</string>
+    <string name="reader_columns_when_wide">İki sütun, sayfa yeterince genişken görünür.</string>
     <string name="reader_frame_notes">Notlar ve vurgular (%1$d)</string>
     <string name="reader_frame_open_books">Açık kitaplar</string>
     <string name="reader_frame_reading_now">okunuyor</string>

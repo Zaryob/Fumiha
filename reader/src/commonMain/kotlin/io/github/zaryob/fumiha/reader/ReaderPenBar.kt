@@ -74,6 +74,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -135,6 +139,57 @@ private val PanelShape = RoundedCornerShape(14.dp)
 private val BarThickness = 64.dp
 private val BarEdge = 8.dp
 private val SphereSize = 76.dp
+/** The empty edge of a bar's cell beyond its sign, on each side. */
+private val BarCellMargin = 12.dp
+
+/**
+ * A bar's cells one after the other along its length, as a column or a row lays them, telling
+ * [ends] where each one ends. A bar too short for its cells scrolls; with this it can end on a
+ * whole cell instead of through the middle of a sign (see [endsOnWholeCell]).
+ */
+@Composable
+private fun BarCells(vertical: Boolean, ends: androidx.compose.runtime.MutableState<List<Int>>, content: @Composable () -> Unit) {
+    Layout(content) { measurables, _ ->
+        val gap = 2.dp.roundToPx()
+        val cells = measurables.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+        var length = 0
+        val found = ArrayList<Int>(cells.size)
+        cells.forEachIndexed { index, cell ->
+            length += if (vertical) cell.height else cell.width
+            found += length
+            if (index < cells.lastIndex) length += gap
+        }
+        if (ends.value != found) ends.value = found
+        val across = cells.maxOfOrNull { if (vertical) it.width else it.height } ?: 0
+        layout(if (vertical) across else length, if (vertical) length else across) {
+            var at = 0
+            cells.forEach { cell ->
+                if (vertical) cell.placeRelative((across - cell.width) / 2, at)
+                else cell.placeRelative(at, (across - cell.height) / 2)
+                at += (if (vertical) cell.height else cell.width) + gap
+            }
+        }
+    }
+}
+
+/**
+ * Cuts the room a scrolling bar is given back to the last of its cells that fits in it whole. A
+ * cell is a sign with a margin round it: one that loses only some of that margin still shows its
+ * sign whole and is kept.
+ */
+private fun Modifier.endsOnWholeCell(vertical: Boolean, ends: androidx.compose.runtime.State<List<Int>>): Modifier =
+    layout { measurable, constraints ->
+        val room = if (vertical) constraints.maxHeight else constraints.maxWidth
+        val all = ends.value.lastOrNull() ?: 0
+        val margin = BarCellMargin.roundToPx()
+        val whole = if (room == androidx.compose.ui.unit.Constraints.Infinity || all <= room) room
+        else ends.value.lastOrNull { it - margin <= room }?.coerceAtMost(room) ?: room
+        val placeable = measurable.measure(
+            if (vertical) constraints.copy(minHeight = minOf(constraints.minHeight, whole), maxHeight = whole)
+            else constraints.copy(minWidth = minOf(constraints.minWidth, whole), maxWidth = whole),
+        )
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 private val NeutralInk = listOf("#000", "#1E1D1B", "#777", "#8C867C")
 
 /**
@@ -151,8 +206,11 @@ internal fun BoxScope.FloatingTools(
     bottomInset: Dp,
     viewportWidth: Dp,
     viewportHeight: Dp,
+    /** Told where the open pen bar is drawn, in the root's pixels, and null once it is not. */
+    onBar: (Rect?) -> Unit = {},
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
+    val barPlace by rememberUpdatedState(onBar)
     // The pen bar takes the button's place on its edge; the tool bar opens beside the button.
     val penOpen = penAllowed && state.b("r.pen.on") && state.penExpanded() && state.penDock() in listOf("left", "right")
     // Where the page takes ink the button is the pen's, and the shortcuts wait behind the pen bar's "more".
@@ -169,6 +227,10 @@ internal fun BoxScope.FloatingTools(
     val upper = savedY < .5f
     // Where the button was last laid out, so a drag starts from it and ends as a saved fraction.
     val geometry = remember { IntArray(4) }
+    DisposableEffect(penOpen) {
+        if (!penOpen) barPlace(null)
+        onDispose { barPlace(null) }
+    }
     var drag by remember(right, savedY) { mutableStateOf<Offset?>(null) }
     Layout(
         content = {
@@ -220,7 +282,7 @@ internal fun BoxScope.FloatingTools(
             val sphereTop = (area - SphereSize) * savedY
             val room = if (upper) area - sphereTop - SphereSize else sphereTop
             if (penOpen) {
-                PenBar(state, Modifier.padding(vertical = 0.dp), maxWidth = viewportWidth, maxHeight = room + BarEdge * 2,
+                PenBar(state, Modifier.onGloballyPositioned { barPlace(it.boundsInRoot()) }, maxWidth = viewportWidth, maxHeight = room + BarEdge * 2,
                     anchoredEnd = !upper)
             } else if (open) {
                 // The fold button sits where the bar meets the pen button.
@@ -257,7 +319,11 @@ internal fun BoxScope.FloatingTools(
                 val edge = BarEdge.roundToPx()
                 val half = (BarThickness / 2).roundToPx()
                 val centre = sx + sphere.width / 2
-                val bx = if (right) centre + half + edge - bar.width else centre - half - edge
+                // On a narrow screen the button stands closer to the edge than half a bar: the bar
+                // then keeps wholly on the screen, its outline included, rather than centred and cut.
+                val margin = 2.dp.roundToPx()
+                val bx = (if (right) centre + half + edge - bar.width else centre - half - edge)
+                    .coerceIn(margin - edge, (constraints.maxWidth - bar.width + edge - margin).coerceAtLeast(margin - edge))
                 val by = (if (upperHalf) sy + sphere.height - edge else sy - bar.height + edge)
                     .coerceIn(0, (constraints.maxHeight - bar.height).coerceAtLeast(0))
                 bar.place(bx, by)
@@ -459,12 +525,16 @@ private fun PenStrip(
     }
     val shown = when {
         !compact -> entries
-        showAll -> entries + toggle
-        else -> frequent + toggle
+        showAll -> entries
+        else -> frequent
     }
     // The pens keep their order whichever way the bar opens; only the pinned buttons follow the pen button.
     val items: @Composable () -> Unit = { shown.forEach { it() } }
     val ends: @Composable () -> Unit = { (if (reversed) pinned.asReversed() else pinned).forEach { it() } }
+    // The button that brings the rest of the tools keeps its place after the last of them, but
+    // no longer scrolls with them: scrolled away, there was no way left to fold them again.
+    val rest: @Composable () -> Unit = { if (compact) toggle() }
+    val cellEnds = remember { mutableStateOf(emptyList<Int>()) }
     if (vertical) {
         Column(
             container.width(BarThickness).heightIn(max = maxLength)
@@ -475,11 +545,10 @@ private fun PenStrip(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (!reversed) ends()
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) { items() }
+            Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(rememberScrollState())) {
+                BarCells(true, cellEnds, items)
+            }
+            rest()
             if (reversed) ends()
         }
     } else {
@@ -489,11 +558,10 @@ private fun PenStrip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!reversed) ends()
-            Row(
-                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { items() }
+            Box(Modifier.weight(1f, fill = false).endsOnWholeCell(false, cellEnds).horizontalScroll(rememberScrollState())) {
+                BarCells(false, cellEnds, items)
+            }
+            rest()
             if (reversed) ends()
         }
     }
@@ -555,11 +623,15 @@ fun NotePenBar(
     LaunchedEffect(panel) { onPanelChanged?.invoke(panel) }
     val tool = state.s("r.pen.tool")
     val strip: @Composable () -> Unit = {
-        val items: @Composable () -> Unit = {
+        // Select and Text stay put at the bar's head while the pens scroll: on a short bar they
+        // are the two tools that must never be out of sight.
+        val pinnedHead: @Composable () -> Unit = {
             if (head != null) {
                 head()
                 PenBarDivider(vertical)
             }
+        }
+        val items: @Composable () -> Unit = {
             val noteSlots = state.penSlotCount()
             for (index in 0 until noteSlots) {
                 PenSlotButton(state, index, inHand = penInHand) {
@@ -610,6 +682,7 @@ fun NotePenBar(
                 ) { Icon("close", Modifier.size(BarItem * 26 / 48), Ink) }
             }
         }
+        val cellEnds = remember { mutableStateOf(emptyList<Int>()) }
         val container = barModifier
             .registerOverlayBounds("notePenBar")
             .clip(BarShape)
@@ -622,15 +695,19 @@ fun NotePenBar(
         if (vertical) {
             Column(container.width(BarThickness).padding(vertical = BarItemGap),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) { items() }
+                pinnedHead()
+                Box(Modifier.weight(1f, fill = false).endsOnWholeCell(true, cellEnds).verticalScroll(rememberScrollState())) {
+                    BarCells(true, cellEnds, items)
+                }
                 close()
             }
         } else {
             Row(container.height(BarThickness).padding(horizontal = BarItemGap),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) { items() }
+                pinnedHead()
+                Box(Modifier.weight(1f, fill = false).endsOnWholeCell(false, cellEnds).horizontalScroll(rememberScrollState())) {
+                    BarCells(false, cellEnds, items)
+                }
                 close()
             }
         }

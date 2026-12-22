@@ -119,6 +119,7 @@
     <string name="scrap_menu">Menu</string>
     <string name="scrap_menu_pages">Pages</string>
     <string name="scrap_paper">Paper</string>
+    <string name="scrap_paper_all">All papers</string>
     <string name="scrap_beside_linked">Its book</string>
     <string name="scrap_beside_notebook">Another notebook</string>
     <string name="scrap_beside_notebook_search">Search notebooks</string>

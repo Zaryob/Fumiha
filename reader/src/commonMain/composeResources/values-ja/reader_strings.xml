@@ -319,6 +319,7 @@
     <string name="reader_shortcut_next_quote">次の引用</string>
     <string name="reader_columns_auto_one_page">1ページ（自動）</string>
     <string name="reader_frame_chapters">章</string>
+    <string name="reader_columns_when_wide">2段組は、ページの幅が十分なときに表示されます。</string>
     <string name="reader_frame_notes">メモとハイライト（%1$d）</string>
     <string name="reader_frame_open_books">開いている本</string>
     <string name="reader_frame_reading_now">閲覧中</string>

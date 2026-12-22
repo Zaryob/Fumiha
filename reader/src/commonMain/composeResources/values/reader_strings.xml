@@ -323,6 +323,7 @@
     <string name="reader_shortcut_next_quote">Next quote</string>
     <string name="reader_columns_auto_one_page">One page (auto)</string>
     <string name="reader_frame_chapters">Chapters</string>
+    <string name="reader_columns_when_wide">Two columns show when the page is wide enough.</string>
     <string name="reader_frame_notes">Notes and highlights (%1$d)</string>
     <string name="reader_frame_open_books">Open books</string>
     <string name="reader_frame_reading_now">reading</string>

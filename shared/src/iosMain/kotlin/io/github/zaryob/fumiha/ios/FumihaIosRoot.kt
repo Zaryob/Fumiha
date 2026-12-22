@@ -20,6 +20,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import io.github.zaryob.fumiha.core.ui.tr
+import io.github.zaryob.fumiha.core.ui.bottomRule
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -40,6 +43,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -1565,7 +1569,8 @@ internal data class PageText(
 )
 
 /** The page of [reader]'s book as a piece of the screen: the one place either of two books side by side is drawn from. */
-private fun iosBookPage(reader: FumihaIosController): @Composable (Modifier) -> Unit = { mod -> IosBookPage(reader, mod) }
+private fun iosBookPage(reader: FumihaIosController): @Composable (Modifier) -> Unit =
+    movableContentOf { mod: Modifier -> IosBookPage(reader, mod) }
 
 /** One book's page, drawn from its own reader: its document, its marks and its place. */
 @Composable
@@ -1696,12 +1701,16 @@ private fun FumihaIosAppRoot(
             ) {
                 when (state.s("screen")) {
                     "reader", "zones", "qbset" -> {
-                        // Each book's page is drawn by its own reader, from one place in the code:
-                        // touched or not, a page is never made a second time.
+                        // Each book's page is drawn by its own reader and goes with it wherever the
+                        // layout puts it: alone, in a half, in the other half or under another menu.
+                        // The page's view, and the chapter laid out in it, is never made a second
+                        // time, so a pane whose book is open does not stand empty while it loads again.
                         val second = controller.beside
                         val other = second?.let { if (controller.besideFront) controller else it }
-                        val frontPage = remember(front) { iosBookPage(front) }
-                        val otherPage = remember(other) { other?.let(::iosBookPage) }
+                        val firstPage = remember(controller) { iosBookPage(controller) }
+                        val secondPage = remember(second) { second?.let(::iosBookPage) }
+                        val frontPage = if (front === controller) firstPage else secondPage ?: firstPage
+                        val otherPage = if (other == null) null else if (other === controller) firstPage else secondPage
                         PrototypeReader(
                             state = state,
                             modifier = Modifier.fillMaxSize(),
@@ -2174,10 +2183,22 @@ private fun PdfThumbnailGrid(
         }
     }
 
+    Column(modifier.fillMaxSize().background(PaperTint)) {
+    // The way back to the page the grid was opened from; choosing a page was the only way out of it.
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Paper).bottomRule(1.dp)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { dispatch("previewJump:$currentPage") }
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("‹", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+        Text(tr("Geri"), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
-        modifier = modifier.fillMaxSize().background(PaperTint),
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2219,6 +2240,7 @@ private fun PdfThumbnailGrid(
                 )
             }
         }
+    }
     }
 }
 

@@ -581,12 +581,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             counts[entry.notebookId, default: 0] += 1
         }
 
+        // A notebook made on its own that a book has since used is that book's too: the book
+        // remembers it, and the notebook names the book as the one it belongs to.
+        var rememberedBook: [String: Int32] = [:]
+        for uiId in bookById.keys.sorted() {
+            guard let book = bookById[uiId], let notebook = defaults.string(forKey: bookNotebookKey(book)),
+                  rememberedBook[notebook] == nil else { continue }
+            rememberedBook[notebook] = uiId
+        }
         var byBook: [String: String] = [:]
         func makeSnapshot(_ row: CatalogStudyNotebook) -> IosStudyNotebookSnapshot {
-            let bookUiId: Int32 = row.bookId.flatMap { idByBookKey[$0] } ?? 0
+            let ownBook: Int32 = row.bookId.flatMap { idByBookKey[$0] } ?? 0
+            let bookUiId: Int32 = ownBook > 0 ? ownBook : (rememberedBook[row.id] ?? 0)
             let bookTitle = bookUiId > 0 ? (bookById[bookUiId]?.title ?? "") : ""
-            if row.deletedAt == 0 && bookUiId > 0 && byBook["\(bookUiId)"] == nil {
-                byBook["\(bookUiId)"] = row.id
+            if row.deletedAt == 0 && ownBook > 0 && byBook["\(ownBook)"] == nil {
+                byBook["\(ownBook)"] = row.id
             }
             return IosStudyNotebookSnapshot(
                 id: row.id,
@@ -1588,7 +1597,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return pdfView
     }
 
-    private func updateComparisonPageViewOnMain(view: UIView, bookId: Int32, page: Int32, background: String) {
+    private func updateComparisonPageViewOnMain(view: UIView, bookId: Int32, page: Int32, background: String, attempt: Int = 0) {
         guard let pdfView = view as? PDFView else { return }
         comparisonPdfView = pdfView
         pdfView.backgroundColor = switch background {
@@ -1597,8 +1606,23 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         default: UIColor(red: 0.97, green: 0.96, blue: 0.93, alpha: 1)
         }
 
-        guard !pdfView.bounds.isEmpty, bookId > 0, bookId == comparisonBookUiId,
-              let doc = comparisonPdfDocument else { return }
+        guard bookId > 0, bookId == comparisonBookUiId, let doc = comparisonPdfDocument else { return }
+        if pdfView.bounds.isEmpty {
+            // The view is told its page before it has been given a place on the screen. It has no
+            // room to show one yet, and nothing told it again: the second page stood empty until
+            // the first turn. It is told again once it has been laid out.
+            guard attempt < 20 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak pdfView] in
+                guard let self, let pdfView, pdfView === self.comparisonPdfView else { return }
+                let now = self.controller.currentState()
+                guard now.i(path: "r.compare.book", default: 0) == bookId else { return }
+                self.updateComparisonPageViewOnMain(
+                    view: pdfView, bookId: bookId, page: now.i(path: "r.compare.page", default: page),
+                    background: background, attempt: attempt + 1
+                )
+            }
+            return
+        }
         if pdfView.document !== doc {
             pdfView.document = doc
         }
@@ -2188,6 +2212,21 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let total = max(1, Int(state.document.pages))
             let targetPage = total <= 1 ? 1 : max(1, min(total, Int((Double(pct) / 100.0 * Double(total - 1)).rounded()) + 1))
             controller.reduceAction(action: "jump:\(targetPage)")
+            // A place sought on the progress rail is a jump like any other.
+            rememberSeek(from: state)
+            controller.reduceAction(action: "set:r.goto:false")
+            controller.reduceAction(action: "set:r.menu:false")
+            persistAndSyncReaderState()
+            return true
+
+        case "epubPage":
+            // A typed page number names its page itself. Sent as a share of the book and read
+            // back as a place on the rail, the last page typed opened the one before it.
+            let total = max(1, Int(state.document.pages))
+            let targetPage = max(1, min(total, Int(payload) ?? 1))
+            controller.reduceAction(action: "jump:\(targetPage)")
+            lastSeekAt = 0
+            rememberJump(from: state)
             controller.reduceAction(action: "set:r.goto:false")
             controller.reduceAction(action: "set:r.menu:false")
             persistAndSyncReaderState()
@@ -2216,6 +2255,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if payload.hasPrefix("q.text:") || payload.hasPrefix("q.tab:") {
                 controller.reduceAction(action: action)
                 refreshLibrarySearchResults(state: controller.currentState())
+                return true
+            }
+            // The progress rail of a book of pages sets the page itself: that is a jump too.
+            if payload.hasPrefix("r.page:") {
+                controller.reduceAction(action: action)
+                rememberSeek(from: state)
                 return true
             }
             // An old shortcut may still name the removed drawing split; it opens the notebook.
@@ -2607,6 +2652,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     // MARK: - Actions
 
     private func openBook(uiId: Int32, initialPage: Int? = nil) {
+        lastSeekAt = 0
         // One book is never open in both readers: asked of the reader that does not hold it, the
         // side book closes and the first reader shows the book alone.
         if let first = besideOf, first.activeBookUiId == uiId {
@@ -3613,8 +3659,25 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         ]))
     }
 
+    /// The steps of one drag along the progress rail count as one jump: "Go back" returns to the
+    /// page the drag began on, not to the step before its last.
+    private func rememberSeek(from before: UiState) {
+        // A step that moved nothing is no part of a drag: counted as one, it kept the next real
+        // step from being remembered.
+        guard controller.currentState().i(path: "r.page", default: 1) != before.i(path: "r.page", default: 1) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let sameDrag = now - lastSeekAt < Self.seekSettle
+        lastSeekAt = now
+        if !sameDrag { rememberJump(from: before) }
+    }
+
+    private var lastSeekAt: TimeInterval = 0
+    private static let seekSettle: TimeInterval = 4
+
     /// "Go back" was taken, so there is nowhere else to go back to until another jump.
     private func forgetJump() {
+        // A drag begun right after going back is a new jump, not more of the one just undone.
+        lastSeekAt = 0
         let now = controller.currentState()
         guard now.b(path: "r.canReturn", default: false) else { return }
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: now, updates: [
@@ -3870,7 +3933,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                 "r.split": "other",
                 "r.menu": sidePageMenuStays(state),
-                "r.pen.on": false,
+                "r.pen.on": penStaysBesideAnother(state),
             ]))
             return true
 
@@ -3892,6 +3955,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     /// Opens [book] beside the one being read, in a reader of its own.
     private func openBeside(id: Int32, book: Book, state: UiState) {
         let menu = sidePageMenuStays(state)
+        let pen = penStaysBesideAnother(state)
         closeComparison(state: state)
         let reader = FumihaIosBridge(store: store, defaults: defaults, besideOf: self)
         besideBridge = reader
@@ -3899,7 +3963,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
             "r.split": "doc",
             "r.menu": menu,
-            "r.pen.on": false,
+            "r.pen.on": pen,
             "r.compare.reader": true,
             "r.compare.book": id,
             "r.compare.title": book.title,
@@ -3908,6 +3972,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         // What the second book opened with is its look as it found it; only what is changed on it from here is saved.
         reader.persistPreferences()
         countTouchedBookOnly()
+    }
+
+    /// A page that is put beside the book for the first time closes the pen, as it changes what
+    /// the pen would write on. Choosing another book for a side that already stands does not: the
+    /// pen bar was opened to stay, and stays through the change.
+    private func penStaysBesideAnother(_ state: UiState) -> Bool {
+        state.b(path: "r.pen.on", default: false) && ["doc", "other"].contains(state.s(path: "r.split", default: ""))
     }
 
     /// The book this reader has open is wanted alone: the one beside it goes, and the book turns to [page].

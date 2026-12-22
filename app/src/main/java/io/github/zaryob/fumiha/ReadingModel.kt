@@ -1299,9 +1299,17 @@ internal class ReadingModel(
         open(book, id, onOpened = then?.let { action -> { dispatch(action) } })
     }
 
+    /**
+     * A page that is put beside the book for the first time closes the pen, as it changes what the
+     * pen would write on. Choosing another book for a side that already stands does not: the pen
+     * bar was opened to stay, and stays through the change.
+     */
+    private fun penStaysBesideAnother(): Boolean = state.b("r.pen.on") && state.s("r.split") in listOf("doc", "other")
+
     private fun openBeside(id: Int) {
         val book = book(id) ?: return
         val menu = sidePageMenuStays()
+        val pen = penStaysBesideAnother()
         closeComparison()
         val reader = ReadingModel(getApplication(), SavedStateHandle(), this)
         reader.state = reader.state.update(
@@ -1314,7 +1322,7 @@ internal class ReadingModel(
         beside = reader
         besideTouched = false
         state = state.update(
-            "r.split" to "doc", "r.menu" to menu, "r.pen.on" to false,
+            "r.split" to "doc", "r.menu" to menu, "r.pen.on" to pen,
             "r.compare" to mapOf("reader" to true, "book" to id, "title" to book.title),
         )
         reader.openDeepLink(book.id, null)
@@ -1511,6 +1519,10 @@ internal class ReadingModel(
                     "menu", "goto", "toc" -> reduce("zact:$zone")
                 }
             }
+            // A typed page of a flowing book is sought by the share of the book it begins at, as ever.
+            "epubPage" -> navigate(
+                "epubSeek:${io.github.zaryob.fumiha.reader.typedPageShare(action.substringAfter(':').toIntOrNull() ?: 1, state.document.pages)}",
+            )
             "turn", "jump", "ch", "backpos", "forwardpos", "bookmarkGo", "epubSeek" -> navigate(action)
             "bookMap" -> showBookMap()
             "closeBookMap" -> bookMap = null
@@ -1779,8 +1791,9 @@ internal class ReadingModel(
 
                 "choose" -> {
                     val menu = sidePageMenuStays()
+                    val pen = penStaysBesideAnother()
                     closeComparison()
-                    state = state.update("r.split" to "other", "r.menu" to menu, "r.pen.on" to false)
+                    state = state.update("r.split" to "other", "r.menu" to menu, "r.pen.on" to pen)
                 }
                 "close" -> closeComparison()
                 else -> payload.toIntOrNull()?.let(::openComparison)
@@ -2258,6 +2271,36 @@ internal class ReadingModel(
         if (epubScreen?.first != document.current) refreshEpubSheet()
         // The chapter was not there to answer when its place was first reported; now it is.
         if (epubScreen?.second == null) document.current?.let { askEpubScreen(document, it) }
+    }
+
+    private var epubBlankGuard: Job? = null
+
+    /**
+     * A chapter has loaded. One that still cannot say how many screens it holds has been given no
+     * room or has not been drawn: its page stands empty under the handwriting, with no count in
+     * the status line, and stayed so until it was touched. It is asked again a few times, and each
+     * time it has no answer [redraw] has its view measured and drawn anew.
+     */
+    fun guardEpubFirstPage(document: EpubDocument, redraw: () -> Unit) {
+        if (this.document !== document) return
+        epubBlankGuard?.cancel()
+        epubBlankGuard = viewModelScope.launch {
+            repeat(EPUB_BLANK_ATTEMPTS) {
+                delay(EPUB_BLANK_WAIT_MS)
+                if (this@ReadingModel.document !== document) return@launch
+                // A pane taken away meanwhile has no view to ask or to draw again.
+                val view = epubNavigator ?: return@launch
+                val screens = withTimeoutOrNull(1_500) { view.screens(document.vertical, measured = true) }
+                if (this@ReadingModel.document !== document || epubNavigator !== view) return@launch
+                if (screens != null) {
+                    // The page answers: the status line takes its count if it has none yet.
+                    if (state.i("r.parts") == 0) onEpubPageChanged(document)
+                    return@launch
+                }
+                android.util.Log.w("Fumiha", "EPUB chapter loaded without a page to measure; drawing it again")
+                redraw()
+            }
+        }
     }
 
     /**
@@ -8226,6 +8269,10 @@ private const val NOTEBOOK_OF_BOOK = "notes.book."
 
 /** Moves of the progress rail closer together than this are one drag, and one step back. */
 private const val SEEK_SETTLE_MS = 4_000L
+
+/** How often, and how long apart, a loaded chapter that shows no page is asked again and redrawn. */
+private const val EPUB_BLANK_ATTEMPTS = 6
+private const val EPUB_BLANK_WAIT_MS = 500L
 
 /** How long a page paper is spared after it is made, while its notebook may not be stored yet. */
 private const val PAGE_PAPER_GRACE_MS = 60 * 60 * 1000L

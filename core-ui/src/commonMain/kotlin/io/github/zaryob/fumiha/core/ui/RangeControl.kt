@@ -217,22 +217,38 @@ fun BlackSlider(
                     }
                     var next = at(down.position.x)
                     var finished = false
+                    // A finger that sets off up or down is scrolling the list the slider stands in:
+                    // the slider lets it go without ever having shown another value. The value
+                    // moves once the finger has gone sideways, or is set where a still finger lifts.
+                    var taken = false
+                    var shown = false
+                    val slop = viewConfiguration.touchSlop
                     down.consume()
-                    update(next)
                     try {
                         do {
                             val pointer = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (pointer.isConsumed) break
-                            next = at(pointer.position.x)
-                            pointer.consume()
+                            if (!taken && pointer.pressed) {
+                                val moved = pointer.position - down.position
+                                if (abs(moved.y) > slop && abs(moved.y) > abs(moved.x)) break
+                                if (abs(moved.x) > slop) taken = true
+                            }
+                            if (taken || !pointer.pressed) {
+                                next = at(pointer.position.x)
+                                pointer.consume()
+                            }
                             if (!pointer.pressed) {
                                 finished = true
                                 break
                             }
-                            update(next)
+                            if (taken) {
+                                shown = true
+                                update(next)
+                            }
                         } while (true)
                     } finally {
-                        commit(next.takeIf { finished })
+                        // A touch let go to the list showed nothing, so there is nothing to take back.
+                        if (finished || shown) commit(next.takeIf { finished })
                     }
                 }
             },

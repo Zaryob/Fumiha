@@ -127,6 +127,7 @@ import io.github.zaryob.fumiha.core.ui.PaperLift
 import io.github.zaryob.fumiha.core.ui.PaperTint
 import io.github.zaryob.fumiha.core.ui.PillShape
 import io.github.zaryob.fumiha.core.ui.Segment
+import io.github.zaryob.fumiha.core.ui.LocalEInk
 import io.github.zaryob.fumiha.core.ui.SheetTopShape
 import io.github.zaryob.fumiha.core.ui.T
 import io.github.zaryob.fumiha.core.ui.Toggle
@@ -249,7 +250,10 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     val moreSub = state.s("r.more")
     // A low screen shows either the page or the panel: half of each was too little of both.
     val low = LocalWindowLayout.current.isShortWindow
-    val bodyMax = (if (low) viewportHeight - 56.dp - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
+    // Beside the reader's one bar there is no top bar over the page to keep clear of: the menu
+    // may take the page's whole height, so a short list is whole and a long one shows the most of itself.
+    val topBar = if (LocalWindowLayout.current.usesSideBar && !LocalEInk.current) 0.dp else 56.dp
+    val bodyMax = (if (low) viewportHeight - topBar - 70.dp else viewportHeight * .55f - 64.dp).coerceAtLeast(110.dp)
     val tocHeight = (viewportHeight * .44f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax)
     Column(
         modifier
@@ -1088,10 +1092,7 @@ internal fun RowScope.InlinePageBox(
     val submit = {
         // The page the reader is already on is no jump: nothing moves, and there is no way back to offer.
         text.text.toIntOrNull()?.coerceIn(1, maxPage)?.takeIf { it != page }?.let { target ->
-            // A flowing book is sought by how far through it the place lies; a book of pages by the page.
-            if (go != null) go(target)
-            else if (epub) dispatch("epubSeek:${((target - 1) * 100.0 / maxPage).roundToInt().coerceIn(0, 100)}")
-            else dispatch("jump:$target")
+            if (go != null) go(target) else dispatch(typedPageAction(target, flowing = epub))
         }
         focus.clearFocus()
         onDone()
@@ -1260,8 +1261,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contents(state: UiSta
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         // Three lists in one place, each a way to somewhere in the book.
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IndexTab(stringResource(Res.string.reader_frame_chapters), "toc", toc)
-            IndexTab(stringResource(Res.string.reader_bookmarks, bookmarks.size), "bm", toc)
+            // The two short names stand whole on a line each; the long one takes what is left of
+            // the row, on as many lines as it needs, so its count is never cut off.
+            IndexTab(stringResource(Res.string.reader_frame_chapters), "toc", toc, whole = true)
+            IndexTab(stringResource(Res.string.reader_bookmarks, bookmarks.size), "bm", toc, whole = true)
             IndexTab(stringResource(Res.string.reader_frame_notes, allNoteEntries.size), "notes", toc)
         }
         if (state.b("r.searchSupported")) B("search", "Kitapta ara", "set:r.toc:find", io = true)
@@ -1589,9 +1592,11 @@ internal fun EntryRow(
                 )
             }
         }
-        Text(snippet, Modifier.weight(1f), color = Ink, fontSize = 15.sp,
+        // A name too long for the line goes on to a second one; a search result keeps to one,
+        // cut so that the word found is in it.
+        Text(snippet, Modifier.weight(1f), color = Ink, fontSize = 15.sp, lineHeight = 19.sp,
             fontWeight = if (selected) FontWeight.Bold else if (indent > 0) FontWeight.Normal else FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+            maxLines = if (match.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis)
         if (handwriting != null) InkSnippetView(handwriting)
         // What stands at the end may not crowd out the words it belongs to.
         Text(detail, Modifier.widthIn(max = 190.dp), color = InkSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium,
@@ -1830,6 +1835,15 @@ private fun LiveTextLayoutControls(state: UiState) {
     ReaderControl(state, "r.f.weight", "Kalınlık", 300.0, 800.0, 100.0)
     LabeledSegment(state, "Hizalama", "r.a.align", "auto" to "Otomatik", "left" to "Sola", "justify" to "İki yana")
     LabeledSegment(state, "Sütun", "r.a.cols", "auto" to epubAutoColumnsLabel(), "1" to "Tek", "2" to "Çift")
+    // Two columns need a page that is wide enough and wider than it is tall. The choice is kept
+    // for when it is; chosen where the page is not, it changes nothing yet, and says so instead
+    // of seeming broken.
+    val window = LocalWindowLayout.current
+    val wideEnough = window.widthDp > window.heightDp && window.widthDp >= io.github.zaryob.fumiha.core.ui.TWO_PAGE_MIN_WIDTH_DP &&
+        window.smallestWidthDp >= TWO_COLUMN_SCREEN_DP && state.s("r.split").isEmpty()
+    if (state.catalog != null && state.s("r.a.cols") == "2" && !wideEnough) {
+        Caption(stringResource(Res.string.reader_columns_when_wide))
+    }
     if (state.b("r.flowChoice")) {
         LabeledSegment(state, "Metin yönü", "r.flow", "auto" to "Otomatik", "vertical" to "Dikey", "horizontal" to "Yatay")
         Option("Furigana'yı gizle", Modifier.fillMaxWidth()) { Toggle("r.a.noruby", state.b("r.a.noruby")) }
@@ -1843,6 +1857,9 @@ private fun LiveTextLayoutControls(state: UiState) {
             "UTF-8" to "UTF-8", "Windows-1254" to "Windows-1254", "ISO-8859-9" to "ISO-8859-9")
     }
 }
+
+/** The narrow side of the smallest screen that sets a flowing book in two columns when it lies wide. */
+private const val TWO_COLUMN_SCREEN_DP = 600
 
 /** Which books the look applies to, kept with the themes: a theme is what gets made the default or reset. */
 @Composable
@@ -2334,11 +2351,15 @@ internal fun ContentsSheet(state: UiState, book: DemoBook, modifier: Modifier, e
 
 /** One of the index's lists by name; the open one is underlined. */
 @Composable
-private fun RowScope.IndexTab(label: String, key: String, current: String) {
+private fun RowScope.IndexTab(
+    label: String, key: String, current: String,
+    /** A short name that keeps its own width and one line; the others share what is left. */
+    whole: Boolean = false,
+) {
     val active = key == current || (key == "toc" && current.isEmpty())
     Box(
         Modifier
-            .weight(1f, fill = false)
+            .then(if (whole) Modifier else Modifier.weight(1f, fill = false))
             .heightIn(min = 44.dp)
             .semantics { selected = active }
             .action("set:r.toc:$key", role = Role.Tab)
@@ -2352,7 +2373,8 @@ private fun RowScope.IndexTab(label: String, key: String, current: String) {
             lineHeight = 17.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
             textDecoration = if (active) TextDecoration.Underline else null,
-            maxLines = 2,
+            maxLines = if (whole) 1 else 3,
+            softWrap = !whole,
             textAlign = TextAlign.Center,
         )
     }

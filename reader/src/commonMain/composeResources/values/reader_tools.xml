@@ -191,6 +191,7 @@
     <string name="tools_export_open_file">Open file</string>
     <string name="tools_export_saved_named">%1$s saved</string>
     <string name="tools_speech_single">One sentence</string>
+    <string name="tools_speech_single_short">Sentence</string>
     <string name="tools_speech_page">Page</string>
     <string name="reader_single_previous">Previous sentence</string>
     <string name="reader_single_next">Next sentence</string>

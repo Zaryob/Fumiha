@@ -7,6 +7,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -229,15 +232,31 @@ internal fun PaneStatus(
     sidePadding: Dp = 16.dp,
     /** The paper under the row; a page that has paper of its own keeps it. */
     ground: Color = state.pagePaper(),
+    /**
+     * Where the reader's own pen bar is drawn, in the root's pixels, when it is. A row the bar
+     * really lies over keeps what it says clear of it; any other row is as it always was.
+     */
+    clearOf: androidx.compose.ui.geometry.Rect? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val ink = state.pageInkColor()
+    var own by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val row = own
+    // Lying over the row means covering most of its height: a bar that ends at the row's edge does not.
+    val over = clearOf?.takeIf {
+        row != null && minOf(it.bottom, row.bottom) - maxOf(it.top, row.top) > row.height / 2 && it.left < row.right && it.right > row.left
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val clearLeft = if (over != null && row != null && over.center.x < row.center.x) with(density) { (over.right - row.left).coerceAtLeast(0f).toDp() } else 0.dp
+    val clearRight = if (over != null && row != null && over.center.x >= row.center.x) with(density) { (row.right - over.left).coerceAtLeast(0f).toDp() } else 0.dp
     MirroredRow(
         modifier
+            .then(if (clearOf != null) Modifier.onGloballyPositioned { own = it.boundsInRoot() } else Modifier)
             .fillMaxWidth()
             .height(PaneStatusHeight + corner)
             .background(ground)
             .drawBehind { paneStatusRule(marked, ink) }
+            .absolutePadding(left = clearLeft, right = clearRight)
             .padding(start = sidePadding, end = sidePadding, bottom = corner)
             .semantics { if (marked) selected = true },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -277,6 +296,8 @@ internal fun SidePage(
     comparisonContent: (@Composable (Modifier) -> Unit)?,
     /** Room kept at the head of the page for the divider's handle, where the page is the lower of two. */
     headRoom: Dp = 0.dp,
+    /** Where the reader's own pen bar is drawn, for the status row it may lie over (see [PaneStatus]). */
+    clearOf: androidx.compose.ui.geometry.Rect? = null,
 ) {
     val kind = state.sideKind()
     Box(
@@ -297,14 +318,14 @@ internal fun SidePage(
         if (ownStatus) {
             val place = Modifier.align(Alignment.BottomCenter)
             when (kind) {
-                "doc" -> PaneStatus(state, place.action("sideMenu").testTag("side-status"), marked = state.menuOnSide(), corner = corner) {
+                "doc" -> PaneStatus(state, place.action("sideMenu").testTag("side-status"), marked = state.menuOnSide(), corner = corner, clearOf = clearOf) {
                     PaneStatusText(state, state.s("r.compare.title"), fill = true)
                     if (state.sideHasPages()) {
                         PaneStatusText(state, stringResource(Res.string.reader_side_page_of, state.i("r.compare.page", 1),
                             state.i("r.compare.total")), fill = false, tag = "side-page-indicator")
                     }
                 }
-                "other" -> PaneStatus(state, place, corner = corner) {
+                "other" -> PaneStatus(state, place, corner = corner, clearOf = clearOf) {
                     PaneStatusText(state, stringResource(Res.string.reader_side_other), fill = true)
                 }
                 "translate" -> TranslationStatus(state, place, corner)

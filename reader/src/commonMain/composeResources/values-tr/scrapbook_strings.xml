@@ -119,6 +119,7 @@
     <string name="scrap_menu">Menü</string>
     <string name="scrap_menu_pages">Sayfalar</string>
     <string name="scrap_paper">Kâğıt</string>
+    <string name="scrap_paper_all">Tüm kâğıtlar</string>
     <string name="scrap_beside_linked">Bağlı kitap</string>
     <string name="scrap_beside_notebook">Başka defter</string>
     <string name="scrap_beside_notebook_search">Defter ara</string>

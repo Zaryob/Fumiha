@@ -2517,6 +2517,14 @@ class ReadingActivity : FragmentActivity() {
                             // until the first page is laid out, and that must not be seen.
                             BookOpening.pageShown(bookId)
                             settleEpubMarks(model)
+                            // No path may leave the page empty until it is touched.
+                            model.guardEpubFirstPage(document) {
+                                for (chapter in epubChapterViews(host, "to draw a loaded chapter again")) {
+                                    chapter.requestLayout()
+                                    chapter.invalidate()
+                                }
+                                fitEpubPagesToView(host)
+                            }
                         },
                     )
                 } catch (error: Exception) {

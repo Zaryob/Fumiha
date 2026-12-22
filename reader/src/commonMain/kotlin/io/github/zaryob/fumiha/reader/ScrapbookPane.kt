@@ -632,8 +632,10 @@ private fun NotebookPagePen(
                     },
                 active = book.penBarOpen || book.mode == "pen",
             ) {
-                if (book.penBarOpen) book.penBarOpen = false
-                else {
+                if (book.penBarOpen) {
+                    book.selection = emptySet()
+                    book.penBarOpen = false
+                } else {
                     take("pen")
                     book.penBarOpen = true
                 }
@@ -692,6 +694,8 @@ private fun NotebookPagePen(
                 },
                 onClose = {
                     take("select")
+                    // What was picked was picked for the bar's tools: it is let go with the bar.
+                    book.selection = emptySet()
                     book.penBarOpen = false
                 },
                 penInHand = book.mode == "pen",
@@ -982,8 +986,12 @@ private fun ScrapSheet(
     // that the pen has just written in the notebook.
     val penLink = LocalNotebookPen.current
     var boxTop by remember { mutableStateOf(0f) }
+    var boxBottom by remember { mutableStateOf(0f) }
     // The sheet lies in its place as a book's page does: fitted, and in the middle of what is left over.
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top; boxBottom = it.boundsInWindow().bottom },
+        contentAlignment = Alignment.Center,
+    ) {
         val density = LocalDensity.current
         val sheetUnitsWide = book.page.width
         val sheetUnitsHigh = book.page.height
@@ -1015,7 +1023,10 @@ private fun ScrapSheet(
         val sheetTop = if (tall) 0f else with(density) { (maxHeight.toPx() - sheetUnitsHigh * scale) / 2f }
         val lift = if (keyboard > 0 && editingItem != null && windowHeight > 0) {
             val itemBottom = boxTop + sheetTop + (editingItem.y + editingItem.h) * scale + with(density) { 24.dp.toPx() }
-            (itemBottom - (windowHeight - keyboard)).coerceAtLeast(0f)
+            // What is left of the sheet's own place ends above the keyboard, and where the page
+            // has a line or another page under it, above that: the box is kept clear of both.
+            val floor = minOf((windowHeight - keyboard).toFloat(), if (boxBottom > 0f) boxBottom else Float.MAX_VALUE)
+            (itemBottom - floor).coerceAtLeast(0f)
         } else 0f
         val drawStroke = rememberNotebookStrokeDrawer()
         Box(

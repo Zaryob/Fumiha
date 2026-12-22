@@ -445,7 +445,7 @@ private fun NotebookLookPage(state: UiState, sub: String, paper: String) {
         Segment(quickPapers.map { Choice(paperTemplateName(it), "nb:paper:$it", paper == it) }, modifier.testTag("notebook-paper"))
     }
     // Every other paper, one paper for the whole notebook, and the page turned on its side.
-    MenuListRow(stringResource(Res.string.scrap_paper_template), "nb:template", Modifier.testTag("scrapbook-template-button"),
+    MenuListRow(stringResource(Res.string.scrap_paper_all), "nb:template", Modifier.testTag("scrapbook-template-button"),
         trailing = "${paperTemplateName(paper)} ›")
     ScreenSection(state)
 }
