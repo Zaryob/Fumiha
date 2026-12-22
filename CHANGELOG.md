@@ -4,6 +4,22 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.2 — 2026-12-23
+
+- The reader's menu has four pages at the bottom: Contents, Appearance, Side by side and More. The top bar holds back, the title, Listen and Notebook. Screen settings (refresh, light, sleep timer) are in Appearance.
+- The round pen button opens the pen bar with one tap, and the bar stays open while writing.
+- Any book opens beside any other: EPUB, PDF and the other formats in any pairing. Each book keeps its own place, look, marks and handwriting; the menu belongs to the page touched last, and the status line splits at the divider.
+- "This book" shows two pages of one book: a PDF's next page beside it, turning together; an EPUB as two columns in landscape and upright on pages at least 960 dp wide.
+- The notebook uses the same frame: Pages, Appearance, Side by side and More, with only back and the name on top. Its pen bar starts with Select and Text.
+- A notebook opens beside another notebook. Each saves to itself.
+- The notebook sheet is centred in its pane.
+- With the pen bar open a finger writes on any page it touches; pages turn and menus open when the bar is closed. On BOOX only the stylus writes. On iPad the system's pencil-only setting is followed.
+- An EPUB page shows its handwriting however the page was reached, and in the frame its text appears in. A stroke written right after a page opens can be undone.
+- An EPUB lays itself out again after its pane changes width, so dragging the divider no longer leaves clipped text.
+- The pen bar stays open through a rotation, a resized window and a dragged divider.
+- iPhone: a page is no longer blank after choosing a side book, swapping the halves or turning the phone; a PDF's second page is drawn at once; the pen bar fits the screen; "Go back" follows a slider or a typed page number, and a typed page opens that page.
+- A slider moves only when the finger moves along it.
+
 ## v1.1.1 — 2026-12-22
 
 - Foldables: the book and notebook divider sits on the fold, a table posture shows the page above the fold and the read-aloud controls below, a phone folding in three stands three panes side by side, and a flip phone's cover shows the sentence being read.
