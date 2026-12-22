@@ -112,3 +112,7 @@ fun isInkSheetBreak(stroke: Any?): Boolean = io.github.zaryob.fumiha.ink.isInkSh
 fun joinInkSheets(shared: List<Any?>, own: List<Any?>): List<Any?> = io.github.zaryob.fumiha.ink.joinInkSheets(shared, own)
 
 fun splitInkSheets(joined: List<Any?>): Pair<List<Any?>, List<Any?>> = io.github.zaryob.fumiha.ink.splitInkSheets(joined)
+
+fun joinInkParts(parts: List<List<Any?>>): List<Any?> = io.github.zaryob.fumiha.ink.joinInkParts(parts)
+
+fun splitInkParts(joined: List<Any?>): List<List<Any?>> = io.github.zaryob.fumiha.ink.splitInkParts(joined)

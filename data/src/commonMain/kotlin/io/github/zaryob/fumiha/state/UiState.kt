@@ -106,6 +106,33 @@ fun epubInkSheet(layout: Int, position: Int, screen: Int? = null): Int =
 fun epubInkWaitingSheet(layout: Int, position: Int): Int =
     layout * EPUB_INK_LAYOUT_STRIDE + (EPUB_INK_TURNS + 1) * EPUB_INK_TURN_STRIDE + position.coerceIn(1, EPUB_INK_TURN_STRIDE - 1)
 
+/** Whether [sheet] is the one that stands in while a page has not said which screen it shows. */
+fun isEpubInkWaitingSheet(sheet: Int): Boolean =
+    kotlin.math.abs(sheet) % EPUB_INK_LAYOUT_STRIDE / EPUB_INK_TURN_STRIDE == EPUB_INK_TURNS + 1
+
+/**
+ * What a page shows before it has said which screen it is, as one joined list: the sheet its
+ * position [shared], which is every screen's; the screen's own sheet as far as it can be told
+ * ([guessed], null when it cannot); and last what is [written] meanwhile, which waits on the sheet
+ * that stands in. So the handwriting is there with the page, and only the writing waits.
+ */
+fun epubInkBeforeAnswer(shared: List<Any?>, guessed: List<Any?>?, written: List<Any?>): List<Any?> =
+    joinInkParts(listOfNotNull(shared, guessed, written))
+
+/**
+ * The same list back as the sheets it was joined of, each to be saved where it came from: the
+ * shared, the guessed own (null when none was shown) and the waiting. A list without a mark was
+ * cleared and written on anew: what was shown is gone, and all of it waits.
+ */
+fun epubInkAfterEdit(joined: List<Any?>, guessShown: Boolean): Triple<List<Any?>, List<Any?>?, List<Any?>> {
+    val parts = splitInkParts(joined)
+    return when {
+        parts.size == 1 -> Triple(emptyList(), emptyList<Any?>().takeIf { guessShown }, parts[0])
+        guessShown && parts.size >= 3 -> Triple(parts[0], parts[1], parts.drop(2).flatten())
+        else -> Triple(parts[0], emptyList<Any?>().takeIf { guessShown }, parts.drop(1).flatten())
+    }
+}
+
 /** The page, or the EPUB position, an ink sheet is shown under in lists and exports. */
 fun inkSheetPage(sheet: Int): Int = kotlin.math.abs(sheet) % EPUB_INK_LAYOUT_STRIDE % EPUB_INK_TURN_STRIDE
 
@@ -184,8 +211,11 @@ data class UiState internal constructor(
      * on the layout it is read in (see [EPUB_INK_LAYOUT_STRIDE]).
      */
     fun inkSheet(): Int = if (b("r.epub")) {
+        // The page a turn is bringing is drawn before the book says where it is: its sheet is
+        // named ahead ("r.inkAhead"), so its handwriting comes with its text and not after it.
         // A sheet of another position is left from before a chapter turn and is not this page's.
-        i("r.inkSheet").takeIf { it != 0 && inkSheetPage(it) == i("r.page") } ?: i("r.page")
+        i("r.inkAhead").takeIf { it != 0 }
+            ?: i("r.inkSheet").takeIf { it != 0 && inkSheetPage(it) == i("r.page") } ?: i("r.page")
     } else {
         i("r.page")
     }

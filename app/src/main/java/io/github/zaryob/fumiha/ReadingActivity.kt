@@ -2446,6 +2446,8 @@ class ReadingActivity : FragmentActivity() {
                         },
                         onPageLoaded = {
                             layEpubLines(model, document, host.id)
+                            // The chapter is there to answer now: which screen it shows is asked at once.
+                            model.onEpubPageChanged(document)
                             opening?.let(model::settleEpubPlace)
                             opening = null
                             // The cover over this view waits for this: the sheet under it is blank

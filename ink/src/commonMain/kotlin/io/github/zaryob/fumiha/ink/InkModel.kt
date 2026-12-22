@@ -118,6 +118,17 @@ fun isInkSheetBreak(stroke: Any?): Boolean = (stroke as? Map<*, *>)?.get("kind")
 /** The strokes of the [shared] sheet and of the screen's [own], as the one list the page shows and edits. */
 fun joinInkSheets(shared: List<Any?>, own: List<Any?>): List<Any?> = shared + inkSheetBreak + own
 
+/** Several sheets as one list, in order, with the mark between each two. */
+fun joinInkParts(parts: List<List<Any?>>): List<Any?> =
+    parts.drop(1).fold(parts.firstOrNull().orEmpty()) { joined, part -> joined + inkSheetBreak + part }
+
+/** A list joined of several sheets back as those sheets: one more than it has marks. */
+fun splitInkParts(joined: List<Any?>): List<List<Any?>> {
+    val parts = mutableListOf(mutableListOf<Any?>())
+    for (stroke in joined) if (isInkSheetBreak(stroke)) parts += mutableListOf<Any?>() else parts.last() += stroke
+    return parts
+}
+
 /**
  * A joined list back as its shared and its own strokes. A list without the mark was cleared and
  * written on anew, so all of it is the screen's own.

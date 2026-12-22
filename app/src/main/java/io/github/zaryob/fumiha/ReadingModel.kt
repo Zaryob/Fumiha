@@ -162,7 +162,10 @@ import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
 import io.github.zaryob.fumiha.state.epubInkWaitingSheet
+import io.github.zaryob.fumiha.state.epubInkAfterEdit
+import io.github.zaryob.fumiha.state.epubInkBeforeAnswer
 import io.github.zaryob.fumiha.state.epubInkSharedSheet
+import io.github.zaryob.fumiha.state.isEpubInkWaitingSheet
 import io.github.zaryob.fumiha.state.inkJoinedSheet
 import io.github.zaryob.fumiha.state.sameInk
 import io.github.zaryob.fumiha.state.inkPath
@@ -2217,7 +2220,11 @@ internal class ReadingModel(
             "r.progress" to progress,
             "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
             "r.inkSheet" to sheet,
+            // The book has said where it is: what was named ahead of it has done its work.
+            "r.inkAhead" to null,
         )
+        epubAheadEnd?.cancel()
+        epubAheadEnd = null
         // A page that could not say which screen it shows is asked again, not taken at its word.
         if (epubScreen?.first != locator || epubScreen?.second == null) askEpubScreen(document, locator)
         askEpubScreens(document)
@@ -2241,6 +2248,13 @@ internal class ReadingModel(
     fun onEpubPageChanged(document: EpubDocument) {
         if (this.document !== document) return
         askEpubScreens(document)
+        document.current?.let { place ->
+            val layout = epubLayout
+            val counted = epubNavigator?.screensAt(place, document.vertical)
+            if (layout != null && counted != null) epubChapterScreens["$layout|${place.file}"] = counted.second
+        }
+        // The engine has just counted this place's screen: the page's own handwriting can be shown by it.
+        if (epubScreen?.first != document.current) refreshEpubSheet()
         // The chapter was not there to answer when its place was first reported; now it is.
         if (epubScreen?.second == null) document.current?.let { askEpubScreen(document, it) }
     }
@@ -2281,7 +2295,7 @@ internal class ReadingModel(
     private fun epubSheet(position: Int): Int? {
         val layout = epubLayout ?: return null
         val known = epubScreen?.takeIf { it.first == (document as? EpubDocument)?.current }
-            ?: return epubInkWaitingSheet(layout, position)
+            ?: return epubSheetBeforeAnswer(layout, position)
         val shared = epubInkSheet(layout, position)
         val own = epubInkSheet(layout, position, known.second ?: return shared)
         val id = state.i("r.book")
@@ -2299,6 +2313,102 @@ internal class ReadingModel(
             state = state.update(path to both, "r.inkHistory.$path.undo" to false, "r.inkHistory.$path.redo" to false)
         }
         return joined
+    }
+
+    /** Which screen of its chapter each place turned out to be, on each layout, while this book is open. */
+    private val epubScreenSeen = mutableMapOf<String, Int>()
+
+    private fun epubScreenKey(layout: Int, place: EpubPlace) = "$layout|${place.file}|${place.share}"
+
+    /**
+     * The screen [place] most likely is, before its page has said: the one it was the last time it
+     * was in view, the first for the head of a chapter, else the one the engine counted when it
+     * laid the place out. Null when none of them tells.
+     */
+    private fun likelyEpubScreen(layout: Int, place: EpubPlace): Int? =
+        epubScreenSeen[epubScreenKey(layout, place)]
+            ?: 0.takeIf { (place.share ?: 0.0) == 0.0 }
+            ?: epubNavigator?.screenAt(place, (document as? EpubDocument)?.vertical == true)
+            ?: epubAhead?.takeIf { it.first == place.position }?.second
+
+    /**
+     * The sheet of a page that has not said yet which screen it shows. Its handwriting is there
+     * with its text all the same: what the position shares is every screen's, and the screen's own
+     * is shown for the screen it most likely is. What is written meanwhile waits on the sheet that
+     * stands in, last in the list, and goes to the screen's own once the page has answered.
+     */
+    private fun epubSheetBeforeAnswer(layout: Int, position: Int): Int =
+        epubSheetBeforeAnswer(
+            layout, position,
+            (document as? EpubDocument)?.current?.let { likelyEpubScreen(layout, it) }?.let { epubInkSheet(layout, position, it) },
+        )
+
+    /** The same for the screen whose [own] sheet is given, or for none when it cannot be told. */
+    private fun epubSheetBeforeAnswer(layout: Int, position: Int, own: Int?): Int {
+        val id = state.i("r.book")
+        val waiting = epubInkWaitingSheet(layout, position)
+        val shown = inkJoinedSheet(waiting)
+        val path = inkPath(id, shown)
+        val list = epubInkBeforeAnswer(
+            state.list(inkPath(id, epubInkSheet(layout, position))),
+            own?.let { state.list(inkPath(id, it)) },
+            state.list(inkPath(id, waiting)),
+        )
+        if (state.list(path) != list || state.i("r.inkGuess") != (own ?: 0)) {
+            inkHistories.remove(path)
+            state = state.update(
+                path to list, "r.inkGuess" to (own ?: 0),
+                "r.inkHistory.$path.undo" to false, "r.inkHistory.$path.redo" to false,
+            )
+        }
+        return shown
+    }
+
+    /** How many screens the engine laid each chapter out in, on each layout, while this book is open. */
+    private val epubChapterScreens = mutableMapOf<String, Int>()
+
+    /** The position and the screen of its chapter a turn or a jump under way is expected to bring. */
+    private var epubAhead: Pair<Int, Int?>? = null
+    private var epubAheadEnd: Job? = null
+
+    /**
+     * Names ahead the sheet of the page a turn or a jump is bringing: [share] of the way through
+     * [file], the [screen]th of its chapter when that is known. The engine draws the page a fifth
+     * of a second before it says where the book is, and all that time the new page stood under the
+     * handwriting of the one before. What is named here is confirmed, or put right, by that report.
+     */
+    private fun showEpubInkAhead(document: EpubDocument, file: String, share: Double, screen: Int?, at: Int? = null) {
+        val layout = epubLayout ?: return
+        val position = at
+            ?: document.positions.lastOrNull { it.file == file && (it.share ?: 0.0) <= share + 1e-9 }?.position
+            ?: return
+        epubAhead = position to screen
+        val sheet = epubSheetBeforeAnswer(layout, position, screen?.let { epubInkSheet(layout, position, it) })
+        if (state.i("r.inkAhead") != sheet) state = state.update("r.inkAhead" to sheet)
+        // A turn the engine did not take after all leaves the page in view as it was.
+        epubAheadEnd?.cancel()
+        epubAheadEnd = viewModelScope.launch {
+            delay(EPUB_AHEAD_MS)
+            endEpubInkAhead()
+        }
+    }
+
+    private fun endEpubInkAhead() {
+        epubAheadEnd?.cancel()
+        epubAheadEnd = null
+        epubAhead = null
+        if (state.i("r.inkAhead") != 0) state = state.update("r.inkAhead" to null)
+    }
+
+    /** The page one turn [forward] or back from the one in view, named ahead when it can be told for certain. */
+    private fun showEpubTurnAhead(document: EpubDocument, forward: Boolean) {
+        val place = document.current ?: return
+        val layout = epubLayout ?: return
+        val (screen, screens) = epubNavigator?.screensAt(place, document.vertical) ?: return
+        val target = epubTurnTarget(
+            document.positions.map { it.file }.distinct(), place.file, screen, screens, forward,
+        ) { file -> epubChapterScreens["$layout|$file"] } ?: return
+        showEpubInkAhead(document, target.file, target.share, target.screen)
     }
 
     /** Picks the sheet again after the saved ink or the screen in view changed under it. */
@@ -2332,6 +2442,8 @@ internal class ReadingModel(
         if (this.document !== document || document.current != locator) return
         epubScreen = locator to screen
         val layout = epubLayout ?: return
+        if (screen != null) epubScreenSeen[epubScreenKey(layout, locator)] = screen
+        epubAhead = null
         val position = state.i("r.page")
         val sheet = epubSheet(position) ?: return
         val id = state.i("r.book")
@@ -3165,6 +3277,7 @@ internal class ReadingModel(
                         delta > 0 -> navigator.goForward()
                         else -> navigator.goBackward()
                     }
+                    if (moved && !epub.vertical) showEpubTurnAhead(epub, forward = delta > 0)
                     if (!moved) {
                         personMove = false
                         voiceMove = false
@@ -3260,6 +3373,13 @@ internal class ReadingModel(
         val navigator = epubNavigator ?: return false
         (document as? EpubDocument)?.pageGate?.arm(target.gatePage, android.os.SystemClock.elapsedRealtime())
         if (!navigator.go(target)) return false
+        (document as? EpubDocument)?.takeIf { !it.vertical }?.let { book ->
+            // A place seen before is the screen it was then; the head of a chapter is its first.
+            val screen = epubLayout?.let { epubScreenSeen[epubScreenKey(it, target)] } ?: 0.takeIf { (target.share ?: 0.0) == 0.0 }
+            if (target.position != null || target.share != null) {
+                showEpubInkAhead(book, target.file, target.share ?: 0.0, screen, at = target.position)
+            }
+        }
         settleEpubPlace(target)
         return true
     }
@@ -5767,8 +5887,16 @@ internal class ReadingModel(
     private fun persistJoinedInk(book: Book, joined: Int, strokes: List<Any?>) {
         val id = state.i("r.book")
         val own = -joined
-        val (sharedInk, ownInk) = splitInkSheets(strokes)
-        for ((sheet, ink) in listOf(epubInkSharedSheet(own) to sharedInk, own to ownInk)) {
+        val sheets = if (isEpubInkWaitingSheet(own)) {
+            // The page had not answered yet: three sheets were shown as one, and each goes back to its own.
+            val guess = state.i("r.inkGuess").takeIf { it > 0 }
+            val (sharedInk, guessInk, written) = epubInkAfterEdit(strokes, guess != null)
+            listOfNotNull(epubInkSharedSheet(own) to sharedInk, guess?.let { it to guessInk.orEmpty() }, own to written)
+        } else {
+            val (sharedInk, ownInk) = splitInkSheets(strokes)
+            listOf(epubInkSharedSheet(own) to sharedInk, own to ownInk)
+        }
+        for ((sheet, ink) in sheets) {
             val path = inkPath(id, sheet)
             // An eraser that cut one stroke wrote the whole list out anew: a sheet whose strokes are the same is left alone.
             if (sameInk(state.list(path), ink)) continue
@@ -7004,6 +7132,9 @@ internal class ReadingModel(
         epubLayout = null
         epubScreen = null
         epubScreenAsk?.cancel()
+        epubScreenSeen.clear()
+        epubChapterScreens.clear()
+        endEpubInkAhead()
         columnsBeforeSpread = null
         // The sentence shown above the one being read is the one before it in this book.
         resetSpokenSentence()

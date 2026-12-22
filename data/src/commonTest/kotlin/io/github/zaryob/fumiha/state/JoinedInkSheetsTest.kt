@@ -144,4 +144,56 @@ class JoinedInkSheetsTest {
         assertTrue(sameInk(stored, cut.sheets().first))
         assertTrue(!sameInk(ownInk, cut.sheets().second))
     }
+
+    @Test fun beforeThePageAnswersItsInkIsShownAndOnlyWritingWaits() {
+        val waiting = epubInkWaitingSheet(layout, 12)
+        assertTrue(isEpubInkWaitingSheet(waiting))
+        assertTrue(isEpubInkWaitingSheet(inkJoinedSheet(waiting)))
+        assertTrue(!isEpubInkWaitingSheet(own))
+        assertTrue(!isEpubInkWaitingSheet(shared))
+        assertEquals(shared, epubInkSharedSheet(waiting))
+        val shown = inkJoinedSheet(waiting)
+        val state = initialCatalogState().update(
+            "r.book" to 3, "r.epub" to true, "r.page" to 12,
+            inkPath(3, shown) to epubInkBeforeAnswer(sharedInk, ownInk, emptyList()), "r.inkSheet" to shown,
+        )
+        // Both saved sheets are on the page at once.
+        assertEquals(3, state.ink().count { it.pts.isNotEmpty() })
+        assertEquals(Triple(sharedInk, ownInk, emptyList<Any?>()), epubInkAfterEdit(state.list(inkPath(3, shown)), guessShown = true))
+        // A new stroke waits; neither saved sheet takes it.
+        val written = state.reduce("ink:3:#1E1D1B:500,500 600,600:pen")
+        val (onShared, onOwn, waits) = epubInkAfterEdit(written.list(inkPath(3, shown)), guessShown = true)
+        assertEquals(sharedInk, onShared)
+        assertEquals(ownInk, onOwn)
+        assertEquals(1, waits.size)
+        // Erasing takes a stroke from the sheet it is saved on, also now.
+        val erased = written.reduce("eraseInkBatch:page:0,3")
+        assertEquals(
+            Triple(sharedInk.drop(1), emptyList<Any?>(), waits),
+            epubInkAfterEdit(erased.list(inkPath(3, shown)), guessShown = true),
+        )
+        // A cleared page has nothing left on any of the three.
+        val cleared = written.reduce("clearink:page")
+        assertEquals(Triple(emptyList<Any?>(), emptyList<Any?>(), emptyList<Any?>()),
+            epubInkAfterEdit(cleared.list(inkPath(3, shown)), guessShown = true))
+    }
+
+    @Test fun whereTheScreenCannotBeToldOnlyTheSharedSheetIsShown() {
+        val list = epubInkBeforeAnswer(sharedInk, null, emptyList())
+        assertEquals(sharedInk, list.filterNot(::isInkSheetBreak))
+        val early = stroke("500,500 600,600")
+        assertEquals(Triple(sharedInk, null, listOf(early)), epubInkAfterEdit(list + early, guessShown = false))
+        assertEquals(Triple(emptyList<Any?>(), null, listOf(early)), epubInkAfterEdit(listOf(early), guessShown = false))
+        assertEquals(listOf(sharedInk, ownInk, listOf(early)), splitInkParts(joinInkParts(listOf(sharedInk, ownInk, listOf(early)))))
+    }
+
+    @Test fun theSheetNamedAheadOfATurnIsThePagesUntilTheBookSaysWhereItIs() {
+        val next = inkJoinedSheet(epubInkWaitingSheet(layout, 13))
+        val turning = reading().update("r.inkAhead" to next, inkPath(3, next) to epubInkBeforeAnswer(sharedInk, null, emptyList()))
+        // The page is still the old one by its number, but the ink drawn and written on is the coming page's.
+        assertEquals(12, turning.i("r.page"))
+        assertEquals(next, turning.inkSheet())
+        assertEquals(2, turning.ink().count { it.pts.isNotEmpty() })
+        assertEquals(joined, turning.update("r.inkAhead" to null).inkSheet())
+    }
 }

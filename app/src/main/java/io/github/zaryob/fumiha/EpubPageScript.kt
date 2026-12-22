@@ -25,6 +25,8 @@ internal const val EPUB_SCREEN_SCRIPT =
         "if(!d||!w||!h)return -1;" +
         "return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);})()"
 
+/** How long the sheet named ahead of a turn stands without the book saying where it is. */
+internal const val EPUB_AHEAD_MS = 1_500L
 /** How often a page that could not yet say its screen is asked again, and how long between. */
 internal const val EPUB_SCREEN_ATTEMPTS = 8
 internal const val EPUB_SCREEN_RETRY_MS = 350L
@@ -200,3 +202,26 @@ internal fun epubSpeakScript(selector: String?, sentence: String, hint: Int, off
 /** How far into the element at [selector] the page in view begins, in letters. */
 internal fun epubFirstSeenScript(selector: String?): String =
     EPUB_PAGE_SCRIPT + "\nwindow.__fumiha.firstSeen(${selector?.let(JSONObject::quote) ?: "null"});"
+
+/** Where one turn of the page brings the book: the file, how far through it, and which screen of it, from zero. */
+internal data class EpubTurnTarget(val file: String, val share: Double, val screen: Int)
+
+/**
+ * The place one turn [forward] or back brings, from the [screen]th of the [screens] the chapter
+ * [file] is laid out in, in a book whose chapters are [files] in reading order. Inside a chapter
+ * it is the screen beside; past its end, the head of the next; before its head, the last screen of
+ * the one before, which is known only once that chapter has been laid out ([screensOf]). Null where
+ * it cannot be told for certain, and at either end of the book.
+ */
+internal fun epubTurnTarget(
+    files: List<String>, file: String, screen: Int, screens: Int, forward: Boolean, screensOf: (String) -> Int?,
+): EpubTurnTarget? {
+    if (screens <= 0 || screen !in 0 until screens) return null
+    val next = if (forward) screen + 1 else screen - 1
+    if (next in 0 until screens) return EpubTurnTarget(file, next.toDouble() / screens, next)
+    val at = files.indexOf(file).takeIf { it >= 0 } ?: return null
+    val other = files.getOrNull(at + if (forward) 1 else -1) ?: return null
+    if (forward) return EpubTurnTarget(other, 0.0, 0)
+    val count = screensOf(other)?.takeIf { it > 0 } ?: return null
+    return EpubTurnTarget(other, (count - 1).toDouble() / count, count - 1)
+}

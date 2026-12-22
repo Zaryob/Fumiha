@@ -148,7 +148,23 @@ internal class EpubView private constructor(
     private val fragment: EpubNavigatorFragment,
     /** The page of the chapter the engine last laid out, from zero, and how many it laid it in. */
     private val enginePages: IntArray,
+    /** The place that page was reported for. */
+    private val enginePlace: Array<EpubPlace?>,
 ) {
+    /**
+     * The screen of its chapter that [place] is, from zero, as the engine itself counted it when it
+     * laid that place out; null when the engine has not reported this place, or pages another way.
+     */
+    fun screenAt(place: EpubPlace, vertical: Boolean): Int? = screensAt(place, vertical)?.first
+
+    /** The same, with the number of screens the engine laid the chapter out in. */
+    fun screensAt(place: EpubPlace, vertical: Boolean): Pair<Int, Int>? {
+        val reported = enginePlace[0] ?: return null
+        val same = reported.file == place.file &&
+            kotlin.math.abs((reported.share ?: 0.0) - (place.share ?: 0.0)) < 1e-6
+        return (enginePages[0] to enginePages[1]).takeIf { same && !vertical && it.first >= 0 && it.first < it.second }
+    }
+
     private var markTaps: DecorableNavigator.Listener? = null
 
     /** Whether a chapter has been laid out in the view yet. */
@@ -268,6 +284,7 @@ internal class EpubView private constructor(
             var shown: EpubView? = null
             // The engine's own count of the chapter's screens, before anyone else's measure.
             val enginePages = intArrayOf(-1, 0)
+            val enginePlace = arrayOfNulls<EpubPlace>(1)
             val config = EpubNavigatorFragment.Configuration(
                 shouldApplyInsetsPadding = false,
                 selectionActionModeCallback = selectionMenu,
@@ -308,6 +325,7 @@ internal class EpubView private constructor(
                     override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) {
                         enginePages[0] = pageIndex
                         enginePages[1] = totalPages
+                        enginePlace[0] = locator
                         onPageChanged()
                     }
 
@@ -319,7 +337,7 @@ internal class EpubView private constructor(
                 configuration = config,
             )
             val fragment = factory.instantiate(classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment
-            return EpubView(fragment, enginePages).also {
+            return EpubView(fragment, enginePages, enginePlace).also {
                 shown = it
                 manager.commitNow(allowStateLoss = true) { add(container, fragment) }
             }

@@ -215,12 +215,19 @@ internal actual fun InkLayer(
     val strokes = remember(saved) {
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
+    // The picture is of the strokes alone: the mark between two sheets shown together draws nothing,
+    // so the same handwriting joined another way is the same picture and is not drawn again.
+    val inked = remember(saved) { saved.filter { it.kind != io.github.zaryob.fumiha.ink.INK_SHEET_BREAK } }
+    val inkedStrokes = remember(strokes) { strokes.filter { it.kind != io.github.zaryob.fumiha.ink.INK_SHEET_BREAK } }
     val density = LocalDensity.current
     // The saved ink as one picture, drawn off the main thread and only for strokes it does not hold
     // yet. Redrawing every stroke through the pen engine on each change of the page made pages with
     // much ink slow to open and froze the reader for seconds with charcoal, whose grain the engine
     // rebuilds from textures every time.
     var baked by remember { mutableStateOf<BakedInk?>(null) }
+    // The page the picture was drawn for. On another page it is that page's handwriting, not this one's.
+    val inkPage = book to io.github.zaryob.fumiha.state.inkSheetPage(page)
+    var bakedFor by remember { mutableStateOf(inkPage) }
     val gesture = remember(book, page, enabled, tool, state.penShape(), projection) { PenGesture() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     fun tapPage(at: Offset) {
@@ -481,16 +488,18 @@ internal actual fun InkLayer(
     fun DrawScope.drawEntry(entry: StrokeData, isPreview: Boolean, isLassoPreview: Boolean) =
         drawStrokeEntry(entry, projection, colorScreen, nativeRenderer, isPreview, isLassoPreview, nightMode = nightMode)
 
-    LaunchedEffect(saved, canvasSize, projection, colorScreen, nightMode, density) {
+    LaunchedEffect(inked, canvasSize, projection, colorScreen, nightMode, density) {
         val size = canvasSize
         if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
         val previous = baked
+        val drawnFor = inkPage
         // The picture holds the ink up to the first white; see the drawing below for the rest.
-        val cut = bakedInkCount(strokes, nightMode)
+        val cut = bakedInkCount(inkedStrokes, nightMode)
         val next = withContext(InkBakery) {
-            bakeInk(previous, saved.subList(0, cut), strokes.subList(0, cut),
+            bakeInk(previous, inked.subList(0, cut), inkedStrokes.subList(0, cut),
                 InkBakeConfig(size, projection, colorScreen, nightMode, density.density), nativeRenderer)
         }
+        bakedFor = drawnFor
         if (next !== previous) {
             baked = next
             previous?.let { old -> if (old.software !== next.software) old.software.recycle() }
@@ -522,7 +531,15 @@ internal actual fun InkLayer(
             val layer = baked
             val fits = layer != null && layer.config.size == canvasSize && layer.config.projection == projection &&
                 layer.config.colorScreen == colorScreen && layer.config.nightMode == nightMode
-            if (layer != null && fits && gesture.erased.isEmpty()) {
+            val held = layer?.strokes?.size ?: 0
+            val grown = layer != null && inked.size >= held && inked.subList(0, held) == layer.strokes
+            // A page just turned to is still under the picture of the one before until its own is
+            // made. Its strokes are drawn as they are for that moment, so its handwriting comes with
+            // it; a page with so much ink, or ink so costly, that drawing it here would hold the
+            // turn up waits for its picture as before.
+            val turned = !grown && bakedFor != inkPage && inkedStrokes.size <= DIRECT_INK_STROKES &&
+                inkedStrokes.none { it.kind in costlyInk }
+            if (layer != null && fits && gesture.erased.isEmpty() && !turned) {
                 // On light paper, Multiply keeps black print underneath highlighters crisp; on a dark
                 // night page Multiply would darken all ink into black, so SrcOver is used instead.
                 drawImage(layer.display, blendMode = if (nightMode) BlendMode.SrcOver else BlendMode.Multiply)
@@ -532,10 +549,9 @@ internal actual fun InkLayer(
                 // ink from there on is drawn in the order it was written: white covering what is under
                 // it, the rest multiplied as the picture is, so a colour written over white shows and
                 // print under it stays black.
-                val held = layer.strokes.size
-                if (saved.size > held && saved.subList(0, held) == layer.strokes) {
+                if (inked.size > held && grown) {
                     clipToPaper {
-                        strokes.subList(held, strokes.size).forEach {
+                        inkedStrokes.subList(held, inkedStrokes.size).forEach {
                             if (nightMode || isWhiteInkHex(it.color)) drawEntry(it, isPreview = false, isLassoPreview = false)
                             else multiplied { drawEntry(it, isPreview = false, isLassoPreview = false) }
                         }
@@ -766,6 +782,12 @@ private fun onStrokeSegment(stroke: StrokeData, aPt: Offset, bPt: Offset, radius
     val demo = DemoStroke(stroke.width, stroke.color, encodeInkSamples(stroke.points), stroke.kind, stroke.pageWidth)
     return findErasedStrokeIndices(listOf(demo), listOf(aPt.x to aPt.y, bPt.x to bPt.y), radius).isNotEmpty()
 }
+
+/** How many strokes a page just turned to may have and still be drawn stroke by stroke for a moment. */
+private const val DIRECT_INK_STROKES = 80
+
+/** The tips whose strokes are costly to draw: grain and width worked out along the whole line. */
+private val costlyInk = setOf("charcoal", "pencil", "brush", "calligraphy", "calligraphyLeft")
 
 /** What a baked ink picture was drawn for: if any of it changes, it is drawn again from the start. */
 private data class InkBakeConfig(
