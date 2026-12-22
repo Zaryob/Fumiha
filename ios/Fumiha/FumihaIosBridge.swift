@@ -88,7 +88,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         func handleAction(action: String, state: UiState) -> Bool {
             MainActor.assumeIsolated { [weak bridge] in
                 guard let bridge else { return false }
-                let handled = bridge.handleActionOnMain(action: action, state: bridge.controller.currentState())
+                // Of two notebooks side by side, what the second asked for is done to that one.
+                let handled = bridge.handleActionOnMain(action: action, state: bridge.controller.stateForHost())
                 (bridge.besideOf ?? bridge).countTouchedBookOnly()
                 DispatchQueue.main.async { [weak bridge] in
                     bridge?.persistPreferences()
@@ -630,7 +631,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             binned: binnedRows.map(makeSnapshot),
             entries: entrySnapshots,
             byBook: byBook,
-            preferredActiveId: preferredActiveId
+            // What the second of two notebooks side by side asked for leaves this window's own open.
+            preferredActiveId: controller.notebookAfterRefresh(preferred: preferredActiveId)
         )
         controller.replaceState(next: next)
         controller.refreshNotebookPreviews()
@@ -673,6 +675,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     /// in the store first; then its notebook page closes and the window shows the book at full
     /// width, or the notebook list when it came from the library. False when that save failed.
     func releaseNotebookForWindow(_ notebookId: String) async -> Bool {
+        // A notebook that stands beside another here is stored and closed first: one writer for each.
+        controller.closeNotebookBeside()
         let state = controller.currentState()
         let holds = controller.scrapbookNotebookId() == notebookId
         if holds {
@@ -2009,6 +2013,10 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.compare.bookmarks": marks.map { KotlinInt(value: $0) },
             ]))
             return true
+
+        case "notebookTaken":
+            // Asked before a notebook opens beside another: one a window of its own holds stays there.
+            return NotebookWindowCoordinator.shared.isTaken(payload)
 
         case "noteBeside":
             // A book opened beside the notebook that is on screen: the book in the reader, and in

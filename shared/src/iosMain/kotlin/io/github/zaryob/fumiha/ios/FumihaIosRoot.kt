@@ -172,6 +172,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
@@ -514,20 +515,240 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     }
 
     fun openScrapbook(notebookId: String, reload: Boolean = false) {
+        // One notebook is never open on both pages, so two readers never write the same pages: the
+        // page beside gives way, its last strokes stored first.
+        notebookBeside?.takeIf { io.github.zaryob.fumiha.reader.heldByOtherReader(notebookId, it.notebookHost.scrapbook.notebookId) }
+            ?.let { closeNotebookBeside() }
         notebookHost.scrapbook.open(notebookId, reload = reload)
+        // Pages brought in from outside, by a sync or a restored copy, are read again on the page beside too.
+        if (reload) notebookBeside?.notebookHost?.scrapbook?.let { second ->
+            if (second.notebookId.isNotEmpty()) second.open(second.notebookId, reload = true)
+        }
     }
 
     fun closeScrapbook() {
         notebookHost.scrapbook.close()
     }
 
+    /** The whole notebook's paper, asked on this reader's notebook: on the second of two side by side, for that one. */
+    internal fun dispatchNotebookTemplate(template: String) {
+        val first = pairLeader
+        if (first != null) first.dispatchToNotebook(second = true, "noteTemplate:$template") else dispatch("noteTemplate:$template")
+    }
+
     fun forgetScrapbook(notebookId: String) {
+        notebookBeside?.takeIf { it.notebookHost.scrapbook.notebookId == notebookId }?.let { second ->
+            // A notebook deleted for good takes nothing with it: what the page beside held is dropped.
+            second.notebookHost.scrapbook.forget(notebookId)
+            closeNotebookBeside()
+        }
         notebookHost.scrapbook.forget(notebookId)
     }
 
     fun flushScrapbook() {
         notebookHost.scrapbook.finishEditing()
         notebookHost.scrapbook.flush()
+        notebookBeside?.notebookHost?.scrapbook?.let { second ->
+            second.finishEditing()
+            second.flush()
+        }
+    }
+
+    /**
+     * The reader of the second notebook, while two notebooks stand side by side on the notebook's
+     * own screen. It holds that notebook and nothing else: each of the two saves to its own
+     * notebook only.
+     */
+    var notebookBeside: FumihaIosController? by mutableStateOf(null)
+        private set
+
+    /** Of the two notebooks side by side, the second was touched last: the menu and the pen bar are its. */
+    var notebookBesideFront: Boolean by mutableStateOf(false)
+        private set
+
+    /** The reader this one stands beside as a second notebook. */
+    private var pairLeader: FumihaIosController? = null
+
+    /** Set while the host does something the second notebook asked for, so this window keeps its own. */
+    private var pairAsking = false
+
+    /** The state the host is to act on: the second notebook's while it does something that one asked for. */
+    fun stateForHost(): UiState = if (pairAsking && notebookBeside != null) notebookPairState() else state
+
+    /** Whether two notebooks stand side by side in this window. */
+    fun notebookPairOpen(): Boolean = notebookBeside != null
+
+    /**
+     * The notebook this window is to show after its list was read again with [preferred] named. What
+     * the second of two notebooks asked for (a new name, a new paper, a new notebook) changes that
+     * notebook and leaves this window's own where it is.
+     */
+    fun notebookAfterRefresh(preferred: String?): String? = if (notebookBeside != null && pairAsking) null else preferred
+
+    /** The notebook of the first or the [second] page was touched: the menu and the pen bar are its now. */
+    fun notebookTouched(second: Boolean) {
+        if (notebookBeside != null) notebookBesideFront = second
+    }
+
+    private fun pairNotebookId(): String = notebookHost.scrapbook.notebookId.ifEmpty { state.s("notes.active") }
+
+    /** The state the first notebook's page is drawn from, naming the notebook that stands beside it now. */
+    fun notebookFirstState(): UiState {
+        val beside = notebookBeside?.pairNotebookId() ?: return state
+        return if (beside == state.s("notes.pair")) state else state.update("notes.pair" to beside)
+    }
+
+    /**
+     * The state the second notebook's page and menu are drawn from: this window's own, with the
+     * second notebook as the one that is open. So the list of notebooks, the pen in hand and the
+     * settings are one for both.
+     */
+    fun notebookPairState(): UiState {
+        val second = notebookBeside ?: return state
+        val id = second.pairNotebookId()
+        return state.update(
+            "notes.active" to id,
+            "notes.template" to (state.studyNotebooks().firstOrNull { it.id == id }?.template ?: "dot"),
+            "notes.pair" to pairNotebookId(), "notes.elsewhere" to false, "notes.browse" to false,
+            "r.scrapToast" to second.state.value("r.scrapToast"),
+        )
+    }
+
+    /**
+     * Opens the notebook [id] beside the one on screen, in a reader of its own. The notebook that
+     * is open already is never opened again beside itself, nor one a window of its own holds.
+     */
+    private fun openNotebookBeside(id: String) {
+        val own = pairNotebookId()
+        if (leader != null || pairLeader != null || notebookWindowId.isNotEmpty()) return
+        if (state.s("screen") != "notes" || state.b("notes.browse") || state.b("notes.elsewhere")) return
+        if (!io.github.zaryob.fumiha.reader.notebookPairAllowed(id, own, state.studyNotebooks().map { it.id })) return
+        if (platform.handleAction("notebookTaken:$id", state)) return
+        if (notebookBeside?.notebookHost?.scrapbook?.notebookId == id) return
+        closeNotebookBeside()
+        notebookHost.scrapbook.finishEditing()
+        val reader = FumihaIosController(platform)
+        reader.pairLeader = this
+        reader.notebookBackend = notebookBackend
+        reader.notebookHost.recentTemplates = notebookHost.recentTemplates
+        reader.state = state.update("notes.active" to id, "notes.pair" to null, "notes.browse" to false)
+        notebookBeside = reader
+        notebookBesideFront = false
+        state = state.update("notes.pair" to id)
+        reader.notebookHost.scrapbook.open(id)
+    }
+
+    /**
+     * Closes the second notebook. What was written in it is stored before this returns: here a
+     * save runs to its end where it is asked for, so whoever opens that notebook next reads it whole.
+     */
+    fun closeNotebookBeside() {
+        val second = notebookBeside ?: return
+        val book = second.notebookHost.scrapbook
+        book.pending = null
+        book.cancelDrag()
+        book.finishEditing()
+        book.flush()
+        second.pairLeader = null
+        notebookBeside = null
+        notebookBesideFront = false
+        // Its reader goes once nothing of its is left to store.
+        scope.launch {
+            try {
+                book.awaitWrites()
+            } catch (_: IllegalStateException) {
+                // The write failure is already reported.
+            }
+            second.scope.cancel()
+        }
+        if (state.value("notes.pair") != null) state = state.update("notes.pair" to null)
+        notebookHost.refreshNotebookPreviews()
+    }
+
+    /** The second notebook stays, alone, in this reader's place; [then] is done once it is open here. */
+    private fun keepNotebookBeside(then: String?) {
+        val second = notebookBeside ?: return
+        val id = second.pairNotebookId()
+        closeNotebookBeside()
+        if (id.isEmpty()) return
+        flushScrapbook()
+        perform("noteSelect:$id")
+        if (then != null && pairNotebookId() == id) perform(then)
+    }
+
+    /**
+     * Puts [action] to the first or the [second] of two notebooks side by side. What is a
+     * notebook's own is done to that notebook; the pen in hand, the settings and how the pages are
+     * laid are this window's, whichever notebook the menu is open on.
+     */
+    fun dispatchToNotebook(second: Boolean, action: String) {
+        val beside = notebookBeside
+        if (beside == null) {
+            dispatch(action)
+            return
+        }
+        when (io.github.zaryob.fumiha.reader.notebookPairRoute(action, second, pairNotebookId(), beside.pairNotebookId())) {
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.Own -> if (second) performOnSecond(beside, action) else dispatch(action)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.First -> dispatch(action)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.EndThenFirst -> {
+                closeNotebookBeside()
+                dispatch(action)
+            }
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.KeepThenFirst -> keepNotebookBeside(action)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.Close -> if (second) closeNotebookBeside() else keepNotebookBeside(null)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.CloseOther -> if (second) keepNotebookBeside(null) else closeNotebookBeside()
+        }
+    }
+
+    /** Something only the second notebook can answer: done to its own pages, or by the host for it. */
+    private fun performOnSecond(second: FumihaIosController, action: String) {
+        val book = second.notebookHost.scrapbook
+        when (action.substringBefore(':')) {
+            "scrapUndo" -> {
+                book.finishEditing()
+                book.undo()
+            }
+            "scrapRedo" -> {
+                book.finishEditing()
+                book.redo()
+            }
+            "scrapClearInk" -> book.edit { it.copy(strokes = emptyList()) }
+            "noteNewPage" -> {
+                book.addPage()
+                book.flush()
+            }
+            "noteSelect", "noteOpen" -> {
+                val id = action.substringAfter(':', "")
+                // A notebook a window of its own holds is not opened a second time here.
+                if (id.isEmpty() || state.studyNotebooks().none { it.id == id } || platform.handleAction("notebookTaken:$id", state)) return
+                second.state = second.state.update("notes.active" to id)
+                book.open(id)
+            }
+            // Its name, its paper, a file written out of it: the host does it for the second notebook.
+            else -> askForSecond { platform.handleAction(action, stateForHost()) }
+        }
+    }
+
+    /** Runs [ask], something the second notebook asked the host for, so this window's own notebook stays as it is. */
+    internal fun <T> askForSecond(ask: () -> T): T {
+        val first = pairLeader ?: this
+        val before = first.pairAsking
+        first.pairAsking = true
+        try {
+            return ask()
+        } finally {
+            first.pairAsking = before
+        }
+    }
+
+    /** Whether this reader holds the second of two notebooks side by side. */
+    internal fun isPairSecond(): Boolean = pairLeader != null
+
+    /** Two notebooks stand side by side only on the notebook's own screen: leaving it ends the pair. */
+    private fun endPairWhenLeft() {
+        val second = notebookBeside ?: return
+        val gone = state.studyNotebooks().none { it.id == second.pairNotebookId() }
+        if (gone || state.s("screen") != "notes" || state.b("notes.browse") || state.b("notes.elsewhere")) closeNotebookBeside()
     }
 
     fun refreshNotebookPreviews() {
@@ -700,7 +921,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     }
 
     fun currentScrapExportViews(notebookId: String): List<StudyEntryView> {
-        val book = notebookHost.scrapbook
+        // Of two notebooks side by side, the one asked for is written out as it stands on its page.
+        val book = notebookBeside?.notebookHost?.scrapbook?.takeIf { it.notebookId == notebookId } ?: notebookHost.scrapbook
         val pages = if (notebookId == book.notebookId && book.loaded) {
             book.finishEditing()
             book.flush()
@@ -723,10 +945,12 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
 
     fun replaceState(next: UiState) {
         state = next
+        endPairWhenLeft()
     }
 
     fun reduceAction(action: String) {
         state = state.reduce(action)
+        endPairWhenLeft()
     }
 
     fun dispatch(action: String) {
@@ -739,6 +963,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         } finally {
             // The pen is one for both books: what was chosen on one is the other's too.
             (leader ?: beside)?.takeShared(this)
+            endPairWhenLeft()
             // The page beside is the one after the book's own, for as long as the two turn together.
             if (pagesLinked()) {
                 val next = (state.i("r.page") + 1).coerceAtMost(state.i("r.compare.total"))
@@ -802,6 +1027,14 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
         if (action == "closePdfText") pageText = null
         when (action.substringBefore(':')) {
+            io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_OPEN -> {
+                openNotebookBeside(action.substringAfter(':', ""))
+                return
+            }
+            io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_CLOSE, io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_LEAVE -> {
+                closeNotebookBeside()
+                return
+            }
             "noteNewPage" -> {
                 // The notebook opens beside the book if it is not there already, with a blank page.
                 val screen = state.s("screen")
@@ -1287,6 +1520,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         try {
             flushScrapbook()
             notebookHost.scrapbook.awaitWrites()
+            notebookBeside?.notebookHost?.scrapbook?.awaitWrites()
         } catch (error: CancellationException) {
             throw error
         }
@@ -1395,7 +1629,23 @@ private fun FumihaIosAppRoot(
             LocalCatalogCovers provides covers,
             LocalProfilePhoto provides profilePhoto,
             LocalNotebookPane provides { mod, placement ->
-                ScrapbookPane(
+                val besideNotebook = controller.notebookBeside
+                // Two notebooks side by side are drawn each from its own reader.
+                if (placement == "full" && besideNotebook != null) {
+                    io.github.zaryob.fumiha.reader.NotebookPair(
+                        io.github.zaryob.fumiha.reader.NotebookSide(controller.notebookHost, controller.notebookFirstState()) { action ->
+                            controller.notebookTouched(second = false)
+                            controller.dispatchToNotebook(second = false, action)
+                        },
+                        io.github.zaryob.fumiha.reader.NotebookSide(besideNotebook.notebookHost, controller.notebookPairState()) { action ->
+                            controller.notebookTouched(second = true)
+                            controller.dispatchToNotebook(second = true, action)
+                        },
+                        secondFront = controller.notebookBesideFront,
+                        onTouched = controller::notebookTouched,
+                        modifier = mod,
+                    )
+                } else ScrapbookPane(
                     notebookReader.notebookHost, if (notebookReader === front) state else controller.state, placement, mod,
                     notebookReader::dispatch,
                     canOpenWindow = controller.canOpenNotebookWindow,
@@ -1695,7 +1945,8 @@ private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 
 fun initialIosState(): UiState = initialCatalogState()
     .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true, supportsSleepTimer = false))
-    .update("screen" to "library", "lib.view" to "cover", "r.quick" to false)
+    // Each of two notebooks side by side has a reader of its own here, so they are offered.
+    .update("screen" to "library", "lib.view" to "cover", "r.quick" to false, "notes.pairs" to true)
 
 fun applyCatalogSnapshot(
     state: UiState,
@@ -2156,10 +2407,14 @@ internal class IosNotebookHost(
         val backend = backendProvider() ?: return
         val paper = normalizePaperTemplateId(paperTemplate)
         val firstPayloads = firstPages.map { it.encode() }
-        val createdId = backend.createNotebook(title, paper, cloth, firstPayloads, landscape)
+        // Made from the second of two notebooks side by side, it opens there and the first keeps its own.
+        val second = controller.isPairSecond()
+        val createdId = if (second) controller.askForSecond { backend.createNotebook(title, paper, cloth, firstPayloads, landscape) }
+        else backend.createNotebook(title, paper, cloth, firstPayloads, landscape)
         recordRecentTemplate(paper)
         refreshNotebookPreviews()
         if (createdId.isNotEmpty()) {
+            if (second) controller.state = controller.state.update("notes.active" to createdId)
             scrapbook.open(createdId, reload = true)
         }
     }
@@ -2177,7 +2432,7 @@ internal class IosNotebookHost(
 
     override fun applyTemplateToNotebook(template: String, everyPage: Boolean) {
         val clean = template.trim().takeIf(::isValidPaperTemplateId) ?: return
-        controller.dispatch("noteTemplate:$clean")
+        controller.dispatchNotebookTemplate(clean)
         recordRecentTemplate(clean)
         if (everyPage) {
             scrapbook.clearPageTemplates()

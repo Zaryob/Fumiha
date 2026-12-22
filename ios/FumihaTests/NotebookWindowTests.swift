@@ -205,6 +205,143 @@ final class NotebookWindowTests: XCTestCase {
         XCTAssertTrue(page.items.contains { $0.kind == "quote" && $0.text == "Penceredeki deftere giden cümle" })
     }
 
+    // MARK: - Two notebooks side by side in one window
+
+    private func stroke(_ controller: FumihaIosController, _ points: [KotlinFloat]) {
+        controller.scrapbookCommitPenStroke(tool: "pen", width: 3, color: "#1E1D1B", pointsFlat: points, flush: false)
+    }
+
+    private func openPair(_ first: String, _ second: String) async throws -> FumihaIosController {
+        main.controller.dispatch(action: "noteOpen:\(first)")
+        await waitLoaded(main.controller)
+        main.controller.dispatchToNotebook(second: false, action: "notePair:\(second)")
+        let beside = try XCTUnwrap(main.controller.notebookBeside, "the second notebook should open beside the first")
+        await waitLoaded(beside)
+        return beside
+    }
+
+    func testTwoNotebooksSideBySideEachSaveToTheirOwnOnly() async throws {
+        let first = try makeNotebook("Bir")
+        let second = try makeNotebook("İki")
+        let beside = try await openPair(first, second)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), first)
+        XCTAssertEqual(beside.scrapbookNotebookId(), second)
+
+        stroke(main.controller, [40, 200, 300, 200])
+        stroke(beside, [60, 400, 320, 400])
+        stroke(beside, [60, 500, 320, 500])
+        // The protection: closing the pair stores the second notebook's strokes before anything
+        // else may open it. Without the flush in closeNotebookBeside its page below is still empty.
+        main.controller.dispatchToNotebook(second: false, action: "notePairClose")
+        XCTAssertNil(main.controller.notebookBeside)
+        XCTAssertEqual(try storedPage(second).strokes.count, 2, "the second notebook's strokes are in its own pages")
+        main.controller.flushScrapbook()
+        XCTAssertEqual(try storedPage(first).strokes.count, 1, "and none of them in the first's")
+
+        // Opened alone, each shows its own.
+        main.controller.dispatch(action: "noteOpen:\(second)")
+        await waitLoaded(main.controller)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), second)
+        XCTAssertEqual(main.controller.scrapbookCurrentStrokeCount(), 2)
+    }
+
+    func testOneNotebookIsNeverOpenOnBothPages() async throws {
+        let first = try makeNotebook("Bir")
+        let second = try makeNotebook("İki")
+        main.controller.dispatch(action: "noteOpen:\(first)")
+        await waitLoaded(main.controller)
+        // Beside itself: refused.
+        main.controller.dispatchToNotebook(second: false, action: "notePair:\(first)")
+        XCTAssertNil(main.controller.notebookBeside)
+
+        let beside = try await openPair(first, second)
+        stroke(beside, [60, 400, 320, 400])
+        // The first page asks for the notebook the second holds: the pair ends, the stroke is
+        // stored, and the first page opens that notebook with it. Without the guard two readers
+        // would hold the same pages.
+        main.controller.dispatchToNotebook(second: false, action: "noteSelect:\(second)")
+        XCTAssertNil(main.controller.notebookBeside)
+        XCTAssertEqual(try storedPage(second).strokes.count, 1)
+        await waitLoaded(main.controller)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), second)
+        XCTAssertEqual(main.controller.scrapbookCurrentStrokeCount(), 1)
+
+        // The second page asks for the first's: the pair ends as well, and the first keeps its own.
+        main.controller.dispatch(action: "noteOpen:\(first)")
+        await waitLoaded(main.controller)
+        _ = try await openPair(first, second)
+        main.controller.dispatchToNotebook(second: true, action: "noteSelect:\(first)")
+        XCTAssertNil(main.controller.notebookBeside)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), first)
+    }
+
+    func testANotebookInAWindowOfItsOwnIsNotOpenedBesideAnother() async throws {
+        let first = try makeNotebook("Bir")
+        let second = try makeNotebook("İki")
+        let window = await makeWindow(second)
+        main.controller.dispatch(action: "noteOpen:\(first)")
+        await waitLoaded(main.controller)
+        main.controller.dispatchToNotebook(second: false, action: "notePair:\(second)")
+        // The protection: the "notebookTaken" question before the pair opens.
+        XCTAssertNil(main.controller.notebookBeside)
+        XCTAssertTrue(NotebookWindowCoordinator.shared.owner(second) === window)
+    }
+
+    func testWhatTheSecondNotebookAsksForLeavesTheFirstWhereItIs() async throws {
+        let first = try makeNotebook("Bir")
+        let second = try makeNotebook("İki")
+        let beside = try await openPair(first, second)
+
+        // A new name for the second, asked on the first page's list or on its own: the pair stays.
+        main.controller.dispatchToNotebook(second: true, action: "noteRename:\(second):İkinci")
+        XCTAssertNotNil(main.controller.notebookBeside)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), first)
+        XCTAssertEqual(main.controller.currentState().s(path: "notes.active", default: ""), first)
+        let renamed = try store.database().studyNotebooks(binned: false).first { $0.id == second }
+        XCTAssertEqual(renamed?.title, "İkinci")
+        XCTAssertEqual(main.controller.notebookPairState().s(path: "notes.active", default: ""), second)
+
+        // The second notebook's paper changes that notebook, not the first.
+        main.controller.dispatchToNotebook(second: true, action: "noteTemplate:grid")
+        let rows = try store.database().studyNotebooks(binned: false)
+        XCTAssertEqual(rows.first { $0.id == second }?.template, "grid")
+        XCTAssertEqual(rows.first { $0.id == first }?.template, "dot")
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), first)
+        XCTAssertEqual(beside.scrapbookNotebookId(), second)
+
+        // Closing the first leaves the second alone on screen, with what was written in it.
+        stroke(beside, [60, 400, 320, 400])
+        main.controller.dispatchToNotebook(second: false, action: "notePairLeave")
+        XCTAssertNil(main.controller.notebookBeside)
+        await waitLoaded(main.controller)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), second)
+        XCTAssertEqual(main.controller.scrapbookCurrentStrokeCount(), 1)
+    }
+
+    func testLeavingTheNotebookScreenAndTheBackgroundStoreBothNotebooks() async throws {
+        let first = try makeNotebook("Bir")
+        let second = try makeNotebook("İki")
+        var beside = try await openPair(first, second)
+        stroke(beside, [60, 400, 320, 400])
+        // Background: flushScrapbook is what the app calls; it must reach the second notebook too.
+        main.controller.flushScrapbook()
+        XCTAssertEqual(try storedPage(second).strokes.count, 1)
+        XCTAssertNotNil(main.controller.notebookBeside, "the pair is still there after a flush")
+
+        stroke(beside, [60, 500, 320, 500])
+        // Leaving for the list of notebooks ends the pair and stores what was written.
+        main.controller.dispatch(action: "notesIndex")
+        XCTAssertNil(main.controller.notebookBeside)
+        XCTAssertEqual(try storedPage(second).strokes.count, 2)
+
+        // A notebook deleted while it stands beside another is on neither page any more.
+        beside = try await openPair(first, second)
+        main.controller.dispatchToNotebook(second: false, action: "noteDelete:\(second)")
+        XCTAssertNil(main.controller.notebookBeside)
+        XCTAssertEqual(main.controller.scrapbookNotebookId(), first)
+        _ = beside
+    }
+
     // MARK: - Every way a window gets a notebook flushes the main window first
 
     func testAWindowTakesANotebookTheMainWindowHoldsWithoutDroppingItsInk() async throws {
