@@ -4,6 +4,19 @@ Notable changes to Fumiha, newest first. Each section is a git tag (`git tag -l 
 and lists what changed since the tag before it; the date is the tag's. What is on `main`
 after the last tag stands under Unreleased.
 
+## v1.1.1 — 2026-12-22
+
+- Foldables: the book and notebook divider sits on the fold, a table posture shows the page above the fold and the read-aloud controls below, a phone folding in three stands three panes side by side, and a flip phone's cover shows the sentence being read.
+- iPad: an EPUB lies as two pages on a wide screen, a notebook opens in a window of its own beside the book, and the Apple Pencil's double tap, squeeze, roll and hover are followed.
+- Turn pages, find, take notes and jump between quotes from the keyboard.
+- Write on the book and the notebook beside it with one pen menu; on BOOX with one pen session.
+- The old drawing pane is gone; what was drawn in it now stands in the book's notebook.
+- A short guided tour on sample data, shown through the real reader.
+- The question about sync comes with the library's first frame or not at all in that run.
+- The device's own sleep countdown ends with the reading sleep timer.
+- On iPhone, a PDF highlight is drawn as one piece and opens its tools when tapped.
+- Fixes for page turns while listening, swipes, marks, deleting, shelves and messages.
+
 ## v1.1.0 — 2026-12-21
 
 - Sync with Google Drive on iPhone and iPad too, once an iOS client id is set; iCloud or Drive, never both.
