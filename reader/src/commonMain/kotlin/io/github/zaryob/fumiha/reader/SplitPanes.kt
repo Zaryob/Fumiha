@@ -1,12 +1,14 @@
 package io.github.zaryob.fumiha.reader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.zaryob.fumiha.core.ui.Ink
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
+import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.reader.resources.Res
 import io.github.zaryob.fumiha.reader.resources.reader_split_divider
 import kotlin.math.roundToInt
@@ -39,15 +42,23 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The strip a thumb grabs, wider than the mark it draws. */
 private val DividerGrabWidth = 32.dp
-private val DividerMarkWidth = 3.dp
-private val DividerMarkHeight = 44.dp
+private val DividerLine = 1.5.dp
+private val DividerHandleWidth = 10.dp
+private val DividerHandleLength = 44.dp
+
+/** Dragged this near an edge of the window, the divider closes the page beside the book. */
+internal const val SPLIT_CLOSE_SHARE = 0.12f
+
+/** Whether a divider let go at [bookShare] closes the page beside the book. */
+fun splitDragCloses(bookShare: Float): Boolean = bookShare <= SPLIT_CLOSE_SHARE || bookShare >= 1f - SPLIT_CLOSE_SHARE
 
 /**
- * Places the book and the notebook side by side, their divider on the window's fold when the
- * device has one. A separating vertical fold pins the divider to the hinge and keeps the whole
- * hinge, when it occludes, empty; without one the divider can be dragged and settles on a
- * [SplitStop]. [content] receives the geometry and the two pane modifiers, so the caller can
- * place the page, the notebook and anything else that has to stay clear of the hinge.
+ * Places the book and the page beside it, side by side or, when [stacked], one above the other,
+ * with one thin divider and its handle between them. A separating vertical fold pins the divider
+ * to the hinge and keeps the whole hinge, when it occludes, empty; without one the divider can be
+ * dragged, settles on a [SplitStop], and closes the page beside the book when it is let go at an
+ * edge. [content] receives the geometry and the two pane modifiers, so the caller can place the
+ * page, the page beside it and anything else that has to stay clear of the hinge.
  */
 @Composable
 fun SplitPanes(
@@ -57,31 +68,46 @@ fun SplitPanes(
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
     modifier: Modifier = Modifier,
+    stacked: Boolean = false,
+    onClose: () -> Unit = {},
+    lineColor: androidx.compose.ui.graphics.Color = Ink,
     content: @Composable BoxScope.(geometry: SplitGeometry, book: Modifier, notebook: Modifier) -> Unit,
 ) {
     val window = LocalWindowLayout.current
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val geometry = splitGeometry(maxWidth, window.fold, draggedShare ?: bookShare, bookFirst)
-        val anchor = splitGeometry(maxWidth, window.fold, bookShare, bookFirst)
+        // Stacked, the window's height is shared; a fold is a matter of pages standing side by side.
+        val extent = if (stacked) maxHeight else maxWidth
+        val fold = if (stacked) null else window.fold
+        val geometry = splitGeometry(extent, fold, draggedShare ?: bookShare, bookFirst)
+        val anchor = splitGeometry(extent, fold, bookShare, bookFirst)
+        val first = if (stacked) Alignment.TopCenter else Alignment.TopStart
+        val second = if (stacked) Alignment.BottomCenter else Alignment.TopEnd
+        fun Modifier.pane(size: Dp) = if (stacked) height(size).fillMaxWidth() else width(size).fillMaxHeight()
         content(
             geometry,
-            Modifier
-                .align(if (bookFirst) Alignment.TopStart else Alignment.TopEnd)
-                .width(geometry.book)
-                .fillMaxHeight(),
-            Modifier
-                .align(if (bookFirst) Alignment.TopEnd else Alignment.TopStart)
-                .width(geometry.notebook)
-                .fillMaxHeight(),
+            Modifier.align(if (bookFirst) first else second).pane(geometry.book),
+            Modifier.align(if (bookFirst) second else first).pane(geometry.notebook),
         )
+        if (geometry.hinge <= 0.dp) {
+            // The one line between the two pages; an occluding hinge is its own divider.
+            val linePx = with(LocalDensity.current) { DividerLine.toPx() }
+            val at = with(LocalDensity.current) { geometry.divider.toPx() }
+            Box(Modifier.fillMaxSize().drawBehind {
+                if (stacked) drawLine(lineColor, Offset(0f, at), Offset(size.width, at), linePx)
+                else drawLine(lineColor, Offset(at, 0f), Offset(at, size.height), linePx)
+            })
+        }
         if (!geometry.pinned) {
             SplitDivider(
-                anchorX = anchor.divider,
-                liveX = geometry.divider,
-                windowWidth = maxWidth,
+                anchor = anchor.divider,
+                live = geometry.divider,
+                extent = extent,
                 bookFirst = bookFirst,
+                stacked = stacked,
+                lineColor = lineColor,
                 onDragShare = onDragShare,
                 onStop = onStop,
+                onClose = onClose,
             )
         }
     }
@@ -132,45 +158,49 @@ fun ThreePanelPanes(
 }
 
 /**
- * The divider's grip. It stays anchored where the split last settled while the visible mark
+ * The divider's handle. Its grip stays anchored where the split last settled while the handle
  * follows the finger, so the drag never chases the node it started on.
  */
 @Composable
-private fun SplitDivider(
-    anchorX: Dp,
-    liveX: Dp,
-    windowWidth: Dp,
+private fun BoxScope.SplitDivider(
+    anchor: Dp,
+    live: Dp,
+    extent: Dp,
     bookFirst: Boolean,
+    stacked: Boolean,
+    lineColor: androidx.compose.ui.graphics.Color,
     onDragShare: (Float?) -> Unit,
     onStop: (SplitStop) -> Unit,
+    onClose: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val widthPx = with(density) { windowWidth.toPx() }.coerceAtLeast(1f)
-    val anchorPx = with(density) { anchorX.toPx() }
-    val livePx = with(density) { liveX.toPx() }
+    val extentPx = with(density) { extent.toPx() }.coerceAtLeast(1f)
+    val anchorPx = with(density) { anchor.toPx() }
+    val livePx = with(density) { live.toPx() }
     val grabPx = with(density) { DividerGrabWidth.toPx() }
     val label = stringResource(Res.string.reader_split_divider)
-    var nodeLeft by remember { mutableStateOf(0f) }
+    var nodeStart by remember { mutableStateOf(0f) }
+    val start = (anchorPx - grabPx / 2f).roundToInt()
+    val shift = (livePx - anchorPx).roundToInt()
 
     Box(
         Modifier
-            .fillMaxHeight()
-            .width(DividerGrabWidth)
-            .offset { IntOffset((anchorPx - grabPx / 2f).roundToInt(), 0) }
-            .onGloballyPositioned { nodeLeft = it.positionInParent().x }
-            .pointerInput(widthPx, bookFirst) {
-                var share = bookShareAt(nodeLeft + grabPx / 2f, widthPx, bookFirst)
+            .then(if (stacked) Modifier.fillMaxWidth().height(DividerGrabWidth) else Modifier.fillMaxHeight().width(DividerGrabWidth))
+            .offset { if (stacked) IntOffset(0, start) else IntOffset(start, 0) }
+            .onGloballyPositioned { nodeStart = if (stacked) it.positionInParent().y else it.positionInParent().x }
+            .pointerInput(extentPx, bookFirst, stacked) {
+                var share = bookShareAt(nodeStart + grabPx / 2f, extentPx, bookFirst)
                 detectDragGestures(
-                    onDragStart = { offset -> share = bookShareAt(nodeLeft + offset.x, widthPx, bookFirst) },
+                    onDragStart = { offset -> share = bookShareAt(nodeStart + if (stacked) offset.y else offset.x, extentPx, bookFirst) },
                     onDragEnd = {
                         onDragShare(null)
-                        onStop(nearestSplitStop(share))
+                        if (splitDragCloses(share)) onClose() else onStop(nearestSplitStop(share))
                     },
                     onDragCancel = { onDragShare(null) },
                 ) { change, _ ->
                     change.consume()
-                    share = bookShareAt(nodeLeft + change.position.x, widthPx, bookFirst)
-                        .coerceIn(0.2f, 0.8f)
+                    share = bookShareAt(nodeStart + if (stacked) change.position.y else change.position.x, extentPx, bookFirst)
+                        .coerceIn(0.04f, 0.96f)
                     onDragShare(share)
                 }
             }
@@ -182,16 +212,19 @@ private fun SplitDivider(
         Box(
             Modifier
                 .align(Alignment.Center)
-                .offset { IntOffset((livePx - anchorPx).roundToInt(), 0) }
-                .width(DividerMarkWidth)
-                .height(DividerMarkHeight)
-                .background(Ink.copy(alpha = 0.55f), RoundedCornerShape(1.5.dp)),
+                .offset { if (stacked) IntOffset(0, shift) else IntOffset(shift, 0) }
+                .then(
+                    if (stacked) Modifier.width(DividerHandleLength).height(DividerHandleWidth)
+                    else Modifier.width(DividerHandleWidth).height(DividerHandleLength),
+                )
+                .background(Paper, RoundedCornerShape(5.dp))
+                .border(DividerLine, lineColor, RoundedCornerShape(5.dp)),
         )
     }
 }
 
-/** The book's share of a pointer at [xPx] across a [widthPx] window. */
-private fun bookShareAt(xPx: Float, widthPx: Float, bookFirst: Boolean): Float {
-    val across = (xPx / widthPx).coerceIn(0f, 1f)
-    return if (bookFirst) across else 1f - across
+/** The book's share of a pointer at [atPx] along a window [extentPx] long. */
+private fun bookShareAt(atPx: Float, extentPx: Float, bookFirst: Boolean): Float {
+    val along = (atPx / extentPx).coerceIn(0f, 1f)
+    return if (bookFirst) along else 1f - along
 }

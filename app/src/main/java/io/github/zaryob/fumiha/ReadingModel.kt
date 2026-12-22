@@ -220,6 +220,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var statsLoad: Job? = null
     private var opening: Job? = null
     private var comparisonOpening: Job? = null
+    /** The second book, while a page of it stands beside the one being read; its handwriting is kept with it. */
+    private var comparisonBook: Book? = null
     var comparisonDocument by mutableStateOf<FixedPageDocument?>(null)
         private set
     private var lastWrite: Job? = null
@@ -1406,8 +1408,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "compare" -> when (payload) {
                 "same" -> showSameDocument()
                 "choose" -> {
+                    val menu = sidePageMenuStays()
                     closeComparison()
-                    state = state.update("r.split" to "other", "r.menu" to false, "r.pen.on" to false)
+                    state = state.update("r.split" to "other", "r.menu" to menu, "r.pen.on" to false)
                 }
                 "close" -> closeComparison()
                 else -> payload.toIntOrNull()?.let(::openComparison)
@@ -1437,11 +1440,13 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 }
                 if (next != "translate") pageTranslationJob?.cancel()
                 state = state.update("r.split" to next, "r.scrap.highlights" to false,
-                    "r.pen.on" to penAfterSplitChange(next, state.b("r.pen.on")), "r.menu" to false, "r.pen.surface" to null)
+                    "r.pen.on" to penAfterSplitChange(next, state.b("r.pen.on")), "r.menu" to sidePageMenuStays(), "r.pen.surface" to null)
                 if (next == "text") openBookNotebookBeside()
                 if (next == "translate") translateCurrentPage()
             }
             "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit", "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink" -> changeInk(command, payload)
+            // The same, on the page that stands beside the book.
+            "side" -> changeSideInk(payload.substringBefore(':'), payload.substringAfter(':', ""))
             "splittext" -> changeNotebook(action, payload)
             "sel" -> if (payload == "note" && readingBook != null) {
                 openLiveFromSelection("text")
@@ -2196,10 +2201,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         app.contentResolver.insert(android.provider.MediaStore.Files.getContentUri("external"), values)
     }.getOrNull()
 
+    /** The handwriting on this book's own pages; a second book beside it keeps its ink under its own key. */
+    private fun ownPageInk(): Map<*, *> {
+        val prefix = "${state.i("r.book")}:"
+        return (state.value("r.ink") as? Map<*, *>).orEmpty().filterKeys { it.toString().startsWith(prefix) }
+    }
+
     private fun hasNotesToExport(selectedIds: Set<String>?): Boolean {
         if (selectedIds != null) return annotations.any { it.id in selectedIds }
-        val ink = state.value("r.ink") as? Map<*, *>
-        val hasInk = state.ink(split = true).isNotEmpty() || ink?.values?.any { (it as? List<*>)?.isNotEmpty() == true } == true
+        val ink = ownPageInk()
+        val hasInk = state.ink(split = true).isNotEmpty() || ink.values.any { (it as? List<*>)?.isNotEmpty() == true }
         val hasText = state.s("r.splitText.${state.i("r.book")}").isNotBlank()
         return annotations.isNotEmpty() || hasText || hasInk
     }
@@ -2307,8 +2318,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val book = readingBook ?: return null
         if (document == null || savedState.contains(INK_PDF_EXPORT_BOOK)) return null
         val app = getApplication<Application>()
-        val ink = state.value("r.ink") as? Map<*, *>
-        val hasPageInk = ink?.values.orEmpty().any { (it as? List<*>)?.isNotEmpty() == true }
+        val hasPageInk = ownPageInk().values.any { (it as? List<*>)?.isNotEmpty() == true }
         if (state.ink(split = true).isEmpty() && !hasPageInk) {
             report(app.getString(R.string.tools_ink_pdf_empty))
             return null
@@ -5238,6 +5248,66 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         persistInk(book, slot, next)
     }
 
+    /** The book the page beside the one being read belongs to: this book itself, or the second one. */
+    private fun sidePageBook(): Book? =
+        if (state.i("r.compare.book") == state.i("r.book")) readingBook else comparisonBook
+
+    /**
+     * A stroke, an erasure or an undone step on the page beside the book. It is kept exactly as
+     * that page's handwriting always is: with the book the page belongs to, under the page's own
+     * number, so it is the same ink whichever side the page is read on.
+     */
+    private fun changeSideInk(command: String, payload: String) {
+        if (state.s("r.split") != "doc" || comparisonDocument == null) return
+        val book = sidePageBook() ?: return
+        val id = state.i("r.compare.book")
+        val page = state.i("r.compare.page")
+        if (page <= 0) return
+        val path = "r.ink.$id:$page"
+        val history = inkHistories.getOrPut(path) { InkEditHistory() }
+        val before = state.list(path)
+        val next = when (command) {
+            "undo" -> history.undo(before) ?: before
+            "redo" -> history.redo(before) ?: before
+            "ink" -> {
+                val args = payload.split(':')
+                val widthDp = args.getOrNull(0)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 3f
+                val color = args.getOrNull(1)?.ifBlank { "#1E1D1B" } ?: "#1E1D1B"
+                val samples = parseInkSamples(args.getOrNull(2).orEmpty())
+                val tool = args.getOrNull(3)?.ifBlank { state.s("r.pen.tool", "pen") } ?: state.s("r.pen.tool", "pen")
+                val markWidth = args.getOrNull(4)?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 0f
+                val dash = args.getOrNull(5).orEmpty().takeIf { it != "solid" }.orEmpty()
+                if (samples.isEmpty()) before
+                else before + DemoStroke(widthDp, color, encodeInkSamples(samples), tool, markWidth, dash = dash).inkFields()
+            }
+            "eraseInkAt" -> {
+                val (updated, changed) = applyEraseInkAtPayload(before, payload, state.s("r.pen.erase", "stroke"))
+                if (changed) updated else before
+            }
+            // The reducer takes the strokes away by their place in the page's own list.
+            "eraseInkBatch" -> state.update("r.book" to id, "r.page" to page, "r.epub" to false)
+                .reduce("$command:$payload").list(path)
+            else -> before
+        }
+        if (next == before) return
+        if (command != "undo" && command != "redo") history.record(before)
+        state = state.update(
+            path to next, "r.pen.surface" to "side",
+            "r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo,
+        )
+        persistInk(book, page.toString(), next)
+    }
+
+    /** A stroke from the device's own pen engine on the page beside the book. */
+    fun commitSidePageStroke(tool: String, widthDp: Float, color: String, samples: List<InkSample>, markWidth: Float, dash: String = "") {
+        changeSideInk("ink", "$widthDp:$color:${encodeInkSamples(samples)}:$tool:$markWidth:$dash")
+    }
+
+    /** The device's own pen engine erased on the page beside the book. */
+    fun eraseSidePageInkAt(mode: String, radius: Float, samples: List<InkSample>) {
+        if (samples.isNotEmpty()) changeSideInk("eraseInkAt", "page:$mode:${radius.toInt()}:${encodeInkSamples(samples)}")
+    }
+
     private fun persistInk(book: Book, slot: String, strokes: List<Any?>) {
         write {
             val encoded = withContext(Dispatchers.IO) { strokes.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
@@ -6385,12 +6455,19 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
+    /**
+     * What stands beside the book is chosen on the menu's own page for it; the menu stays open
+     * there, so the direction or the order of the pages can be set next.
+     */
+    private fun sidePageMenuStays(): Boolean = state.b("r.menu") && state.s("r.panel") == "split"
+
     private fun showSameDocument() {
         val active = document as? FixedPageDocument ?: return
         val book = readingBook ?: return
         val page = state.i("r.page").coerceIn(1, active.timeline.pages)
+        val menu = sidePageMenuStays()
         closeComparison()
-        setComparison(active, book.title, page)
+        setComparison(active, book.title, page, state.i("r.book"), menu)
     }
 
     private fun openComparison(id: Int) {
@@ -6412,7 +6489,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 val file = accessibleBookLocation(app, book, source, folder) ?: throw SecurityException()
                 withContext(Dispatchers.IO) { opened = openPdfDocument(app, file.uri.toUri()) }
                 val pdf = checkNotNull(opened)
-                setComparison(pdf, book.title, 1)
+                // What was written on this book's pages shows on them here too, and takes more.
+                lastWrite?.join()
+                val ink = repository.readerAttachments(book, "ink")
+                comparisonBook = book
+                restoreInk(id, ink.filterKeys { it.toIntOrNull() != null })
+                setComparison(pdf, book.title, 1, id)
                 opened = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -6424,11 +6506,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         }
     }
 
-    private fun setComparison(secondary: FixedPageDocument, title: String, page: Int) {
+    private fun setComparison(secondary: FixedPageDocument, title: String, page: Int, uiId: Int, menu: Boolean = false) {
         comparisonDocument = secondary
         state = state.update(
-            "r.split" to "doc", "r.menu" to false, "r.pen.on" to false,
-            "r.compare" to mapOf("title" to title, "page" to page, "total" to secondary.timeline.pages),
+            "r.split" to "doc", "r.menu" to menu, "r.pen.on" to false,
+            "r.compare" to mapOf(
+                "title" to title, "page" to page, "total" to secondary.timeline.pages,
+                // Which book the page beside is from, and its chapters for the menu opened on it.
+                "book" to uiId,
+                "chapters" to secondary.timeline.chapters.map { mapOf("title" to it.title, "page" to it.page) },
+            ),
         )
     }
 
@@ -6444,6 +6531,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         comparisonOpening = null
         val old = comparisonDocument
         comparisonDocument = null
+        comparisonBook = null
         if (old != null && old !== document) old.close()
         // The notebook may be leaving the third panel with the comparison: typed text still saved.
         flushNotebook()

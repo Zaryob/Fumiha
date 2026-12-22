@@ -138,7 +138,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 // E Ink repaints slowly, so a dragged selection is re-read a few times a second, not every frame.
-private val STATUS_ROW_HEIGHT = 48.dp
+private val STATUS_ROW_HEIGHT = PaneStatusHeight
 /**
  * The one bar's width in a wide, low window: a 48 dp target with room for its rule against the
  * page. `WindowLayout.usesSideBar` decides when it is drawn.
@@ -205,7 +205,8 @@ private fun ReadingScreen(
     val notebook = LocalNotebookPane.current
     val fullNotebook = live && state.b("r.scrap.full")
     val splitNotebook = live && notebook != null && split == "text" && !fullNotebook
-    val splitHorizontal = state.s("r.splitStyle") == "h"
+    // On an upright phone two pages stand one above the other; there is no room for them side by side.
+    val splitHorizontal = state.s("r.splitStyle") == "h" && !pagesStackOnly()
     val splitSwap = state.b("r.splitSwap")
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
@@ -259,6 +260,11 @@ private fun ReadingScreen(
         { ReadingStatus(state, Modifier, thin = true) }
     } else null
 
+    // The bar over the page takes this much of it; the page moves down by as much while the bar is
+    // there, so no line shows cut in half under it. The page keeps its size: nothing is laid out again.
+    var topBarHeight by remember { mutableStateOf(0) }
+    val topBarShown = !sideBar && menu && !fullNotebook && !(contents && indexStandsInPanel)
+    val pageShift = if (topBarShown) topBarHeight else 0
     ReaderSideBarFrame(
         sideBar = sideBar,
         bar = { ReaderSideBar(state) },
@@ -269,18 +275,19 @@ private fun ReadingScreen(
             showSelection = !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"),
             modifier = modifier.then(frame),
             header = {
-                if (!sideBar && menu && !fullNotebook && !(contents && indexStandsInPanel)) {
-                    ReaderTopBar(state, title = book.t, message = tr(state.s("msg")))
+                if (topBarShown) {
+                    ReaderTopBar(
+                        state,
+                        title = if (state.menuOnSide()) state.s("r.compare.title") else book.t,
+                        message = tr(state.s("msg")),
+                        modifier = Modifier.onSizeChanged { topBarHeight = it.height },
+                    )
                 }
             },
         ) {
         val noteImePadding = if (split == "text" || fullNotebook) Modifier.imePadding() else Modifier
-        val narrowTab = state.s("r.narrowPane", "notebook").ifEmpty { "notebook" }
-        val surfaceBg = when (state.readingBackground()) {
-            "night" -> Color(0xFF121212)
-            "sepia" -> Color(0xFFF6EFE2)
-            else -> Paper
-        }
+        val surfaceBg = state.pagePaper()
+        val underTopBar = Modifier.offset { androidx.compose.ui.unit.IntOffset(0, pageShift) }
         BoxWithConstraints(Modifier.fillMaxSize().then(noteImePadding).background(surfaceBg).clipToBounds().testTag("reader")
             .onGloballyPositioned { topLeft = it.positionInRoot() }) {
             val viewportHeight = maxHeight
@@ -294,10 +301,7 @@ private fun ReadingScreen(
                 readAloud = tts || state.b("r.ttsSingle"),
                 windowHeight = viewportHeight,
             ) != null && split.isEmpty() && !fullNotebook && !menu
-            val narrowSplitTabs = splitNotebook && splitHorizontal && !window.isWideWidth
-            val narrowHeader = if (narrowSplitTabs && !menu) 48.dp else 0.dp
-            val sourceControlsHeight = if (splitNotebook) 52.dp else 0.dp
-            val sideBySideSplit = split.isNotEmpty() && !fullNotebook && splitHorizontal && !narrowSplitTabs
+            val besidePages = split.isNotEmpty() && !fullNotebook
             // A phone that folds in three shows its panels between the two hinges: the index, the
             // book and the notebook for a notebook split; the book, the comparison and the
             // notebook for a comparison. Nothing opens on its own, and no split keeps today's page.
@@ -318,10 +322,10 @@ private fun ReadingScreen(
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge.
             val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
             // Everything that rides on the reading page, wherever the page is placed.
-            val renderPage: @Composable (Modifier) -> Unit = { pageSurface ->
+            val renderPage: @Composable (Modifier, Dp) -> Unit = { pageSurface, pageFooter ->
             // The pen bar floats over the page: opening it must not resize or shift what is being read.
             val documentSurface = if (live) {
-                pageSurface.padding(bottom = footerHeight + sourceControlsHeight)
+                pageSurface.padding(bottom = pageFooter)
             } else pageSurface
             if (pageContent != null) pageContent(
                 documentSurface.registerOverlayBounds("inkViewport")
@@ -481,14 +485,13 @@ private fun ReadingScreen(
             }
             if (indexInPanel) {
                 // The index on the left turns the book; the notebook (typed or drawn on) keeps the
-                // right, and the book keeps the middle. The source strip stays at the book's foot
-                // for a typed notebook, as it does beside it today.
+                // right, and the book keeps the middle.
                 ThreePanelPanes(
                     modifier = Modifier.fillMaxSize(),
                     left = { contentsPane -> ContentsSheet(state, book, contentsPane, embedded = true) },
                     book = { bookPane ->
                         Box(bookPane) {
-                            renderPage(Modifier.fillMaxSize())
+                            renderPage(Modifier.fillMaxSize(), footerHeight)
                             if (splitNotebook) {
                                 notebook?.invoke(Modifier.fillMaxSize().padding(bottom = footerHeight), "source")
                             }
@@ -502,7 +505,7 @@ private fun ReadingScreen(
                     },
                     right = { notePane ->
                         if (split == "text") notebook?.invoke(notePane, "split")
-                        else SplitPane(state, book, notePane, horizontal = true, comparisonContent = comparisonContent)
+                        else SidePage(state, book, notePane, ownStatus = true, corner = 0.dp, comparisonContent = comparisonContent)
                     },
                 )
             } else if (threePanel) {
@@ -512,14 +515,14 @@ private fun ReadingScreen(
                     modifier = Modifier.fillMaxSize(),
                     left = { bookPane ->
                         Box(bookPane) {
-                            renderPage(Modifier.fillMaxSize())
+                            renderPage(Modifier.fillMaxSize(), footerHeight)
                             if (status && !toolOpen && !sideBar) {
                                 ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
                             }
                         }
                     },
                     book = { comparePane ->
-                        SplitPane(state, book, comparePane, horizontal = true, comparisonContent = comparisonContent)
+                        SidePage(state, book, comparePane, ownStatus = true, corner = 0.dp, comparisonContent = comparisonContent)
                     },
                     right = { notePane -> notebook?.invoke(notePane, "split") },
                 )
@@ -527,71 +530,60 @@ private fun ReadingScreen(
                 // The page keeps the status row at the foot of its own half, as it does on a flat window.
                 TabletopReader(state, Modifier.fillMaxSize()) { bounds ->
                     Box(bounds) {
-                        renderPage(Modifier.fillMaxSize())
+                        renderPage(Modifier.fillMaxSize(), footerHeight)
                         if (status && !toolOpen) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
                     }
                 }
-            } else if (sideBySideSplit) {
+            } else if (besidePages) {
+                // The book and the page beside it are twins: the same paper, one thin divider with
+                // its handle between them, and under each its own half of the status line. Two
+                // pages of one book are one thing on screen, so one line runs under both.
+                val across = state.sideSameBook()
+                val rows = status && !toolOpen && !sideBar
+                val corner = roundCornerRoom()
+                // Stacked, only the lower page reaches the screen's rounded corners.
+                val bookCorner = if (splitHorizontal || splitSwap) corner else 0.dp
+                val sideCorner = if (splitHorizontal || !splitSwap) corner else 0.dp
+                val bookFooter = if (rows && !across) PaneStatusHeight + bookCorner else 0.dp
+                val closeSide = sideCloseAction(state)
                 SplitPanes(
                     bookFirst = !splitSwap,
-                    bookShare = splitBookShare,
+                    bookShare = if (splitHorizontal) splitBookShare else stackedBookShare,
                     draggedShare = dragShare,
                     onDragShare = { dragShare = it },
                     onStop = { stop ->
                         dragShare = null
                         dispatch("set:r.splitRatio:${stop.storedValue}")
                     },
-                ) { geometry, bookSurface, notebookSurface ->
-                    renderPage(bookSurface)
-                    if (splitNotebook) notebook(bookSurface.padding(bottom = footerHeight), "source")
-                    val notebookBounds = notebookSurface.padding(bottom = statusHeight)
-                    if (live && notebook != null && split == "text") notebook(notebookBounds, "split")
-                    else SplitPane(state, book, notebookBounds, splitHorizontal, comparisonContent)
-                    if (status && !toolOpen && !sideBar) {
-                        // An occluding hinge stays empty, so the status row stays inside the book pane.
-                        val statusBounds = if (geometry.hinge > 0.dp) {
-                            Modifier.align(if (splitSwap) Alignment.BottomEnd else Alignment.BottomStart).width(geometry.book)
-                        } else Modifier.align(Alignment.BottomCenter)
-                        ReadingStatus(state, statusBounds)
+                    modifier = underTopBar.padding(bottom = if (rows && across) statusHeight else 0.dp),
+                    stacked = !splitHorizontal,
+                    onClose = {
+                        dragShare = null
+                        dispatch(closeSide)
+                    },
+                    lineColor = state.pageInkColor(),
+                ) { _, bookSurface, sideSurface ->
+                    Box(bookSurface.clipToBounds()) {
+                        renderPage(Modifier.fillMaxSize(), bookFooter)
+                        if (splitNotebook) notebook(Modifier.fillMaxSize().padding(bottom = bookFooter), "source")
+                        if (rows && !across) {
+                            ReadingStatus(state, Modifier.align(Alignment.BottomCenter), half = book.t,
+                                marked = menu && !state.menuOnSide(), corner = bookCorner)
+                        }
                     }
+                    if (notebook != null && split == "text") notebook(sideSurface, "split")
+                    else SidePage(
+                        state, book, sideSurface,
+                        // What the page's own row holds besides its place is always wanted.
+                        ownStatus = !across && (rows || split != "doc"),
+                        corner = sideCorner,
+                        comparisonContent = comparisonContent,
+                    )
                 }
+                if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             } else {
-                val pageSurface = when {
-                    narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader)
-                    split.isEmpty() -> Modifier.fillMaxSize()
-                    splitHorizontal && splitSwap -> Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - splitBookShare).fillMaxHeight()
-                    splitHorizontal -> Modifier.align(Alignment.TopStart).fillMaxWidth(1f - splitBookShare).fillMaxHeight()
-                    splitSwap -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(stackedBookShare).fillMaxWidth()
-                    else -> Modifier.align(Alignment.TopCenter).fillMaxHeight(stackedBookShare).fillMaxWidth()
-                }
-                renderPage(pageSurface)
+                renderPage(Modifier.fillMaxSize().then(underTopBar), footerHeight)
                 if (status && !toolOpen && !sideBar) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
-                if (splitNotebook && (!narrowSplitTabs || narrowTab == "book")) {
-                    notebook(pageSurface.padding(bottom = footerHeight), "source")
-                }
-                if (split.isNotEmpty() && !fullNotebook && (!narrowSplitTabs || narrowTab == "notebook")) {
-                    val panelBounds = when {
-                        narrowSplitTabs -> Modifier.fillMaxSize().padding(top = narrowHeader, bottom = statusHeight)
-                        splitHorizontal && splitSwap -> Modifier.align(Alignment.CenterStart).fillMaxWidth(splitBookShare).fillMaxHeight().padding(bottom = statusHeight)
-                        splitHorizontal -> Modifier.align(Alignment.CenterEnd).fillMaxWidth(splitBookShare).fillMaxHeight().padding(bottom = statusHeight)
-                        splitSwap -> Modifier.align(Alignment.TopCenter).fillMaxHeight(1f - stackedBookShare).fillMaxWidth()
-                        else -> Modifier.align(Alignment.BottomCenter).fillMaxHeight(1f - stackedBookShare).fillMaxWidth().padding(bottom = statusHeight)
-                    }
-                    if (live && notebook != null && split == "text") notebook(panelBounds, "split")
-                    else SplitPane(state, book, panelBounds, splitHorizontal, comparisonContent)
-                }
-            }
-            if (narrowSplitTabs && !menu) {
-                Row(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(48.dp).background(PaperLift)
-                        .bottomRule(1.dp).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    T(tr("Kitap"), "set:r.narrowPane:book", Modifier.weight(1f), selected = narrowTab == "book")
-                    T(stringResource(Res.string.reader_menu_notebook), "set:r.narrowPane:notebook", Modifier.weight(1f),
-                        selected = narrowTab != "book")
-                }
             }
             val expanded = pen && state.penExpanded()
             val filling = pen && state.s("r.pen.tool") == "fill"
@@ -671,6 +663,11 @@ private fun ReadingScreen(
                     (penAllowed || state.b("r.quick")) &&
                     (pen || (!menu && !tts && !state.liveNoteOpen() && selection.isEmpty()))
                 val sideDock = effectivePenDock == "left" || effectivePenDock == "right"
+                // With a notebook on screen the one round button and its bar are the notebook's to
+                // draw: the same button in the same corner, with Select and Text at the bar's head.
+                if (notebookInView && !toolOpen && !tts && !state.liveNoteOpen() && selection.isEmpty()) {
+                    notebook?.invoke(Modifier.fillMaxSize().padding(bottom = footerHeight), "pen")
+                }
                 if (showFloating && expanded && penAllowed && !sideDock) {
                     val bottomPad = if (effectivePenDock == "bottom") footerHeight + 12.dp else 0.dp
                     val penAlignment = when (effectivePenDock) {
@@ -946,9 +943,9 @@ private fun InkTextBoxDialog(state: UiState, modifier: Modifier = Modifier) {
  * two things done with one touch, listening and the book's notebook.
  */
 @Composable
-private fun ReaderTopBar(state: UiState, title: String, message: String) {
+private fun ReaderTopBar(state: UiState, title: String, message: String, modifier: Modifier = Modifier) {
     MirroredRow(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .registerOverlayBounds("readerTopBar")
@@ -989,7 +986,8 @@ private fun ReaderTopBar(state: UiState, title: String, message: String) {
 /** Listening and the book's notebook: each done with one touch, from the top bar or the side bar. */
 @Composable
 private fun ReaderBookActions(state: UiState, labelled: Boolean) {
-    if (state.b("r.ttsSupported") || state.b("r.tts")) {
+    // Reading aloud is the book's; on the page beside it there is nothing it could read.
+    if ((state.b("r.ttsSupported") || state.b("r.tts")) && !state.menuOnSide()) {
         val reading = state.b("r.tts")
         ReaderLabelledAction(
             icon = if (reading) "stop" else "speak",
@@ -1102,11 +1100,32 @@ internal fun chapterScreensOf(
 }
 
 @Composable
-private fun ReadingStatus(state: UiState, modifier: Modifier, thin: Boolean = false) {
+private fun ReadingStatus(
+    state: UiState,
+    modifier: Modifier,
+    thin: Boolean = false,
+    /** The book's name, where this row is only the book's half of the line; null for the whole line. */
+    half: String? = null,
+    marked: Boolean = false,
+    corner: Dp = 0.dp,
+) {
     val page = state.i("r.page")
     val count = state.document.pages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
-    val displayed = if (page == last) "$page" else "$page–$last"
+    // Two pages of this book side by side are both named, the book's own first.
+    val beside = state.i("r.compare.page").takeIf { state.sideSameBook() && state.sideHasPages() && state.catalog != null }
+    val displayed = when {
+        beside != null && beside != page -> "$page · $beside"
+        page == last -> "$page"
+        else -> "$page–$last"
+    }
+    if (half != null) {
+        PaneStatus(state, modifier.action("zact:menu"), marked = marked, corner = corner) {
+            PaneStatusText(state, half, fill = true, bold = marked)
+            PaneStatusText(state, "$displayed / $count", fill = false, bold = marked, tag = "reader-page-indicator")
+        }
+        return
+    }
     val chapters = state.document.chapters
     // Where the reader is inside the chapter, as the device's own reader shows it.
     val guess = state.b("r.paceGuess")
@@ -1130,17 +1149,8 @@ private fun ReadingStatus(state: UiState, modifier: Modifier, thin: Boolean = fa
             else -> stringResource(Res.string.reader_status_chapter_left, screens.first, screens.second, left)
         }
     }
-    val statusBg = when (state.readingBackground()) {
-        "night" -> Color(0xFF121212)
-        "sepia" -> Color(0xFFF6EFE2)
-        else -> Paper
-    }
-    val statusInk = when (state.readingBackground()) {
-        "night" -> Color(0xFFC2C0BA)
-        "sepia" -> Color(0xFF5D5344)
-        // Full ink on paper: grey type this small is dithered on E Ink and hard to read.
-        else -> Ink
-    }
+    val statusBg = state.pagePaper()
+    val statusInk = state.pageInkColor()
     // Under a side bar the row is one thin line: where the reader is and nothing it has to say twice.
     if (thin) {
         MirroredRow(

@@ -262,6 +262,11 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             .consumeBackgroundTaps()
             .testTag("reader-menu"),
     ) {
+        // Two different things on screen: the menu says under which of them it stands, as the
+        // status line under the pages does while the menu is shut.
+        if (panel.isEmpty() && state.sideKind().isNotEmpty() && !state.sideSameBook() && state.catalog != null) {
+            MenuPageHalves(state, book)
+        }
         run {
             val list = panel == "more" || panel == "split" || panel == "notebook"
             val panelBox = when {
@@ -293,6 +298,46 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
             MenuStripButton("split", stringResource(Res.string.reader_menu_split), "panel:split", panel == "split", cell, tag = "reader-menu-split")
             MenuStripButton("more", stringResource(Res.string.reader_menu_more), "panel:more", panel == "more", cell, tag = "reader-menu-more")
         }
+    }
+}
+
+/**
+ * The two halves of the status line, repeated at the menu's head while it covers the real ones:
+ * the page the menu belongs to is under a heavy rule, the other under a hairline. Side by side
+ * they keep the order of the pages; one above the other, only the menu's own page is named.
+ */
+@Composable
+private fun MenuPageHalves(state: UiState, book: DemoBook) {
+    val onSide = state.menuOnSide()
+    val sideName = when (state.sideKind()) {
+        "text" -> (state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") } ?: state.studyNotebooks().firstOrNull())?.title
+            ?: stringResource(Res.string.reader_menu_notebook)
+        "translate" -> stringResource(Res.string.reader_side_translation)
+        "other" -> stringResource(Res.string.reader_side_other)
+        else -> state.s("r.compare.title")
+    }
+    val bookPlace = "${state.i("r.page")} / ${state.document.pages}"
+    val sidePlace = if (state.sideHasPages()) "${state.i("r.compare.page", 1)} / ${state.i("r.compare.total")}" else ""
+    val stacked = state.s("r.splitStyle") != "h" || pagesStackOnly()
+    @Composable fun half(name: String, place: String, marked: Boolean, modifier: Modifier) {
+        PaneStatus(state, modifier.testTag(if (marked) "menu-half-marked" else "menu-half"), marked = marked) {
+            PaneStatusText(state, name, fill = true, bold = marked)
+            if (place.isNotEmpty()) PaneStatusText(state, place, fill = false, bold = marked)
+        }
+    }
+    if (stacked) {
+        // One above the other, the upper page keeps its own half in sight; only the lower page's,
+        // which the menu covers, is said again here.
+        val sideIsLower = !state.b("r.splitSwap")
+        if (onSide && sideIsLower) half(sideName, sidePlace, true, Modifier)
+        else if (!onSide && !sideIsLower) half(book.t, bookPlace, true, Modifier)
+        return
+    }
+    val share = splitStopOf(state.s("r.splitRatio")).bookShare
+    Row(Modifier.fillMaxWidth()) {
+        val bookHalf: @Composable () -> Unit = { half(book.t, bookPlace, !onSide, Modifier.weight(share)) }
+        val sideHalf: @Composable () -> Unit = { half(sideName, sidePlace, onSide, Modifier.weight(1f - share)) }
+        if (state.b("r.splitSwap")) { sideHalf(); bookHalf() } else { bookHalf(); sideHalf() }
     }
 }
 
@@ -378,7 +423,7 @@ private fun SubListBackRow(title: String, action: String = "set:r.more:null") {
 @Composable
 private fun ColumnScope.PanelBody(state: UiState, book: DemoBook, flow: Boolean, viewportHeight: Dp, panel: String, live: Boolean) {
     when (panel) {
-        "toc" -> Contents(state, book)
+        "toc" -> if (state.menuOnSide()) SideContents(state) else Contents(state, book)
         "look" -> if (live) LookPage(state, book, flow) else if (flow && !book.fixed) LookFlow(state) else LookFixed(state, isPdf = book.f == "PDF")
         "layout" -> LayoutPanel(state)
         "notebook" -> {
@@ -595,23 +640,47 @@ private fun RefreshControls(state: UiState) {
 }
 
 /**
- * Chooses what shares the screen with the book and how the panes are arranged.
+ * What stands beside the book, chosen on one row, and how the two pages are arranged: side by side
+ * or one above the other, which of them comes first, and the way to close the page beside the book.
+ * The divider between the pages is dragged to make one larger; let go at an edge, it closes too.
  */
 @Composable
 private fun SplitControls(state: UiState, book: DemoBook) {
-    val split = state.s("r.split")
-    val comparing = split in listOf("doc", "other")
-    val on = stringResource(Res.string.reader_split_on)
-    @Composable fun choice(icon: String, label: String, action: String, active: Boolean, last: Boolean = false) =
-        MenuListRow(label = label, action = action, trailing = if (active) on else "›", lastRow = last, icon = icon)
-    choice("notes", stringResource(Res.string.reader_split_notebook), "split:text", split == "text")
-    choice("books", stringResource(Res.string.reader_split_other), "compare:choose", split == "other")
-    if (book.fixed) choice("columns", stringResource(Res.string.reader_split_same), "compare:same", split == "doc")
-    choice("translate", stringResource(Res.string.reader_split_translate), "split:translate", split == "translate", last = true)
-    Spacer(Modifier.height(4.dp))
-    LabeledSegment(state, stringResource(Res.string.reader_split_style), "r.splitStyle",
-        "h" to stringResource(Res.string.reader_split_side_by_side), "v" to stringResource(Res.string.reader_split_stacked))
-    if (comparing) MenuListRow(label = stringResource(Res.string.reader_compare_close), action = "compare:close", lastRow = true)
+    val kind = state.sideKind()
+    val dispatch = LocalDispatch.current
+    // The choice already in force is not asked for again: taking it twice would close it.
+    val choose: (String) -> Unit = { action -> if (action.isNotEmpty()) dispatch(action) }
+    fun pick(wanted: String, action: String) = if (kind == wanted || (wanted == "other" && kind == "doc" && !state.sideSameBook())) "" else action
+    val same = kind == "doc" && state.sideSameBook()
+    val other = kind == "other" || (kind == "doc" && !same)
+    CompositionLocalProvider(LocalDispatch provides choose) {
+        LabeledChoices(stringResource(Res.string.reader_side_beside)) { modifier ->
+            Segment(buildList {
+                add(Choice(stringResource(Res.string.reader_menu_notebook), pick("text", "split:text"), kind == "text"))
+                // Only a book of fixed pages can show a second page of itself.
+                if (book.fixed) add(Choice(stringResource(Res.string.reader_side_same), if (same) "" else "compare:same", same))
+                add(Choice(stringResource(Res.string.reader_side_other), if (other) "" else "compare:choose", other))
+                add(Choice(stringResource(Res.string.reader_side_translation), pick("translate", "split:translate"), kind == "translate"))
+            }, modifier.testTag("reader-side-choices"))
+        }
+    }
+    // On an upright phone the pages can only stand one above the other, so the question is not put.
+    if (!pagesStackOnly()) {
+        LabeledSegment(state, stringResource(Res.string.reader_side_direction), "r.splitStyle",
+            "h" to stringResource(Res.string.reader_split_side_by_side), "v" to stringResource(Res.string.reader_split_stacked))
+    }
+    if (kind.isEmpty()) return
+    Column {
+        MenuListRow(label = stringResource(Res.string.reader_side_swap), action = "tog:r.splitSwap", trailing = "⇄",
+            modifier = Modifier.testTag("reader-side-swap"))
+        if (kind == "doc" && state.sideHasPages()) {
+            val marked = state.i("r.compare.page", 1) in state.ints("r.compare.bookmarks")
+            MenuListRow(label = stringResource(Res.string.reader_side_bookmark), action = "compareBookmark",
+                trailing = tr(if (marked) "Açık" else "Kapalı"))
+        }
+        MenuListRow(label = stringResource(Res.string.reader_side_close), action = sideCloseAction(state), trailing = "✕",
+            lastRow = true, modifier = Modifier.testTag("reader-side-close"))
+    }
 }
 
 private const val FRONT_LIGHT_DRAG_INTERVAL_MS = 200L
@@ -654,8 +723,92 @@ private fun FrontLightSlider(state: UiState, channel: String, label: String) {
     }
 }
 
+/** The chapters of the book beside this one, when the menu was opened on it; a touch turns that page to one. */
+@Composable
+private fun ColumnScope.SideContents(state: UiState) {
+    val chapters = state.list("r.compare.chapters").mapNotNull { entry ->
+        (entry as? Map<*, *>)?.let { (it["title"] as? String).orEmpty() to ((it["page"] as? Number)?.toInt() ?: 0) }
+    }.filter { it.second > 0 }
+    if (chapters.isEmpty()) {
+        Text(stringResource(Res.string.reader_side_no_contents), color = Ink, fontSize = 15.sp, lineHeight = 21.sp)
+        return
+    }
+    val current = state.i("r.compare.page", 1)
+    val here = chapters.indexOfLast { it.second <= current }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("side-contents")) {
+        items(chapters.size) { index ->
+            val (title, page) = chapters[index]
+            MenuListRow(label = title.ifBlank { "$page" }, action = "compareJump:$page",
+                trailing = if (index == here) "● $page" else "$page", lastRow = index == chapters.lastIndex)
+        }
+    }
+}
+
+/**
+ * Where the reader is on the page beside the book, when the menu was opened there: that page's
+ * name and place on one line, and its own slider under it. Nothing here moves the book.
+ */
+@Composable
+private fun SideReadingControls(state: UiState) {
+    val dispatch = LocalDispatch.current
+    val page = state.i("r.compare.page", 1)
+    val count = state.i("r.compare.total").coerceAtLeast(1)
+    var preview by remember(page) { mutableStateOf<Double?>(null) }
+    var typing by remember(state.s("r.compare.title")) { mutableStateOf(false) }
+    val shown = (preview ?: page.toDouble()).roundToInt().coerceIn(1, count)
+    val typeHint = stringResource(Res.string.reader_frame_type_page)
+    MirroredRow(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (typing) {
+            InlinePageBox(page = page, maxPage = count, epub = false, label = tr("Sayfa"),
+                go = { dispatch("compareJump:$it") }, onDone = { typing = false })
+        } else {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .testTag("reader-position")
+                    .semantics(mergeDescendants = true) { stateDescription = typeHint }
+                    .clickable(role = Role.Button, interactionSource = null, indication = null) { typing = true },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${state.s("r.compare.title")} · ", Modifier.weight(1f, fill = false), color = Ink, fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("$shown / $count", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                    maxLines = 1, softWrap = false)
+            }
+        }
+    }
+    LaunchedEffect(preview) {
+        val target = preview ?: return@LaunchedEffect
+        delay(RAIL_FOLLOW_DELAY_MS)
+        dispatch("compareJump:${target.roundToInt()}")
+    }
+    MirroredRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.weight(1f)) {
+            ChapterProgressRail(
+                value = preview ?: page.toDouble(),
+                min = 1.0,
+                max = count.toDouble(),
+                ticks = listOf(1.0, count.toDouble()).distinct(),
+                reversed = state.rightToLeft,
+                onValueChange = { preview = it },
+                onValueCommit = { next ->
+                    preview = null
+                    if (next != null) dispatch("compareJump:${next.roundToInt()}")
+                },
+            )
+        }
+        val previous = state.i("r.compare.previous")
+        if (previous > 0 && previous != page) T(stringResource(Res.string.reader_trail_back), "compareReturn", horizontalPadding = 12.dp)
+    }
+}
+
 @Composable
 private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
+    if (state.menuOnSide()) {
+        SideReadingControls(state)
+        return
+    }
     val page = state.i("r.page")
     val count = state.document.pages.coerceAtLeast(1)
     val live = state.catalog != null
@@ -868,7 +1021,12 @@ private fun ChapterProgressRail(
 
 /** The box a page number is typed in. It takes the keyboard as it appears and gives way again once it is left. */
 @Composable
-private fun RowScope.InlinePageBox(page: Int, maxPage: Int, epub: Boolean, label: String, onDone: () -> Unit) {
+private fun RowScope.InlinePageBox(
+    page: Int, maxPage: Int, epub: Boolean, label: String,
+    /** Where the number goes, when it is not the book's own page. */
+    go: ((Int) -> Unit)? = null,
+    onDone: () -> Unit,
+) {
     val dispatch = LocalDispatch.current
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -877,9 +1035,11 @@ private fun RowScope.InlinePageBox(page: Int, maxPage: Int, epub: Boolean, label
     var text by remember { mutableStateOf(TextFieldValue(page.toString(), TextRange(0, page.toString().length))) }
     LaunchedEffect(Unit) { requester.requestFocus() }
     val submit = {
-        text.text.toIntOrNull()?.coerceIn(1, maxPage)?.let { target ->
+        // The page the reader is already on is no jump: nothing moves, and there is no way back to offer.
+        text.text.toIntOrNull()?.coerceIn(1, maxPage)?.takeIf { it != page }?.let { target ->
             // A flowing book is sought by how far through it the place lies; a book of pages by the page.
-            if (epub) dispatch("epubSeek:${((target - 1) * 100.0 / maxPage).roundToInt().coerceIn(0, 100)}")
+            if (go != null) go(target)
+            else if (epub) dispatch("epubSeek:${((target - 1) * 100.0 / maxPage).roundToInt().coerceIn(0, 100)}")
             else dispatch("jump:$target")
         }
         focus.clearFocus()

@@ -152,6 +152,12 @@ internal class Reducer(private var state: UiState) {
                 flag("r.touch") && !(flag("r.pen.on") && flag("r.pen.palm")) -> zoneAction(state.readerZones().getOrNull(delta).orEmpty())
             }
             "zact" -> zoneAction(first)
+            // A touch in the middle of the page beside the book: the menu opens for that page.
+            "sideMenu" -> when {
+                state.penToolsOpen() && !flag("r.menu") -> penFold()
+                flag("r.menu") -> menu(false)
+                else -> menu(true, side = true)
+            }
             "turn" -> turn(delta)
             "ch" -> chapter(delta)
             "jump" -> {
@@ -969,10 +975,17 @@ internal class Reducer(private var state: UiState) {
         save("r.bms", list("r.bms").filterIsInstance<Number>().map(Number::toInt).sorted())
     }
 
-    private fun menu(open: Boolean, panel: String? = null) {
+    /**
+     * Opens or closes the reader's menu. It belongs to the page that was touched: [side] is true
+     * for the page standing beside the book, and any other way in gives it back to the book.
+     */
+    private fun menu(open: Boolean, panel: String? = null, side: Boolean = false) {
+        // Going from one of the menu's pages to another keeps the menu with the page it was opened on.
+        val stays = open && flag("r.menu") && text("r.focus") == "side"
         save("r.menu", open)
         save("r.panel", panel)
         save("r.more", null)
+        save("r.focus", if (open && (side || stays)) "side" else null)
     }
 
     private fun find() {

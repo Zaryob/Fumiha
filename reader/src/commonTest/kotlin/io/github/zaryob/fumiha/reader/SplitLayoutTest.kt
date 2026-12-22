@@ -184,4 +184,36 @@ class SplitLayoutTest {
         assertNull(threePanelGeometry(1200.dp, listOf(fold(400), fold(1200))))
         assertNull(threePanelGeometry(800.dp, listOf(fold(400), fold(400))))
     }
+
+    @Test
+    fun aDividerLetGoAtAnEdgeClosesThePageBesideTheBook() {
+        // Dragged all the way to either edge, one page would be left with no room: the side page closes.
+        assertTrue(splitDragCloses(0.05f))
+        assertTrue(splitDragCloses(0.96f))
+        assertTrue(splitDragCloses(SPLIT_CLOSE_SHARE))
+        // Anywhere else it settles on the nearest stop, as it always did.
+        assertFalse(splitDragCloses(0.2f))
+        assertFalse(splitDragCloses(0.5f))
+        assertFalse(splitDragCloses(0.8f))
+        assertEquals(SplitStop.BookSeventy, nearestSplitStop(0.8f))
+    }
+
+    @Test
+    fun theSidePagesInkStepsAreSentToTheSidePageAndNothingElseIs() {
+        assertEquals("side:ink:3:#000:1,2 3,4:pen:0:", sideInkAction("ink:3:#000:1,2 3,4:pen:0:"))
+        assertEquals("side:eraseInkAt:page:stroke:12:1,2", sideInkAction("eraseInkAt:page:stroke:12:1,2"))
+        assertEquals("side:eraseInkBatch:page:0,2", sideInkAction("eraseInkBatch:page:0,2"))
+        assertEquals("side:undo:page", sideInkAction("undo:page"))
+        // What is not ink stays what it was: folding the pen's panel, turning the page.
+        assertEquals("penFold", sideInkAction("penFold"))
+        assertEquals("compareTurn:1", sideInkAction("compareTurn:1"))
+    }
+
+    @Test
+    fun theLanguagesAPackIsMissingForAreReadFromEitherPlatformsList() {
+        assertEquals(listOf("tr"), languageCodesIn("tr"))
+        assertEquals(listOf("en", "tr"), languageCodesIn("EN + TR"))
+        assertEquals(listOf("en", "tr"), languageCodesIn("en / tr"))
+        assertEquals(emptyList(), languageCodesIn(""))
+    }
 }

@@ -329,6 +329,9 @@ class ReadingActivity : FragmentActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         model.setNotificationPromptOpen(false)
     }
+    /** Where the paper of the page beside the book lies inside that page's own area, while one is shown. */
+    private var sidePaper by mutableStateOf<InkProjection?>(null)
+
     private fun askForNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val permission = android.Manifest.permission.POST_NOTIFICATIONS
@@ -600,7 +603,7 @@ class ReadingActivity : FragmentActivity() {
                                 // alone, the notebook keeps the bars it always did.
                                 // The notebook's own pane is one of them for the page's pen; here it is
                                 // where this pen writes, so it is never left out.
-                                if (notebookBeside) overlayBounds.filterKeys { it != "inkViewport" && it != "splitPane" }.values.toList()
+                                if (notebookBeside) io.github.zaryob.fumiha.boox.penExcludedAreas(overlayBounds, notebookWritable = true)
                                 else overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList(),
                                 bookRegion = overlayBounds["inkViewport"],
                                 bookBeside = notebookBeside,
@@ -635,7 +638,7 @@ class ReadingActivity : FragmentActivity() {
                                         boox = booxDisplay!!,
                                         state = state,
                                         region = overlayBounds["inkViewport"],
-                                        overlays = overlayBounds.filterKeys { it != "inkViewport" }.values.toList(),
+                                        areas = overlayBounds.toMap(),
                                         hasModal = penModal,
                                         notebookBeside = notebookBeside,
                                         onAvailabilityChanged = {
@@ -1615,12 +1618,10 @@ class ReadingActivity : FragmentActivity() {
         if (state.b("r.menu") || state.liveNoteOpen() || hasModal || state.s("r.tool.mode").isNotEmpty()) return null
         if (state.i("r.pdf.grid") > 1 || state.b("r.scrap.full") || state.pdfSpread()) return null
         if (!state.b("r.epub") && state.i("r.inkPage") != state.i("r.page")) return null
-        val projection = state.value("r.inkProjection") as? InkProjection ?: return null
-        val paper = BooxRect(
-            projection.left.roundToInt(), projection.top.roundToInt(),
-            (projection.left + projection.width).roundToInt(), (projection.top + projection.height).roundToInt(),
-        )
-        val bounds = paper.clipTo(region) ?: return null
+        // The page says where its paper lies inside its own area; the engine wants the screen's measures.
+        val projection = (state.value("r.inkProjection") as? InkProjection)
+            ?.let { io.github.zaryob.fumiha.boox.paperOnScreen(it, region) } ?: return null
+        val bounds = io.github.zaryob.fumiha.boox.paperBounds(projection, region) ?: return null
         // The eraser's reach is in the page's own pixels, as it is when the page's pen is alone.
         // The engine holds one brush, the notebook's, which the firmware only takes again when raw
         // drawing is turned off: the track over the page is drawn as wide as the sheet's until the
@@ -1685,7 +1686,8 @@ class ReadingActivity : FragmentActivity() {
         boox: BooxDisplay,
         state: UiState,
         region: BooxRect?,
-        overlays: List<BooxRect>,
+        /** Everything the reader has registered on screen, by name: the pages and all that lies over them. */
+        areas: Map<String, BooxRect>,
         hasModal: Boolean,
         /** A notebook beside the book has the one pen engine: the page waits while it is in view. */
         notebookBeside: Boolean,
@@ -1693,44 +1695,63 @@ class ReadingActivity : FragmentActivity() {
         onLivePreview: (NativeInkPreview?) -> Unit,
     ) {
         val kind = state.s("r.pen.tool", "pen")
-        val projection = state.value("r.inkProjection") as? InkProjection
-        val canDraw = state.b("r.pen.on") && !notebookBeside && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
-            state.s("r.tool.mode").isEmpty() && state.i("r.pdf.grid") <= 1 && !state.b("r.scrap.full") &&
-            !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page")) &&
+        // The page says where its paper lies inside its own area; the engine wants the screen's measures.
+        val projection = (state.value("r.inkProjection") as? InkProjection)?.let { paper ->
+            region?.let { io.github.zaryob.fumiha.boox.paperOnScreen(paper, it) }
+        }
+        // What holds for every page the pen might write on, whichever it is.
+        val penFree = state.b("r.pen.on") && !notebookBeside && !state.b("r.menu") && !state.liveNoteOpen() && !hasModal &&
+            state.s("r.tool.mode").isEmpty() && !state.b("r.scrap.full") &&
             // While the pen engine holds the screen the panel shows nothing the app draws until the
             // pen lifts, so a shape being dragged appeared only once placed. Shapes and marks, which
             // the firmware cannot draw itself, are taken by the app as ordinary pen input instead.
             kind !in PREVIEWED_PEN_TOOLS
-        val target = if (canDraw && region != null && projection != null) {
-            val paper = BooxRect(projection.left.roundToInt(), projection.top.roundToInt(),
-                (projection.left + projection.width).roundToInt(), (projection.top + projection.height).roundToInt())
-            val bounds = paper.clipTo(region)
-            bounds?.let {
-                val color = state.s("r.pen.color", "#1E1D1B")
-                val nightPage = state.readingBackground() == "night"
-                val upperColor = color.trim().uppercase()
-                val argb = when {
-                    nightPage && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
-                    nightPage && upperColor in setOf("#555", "#555555") -> android.graphics.Color.rgb(0xB8, 0xB5, 0xAE)
-                    else -> runCatching {
-                        val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
-                        android.graphics.Color.parseColor(hex)
-                    }.getOrDefault(if (nightPage) android.graphics.Color.rgb(0xEC, 0xEA, 0xE4) else android.graphics.Color.rgb(30, 29, 27))
-                }
+        val canDraw = penFree && state.i("r.pdf.grid") <= 1 &&
+            !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page"))
+        val density = LocalDensity.current.density
+        val color = state.s("r.pen.color", "#1E1D1B")
+        val nightPage = state.readingBackground() == "night"
+        val upperColor = color.trim().uppercase()
+        fun inkArgb(night: Boolean) = when {
+            night && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
+            night && upperColor in setOf("#555", "#555555") -> android.graphics.Color.rgb(0xB8, 0xB5, 0xAE)
+            else -> runCatching {
+                val hex = if (color.length == 4) "#" + color.drop(1).map { "$it$it" }.joinToString("") else color
+                android.graphics.Color.parseColor(hex)
+            }.getOrDefault(if (night) android.graphics.Color.rgb(0xEC, 0xEA, 0xE4) else android.graphics.Color.rgb(30, 29, 27))
+        }
+        // One page as the engine writes on it: its paper on screen, the part of it inside its own
+        // area, and the pen in hand at that page's own scale.
+        fun pageTarget(book: Int, page: Int, paper: InkProjection, area: BooxRect, night: Boolean, side: Boolean): OnyxPenTarget? {
+            val bounds = io.github.zaryob.fumiha.boox.paperBounds(paper, area) ?: return null
+            return if (kind == "eraser") {
+                // The firmware draws the eraser's track as wide as the eraser reaches.
+                val mode = penEraseMode(state.s("r.pen.erase"))
+                val reachPx = 2f * penEraserRadius(mode) / READER_INK_WIDTH * paper.width
+                OnyxPenTarget(book, page, paper, bounds, kind, mode, "#000000",
+                    android.graphics.Color.BLACK, reachPx / density, reachPx, state.penPalmLock(), side)
+            } else {
                 val width = penToolWidth(kind, state.i("r.pen.w", 3).toFloat())
-                val density = LocalDensity.current.density
-                if (kind == "eraser") {
-                    // The firmware draws the eraser's track as wide as the eraser reaches.
-                    val mode = penEraseMode(state.s("r.pen.erase"))
-                    val reachPx = 2f * penEraserRadius(mode) / READER_INK_WIDTH * projection.width
-                    OnyxPenTarget(state.i("r.book"), state.inkSheet(), projection, it, kind, mode, "#000000",
-                        android.graphics.Color.BLACK, reachPx / density, reachPx, state.penPalmLock())
-                } else {
-                    OnyxPenTarget(state.i("r.book"), state.inkSheet(), projection, it, kind, state.penShape(), color,
-                        argb, width, computeOnyxStrokeWidthPx(kind, width, density), state.penPalmLock())
-                }
+                OnyxPenTarget(book, page, paper, bounds, kind, state.penShape(), color,
+                    inkArgb(night), width, computeOnyxStrokeWidthPx(kind, width, density), state.penPalmLock(), side)
             }
+        }
+        val target = if (canDraw && region != null && projection != null) {
+            pageTarget(state.i("r.book"), state.inkSheet(), projection, region, nightPage, side = false)
         } else null
+        // A page of a book beside the book is written on with the same pen: another page of this
+        // book, or a page of a second one, each kept with its own book under its own number.
+        val sideArea = areas[io.github.zaryob.fumiha.boox.SIDE_PAGE_AREA]
+        val sideTarget = sidePaper?.takeIf {
+            penFree && sideArea != null && state.s("r.split") == "doc" && model.comparisonDocument != null &&
+                state.i("r.compare.total") > 0
+        }?.let { paper ->
+            val area = sideArea!!
+            pageTarget(state.i("r.compare.book"), state.i("r.compare.page", 1),
+                io.github.zaryob.fumiha.boox.paperOnScreen(paper, area), area, night = false, side = true)
+        }
+        val targets = listOfNotNull(target, sideTarget)
+        val overlays = io.github.zaryob.fumiha.boox.penExcludedAreas(areas, sidePageWritable = sideTarget != null)
         // The pen's hover folds a panel open beside the pen bar over the page it writes on, not over the bars themselves.
         // Beside a notebook, its session owns the pen and the page, and sets these for both.
         androidx.compose.runtime.SideEffect {
@@ -1772,8 +1793,8 @@ class ReadingActivity : FragmentActivity() {
         val uiRevision = listOf(kind, state.i("r.pen.slot"), state.penSub(), state.penPalmLock(),
             state.penScribbleErase(), state.penCircleHighlight(), state.penDock(),
             state.penExpanded(), state.penShape(), penUiRevision)
-        LaunchedEffect(session, target, overlays, uiRevision) {
-            session.configure(target, overlays, uiRevision, penUiRevision)
+        LaunchedEffect(session, targets, overlays, uiRevision) {
+            session.configure(targets, overlays, uiRevision, penUiRevision)
         }
     }
 
@@ -1791,6 +1812,19 @@ class ReadingActivity : FragmentActivity() {
         erasing: Boolean,
         quickFlush: () -> Unit = { onyxPenSession?.requestQuickFlush() },
     ): Boolean {
+        if (target.side) {
+            // The page beside the book: saved with the book it belongs to, under its own number.
+            if (model.state.i("r.compare.book") != target.book || model.state.i("r.compare.page", 1) != target.page) return false
+            if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
+            if (erasing) {
+                val mode = model.state.eraseModeFor(target.tool)
+                model.eraseSidePageInkAt(mode, penEraserRadius(mode), samples)
+            } else {
+                val markWidth = if (target.tool in penMarkTools) target.widthPx / target.projection.width * READER_INK_WIDTH else 0f
+                model.commitSidePageStroke(target.tool, target.widthDp, target.color, samples, markWidth)
+            }
+            return true
+        }
         if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return false
         // A pen touch on the page folds a panel open beside the pen bar, as a finger does. It
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
@@ -1901,9 +1935,16 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         Box(modifier.onSizeChanged { size = it }) {
-            frame?.takeIf { it.page == page }?.let {
+            val shown = frame?.takeIf { it.page == page }
+            shown?.let {
                 PdfSurface(state, it, null, false, Modifier.fillMaxSize(), comparison = true)
+                // Where the paper lies inside this page, as the book's own page says it of itself.
+                val projection = InkProjection(it.offsetX, it.offsetY, it.pageWidth * it.scale, it.pageHeight * it.scale)
+                io.github.zaryob.fumiha.reader.SidePageInk(state, projection, Modifier.fillMaxSize())
             }
+            val paper = shown?.let { InkProjection(it.offsetX, it.offsetY, it.pageWidth * it.scale, it.pageHeight * it.scale) }
+            androidx.compose.runtime.SideEffect { if (sidePaper != paper) sidePaper = paper }
+            DisposableEffect(Unit) { onDispose { sidePaper = null } }
         }
     }
 

@@ -729,6 +729,53 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         state = state.update(path to strokes)
     }
 
+    /**
+     * Where the paper of the page beside the book lies inside that page's own view, in pixels; the
+     * handwriting on it is drawn and taken there. A page that is not the one shown is not measured.
+     */
+    fun projectSidePage(book: Int, page: Int, left: Float, top: Float, width: Float, height: Float) {
+        if (book != state.i("r.compare.book") || page != state.i("r.compare.page", 1) || width <= 0f || height <= 0f) return
+        val projection = InkProjection(left, top, width, height)
+        if (state.value("r.compare.paper") != projection || state.i("r.compare.paperPage") != page) {
+            state = state.update("r.compare.paper" to projection, "r.compare.paperPage" to page)
+        }
+    }
+
+    /** The saved handwriting of the second book, put with that book's own key so its pages show it. */
+    fun restoreSideInk(book: Int, slot: String, strokes: List<Map<String, Any>>) {
+        if (book <= 0 || book == state.i("r.book") || slot.toIntOrNull()?.takeIf { it > 0 } == null) return
+        state = state.update("r.ink.$book:$slot" to strokes)
+    }
+
+    /**
+     * A stroke, an erasure or an undone step on the page beside the book. The page's ink is kept
+     * with the book it belongs to under its own number, as it is when that book is the one being
+     * read. Returns that number when the ink changed, so it can be saved.
+     */
+    fun editSideInk(action: String): String? {
+        val book = state.i("r.compare.book")
+        val page = state.i("r.compare.page", 1)
+        if (state.s("r.split") != "doc" || book <= 0 || page <= 0) return null
+        val path = "r.ink.$book:$page"
+        // The reducer edits the page it is told is the one being read; it is told this page.
+        val view = state.update("r.book" to book, "r.page" to page, "r.epub" to false)
+        val edited = view.reduce(action)
+        if (view.value(path) == edited.value(path)) return null
+        val undo = view.undoKey()
+        val redo = view.redoKey()
+        state = state.update(
+            path to edited.value(path), undo to edited.value(undo), redo to edited.value(redo),
+            "r.inkHistory.$path.undo" to edited.canUndoInk(),
+            "r.inkHistory.$path.redo" to edited.canRedoInk(),
+            "r.pen.surface" to "side",
+        )
+        return page.toString()
+    }
+
+    /** The handwriting now on the page beside the book. */
+    fun sidePageInk(): List<io.github.zaryob.fumiha.state.DemoStroke> =
+        state.update("r.book" to state.i("r.compare.book"), "r.page" to state.i("r.compare.page", 1), "r.epub" to false).ink()
+
     /** Both erasing several lines and undoing that erase write a single attachment. */
     fun editInk(action: String): String? {
         val previous = state
@@ -1131,11 +1178,19 @@ private fun FumihaIosAppRoot(
                             val compareBook = state.i("r.compare.book")
                             val comparePage = state.i("r.compare.page", 1)
                             val bg = state.readingBackground()
-                            UIKitView(
-                                factory = { platform.createComparisonPageView() },
-                                update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
-                                modifier = mod,
-                            )
+                            Box(mod) {
+                                UIKitView(
+                                    factory = { platform.createComparisonPageView() },
+                                    update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                // The page's handwriting, and the pen on it, once the view has said where its paper lies.
+                                val paper = (state.value("r.compare.paper") as? InkProjection)
+                                    ?.takeIf { state.i("r.compare.paperPage") == comparePage }
+                                if (paper != null) {
+                                    io.github.zaryob.fumiha.reader.SidePageInk(state, paper, Modifier.fillMaxSize())
+                                }
+                            }
                         },
                         pageContent = { mod ->
                             if (state.i("r.pdf.grid", 1) > 1) {

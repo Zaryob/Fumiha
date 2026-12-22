@@ -1581,6 +1581,41 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
            (pdfView.currentPage.map { doc.index(for: $0) } ?? -1) != idx {
             pdfView.go(to: target)
         }
+        // Where the page's paper lies in the view, for the handwriting drawn over it. The view
+        // settles its scale a moment after it is given a page, so it is asked again then.
+        reportComparisonPaper(pdfView, bookId: bookId)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak pdfView] in
+            guard let self, let pdfView, pdfView === self.comparisonPdfView else { return }
+            self.reportComparisonPaper(pdfView, bookId: bookId)
+        }
+    }
+
+    private func reportComparisonPaper(_ pdfView: PDFView, bookId: Int32) {
+        guard bookId == comparisonBookUiId, let page = pdfView.currentPage, let document = pdfView.document else { return }
+        let bounds = pdfView.convert(page.bounds(for: pdfView.displayBox), from: page)
+        let scale = pdfView.traitCollection.displayScale
+        guard !bounds.isEmpty, bounds.minX.isFinite, bounds.minY.isFinite,
+              bounds.width.isFinite, bounds.height.isFinite, scale > 0 else { return }
+        controller.projectSidePage(book: bookId, page: Int32(document.index(for: page) + 1),
+            left: Float(bounds.minX * scale), top: Float(bounds.minY * scale),
+            width: Float(bounds.width * scale), height: Float(bounds.height * scale))
+    }
+
+    /// What stands beside the book is chosen on the menu's own page for it; the menu stays open
+    /// there, so the direction or the order of the pages can be set next.
+    private func sidePageMenuStays(_ state: UiState) -> Bool {
+        state.b(path: "r.menu", default: false) && state.s(path: "r.panel", default: "") == "split"
+    }
+
+    /// The chapters of a PDF's own outline, for the menu opened on the page beside the book.
+    private func comparisonChapters(_ doc: PDFDocument?) -> [[String: Any]] {
+        guard let doc, let root = doc.outlineRoot else { return [] }
+        var chapters: [[String: Any]] = []
+        for index in 0..<root.numberOfChildren {
+            guard let item = root.child(at: index), let page = item.destination?.page else { continue }
+            chapters.append(["title": item.label ?? "", "page": Int32(doc.index(for: page) + 1)])
+        }
+        return chapters
     }
 
     /// Ink belongs to the layout it was written in, so a layout change hides what is on screen now.
@@ -2131,6 +2166,18 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 return true
             }
             return false
+
+        case "side":
+            // The same ink steps, on the page that stands beside the book; saved with the book that page is from.
+            let sideBook = state.i(path: "r.compare.book", default: 0)
+            if let book = bookById[sideBook], let slot = controller.editSideInk(action: payload) {
+                do {
+                    try store.saveInk(controller.sidePageInk(), book: book, slot: slot)
+                } catch {
+                    showMessage(error.localizedDescription)
+                }
+            }
+            return true
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
              "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
@@ -3727,8 +3774,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             comparisonPdfDocument = activePdfDocument
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
                 "r.split": "doc",
-                "r.menu": false,
+                "r.menu": sidePageMenuStays(state),
                 "r.pen.on": false,
+                "r.compare.chapters": comparisonChapters(activePdfDocument),
                 "r.compare.book": activeBookUiId,
                 "r.compare.title": book?.title ?? "",
                 "r.compare.page": page,
@@ -3743,7 +3791,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             closeComparison(state: state)
             controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
                 "r.split": "other",
-                "r.menu": false,
+                "r.menu": sidePageMenuStays(state),
                 "r.pen.on": false,
             ]))
             return true
@@ -3773,6 +3821,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.split": "doc",
                 "r.menu": false,
                 "r.pen.on": false,
+                "r.compare.chapters": comparisonChapters(doc),
                 "r.compare.book": id,
                 "r.compare.title": book.title,
                 "r.compare.page": targetPage,
@@ -3781,6 +3830,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 "r.compare.error": false,
                 "r.compare.previous": 0,
             ]))
+            // What was written on this book's pages shows on them here too, and takes more.
+            if let pages = try? store.database().readerAttachments(bookId: book.id, kind: "ink") {
+                for (slot, payload) in pages {
+                    guard let strokes = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [[String: Any]] else { continue }
+                    controller.restoreSideInk(book: id, slot: slot, strokes: strokes)
+                }
+            }
             return true
         }
     }

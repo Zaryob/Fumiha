@@ -794,6 +794,8 @@ class ScrapbookController(
     var pageIndex by mutableStateOf(0)
         private set
     var mode by mutableStateOf("select")
+    /** Beside a book the pen bar opens from the round button and stays until it is closed. */
+    var penBarOpen by mutableStateOf(false)
     var selection by mutableStateOf(emptySet<String>())
     /** A quote taken from the book that is waiting for a place on the page. */
     var pending by mutableStateOf<ScrapItem?>(null)

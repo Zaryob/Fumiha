@@ -29,6 +29,25 @@ class ReducerTest {
         assertEquals(7, still.i("r.page"))
     }
 
+    @Test fun theMenuBelongsToThePageThatWasTouched() {
+        val beside = initialCatalogState().update("screen" to "reader", "r.book" to 2, "r.split" to "doc")
+        // A touch in the middle of the page beside the book opens the menu for that page.
+        val onSide = beside.reduce("sideMenu")
+        assertTrue(onSide.b("r.menu"))
+        assertEquals("side", onSide.s("r.focus"))
+        // A second touch there closes it, and the menu is no longer anyone's.
+        val closed = onSide.reduce("sideMenu")
+        assertFalse(closed.b("r.menu"))
+        assertEquals("", closed.s("r.focus"))
+        // Opened from the book's own page, it is the book's, whatever it was before.
+        val onBook = onSide.reduce("zact:menu").reduce("zact:menu")
+        assertTrue(onBook.b("r.menu"))
+        assertEquals("", onBook.s("r.focus"))
+        // Going to one of the menu's pages keeps it with the page it was opened on.
+        assertEquals("side", onSide.reduce("panel:split").s("r.focus"))
+        assertEquals("side", onSide.reduce("readerIndex:toc").s("r.focus"))
+    }
+
     @Test fun anOldDrawingSplitOpensTheBookNotebook() {
         val state = initialCatalogState().update("screen" to "reader", "r.book" to 2)
         assertEquals("text", state.reduce("split:ink").s("r.split"))

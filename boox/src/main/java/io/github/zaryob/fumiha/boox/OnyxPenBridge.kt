@@ -187,7 +187,56 @@ data class OnyxPenTarget(
     val widthDp: Float,
     val widthPx: Float,
     val palmLock: Boolean,
+    /**
+     * The page stands beside the book being read: another page of that book, or a page of a second
+     * book. Its strokes are saved with [book] under [page] like any page's, but through the side
+     * page's own way in, since it is not the page the reader's position is on.
+     */
+    val side: Boolean = false,
 )
+
+/** The area the book's own page is drawn in, as the reader registers it. */
+const val BOOK_PAGE_AREA = "inkViewport"
+
+/** The pane of whatever stands beside the book: the notebook, a page of a book or the translation. */
+const val SIDE_PANE_AREA = "splitPane"
+
+/** The area a page of a book beside the book is drawn in, inside that pane. */
+const val SIDE_PAGE_AREA = "sideInkViewport"
+
+/**
+ * The areas the pen engine must leave to the app, out of everything the reader has registered:
+ * all of them except the pages the pen writes on. The book's own page is never one of them. The
+ * pane beside the book is left to the app, and so cannot be written on, unless what stands in it
+ * takes ink: the notebook ([notebookWritable]) or a page of a book ([sidePageWritable]). A
+ * translation beside the book takes none, so its pane stays with the app.
+ */
+fun penExcludedAreas(
+    overlays: Map<String, BooxRect>,
+    sidePageWritable: Boolean = false,
+    notebookWritable: Boolean = false,
+): List<BooxRect> = overlays.filterKeys { name ->
+    when (name) {
+        BOOK_PAGE_AREA -> false
+        SIDE_PANE_AREA -> !(sidePageWritable || notebookWritable)
+        SIDE_PAGE_AREA -> !sidePageWritable
+        else -> true
+    }
+}.values.toList()
+
+/**
+ * A page's paper as the screen sees it. [paper] is measured inside the page's own [area], which
+ * is where the reader draws and writes it; the pen engine works in the screen's measures. For a
+ * page whose area begins at the screen's corner the two are the same.
+ */
+fun paperOnScreen(paper: InkProjection, area: BooxRect): InkProjection =
+    InkProjection(paper.left + area.left, paper.top + area.top, paper.width, paper.height)
+
+/** The part of a page's paper, given in the screen's measures, that lies inside the page's own [area]. */
+fun paperBounds(paper: InkProjection, area: BooxRect): BooxRect? = BooxRect(
+    paper.left.roundToInt(), paper.top.roundToInt(),
+    (paper.left + paper.width).roundToInt(), (paper.top + paper.height).roundToInt(),
+).clipTo(area)
 
 internal interface PenCallbacks {
     fun onBeginRawDrawing(shortcutDrawing: Boolean, point: InkSample? = null)
@@ -477,6 +526,7 @@ internal class OnyxPenController(
         val label = when {
             target == null -> "none"
             target.book < 0 -> "notebook page=${target.page}"
+            target.side -> "side book=${target.book} page=${target.page}"
             else -> "book=${target.book} page=${target.page}"
         }
         val first = (strokeFirstRaw?.let { "(${it.first.roundToInt()},${it.second.roundToInt()})" }
