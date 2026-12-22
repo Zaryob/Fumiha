@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
+import io.github.zaryob.fumiha.state.carriedInk
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.UiState
@@ -402,7 +403,7 @@ internal fun ReaderBookPane(
             )
         }
     }
-    if (!spread && (bookPen || sharedPen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+    if (!spread && (bookPen || sharedPen || state.ink().isNotEmpty() || state.carriedInk().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
         InkLayer(
             state,
             if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(),

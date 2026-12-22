@@ -2,6 +2,7 @@ package io.github.zaryob.fumiha
 import io.github.zaryob.fumiha.pdf.TextTarget
 import io.github.zaryob.fumiha.pdf.R as PdfR
 
+import io.github.zaryob.fumiha.state.inkFields
 import io.github.zaryob.fumiha.state.inkSheetPage
 import android.content.Context
 import android.text.TextUtils.htmlEncode
@@ -77,10 +78,25 @@ internal fun readerNoteHeading(
     return buildNoteMetadataParts(label, chapter, pageLabel, time, options).joinToString(" · ")
 }
 
-internal fun decodeInk(raw: String): List<DemoStroke> {
+internal fun decodeInk(raw: String): List<DemoStroke> = decodeInkStrokes(raw).map { it.first }
+
+/**
+ * Saved strokes as the open book keeps them: what draws each, and with it the name, the note and
+ * the text it stands by when it was saved with them. A stroke saved without them is exactly what
+ * [decodeInk] gives.
+ */
+internal fun decodeInkFields(raw: String): List<Map<String, Any>> =
+    decodeInkStrokes(raw).map { (stroke, kept) -> stroke.inkFields() + kept }
+
+private val inkKeptFields = listOf(
+    io.github.zaryob.fumiha.state.INK_ID, io.github.zaryob.fumiha.state.INK_GROUP, io.github.zaryob.fumiha.state.INK_ANCHOR,
+)
+
+private fun decodeInkStrokes(raw: String): List<Pair<DemoStroke, Map<String, String>>> {
     val strokes = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
     return (0 until strokes.length()).mapNotNull { index ->
         val stroke = strokes.optJSONObject(index) ?: return@mapNotNull null
+        val kept = inkKeptFields.mapNotNull { key -> (stroke.opt(key) as? String)?.takeIf { it.isNotEmpty() }?.let { key to it } }.toMap()
         val width = stroke.optDouble("w").toFloat().takeIf { it.isFinite() && it > 0 } ?: return@mapNotNull null
         val points = stroke.optString("pts").takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val color = stroke.optString("c", "#000")
@@ -88,7 +104,7 @@ internal fun decodeInk(raw: String): List<DemoStroke> {
         val pageWidth = stroke.optDouble("pageWidth", 0.0).toFloat().takeIf { it.isFinite() && it > 0 } ?: 0f
         DemoStroke(width, color, points, kind, pageWidth, paperAspect = stroke.optDouble("paperAspect", 0.0).toFloat(),
             dash = stroke.optString("dash").takeIf { it in shapeLineStyles }.orEmpty(),
-            text = stroke.optString("text"))
+            text = stroke.optString("text")) to kept
     }
 }
 

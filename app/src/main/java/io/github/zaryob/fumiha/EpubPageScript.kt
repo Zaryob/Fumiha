@@ -1,5 +1,7 @@
 package io.github.zaryob.fumiha
 
+import io.github.zaryob.fumiha.state.EPUB_INK_SNIPPET
+import io.github.zaryob.fumiha.state.EpubInkAnchor
 import org.json.JSONObject
 
 /**
@@ -46,20 +48,11 @@ internal const val EPUB_SCREENS_SETTLE_MS = 600L
 /** How long between the further counts that catch an engine still re-counting after a new layout. */
 internal const val EPUB_SCREENS_RETRY_MS = 700L
 
-internal val EPUB_PAGE_SCRIPT = """
-(function(){
-  if(window.__fumiha){window.__fumiha.settle();return;}
-  var F=window.__fumiha={};
-  var waiting=false;
-  F.settle=function(){
-    if(waiting)return; waiting=true;
-    requestAnimationFrame(function(){requestAnimationFrame(function(){
-      waiting=false;
-      if(!window.readium||!readium.getDecorations)return;
-      ['marks','focus'].forEach(function(g){readium.getDecorations(g).requestLayout();});
-    });});
-  };
-  F.quiet=function(){if(window.CSS&&CSS.highlights)CSS.highlights.delete('fumiha-speech');};
+/**
+ * A chapter's text as the reader counts its letters: white space folded, soft hyphens and what is
+ * not read aloud left out, with the node and the offset each letter came from.
+ */
+private val EPUB_LETTERS_JS = """
   function letters(selector){
     var root=null;
     try{root=selector?document.querySelector(selector):document.body;}catch(e){}
@@ -86,6 +79,23 @@ internal val EPUB_PAGE_SCRIPT = """
     }
     return {text:text,nodes:nodes,offsets:offsets};
   }
+""".trim()
+
+internal val EPUB_PAGE_SCRIPT = """
+(function(){
+  if(window.__fumiha){window.__fumiha.settle();return;}
+  var F=window.__fumiha={};
+  var waiting=false;
+  F.settle=function(){
+    if(waiting)return; waiting=true;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      waiting=false;
+      if(!window.readium||!readium.getDecorations)return;
+      ['marks','focus'].forEach(function(g){readium.getDecorations(g).requestLayout();});
+    });});
+  };
+  F.quiet=function(){if(window.CSS&&CSS.highlights)CSS.highlights.delete('fumiha-speech');};
+  $EPUB_LETTERS_JS
   // A book of vertical lines cuts its own pages, narrower than the screen and laid right to left.
   function onPage(r){
     var pages=window.__fumihaPages;
@@ -232,3 +242,135 @@ internal fun epubTurnTarget(
     val count = screensOf(other)?.takeIf { it > 0 } ?: return null
     return EpubTurnTarget(other, (count - 1).toDouble() / count, count - 1)
 }
+
+/**
+ * What the reader asks a page about the handwriting on it: which text a note was written by, and
+ * where the text of notes written on other layouts is now. It is set up once in a page and changes
+ * nothing in it. A chapter's letters are counted once and kept until its text changes, so asking
+ * again costs a look-up for each note and no pass over the chapter.
+ *
+ * Only pages of horizontal lines read left to right answer; any other page says it has no place
+ * for a note, and its handwriting stays on the layout it was written in.
+ */
+private val EPUB_INK_SCRIPT = """
+if(!window.__fumihaInk){(function(){
+  var I=window.__fumihaInk={},kept=null;
+  $EPUB_LETTERS_JS
+  function chapter(){
+    var size=document.body?document.body.textContent.length:-1;
+    if(!kept||kept.size!==size){
+      var all=letters(null);
+      if(!all)return null;
+      var first=new Map();
+      for(var i=0;i<all.nodes.length;i++)if(!first.has(all.nodes[i]))first.set(all.nodes[i],i);
+      kept={size:size,all:all,first:first};
+    }
+    return kept;
+  }
+  function plain(){
+    if(window.__fumihaPages||!document.body)return false;
+    var b=getComputedStyle(document.body),d=getComputedStyle(document.documentElement);
+    var mode=b.writingMode||b.webkitWritingMode||'horizontal-tb';
+    return (mode==='horizontal-tb'||mode==='lr-tb'||mode==='lr')&&b.direction!=='rtl'&&d.direction!=='rtl';
+  }
+  function shown(){
+    var d=document.scrollingElement||document.documentElement,w=window.innerWidth,h=window.innerHeight;
+    if(!d||!w||!h)return -1;
+    return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);
+  }
+  function rectOf(all,i){
+    var range=document.createRange();
+    range.setStart(all.nodes[i],all.offsets[i]);range.setEnd(all.nodes[i],all.offsets[i]+1);
+    var rects=range.getClientRects();
+    for(var k=0;k<rects.length;k++)if(rects[k].width>0&&rects[k].height>0)return rects[k];
+    return null;
+  }
+  function fontOf(node){return parseFloat(getComputedStyle(node.parentElement).fontSize)||0;}
+  // The column a letter stands in: the part of its paragraph that holds it.
+  function column(node,r){
+    var e=node.parentElement;
+    while(e&&e!==document.body&&/^(?:inline|ruby|contents)/.test(getComputedStyle(e).display))e=e.parentElement;
+    var boxes=(e||document.body).getClientRects();
+    for(var k=0;k<boxes.length;k++){
+      var b=boxes[k];
+      if(r.top>=b.top-1&&r.bottom<=b.bottom+1&&r.left>=b.left-1&&r.right<=b.right+1)return [b.left,b.right];
+    }
+    return [r.left,r.right];
+  }
+  // The head of the line nearest the box l,t,r,b, given as shares of the view.
+  I.anchor=function(l,t,r,b){
+    var ch=plain()?chapter():null,w=window.innerWidth,h=window.innerHeight;
+    if(!ch||!w||!h||!document.caretRangeFromPoint)return 'none';
+    var all=ch.all;
+    function hit(x,y){
+      if(x<0||y<0||x>=w||y>=h)return -1;
+      var range=document.caretRangeFromPoint(x,y),node=range&&range.startContainer;
+      if(!node||node.nodeType!==3)return -1;
+      var i=ch.first.get(node);
+      if(i===undefined)return -1;
+      while(i+1<all.nodes.length&&all.nodes[i+1]===node&&all.offsets[i+1]<=range.startOffset)i++;
+      var box=rectOf(all,i);
+      if(!box||box.right<0||box.left>=w)return -1;
+      // The nearest text can lie far from the point; only a line the note stands by counts.
+      return box.bottom<y-box.height*1.5||box.top>y+box.height*1.5?-1:i;
+    }
+    var cx=(l+r)/2*w,cy=(t+b)/2*h,xs=[cx,l*w,r*w],ys=[cy],k;
+    for(k=1;k<=25;k++){xs.push(cx+k*0.04*w);xs.push(cx-k*0.04*w);}
+    for(k=1;k<=8;k++){ys.push(cy+k*12);ys.push(cy-k*12);}
+    var found=-1;
+    for(var yi=0;yi<ys.length&&found<0;yi++)for(var xi=0;xi<xs.length&&found<0;xi++)found=hit(xs[xi],ys[yi]);
+    if(found<0)return 'none';
+    var line=rectOf(all,found),start=found;
+    for(var i=found-1,n=0;i>=0&&n<400;i--,n++){
+      if(all.text.charAt(i)===' ')continue;
+      var q=rectOf(all,i);
+      if(!q)continue;
+      if(Math.abs(q.top-line.top)>line.height*0.6||q.left>line.left+1)break;
+      start=i;line=q;
+    }
+    var col=column(all.nodes[start],line);
+    return ['ok',shown(),w,h,start,line.left,line.top,line.width,line.height,fontOf(all.nodes[start]),col[0],col[1],
+      all.text.substr(start,$EPUB_INK_SNIPPET)].join('\n');
+  };
+  // Where each of the anchors in list, [count, letters], is now, on whichever screen of the chapter.
+  I.places=function(list){
+    var w=window.innerWidth,h=window.innerHeight,at=shown(),out=[at,w,h];
+    var ch=at>=0&&plain()?chapter():null;
+    for(var k=0;k<list.length;k++){
+      var line='-';
+      if(ch){
+        var all=ch.all,i=list[k][0],t=list[k][1];
+        if(all.text.substr(i,t.length)!==t){
+          var best=-1,hit=all.text.indexOf(t);
+          while(hit>=0){if(best<0||Math.abs(hit-i)<Math.abs(best-i))best=hit;hit=all.text.indexOf(t,hit+1);}
+          i=best;
+        }
+        var r=i>=0?rectOf(all,i):null;
+        if(r){
+          var ox=Math.floor((r.left+r.width/2)/w),oy=Math.floor((r.top+r.height/2)/h);
+          var col=column(all.nodes[i],r);
+          line=[at+ox+oy,r.left-ox*w,r.top-oy*h,r.width,r.height,fontOf(all.nodes[i]),col[0]-ox*w,col[1]-ox*w].join(',');
+        }
+      }
+      out.push(line);
+    }
+    return out.join('\n');
+  };
+})();}
+""".trim()
+
+/** Asks the page which text the box [left], [top], [right], [bottom] stands by, given as shares of the view. */
+internal fun epubInkAnchorScript(left: Float, top: Float, right: Float, bottom: Float): String =
+    "(function(){$EPUB_INK_SCRIPT\nreturn window.__fumihaInk.anchor($left,$top,$right,$bottom);})()"
+
+/**
+ * Asks the page which screen it shows, as [EPUB_SCREEN_SCRIPT] does, and in the same answer where
+ * [anchors] are now: one question for a page turn, whether or not the chapter has carried notes.
+ */
+internal fun epubInkPlacesScript(anchors: List<EpubInkAnchor>): String =
+    "(function(){$EPUB_INK_SCRIPT\nreturn window.__fumihaInk.places([" +
+        anchors.joinToString(",") { "[${it.index},${JSONObject.quote(it.snippet)}]" } + "]);})()"
+
+/** What a script answered, as the text the page wrote: the view hands it over as a JSON string. */
+internal fun epubScriptText(answer: String?): String? =
+    runCatching { org.json.JSONTokener(answer ?: return null).nextValue() as? String }.getOrNull()

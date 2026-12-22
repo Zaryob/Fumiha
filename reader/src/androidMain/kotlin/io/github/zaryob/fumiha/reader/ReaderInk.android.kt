@@ -90,6 +90,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import io.github.zaryob.fumiha.state.DemoBook
 import io.github.zaryob.fumiha.state.InkProjection
+import io.github.zaryob.fumiha.state.carriedInk
 import androidx.compose.ui.graphics.BlendMode
 import io.github.zaryob.fumiha.state.inkMultipliesOntoPage
 import io.github.zaryob.fumiha.state.inkStrokeOpacity
@@ -222,7 +223,11 @@ internal actual fun InkLayer(
     val nativeRenderer = LocalNativeStrokeRenderer.current
     val nativePreview = LocalNativeLiveInkPreview.current
     val markSnapper = LocalMarkSnapper.current
-    val saved = state.ink()
+    val own = state.ink()
+    // Notes written on other layouts of an EPUB page are drawn under the page's own ink, moved to
+    // where their text is now. They are not this sheet's: the eraser names them apart.
+    val carried = state.carriedInk()
+    val saved = remember(own, carried) { carried + own }
     val strokes = remember(saved) {
         saved.map { stroke -> StrokeData(stroke.w, stroke.c, parseInkSamples(stroke.pts), stroke.kind, stroke.pageWidth, stroke.dash, stroke.text) }
     }
@@ -433,7 +438,9 @@ internal actual fun InkLayer(
                             val r = penEraserRadius(gesture.eraseMode).roundToInt()
                             dispatch("eraseInkAt:$surface:${gesture.eraseMode}:$r:${encodeInkSamples(gesture.points)}")
                         } else if (gesture.erased.isNotEmpty()) {
-                            dispatch("eraseInkBatch:$surface:${gesture.erased.joinToString(",")}")
+                            val (others, mine) = gesture.erased.partition { it < carried.size }
+                            if (others.isNotEmpty()) dispatch("eraseInkCarried:$surface:${others.joinToString(",")}")
+                            if (mine.isNotEmpty()) dispatch("eraseInkBatch:$surface:${mine.joinToString(",") { (it - carried.size).toString() }}")
                         }
                     } else if (tool == "fill") {
                         val surface = "page"
@@ -448,7 +455,7 @@ internal actual fun InkLayer(
                     } else if (tool == "textbox") {
                         val surface = "page"
                         val tap = paperPoint(event.x, event.y)
-                        val editIdx = findTextBoxIndexAt(saved, tap.x, tap.y)
+                        val editIdx = findTextBoxIndexAt(own, tap.x, tap.y)
                         dispatch("inkTextOpen:$surface:${tap.x.roundToInt()}:${tap.y.roundToInt()}:$editIdx")
                     } else if (gesture.lasso && gesture.points.distinct().size > 3) {
                         val box = boundingBoxOfPoints(gesture.points.map { it.x to it.y })
