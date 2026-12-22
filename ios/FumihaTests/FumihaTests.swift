@@ -1363,7 +1363,18 @@ final class FumihaTests: XCTestCase {
         bridge.controller.dispatch(action: "compare:same")
         XCTAssertEqual(bridge.controller.currentState().s(path: "r.split", default: ""), "doc")
         XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.total", default: 0), 3)
+        // The second page of the book opens on the page after, and the two turn together.
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.compare.linked", default: false))
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.page", default: 0), 2)
         bridge.controller.dispatch(action: "compareTurn:1")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.page", default: 0), 3)
+        // Sent somewhere of its own, the page beside is turned apart from then on.
+        bridge.controller.dispatch(action: "compareJump:1")
+        XCTAssertFalse(bridge.controller.currentState().b(path: "r.compare.linked", default: true))
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
+        bridge.controller.dispatch(action: "compareTurn:1")
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 2)
         XCTAssertEqual(bridge.controller.currentState().i(path: "r.compare.page", default: 0), 2)
         bridge.controller.dispatch(action: "compareBookmark")
         XCTAssertEqual(bridge.controller.currentState().ints(path: "r.compare.bookmarks").map(\.intValue), [2])
@@ -1378,6 +1389,64 @@ final class FumihaTests: XCTestCase {
         defer { withExtendedLifetime(restoredBridge) {} }
         XCTAssertEqual(restoredBridge.controller.currentState().s(path: "r.pdf.layout", default: ""), "columns")
         XCTAssertEqual(restoredBridge.controller.currentState().i(path: "r.pdf.contrast", default: 0), 40)
+    }
+
+    /// Any book stands beside any other as a reader of its own: it turns alone, the menu follows the
+    /// book touched last, the first reader keeps how the two pages are laid, and the second book's
+    /// place is saved as it is when that book is read alone.
+    @MainActor
+    func testAnotherBookStandsBesideAsAReaderOfItsOwn() async throws {
+        let suiteName = "fumiha.test.beside.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        _ = try await store.importPDF(from: try makeSamplePDF(named: "first.pdf", pageCount: 3, title: "First Book", author: nil))
+        _ = try await store.importPDF(from: try makeSamplePDF(named: "second.pdf", pageCount: 5, title: "Second Book", author: nil))
+
+        let bridge = FumihaIosBridge(store: store, defaults: testDefaults)
+        defer { withExtendedLifetime(bridge) {} }
+        for _ in 0..<100 where bridge.controller.currentState().books.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let books = bridge.controller.currentState().books
+        let first = try XCTUnwrap(books.first { $0.t == "First Book" }).id
+        let second = try XCTUnwrap(books.first { $0.t == "Second Book" }).id
+        bridge.controller.dispatch(action: "open:\(first)")
+        bridge.controller.dispatch(action: "compare:\(second)")
+
+        let beside = try XCTUnwrap(bridge.controller.beside)
+        XCTAssertTrue(bridge.controller.currentState().b(path: "r.compare.reader", default: false))
+        XCTAssertEqual(beside.currentState().s(path: "screen", default: ""), "reader")
+        XCTAssertEqual(beside.currentState().i(path: "r.book", default: 0), second)
+        XCTAssertEqual(beside.currentState().document.pages, 5)
+        XCTAssertFalse(bridge.controller.besideFront)
+        XCTAssertEqual(bridge.controller.frontState().i(path: "r.book", default: 0), first)
+
+        // The second book is turned alone, and is the one the menu belongs to from then on.
+        beside.dispatch(action: "jump:4")
+        XCTAssertEqual(beside.currentState().i(path: "r.page", default: 0), 4)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.page", default: 0), 1)
+        XCTAssertTrue(bridge.controller.besideFront)
+        let shown = bridge.controller.frontState()
+        XCTAssertEqual(shown.i(path: "r.book", default: 0), second)
+        XCTAssertEqual(shown.s(path: "r.split", default: ""), "doc")
+        XCTAssertEqual(shown.s(path: "r.compare.title", default: ""), "First Book")
+
+        // How the two pages are laid is the first reader's to keep, whichever book asks.
+        beside.dispatch(action: "set:r.splitRatio:40")
+        XCTAssertEqual(bridge.controller.currentState().s(path: "r.splitRatio", default: ""), "40")
+        XCTAssertNotNil(bridge.controller.beside)
+
+        // The pen is one for both books.
+        bridge.controller.dispatch(action: "set:r.pen.w:7")
+        XCTAssertEqual(beside.currentState().i(path: "r.pen.w", default: 0), 7)
+
+        bridge.controller.dispatch(action: "compare:close")
+        XCTAssertNil(bridge.controller.beside)
+        XCTAssertTrue(bridge.controller.currentState().s(path: "r.split", default: "").isEmpty)
+        XCTAssertEqual(bridge.controller.currentState().i(path: "r.book", default: 0), first)
+        let saved = try await store.books().first { $0.title == "Second Book" }
+        XCTAssertEqual(saved?.page, 4)
     }
 
     func testStudyNotebookCrudBinRestoreAndBackupRoundTrip() throws {

@@ -348,6 +348,10 @@
     <string name="reader_side_translate_to">翻訳先</string>
     <string name="reader_side_no_contents">この本には目次がありません。</string>
     <string name="reader_side_page_of">%1$d / %2$d</string>
+    <string name="reader_side_search">本を検索</string>
+    <string name="reader_side_no_books">ライブラリにほかの本がありません。</string>
+    <string name="reader_side_no_match">一致する本がありません。</string>
+    <string name="reader_side_together">ページを一緒にめくる</string>
     <string name="reader_lang_en">英語</string>
     <string name="reader_lang_tr">トルコ語</string>
     <string name="reader_lang_de">ドイツ語</string>

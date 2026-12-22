@@ -345,8 +345,10 @@ internal fun FragmentManager.dropRestoredEpubViews() {
  * pages of whole vertical lines, see [VERTICAL_PAGES_SCRIPT], or put in rows against the book's own
  * vertical styles. Their furigana is taken off unless [furigana].
  */
-internal fun layEpubLines(manager: FragmentManager, document: EpubDocument, furigana: Boolean) {
-    val navigator = manager.fragments.filterIsInstance<EpubNavigatorFragment>().firstOrNull()
+internal fun layEpubLines(manager: FragmentManager, document: EpubDocument, furigana: Boolean, container: Int = 0) {
+    // Two books may be on screen: the view asked is the one standing in [container].
+    val views = manager.fragments.filterIsInstance<EpubNavigatorFragment>()
+    val navigator = views.firstOrNull { container != 0 && it.id == container } ?: views.firstOrNull()
     when {
         document.vertical -> navigator?.pageVerticalLines()
         document.horizontalOverride -> navigator?.layHorizontalLines()

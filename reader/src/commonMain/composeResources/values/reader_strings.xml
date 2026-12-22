@@ -352,6 +352,10 @@
     <string name="reader_side_translate_to">To</string>
     <string name="reader_side_no_contents">This book has no list of contents.</string>
     <string name="reader_side_page_of">%1$d / %2$d</string>
+    <string name="reader_side_search">Search books</string>
+    <string name="reader_side_no_books">There is no other book in the library.</string>
+    <string name="reader_side_no_match">No book matches.</string>
+    <string name="reader_side_together">Turn the pages together</string>
     <string name="reader_lang_en">English</string>
     <string name="reader_lang_tr">Turkish</string>
     <string name="reader_lang_de">German</string>

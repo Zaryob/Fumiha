@@ -103,6 +103,42 @@ class SidePagePenTargetsTest {
     }
 
     @Test
+    fun aFlowingBookBesideABookOfFixedPagesIsWrittenOnItsOwnSheet() {
+        // A book laid out for the page is written over its whole view, on the sheet of its layout,
+        // its position and its screen; the book of fixed pages beside it keeps its page number.
+        val flowing = target(
+            book = 12, page = 140000004, bounds = sideArea, side = true,
+            projection = InkProjection(sideArea.left.toFloat(), sideArea.top.toFloat(), 700f, 1800f),
+        )
+        val pages = listOf(bookPage, flowing)
+        val excluded = penExcludedAreas(registered, sidePageWritable = true)
+        val (limits, _) = computeStylusLimitsAndExcludes(surface, excluded, pages.map { it.bounds })
+        assertEquals(listOf(bookPage.bounds, sideArea), limits)
+        val rig = Rig()
+        rig.configure(pages, excluded)
+        deliver(rig, flowing, listOf(720f to 20f, 1390f to 1790f))
+        deliver(rig, bookPage, listOf(100f to 300f, 200f to 400f))
+        assertEquals(listOf(12 to 140000004, 7 to 3), rig.delivered.map { it.first.book to it.first.page })
+        // The corner of the view is the corner of the sheet: nothing of the page is out of the pen's reach.
+        val corner = rig.delivered.first().second.first()
+        assertEquals(16f / 700f * 1000f, corner.x, 0.5f)
+    }
+
+    @Test
+    fun theSecondBookAloneTakesThePenWhenTheFirstCannotBeWrittenOn() {
+        // A book of plain text takes no ink; the book beside it still does, and is the engine's one area.
+        val onlySide = listOf(otherBookBeside)
+        val excluded = penExcludedAreas(registered, sidePageWritable = true)
+        val rig = Rig()
+        rig.configure(onlySide, excluded)
+        assertTrue(rig.fake.ops.any { it.startsWith("setLimitRect(${otherBookBeside.bounds}") })
+        assertTrue(rig.fake.ops.none { it.startsWith("setLimitRects") })
+        assertEquals(otherBookBeside, targetForFirstPoint(onlySide, 800f, 300f))
+        deliver(rig, otherBookBeside, listOf(800f to 300f, 900f to 400f))
+        assertEquals(12 to 37, rig.delivered.single().first.let { it.book to it.page })
+    }
+
+    @Test
     fun theSecondBooksStrokeIsMeasuredOnItsOwnPaper() {
         // The same touch lands at a different place on each page's paper, so each is projected by its own.
         val onSide = projectOnyxSample(1054f, 880f, null, otherBookBeside.projection)

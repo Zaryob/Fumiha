@@ -73,6 +73,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     // reporting the window's reserved regions.
     private var windowHost: FumihaWindowHostController?
 
+    /// The reader this one stands beside as a second book; nil for the reader the window opens with.
+    private weak var besideOf: FumihaIosBridge?
+    /// A second book open beside this one. It is read by a bridge of its own, so the book keeps its
+    /// place, its marks, its look and its handwriting exactly as it does when read alone.
+    private var besideBridge: FumihaIosBridge?
+
     // Keep the weak link on the ARC side so the catalog closes even if Kotlin GC runs later.
     private final class Platform: NSObject, FumihaIosPlatform {
         weak var bridge: FumihaIosBridge?
@@ -83,6 +89,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             MainActor.assumeIsolated { [weak bridge] in
                 guard let bridge else { return false }
                 let handled = bridge.handleActionOnMain(action: action, state: bridge.controller.currentState())
+                (bridge.besideOf ?? bridge).countTouchedBookOnly()
                 DispatchQueue.main.async { [weak bridge] in
                     bridge?.persistPreferences()
                 }
@@ -244,9 +251,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     private static let dailyPagesKey = "fumiha.stats.dailyPages.v1"
     private static let dailyGoalMinutesKey = "fumiha.stats.dailyGoalMinutes.v1"
 
-    init(store: BookStore = BookStore(), defaults: UserDefaults = .standard, enableWatchRemote: Bool = false) {
+    init(
+        store: BookStore = BookStore(), defaults: UserDefaults = .standard, enableWatchRemote: Bool = false,
+        besideOf: FumihaIosBridge? = nil
+    ) {
         self.store = store
         self.defaults = defaults
+        self.besideOf = besideOf
         self.watchRemoteEnabled = enableWatchRemote
         self.customTemplateStore = IosCustomPaperTemplateStore(
             rootDir: store.root.appendingPathComponent("custom_templates", isDirectory: true)
@@ -254,10 +265,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         self.speaker = BookSpeaker(defaults: defaults)
         self.dictionaryStore = DictionaryStore(root: store.root)
         super.init()
-        NotebookWindowCoordinator.shared.registerMain(self)
-        // A notebook gets its own window only where the system makes one; a phone never offers it.
-        controller.canOpenNotebookWindow = UIDevice.current.userInterfaceIdiom == .pad
-            && UIApplication.shared.supportsMultipleScenes
+        // The window, the library, sync and the watch are the first reader's to look after.
+        let first = besideOf == nil
+        if first {
+            NotebookWindowCoordinator.shared.registerMain(self)
+            // A notebook gets its own window only where the system makes one; a phone never offers it.
+            controller.canOpenNotebookWindow = UIDevice.current.userInterfaceIdiom == .pad
+                && UIApplication.shared.supportsMultipleScenes
+        }
         loadSpokenNames()
         restorePreferences()
         syncSpokenNameEntries()
@@ -282,9 +297,16 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
                 if let bridge = self {
                     bridge.persistCurrentBookPosition(from: bridge.controller.currentState())
                     // What was read and marked here reaches the other devices when the app is left.
-                    bridge.syncNow(quiet: true)
+                    if bridge.besideOf == nil { bridge.syncNow(quiet: true) }
                 }
             }
+        }
+        if let besideOf {
+            // The library is one: the second reader knows the books by the same numbers.
+            idByBookKey = besideOf.idByBookKey
+            bookById = besideOf.bookById
+            nextUiId = besideOf.nextUiId
+            return
         }
         offerSyncWithLibrary()
         startSync()
@@ -1948,6 +1970,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         case "compare":
             return handleComparisonAction(payload: payload, state: state)
 
+        case "besidePromote":
+            // The book beside takes this reader's place, alone; what was asked for is done next.
+            guard let reader = besideBridge else { return true }
+            let id = reader.activeBookUiId
+            closeComparison(state: state)
+            if id > 0 { openBook(uiId: id) }
+            if !payload.isEmpty { controller.dispatch(action: payload) }
+            return true
+
         case "compareTurn":
             let delta = Int32(payload) ?? 0
             changeComparisonPage(to: state.i(path: "r.compare.page", default: 1) + delta, state: state)
@@ -2203,6 +2234,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             let offset = pdfSelection?.offset ?? Int(state.i(path: "r.tool.flowOffset", default: 0))
             let position = BookSpeaker.StartPosition(quote: text, offset: offset)
             _ = handleAnnotationAction(command: "dismissTool", payload: "", state: state)
+            silenceBookBeside()
             speaker.start(source: source, page: page, pages: Int(state.document.pages),
                           title: book.title, from: position, artwork: speechArtwork(for: book))
             return true
@@ -2538,6 +2570,15 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     // MARK: - Actions
 
     private func openBook(uiId: Int32, initialPage: Int? = nil) {
+        // One book is never open in both readers: asked of the reader that does not hold it, the
+        // side book closes and the first reader shows the book alone.
+        if let first = besideOf, first.activeBookUiId == uiId {
+            first.showAlone(page: initialPage)
+            return
+        }
+        if let reader = besideBridge, reader.activeBookUiId == uiId {
+            closeComparison(state: controller.currentState())
+        }
         guard var book = bookById[uiId] else { return }
         readingPosition = nil
         let fileURL = store.bookFile(book)
@@ -3805,40 +3846,73 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             if id == activeBookUiId {
                 return handleComparisonAction(payload: "same", state: state)
             }
-            guard let doc = PDFDocument(url: store.pdf(book)) else {
-                controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                    "r.split": "doc",
-                    "r.compare.title": book.title,
-                    "r.compare.loading": false,
-                    "r.compare.error": true,
-                ]))
-                return true
-            }
-            comparisonBookUiId = id
-            comparisonPdfDocument = doc
-            let targetPage = Int32(max(1, min(doc.pageCount, book.page)))
-            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: state, updates: [
-                "r.split": "doc",
-                "r.menu": false,
-                "r.pen.on": false,
-                "r.compare.chapters": comparisonChapters(doc),
-                "r.compare.book": id,
-                "r.compare.title": book.title,
-                "r.compare.page": targetPage,
-                "r.compare.total": Int32(doc.pageCount),
-                "r.compare.loading": false,
-                "r.compare.error": false,
-                "r.compare.previous": 0,
-            ]))
-            // What was written on this book's pages shows on them here too, and takes more.
-            if let pages = try? store.database().readerAttachments(bookId: book.id, kind: "ink") {
-                for (slot, payload) in pages {
-                    guard let strokes = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [[String: Any]] else { continue }
-                    controller.restoreSideInk(book: id, slot: slot, strokes: strokes)
-                }
-            }
+            // Any book stands beside any other as a reader of its own.
+            openBeside(id: id, book: book, state: state)
             return true
         }
+    }
+
+    /// Opens [book] beside the one being read, in a reader of its own.
+    private func openBeside(id: Int32, book: Book, state: UiState) {
+        let menu = sidePageMenuStays(state)
+        closeComparison(state: state)
+        let reader = FumihaIosBridge(store: store, defaults: defaults, besideOf: self)
+        besideBridge = reader
+        controller.attachBeside(reader: reader.controller)
+        controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+            "r.split": "doc",
+            "r.menu": menu,
+            "r.pen.on": false,
+            "r.compare.reader": true,
+            "r.compare.book": id,
+            "r.compare.title": book.title,
+        ]))
+        reader.openBook(uiId: id)
+        // What the second book opened with is its look as it found it; only what is changed on it from here is saved.
+        reader.persistPreferences()
+        countTouchedBookOnly()
+    }
+
+    /// The book this reader has open is wanted alone: the one beside it goes, and the book turns to [page].
+    private func showAlone(page: Int?) {
+        closeComparison(state: controller.currentState())
+        if let page {
+            controller.reduceAction(action: "jump:\(page)")
+            persistAndSyncReaderState()
+        }
+    }
+
+    /// One voice at a time: the book beside falls silent before this one starts to be read aloud.
+    private func silenceBookBeside() {
+        guard let other = besideOf ?? besideBridge, other.speaker.active else { return }
+        other.speaker.stop()
+    }
+
+    /// Of two books side by side, the one touched last is the one being read: its minutes count,
+    /// and the other's wait until it is touched again.
+    private func countTouchedBookOnly() {
+        guard let second = besideBridge else { return }
+        let secondRead = controller.besideFront
+        (secondRead ? self : second).finishReadingSession()
+        (secondRead ? second : self).resumeReadingSession()
+    }
+
+    private func resumeReadingSession() {
+        guard sessionBookId == nil, let book = bookById[activeBookUiId],
+              controller.currentState().s(path: "screen", default: "") == "reader" else { return }
+        startReadingSession(for: book.id)
+    }
+
+    /// The second reader is let go: what it has to save is saved, and its book is closed.
+    private func leaveBeside() {
+        let state = controller.currentState()
+        controller.flushScrapbook()
+        rememberPageRegions()
+        persistCurrentBookPosition(from: state)
+        persistPreferences()
+        finishReadingSession()
+        if speaker.active { speaker.stop() }
+        cancelReaderTasks()
     }
 
     private func changeComparisonPage(to requested: Int32, state: UiState) {
@@ -3854,6 +3928,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func closeComparison(state: UiState) {
+        if let reader = besideBridge {
+            besideBridge = nil
+            reader.leaveBeside()
+            // Where the second book was left is this reader's to know too, should it open the book next.
+            if let book = reader.bookById[reader.activeBookUiId] { bookById[reader.activeBookUiId] = book }
+            controller.attachBeside(reader: nil)
+            resumeReadingSession()
+        }
         comparisonBookUiId = 0
         comparisonPdfDocument = nil
         if ["doc", "other"].contains(state.s(path: "r.split", default: "")) {
@@ -3974,6 +4056,13 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     func persistPreferences() {
         rememberPageRegions()
         rememberBookAppearanceIfScoped()
+        if let first = besideOf {
+            // The second reader's state is a copy taken when its book opened: what the two share,
+            // and what belongs to the window, is the first reader's to save. Only the look chosen
+            // on this book for every book is handed on.
+            shareChangedLook(with: first)
+            return
+        }
         let state = controller.currentState()
         updateAwakeTimer(inReader: state.s(path: "screen", default: "") == "reader", state: state)
         let stateGoal = min(240, max(5, Int(state.i(path: "opt.goal", default: Int32(dailyReadingGoalMinutes())))))
@@ -4105,10 +4194,52 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         // "This book" changes only this book. Its look is kept in the book's own record above; the
         // defaults every other book without a saved look falls back on must stay as they were.
-        if state.s(path: "r.scope", default: "all") == "book" {
+        let scoped = state.s(path: "r.scope", default: "all") == "book"
+        let kept = Set(payload.keys)
+        if scoped {
             for key in Self.appearanceKeys { payload.removeValue(forKey: key) }
         }
+        // The look chosen for every book on the book beside stays, until it is chosen anew here.
+        for (key, look) in lookFromBeside where kept.contains(key) {
+            if !scoped && (state.value(path: key) as? NSObject) != look.own {
+                lookFromBeside[key] = nil
+            } else {
+                payload[key] = look.chosen
+            }
+        }
         defaults.set(payload, forKey: Self.prefsStorageKey)
+    }
+
+    /// The look this reader's book was last seen with while it stands beside another; nil until
+    /// first looked at, empty while the book keeps a look of its own.
+    private var lookSeenBeside: [String: NSObject]?
+    /// The look chosen for every book on the book beside, each with what this reader's own book
+    /// showed for it then.
+    private var lookFromBeside: [String: (chosen: NSObject, own: NSObject?)] = [:]
+
+    private func shareChangedLook(with first: FumihaIosBridge) {
+        let state = controller.currentState()
+        guard state.s(path: "r.scope", default: "all") != "book" else {
+            lookSeenBeside = [:]
+            return
+        }
+        var look: [String: NSObject] = [:]
+        for key in Self.appearanceKeys {
+            if let value = state.value(path: key) as? NSObject { look[key] = value }
+        }
+        let before = lookSeenBeside
+        lookSeenBeside = look
+        guard let before else { return }
+        let changed = look.filter { before[$0.key] != $0.value }
+        if !changed.isEmpty { first.takeLookFromBeside(changed) }
+    }
+
+    private func takeLookFromBeside(_ look: [String: NSObject]) {
+        let state = controller.currentState()
+        for (key, value) in look {
+            lookFromBeside[key] = (chosen: value, own: state.value(path: key) as? NSObject)
+        }
+        persistPreferences()
     }
 
     private static let globalDefaultsKey = "fumiha.global.appearance.v1"
@@ -4440,6 +4571,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         // A new reading run has no predecessor until its own first sentence is spoken.
         spokenHistory.reset()
         let state = controller.currentState()
+        silenceBookBeside()
         speaker.start(source: source, page: Int(state.i(path: "r.page", default: 1)),
                       pages: Int(state.document.pages), title: book.title, artwork: speechArtwork(for: book))
     }

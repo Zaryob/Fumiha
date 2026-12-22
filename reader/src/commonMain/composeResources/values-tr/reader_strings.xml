@@ -351,6 +351,10 @@
     <string name="reader_side_translate_to">Hedef dil</string>
     <string name="reader_side_no_contents">Bu kitabın içindekiler listesi yok.</string>
     <string name="reader_side_page_of">%1$d / %2$d</string>
+    <string name="reader_side_search">Kitap ara</string>
+    <string name="reader_side_no_books">Kitaplıkta başka kitap yok.</string>
+    <string name="reader_side_no_match">Bu adla kitap bulunamadı.</string>
+    <string name="reader_side_together">Sayfalar birlikte çevrilsin</string>
     <string name="reader_lang_en">İngilizce</string>
     <string name="reader_lang_tr">Türkçe</string>
     <string name="reader_lang_de">Almanca</string>

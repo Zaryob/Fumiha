@@ -319,8 +319,129 @@ interface FumihaIosNotebookBackend {
     fun openScrapSource(bookKey: String, bookTitle: String, page: Int, location: String)
 }
 
-class FumihaIosController(private val platform: FumihaIosPlatform) {
+class FumihaIosController(internal val platform: FumihaIosPlatform) {
     var state: UiState by mutableStateOf(initialIosState())
+
+    /** The reader this one stands beside as a second book; null for the reader the window opens with. */
+    private var leader: FumihaIosController? = null
+
+    /**
+     * A second book open beside this one: a whole reader of its own, so the book keeps its place,
+     * its marks, its look and its handwriting exactly as it does when read alone.
+     */
+    var beside: FumihaIosController? by mutableStateOf(null)
+        private set
+
+    /** Of the two books side by side, the second was touched last: the menu and the tools are its. */
+    var besideFront: Boolean by mutableStateOf(false)
+        private set
+
+    /** The reader whose book was touched last. */
+    val front: FumihaIosController get() = beside?.takeIf { besideFront } ?: this
+
+    /** The reader whose page was written on last, where undoing starts. */
+    private var lastWritten: FumihaIosController? = null
+
+    /** Where this reader's page stands in the window, for the tools that open over a selection on it. */
+    internal var pageOrigin by mutableStateOf(Offset.Zero)
+
+    /** Stands [reader] beside this one as a second book, or takes the second book away with null. */
+    fun attachBeside(reader: FumihaIosController?) {
+        beside?.leader = null
+        reader?.leader = this
+        if (reader != null) {
+            // The library is one: the second reader lists the books by the same numbers.
+            reader.state = reader.state.withCatalog(state.books, state.catalog ?: reader.state.catalog ?: return)
+                .update("r.landscape" to state.b("r.landscape"), "r.pen" to state.value("r.pen"))
+        }
+        beside = reader
+        besideFront = false
+        lastWritten = null
+    }
+
+    /** Whether this reader stands beside another as its second book. */
+    fun standsBeside(): Boolean = leader != null
+
+    private fun touched(reader: FumihaIosController) {
+        val second = beside ?: return
+        val onSecond = reader === second
+        if (onSecond == besideFront) return
+        // One menu on screen: the book left behind closes its own.
+        front.let { if (it.state.b("r.menu")) it.state = it.state.update("r.menu" to false, "r.panel" to null, "r.more" to null) }
+        besideFront = onSecond
+    }
+
+    private fun takeShared(from: FumihaIosController) {
+        val pen = from.state.value("r.pen")
+        if (state.value("r.pen") != pen) state = state.update("r.pen" to pen)
+    }
+
+    private fun canStepInk(step: String): Boolean =
+        state.b("r.inkHistory.r.ink.${state.i("r.book")}:${state.inkSheet()}.$step")
+
+    /** The state the screen is drawn from: the book touched last, with the two pages' layout over it. */
+    fun frontState(): UiState {
+        val second = beside ?: return state
+        val title = state.books.firstOrNull { it.id == state.i("r.book") }?.t.orEmpty()
+        val shown = if (besideFront) {
+            io.github.zaryob.fumiha.reader.besideFrontView(second.state, state, title, "${state.i("r.page")} / ${state.document.pages}")
+        } else state.update(
+            // The book beside is named as it is now: another may have been opened in its place.
+            "r.compare.title" to (second.state.books.firstOrNull { it.id == second.state.i("r.book") }?.t ?: state.s("r.compare.title")),
+            "r.compare.place" to "${second.state.i("r.page")} / ${second.state.document.pages}",
+        )
+        val other = if (besideFront) this else second
+        return shown.update("r.compare.undo" to other.canStepInk("undo"), "r.compare.redo" to other.canStepInk("redo"))
+    }
+
+    /**
+     * Puts [action] to [reader], one of two books side by side. What stands beside what, and how
+     * the two pages are laid, is the first reader's to keep, whichever book the menu is open on.
+     */
+    private fun route(reader: FumihaIosController, action: String) {
+        val second = beside
+        if (second == null) {
+            perform(action)
+            return
+        }
+        val command = action.substringBefore(':')
+        if (io.github.zaryob.fumiha.reader.isBesideFrameAction(action)) {
+            if (reader === second && io.github.zaryob.fumiha.reader.besideFrameActionEnds(action)) {
+                // The book the menu is open on stays; the other one makes way for what was chosen.
+                perform("besidePromote:" + if (action == "compare:close" || action == "set:r.split:null") "" else action)
+            } else perform(action)
+            return
+        }
+        if (reader === this && command == "tabclose" && action.substringAfter(':').toIntOrNull() == state.i("r.book")) {
+            // This book is closed; the one beside it stays, alone.
+            perform("besidePromote:$action")
+            return
+        }
+        val target = if (command == "undo" || command == "redo") {
+            // Undoing starts on the page written last and goes on to the other when that one has no step left.
+            val written = lastWritten?.takeIf { it === this || it === second } ?: reader
+            val unwritten = if (written === second) this else second
+            if (!written.canStepInk(command) && unwritten.canStepInk(command)) unwritten else written
+        } else reader
+        if (command in INK_WRITES) lastWritten = reader
+        if (command != "undo" && command != "redo") touched(reader)
+        val inReader = target.state.s("screen") == "reader"
+        // One voice at a time: the host silences the other book before this one starts to be read aloud.
+        target.perform(action)
+        if (target === second && inReader && beside === second && second.state.s("screen") != "reader") {
+            // The book beside was closed or left: it goes, and leaving the reader takes this one too.
+            perform("compare:close")
+            if (command != "tabclose" && command != "back") perform(action)
+        }
+    }
+
+    /** The book and what its columns were before it was laid in two, to go back to when the second closes. */
+    private var columnsBeforeSpread: Pair<Int, String>? = null
+
+    /** Two pages of this book stand side by side and turn together. */
+    private fun pagesLinked(): Boolean =
+        state.s("r.split") == "doc" && state.b("r.compare.linked") && !state.b("r.compare.reader") &&
+            state.i("r.compare.book") == state.i("r.book") && state.i("r.compare.total") > 0
     var coverRevision: Long by mutableLongStateOf(0L)
     /**
      * Whether the notebook's More menu offers a window of its own. Set by the iOS host from the
@@ -605,8 +726,65 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
     }
 
     fun dispatch(action: String) {
+        (leader ?: this).route(this, action)
+    }
+
+    private fun perform(action: String) {
+        try {
+            performAction(action)
+        } finally {
+            // The pen is one for both books: what was chosen on one is the other's too.
+            (leader ?: beside)?.takeShared(this)
+            // The page beside is the one after the book's own, for as long as the two turn together.
+            if (pagesLinked()) {
+                val next = (state.i("r.page") + 1).coerceAtMost(state.i("r.compare.total"))
+                if (state.i("r.compare.page") != next) state = state.update("r.compare.page" to next, "r.compare.previous" to 0)
+            }
+        }
+    }
+
+    private fun performAction(action: String) {
         // Anything done before the library is drawn leaves the sync question for the next launch.
         if (!action.startsWith("sync:")) syncOfferGate.touched()
+        // A second page of a book laid out for the page is the second column of the same layout.
+        if (action == "compare:same" && state.b("r.epub")) {
+            if (state.s("r.split").isNotEmpty()) performAction(io.github.zaryob.fumiha.reader.sideCloseActionOf(state))
+            performAction("set:r.a.cols:2")
+            return
+        }
+        if (action == "compare:close" && state.b("r.epub") && state.s("r.split").isEmpty()) {
+            if (state.s("r.a.cols") == "2") {
+                // The columns go back to what they were; "automatic" is one page here.
+                val before = columnsBeforeSpread?.takeIf { it.first == state.i("r.book") }?.second
+                performAction("set:r.a.cols:${io.github.zaryob.fumiha.reader.columnsAfterSpread(before, autoIsTwo = false)}")
+            }
+            return
+        }
+        if (action == "set:r.a.cols:2" && state.s("r.a.cols", "auto") != "2") {
+            columnsBeforeSpread = state.i("r.book") to state.s("r.a.cols", "auto")
+        }
+        // Two pages of one book of fixed pages turn as one; a page sent somewhere of its own is
+        // turned apart from then on.
+        when (action.substringBefore(':')) {
+            "compareLink" -> {
+                if (state.s("r.split") == "doc" && state.i("r.compare.book") == state.i("r.book")) {
+                    state = state.update("r.compare.linked" to !state.b("r.compare.linked"))
+                }
+                return
+            }
+            "compareJump", "compareReturn" -> if (state.b("r.compare.linked")) state = state.update("r.compare.linked" to false)
+            "compareTurn" -> if (pagesLinked()) {
+                performAction("turn:${action.substringAfter(':').toIntOrNull() ?: 0}")
+                return
+            }
+            "turn" -> if (pagesLinked()) {
+                val delta = action.substringAfter(':').toIntOrNull() ?: 0
+                val page = state.i("r.page")
+                val target = (page + 2 * delta).coerceIn(1, (state.document.pages - 1).coerceAtLeast(1))
+                if (target != page) performAction("jump:$target")
+                return
+            }
+        }
         if (voices != null && (action == "dismissTool" || action == "back")) {
             voices = null
             return
@@ -684,10 +862,21 @@ class FumihaIosController(private val platform: FumihaIosPlatform) {
         if (!platform.handleAction(action, state)) {
             state = state.reduce(action)
         }
+        if (action == "compare:same" && state.s("r.split") == "doc" && state.i("r.compare.book") == state.i("r.book") &&
+            !state.b("r.compare.reader")) {
+            // The second page of this book opens on the page after, and the two turn together.
+            state = state.update(
+                "r.compare.linked" to true,
+                // The two pages open in the order they are read in, and stay so if they are later turned apart.
+                "r.splitSwap" to false,
+                "r.compare.page" to (state.i("r.page") + 1).coerceAtMost(state.i("r.compare.total").coerceAtLeast(1)),
+            )
+        }
     }
 
     fun updateOrientation(landscape: Boolean) {
         if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
+        beside?.updateOrientation(landscape)
     }
 
     fun bumpCovers() {
@@ -1090,17 +1279,42 @@ internal data class PageText(
     val blocks: List<IosPdfTextBlock> = emptyList(),
 )
 
+/** The page of [reader]'s book as a piece of the screen: the one place either of two books side by side is drawn from. */
+private fun iosBookPage(reader: FumihaIosController): @Composable (Modifier) -> Unit = { mod -> IosBookPage(reader, mod) }
+
+/** One book's page, drawn from its own reader: its document, its marks and its place. */
+@Composable
+private fun IosBookPage(reader: FumihaIosController, mod: Modifier) {
+    val state = reader.state
+    val platform = reader.platform
+    if (state.i("r.pdf.grid", 1) > 1) {
+        PdfThumbnailGrid(state, platform, reader::dispatch, mod)
+    } else {
+        val bookId = state.i("r.book")
+        val page = state.i("r.page", 1)
+        UIKitView(
+            factory = { platform.createReaderPageView(bookId, page) },
+            update = { view -> platform.updateReaderPageView(view, state) },
+            modifier = mod.onGloballyPositioned { reader.pageOrigin = it.positionInRoot() },
+        )
+    }
+}
+
 @Composable
 private fun FumihaIosAppRoot(
     controller: FumihaIosController,
     platform: FumihaIosPlatform,
 ) {
-    val state = controller.state
+    // With two books side by side the screen is drawn from the one touched last; the first reader
+    // keeps the library, the notebooks and how the two pages are laid.
+    val front = controller.front
+    val state = controller.frontState()
+    // A notebook opened over the pages is the touched book's own; beside the book it is the first reader's.
+    val notebookReader = if (front !== controller && front.state.b("r.scrap.full")) front else controller
     // The tour draws over the app on its own state; nothing here is replaced or written, and
     // nothing remembers that it was seen.
     var tourOpen by remember { mutableStateOf(false) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
-    var pageOrigin by remember { mutableStateOf(Offset.Zero) }
     val covers = remember(controller.coverRevision, platform) {
         CatalogCovers(controller.coverRevision) { id ->
             withContext(Dispatchers.Default) {
@@ -1123,7 +1337,7 @@ private fun FumihaIosAppRoot(
         labels = state.b("labels"),
         leftHand = state.leftHand,
         // The library's one quiet way in; nothing else can start the tour.
-        dispatch = { action -> if (action == "tour") tourOpen = true else controller.dispatch(action) },
+        dispatch = { action -> if (action == "tour") tourOpen = true else controller.front.dispatch(action) },
         motion = io.github.zaryob.fumiha.core.ui.motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -1134,18 +1348,19 @@ private fun FumihaIosAppRoot(
             LocalProfilePhoto provides profilePhoto,
             LocalNotebookPane provides { mod, placement ->
                 ScrapbookPane(
-                    controller.notebookHost, state, placement, mod, controller::dispatch,
+                    notebookReader.notebookHost, if (notebookReader === front) state else controller.state, placement, mod,
+                    notebookReader::dispatch,
                     canOpenWindow = controller.canOpenNotebookWindow,
                 )
             },
             LocalCustomTemplateImageBitmap provides { id ->
-                controller.notebookHost.customTemplateBitmap(id)
+                notebookReader.notebookHost.customTemplateBitmap(id)
             },
             LocalMarkSnapper provides { samples, tool ->
                 snapPdfMarkSamples(
                     samples = samples,
                     tool = tool,
-                    layout = platform.currentPdfTextLayout(state.i("r.book"), state.i("r.page", 1)),
+                    layout = front.platform.currentPdfTextLayout(state.i("r.book"), state.i("r.page", 1)),
                 )
             },
         ) {
@@ -1155,11 +1370,11 @@ private fun FumihaIosAppRoot(
                 when (action) {
                     PENCIL_ACTION_SWITCH_ERASER, PENCIL_ACTION_SWITCH_PREVIOUS -> {
                         val target = pencilToolForAction(action, state.s("r.pen.tool"), state.s("r.pen.previous"))
-                        if (target != null) controller.dispatch("penTool:$target")
+                        if (target != null) front.dispatch("penTool:$target")
                     }
                     PENCIL_ACTION_SHOW_COLOR_PALETTE, PENCIL_ACTION_SHOW_CONTEXTUAL_PALETTE ->
-                        controller.dispatch("penPalette")
-                    PENCIL_ACTION_SHOW_INK_ATTRIBUTES -> controller.dispatch("penAttributes")
+                        front.dispatch("penPalette")
+                    PENCIL_ACTION_SHOW_INK_ATTRIBUTES -> front.dispatch("penAttributes")
                 }
             }
             Box(
@@ -1171,66 +1386,74 @@ private fun FumihaIosAppRoot(
                     .onSizeChanged { controller.updateOrientation(it.width > it.height) },
             ) {
                 when (state.s("screen")) {
-                    "reader", "zones", "qbset" -> PrototypeReader(
-                        state = state,
-                        modifier = Modifier.fillMaxSize(),
-                        comparisonContent = { mod ->
-                            val compareBook = state.i("r.compare.book")
-                            val comparePage = state.i("r.compare.page", 1)
-                            val bg = state.readingBackground()
-                            Box(mod) {
-                                UIKitView(
-                                    factory = { platform.createComparisonPageView() },
-                                    update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                // The page's handwriting, and the pen on it, once the view has said where its paper lies.
-                                val paper = (state.value("r.compare.paper") as? InkProjection)
-                                    ?.takeIf { state.i("r.compare.paperPage") == comparePage }
-                                if (paper != null) {
-                                    io.github.zaryob.fumiha.reader.SidePageInk(state, paper, Modifier.fillMaxSize())
+                    "reader", "zones", "qbset" -> {
+                        // Each book's page is drawn by its own reader, from one place in the code:
+                        // touched or not, a page is never made a second time.
+                        val second = controller.beside
+                        val other = second?.let { if (controller.besideFront) controller else it }
+                        val frontPage = remember(front) { iosBookPage(front) }
+                        val otherPage = remember(other) { other?.let(::iosBookPage) }
+                        PrototypeReader(
+                            state = state,
+                            modifier = Modifier.fillMaxSize(),
+                            comparisonContent = { mod ->
+                                val own = controller.state
+                                val compareBook = own.i("r.compare.book")
+                                val comparePage = own.i("r.compare.page", 1)
+                                val bg = own.readingBackground()
+                                Box(mod) {
+                                    UIKitView(
+                                        factory = { platform.createComparisonPageView() },
+                                        update = { view -> platform.updateComparisonPageView(view, compareBook, comparePage, bg) },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    // The page's handwriting, and the pen on it, once the view has said where its paper lies.
+                                    val paper = (own.value("r.compare.paper") as? InkProjection)
+                                        ?.takeIf { own.i("r.compare.paperPage") == comparePage }
+                                    if (paper != null) {
+                                        io.github.zaryob.fumiha.reader.SidePageInk(own, paper, Modifier.fillMaxSize())
+                                    }
                                 }
-                            }
-                        },
-                        pageContent = { mod ->
-                            if (state.i("r.pdf.grid", 1) > 1) {
-                                PdfThumbnailGrid(state, platform, controller::dispatch, mod)
-                            } else {
-                                val bookId = state.i("r.book")
-                                val page = state.i("r.page", 1)
-                                UIKitView(
-                                    factory = { platform.createReaderPageView(bookId, page) },
-                                    update = { view -> platform.updateReaderPageView(view, state) },
-                                    modifier = mod.onGloballyPositioned { pageOrigin = it.positionInRoot() },
+                            },
+                            pageContent = frontPage,
+                            companion = if (other != null && otherPage != null) {
+                                io.github.zaryob.fumiha.reader.ReaderCompanion(
+                                    other.state, other::dispatch, otherPage,
+                                    snapMark = { samples, tool ->
+                                        snapPdfMarkSamples(
+                                            samples = samples, tool = tool,
+                                            layout = other.platform.currentPdfTextLayout(other.state.i("r.book"), other.state.i("r.page", 1)),
+                                        )
+                                    },
                                 )
-                            }
-                        },
-                    )
+                            } else null,
+                        )
+                    }
                     else -> PrototypeLibrary(state = state, modifier = Modifier.fillMaxSize(), supportedFormats = "PDF · EPUB · CBZ · CBR · TXT · FB2 · MOBI · DJVU")
                 }
                 io.github.zaryob.fumiha.library.BookOpeningOverlay()
                 io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
                 io.github.zaryob.fumiha.library.SyncOfferDialog(state, controller.syncOfferGate)
-                controller.voices?.let {
+                front.voices?.let {
                     DeviceVoicesPage(
                         voices = it,
                         selected = state.s("r.tool.voice"),
-                        dispatch = controller::dispatch,
-                        beforeVoices = { item { SharedOwnNamesSection(state, controller::dispatch) } },
+                        dispatch = front::dispatch,
+                        beforeVoices = { item { SharedOwnNamesSection(state, front::dispatch) } },
                     )
                 }
-                controller.bookMap?.let { SharedBookMap(it, controller::dispatch) }
-                controller.ocr?.let { PdfOcrView(it, controller::dispatch) }
-                controller.pageText?.let { pageText ->
+                front.bookMap?.let { SharedBookMap(it, front::dispatch) }
+                front.ocr?.let { PdfOcrView(it, front::dispatch) }
+                front.pageText?.let { pageText ->
                     val hasFigures = pageText.blocks.any { it.isFigure }
                     PdfTextDialog(
                         page = pageText.page,
                         pages = state.document.pages,
-                        fontSize = controller.textSize,
+                        fontSize = front.textSize,
                         text = pageText.text,
                         recognized = pageText.recognized,
                         failed = pageText.failed,
-                        dispatch = controller::dispatch,
+                        dispatch = front::dispatch,
                         canSelect = pageText.canSelect,
                         figures = if (!hasFigures) null else {
                             {
@@ -1238,7 +1461,7 @@ private fun FumihaIosAppRoot(
                                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         items(pageText.blocks) { block ->
                                             if (!block.isFigure) {
-                                                ReflowedText(block.text, controller.textSize)
+                                                ReflowedText(block.text, front.textSize)
                                             } else {
                                                 val figureBytes by produceState<ImageBitmap?>(
                                                     null,
@@ -1249,7 +1472,7 @@ private fun FumihaIosAppRoot(
                                                     block.bottom,
                                                 ) {
                                                     value = withContext(Dispatchers.Default) {
-                                                        platform.loadPdfFigureBytes(
+                                                        front.platform.loadPdfFigureBytes(
                                                             pageText.page,
                                                             block.left,
                                                             block.top,
@@ -1271,8 +1494,8 @@ private fun FumihaIosAppRoot(
                     )
                 }
                 if (state.s("r.tool.mode").isNotEmpty()) {
-                    val handles = controller.handles?.takeIf { state.s("r.tool.mode") == "selection" }
-                    val origin = pageOrigin - rootOrigin
+                    val handles = front.handles?.takeIf { state.s("r.tool.mode") == "selection" }
+                    val origin = front.pageOrigin - rootOrigin
                     val dragQuote = remember(
                         state.s("r.tool.mode"),
                         state.s("r.tool.text"),
@@ -1299,7 +1522,7 @@ private fun FumihaIosAppRoot(
                                 y = 0f,
                                 w = if (rawText.length > 330) 880f else 460f,
                                 text = rawText,
-                                bookKey = controller.activeBookKey,
+                                bookKey = front.activeBookKey,
                                 bookTitle = book?.t ?: state.s("r.title"),
                                 page = pg,
                                 pageLabel = if (state.b("r.epub")) "$pg" else "s. $pg",
@@ -1308,26 +1531,26 @@ private fun FumihaIosAppRoot(
                     }
                     SharedReaderToolDialog(
                         state = state,
-                        dispatch = controller::dispatch,
+                        dispatch = front::dispatch,
                         selectionBottomPx = handles?.let { origin.y + it.end.y }
-                            ?: controller.flowSelectionBottom?.let { origin.y + it },
+                            ?: front.flowSelectionBottom?.let { origin.y + it },
                         // A flowing page keeps the page's own selection handles under the tools, so
                         // the screen must not swallow the touches that drag them.
                         dismissOnBackgroundTap = !state.b("r.epub"),
                         dragHandle = dragQuote?.let { quote ->
                             {
                                 ScrapbookDragHandle(
-                                    controller.notebookHost.scrapbook,
+                                    notebookReader.notebookHost.scrapbook,
                                     quote,
-                                    onClick = { controller.dispatch("scrapAdd:split") },
-                                    onDrop = { controller.dispatch("dismissTool") },
+                                    onClick = { front.dispatch("scrapAdd:split") },
+                                    onDrop = { front.dispatch("dismissTool") },
                                 )
                             }
                         },
                     )
                     if (handles != null) {
-                        PdfHandle(controller, origin, handles.start, handles.firstHeight, start = true)
-                        PdfHandle(controller, origin, handles.end, handles.lastHeight, start = false)
+                        PdfHandle(front, origin, handles.start, handles.firstHeight, start = true)
+                        PdfHandle(front, origin, handles.end, handles.lastHeight, start = false)
                     }
                 }
                 if (controller.calibreState.visible) {
@@ -1353,8 +1576,8 @@ private fun FumihaIosAppRoot(
                     val exportedName = state.s("exportedFileName").ifEmpty { exportedUri }
                     SharedExportedFileBanner(
                         fileName = exportedName,
-                        onOpen = { controller.dispatch("openExportedFile") },
-                        onDismiss = { controller.dispatch("set:exportedFileUri:") },
+                        onOpen = { front.dispatch("openExportedFile") },
+                        onDismiss = { front.dispatch("set:exportedFileUri:") },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -1384,6 +1607,9 @@ private fun FumihaIosAppRoot(
         }
     }
 }
+
+/** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
+private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "clearink")
 
 internal data class PdfHandles(val start: Offset, val firstHeight: Float, val end: Offset, val lastHeight: Float)
 

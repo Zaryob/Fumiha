@@ -188,7 +188,19 @@ import org.json.JSONTokener
 import org.readium.r2.navigator.preferences.ColumnCount
 
 class ReadingActivity : FragmentActivity() {
-    private val model: ReadingModel by viewModels()
+    private val primary: ReadingModel by viewModels()
+
+    /**
+     * The reader the menu, the tools and the keys act on. With one book open that is the only
+     * reader there is; with two side by side it is the one whose book was touched last.
+     */
+    private val model: ReadingModel get() = primary.front
+
+    /**
+     * The reader whose notebook is on screen: the touched book's own when it was opened over the
+     * pages, the first reader's when it stands beside the book.
+     */
+    private val notebookReader: ReadingModel get() = model.takeIf { it !== primary && it.state.b("r.scrap.full") } ?: primary
     private val calibre: CalibreCatalogModel by viewModels()
     private val booxDisplay by lazy { BooxDisplay.detect(this) }
     private val wakeTimer by lazy {
@@ -239,7 +251,7 @@ class ReadingActivity : FragmentActivity() {
     /** A pen touch on the page that the engine takes, kept from the views beneath. */
     private var swallowingPenTouch = false
     private val refreshCadence = ReaderRefreshCadence()
-    private val pagedRenderHandle = PagedTextRenderHandle()
+    private val pagedRenderHandle get() = pagedHandle(model)
     private var onyxPenSession: OnyxPenSession? = null
     private var notebookPenSession: OnyxPenSession? = null
     private var livePadPenSession: OnyxPenSession? = null
@@ -258,6 +270,8 @@ class ReadingActivity : FragmentActivity() {
     private var frontLightReadback: Job? = null
     /** The page's own text selection in an EPUB, kept while its strip is open. */
     private var epubSelectionMode: ActionMode? = null
+    /** Whose page the selection is on, of two books side by side. */
+    private var epubSelectionOwner: ReadingModel? = null
     private var epubSelectionSettle: Job? = null
     private var epubSelectionShown: String? = null
     private var epubSelectionDismiss: Job? = null
@@ -267,7 +281,9 @@ class ReadingActivity : FragmentActivity() {
      * Whether the EPUB view was wider than tall as last laid out: what "automatic" columns mean
      * here. Kept for the ink warning, which asks the same question before a setting moves the page.
      */
-    private var epubColumnsLandscape = false
+    private val epubLandscapeOf = java.util.WeakHashMap<ReadingModel, Boolean>()
+    // Each of two books side by side has a view of its own; the one asked about is the touched one's.
+    private val epubColumnsLandscape: Boolean get() = epubLandscapeOf[model] == true
     private val onyxReceiver by lazy {
         OnyxSystemReceiver { event ->
             when (event) {
@@ -290,16 +306,16 @@ class ReadingActivity : FragmentActivity() {
         val previous = relinkingFolder
         relinkingFolder = null
         if (uri == null) return@registerForActivityResult
-        if (previous != null) model.relinkFolder(previous, uri) else model.addFolder(uri)
+        if (previous != null) primary.relinkFolder(previous, uri) else primary.addFolder(uri)
     }
     private val dictionaryPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
         if (files.isNotEmpty()) model.importDictionary(files)
     }
     private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.openFile(uri, null)
+        if (uri != null) primary.openFile(uri, null)
     }
     private val relinkPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.relinkFile(uri)
+        if (uri != null) primary.relinkFile(uri)
     }
     private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         model.importCustomFont(uris)
@@ -317,17 +333,17 @@ class ReadingActivity : FragmentActivity() {
         model.finishInkPdfExport(uri)
     }
     private val studyExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
-        model.finishStudyExport(uri)
+        primary.finishStudyExport(uri)
     }
     private val studyPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        model.finishStudyExport(uri)
+        primary.finishStudyExport(uri)
     }
     private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) model.backup(uri, restore = false)
+        if (uri != null) primary.backup(uri, restore = false)
     }
     // Asked once, when speech first starts; refusing it stops nothing, the notification is only not shown.
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        model.setNotificationPromptOpen(false)
+        primary.setNotificationPromptOpen(false)
     }
     /** Where the paper of the page beside the book lies inside that page's own area, while one is shown. */
     private var sidePaper by mutableStateOf<InkProjection?>(null)
@@ -340,7 +356,7 @@ class ReadingActivity : FragmentActivity() {
         if (asked.getBoolean("notifications.asked", false)) return
         asked.edit().putBoolean("notifications.asked", true).apply()
         // The dialog pauses this screen; the model must not take that for the reader being left.
-        model.setNotificationPromptOpen(true)
+        primary.setNotificationPromptOpen(true)
         notificationPermission.launch(permission)
     }
     // A book waiting to go nearby while the reader is asked to let Fumiha start a hotspot.
@@ -348,20 +364,20 @@ class ReadingActivity : FragmentActivity() {
     private val hotspotPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         val (book, uri) = pendingNearby ?: return@registerForActivityResult
         pendingNearby = null
-        model.startNearbySend(book, uri, allowHotspot = granted.values.all { it })
+        primary.startNearbySend(book, uri, allowHotspot = granted.values.all { it })
     }
     private val backupSource = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) model.backup(uri, restore = true)
+        if (uri != null) primary.backup(uri, restore = true)
     }
     private var pendingCustomTemplateCallback: ((String) -> Unit)? = null
     private val customTemplatePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val callback = pendingCustomTemplateCallback
         pendingCustomTemplateCallback = null
-        if (uri != null) model.importCustomTemplate(uri, callback)
+        if (uri != null) primary.importCustomTemplate(uri, callback)
     }
     // The system photo picker reads the chosen image for the app; no storage permission is needed.
     private val profilePhotoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) model.importProfilePhoto(uri)
+        if (uri != null) primary.importProfilePhoto(uri)
     }
 
     // Half of a phone in split screen is the size of a flip phone's cover screen; only the window
@@ -385,12 +401,12 @@ class ReadingActivity : FragmentActivity() {
         supportFragmentManager.keepEpubViewsOffline()
         supportFragmentManager.dropRestoredEpubViews()
         enableEdgeToEdge()
-        model.setDisplayCapabilities(booxDisplay != null, booxDisplay?.usesTemperatureControl == true)
+        primary.setDisplayCapabilities(booxDisplay != null, booxDisplay?.usesTemperatureControl == true)
         hideSystemBars()
         val callback = window.callback
         window.callback = object : Window.Callback by callback {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.action == KeyEvent.ACTION_DOWN) model.noteReadingActivity()
+                if (event.action == KeyEvent.ACTION_DOWN) primary.noteReadingActivity()
                 if (event.action == KeyEvent.ACTION_DOWN && wakeTimer.activity()) return true
                 return dispatchShortcutKey(event) || dispatchReaderKey(event) || callback.dispatchKeyEvent(event)
             }
@@ -402,7 +418,7 @@ class ReadingActivity : FragmentActivity() {
 
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    model.noteReadingActivity()
+                    primary.noteReadingActivity()
                     swallowingWakeTouch = wakeTimer.activity()
                 }
                 if (swallowingWakeTouch) {
@@ -422,7 +438,7 @@ class ReadingActivity : FragmentActivity() {
             var tourOpen by remember { mutableStateOf(false) }
             val settingsShown = state.s("screen") == "settings"
             LaunchedEffect(settingsShown, state.b("r.tool.importing")) {
-                if (settingsShown) model.refreshDictionarySources()
+                if (settingsShown) primary.refreshDictionarySources()
             }
             LaunchedEffect(state.b("r.menu"), state.s("r.panel"), state.s("r.more")) {
                 refreshFrontLightIfVisible()
@@ -441,7 +457,7 @@ class ReadingActivity : FragmentActivity() {
                     model.document != null || state.b("r.err") || state.s("msg").isNotBlank())
             }
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-            LaunchedEffect(landscape) { model.setLandscape(landscape) }
+            LaunchedEffect(landscape) { primary.setLandscape(landscape) }
             val direction = state.s("r.pdf.direction").takeIf {
                 model.document is FixedPageDocument && state.s("screen") in listOf("reader", "zones", "qbset")
             }
@@ -524,7 +540,7 @@ class ReadingActivity : FragmentActivity() {
             ) {
             val window = LocalWindowLayout.current
             LaunchedEffect(window.widthDp, window.heightDp, window.threePanels) {
-                if (window.isSpecified) model.noteWindowLayout(window.widthDp, window.heightDp, window.threePanels)
+                if (window.isSpecified) primary.noteWindowLayout(window.widthDp, window.heightDp, window.threePanels)
             }
             // A flip phone's cover screen asks for the open book's cover while the library is not on screen.
             val coverRevision by model.coverChanges.collectAsStateWithLifecycle()
@@ -546,8 +562,8 @@ class ReadingActivity : FragmentActivity() {
                     io.github.zaryob.fumiha.core.ui.LocalEInk provides (booxDisplay != null || state.b("r.epd")),
                     io.github.zaryob.fumiha.reader.LocalReaderCover provides readerCovers,
                     LocalCustomTemplateBitmap provides { id ->
-                        model.templateBitmapRevision
-                        model.customTemplateBitmap(id)
+                        primary.templateBitmapRevision
+                        primary.customTemplateBitmap(id)
                     },
                     LocalPickCustomTemplateFile provides { onImported ->
                         pendingCustomTemplateCallback = onImported
@@ -558,7 +574,10 @@ class ReadingActivity : FragmentActivity() {
                             model.report(getString(R.string.tools_open_file_error))
                         }
                     },
-                    LocalNotebookPane provides { modifier, placement -> ScrapbookPane(model, state, placement, modifier, ::dispatch) },
+                    LocalNotebookPane provides { modifier, placement ->
+                        val reader = notebookReader
+                        ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
+                    },
                     LocalNativeStylusInput provides nativeStylusActive,
                     io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
                     io.github.zaryob.fumiha.reader.LocalInkPreviewFrame provides inkPreviewRepaint,
@@ -586,7 +605,7 @@ class ReadingActivity : FragmentActivity() {
                     // One padding for both: two that follow each other's insets kept each other busy without end.
                     val edges = if (clearOfBars) WindowInsets.displayCutout.union(WindowInsets.systemBars) else WindowInsets.displayCutout
                     Box(Modifier.fillMaxSize().background(aroundCamera).padding(edges.asPaddingValues()).background(Paper)) {
-                        val penSheet = model.scrapbook.penSheet
+                        val penSheet = notebookReader.scrapbook.penSheet
                         // A notebook stands beside the book: the one raw input belongs to both, so
                         // the notebook's session is given the page too, not just its own sheet.
                         val notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
@@ -615,8 +634,8 @@ class ReadingActivity : FragmentActivity() {
                                     penEngineActive = available
                                 },
                             )
-                        } else if (model.scrapbook.nativePen) {
-                            androidx.compose.runtime.SideEffect { model.scrapbook.nativePen = false }
+                        } else if (notebookReader.scrapbook.nativePen) {
+                            androidx.compose.runtime.SideEffect { notebookReader.scrapbook.nativePen = false }
                         }
                         val livePadBounds = liveNotePad.bounds
                         // The pad in front: the live note's, or a highlight's note card over it.
@@ -633,7 +652,9 @@ class ReadingActivity : FragmentActivity() {
                         when (state.s("screen")) {
                             "reader", "zones", "qbset" -> {
                                 val document = model.document
-                                if (booxDisplay != null && (document is FixedPageDocument || document is EpubDocument) && state.s("screen") == "reader") {
+                                // The pen engine is wanted while any page on screen can be written on.
+                                val writable = listOfNotNull(primary.document, primary.beside?.document).any { it is FixedPageDocument || it is EpubDocument }
+                                if (booxDisplay != null && writable && state.s("screen") == "reader") {
                                     OnyxHardwarePenHost(
                                         boox = booxDisplay!!,
                                         state = state,
@@ -652,55 +673,24 @@ class ReadingActivity : FragmentActivity() {
                                         onLivePreview = { nativeLivePreview.value = it },
                                     )
                                 }
-                                PrototypeReader(state, comparisonContent = { modifier ->
-                                    ComparisonPage(model.comparisonDocument, state, modifier)
-                                }, pageContent = { modifier ->
-                                    key(document) {
-                                        val reflowContext = LocalContext.current
-                                        val fontKey = state.s("r.f.family", "serif")
-                                        val customPath = state.s("r.f.customPath")
-                                        val encodedFaces = state.s("r.f.customFaces")
-                                        val weight = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
-                                        val pdfTypeface = remember(reflowContext, fontKey, customPath, encodedFaces, weight) {
-                                            reflowTypeface(reflowContext, fontKey, customPath, encodedFaces, weight)
-                                        }
-                                        when (document) {
-                                            is FixedPageDocument -> when {
-                                                document is PdfDocument && model.pdfText != null -> Box(modifier)
-                                                state.i("r.pdf.grid") > 1 ->
-                                                    PdfPreview(document, state, modifier, { action ->
-                                                        dispatch(action)
-                                                    }, model::onPreviewFirstVisible)
-                                                document is PdfDocument && state.s("r.pdf.layout") == "reflow" ->
-                                                    PdfReflowPage(
-                                                        document = document,
-                                                        reflow = model.pdfReflow,
-                                                        state = state,
-                                                        typeface = pdfTypeface,
-                                                        dispatch = ::dispatch,
-                                                        onPageDisplayed = { onDisplayPage(document, state.i("r.page").toString()) },
-                                                        modifier = modifier,
-                                                    )
-                                                else -> PdfPage(document, state, modifier)
-                                            }
-                                            is EpubDocument -> EpubPage(document, state, modifier)
-                                            is PagedTextDocument -> PagedTextPage(
-                                                document = document,
-                                                state = state,
-                                                marks = model.annotations,
-                                                focus = model.textFocus,
-                                                renderHandle = pagedRenderHandle,
-                                                onMetrics = model::onPagedTextMetrics,
-                                                onPageDisplayed = { doc, pg, offset ->
-                                                    model.onPagedTextShown(doc, pg, offset)
-                                                    onDisplayPage(doc, pg.toString())
-                                                },
-                                                modifier = modifier,
-                                            )
-                                            null -> Box(modifier)
-                                        }
-                                    }
-                                })
+                                // Each book's page is drawn by its own reader, from one place in
+                                // the code: touched or not, a page is never made a second time.
+                                val pageOf = remember { { reader: ReadingModel -> bookPage(reader) } }
+                                val second = primary.beside
+                                val other = second?.let { if (primary.besideFront) primary else it }
+                                val frontPage = remember(model) { pageOf(model) }
+                                val otherPage = remember(other) { other?.let(pageOf) }
+                                PrototypeReader(
+                                    primary.frontState(),
+                                    comparisonContent = { modifier -> ComparisonPage(primary.comparisonDocument, primary.state, modifier) },
+                                    pageContent = frontPage,
+                                    companion = if (other != null && otherPage != null) {
+                                        io.github.zaryob.fumiha.reader.ReaderCompanion(
+                                            other.state, { action -> dispatchOn(other, action) }, otherPage,
+                                            snapMark = { samples, tool -> other.snapPageMark(other.state.i("r.page"), tool, samples) },
+                                        )
+                                    } else null,
+                                )
                                 model.bookMap?.let { BookMap(it, ::dispatch) }
                                 if (document is PdfDocument) model.pdfText?.let { snapshot ->
                                     val onPageDisplayed: ((View) -> Unit)? = if (state.b("r.epd")) {
@@ -718,7 +708,7 @@ class ReadingActivity : FragmentActivity() {
                                 val revision by model.coverChanges.collectAsStateWithLifecycle()
                                 val covers = remember(revision) { CatalogCovers(revision) { id -> model.cover(id)?.asImageBitmap() } }
                                 val profilePhoto = remember {
-                                    ProfilePhotoLoader { name -> model.profilePhoto(name)?.asImageBitmap() }
+                                    ProfilePhotoLoader { name -> primary.profilePhoto(name)?.asImageBitmap() }
                                 }
                                 CompositionLocalProvider(
                                     LocalCatalogCovers provides covers,
@@ -730,10 +720,10 @@ class ReadingActivity : FragmentActivity() {
                         }
                         io.github.zaryob.fumiha.library.BookOpeningOverlay()
                         io.github.zaryob.fumiha.library.NearbyReceiveDialog(state)
-                        io.github.zaryob.fumiha.library.SyncOfferDialog(state, model.syncOfferGate)
-                        val dragQuote = model.activeScrapDragQuote()
+                        io.github.zaryob.fumiha.library.SyncOfferDialog(state, primary.syncOfferGate)
+                        val dragQuote = primary.activeScrapDragQuote()
                         ReaderToolDialog(state, model.selectionAnchor, dragHandle = if (dragQuote == null) null else {
-                            { ScrapbookDragHandle(model.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
+                            { ScrapbookDragHandle(notebookReader.scrapbook, dragQuote, onClick = { dispatch("scrapAdd:split") },
                                 onDrop = { dispatch("dismissTool") }) }
                         }, dispatch = ::dispatch)
                         val exportedUri = state.s("exportedFileUri")
@@ -825,20 +815,20 @@ class ReadingActivity : FragmentActivity() {
         if (intent.action != Intent.ACTION_VIEW) return
         val data = intent.data ?: return
         when {
-            model.isDriveAnswer(data) -> model.finishDriveSignIn(data)
-            data.scheme == "fumiha" && data.host == "receive" -> model.receiveNearby(data)
-            data.scheme == "content" -> model.openFile(data, intent.type)
+            primary.isDriveAnswer(data) -> primary.finishDriveSignIn(data)
+            data.scheme == "fumiha" && data.host == "receive" -> primary.receiveNearby(data)
+            data.scheme == "content" -> primary.openFile(data, intent.type)
             data.scheme == "fumiha" && data.host == "open" -> {
                 val bookId = data.getQueryParameter("bookId").orEmpty()
                 // A link without a page, as from the home screen card, opens where the reader left off.
                 val page = data.getQueryParameter("page")?.toIntOrNull()?.takeIf { it > 0 }
-                if (bookId.isNotEmpty()) model.openDeepLink(bookId, page)
+                if (bookId.isNotEmpty()) primary.openDeepLink(bookId, page)
             }
             // The home screen widgets: the library, a notebook, all notebooks, or a new one.
-            data.scheme == "fumiha" && data.host == "library" -> model.dispatch("libDirect")
+            data.scheme == "fumiha" && data.host == "library" -> primary.dispatch("libDirect")
             data.scheme == "fumiha" && data.host == "notes" -> when {
-                data.path == "/new" -> model.openNewNotebook(getString(R.string.widget_new_notebook_title))
-                else -> model.openNotebook(data.getQueryParameter("id"))
+                data.path == "/new" -> primary.openNewNotebook(getString(R.string.widget_new_notebook_title))
+                else -> primary.openNotebook(data.getQueryParameter("id"))
             }
         }
     }
@@ -855,28 +845,28 @@ class ReadingActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (booxDisplay != null) onyxReceiver.register(this)
-        model.onNotificationNeeded = ::askForNotifications
+        primary.onNotificationNeeded = ::askForNotifications
     }
 
     override fun onStop() {
         if (booxDisplay != null) onyxReceiver.unregister(this)
-        model.onNotificationNeeded = null
+        primary.onNotificationNeeded = null
         // A reader that is really gone must not keep turning pages, whatever a pending dialog said.
-        model.setNotificationPromptOpen(false)
+        primary.setNotificationPromptOpen(false)
         readerResumed = false
         onyxNotificationOpen = false
         onyxFloatMenuOpen = false
         updateNativePenFocus()
         if (!isChangingConfigurations) model.stopPdfOcr()
-        model.flushReaderEdits()
+        primary.flushReaderEdits()
         // What was read and marked here reaches the other devices when the app is left.
-        if (!isChangingConfigurations) model.syncDrive(quiet = true, leaving = true)
+        if (!isChangingConfigurations) primary.syncDrive(quiet = true, leaving = true)
         FumihaWidgets.refreshSoon(this)
         super.onStop()
     }
 
     private fun openSystemFolderPicker(start: android.net.Uri? = null) {
-        val initial = start ?: model.lastFolderUri()?.takeIf { it.scheme == "content" }
+        val initial = start ?: primary.lastFolderUri()?.takeIf { it.scheme == "content" }
             ?: android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")
         try {
             folderPicker.launch(initial)
@@ -895,7 +885,7 @@ class ReadingActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        model.setReaderForeground(true)
+        primary.setReaderForeground(true)
         readerResumed = true
         updateNativePenFocus()
         updateStandbyLock()
@@ -964,14 +954,14 @@ class ReadingActivity : FragmentActivity() {
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-        ) model.trimMemory()
+        ) primary.trimMemory()
     }
 
     override fun onPause() {
         readerResumed = false
         updateNativePenFocus()
         updateStandbyLock()
-        model.setReaderForeground(false)
+        primary.setReaderForeground(false)
         super.onPause()
     }
 
@@ -1141,7 +1131,7 @@ class ReadingActivity : FragmentActivity() {
         // Page turns and pen strokes that do not pass through the touch path still count as reading.
         wakeTimer.activity()
         // Anything done before the library is drawn leaves the sync question for the next launch.
-        if (!action.startsWith("sync:")) model.syncOfferGate.touched()
+        if (!action.startsWith("sync:")) primary.syncOfferGate.touched()
         val inkEdit = action.startsWith("undo") || action.startsWith("redo") || action.startsWith("clearink")
         when {
             // A tap on the page puts an open selection away instead of turning the page under it, on a
@@ -1161,15 +1151,15 @@ class ReadingActivity : FragmentActivity() {
             action == "profile:choosePhoto" -> profilePhotoPicker.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
-            action == "profile:removePhoto" -> model.removeProfilePhotoDraft()
+            action == "profile:removePhoto" -> primary.removeProfilePhotoDraft()
             // The draft photo is moved into place before the reducer saves its name.
-            action == "profileSave" -> if (model.commitProfilePhotoDraft()) model.dispatch(action)
+            action == "profileSave" -> if (primary.commitProfilePhotoDraft()) model.dispatch(action)
             action == "profileCancel" -> {
-                model.discardProfilePhotoDraft()
+                primary.discardProfilePhotoDraft()
                 model.dispatch(action)
             }
             action == "back" && model.state.s("screen") == "profile" && model.state.b("profile.edit") -> {
-                model.discardProfilePhotoDraft()
+                primary.discardProfilePhotoDraft()
                 model.dispatch(action)
             }
             action == "catalog:import" || action == "catalog:importSystem" -> openSystemFolderPicker()
@@ -1196,11 +1186,11 @@ class ReadingActivity : FragmentActivity() {
             action == "catalog:openFile" -> bookPicker.launch(arrayOf("*/*"))
             action == "relinkPickFile" -> relinkPicker.launch(arrayOf("*/*"))
             action == "catalog:exportBackup" -> backupDestination.launch("Fumiha-backup.json")
-            action == "sync:later" -> model.settleSyncOffer()
-            action == "sync:drive" -> if (model.driveConnected) model.syncDrive(quiet = false) else {
-                model.settleSyncOffer()
+            action == "sync:later" -> primary.settleSyncOffer()
+            action == "sync:drive" -> if (primary.driveConnected) primary.syncDrive(quiet = false) else {
+                primary.settleSyncOffer()
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, model.driveSignInUri()))
+                    startActivity(Intent(Intent.ACTION_VIEW, primary.driveSignInUri()))
                 } catch (_: ActivityNotFoundException) {
                     model.report(getString(R.string.sync_drive_failed))
                 }
@@ -1209,7 +1199,7 @@ class ReadingActivity : FragmentActivity() {
             action == "sync:driveForget" -> android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.sync_forget_ask)
                 .setMessage(R.string.sync_forget_ask_help)
-                .setPositiveButton(R.string.sync_forget_yes) { _, _ -> model.forgetDrive() }
+                .setPositiveButton(R.string.sync_forget_yes) { _, _ -> primary.forgetDrive() }
                 .setNegativeButton(R.string.sync_forget_no, null)
                 .show()
             action == "catalog:restoreBackup" -> backupSource.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
@@ -1269,11 +1259,11 @@ class ReadingActivity : FragmentActivity() {
                     model.report(getString(R.string.tools_notes_export_error))
                 }
             }
-            action == "exportStudyNote" -> model.beginStudyExport()?.let { filename ->
+            action == "exportStudyNote" -> primary.beginStudyExport()?.let { filename ->
                 try {
                     (if (filename.endsWith(".pdf")) studyPdfPicker else studyExportPicker).launch(filename)
                 } catch (_: ActivityNotFoundException) {
-                    model.finishStudyExport(null)
+                    primary.finishStudyExport(null)
                     model.report(getString(R.string.tools_study_export_error))
                 }
             }
@@ -1314,7 +1304,7 @@ class ReadingActivity : FragmentActivity() {
                             else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
                         )
                     }
-                    else -> model.startNearbySend(book, uri)
+                    else -> primary.startNearbySend(book, uri)
                 }
             }
             action.startsWith("catalog:external:") || action.startsWith("catalog:share:") -> {
@@ -1327,18 +1317,24 @@ class ReadingActivity : FragmentActivity() {
             // Two columns are another layout, and the ink written on the one page belongs to it:
             // a chapter that has ink asks before the pages move under it. The iOS reader asks the
             // same question, from the same words, in FumihaIosBridge.warnBeforeLayoutChange.
-            action.startsWith("set:r.a.cols:") &&
-                columnsChangeRelaysThePage(action.substringAfterLast(':')) &&
-                model.state.b("r.epub") &&
-                model.state.list("r.ink.${model.state.i("r.book")}:${model.state.inkSheet()}").isNotEmpty() -> {
-                android.app.AlertDialog.Builder(this)
-                    .setTitle(R.string.layout_change_title)
-                    .setMessage(R.string.layout_change_message)
-                    .setPositiveButton(R.string.layout_change_apply) { _, _ -> model.dispatch(action) }
-                    .setNegativeButton(R.string.layout_change_keep, null)
-                    .show()
+            action.startsWith("set:r.a.cols:") && columnsChangeHidesInk(action.substringAfterLast(':')) -> {
+                val reader = model
+                askBeforeLayoutChange { reader.dispatch(action) }
             }
-            else -> model.dispatch(action)
+            // A second page of a book laid out for the page is its second column: another layout,
+            // asked about above as any change of columns is. Closing it puts the columns back.
+            (action == "compare:same" || action == "compare:close") && primary.beside == null &&
+                model.document is EpubDocument && model.state.s("r.split").isEmpty() -> {
+                val columns = if (action == "compare:same") "2" else model.columnsAfterSpread(autoIsTwo = epubColumnsLandscape)
+                if (action == "compare:same" || model.state.s("r.a.cols") == "2") dispatch("set:r.a.cols:$columns")
+            }
+            // With something beside the book, that closes first and the columns change after it:
+            // the same question, asked before either.
+            action == "compare:same" && model.document is EpubDocument && columnsChangeHidesInk("2") -> {
+                val reader = model
+                askBeforeLayoutChange { primary.dispatchTo(reader, action) }
+            }
+            else -> primary.dispatchTo(model, action)
         }
         if (action == "scrapUndo" || action == "scrapRedo" || action == "scrapClearInk") {
             notebookPenSession?.requestPanelFlush(fullClear = action == "scrapClearInk")
@@ -1349,6 +1345,20 @@ class ReadingActivity : FragmentActivity() {
                 penUiRevision++
             }
         }
+    }
+
+    /** Whether choosing [value] for the columns would move the pages under ink written on the chapter in view. */
+    private fun columnsChangeHidesInk(value: String): Boolean =
+        columnsChangeRelaysThePage(value) && model.state.b("r.epub") &&
+            model.state.list("r.ink.${model.state.i("r.book")}:${model.state.inkSheet()}").isNotEmpty()
+
+    private fun askBeforeLayoutChange(apply: () -> Unit) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.layout_change_title)
+            .setMessage(R.string.layout_change_message)
+            .setPositiveButton(R.string.layout_change_apply) { _, _ -> apply() }
+            .setNegativeButton(R.string.layout_change_keep, null)
+            .show()
     }
 
     /**
@@ -1410,7 +1420,7 @@ class ReadingActivity : FragmentActivity() {
             model.report(getString(R.string.tools_display_unavailable))
             return
         }
-        model.updateFrontLightLevel(warm, level)
+        primary.updateFrontLightLevel(warm, level)
         frontLightReadback = lifecycleScope.launch {
             // The firmware can publish the new index after the setter has returned.
             delay(250)
@@ -1426,7 +1436,7 @@ class ReadingActivity : FragmentActivity() {
     }
 
     private fun refreshFrontLightReadout() {
-        model.updateFrontLightLevels(booxDisplay?.frontLightLevel(warm = false), booxDisplay?.frontLightLevel(warm = true))
+        primary.updateFrontLightLevels(booxDisplay?.frontLightLevel(warm = false), booxDisplay?.frontLightLevel(warm = true))
     }
 
     private fun refreshDisplay(view: View = window.decorView) {
@@ -1476,7 +1486,7 @@ class ReadingActivity : FragmentActivity() {
         /** Whether the page, as well as the sheet, is under the engine's pen now. */
         onPagePenAvailability: (Boolean) -> Unit,
     ) {
-        val notebook = model.scrapbook
+        val notebook = notebookReader.scrapbook
         val penLink = io.github.zaryob.fumiha.reader.LocalNotebookPen.current
         val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
         // The notebook writes with the reader's pen in hand, so a pen set up once writes the same
@@ -1695,8 +1705,11 @@ class ReadingActivity : FragmentActivity() {
         onLivePreview: (NativeInkPreview?) -> Unit,
     ) {
         val kind = state.s("r.pen.tool", "pen")
+        // Two books side by side: the first keeps the book's place on screen, whichever was touched last.
+        val second = primary.beside
+        val bookState = if (second != null) primary.state else state
         // The page says where its paper lies inside its own area; the engine wants the screen's measures.
-        val projection = (state.value("r.inkProjection") as? InkProjection)?.let { paper ->
+        val projection = (bookState.value("r.inkProjection") as? InkProjection)?.let { paper ->
             region?.let { io.github.zaryob.fumiha.boox.paperOnScreen(paper, it) }
         }
         // What holds for every page the pen might write on, whichever it is.
@@ -1706,11 +1719,12 @@ class ReadingActivity : FragmentActivity() {
             // pen lifts, so a shape being dragged appeared only once placed. Shapes and marks, which
             // the firmware cannot draw itself, are taken by the app as ordinary pen input instead.
             kind !in PREVIEWED_PEN_TOOLS
-        val canDraw = penFree && state.i("r.pdf.grid") <= 1 &&
-            !state.pdfSpread() && (state.b("r.epub") || state.i("r.inkPage") == state.i("r.page"))
+        fun pageWritable(page: UiState) = penFree && page.i("r.pdf.grid") <= 1 &&
+            !page.pdfSpread() && (page.b("r.epub") || page.i("r.inkPage") == page.i("r.page"))
+        val canDraw = pageWritable(bookState)
         val density = LocalDensity.current.density
         val color = state.s("r.pen.color", "#1E1D1B")
-        val nightPage = state.readingBackground() == "night"
+        val nightPage = bookState.readingBackground() == "night"
         val upperColor = color.trim().uppercase()
         fun inkArgb(night: Boolean) = when {
             night && upperColor in setOf("#000", "#000000", "#1E1D1B") -> android.graphics.Color.rgb(0xEC, 0xEA, 0xE4)
@@ -1737,13 +1751,22 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         val target = if (canDraw && region != null && projection != null) {
-            pageTarget(state.i("r.book"), state.inkSheet(), projection, region, nightPage, side = false)
+            pageTarget(bookState.i("r.book"), bookState.inkSheet(), projection, region, nightPage, side = false)
         } else null
         // A page of a book beside the book is written on with the same pen: another page of this
         // book, or a page of a second one, each kept with its own book under its own number.
         val sideArea = areas[io.github.zaryob.fumiha.boox.SIDE_PAGE_AREA]
-        val sideTarget = sidePaper?.takeIf {
-            penFree && sideArea != null && state.s("r.split") == "doc" && model.comparisonDocument != null &&
+        val sideTarget = if (second != null) {
+            // A second book beside the first: its page is written on as it is when read alone,
+            // under that book's own key and that page's own number.
+            val page = second.state
+            (page.value("r.inkProjection") as? InkProjection)?.takeIf { sideArea != null && pageWritable(page) }?.let { paper ->
+                val area = sideArea!!
+                pageTarget(page.i("r.book"), page.inkSheet(), io.github.zaryob.fumiha.boox.paperOnScreen(paper, area), area,
+                    night = page.readingBackground() == "night", side = true)
+            }
+        } else sidePaper?.takeIf {
+            penFree && sideArea != null && state.s("r.split") == "doc" && primary.comparisonDocument != null &&
                 state.i("r.compare.total") > 0
         }?.let { paper ->
             val area = sideArea!!
@@ -1812,19 +1835,37 @@ class ReadingActivity : FragmentActivity() {
         erasing: Boolean,
         quickFlush: () -> Unit = { onyxPenSession?.requestQuickFlush() },
     ): Boolean {
+        // Of two books side by side, the stroke belongs to the reader whose page it was written on.
+        val second = primary.beside
+        if (second != null) {
+            val reader = if (target.side) second else primary
+            primary.wroteOn(reader)
+            return commitNativeInkOn(reader, target, samples, erasing, quickFlush)
+        }
         if (target.side) {
             // The page beside the book: saved with the book it belongs to, under its own number.
             if (model.state.i("r.compare.book") != target.book || model.state.i("r.compare.page", 1) != target.page) return false
             if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
             if (erasing) {
                 val mode = model.state.eraseModeFor(target.tool)
-                model.eraseSidePageInkAt(mode, penEraserRadius(mode), samples)
+                primary.eraseSidePageInkAt(mode, penEraserRadius(mode), samples)
             } else {
                 val markWidth = if (target.tool in penMarkTools) target.widthPx / target.projection.width * READER_INK_WIDTH else 0f
-                model.commitSidePageStroke(target.tool, target.widthDp, target.color, samples, markWidth)
+                primary.commitSidePageStroke(target.tool, target.widthDp, target.color, samples, markWidth)
             }
             return true
         }
+        return commitNativeInkOn(model, target, samples, erasing, quickFlush)
+    }
+
+    /** Writes a stroke of the pen engine on the page [model] shows, or erases there. */
+    private fun commitNativeInkOn(
+        model: ReadingModel,
+        target: OnyxPenTarget,
+        samples: List<InkSample>,
+        erasing: Boolean,
+        quickFlush: () -> Unit,
+    ): Boolean {
         if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return false
         // A pen touch on the page folds a panel open beside the pen bar, as a finger does. It
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
@@ -1839,7 +1880,7 @@ class ReadingActivity : FragmentActivity() {
         val endpoints = samples.map { it.x to it.y }
         if (target.tool == "lasso") {
             val bounds = boundingBoxOfPoints(endpoints) ?: return false
-            dispatch("lassoRect:${bounds.joinToString(":") { it.roundToInt().toString() }}")
+            dispatchOn(model, "lassoRect:${bounds.joinToString(":") { it.roundToInt().toString() }}")
             return true
         }
         val points = if (target.tool == "shapes" && endpoints.size >= 2) {
@@ -1861,8 +1902,78 @@ class ReadingActivity : FragmentActivity() {
         return true
     }
 
+    /** The page of [reader]'s book as a piece of the screen: the one place either of two books side by side is drawn from. */
+    private fun bookPage(reader: ReadingModel): @Composable (Modifier) -> Unit = { modifier -> BookPage(reader, modifier) }
+
+    /** What is done on [reader]'s own page: that book is the one touched last from here on. */
+    private fun dispatchOn(reader: ReadingModel, action: String) {
+        primary.touched(reader)
+        dispatch(action)
+    }
+
+    private val pagedHandles = java.util.WeakHashMap<ReadingModel, PagedTextRenderHandle>()
+
+    /** Where [reader]'s page of plain text says what stands under a touch. */
+    private fun pagedHandle(reader: ReadingModel) = pagedHandles.getOrPut(reader) { PagedTextRenderHandle() }
+
+    /**
+     * One book's page, drawn from its own reader: its document, its marks and its place. What is
+     * touched on it goes to that reader and makes its book the one the menu belongs to.
+     */
     @Composable
-    private fun PdfPage(document: FixedPageDocument, state: UiState, modifier: Modifier) {
+    private fun BookPage(model: ReadingModel, modifier: Modifier) {
+        val state = model.state
+        val document = model.document
+        val dispatch: (String) -> Unit = remember(model) { { action -> dispatchOn(model, action) } }
+        key(document) {
+            val reflowContext = LocalContext.current
+            val fontKey = state.s("r.f.family", "serif")
+            val customPath = state.s("r.f.customPath")
+            val encodedFaces = state.s("r.f.customFaces")
+            val weight = state.n("r.f.weight", 400.0).roundToInt().coerceIn(300, 800)
+            val pdfTypeface = remember(reflowContext, fontKey, customPath, encodedFaces, weight) {
+                reflowTypeface(reflowContext, fontKey, customPath, encodedFaces, weight)
+            }
+            when (document) {
+                is FixedPageDocument -> when {
+                    document is PdfDocument && model.pdfText != null -> Box(modifier)
+                    state.i("r.pdf.grid") > 1 ->
+                        PdfPreview(document, state, modifier, { action ->
+                            dispatch(action)
+                        }, model::onPreviewFirstVisible)
+                    document is PdfDocument && state.s("r.pdf.layout") == "reflow" ->
+                        PdfReflowPage(
+                            document = document,
+                            reflow = model.pdfReflow,
+                            state = state,
+                            typeface = pdfTypeface,
+                            dispatch = dispatch,
+                            onPageDisplayed = { onDisplayPage(document, state.i("r.page").toString()) },
+                            modifier = modifier,
+                        )
+                    else -> PdfPage(model, dispatch, document, state, modifier)
+                }
+                is EpubDocument -> EpubPage(model, dispatch, document, state, modifier)
+                is PagedTextDocument -> PagedTextPage(
+                    document = document,
+                    state = state,
+                    marks = model.annotations,
+                    focus = model.textFocus,
+                    renderHandle = pagedHandle(model),
+                    onMetrics = model::onPagedTextMetrics,
+                    onPageDisplayed = { doc, pg, offset ->
+                        model.onPagedTextShown(doc, pg, offset)
+                        onDisplayPage(doc, pg.toString())
+                    },
+                    modifier = modifier,
+                )
+                null -> Box(modifier)
+            }
+        }
+    }
+
+    @Composable
+    private fun PdfPage(model: ReadingModel, dispatch: (String) -> Unit, document: FixedPageDocument, state: UiState, modifier: Modifier) {
         var size by remember { mutableStateOf(IntSize.Zero) }
         val spread = state.pdfSpread() && state.i("r.page") < document.timeline.pages
         val viewport = state.pdfViewport(if (spread) size.width / 2 else size.width, size.height)
@@ -1908,10 +2019,10 @@ class ReadingActivity : FragmentActivity() {
                     Row(Modifier.fillMaxSize()) {
                         // A right-to-left book opens with its earlier page on the right.
                         val sides = if (state.rightToLeft) listOf(facing, pages.first) else listOf(pages.first, facing)
-                        sides.forEach { PdfSurface(state, it, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen) }
+                        sides.forEach { PdfSurface(model, dispatch, state, it, filter, true, Modifier.weight(1f).fillMaxSize(), sharpen = sharpen) }
                     }
                 } else if (!spread && facing == null) {
-                    PdfSurface(state, pages.first, filter, false, Modifier.fillMaxSize(), sharpen = sharpen)
+                    PdfSurface(model, dispatch, state, pages.first, filter, false, Modifier.fillMaxSize(), sharpen = sharpen)
                 }
             }
         }
@@ -1937,7 +2048,7 @@ class ReadingActivity : FragmentActivity() {
         Box(modifier.onSizeChanged { size = it }) {
             val shown = frame?.takeIf { it.page == page }
             shown?.let {
-                PdfSurface(state, it, null, false, Modifier.fillMaxSize(), comparison = true)
+                PdfSurface(primary, this@ReadingActivity::dispatch, state, it, null, false, Modifier.fillMaxSize(), comparison = true)
                 // Where the paper lies inside this page, as the book's own page says it of itself.
                 val projection = InkProjection(it.offsetX, it.offsetY, it.pageWidth * it.scale, it.pageHeight * it.scale)
                 io.github.zaryob.fumiha.reader.SidePageInk(state, projection, Modifier.fillMaxSize())
@@ -1950,7 +2061,7 @@ class ReadingActivity : FragmentActivity() {
 
     @Composable
     private fun PdfSurface(
-        state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false, sharpen: Int = 0,
+        model: ReadingModel, dispatch: (String) -> Unit, state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false, sharpen: Int = 0,
     ) {
         var origin by remember { mutableStateOf(Offset.Zero) }
         val accessibleText = if (comparison) null else model.currentPdfAccessibleText(frame.page)
@@ -2101,8 +2212,8 @@ class ReadingActivity : FragmentActivity() {
     private data class PdfPages(val first: PdfFrame, val facing: PdfFrame?)
 
     /** Lays the loaded chapters the way [document] is read, with or without their furigana. */
-    private fun layEpubLines(document: EpubDocument) =
-        layEpubLines(supportFragmentManager, document, furigana = !model.state.b("r.a.noruby"))
+    private fun layEpubLines(model: ReadingModel, document: EpubDocument, container: Int) =
+        layEpubLines(supportFragmentManager, document, furigana = !model.state.b("r.a.noruby"), container = container)
 
     /** Reads the answer of [EPUB_PICKED_SCRIPT]: the picked letters and the ones after them. */
     private fun pickedRun(answer: String?): Pair<String, String>? {
@@ -2113,12 +2224,12 @@ class ReadingActivity : FragmentActivity() {
     }
 
     /** Lays the page's marks over their words again, now and whenever the words move. */
-    private fun settleEpubMarks() {
+    private fun settleEpubMarks(model: ReadingModel) {
         lifecycleScope.launch { runCatching { model.epubNavigator?.evaluateJavascript(EPUB_PAGE_SCRIPT) } }
     }
 
     @Composable
-    private fun EpubPage(document: EpubDocument, state: UiState, modifier: Modifier) {
+    private fun EpubPage(model: ReadingModel, dispatch: (String) -> Unit, document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
         if (!lifecycleState.isAtLeast(Lifecycle.State.STARTED)) return
         var container by remember { mutableStateOf<ReaderSwipeContainer?>(null) }
@@ -2144,14 +2255,15 @@ class ReadingActivity : FragmentActivity() {
         // and the view keeps its whole width.
         val window = LocalWindowLayout.current
         val twoColumns = preferences.columnCount == ColumnCount.TWO
-        val (spreadLeft, spreadRight) = if (twoColumns && state.s("r.split").isEmpty()) {
+        // A book standing beside another has half the window, as one beside a notebook has.
+        val (spreadLeft, spreadRight) = if (twoColumns && state.s("r.split").isEmpty() && primary.beside == null) {
             window.twoPageInsets
         } else {
             0.dp to 0.dp
         }
         val foldInsetPx = with(LocalDensity.current) { (spreadLeft + spreadRight).roundToPx() }
         androidx.compose.runtime.SideEffect {
-            epubColumnsLandscape = landscape
+            epubLandscapeOf[model] = landscape
             epubFoldInsetPx = foldInsetPx
         }
         val topMargin = state.n("r.f.marginTop", PAGE_MARGIN_TOP_DEFAULT)
@@ -2226,7 +2338,7 @@ class ReadingActivity : FragmentActivity() {
             val place = document.current ?: return@LaunchedEffect
             delay(EPUB_RESHAPE_MS)
             model.goEpub(place)
-            settleEpubMarks()
+            settleEpubMarks(model)
         }
         val host = container ?: return
         val customFontName = state.s("r.f.customName")
@@ -2248,7 +2360,7 @@ class ReadingActivity : FragmentActivity() {
                         classLoader = classLoader,
                         document = document,
                         look = preferences,
-                        selectionMenu = epubSelectionMenu { latestOrigin },
+                        selectionMenu = epubSelectionMenu(model, dispatch) { latestOrigin },
                         fontName = customFontName,
                         fontFaces = customFaces,
                         followLink = { place ->
@@ -2259,18 +2371,18 @@ class ReadingActivity : FragmentActivity() {
                         },
                         showFootnote = model::showFootnote,
                         onPageChanged = {
-                            layEpubLines(document)
+                            layEpubLines(model, document, host.id)
                             // The engine laid the chapter in another number of screens; count anew.
                             model.onEpubPageChanged(document)
                         },
                         onPageLoaded = {
-                            layEpubLines(document)
+                            layEpubLines(model, document, host.id)
                             opening?.let(model::settleEpubPlace)
                             opening = null
                             // The cover over this view waits for this: the sheet under it is blank
                             // until the first page is laid out, and that must not be seen.
                             BookOpening.pageShown(bookId)
-                            settleEpubMarks()
+                            settleEpubMarks(model)
                         },
                     )
                 } catch (error: Exception) {
@@ -2341,12 +2453,12 @@ class ReadingActivity : FragmentActivity() {
             navigator?.showFocus(document.restore(focus?.locator), night)
             // A chapter not laid out yet has nothing to move: it settles its marks as it loads, in
             // onPageLoaded, so the opening page is not asked to lay them out twice before it is drawn.
-            if (navigator?.pageLoaded == true) settleEpubMarks()
+            if (navigator?.pageLoaded == true) settleEpubMarks(model)
         }
         // A mark saved, a note begun or the strip closed: the selection on the page has been used.
         val toolMode = state.s("r.tool.mode")
         LaunchedEffect(toolMode) {
-            if (toolMode != "selection") releaseEpubSelection()
+            if (toolMode != "selection") releaseEpubSelection(model)
         }
     }
 
@@ -2355,10 +2467,13 @@ class ReadingActivity : FragmentActivity() {
      * started without items, so it never shows; it used to come first and offer half of the same
      * actions, and a mark like underline took a second menu to reach.
      */
-    private fun epubSelectionMenu(surfaceOrigin: () -> Offset) = object : ActionMode.Callback2() {
+    private fun epubSelectionMenu(model: ReadingModel, dispatch: (String) -> Unit, surfaceOrigin: () -> Offset) = object : ActionMode.Callback2() {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             if (model.state.liveNoteOpen()) return false
+            // Of two books side by side, the one a selection is made in is the one its strip is for.
+            primary.touched(model)
             epubSelectionDismiss?.cancel()
+            epubSelectionOwner = model
             epubSelectionMode = mode
             epubPageSelection = true
             epubSelectionShown = null
@@ -2439,7 +2554,8 @@ class ReadingActivity : FragmentActivity() {
     }
 
     /** Lets the page's own selection go once the strip has used it or been closed. */
-    private fun releaseEpubSelection() {
+    private fun releaseEpubSelection(model: ReadingModel) {
+        if (epubSelectionOwner != null && epubSelectionOwner !== model) return
         val mode = epubSelectionMode ?: return
         epubSelectionMode = null
         epubPageSelection = false

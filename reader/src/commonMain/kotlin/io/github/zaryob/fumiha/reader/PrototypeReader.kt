@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -155,6 +156,8 @@ fun PrototypeReader(
     modifier: Modifier = Modifier,
     comparisonContent: (@Composable (Modifier) -> Unit)? = null,
     pageContent: (@Composable (Modifier) -> Unit)? = null,
+    /** The other of two books open side by side; [state] and [pageContent] are the one last touched. */
+    companion: ReaderCompanion? = null,
 ) {
     when (state.s("screen")) {
         "zones" -> ZonesScreen(state, modifier)
@@ -164,8 +167,218 @@ fun PrototypeReader(
             state.b("r.loading") -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.reader_opening))
             }
-            else -> ReadingScreen(state, modifier, pageContent, comparisonContent)
+            else -> ReadingScreen(state, modifier, pageContent, comparisonContent, companion)
         }
+    }
+}
+
+/**
+ * One book's page and all that rides on it: the page itself, the touches that turn it and the
+ * handwriting over it. Two books side by side are two of these, each drawn from its own book.
+ * [inkBounds] names the page's place for the pen engine.
+ */
+@Composable
+internal fun ReaderBookPane(
+    state: UiState,
+    book: DemoBook,
+    pageContent: (@Composable (Modifier) -> Unit)?,
+    pageSurface: Modifier,
+    pageFooter: Dp,
+    bookPen: Boolean,
+    sharedPen: Boolean,
+    viewportWidth: Dp,
+    viewportHeight: Dp,
+    topLeft: Offset = Offset.Zero,
+    inkBounds: String = "inkViewport",
+) {
+    val live = state.catalog != null
+    val page = state.i("r.page")
+    val flow = state.flow(book)
+    val menu = state.b("r.menu")
+    val pen = state.b("r.pen.on")
+    val selection = state.s("r.sel")
+    val dispatch by rememberUpdatedState(LocalDispatch.current)
+    val density = LocalDensity.current
+    var marks by remember(book.id, page, flow) { mutableStateOf<MarkBounds?>(null) }
+    val savedPan = Offset(state.n("r.pdf.panX").toFloat(), state.n("r.pdf.panY").toFloat())
+    var livePan by remember(savedPan, page) { mutableStateOf(savedPan) }
+    var drawBoxStart by remember { mutableStateOf<Offset?>(null) }
+    var drawBoxEnd by remember { mutableStateOf<Offset?>(null) }
+    val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
+    val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
+    val reflowPdf = live && book.fixed && state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1
+    val spread = state.pdfSpread() && page < state.document.pages
+    val touch by rememberUpdatedState(state.readerTouchEnabled())
+    val selectingPdf by rememberUpdatedState(state.b("r.pdf.select"))
+    val onTap: (Offset, Int) -> Unit = { at, zone ->
+        val footnoteCenter = marks?.footnote?.center
+        val isFootnote = flow && !menu && footnoteCenter != null &&
+            (at + topLeft - footnoteCenter).getDistance() <= with(density) { 24.dp.toPx() }
+        if (touch) when {
+            live && !menu && book.fixed && !spread && !selectingPdf -> dispatch("reader:tap:${at.x}:${at.y}:$zone")
+            isFootnote && selection.isEmpty() -> dispatch("foot")
+            else -> dispatch("zone:$zone")
+        }
+    }
+    val currentTap by rememberUpdatedState(onTap)
+    // The pen bar floats over the page: opening it must not resize or shift what is being read.
+    val documentSurface = if (live) {
+        pageSurface.padding(bottom = pageFooter)
+    } else pageSurface
+    if (pageContent != null) pageContent(
+        documentSurface.registerOverlayBounds(inkBounds)
+            // Where a chapter is one page of the book, "r.turns" counts the turns made inside it.
+            .pageTurn(state.i("r.page") + state.i("r.turns"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
+    )
+    else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
+    else FixedPage(state, book, livePan, pageSurface)
+    // With the device's own pen engine a finger never draws, so the page keeps its taps, long
+    // presses and swipes while the pen is out; only the pen's own touches are set aside.
+    val fingerPage = pen && LocalNativeStylusInput.current
+    if (pageZonesActive(zoneEnabled, bookPen, fingerPage) && !state.liveNoteOpen() && (!live || (!state.b("r.epub") && !reflowPdf) || menu)) {
+        val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
+        val penTouches = if (fingerPage) Modifier.pointerInput(Unit) {
+            // Seen before the page's gestures, so a pen touching down while its engine is
+            // briefly paused does not turn the page or select text.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+        } else Modifier
+        val zones = (if (live) documentSurface else Modifier.fillMaxSize()).then(penTouches).pointerInput(flow, menu, touch, spread) {
+            detectTapGestures(
+                onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
+                onLongPress = if (!menu && live && !state.b("r.epub") && !book.fixed) {
+                    { at -> dispatch("reader:selectText:${at.x}:${at.y}") }
+                } else if (!live && flow && !menu) ({ onLongPress() }) else null,
+            )
+        }.then(if (canPan && !live) Modifier.pointerInput(savedPan, page, state.zoom()) {
+            val dx = viewportWidth.value * (state.zoom() - 1f)
+            val dy = viewportHeight.value * (state.zoom() - 1f)
+            detectDragGestures(onDragEnd = { dispatch("pan:${livePan.x}:${livePan.y}") },
+                onDragCancel = { livePan = savedPan }) { change, delta ->
+                change.consume()
+                val next = livePan + delta / density.density
+                livePan = Offset(next.x.coerceIn(-dx, 0f), next.y.coerceIn(-dy, 0f))
+            }
+        } else if (live && !menu && book.fixed) Modifier.pointerInput(
+            page,
+            state.s("r.pdf.zoom"),
+            state.s("r.pdf.layout"),
+            state.b("r.pdf.select"),
+            state.b("r.pdf.cropSelect"),
+            state.b("r.pdf.regionSelect"),
+        ) {
+            var delta = Offset.Zero
+            var start = Offset.Zero
+            var end = Offset.Zero
+            val drawingBox = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect")
+            detectDragGestures(
+                onDragStart = {
+                    delta = Offset.Zero
+                    start = it
+                    end = it
+                    if (drawingBox) {
+                        drawBoxStart = it
+                        drawBoxEnd = it
+                    }
+                },
+                onDragEnd = {
+                    drawBoxStart = null
+                    drawBoxEnd = null
+                    when {
+                        drawingBox -> {
+                            val w = size.width.coerceAtLeast(1).toFloat()
+                            val h = size.height.coerceAtLeast(1).toFloat()
+                            val l = (minOf(start.x, end.x) / w).coerceIn(0f, 1f)
+                            val t = (minOf(start.y, end.y) / h).coerceIn(0f, 1f)
+                            val r = (maxOf(start.x, end.x) / w).coerceIn(0f, 1f)
+                            val b = (maxOf(start.y, end.y) / h).coerceIn(0f, 1f)
+                            val cmd = if (state.b("r.pdf.cropSelect")) "cropRect" else "customRegion"
+                            dispatch("reader:$cmd:$l:$t:$r:$b")
+                        }
+                        state.b("r.pdf.select") -> dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
+                        state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") in listOf("columns", "comic", "custom", "split") ->
+                            dispatch("reader:pan:${delta.x}:${delta.y}")
+                        kotlin.math.abs(delta.x) > size.width * .12f -> {
+                            val swipeDir = if (state.s("r.pdf.layout") == "comic") {
+                                if (delta.x < 0) -1 else 1
+                            } else {
+                                if (delta.x < 0) 1 else -1
+                            }
+                            dispatch("turn:${if (state.rightToLeft) -swipeDir else swipeDir}")
+                        }
+                    }
+                },
+                onDragCancel = {
+                    drawBoxStart = null
+                    drawBoxEnd = null
+                },
+            ) { change, amount ->
+                change.consume()
+                delta += amount
+                end = change.position
+                if (drawingBox) drawBoxEnd = change.position
+            }
+        } else Modifier).then(if (live && !menu && book.fixed && !spread) Modifier.pointerInput(page) {
+            // Hold on a word to select it, then keep dragging to extend the selection.
+            var start = Offset.Zero
+            var sent = Offset.Zero
+            var sentAt = 0L
+            detectDragGesturesAfterLongPress(
+                onDragStart = { at ->
+                    start = at
+                    sent = at
+                    dispatch("reader:select:${at.x}:${at.y}")
+                },
+            ) { change, _ ->
+                change.consume()
+                val at = change.position
+                val moved = (at - sent).getDistance() >= 12.dp.toPx()
+                if (moved && change.uptimeMillis - sentAt >= SELECTION_DRAG_INTERVAL_MS) {
+                    sent = at
+                    sentAt = change.uptimeMillis
+                    dispatch("reader:select:${start.x}:${start.y}:${at.x}:${at.y}")
+                }
+            }
+        } else Modifier)
+        ZoneSemantics(state, zones)
+    }
+    val activeBoxStart = drawBoxStart
+    val activeBoxEnd = drawBoxEnd
+    if (activeBoxStart != null && activeBoxEnd != null) {
+        androidx.compose.foundation.Canvas(if (live) documentSurface else Modifier.fillMaxSize()) {
+            val left = minOf(activeBoxStart.x, activeBoxEnd.x)
+            val top = minOf(activeBoxStart.y, activeBoxEnd.y)
+            val w = kotlin.math.abs(activeBoxEnd.x - activeBoxStart.x)
+            val h = kotlin.math.abs(activeBoxEnd.y - activeBoxStart.y)
+            drawRect(
+                color = Ink.copy(alpha = 0.08f),
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(w, h),
+            )
+            drawRect(
+                color = Ink,
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(w, h),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
+            )
+        }
+    }
+    if (!spread && (bookPen || sharedPen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
+        InkLayer(
+            state,
+            if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(),
+            onFingerTap = onTap,
+            sharedPen = sharedPen,
+            bookPen = bookPen,
+        )
     }
 }
 
@@ -175,6 +388,7 @@ private fun ReadingScreen(
     modifier: Modifier,
     pageContent: (@Composable (Modifier) -> Unit)?,
     comparisonContent: (@Composable (Modifier) -> Unit)?,
+    companion: ReaderCompanion?,
 ) {
     val book = state.books.firstOrNull { it.id == state.i("r.book") } ?: return
     val window = LocalWindowLayout.current
@@ -207,7 +421,8 @@ private fun ReadingScreen(
     val splitNotebook = live && notebook != null && split == "text" && !fullNotebook
     // On an upright phone two pages stand one above the other; there is no room for them side by side.
     val splitHorizontal = state.s("r.splitStyle") == "h" && !pagesStackOnly()
-    val splitSwap = state.b("r.splitSwap")
+    // Two pages of one book that turn together stand in the order they are read in.
+    val splitSwap = if (state.sideAcross()) state.rightToLeft else state.b("r.splitSwap")
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val density = LocalDensity.current
     val noteImeVisible = split == "text" && WindowInsets.ime.getBottom(density) > 0
@@ -217,17 +432,14 @@ private fun ReadingScreen(
     // The keyboard takes most of a stacked split, leaving the book a quarter.
     val stackedBookShare = if (noteImeVisible) 0.25f else splitBookShare
     var dragShare by remember { mutableStateOf<Float?>(null) }
-    var marks by remember(book.id, page, flow) { mutableStateOf<MarkBounds?>(null) }
     var topLeft by remember { mutableStateOf(Offset.Zero) }
-    val savedPan = Offset(state.n("r.pdf.panX").toFloat(), state.n("r.pdf.panY").toFloat())
-    var livePan by remember(savedPan, page) { mutableStateOf(savedPan) }
-    var drawBoxStart by remember { mutableStateOf<Offset?>(null) }
-    var drawBoxEnd by remember { mutableStateOf<Offset?>(null) }
-    val canPan = !flow && state.zoom() > 1f && state.b("r.gest") && state.b("r.touch")
-    val zoneEnabled = flow || state.i("r.pdf.grid") <= 1
     val reflowPdf = live && book.fixed && state.s("r.pdf.layout") == "reflow" && state.i("r.pdf.grid") <= 1
     // An EPUB page takes ink too, kept with the layout it was written in.
-    val penSupported = (book.fixed && !reflowPdf) || (live && state.b("r.epub"))
+    // Two books side by side: the pen is out for both, if either takes it.
+    val readers = companion?.takeIf { live && pageContent != null && state.besideReader() }
+    val penSupported = state.pageTakesInk(book) || readers?.state?.let { other ->
+        other.books.firstOrNull { it.id == other.i("r.book") }?.let(other::pageTakesInk)
+    } == true
     // Nothing floats on top of the reading page; tapping the bottom row or center zone opens the menu.
     // Round corners lift the row, and the page with it, so the bars that take its place cover no line either.
     // Wide and low, the window gives the reader one bar down its right edge; the page keeps the
@@ -238,20 +450,6 @@ private fun ReadingScreen(
     val statusHeight = if (status && !sideBar) STATUS_ROW_HEIGHT + roundCornerRoom() else 0.dp
     val footerHeight = statusHeight
     val toolOpen = state.s("r.tool.mode").isNotEmpty()
-    val spread = state.pdfSpread() && page < state.document.pages
-    val touch by rememberUpdatedState(state.readerTouchEnabled())
-    val selectingPdf by rememberUpdatedState(state.b("r.pdf.select"))
-    val onTap: (Offset, Int) -> Unit = { at, zone ->
-        val footnoteCenter = marks?.footnote?.center
-        val isFootnote = flow && !menu && footnoteCenter != null &&
-            (at + topLeft - footnoteCenter).getDistance() <= with(density) { 24.dp.toPx() }
-        if (touch) when {
-            live && !menu && book.fixed && !spread && !selectingPdf -> dispatch("reader:tap:${at.x}:${at.y}:$zone")
-            isFootnote && selection.isEmpty() -> dispatch("foot")
-            else -> dispatch("zone:$zone")
-        }
-    }
-    val currentTap by rememberUpdatedState(onTap)
     // Where a phone that folds in three already stands the index in a panel of its own, choosing
     // the index leaves the page to it: no menu and no bar are drawn over the panels.
     val indexStandsInPanel = window.threePanels && !fullNotebook && notebook != null && split == "text"
@@ -323,165 +521,50 @@ private fun ReadingScreen(
             val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
             // Everything that rides on the reading page, wherever the page is placed.
             val renderPage: @Composable (Modifier, Dp) -> Unit = { pageSurface, pageFooter ->
-            // The pen bar floats over the page: opening it must not resize or shift what is being read.
-            val documentSurface = if (live) {
-                pageSurface.padding(bottom = pageFooter)
-            } else pageSurface
-            if (pageContent != null) pageContent(
-                documentSurface.registerOverlayBounds("inkViewport")
-                    // Where a chapter is one page of the book, "r.turns" counts the turns made inside it.
-                    .pageTurn(state.i("r.page") + state.i("r.turns"), state.s("r.turnAnim", "none"), state.b("r.rtl")),
-            )
-            else if (flow) FlowPage(state, pageSurface, onMarks = { marks = it })
-            else FixedPage(state, book, livePan, pageSurface)
-            // With the device's own pen engine a finger never draws, so the page keeps its taps, long
-            // presses and swipes while the pen is out; only the pen's own touches are set aside.
-            val fingerPage = pen && LocalNativeStylusInput.current
-            if (pageZonesActive(zoneEnabled, bookPen, fingerPage) && !state.liveNoteOpen() && (!live || (!state.b("r.epub") && !reflowPdf) || menu)) {
-                val onLongPress: () -> Unit = { if (flow && !menu && touch) dispatch("sel:bar") }
-                val penTouches = if (fingerPage) Modifier.pointerInput(Unit) {
-                    // Seen before the page's gestures, so a pen touching down while its engine is
-                    // briefly paused does not turn the page or select text.
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
-                            down.consume()
-                            do {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                event.changes.forEach { it.consume() }
-                            } while (event.changes.any { it.pressed })
-                        }
-                    }
-                } else Modifier
-                val zones = (if (live) documentSurface else Modifier.fillMaxSize()).then(penTouches).pointerInput(flow, menu, touch, spread) {
-                    detectTapGestures(
-                        onTap = { at -> currentTap(at, touchZoneIndex(at.x / size.width, at.y / size.height)) },
-                        onLongPress = if (!menu && live && !state.b("r.epub") && !book.fixed) {
-                            { at -> dispatch("reader:selectText:${at.x}:${at.y}") }
-                        } else if (!live && flow && !menu) ({ onLongPress() }) else null,
-                    )
-                }.then(if (canPan && !live) Modifier.pointerInput(savedPan, page, state.zoom()) {
-                    val dx = viewportWidth.value * (state.zoom() - 1f)
-                    val dy = viewportHeight.value * (state.zoom() - 1f)
-                    detectDragGestures(onDragEnd = { dispatch("pan:${livePan.x}:${livePan.y}") },
-                        onDragCancel = { livePan = savedPan }) { change, delta ->
-                        change.consume()
-                        val next = livePan + delta / density.density
-                        livePan = Offset(next.x.coerceIn(-dx, 0f), next.y.coerceIn(-dy, 0f))
-                    }
-                } else if (live && !menu && book.fixed) Modifier.pointerInput(
-                    page,
-                    state.s("r.pdf.zoom"),
-                    state.s("r.pdf.layout"),
-                    state.b("r.pdf.select"),
-                    state.b("r.pdf.cropSelect"),
-                    state.b("r.pdf.regionSelect"),
+                ReaderBookPane(state, book, pageContent, pageSurface, pageFooter, bookPen, sharedPen, viewportWidth, viewportHeight, topLeft)
+            }
+            val ownDispatch = LocalDispatch.current
+            // Of two books side by side the first reader keeps the book's place on screen and the
+            // second the side page's, whichever of them was touched last.
+            val own = if (readers != null) remember(state, ownDispatch, pageContent) {
+                ReaderCompanion(state, ownDispatch, checkNotNull(pageContent))
+            } else null
+            val inBookPlace = if (state.readsBeside()) readers else own
+            val inSidePlace = if (state.readsBeside()) own else readers
+            // One of the two books in its place: its page and what rides on it, drawn from its own
+            // reader, and under it its half of the status line.
+            val readerPane: @Composable (ReaderCompanion, Modifier, Int, Dp, Boolean) -> Unit = { reader, surface, place, paneCorner, paneRows ->
+                val paneBook = reader.state.books.firstOrNull { it.id == reader.state.i("r.book") }
+                val paneFooter = if (paneRows) PaneStatusHeight + paneCorner else 0.dp
+                CompositionLocalProvider(
+                    LocalDispatch provides reader.dispatch,
+                    LocalMarkSnapper provides (reader.snapMark ?: LocalMarkSnapper.current),
                 ) {
-                    var delta = Offset.Zero
-                    var start = Offset.Zero
-                    var end = Offset.Zero
-                    val drawingBox = state.b("r.pdf.cropSelect") || state.b("r.pdf.regionSelect")
-                    detectDragGestures(
-                        onDragStart = {
-                            delta = Offset.Zero
-                            start = it
-                            end = it
-                            if (drawingBox) {
-                                drawBoxStart = it
-                                drawBoxEnd = it
+                    Box(
+                        (if (place == 0) surface else surface.registerOverlayBounds("splitPane"))
+                            .background(reader.state.pagePaper()).clipToBounds()
+                            .testTag(if (place == 0) "reader-pane-book" else "reader-pane-side"),
+                    ) {
+                        if (paneBook != null && !reader.state.b("r.loading") && !reader.state.b("r.err")) {
+                            ReaderBookPane(
+                                reader.state, paneBook, reader.pageContent, Modifier.fillMaxSize(), paneFooter,
+                                bookPen = reader.state.b("r.pen.on"), sharedPen = false,
+                                viewportWidth = viewportWidth, viewportHeight = viewportHeight,
+                                inkBounds = if (place == 0) "inkViewport" else "sideInkViewport",
+                            )
+                            if (paneRows) {
+                                ReadingStatus(reader.state, Modifier.align(Alignment.BottomCenter), half = paneBook.t,
+                                    marked = menu && reader === own, corner = paneCorner)
                             }
-                        },
-                        onDragEnd = {
-                            drawBoxStart = null
-                            drawBoxEnd = null
-                            when {
-                                drawingBox -> {
-                                    val w = size.width.coerceAtLeast(1).toFloat()
-                                    val h = size.height.coerceAtLeast(1).toFloat()
-                                    val l = (minOf(start.x, end.x) / w).coerceIn(0f, 1f)
-                                    val t = (minOf(start.y, end.y) / h).coerceIn(0f, 1f)
-                                    val r = (maxOf(start.x, end.x) / w).coerceIn(0f, 1f)
-                                    val b = (maxOf(start.y, end.y) / h).coerceIn(0f, 1f)
-                                    val cmd = if (state.b("r.pdf.cropSelect")) "cropRect" else "customRegion"
-                                    dispatch("reader:$cmd:$l:$t:$r:$b")
-                                }
-                                state.b("r.pdf.select") -> dispatch("reader:select:${start.x}:${start.y}:${end.x}:${end.y}")
-                                state.zoom() > 1f || state.s("r.pdf.zoom") == "width" || state.s("r.pdf.layout") in listOf("columns", "comic", "custom", "split") ->
-                                    dispatch("reader:pan:${delta.x}:${delta.y}")
-                                kotlin.math.abs(delta.x) > size.width * .12f -> {
-                                    val swipeDir = if (state.s("r.pdf.layout") == "comic") {
-                                        if (delta.x < 0) -1 else 1
-                                    } else {
-                                        if (delta.x < 0) 1 else -1
-                                    }
-                                    dispatch("turn:${if (state.rightToLeft) -swipeDir else swipeDir}")
-                                }
-                            }
-                        },
-                        onDragCancel = {
-                            drawBoxStart = null
-                            drawBoxEnd = null
-                        },
-                    ) { change, amount ->
-                        change.consume()
-                        delta += amount
-                        end = change.position
-                        if (drawingBox) drawBoxEnd = change.position
-                    }
-                } else Modifier).then(if (live && !menu && book.fixed && !spread) Modifier.pointerInput(page) {
-                    // Hold on a word to select it, then keep dragging to extend the selection.
-                    var start = Offset.Zero
-                    var sent = Offset.Zero
-                    var sentAt = 0L
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { at ->
-                            start = at
-                            sent = at
-                            dispatch("reader:select:${at.x}:${at.y}")
-                        },
-                    ) { change, _ ->
-                        change.consume()
-                        val at = change.position
-                        val moved = (at - sent).getDistance() >= 12.dp.toPx()
-                        if (moved && change.uptimeMillis - sentAt >= SELECTION_DRAG_INTERVAL_MS) {
-                            sent = at
-                            sentAt = change.uptimeMillis
-                            dispatch("reader:select:${start.x}:${start.y}:${at.x}:${at.y}")
+                        } else {
+                            Text(
+                                stringResource(if (reader.state.b("r.err")) Res.string.reader_compare_error else Res.string.reader_opening),
+                                Modifier.align(Alignment.Center).padding(28.dp), color = reader.state.pageInkColor(),
+                                fontSize = 15.sp, textAlign = TextAlign.Center,
+                            )
                         }
                     }
-                } else Modifier)
-                ZoneSemantics(state, zones)
-            }
-            val activeBoxStart = drawBoxStart
-            val activeBoxEnd = drawBoxEnd
-            if (activeBoxStart != null && activeBoxEnd != null) {
-                androidx.compose.foundation.Canvas(if (live) documentSurface else Modifier.fillMaxSize()) {
-                    val left = minOf(activeBoxStart.x, activeBoxEnd.x)
-                    val top = minOf(activeBoxStart.y, activeBoxEnd.y)
-                    val w = kotlin.math.abs(activeBoxEnd.x - activeBoxStart.x)
-                    val h = kotlin.math.abs(activeBoxEnd.y - activeBoxStart.y)
-                    drawRect(
-                        color = Ink.copy(alpha = 0.08f),
-                        topLeft = Offset(left, top),
-                        size = androidx.compose.ui.geometry.Size(w, h),
-                    )
-                    drawRect(
-                        color = Ink,
-                        topLeft = Offset(left, top),
-                        size = androidx.compose.ui.geometry.Size(w, h),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
-                    )
                 }
-            }
-            if (!spread && (bookPen || sharedPen || state.ink().isNotEmpty()) && (!live || !book.fixed || (state.i("r.inkPage") == page && state.i("r.pdf.grid") <= 1))) {
-                InkLayer(
-                    state,
-                    if (live) documentSurface.clipToBounds() else Modifier.fillMaxSize(),
-                    onFingerTap = onTap,
-                    sharedPen = sharedPen,
-                    bookPen = bookPen,
-                )
-            }
             }
             if (indexInPanel) {
                 // The index on the left turns the book; the notebook (typed or drawn on) keeps the
@@ -514,7 +597,9 @@ private fun ReadingScreen(
                 ThreePanelPanes(
                     modifier = Modifier.fillMaxSize(),
                     left = { bookPane ->
-                        Box(bookPane) {
+                        if (inBookPlace != null) {
+                            readerPane(inBookPlace, bookPane, 0, 0.dp, status && !toolOpen && !sideBar)
+                        } else Box(bookPane) {
                             renderPage(Modifier.fillMaxSize(), footerHeight)
                             if (status && !toolOpen && !sideBar) {
                                 ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
@@ -522,7 +607,11 @@ private fun ReadingScreen(
                         }
                     },
                     book = { comparePane ->
-                        SidePage(state, book, comparePane, ownStatus = true, corner = 0.dp, comparisonContent = comparisonContent)
+                        if (inSidePlace != null) {
+                            readerPane(inSidePlace, comparePane, 1, 0.dp, status && !toolOpen && !sideBar)
+                        } else {
+                            SidePage(state, book, comparePane, ownStatus = true, corner = 0.dp, comparisonContent = comparisonContent)
+                        }
                     },
                     right = { notePane -> notebook?.invoke(notePane, "split") },
                 )
@@ -538,7 +627,7 @@ private fun ReadingScreen(
                 // The book and the page beside it are twins: the same paper, one thin divider with
                 // its handle between them, and under each its own half of the status line. Two
                 // pages of one book are one thing on screen, so one line runs under both.
-                val across = state.sideSameBook()
+                val across = state.sideAcross()
                 val rows = status && !toolOpen && !sideBar
                 val corner = roundCornerRoom()
                 // Stacked, only the lower page reaches the screen's rounded corners.
@@ -563,6 +652,14 @@ private fun ReadingScreen(
                     },
                     lineColor = state.pageInkColor(),
                 ) { _, bookSurface, sideSurface ->
+                    if (inBookPlace != null && inSidePlace != null) {
+                        // Each reader is drawn from its own book, always in the same place of this
+                        // list, so neither page is made again when the other is touched.
+                        listOf(inBookPlace, inSidePlace).forEachIndexed { place, reader ->
+                            readerPane(reader, if (place == 0) bookSurface else sideSurface, place,
+                                if (place == 0) bookCorner else sideCorner, rows)
+                        }
+                    } else {
                     Box(bookSurface.clipToBounds()) {
                         renderPage(Modifier.fillMaxSize(), bookFooter)
                         if (splitNotebook) notebook(Modifier.fillMaxSize().padding(bottom = bookFooter), "source")
@@ -579,6 +676,7 @@ private fun ReadingScreen(
                         corner = sideCorner,
                         comparisonContent = comparisonContent,
                     )
+                    }
                 }
                 if (rows && across) ReadingStatus(state, Modifier.align(Alignment.BottomCenter))
             } else {
@@ -1113,9 +1211,9 @@ private fun ReadingStatus(
     val count = state.document.pages
     val last = if (state.pdfSpread()) minOf(page + 1, count) else page
     // Two pages of this book side by side are both named, the book's own first.
-    val beside = state.i("r.compare.page").takeIf { state.sideSameBook() && state.sideHasPages() && state.catalog != null }
+    val beside = state.i("r.compare.page").takeIf { state.sideAcross() && state.sideHasPages() && state.catalog != null }
     val displayed = when {
-        beside != null && beside != page -> "$page · $beside"
+        beside != null && beside != page -> "${minOf(page, beside)}–${maxOf(page, beside)}"
         page == last -> "$page"
         else -> "$page–$last"
     }

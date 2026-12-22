@@ -178,6 +178,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -199,13 +200,21 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class ReadingModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+internal class ReadingModel(
+    application: Application,
+    private val savedState: SavedStateHandle,
+    /** The reader this one stands beside as a second book; null for the reader the screen opens with. */
+    private val leader: ReadingModel?,
+) : AndroidViewModel(application) {
+    constructor(application: Application, savedState: SavedStateHandle) : this(application, savedState, null)
+
     private val repository = LibraryRepository.get(application)
     private val engine = AndroidDocumentEngine(application, repository::copyToLocalTemp)
     private val preferences = application.getSharedPreferences("reading", Application.MODE_PRIVATE)
     private val pdfAppearance = PdfAppearance(preferences)
     private var pdfFolder: String? = null
-    private val uiIds = mutableMapOf<String, Int>()
+    // Two readers side by side name the books by the same numbers.
+    private val uiIds: MutableMap<String, Int> = leader?.uiIds ?: mutableMapOf()
     /** The notebooks as last read from storage, to name their books again when the catalogue changes. */
     private var knownNotebooks: List<StudyNotebook> = emptyList()
     private var books = emptyMap<Int, Book>()
@@ -224,7 +233,11 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     private var comparisonBook: Book? = null
     var comparisonDocument by mutableStateOf<FixedPageDocument?>(null)
         private set
-    private var lastWrite: Job? = null
+    // Two readers side by side save in one line, so neither reads what the other has not stored yet.
+    private val writes: WriteQueue = leader?.writes ?: WriteQueue()
+    private var lastWrite: Job?
+        get() = writes.last
+        set(value) { writes.last = value }
 
     /** Where saving runs: on the main thread like the screen's own work, but for as long as the app lives. */
     private val savingScope get() = SAVING
@@ -652,11 +665,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     init {
         viewModelScope.launch { repository.library.collect(::updateCatalog) }
         loadSpokenNames()
+        followPreparing()
+        // The library, the voices and the notebooks are the first reader's to look after.
+        if (leader == null) startShared()
+    }
+
+    private fun startShared() {
         VoiceDownload.resume(neuralVoice, preferences)
         VoiceDownload.upgrade(neuralVoice, getApplication())
         offerFasterVoice()
         followVoiceDownload()
-        followPreparing()
         viewModelScope.launch {
             val warmed = withContext(Dispatchers.IO) {
                 customTemplateStore.list().filterNot { it.forPage }.also { list ->
@@ -680,8 +698,10 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun book(id: Int): Book? = books[id]
     fun setDisplayCapabilities(refresh: Boolean, temperature: Boolean) {
         state = state.update("r.epd" to refresh, "r.light.temperature" to temperature)
+        beside?.setDisplayCapabilities(refresh, temperature)
     }
     fun updateFrontLightLevels(cold: FrontLightLevel?, warm: FrontLightLevel?) {
+        beside?.updateFrontLightLevels(cold, warm)
         state = state.update(
             "r.light.cold.step" to cold?.index, "r.light.cold.max" to cold?.maxIndex,
             "r.light.warm.step" to warm?.index, "r.light.warm.max" to warm?.maxIndex,
@@ -689,12 +709,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun updateFrontLightLevel(warm: Boolean, level: FrontLightLevel) {
+        beside?.updateFrontLightLevel(warm, level)
         val key = if (warm) "warm" else "cold"
         state = state.update("r.light.$key.step" to level.index, "r.light.$key.max" to level.maxIndex)
     }
 
     fun setLandscape(landscape: Boolean) {
         if (state.b("r.landscape") != landscape) state = state.update("r.landscape" to landscape)
+        beside?.setLandscape(landscape)
     }
 
     /**
@@ -702,6 +724,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * kept for going back to them are dropped, and come back from the book or from disk when needed.
      */
     fun trimMemory() {
+        beside?.let { (it.document as? FixedPageDocument)?.trimMemory() }
         (document as? FixedPageDocument)?.trimMemory()
         pdfTextReader.trimMemory()
         customTemplateStore.trimMemory()
@@ -709,6 +732,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun setReaderForeground(foreground: Boolean) {
+        beside?.setReaderForeground(foreground)
         readerForeground = foreground
         // Our own permission dialog pauses the screen without leaving it, so the page may keep following.
         if (foreground) pendingSpeechFollow?.invoke() else if (!notificationPromptOpen) speechFollow?.cancel()
@@ -723,7 +747,9 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     private fun updateReadingSession() {
-        val book = readingBook.takeIf { readerForeground && document != null && state.s("screen") == "reader" }
+        // Of two books side by side, only the one touched last is being read.
+        val read = leader?.besideFront ?: !besideFront
+        val book = readingBook.takeIf { read && readerForeground && document != null && state.s("screen") == "reader" }
         if (book?.id == readingSession?.book) return
         finishReadingSession()
         if (book != null) readingSession = ReadingSession(book.id, System.currentTimeMillis(), SystemClock.elapsedRealtime())
@@ -734,6 +760,12 @@ internal class ReadingModel(application: Application, private val savedState: Sa
      * counting once [READING_IDLE_MILLIS] has passed, and reading picks up again from the next activity.
      */
     fun noteReadingActivity() {
+        // Of two books side by side, the one touched last is the one being read.
+        val second = beside
+        if (second != null && besideFront) {
+            second.noteReadingActivity()
+            return
+        }
         val session = readingSession ?: return
         val now = SystemClock.elapsedRealtime()
         if (now - session.lastActive > READING_IDLE_MILLIS) {
@@ -1049,6 +1081,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             try {
                 lastWrite?.join()
                 scrapbook.awaitWrites()
+                beside?.scrapbook?.awaitWrites()
                 if (restore) {
                     val result = repository.restoreBackup(uri)
                     inkHistories.clear()
@@ -1098,12 +1131,186 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         } finally {
             persistTabs()
             updateCoverage()
+            // The pen is one for both books: what was chosen on one is the other's too.
+            (leader ?: beside)?.takeShared(this)
+            followLinkedPage()
         }
+    }
+
+    private var columnsBeforeSpread: String? = null
+
+    /**
+     * The columns setting to go back to when the second page of a book laid out for the page is
+     * closed: what it was before, unless that would still show two ([autoIsTwo]: "automatic"
+     * lays two columns in the view as it is), in which case one.
+     */
+    fun columnsAfterSpread(autoIsTwo: Boolean): String =
+        io.github.zaryob.fumiha.reader.columnsAfterSpread(columnsBeforeSpread, autoIsTwo)
+
+    /** Two pages of this book stand side by side and turn together. */
+    private fun pagesLinked(): Boolean =
+        state.s("r.split") == "doc" && state.b("r.compare.linked") && comparisonDocument != null && comparisonDocument === document
+
+    private fun unlinkPages() {
+        if (state.b("r.compare.linked")) state = state.update("r.compare.linked" to false)
+    }
+
+    /** The page beside is the one after the book's own, for as long as the two turn together. */
+    private fun followLinkedPage() {
+        if (!pagesLinked()) return
+        val next = (state.i("r.page") + 1).coerceAtMost(state.document.pages)
+        if (state.i("r.compare.page") != next) state = state.update("r.compare.page" to next, "r.compare.previous" to 0)
+    }
+
+    /**
+     * A second book open beside this one: a whole reader of its own, so the book keeps its place,
+     * its marks, its look and its handwriting exactly as it does when read alone.
+     */
+    var beside: ReadingModel? by mutableStateOf(null)
+        private set
+
+    /** Of the two books side by side, the second was touched last. */
+    private var besideTouched by mutableStateOf(false)
+
+    /**
+     * The second book is the one the menu and the tools belong to: it was touched last, and the
+     * two books are what is on screen. Away from them, in the library or a notebook, this reader
+     * is the only one there is.
+     */
+    val besideFront: Boolean get() = besideTouched && beside != null && state.s("screen") == "reader"
+
+    /** The reader whose book was touched last. */
+    val front: ReadingModel get() = beside?.takeIf { besideFront } ?: this
+
+    /** The reader whose page was written on last, where undoing starts. */
+    private var lastWritten: ReadingModel? = null
+
+    /** The book of [reader] was touched: the menu, the tools and the keys are that book's now. */
+    fun touched(reader: ReadingModel) {
+        val second = beside ?: return
+        val onSecond = reader === second
+        if (onSecond == besideTouched) return
+        // One menu on screen: the book left behind closes its own.
+        front.putMenuAway()
+        besideTouched = onSecond
+        updateReadingSession()
+        second.updateReadingSession()
+    }
+
+    private fun putMenuAway() {
+        if (state.b("r.menu")) state = state.update("r.menu" to false, "r.panel" to null, "r.more" to null)
+    }
+
+    private fun takeShared(from: ReadingModel) {
+        val pen = from.state.value("r.pen")
+        if (state.value("r.pen") != pen) state = state.update("r.pen" to pen)
+    }
+
+    /** The state the screen is drawn from: the book touched last, with the two pages' layout over it. */
+    fun frontState(): UiState {
+        val second = beside ?: return state
+        val place = if (document != null) "${state.i("r.page")} / ${state.document.pages}" else ""
+        val shown = if (besideFront) {
+            io.github.zaryob.fumiha.reader.besideFrontView(second.state, state, readingBook?.title.orEmpty(), place)
+        } else state.update(
+            // The book beside is named as it is now: another may have been opened in its place.
+            "r.compare.title" to (second.readingBook?.title ?: state.s("r.compare.title")),
+            "r.compare.place" to if (second.document != null) "${second.state.i("r.page")} / ${second.state.document.pages}" else "",
+        )
+        // The pen bar's undo reaches the other book's page too, once this one has nothing left.
+        val other = if (besideFront) this else second
+        return shown.update("r.compare.undo" to other.canStepInk("undo"), "r.compare.redo" to other.canStepInk("redo"))
+    }
+
+    /** Whether the page in view has a pen step to take back ("undo") or to do again ("redo"). */
+    private fun canStepInk(step: String): Boolean =
+        state.b("r.inkHistory.r.ink.${state.i("r.book")}:${state.inkSheet()}.$step")
+
+    /**
+     * Puts [action] to [reader], one of the two books side by side. What stands beside what, and
+     * how the two pages are laid, is this reader's to keep, whichever book the menu is open on.
+     */
+    fun dispatchTo(reader: ReadingModel, action: String) {
+        val second = beside
+        if (second == null) {
+            dispatch(action)
+            return
+        }
+        val command = action.substringBefore(':')
+        if (io.github.zaryob.fumiha.reader.isBesideFrameAction(action)) {
+            if (reader === second && io.github.zaryob.fumiha.reader.besideFrameActionEnds(action)) {
+                // The book the menu is open on stays; the other one makes way for what was chosen.
+                promoteBeside(action.takeUnless { it == "compare:close" || it == "set:r.split:null" })
+            } else dispatch(action)
+            return
+        }
+        if (reader === this && command == "tabclose" && action.substringAfter(':').toIntOrNull() == state.i("r.book")) {
+            // This book is closed; the one beside it stays, alone.
+            promoteBeside(action)
+            return
+        }
+        val target = if (command == "undo" || command == "redo") {
+            // Undoing starts on the page written last and goes on to the other when that one has no step left.
+            val written = lastWritten?.takeIf { it === this || it === second } ?: reader
+            val unwritten = if (written === second) this else second
+            if (!written.canStepInk(command) && unwritten.canStepInk(command)) unwritten else written
+        } else reader
+        if (command in INK_WRITES) lastWritten = reader
+        val inReader = target.state.s("screen") == "reader"
+        target.dispatch(action)
+        if (target === second && inReader && second.state.s("screen") != "reader") {
+            // The book beside was closed or left: it goes, and leaving the reader takes this one too.
+            closeComparison()
+            if (command != "tabclose" && command != "back") dispatch(action)
+        }
+    }
+
+    /** A stroke the pen engine wrote on [reader]'s page, so undoing starts there. */
+    fun wroteOn(reader: ReadingModel) {
+        lastWritten = reader
+    }
+
+    /** The book beside takes this reader's place, alone; [then] is done once it has opened. */
+    private fun promoteBeside(then: String?) {
+        val second = beside ?: return
+        val book = second.readingBook
+        closeComparison()
+        val id = book?.let { uiIds[it.id] } ?: return
+        open(book, id, onOpened = then?.let { action -> { dispatch(action) } })
+    }
+
+    private fun openBeside(id: Int) {
+        val book = book(id) ?: return
+        val menu = sidePageMenuStays()
+        closeComparison()
+        val reader = ReadingModel(getApplication(), SavedStateHandle(), this)
+        reader.state = reader.state.update(
+            "r.epd" to state.b("r.epd"), "r.light.temperature" to state.b("r.light.temperature"),
+            "r.landscape" to state.b("r.landscape"),
+        )
+        reader.windowSmallestWidthDp = windowSmallestWidthDp
+        reader.readerForeground = readerForeground
+        reader.onNotificationNeeded = onNotificationNeeded
+        beside = reader
+        besideTouched = false
+        state = state.update(
+            "r.split" to "doc", "r.menu" to menu, "r.pen.on" to false,
+            "r.compare" to mapOf("reader" to true, "book" to id, "title" to book.title),
+        )
+        reader.openDeepLink(book.id, null)
+    }
+
+    /** Lets go of the second reader: what it still has to save is handed on, and its book is closed. */
+    private fun release() {
+        onCleared()
+        viewModelScope.cancel()
     }
 
     private fun dispatchAction(action: String) {
         val command = action.substringBefore(':')
         val payload = action.substringAfter(':', "")
+        // What the columns were before the book was laid in two, to go back to when the second closes.
+        if (action == "set:r.a.cols:2" && state.s("r.a.cols", "auto") != "2") columnsBeforeSpread = state.s("r.a.cols", "auto")
         when (command) {
             "catalog" -> catalogAction(payload)
             "openNote" -> catalogNotes[payload]?.let { result ->
@@ -1406,7 +1613,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             }
             "ttsSleep" -> setSleepTimer(payload.toIntOrNull() ?: 0)
             "compare" -> when (payload) {
-                "same" -> showSameDocument()
+                // A book laid out for the page shows its second page as the second column of the
+                // same layout; a book of fixed pages shows it beside, turning with the first.
+                "same" -> if (document is EpubDocument) {
+                    closeComparison()
+                    if (state.s("r.split").isNotEmpty()) dispatch("split:${state.s("r.split")}")
+                    dispatch("set:r.a.cols:2")
+                } else showSameDocument()
+
                 "choose" -> {
                     val menu = sidePageMenuStays()
                     closeComparison()
@@ -1415,9 +1629,20 @@ internal class ReadingModel(application: Application, private val savedState: Sa
                 "close" -> closeComparison()
                 else -> payload.toIntOrNull()?.let(::openComparison)
             }
-            "compareTurn" -> changeComparisonPage(state.i("r.compare.page") + (payload.toIntOrNull() ?: 0))
-            "compareJump" -> payload.toIntOrNull()?.let(::changeComparisonPage)
-            "compareReturn" -> changeComparisonPage(state.i("r.compare.previous"))
+            // Two pages of one book turn as one; a page sent somewhere of its own is turned apart from then on.
+            "compareTurn" -> if (pagesLinked()) navigate("turn:${payload.toIntOrNull() ?: 0}")
+                else changeComparisonPage(state.i("r.compare.page") + (payload.toIntOrNull() ?: 0))
+            "compareJump" -> payload.toIntOrNull()?.let {
+                unlinkPages()
+                changeComparisonPage(it)
+            }
+            "compareReturn" -> {
+                unlinkPages()
+                changeComparisonPage(state.i("r.compare.previous"))
+            }
+            "compareLink" -> if (comparisonDocument != null && comparisonDocument === document) {
+                state = state.update("r.compare.linked" to !state.b("r.compare.linked"))
+            }
             "compareBookmark" -> {
                 val page = state.i("r.compare.page")
                 val marks = state.ints("r.compare.bookmarks")
@@ -2444,6 +2669,15 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         relinkOnFailure: PendingRelink? = null,
         onOpened: (() -> Unit)? = null,
     ) {
+        // One book is never open in both readers: asked of the reader that does not hold it, the
+        // side book closes and the first reader shows the book alone.
+        val first = leader
+        if (first != null && io.github.zaryob.fumiha.reader.heldByOtherReader(book.id, first.readingBook?.id)) {
+            first.closeComparison()
+            first.open(book, id, note, citationPage, citationTarget, relinkOnFailure, onOpened)
+            return
+        }
+        if (io.github.zaryob.fumiha.reader.heldByOtherReader(book.id, beside?.readingBook?.id)) closeComparison()
         clearCatalogNotes()
         // A notebook's quotes open their book at a page or passage and leave a way back to the
         // notebook; any other opening, from a tab, the library or the home screen, puts it away, so it
@@ -2477,6 +2711,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             "r.inkSheet" to null,
             "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
         )
+        // A book opening beside another shares the pen that is already out.
+        leader?.let(::takeShared)
         persistTabs()
         val flowText = book.format.isReflowable
         val fixedFormat = book.format.isFixedLayout
@@ -2768,7 +3004,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             val page = state.i("r.page")
             val navigation = when {
                 command == "bookmarkGo" -> "jump:$delta"
-                command == "turn" && state.pdfSpread() -> {
+                // A voice reads one page after the other; a hand turns the two that are in view.
+                command == "turn" && (state.pdfSpread() || (pagesLinked() && !following)) -> {
                     if (delta > 0 && page >= state.document.pages - 1) return
                     "jump:${page + 2 * delta}"
                 }
@@ -4652,6 +4889,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     /** Reads aloud from the page in view, or from the sentence [from] was chosen in. */
     private fun startSpeech(from: TextTarget? = null) {
         val active = document ?: return
+        // One voice at a time: the book beside falls silent before this one starts.
+        (leader ?: beside)?.let { if (it.narration?.isActive == true) it.stopSpeech() }
         stopSampling()
         stopPreparing()
         val app = getApplication<Application>()
@@ -4952,7 +5191,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
 
     private fun stopSpeech() {
         narrationRun++
-        ReadAloud.stop()
+        // The notification and the voice are shared: only the reader that was speaking puts them away.
+        if (narration?.isActive == true || (leader == null && beside == null)) ReadAloud.stop()
         narration?.cancel()
         narration = null
         speechEngine = null
@@ -5356,6 +5596,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     }
 
     fun flushReaderEdits() {
+        beside?.flushReaderEdits()
         flushPosition()
         flushNotebook()
         flushCoverage()
@@ -5513,6 +5754,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     fun noteWindowLayout(widthDp: Int, heightDp: Int, threePanels: Boolean = false) {
         windowSmallestWidthDp = minOf(widthDp, heightDp)
         windowShowsThreePanels = threePanels
+        beside?.noteWindowLayout(widthDp, heightDp)
     }
 
     /**
@@ -6394,7 +6636,8 @@ internal class ReadingModel(application: Application, private val savedState: Sa
             state = state.update("notes.list" to list, "notes.byBook" to byBook)
         }
         updateContinueTimeLeft(catalog.recent.firstOrNull())
-        syncTabs()
+        // The open books' tabs are kept by the first reader alone.
+        if (leader == null) syncTabs()
         pendingDeepLink?.let { (bookId, page) -> openDeepLink(bookId, page) }
     }
 
@@ -6467,53 +6710,31 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         val page = state.i("r.page").coerceIn(1, active.timeline.pages)
         val menu = sidePageMenuStays()
         closeComparison()
-        setComparison(active, book.title, page, state.i("r.book"), menu)
+        setComparison(active, book.title, (page + 1).coerceAtMost(active.timeline.pages), state.i("r.book"), menu, linked = true)
+        // The two pages open in the order they are read in, and stay so if they are later turned apart.
+        if (state.b("r.splitSwap")) state = state.update("r.splitSwap" to false)
     }
 
     private fun openComparison(id: Int) {
-        val book = book(id)?.takeIf { it.format == BookFormat.PDF } ?: return
+        val book = book(id) ?: return
         if (book.id == readingBook?.id) {
             showSameDocument()
             return
         }
-        closeComparison()
-        state = state.update(
-            "r.split" to "doc", "r.menu" to false, "r.pen.on" to false,
-            "r.compare.title" to book.title, "r.compare.loading" to true,
-        )
-        val app = getApplication<Application>()
-        comparisonOpening = viewModelScope.launch {
-            var opened: PdfDocument? = null
-            try {
-                val (source, folder) = scopeLocation(book)
-                val file = accessibleBookLocation(app, book, source, folder) ?: throw SecurityException()
-                withContext(Dispatchers.IO) { opened = openPdfDocument(app, file.uri.toUri()) }
-                val pdf = checkNotNull(opened)
-                // What was written on this book's pages shows on them here too, and takes more.
-                lastWrite?.join()
-                val ink = repository.readerAttachments(book, "ink")
-                comparisonBook = book
-                restoreInk(id, ink.filterKeys { it.toIntOrNull() != null })
-                setComparison(pdf, book.title, 1, id)
-                opened = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                state = state.update("r.compare.loading" to false, "r.compare.error" to true)
-            } finally {
-                opened?.close()
-            }
-        }
+        // Any book stands beside any other as a reader of its own.
+        openBeside(id)
     }
 
-    private fun setComparison(secondary: FixedPageDocument, title: String, page: Int, uiId: Int, menu: Boolean = false) {
+    private fun setComparison(
+        secondary: FixedPageDocument, title: String, page: Int, uiId: Int, menu: Boolean = false, linked: Boolean = false,
+    ) {
         comparisonDocument = secondary
         state = state.update(
             "r.split" to "doc", "r.menu" to menu, "r.pen.on" to false,
             "r.compare" to mapOf(
                 "title" to title, "page" to page, "total" to secondary.timeline.pages,
                 // Which book the page beside is from, and its chapters for the menu opened on it.
-                "book" to uiId,
+                "book" to uiId, "linked" to linked,
                 "chapters" to secondary.timeline.chapters.map { mapOf("title" to it.title, "page" to it.page) },
             ),
         )
@@ -6533,6 +6754,16 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         comparisonDocument = null
         comparisonBook = null
         if (old != null && old !== document) old.close()
+        beside?.let { second ->
+            second.release()
+            // Its notebook saves in a line of its own: whoever reads next waits for that one too.
+            write { second.scrapbook.awaitWrites() }
+        }
+        beside = null
+        val secondRead = besideTouched
+        besideTouched = false
+        if (secondRead) updateReadingSession()
+        lastWritten = null
         // The notebook may be leaving the third panel with the comparison: typed text still saved.
         flushNotebook()
         if (state.s("r.split") in COMPARISON_SPLITS) {
@@ -6547,6 +6778,7 @@ internal class ReadingModel(application: Application, private val savedState: Sa
         epubLayout = null
         epubScreen = null
         epubScreenAsk?.cancel()
+        columnsBeforeSpread = null
         // The sentence shown above the one being read is the one before it in this book.
         resetSpokenSentence()
         state = state.update("r.inkHistory" to null, "r.pen.surface" to null, "r.scrapToast" to null, "r.removed" to null)
@@ -7283,6 +7515,14 @@ internal class ReadingModel(application: Application, private val savedState: Sa
     )
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
+}
+
+/** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
+private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "clearink")
+
+/** The line of things waiting to be saved; two readers side by side share one. */
+private class WriteQueue {
+    var last: Job? = null
 }
 
 /** The most letters made ahead at once: about two hours of speech. */

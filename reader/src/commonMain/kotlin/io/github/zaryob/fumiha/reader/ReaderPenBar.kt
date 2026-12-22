@@ -302,8 +302,9 @@ internal fun PenBar(
     val sideLast = state.s("r.pen.surface") == "side"
     val undoOnSide = sideUndo && (sideLast || !pageUndo)
     val redoOnSide = sideRedo && (sideLast || !pageRedo)
-    val hasUndo = pageUndo || sideUndo
-    val hasRedo = pageRedo || sideRedo
+    // With a second book beside this one the same holds: its reader says whether it has a step to take back.
+    val hasUndo = pageUndo || sideUndo || (state.besideReader() && state.b("r.compare.undo"))
+    val hasRedo = pageRedo || sideRedo || (state.besideReader() && state.b("r.compare.redo"))
     val tool = state.s("r.pen.tool")
     val dock = dockOverride ?: state.penDock()
     val tag = if (tool == "eraser") "reader-eraser" else "reader-pen"

@@ -78,12 +78,94 @@ internal val PaneStatusHeight = 48.dp
  */
 internal fun UiState.sideKind(): String = s("r.split").let { if (it == "ink") "text" else it }
 
+/**
+ * A second book open beside the first and read as it would be alone: its own state, where what is
+ * done on it goes, and its page. The first book keeps what the two share: what stands beside what,
+ * and how the pages are laid.
+ */
+class ReaderCompanion(
+    val state: UiState,
+    val dispatch: (String) -> Unit,
+    val pageContent: @Composable (Modifier) -> Unit,
+    /** Sets a line drawn over this book's words on them, as the book's own reader does; null leaves it as drawn. */
+    val snapMark: ((List<io.github.zaryob.fumiha.engine.InkSample>, String) -> List<List<io.github.zaryob.fumiha.engine.InkSample>>)? = null,
+)
+
+/** Whether the page of [book], as it is read now, can be written on. */
+internal fun UiState.pageTakesInk(book: DemoBook): Boolean {
+    val live = catalog != null
+    val reflowPdf = live && book.fixed && s("r.pdf.layout") == "reflow" && i("r.pdf.grid") <= 1
+    return (book.fixed && !reflowPdf) || (live && b("r.epub"))
+}
+
+/** A whole second reader stands beside the book: a book with its own place, marks and menu. */
+fun UiState.besideReader(): Boolean = sideKind() == "doc" && b("r.compare.reader")
+
+/** Of the two readers side by side, this state is the one standing in the side page's place. */
+fun UiState.readsBeside(): Boolean = besideReader() && b("r.compare.here")
+
+/**
+ * The state of the reader standing beside the first, as the screen is drawn from it while its book
+ * is the one last touched: its own, with what the first reader keeps for both laid over it.
+ * [title] and [place] name the first reader's book and where it is.
+ */
+fun besideFrontView(own: UiState, first: UiState, title: String, place: String): UiState = own.update(
+    "r.split" to "doc",
+    "r.splitStyle" to first.value("r.splitStyle"),
+    "r.splitSwap" to first.value("r.splitSwap"),
+    "r.splitRatio" to first.value("r.splitRatio"),
+    "r.compare" to mapOf("reader" to true, "here" to true, "book" to first.i("r.book"), "title" to title, "place" to place),
+)
+
+/**
+ * Whether [action] is about what stands beside the book or how the two pages are laid. The first
+ * reader keeps that for both, so it is the one to be told, whichever book the menu is open on.
+ */
+fun isBesideFrameAction(action: String): Boolean {
+    val command = action.substringBefore(':')
+    val payload = action.substringAfter(':', "")
+    return command == "split" || command == "compare" ||
+        ((command == "set" || command == "tog") && payload.substringBefore(':').let { it == "r.split" || it == "r.splitStyle" || it == "r.splitSwap" || it == "r.splitRatio" })
+}
+
+/** Whether [action], put by the reader standing beside the first, takes that reader's place beside it away. */
+fun besideFrameActionEnds(action: String): Boolean {
+    val command = action.substringBefore(':')
+    return command == "split" || command == "compare" || action == "set:r.split:null"
+}
+
+/**
+ * Whether the book [asked] of one of two readers side by side is the one the [other] reader has
+ * open. One book is never open in both: its handwriting would be kept twice and saved over itself.
+ */
+fun heldByOtherReader(asked: String, other: String?): Boolean = !other.isNullOrEmpty() && asked == other
+
 /** The page beside the book is another page of this same book, so the two are one thing on screen. */
 internal fun UiState.sideSameBook(): Boolean =
-    sideKind() == "doc" && (catalog == null || i("r.compare.book") == i("r.book"))
+    sideKind() == "doc" && !b("r.compare.reader") && (catalog == null || i("r.compare.book") == i("r.book"))
+
+/** Two pages of one book that turn together: one thing on screen, with one status line under both. */
+internal fun UiState.sideAcross(): Boolean = sideSameBook() && b("r.compare.linked")
+
+/** A book laid out for the page by the reader's own engine can show two of its pages as two columns. */
+internal fun UiState.flowTakesSpread(): Boolean = catalog != null && b("r.epub")
+
+/** [book] is showing two of its pages as the two columns of its layout, with nothing else beside it. */
+internal fun UiState.flowSpread(book: DemoBook): Boolean =
+    flowTakesSpread() && !book.fixed && sideKind().isEmpty() && s("r.a.cols", "auto") == "2"
+
+/**
+ * The columns setting a book laid out for the page goes back to when its second page is closed:
+ * what it was [before] the two columns were asked for, unless that would still show two
+ * ([autoIsTwo]: "automatic" lays two columns in the view as it is), in which case one.
+ */
+fun columnsAfterSpread(before: String?, autoIsTwo: Boolean): String = when (before) {
+    "auto" -> if (autoIsTwo) "1" else "auto"
+    else -> "1"
+}
 
 /** The page beside the book has pages of its own to turn. */
-internal fun UiState.sideHasPages(): Boolean = sideKind() == "doc" && i("r.compare.total") > 0
+internal fun UiState.sideHasPages(): Boolean = sideKind() == "doc" && !b("r.compare.reader") && i("r.compare.total") > 0
 
 /** The menu was opened on the page beside the book, so its title and its place are that page's. */
 internal fun UiState.menuOnSide(): Boolean = b("r.menu") && s("r.focus") == "side" && sideHasPages()
@@ -94,6 +176,9 @@ internal fun sideCloseAction(state: UiState): String = when (state.sideKind()) {
     "doc", "other" -> if (state.catalog != null) "compare:close" else "set:r.split:null"
     else -> "split:${state.sideKind()}"
 }
+
+/** [sideCloseAction] for the platforms that close the page beside the book themselves. */
+fun sideCloseActionOf(state: UiState): String = sideCloseAction(state)
 
 /** On an upright phone two pages have room only one above the other, so the direction is not asked. */
 @Composable
@@ -283,22 +368,42 @@ private fun SideNotice(state: UiState, text: String) {
     }
 }
 
-/** The books that can stand beside this one, listed on the page they will open on. */
+/** The books of the library in the order they stand beside this one: the one read last first. */
+internal fun besideCandidates(books: List<DemoBook>, own: Int, query: String): List<DemoBook> {
+    val wanted = query.trim().lowercase()
+    return books.asSequence()
+        .filter { it.id != own }
+        .filter { wanted.isEmpty() || wanted in it.t.lowercase() || wanted in it.a.lowercase() }
+        .sortedWith(compareByDescending<DemoBook> { it.openedAt }.thenByDescending { it.addedAt }.thenBy { it.t })
+        .toList()
+}
+
+/** Every other book of the library, listed on the page it will open on, with a line to search them by. */
 @Composable
 private fun SideBookChooser(state: UiState, book: DemoBook, modifier: Modifier) {
-    val candidates = state.books.filter { it.f == "PDF" && it.id != book.id }
+    var query by remember { mutableStateOf("") }
+    val all = remember(state.books, book.id) { besideCandidates(state.books, book.id, "") }
+    val candidates = remember(all, query) { if (query.isBlank()) all else besideCandidates(all, book.id, query) }
     Column(modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp)) {
         Text(
             stringResource(Res.string.reader_side_choose_book),
             Modifier.padding(bottom = 10.dp),
             color = state.pageInkColor(), fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp,
         )
+        if (all.isEmpty()) {
+            Text(stringResource(Res.string.reader_side_no_books), color = state.pageInkColor(), fontSize = 15.sp, lineHeight = 21.sp)
+            return@Column
+        }
+        ReaderField(query, { query = it }, stringResource(Res.string.reader_side_search),
+            Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("side-book-search"))
         if (candidates.isEmpty()) {
-            Text(stringResource(Res.string.reader_compare_no_pdf), color = state.pageInkColor(), fontSize = 15.sp, lineHeight = 21.sp)
+            Text(stringResource(Res.string.reader_side_no_match), Modifier.padding(top = 8.dp), color = state.pageInkColor(),
+                fontSize = 15.sp, lineHeight = 21.sp)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("comparison-catalog")) {
             items(candidates, key = { it.id }) { candidate ->
-                EntryRow(candidate.t, candidate.a, "compare:${candidate.id}", "open")
+                EntryRow(candidate.t, listOf(candidate.a, candidate.f).filter { it.isNotBlank() }.joinToString(" · "),
+                    "compare:${candidate.id}", "open")
             }
         }
     }

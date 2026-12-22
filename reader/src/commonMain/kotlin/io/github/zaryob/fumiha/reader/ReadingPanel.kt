@@ -264,7 +264,7 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
     ) {
         // Two different things on screen: the menu says under which of them it stands, as the
         // status line under the pages does while the menu is shut.
-        if (panel.isEmpty() && state.sideKind().isNotEmpty() && !state.sideSameBook() && state.catalog != null) {
+        if (panel.isEmpty() && state.sideKind().isNotEmpty() && !state.sideAcross() && state.catalog != null) {
             MenuPageHalves(state, book)
         }
         run {
@@ -317,7 +317,9 @@ private fun MenuPageHalves(state: UiState, book: DemoBook) {
         else -> state.s("r.compare.title")
     }
     val bookPlace = "${state.i("r.page")} / ${state.document.pages}"
-    val sidePlace = if (state.sideHasPages()) "${state.i("r.compare.page", 1)} / ${state.i("r.compare.total")}" else ""
+    val sidePlace = if (state.sideHasPages()) "${state.i("r.compare.page", 1)} / ${state.i("r.compare.total")}" else state.s("r.compare.place")
+    // Of two books side by side, the one the menu is open on may be the one in the side page's place.
+    val here = state.readsBeside()
     val stacked = state.s("r.splitStyle") != "h" || pagesStackOnly()
     @Composable fun half(name: String, place: String, marked: Boolean, modifier: Modifier) {
         PaneStatus(state, modifier.testTag(if (marked) "menu-half-marked" else "menu-half"), marked = marked) {
@@ -329,15 +331,18 @@ private fun MenuPageHalves(state: UiState, book: DemoBook) {
         // One above the other, the upper page keeps its own half in sight; only the lower page's,
         // which the menu covers, is said again here.
         val sideIsLower = !state.b("r.splitSwap")
-        if (onSide && sideIsLower) half(sideName, sidePlace, true, Modifier)
+        if (here) {
+            if (sideIsLower) half(book.t, bookPlace, true, Modifier)
+        } else if (onSide && sideIsLower) half(sideName, sidePlace, true, Modifier)
         else if (!onSide && !sideIsLower) half(book.t, bookPlace, true, Modifier)
         return
     }
     val share = splitStopOf(state.s("r.splitRatio")).bookShare
     Row(Modifier.fillMaxWidth()) {
-        val bookHalf: @Composable () -> Unit = { half(book.t, bookPlace, !onSide, Modifier.weight(share)) }
-        val sideHalf: @Composable () -> Unit = { half(sideName, sidePlace, onSide, Modifier.weight(1f - share)) }
-        if (state.b("r.splitSwap")) { sideHalf(); bookHalf() } else { bookHalf(); sideHalf() }
+        // The share is the first page's; this state's book stands in the other place when it reads beside.
+        val bookHalf: @Composable () -> Unit = { half(book.t, bookPlace, !onSide, Modifier.weight(if (here) 1f - share else share)) }
+        val sideHalf: @Composable () -> Unit = { half(sideName, sidePlace, onSide, Modifier.weight(if (here) share else 1f - share)) }
+        if (state.b("r.splitSwap") != here) { sideHalf(); bookHalf() } else { bookHalf(); sideHalf() }
     }
 }
 
@@ -649,17 +654,30 @@ private fun SplitControls(state: UiState, book: DemoBook) {
     val kind = state.sideKind()
     val dispatch = LocalDispatch.current
     // The choice already in force is not asked for again: taking it twice would close it.
-    val choose: (String) -> Unit = { action -> if (action.isNotEmpty()) dispatch(action) }
+    val stackOnly = pagesStackOnly()
+    val choose: (String) -> Unit = { action ->
+        if (action.isNotEmpty()) dispatch(action)
+        // One above the other, the menu covers the page the books are listed on: it makes way for the list.
+        if (action == "compare:choose" && stackOnly) dispatch("set:r.menu:false")
+    }
     fun pick(wanted: String, action: String) = if (kind == wanted || (wanted == "other" && kind == "doc" && !state.sideSameBook())) "" else action
-    val same = kind == "doc" && state.sideSameBook()
-    val other = kind == "other" || (kind == "doc" && !same)
+    // A book whose text is laid out for the page shows its second page as the second column of
+    // the same layout: the two are one setting, here and in the look page.
+    // A book of fixed pages lying across may already show its facing pages: that is this choice too.
+    val facing = kind.isEmpty() && book.fixed && state.b("r.pdf.spread") && state.b("r.landscape")
+    val spread = (state.flowSpread(book) && LocalWindowLayout.current.canShowTwoPages) || facing
+    val same = (kind == "doc" && state.sideSameBook()) || spread
+    val other = kind == "other" || (kind == "doc" && !state.sideSameBook())
     CompositionLocalProvider(LocalDispatch provides choose) {
         LabeledChoices(stringResource(Res.string.reader_side_beside)) { modifier ->
             Segment(buildList {
                 add(Choice(stringResource(Res.string.reader_menu_notebook), pick("text", "split:text"), kind == "text"))
-                // Only a book of fixed pages can show a second page of itself.
-                if (book.fixed) add(Choice(stringResource(Res.string.reader_side_same), if (same) "" else "compare:same", same))
-                add(Choice(stringResource(Res.string.reader_side_other), if (other) "" else "compare:choose", other))
+                // Two columns want a window wide enough for two pages; a narrow one cannot show them.
+                if (book.fixed || (state.flowTakesSpread() && LocalWindowLayout.current.canShowTwoPages)) {
+                    add(Choice(stringResource(Res.string.reader_side_same), if (same) "" else "compare:same", same))
+                }
+                // With a book already beside, the same choice opens the list again to put another in its place.
+                add(Choice(stringResource(Res.string.reader_side_other), if (kind == "other") "" else "compare:choose", other))
                 add(Choice(stringResource(Res.string.reader_side_translation), pick("translate", "split:translate"), kind == "translate"))
             }, modifier.testTag("reader-side-choices"))
         }
@@ -669,10 +687,24 @@ private fun SplitControls(state: UiState, book: DemoBook) {
         LabeledSegment(state, stringResource(Res.string.reader_side_direction), "r.splitStyle",
             "h" to stringResource(Res.string.reader_split_side_by_side), "v" to stringResource(Res.string.reader_split_stacked))
     }
+    if (spread) {
+        MenuListRow(label = stringResource(Res.string.reader_side_close),
+            action = if (facing) "set:r.pdf.spread:false" else "compare:close", trailing = "✕",
+            lastRow = true, modifier = Modifier.testTag("reader-side-close"))
+        return
+    }
     if (kind.isEmpty()) return
     Column {
-        MenuListRow(label = stringResource(Res.string.reader_side_swap), action = "tog:r.splitSwap", trailing = "⇄",
-            modifier = Modifier.testTag("reader-side-swap"))
+        // Two pages that turn together keep the order they are read in.
+        if (!state.sideAcross()) {
+            MenuListRow(label = stringResource(Res.string.reader_side_swap), action = "tog:r.splitSwap", trailing = "⇄",
+                modifier = Modifier.testTag("reader-side-swap"))
+        }
+        if (kind == "doc" && state.sideSameBook() && state.sideHasPages()) {
+            // Two pages of one book turn as one; turned apart, each keeps its own place.
+            MenuListRow(label = stringResource(Res.string.reader_side_together), action = "compareLink",
+                trailing = tr(if (state.b("r.compare.linked")) "Açık" else "Kapalı"), modifier = Modifier.testTag("reader-side-together"))
+        }
         if (kind == "doc" && state.sideHasPages()) {
             val marked = state.i("r.compare.page", 1) in state.ints("r.compare.bookmarks")
             MenuListRow(label = stringResource(Res.string.reader_side_bookmark), action = "compareBookmark",
