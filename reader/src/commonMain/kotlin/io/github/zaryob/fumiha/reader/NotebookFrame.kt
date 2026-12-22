@@ -100,7 +100,7 @@ internal fun notebookLeaveAction(placement: String): String = when (placement) {
  * way back to where the notebook was opened from, and its name. Otherwise it is the panel at the
  * foot: where the notebook is open, and under it the four pages in the places a book has them:
  * its pages, how it looks, what stands beside it, and the rest. [placement] is where the notebook
- * stands: "full", "overlay", "window" or "split".
+ * stands: "full", "overlay", "window", "split" beside a book, or "pair" beside another notebook.
  */
 @Composable
 internal fun NotebookMenu(
@@ -177,6 +177,14 @@ internal fun NotebookMenu(
                 frame.close()
                 dispatch("noteBeside:${own.substringAfter(':')}")
             }
+            own.startsWith("pair:") -> {
+                frame.close()
+                dispatch("$NOTEBOOK_PAIR_OPEN:${own.substringAfter(':')}")
+            }
+            own == "pairClose" -> {
+                frame.close()
+                dispatch(NOTEBOOK_PAIR_CLOSE)
+            }
             own == "export" -> {
                 frame.close()
                 dispatch("exportStudyNote")
@@ -195,7 +203,12 @@ internal fun NotebookMenu(
             }
             own == "leave" -> {
                 frame.close()
-                dispatch(if (placement == "split") sideCloseAction(state) else leave)
+                dispatch(when (placement) {
+                    "split" -> sideCloseAction(state)
+                    // Beside another notebook this one closes and the other stays.
+                    "pair" -> NOTEBOOK_PAIR_LEAVE
+                    else -> leave
+                })
             }
         }
     }
@@ -223,7 +236,7 @@ internal fun NotebookMenu(
             if (placement == "split" && panel.isEmpty() && readerBook != null) MenuPageHalves(state, readerBook, onNotebook = true)
             val list = panel == "more" || panel == "split"
             // The books to choose from are a list of their own length; it scrolls inside the page.
-            val chooser = panel == "split" && sub == "books"
+            val chooser = panel == "split" && (sub == "books" || sub == "notebooks")
             val panelBox = if (chooser) {
                 Modifier.fillMaxWidth().height((viewportHeight * .44f - 64.dp).coerceIn(minOf(300.dp, bodyMax), bodyMax))
             } else {
@@ -245,7 +258,9 @@ internal fun NotebookMenu(
                     "split" -> if (placement == "split") {
                         // Beside a book, what stands beside what is the screen's, not this page's: the same rows a book shows.
                         if (readerBook != null) SplitControls(state, readerBook)
-                    } else NotebookBesidePage(state, sub, linked)
+                    } else NotebookBesidePage(state, sub, linked, book.notebookId, paired = placement == "pair",
+                        // Only a notebook on its own screen has room for another beside it; over a book's pages it has none.
+                        canPair = (placement == "full" || placement == "pair") && state.b("notes.pairs"))
                     "more" -> NotebookMorePage(state, sub, placement, canOpenWindow, active?.id.orEmpty(), title) { frame.sub = "" }
                     else -> NotebookPlace(book, title)
                 }
@@ -436,21 +451,34 @@ private fun NotebookLookPage(state: UiState, sub: String, paper: String) {
 }
 
 /**
- * What comes to stand beside a notebook that is alone on screen: the book it belongs with, or any
- * other book. The book opens in the reader with this notebook beside it, where the two share the
- * rows a book's own page has. The direction is asked here too, so the pages open as they are wanted.
+ * What comes to stand beside a notebook: the book it belongs with, any other book, or another
+ * notebook. A book opens in the reader with this notebook beside it, where the two share the rows
+ * a book's own page has; a notebook opens beside this one, each on its own page. The direction is
+ * asked here too, so the pages open as they are wanted. With [paired] another notebook stands
+ * beside this one already, and the rows that change places with it or close it are here as well.
  */
 @Composable
-private fun ColumnScope.NotebookBesidePage(state: UiState, sub: String, linked: DemoBook?) {
+private fun ColumnScope.NotebookBesidePage(
+    state: UiState, sub: String, linked: DemoBook?, open: String, paired: Boolean, canPair: Boolean,
+) {
     if (sub == "books") {
         SubListBackRow(stringResource(Res.string.reader_side_other))
         NotebookBookChooser(state, linked?.id ?: 0)
+        return
+    }
+    if (sub == "notebooks" && canPair) {
+        SubListBackRow(stringResource(Res.string.scrap_beside_notebook))
+        NotebookPairChooser(state, open)
         return
     }
     LabeledChoices(stringResource(Res.string.reader_side_beside)) { modifier ->
         Segment(buildList {
             if (linked != null) add(Choice(stringResource(Res.string.scrap_beside_linked), "nb:beside:${linked.id}"))
             add(Choice(stringResource(Res.string.reader_side_other), "nb:sub:books"))
+            // Only where two notebooks can stand side by side, each with a reader of its own.
+            if (canPair) {
+                add(Choice(stringResource(Res.string.scrap_beside_notebook), "nb:sub:notebooks", paired))
+            }
         }, modifier.testTag("notebook-side-choices"))
     }
     if (linked != null) Caption(linked.t, Modifier.testTag("notebook-linked-book"))
@@ -458,6 +486,35 @@ private fun ColumnScope.NotebookBesidePage(state: UiState, sub: String, linked: 
     if (!pagesStackOnly()) {
         LabeledSegment(state, stringResource(Res.string.reader_side_direction), "r.splitStyle",
             "h" to stringResource(Res.string.reader_split_side_by_side), "v" to stringResource(Res.string.reader_split_stacked))
+    }
+    if (paired) {
+        MenuListRow(label = stringResource(Res.string.reader_side_swap), action = "tog:r.splitSwap", trailing = "⇄",
+            modifier = Modifier.testTag("notebook-pair-swap"))
+        MenuListRow(label = stringResource(Res.string.reader_side_close), action = "nb:pairClose", trailing = "✕",
+            lastRow = true, modifier = Modifier.testTag("notebook-pair-close"))
+    }
+}
+
+/** The other notebooks, the one written in last first, with a line to search them by. */
+@Composable
+private fun ColumnScope.NotebookPairChooser(state: UiState, open: String) {
+    var query by remember { mutableStateOf("") }
+    val all = remember(state.studyNotebooks(), open) { notebookPairCandidates(state, open, "") }
+    val candidates = remember(all, query) { if (query.isBlank()) all else notebookPairCandidates(state, open, query) }
+    if (all.isEmpty()) {
+        Text(stringResource(Res.string.scrap_beside_no_notebooks), color = Ink, fontSize = 15.sp, lineHeight = 21.sp)
+        return
+    }
+    ReaderField(query, { query = it }, stringResource(Res.string.scrap_beside_notebook_search),
+        Modifier.fillMaxWidth().testTag("notebook-pair-search"))
+    if (candidates.isEmpty()) {
+        Text(stringResource(Res.string.scrap_beside_no_notebook_match), color = Ink, fontSize = 15.sp, lineHeight = 21.sp)
+    }
+    val beside = state.s("notes.pair")
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("notebook-pair-list")) {
+        items(candidates, key = { it.id }) { candidate ->
+            EntryRow(candidate.title, candidate.bookTitle, "nb:pair:${candidate.id}", "note", selected = candidate.id == beside)
+        }
     }
 }
 

@@ -25,6 +25,9 @@ internal const val EPUB_SCREEN_SCRIPT =
         "if(!d||!w||!h)return -1;" +
         "return Math.round(Math.abs(d.scrollLeft)/w)+Math.round(Math.abs(d.scrollTop)/h);})()"
 
+/** How often a page that could not yet say its screen is asked again, and how long between. */
+internal const val EPUB_SCREEN_ATTEMPTS = 8
+internal const val EPUB_SCREEN_RETRY_MS = 350L
 /** A page busy laying itself out answers late; after this long its ink is shown as it was before. */
 internal const val EPUB_SCREEN_WAIT_MS = 15_000L
 

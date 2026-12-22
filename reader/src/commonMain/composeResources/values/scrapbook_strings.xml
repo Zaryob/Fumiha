@@ -120,5 +120,9 @@
     <string name="scrap_menu_pages">Pages</string>
     <string name="scrap_paper">Paper</string>
     <string name="scrap_beside_linked">Its book</string>
+    <string name="scrap_beside_notebook">Another notebook</string>
+    <string name="scrap_beside_notebook_search">Search notebooks</string>
+    <string name="scrap_beside_no_notebooks">There is no other notebook yet.</string>
+    <string name="scrap_beside_no_notebook_match">No notebook matches.</string>
     <string name="scrap_close_notebook">Close notebook</string>
 </resources>

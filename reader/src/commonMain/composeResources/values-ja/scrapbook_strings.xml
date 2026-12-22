@@ -117,5 +117,9 @@
     <string name="scrap_menu_pages">ページ</string>
     <string name="scrap_paper">用紙</string>
     <string name="scrap_beside_linked">このノートの本</string>
+    <string name="scrap_beside_notebook">別のノート</string>
+    <string name="scrap_beside_notebook_search">ノートを検索</string>
+    <string name="scrap_beside_no_notebooks">ほかのノートはまだありません。</string>
+    <string name="scrap_beside_no_notebook_match">一致するノートがありません。</string>
     <string name="scrap_close_notebook">ノートを閉じる</string>
 </resources>

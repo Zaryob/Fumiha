@@ -87,7 +87,11 @@ import io.github.zaryob.fumiha.state.StudyEntryView
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
+import io.github.zaryob.fumiha.state.inkJoinedSheet
+import io.github.zaryob.fumiha.state.inkPath
 import io.github.zaryob.fumiha.state.inkSheetPage
+import io.github.zaryob.fumiha.state.joinInkSheets
+import io.github.zaryob.fumiha.state.splitInkSheets
 import io.github.zaryob.fumiha.state.decodeStudyInk
 import io.github.zaryob.fumiha.state.encodeStudyInk
 import io.github.zaryob.fumiha.state.initialCatalogState
@@ -377,7 +381,7 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     }
 
     private fun canStepInk(step: String): Boolean =
-        state.b("r.inkHistory.r.ink.${state.i("r.book")}:${state.inkSheet()}.$step")
+        state.b("r.inkHistory.${inkPath(state.i("r.book"), state.inkSheet())}.$step")
 
     /** The state the screen is drawn from: the book touched last, with the two pages' layout over it. */
     fun frontState(): UiState {
@@ -894,7 +898,8 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     /**
      * The EPUB view, laid out as [signature] says, shows the [screen]th screen (from 0) of its
      * chapter: ink written now goes on that screen's own sheet, not on every screen of the chapter.
-     * Ink written before screens were told apart shows on the first screen.
+     * Ink written before screens were told apart shows on the first screen, together with that
+     * screen's own, as one joined sheet: neither hides the other.
      */
     fun epubScreen(signature: String, screen: Int) {
         if (!state.b("r.epub")) return
@@ -903,9 +908,29 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         // The chapter is laid out and drawn: a cover still waiting over it may go.
         BookOpening.pageShown(book)
         val own = epubInkSheet(epubInkLayout(signature), position, screen)
-        val sheet = if (screen == 0 && state.list("r.ink.$book:$own").isEmpty() &&
-            state.list("r.ink.$book:$position").isNotEmpty()) position else own
+        val sheet = if (screen == 0) joinedSheet(book, own, shared = position) else own
         if (state.i("r.inkSheet") != sheet) state = state.update("r.inkSheet" to sheet)
+    }
+
+    /** The sheet to write on where [own] and [shared] show together: the two joined, or [own] alone. */
+    private fun joinedSheet(book: Int, own: Int, shared: Int): Int {
+        val sharedInk = state.list(inkPath(book, shared))
+        val ownInk = state.list(inkPath(book, own))
+        val joined = inkJoinedSheet(own)
+        val path = inkPath(book, joined)
+        // A joined sheet in use stays in use, with its steps to take back, even once it is empty.
+        if (state.i("r.inkSheet") == joined && splitInkSheets(state.list(path)) == (sharedInk to ownInk)) return joined
+        if (sharedInk.isEmpty()) return own
+        val both = joinInkSheets(sharedInk, ownInk)
+        if (state.list(path) != both) {
+            // The sheets changed while they were not shown together: the old steps are not theirs.
+            val view = state.update("r.inkSheet" to joined)
+            state = state.update(
+                path to both, view.undoKey() to null, view.redoKey() to null,
+                "r.inkHistory.$path.undo" to false, "r.inkHistory.$path.redo" to false,
+            )
+        }
+        return joined
     }
 
     fun restoreInk(slot: String, strokes: List<Map<String, Any>>) {
@@ -965,20 +990,43 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
     fun sidePageInk(): List<io.github.zaryob.fumiha.state.DemoStroke> =
         state.update("r.book" to state.i("r.compare.book"), "r.page" to state.i("r.compare.page", 1), "r.epub" to false).ink()
 
-    /** Both erasing several lines and undoing that erase write a single attachment. */
-    fun editInk(action: String): String? {
+    /**
+     * Applies a pen [action] to the page in view and returns the sheets whose ink it changed, to be
+     * saved. Erasing several lines and undoing that erase both write a single attachment. A joined
+     * sheet is not saved itself: its strokes go back to the two sheets they came from, and only a
+     * sheet that changed is named.
+     */
+    fun editInk(action: String): List<String> {
         val previous = state
         state = state.reduce(action)
         val book = state.i("r.book")
         val page = state.inkSheet()
-        val path = "r.ink.$book:$page"
-        if (previous.value(path) == state.value(path)) return null
+        val path = inkPath(book, page)
+        if (previous.value(path) == state.value(path)) return emptyList()
         state = state.update(
             "r.inkHistory.$path.undo" to state.canUndoInk(),
             "r.inkHistory.$path.redo" to state.canRedoInk(),
         )
-        return page.toString()
+        if (page > 0) return listOf(page.toString())
+        // Here the sheet written before screens were told apart is the position's own number.
+        val shared = inkSheetPage(page)
+        val (sharedInk, ownInk) = splitInkSheets(state.list(path))
+        return listOf(shared to sharedInk, -page to ownInk).mapNotNull { (sheet, ink) ->
+            val sheetPath = inkPath(book, sheet)
+            // An eraser that cut one stroke wrote the whole list out anew: a sheet whose strokes are the same is left alone.
+            if (io.github.zaryob.fumiha.state.sameInk(state.list(sheetPath), ink)) return@mapNotNull null
+            // The steps taken on this sheet while it was shown alone no longer lead back to what it holds.
+            state = state.update(
+                sheetPath to ink, "r.undoInk.$book:$sheet" to null, "r.redoInk.$book:$sheet" to null,
+                "r.inkHistory.$sheetPath.undo" to false, "r.inkHistory.$sheetPath.redo" to false,
+            )
+            sheet.toString()
+        }
     }
+
+    /** The handwriting now on [sheet] of the book being read, as it is saved. */
+    fun sheetInk(sheet: String): List<io.github.zaryob.fumiha.state.DemoStroke> =
+        sheet.toIntOrNull()?.let(state::pageInk).orEmpty()
 
     internal var voices by mutableStateOf<List<DeviceVoice>?>(null)
 
@@ -1699,9 +1747,9 @@ fun openBookInState(
             "r.parts" to 0,
             "r.bms" to bookmarks,
             "r.progress" to (progress?.coerceIn(0, 100) ?: fallbackProgress),
-            "r.ink" to null, "r.splitInk" to null, "r.inkHistory" to null,
+            "r.ink" to null, "r.inkJoined" to null, "r.splitInk" to null, "r.inkHistory" to null,
             "r.undoInk" to null, "r.redoInk" to null, "r.undoSplitInk" to null, "r.redoSplitInk" to null,
-            "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkProjection" to null,
+            "r.split" to null, "r.pen.on" to false, "r.inkPage" to 0, "r.inkSheet" to 0, "r.inkProjection" to null,
             "r.loading" to false,
             "r.err" to false,
             "r.menu" to false,

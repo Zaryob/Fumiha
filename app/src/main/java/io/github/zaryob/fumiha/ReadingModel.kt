@@ -162,6 +162,12 @@ import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
 import io.github.zaryob.fumiha.state.epubInkWaitingSheet
+import io.github.zaryob.fumiha.state.epubInkSharedSheet
+import io.github.zaryob.fumiha.state.inkJoinedSheet
+import io.github.zaryob.fumiha.state.sameInk
+import io.github.zaryob.fumiha.state.inkPath
+import io.github.zaryob.fumiha.state.joinInkSheets
+import io.github.zaryob.fumiha.state.splitInkSheets
 import java.util.concurrent.TimeUnit
 import java.util.UUID
 import java.util.Locale
@@ -667,7 +673,11 @@ internal class ReadingModel(
         loadSpokenNames()
         followPreparing()
         // The library, the voices and the notebooks are the first reader's to look after.
-        if (leader == null) startShared()
+        if (leader == null) {
+            // Here each of two notebooks side by side has a reader of its own, so they are offered.
+            state = state.update("notes.pairs" to true)
+            startShared()
+        }
     }
 
     private fun startShared() {
@@ -1082,7 +1092,11 @@ internal class ReadingModel(
                 lastWrite?.join()
                 scrapbook.awaitWrites()
                 beside?.scrapbook?.awaitWrites()
+                notebookBeside?.scrapbook?.awaitWrites()
                 if (restore) {
+                    // The notebooks are about to be replaced: the page beside must not write its old pages over them.
+                    closeNotebookBeside()
+                    lastWrite?.join()
                     val result = repository.restoreBackup(uri)
                     inkHistories.clear()
                     refreshOpenBookAttachments()
@@ -1134,6 +1148,8 @@ internal class ReadingModel(
             // The pen is one for both books: what was chosen on one is the other's too.
             (leader ?: beside)?.takeShared(this)
             followLinkedPage()
+            // Two notebooks stand side by side only on the notebook's own screen: leaving it ends the pair.
+            if (notebookBeside != null && (state.s("screen") != "notes" || state.b("notes.browse"))) closeNotebookBeside()
         }
     }
 
@@ -1224,7 +1240,7 @@ internal class ReadingModel(
 
     /** Whether the page in view has a pen step to take back ("undo") or to do again ("redo"). */
     private fun canStepInk(step: String): Boolean =
-        state.b("r.inkHistory.r.ink.${state.i("r.book")}:${state.inkSheet()}.$step")
+        state.b("r.inkHistory.${inkPath(state.i("r.book"), state.inkSheet())}.$step")
 
     /**
      * Puts [action] to [reader], one of the two books side by side. What stands beside what, and
@@ -1298,6 +1314,142 @@ internal class ReadingModel(
             "r.compare" to mapOf("reader" to true, "book" to id, "title" to book.title),
         )
         reader.openDeepLink(book.id, null)
+    }
+
+    /** The reader of the second notebook, while two notebooks stand side by side. */
+    var notebookBeside by mutableStateOf<ReadingModel?>(null)
+        private set
+
+    /** Of the two notebooks side by side, the second was touched last. */
+    private var notebookBesideTouched by mutableStateOf(false)
+    private var notebookPairFollow: Job? = null
+
+    /** The notebook of the page beside that was closed last; its writes may still be on their way to the store. */
+    private var closedNotebook: ScrapbookController? = null
+
+    /** The reader whose notebook was touched last: the menu and the pen bar are that notebook's. */
+    val notebookFront: ReadingModel get() = notebookBeside?.takeIf { notebookBesideTouched } ?: this
+
+    /** The notebook of [reader] was touched: the menu and the pen bar are that notebook's now. */
+    fun notebookTouched(reader: ReadingModel) {
+        val second = notebookBeside ?: return
+        notebookBesideTouched = reader === second
+    }
+
+    /** The state the first notebook's page is drawn from, naming the notebook that stands beside it now. */
+    fun notebookFirstState(): UiState {
+        val beside = notebookBeside?.let { second -> second.scrapbook.notebookId.ifEmpty { second.state.s("notes.active") } }
+        return if (beside == null || beside == state.s("notes.pair")) state else state.update("notes.pair" to beside)
+    }
+
+    /** The state the second notebook's page is drawn from: its own notebook on this reader's screen. */
+    fun notebookPairState(): UiState {
+        val second = notebookBeside ?: return state
+        return io.github.zaryob.fumiha.reader.notebookPairView(second.state, state, scrapbook.notebookId)
+    }
+
+    /**
+     * Opens the notebook [id] beside the one on screen, in a reader of its own: each of the two
+     * saves to its own notebook only. The notebook that is open already is never opened again
+     * beside itself.
+     */
+    private fun openNotebookBeside(id: String) {
+        val own = scrapbook.notebookId.ifEmpty { state.s("notes.active") }
+        if (leader != null || state.s("screen") != "notes" || state.b("notes.browse")) return
+        if (!io.github.zaryob.fumiha.reader.notebookPairAllowed(id, own, state.studyNotebooks().map { it.id })) return
+        if (notebookBeside?.scrapbook?.notebookId == id) return
+        closeNotebookBeside()
+        scrapbook.finishEditing()
+        val reader = ReadingModel(getApplication(), SavedStateHandle(), this)
+        reader.state = reader.state.update(
+            "r.epd" to state.b("r.epd"), "r.light.temperature" to state.b("r.light.temperature"),
+            "r.landscape" to state.b("r.landscape"),
+            "screen" to "notes", "notes.browse" to false, "notes.active" to id,
+            "notes.list" to state.value("notes.list"), "notes.byBook" to state.value("notes.byBook"),
+        )
+        reader.windowSmallestWidthDp = windowSmallestWidthDp
+        reader.readerForeground = readerForeground
+        reader.onNotificationNeeded = onNotificationNeeded
+        notebookBeside = reader
+        notebookBesideTouched = false
+        state = state.update("notes.pair" to id)
+        // What the second notebook has to say, a file written out or a fault, is said on this screen.
+        notebookPairFollow = viewModelScope.launch {
+            snapshotFlow { reader.state.s("msg") to reader.state.s("exportedFileUri") }.collect { (message, exported) ->
+                if (exported.isNotEmpty()) {
+                    state = state.update(
+                        "exportedFileUri" to exported, "exportedFileName" to reader.state.s("exportedFileName"),
+                        "exportedFileMime" to reader.state.s("exportedFileMime"),
+                    )
+                }
+                if (message.isNotEmpty()) report(message)
+            }
+        }
+        reader.refreshStudyNotebooks(id)
+    }
+
+    /** Closes the second notebook: what was written in it is saved first, and whoever reads next waits for that. */
+    private fun closeNotebookBeside() {
+        val second = notebookBeside ?: return
+        notebookPairFollow?.cancel()
+        notebookPairFollow = null
+        second.scrapbook.pending = null
+        second.scrapbook.cancelDrag()
+        second.scrapbook.finishEditing()
+        second.scrapbook.flush()
+        second.release()
+        write { second.scrapbook.awaitWrites() }
+        // Whoever opens that notebook next reads it only after its last pages are stored.
+        closedNotebook = second.scrapbook
+        notebookBeside = null
+        notebookBesideTouched = false
+        state = state.update("notes.pair" to null)
+        loadNotebookPreviews()
+    }
+
+    /** The second notebook stays, alone, in this reader's place; [then] is done once it is open here. */
+    private fun keepNotebookBeside(then: String?) {
+        val second = notebookBeside ?: return
+        val id = second.scrapbook.notebookId.ifEmpty { second.state.s("notes.active") }
+        closeNotebookBeside()
+        if (id.isEmpty()) return
+        scrapbook.finishEditing()
+        scrapbook.flush()
+        reduce("noteSelect:$id")
+        refreshStudyNotebooks(id)
+        if (then != null) viewModelScope.launch {
+            // The notebook is read from the store first: what comes next is done to it, not to the one that left.
+            notebookRefresh?.join()
+            if (scrapbook.notebookId == id) dispatch(then)
+        }
+    }
+
+    /**
+     * Puts [action] to [reader], one of two notebooks side by side. What is a notebook's own is
+     * done by its own reader; the pen in hand, the settings and how the pages are laid are this
+     * reader's, whichever notebook the menu is open on.
+     */
+    fun dispatchToNotebook(reader: ReadingModel, action: String) {
+        val second = notebookBeside
+        if (second == null) {
+            dispatch(action)
+            return
+        }
+        val firstId = scrapbook.notebookId.ifEmpty { state.s("notes.active") }
+        val secondId = second.scrapbook.notebookId.ifEmpty { second.state.s("notes.active") }
+        when (io.github.zaryob.fumiha.reader.notebookPairRoute(action, reader === second, firstId, secondId)) {
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.Own -> if (reader === second) second.dispatch(action) else dispatch(action)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.First -> dispatch(action)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.EndThenFirst -> {
+                closeNotebookBeside()
+                dispatch(action)
+            }
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.KeepThenFirst -> keepNotebookBeside(action)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.Close ->
+                if (reader === second) closeNotebookBeside() else keepNotebookBeside(null)
+            io.github.zaryob.fumiha.reader.NotebookPairRoute.CloseOther ->
+                if (reader === second) keepNotebookBeside(null) else closeNotebookBeside()
+        }
     }
 
     /** Lets go of the second reader: what it still has to save is handed on, and its book is closed. */
@@ -1710,6 +1862,8 @@ internal class ReadingModel(
             "scrapClose" -> closeScrapbookOverlay()
             "notebookOpen" -> openBookNotebook()
             "noteBeside" -> payload.toIntOrNull()?.let(::openBookBesideNotebook)
+            io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_OPEN -> openNotebookBeside(payload)
+            io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_CLOSE, io.github.zaryob.fumiha.reader.NOTEBOOK_PAIR_LEAVE -> closeNotebookBeside()
             "noteNewPage" -> addNotebookPage()
             "scrapUndo" -> {
                 scrapbook.finishEditing()
@@ -1748,9 +1902,12 @@ internal class ReadingModel(
                 val title = payload.substringAfter(':', "").trim()
                 if (targetId.isNotEmpty() && title.isNotEmpty()) {
                     reduce(action)
+                    // Of two notebooks side by side each keeps its place: a new name opens nothing.
+                    val paired = notebookBeside != null || leader?.notebookBeside === this
+                    val shown = scrapbook.notebookId.takeIf { paired && it.isNotEmpty() } ?: targetId
                     write {
                         repository.renameStudyNotebook(targetId, title)
-                        refreshStudyNotebooks(targetId)
+                        refreshStudyNotebooks(shown)
                     }
                 }
             }
@@ -2054,13 +2211,15 @@ internal class ReadingModel(
         personMove = false
         voiceMove = false
         speechTurn(personMoved = person, voiceMoved = voice)
+        val sheet = epubSheet(shown)
         state = state.update(
             "r.page" to shown,
             "r.progress" to progress,
             "r.canReturn" to trail.canGoBack, "r.canForward" to trail.canGoForward,
-            "r.inkSheet" to epubSheet(shown),
+            "r.inkSheet" to sheet,
         )
-        if (epubScreen?.first != locator) askEpubScreen(document, locator)
+        // A page that could not say which screen it shows is asked again, not taken at its word.
+        if (epubScreen?.first != locator || epubScreen?.second == null) askEpubScreen(document, locator)
         askEpubScreens(document)
         savePosition(locatorJson, progress.coerceAtLeast(1))
         if (state.s("r.split") == "translate" && locatorJson != prevLocatorJson) translateCurrentPage()
@@ -2080,7 +2239,10 @@ internal class ReadingModel(
 
     /** The engine has laid the chapter out: how many screens it holds may have changed. */
     fun onEpubPageChanged(document: EpubDocument) {
-        if (this.document === document) askEpubScreens(document)
+        if (this.document !== document) return
+        askEpubScreens(document)
+        // The chapter was not there to answer when its place was first reported; now it is.
+        if (epubScreen?.second == null) document.current?.let { askEpubScreen(document, it) }
     }
 
     /**
@@ -2109,9 +2271,12 @@ internal class ReadingModel(
     }
 
     /**
-     * The sheet the ink of the screen in view is kept on. A position can take two screens, and each
-     * has its own; until the page has said which one it shows, a sheet that holds nothing stands in.
-     * Ink written before screens were told apart stays where it shows, on every screen of its position.
+     * The sheet the ink of the screen in view is written on. A position can take two screens, and
+     * each has its own; until the page has said which one it shows, a sheet that holds nothing
+     * stands in. Ink written before screens were told apart stays where it shows, on every screen
+     * of its position: a screen that has such ink shows it together with its own, as one joined
+     * sheet, so no stroke is hidden by the way the page was reached. New strokes go to the
+     * screen's own sheet.
      */
     private fun epubSheet(position: Int): Int? {
         val layout = epubLayout ?: return null
@@ -2120,16 +2285,44 @@ internal class ReadingModel(
         val shared = epubInkSheet(layout, position)
         val own = epubInkSheet(layout, position, known.second ?: return shared)
         val id = state.i("r.book")
-        return if (state.list("r.ink.$id:$own").isEmpty() && state.list("r.ink.$id:$shared").isNotEmpty()) shared else own
+        val sharedInk = state.list(inkPath(id, shared))
+        val ownInk = state.list(inkPath(id, own))
+        val joined = inkJoinedSheet(own)
+        val path = inkPath(id, joined)
+        // A joined sheet in use stays in use, with its steps to take back, even once it is empty.
+        if (state.i("r.inkSheet") == joined && splitInkSheets(state.list(path)) == (sharedInk to ownInk)) return joined
+        if (sharedInk.isEmpty()) return own
+        val both = joinInkSheets(sharedInk, ownInk)
+        if (state.list(path) != both) {
+            // The sheets changed while they were not shown together: the old steps are not theirs.
+            inkHistories.remove(path)
+            state = state.update(path to both, "r.inkHistory.$path.undo" to false, "r.inkHistory.$path.redo" to false)
+        }
+        return joined
+    }
+
+    /** Picks the sheet again after the saved ink or the screen in view changed under it. */
+    private fun refreshEpubSheet() {
+        if (document !is EpubDocument) return
+        val sheet = epubSheet(state.i("r.page")) ?: return
+        if (sheet != state.i("r.inkSheet")) state = state.update("r.inkSheet" to sheet)
     }
 
     private fun askEpubScreen(document: EpubDocument, locator: EpubPlace) {
         epubScreenAsk?.cancel()
         val navigator = epubNavigator
         epubScreenAsk = viewModelScope.launch {
-            val screen = navigator?.let {
-                withTimeoutOrNull(EPUB_SCREEN_WAIT_MS) { runCatching { it.evaluateJavascript(EPUB_SCREEN_SCRIPT) }.getOrNull() }
-            }?.trim('"')?.toIntOrNull()?.takeIf { it >= 0 }
+            var screen: Int? = null
+            // A chapter still being loaded has no page to answer; it is asked again until it has.
+            for (attempt in 0 until EPUB_SCREEN_ATTEMPTS) {
+                screen = navigator?.let {
+                    withTimeoutOrNull(EPUB_SCREEN_WAIT_MS) { runCatching { it.evaluateJavascript(EPUB_SCREEN_SCRIPT) }.getOrNull() }
+                }?.trim('"')?.toIntOrNull()?.takeIf { it >= 0 }
+                if (screen != null || this@ReadingModel.document !== document || document.current != locator) break
+                // Meanwhile what is written waits on the sheet that stands in, and goes to the
+                // screen's own once the page has said which one it is.
+                delay(EPUB_SCREEN_RETRY_MS)
+            }
             onEpubScreen(document, locator, screen)
         }
     }
@@ -2144,10 +2337,10 @@ internal class ReadingModel(
         val id = state.i("r.book")
         // What was written before the page answered moves to the sheet it belongs on.
         val waiting = epubInkWaitingSheet(layout, position)
-        val early = state.list("r.ink.$id:$waiting")
+        val early = state.list(inkPath(id, waiting))
         if (early.isNotEmpty() && sheet != waiting) {
-            val all = state.list("r.ink.$id:$sheet") + early
-            state = state.update("r.ink.$id:$sheet" to all, "r.ink.$id:$waiting" to emptyList<Any?>())
+            val all = state.list(inkPath(id, sheet)) + early
+            state = state.update(inkPath(id, sheet) to all, inkPath(id, waiting) to emptyList<Any?>())
             readingBook?.let { book ->
                 persistInk(book, sheet.toString(), all)
                 persistInk(book, waiting.toString(), emptyList())
@@ -2710,7 +2903,7 @@ internal class ReadingModel(
             "r.pdf.column" to 0, "r.pdf.grid" to 1, "r.find" to "", "r.search.status" to "", "r.search.results" to emptyList<ReaderResult>(),
             "r.split" to null, "r.pen.on" to false, "r.pen.tool" to state.penPreset(state.i("r.pen.slot")).tool, "r.inkProjection" to null,
             "r.inkSheet" to null,
-            "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(),
+            "r.ink" to emptyMap<String, String>(), "r.splitInk" to emptyMap<String, String>(), "r.inkJoined" to null,
         )
         // A book opening beside another shares the pen that is already out.
         leader?.let(::takeShared)
@@ -5220,6 +5413,8 @@ internal class ReadingModel(
         for ((path, history) in inkHistories) if (path.startsWith("r.ink.$id:") || path == "r.splitInk.$id") {
             state = state.update("r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo)
         }
+        // The screen in view may now have ink on the sheet its position shares, or no longer have it.
+        if (id == state.i("r.book")) refreshEpubSheet()
     }
 
     fun commitPageStroke(bookId: Int, page: Int, stroke: DemoStroke) {
@@ -5229,8 +5424,10 @@ internal class ReadingModel(
     fun commitPageStrokes(bookId: Int, page: Int, added: List<DemoStroke>) {
         if (added.isEmpty()) return
         val book = readingBook ?: return
-        if (state.i("r.book") != bookId || state.inkSheet() != page) return
-        val path = "r.ink.$bookId:$page"
+        if (state.i("r.book") != bookId) return
+        // The sheet may have changed under the pen while the page stayed; the stroke is not lost for that.
+        val page = state.inkSheetFor(page) ?: return
+        val path = inkPath(bookId, page)
         val before = state.list(path)
         val strokes = before + added.map(DemoStroke::inkFields)
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
@@ -5295,8 +5492,9 @@ internal class ReadingModel(
     ): Boolean {
         if (!state.penScribbleErase() || tool !in scribbleEraseTools || samples.size < 6) return false
         val book = readingBook ?: return false
-        if (state.i("r.book") != bookId || state.inkSheet() != page) return false
-        val path = "r.ink.$bookId:$page"
+        if (state.i("r.book") != bookId) return false
+        val page = state.inkSheetFor(page) ?: return false
+        val path = inkPath(bookId, page)
         val before = state.list(path)
         if (before.isEmpty()) return false
         val erased = findScribbleErasedIndices(parseInkFieldsList(before), samples.map { it.x to it.y })
@@ -5421,7 +5619,7 @@ internal class ReadingModel(
         val book = readingBook ?: return false
         val id = state.i("r.book")
         val page = state.inkSheet()
-        val path = "r.ink.$id:$page"
+        val path = inkPath(id, page)
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
         val before = state.list(path)
         val payload = "page:$mode:${radius.toInt()}:${encodeInkSamples(samples)}"
@@ -5460,7 +5658,7 @@ internal class ReadingModel(
             return
         }
         val slot = if (split) "notebook" else page.toString()
-        val path = if (split) "r.splitInk.$id" else "r.ink.$id:$page"
+        val path = if (split) "r.splitInk.$id" else inkPath(id, page)
         val history = inkHistories.getOrPut(path) { InkEditHistory() }
         val before = state.list(path)
         val next = when (command) {
@@ -5550,9 +5748,34 @@ internal class ReadingModel(
     }
 
     private fun persistInk(book: Book, slot: String, strokes: List<Any?>) {
+        val joined = slot.toIntOrNull()?.takeIf { it < 0 }
+        if (joined != null) {
+            persistJoinedInk(book, joined, strokes)
+            return
+        }
         write {
             val encoded = withContext(Dispatchers.IO) { strokes.takeIf { it.isNotEmpty() }?.let { JSONArray(it).toString() } }
             repository.saveReaderAttachment(book, "ink", slot, encoded)
+        }
+    }
+
+    /**
+     * A joined sheet is not saved itself: its [strokes] go back to the two sheets they came from,
+     * the shared ones to the sheet of the position and the rest to the screen's own. Only a sheet
+     * that changed is written, so ink that was not touched stays on disk as it was.
+     */
+    private fun persistJoinedInk(book: Book, joined: Int, strokes: List<Any?>) {
+        val id = state.i("r.book")
+        val own = -joined
+        val (sharedInk, ownInk) = splitInkSheets(strokes)
+        for ((sheet, ink) in listOf(epubInkSharedSheet(own) to sharedInk, own to ownInk)) {
+            val path = inkPath(id, sheet)
+            // An eraser that cut one stroke wrote the whole list out anew: a sheet whose strokes are the same is left alone.
+            if (sameInk(state.list(path), ink)) continue
+            // The steps taken on this sheet while it was shown alone no longer lead back to what it holds.
+            inkHistories.remove(path)
+            state = state.update(path to ink, "r.inkHistory.$path.undo" to false, "r.inkHistory.$path.redo" to false)
+            persistInk(book, sheet.toString(), ink)
         }
     }
 
@@ -5598,6 +5821,7 @@ internal class ReadingModel(
 
     fun flushReaderEdits() {
         beside?.flushReaderEdits()
+        notebookBeside?.flushReaderEdits()
         flushPosition()
         flushNotebook()
         flushCoverage()
@@ -5925,6 +6149,7 @@ internal class ReadingModel(
             try {
                 lastWrite?.join()
                 scrapbook.awaitWrites()
+                notebookBeside?.scrapbook?.awaitWrites()
                 val settings = epubAppearanceDefaults.keys.mapNotNull { key -> preferences.getString(key, null)?.let { key to it } }.toMap()
                 val settingsAt = preferences.getLong(SETTINGS_CHANGED_AT, 0L)
                 val profile = withContext(Dispatchers.IO) { localSyncProfile() }
@@ -6824,6 +7049,12 @@ internal class ReadingModel(
     override fun onCleared() {
         // What is still to be saved is handed to the scope that outlives this screen.
         flushReaderEdits()
+        // The reader of a second notebook goes with this one.
+        notebookPairFollow?.cancel()
+        notebookBeside?.let { second ->
+            notebookBeside = null
+            second.release()
+        }
         nearbySender?.stop()
         stopSpeech()
         stopSampling()
@@ -6863,6 +7094,13 @@ internal class ReadingModel(
         val byBook = bookNotebooks(owners, lastUsed, notebooks.associate { it.id to it.updatedAt })
             .mapNotNull { (book, notebook) -> uiIds[book]?.let { it.toString() to notebook } }.toMap()
         return list to byBook
+    }
+
+    /** The notebooks as the reader of the page beside has just read them from the store. */
+    private fun takeNotebookList(list: List<Map<String, Any?>>, byBook: Map<String, String>) {
+        if (state.value("notes.list") != list || state.value("notes.byBook") != byBook) {
+            state = state.update("notes.list" to list, "notes.byBook" to byBook)
+        }
     }
 
     private fun refreshStudyNotebooks(preferredId: String? = null, reload: Boolean = false) {
@@ -6917,9 +7155,33 @@ internal class ReadingModel(
                 "notes.template" to (activeNotebook?.template?.id ?: "dot"),
                 "notes.entries" to entryMaps,
             )
-            preferences.edit().putString("notes.lastNotebook", activeId).apply()
+            // The notebook the app opens next time is the first page's, not the one beside it.
+            val pairLeader = leader?.takeIf { it.notebookBeside === this@ReadingModel }
+            if (pairLeader == null) preferences.edit().putString("notes.lastNotebook", activeId).apply()
             activeNotebook?.template?.id?.takeIf(::isCustomTemplateId)?.let(::warmCustomTemplateBitmap)
+            // One notebook is never open on both pages, so two readers never write the same pages:
+            // asked of the first reader, the page beside gives way; asked of the second, it closes.
+            notebookBeside?.takeIf { io.github.zaryob.fumiha.reader.heldByOtherReader(activeId, it.scrapbook.notebookId) }
+                ?.let { closeNotebookBeside() }
+            if (pairLeader != null && io.github.zaryob.fumiha.reader.heldByOtherReader(activeId, pairLeader.scrapbook.notebookId)) {
+                pairLeader.closeNotebookBeside()
+                return@launch
+            }
+            // The other page lists the same notebooks: a new one, a new name.
+            (pairLeader ?: notebookBeside)?.takeNotebookList(notebookMaps, byBook)
+            // A notebook that just left the page beside is read only once what was written there
+            // is stored: opened sooner, its old pages would be read here and saved over the new.
+            closedNotebook?.let { closed ->
+                closedNotebook = null
+                try {
+                    closed.awaitWrites()
+                } catch (_: IllegalStateException) {
+                    // The write failure is already reported; the pages are read as storage has them.
+                }
+            }
             scrapbook.open(activeId, reload)
+            // Pages brought in from outside, by a sync or a restored copy, are read again on the page beside too.
+            if (reload) notebookBeside?.let { second -> second.refreshStudyNotebooks(second.scrapbook.notebookId.ifEmpty { null }, reload = true) }
         }
     }
 

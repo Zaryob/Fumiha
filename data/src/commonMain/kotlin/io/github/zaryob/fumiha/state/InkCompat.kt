@@ -106,3 +106,9 @@ fun parseEpubCircleHighlightStrokes(
     density: Float,
 ): List<DemoStroke> =
     io.github.zaryob.fumiha.ink.parseEpubCircleHighlightStrokes(rawJsResult, projection, color, density)
+
+fun isInkSheetBreak(stroke: Any?): Boolean = io.github.zaryob.fumiha.ink.isInkSheetBreak(stroke)
+
+fun joinInkSheets(shared: List<Any?>, own: List<Any?>): List<Any?> = io.github.zaryob.fumiha.ink.joinInkSheets(shared, own)
+
+fun splitInkSheets(joined: List<Any?>): Pair<List<Any?>, List<Any?>> = io.github.zaryob.fumiha.ink.splitInkSheets(joined)

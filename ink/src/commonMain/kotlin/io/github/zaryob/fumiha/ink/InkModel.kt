@@ -103,6 +103,31 @@ fun parseInkFieldsList(items: List<Any?>): List<DemoStroke> = items.mapNotNull {
 
 fun encodeInkFieldsList(strokes: List<DemoStroke>): List<Map<String, Any>> = strokes.map(DemoStroke::inkFields)
 
+/**
+ * An EPUB screen can show two saved sheets at once: its own, and the one every screen of its
+ * position shared before screens were told apart. While it does, the two are edited as one list,
+ * the shared strokes first, with this mark between them. The mark has no points, so nothing draws
+ * or erases it, and it is never saved: the list is split at it and each part goes back to its sheet.
+ */
+const val INK_SHEET_BREAK = "sheetbreak"
+
+private val inkSheetBreak: Map<String, Any> = DemoStroke(0f, "", "", INK_SHEET_BREAK).inkFields()
+
+fun isInkSheetBreak(stroke: Any?): Boolean = (stroke as? Map<*, *>)?.get("kind") == INK_SHEET_BREAK
+
+/** The strokes of the [shared] sheet and of the screen's [own], as the one list the page shows and edits. */
+fun joinInkSheets(shared: List<Any?>, own: List<Any?>): List<Any?> = shared + inkSheetBreak + own
+
+/**
+ * A joined list back as its shared and its own strokes. A list without the mark was cleared and
+ * written on anew, so all of it is the screen's own.
+ */
+fun splitInkSheets(joined: List<Any?>): Pair<List<Any?>, List<Any?>> {
+    val at = joined.indexOfFirst(::isInkSheetBreak)
+    if (at < 0) return emptyList<Any?>() to joined
+    return joined.take(at) to joined.drop(at + 1).filterNot(::isInkSheetBreak)
+}
+
 fun snapLinearMarkPoints(points: List<Pair<Float, Float>>, tool: String): List<Pair<Float, Float>> {
     if (tool != "underline" && tool != "strike" || points.size < 2) return points
     val start = points.first()

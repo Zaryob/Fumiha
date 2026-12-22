@@ -396,9 +396,13 @@ internal class Reducer(private var state: UiState) {
                     save(uKey, undoStack.dropLast(1))
                     save(rKey, (list(rKey) + listOf(current)).takeLast(30))
                     save(key, prev)
-                } else if (current.isNotEmpty()) {
-                    save(rKey, (list(rKey) + listOf(current)).takeLast(30))
-                    save(key, current.dropLast(1))
+                } else {
+                    // The mark between two sheets shown together is not a stroke to take back.
+                    val last = current.indexOfLast { !isInkSheetBreak(it) }
+                    if (last >= 0) {
+                        save(rKey, (list(rKey) + listOf(current)).takeLast(30))
+                        save(key, current.filterIndexed { index, _ -> index != last })
+                    }
                 }
                 save("r.pen.sub", null)
             }

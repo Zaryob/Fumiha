@@ -224,6 +224,25 @@ fun penExcludedAreas(
     }
 }.values.toList()
 
+/** The number the pen engine knows a notebook's sheet by: the notebook on screen. */
+const val NOTEBOOK_PEN_TARGET = -1
+
+/** The same for the second of two notebooks side by side; a stroke on it is that notebook's alone. */
+const val NOTEBOOK_BESIDE_PEN_TARGET = -3
+
+/**
+ * A notebook's sheet as the pen engine's target: [sheet] is where the sheet lies on screen, which
+ * is both the area written on and the measure its strokes are kept in. Two notebooks side by side
+ * are two targets, [NOTEBOOK_PEN_TARGET] and [NOTEBOOK_BESIDE_PEN_TARGET], each with its own sheet.
+ */
+fun notebookSheetTarget(
+    number: Int, page: Int, sheet: BooxRect, tool: String, shape: String, color: String, colorArgb: Int, widthDp: Float, widthPx: Float,
+): OnyxPenTarget = OnyxPenTarget(
+    number, page,
+    InkProjection(sheet.left.toFloat(), sheet.top.toFloat(), (sheet.right - sheet.left).toFloat(), (sheet.bottom - sheet.top).toFloat()),
+    sheet, tool, shape, color, colorArgb, widthDp, widthPx, false,
+)
+
 /**
  * The areas the pen engine leaves to the app while a notebook is alone on screen and its sheet is
  * written on: the round pen button, the bar it opens and that bar's panel. Nothing else lies over

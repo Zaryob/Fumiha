@@ -120,5 +120,9 @@
     <string name="scrap_menu_pages">Sayfalar</string>
     <string name="scrap_paper">Kâğıt</string>
     <string name="scrap_beside_linked">Bağlı kitap</string>
+    <string name="scrap_beside_notebook">Başka defter</string>
+    <string name="scrap_beside_notebook_search">Defter ara</string>
+    <string name="scrap_beside_no_notebooks">Henüz başka defter yok.</string>
+    <string name="scrap_beside_no_notebook_match">Bu adla defter bulunamadı.</string>
     <string name="scrap_close_notebook">Defteri kapat</string>
 </resources>

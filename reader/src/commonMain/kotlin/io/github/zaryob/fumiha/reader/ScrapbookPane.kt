@@ -132,8 +132,9 @@ import kotlin.math.roundToInt
  * out and no other notebook to switch to, because the window's owner holds this one notebook until
  * it is released. Beside a book the reader draws what lies across both pages, and asks for each
  * part by name: "pen" for the one pen, "menu" and "menuTop" for the notebook's menu, "source" for
- * the book's highlights. [canOpenWindow] adds "Open in a New Window" to the menu where the system
- * makes windows.
+ * the book's highlights. "pair" is one of two notebooks side by side: its sheet and its line only,
+ * with the menu kept in [pairFrame], since [NotebookPair] draws the menu and the one pen across
+ * both. [canOpenWindow] adds "Open in a New Window" to the menu where the system makes windows.
  */
 @Composable
 fun ScrapbookPane(
@@ -143,6 +144,7 @@ fun ScrapbookPane(
     modifier: Modifier,
     dispatch: (String) -> Unit,
     canOpenWindow: Boolean = false,
+    pairFrame: NotebookFrameState? = null,
 ) {
     if (placement == "source") {
         ScrapbookSourcePane(host, state, modifier, dispatch)
@@ -155,7 +157,8 @@ fun ScrapbookPane(
     val penLink = LocalNotebookPen.current
     // A window of its own has no pen to share, so it keeps its menu itself.
     val ownFrame = remember { NotebookFrameState() }
-    val frame = penLink?.frame ?: ownFrame
+    val frame = pairFrame ?: penLink?.frame ?: ownFrame
+    val paired = placement == "pair"
     if (placement == "menu" || placement == "menuTop") {
         if (frame.menu && !state.b("notes.elsewhere")) {
             NotebookMenu(host, state, frame, "split", top = placement == "menuTop", modifier, dispatch, canOpenWindow)
@@ -267,7 +270,7 @@ fun ScrapbookPane(
                 // The bar over the page takes this much of it; the sheet moves down by as much while
                 // the bar is there, so the head of the page is not hidden under it. Beside a book
                 // the reader moves both pages.
-                val underTopBar = if (!besideBook && frame.menu) topBarHeight else 0
+                val underTopBar = if (!besideBook && !paired && frame.menu) topBarHeight else 0
                 Column(Modifier.fillMaxSize().onSizeChanged { paneWidth = it.width }) {
                     val pending = book.pending
                     // A quote waiting to be placed says so over the sheet's head: nothing else is done until it has a place.
@@ -302,8 +305,8 @@ fun ScrapbookPane(
                     ) {
                         if (book.loaded) {
                             ScrapSheet(
-                                book, book.page.template ?: notebookTemplate, dispatch, state, hang = true, frame = false,
-                                fillWidth = besideBook, held = frame.menu,
+                                book, book.page.template ?: notebookTemplate, dispatch, state, frame = false,
+                                held = frame.menu,
                                 onMenu = pageTouch,
                             )
                         } else Text(stringResource(Res.string.scrap_loading), Modifier.padding(24.dp), color = InkSecondary)
@@ -395,17 +398,144 @@ fun ScrapbookPane(
                         }
                     }
                 }
-                // Alone on screen the notebook draws its own pen; beside a book the reader places the one pen.
-                if (!besideBook && !frame.menu && book.pending == null) {
+                // Alone on screen the notebook draws its own pen; beside a book the reader places the one pen,
+                // and beside another notebook the two share the one drawn across both.
+                if (!besideBook && !paired && !frame.menu && book.pending == null) {
                     NotebookPagePen(host, state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), dispatch, beside = false)
                 }
             }
         }
         // Alone on screen the notebook draws its own menu over its page.
-        if (!besideBook && frame.menu) {
+        if (!besideBook && !paired && frame.menu) {
             NotebookMenu(host, state, frame, placement, top = true,
                 Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, dispatch, canOpenWindow)
             NotebookMenu(host, state, frame, placement, top = false, Modifier.align(Alignment.BottomCenter), dispatch, canOpenWindow)
+        }
+    }
+}
+
+/** One of two notebooks side by side: its reader, the state its page is drawn from, and where what is asked on it goes. */
+class NotebookSide(val host: NotebookHost, val state: UiState, val dispatch: (String) -> Unit)
+
+/**
+ * Two notebooks side by side, as two books are: each on its own page with its own line under it,
+ * one thin divider between them, and across both the menu of the notebook touched last and the one
+ * pen, which writes on whichever sheet it touches. [secondFront] says the second was touched last;
+ * [onTouched] tells which one is touched. How the pages are laid is read from the first one's state.
+ */
+@Composable
+fun NotebookPair(
+    first: NotebookSide,
+    second: NotebookSide,
+    secondFront: Boolean,
+    onTouched: (second: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sides = listOf(first, second)
+    val frames = remember(first.host, second.host) { listOf(NotebookFrameState(), NotebookFrameState()) }
+    val front = if (secondFront) 1 else 0
+    val frontSide = sides[front]
+    val frontFrame = frames[front]
+    val inHand = frontSide.host.scrapbook
+    val other = sides[1 - front].host.scrapbook
+    val touched by rememberUpdatedState(onTouched)
+    // One menu on screen: the notebook left behind closes its own, and lets go of what was picked on it.
+    LaunchedEffect(front) {
+        frames[1 - front].close()
+        if (other.selection.isNotEmpty()) other.selection = emptySet()
+    }
+    frames.forEachIndexed { index, frame ->
+        LaunchedEffect(frame, frame.menu) { if (frame.menu) touched(index == 1) }
+    }
+    // One pen for both sheets: the tool taken on one is in hand on the other, and the bar is open for both.
+    LaunchedEffect(inHand, other, inHand.mode, inHand.penBarOpen) {
+        if (other.mode != inHand.mode) {
+            other.finishEditing()
+            other.selection = emptySet()
+            other.mode = inHand.mode
+        }
+        if (other.penBarOpen != inHand.penBarOpen) other.penBarOpen = inHand.penBarOpen
+    }
+    // The sheet the pen wrote on last, where taking a step back starts. The pen engine of an e-ink
+    // device writes without a touch the page could see, so the sheets' own count is watched too.
+    var written by remember(first.host, second.host) { mutableStateOf(-1) }
+    sides.forEachIndexed { index, side ->
+        val touches = side.host.scrapbook.penTouches
+        val seen = remember(side.host) { intArrayOf(touches) }
+        LaunchedEffect(touches) {
+            if (touches != seen[0]) {
+                seen[0] = touches
+                written = index
+                touched(index == 1)
+            }
+        }
+    }
+    val state = first.state
+    val sideBySide = state.s("r.splitStyle") == "h" && !pagesStackOnly()
+    val stop = splitStopOf(state.s("r.splitRatio"))
+    var dragShare by remember { mutableStateOf<Float?>(null) }
+    var topBarHeight by remember { mutableStateOf(0) }
+    val menu = frontFrame.menu && !frontSide.state.b("notes.elsewhere")
+    val corner = roundCornerRoom()
+    Box(modifier.background(Paper).clipToBounds().testTag("notebook-pair")) {
+        SplitPanes(
+            bookFirst = !state.b("r.splitSwap"),
+            bookShare = stop.bookShare,
+            draggedShare = dragShare,
+            onDragShare = { dragShare = it },
+            onStop = { next ->
+                dragShare = null
+                first.dispatch("set:r.splitRatio:${next.storedValue}")
+            },
+            // The bar over the pages takes this much of them; both move down by as much while it is there.
+            modifier = Modifier.offset { IntOffset(0, if (menu) topBarHeight else 0) },
+            stacked = !sideBySide,
+            onClose = {
+                dragShare = null
+                first.dispatch(NOTEBOOK_PAIR_CLOSE)
+            },
+        ) { _, firstSurface, secondSurface ->
+            sides.forEachIndexed { index, side ->
+                androidx.compose.runtime.key(index) {
+                    ScrapbookPane(
+                        side.host, side.state, "pair",
+                        (if (index == 0) firstSurface else secondSurface)
+                            // Whatever is touched on a page makes its notebook the one the menu and the bar belong to.
+                            .pointerInput(index) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.any { it.pressed && !it.previousPressed }) touched(index == 1)
+                                    }
+                                }
+                            }
+                            .testTag(if (index == 0) "notebook-pair-first" else "notebook-pair-second"),
+                        side.dispatch, pairFrame = frames[index],
+                    )
+                }
+            }
+        }
+        if (menu) {
+            NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = true,
+                Modifier.align(Alignment.TopCenter).onSizeChanged { topBarHeight = it.height }, frontSide.dispatch, canOpenWindow = false)
+            NotebookMenu(frontSide.host, frontSide.state, frontFrame, "pair", top = false,
+                Modifier.align(Alignment.BottomCenter), frontSide.dispatch, canOpenWindow = false)
+        } else if (inHand.pending == null && other.pending == null && frames.none { it.asked.isNotEmpty() }) {
+            val books = sides.map { it.host.scrapbook }
+            val undoOn = notebookPairStepTarget(written, front, books.map { it.canUndo })
+            val redoOn = notebookPairStepTarget(written, front, books.map { it.canRedo })
+            // A step back goes to the sheet written on last, and on to the other when that one has none left.
+            val inOrder: (String) -> Unit = { action ->
+                when (action) {
+                    "scrapUndo" -> undoOn?.let { sides[it].dispatch(action) }
+                    "scrapRedo" -> redoOn?.let { sides[it].dispatch(action) }
+                    else -> frontSide.dispatch(action)
+                }
+            }
+            NotebookPagePen(
+                frontSide.host, frontSide.state, Modifier.fillMaxSize().padding(bottom = NotebookStatusHeight + corner), inOrder,
+                beside = false, pairUndo = undoOn != null, pairRedo = redoOn != null,
+            )
         }
     }
 }
@@ -432,7 +562,12 @@ private fun ScrapbookSourcePane(host: NotebookHost, state: UiState, modifier: Mo
  * pens after them write on the notebook and, where a book stands [beside] it, on the book alike.
  */
 @Composable
-private fun NotebookPagePen(host: NotebookHost, state: UiState, modifier: Modifier, dispatch: (String) -> Unit, beside: Boolean) {
+private fun NotebookPagePen(
+    host: NotebookHost, state: UiState, modifier: Modifier, dispatch: (String) -> Unit, beside: Boolean,
+    /** Beside another notebook the steps back and again reach both: whether either has one. */
+    pairUndo: Boolean? = null,
+    pairRedo: Boolean? = null,
+) {
     val book = host.scrapbook
     if (!book.loaded || state.b("notes.elsewhere")) return
     // Alone, the notebook has no page under it to undo on.
@@ -466,7 +601,7 @@ private fun NotebookPagePen(host: NotebookHost, state: UiState, modifier: Modifi
         }
         if (!book.penBarOpen) return@BoxWithConstraints
         // Undo and redo go through the strokes in the order they were made, whichever page they are on.
-        val pageInkPath = "r.ink.${state.i("r.book")}:${state.inkSheet()}"
+        val pageInkPath = io.github.zaryob.fumiha.state.inkPath(state.i("r.book"), state.inkSheet())
         val pageCanUndo = if (state.catalog != null) state.b("r.inkHistory.$pageInkPath.undo") else state.canUndoInk() || state.ink().isNotEmpty()
         val pageCanRedo = if (state.catalog != null) state.b("r.inkHistory.$pageInkPath.redo") else state.canRedoInk()
         val undoOn = penLink?.undoSurface(pageCanUndo, book.canUndo)
@@ -487,9 +622,9 @@ private fun NotebookPagePen(host: NotebookHost, state: UiState, modifier: Modifi
         CompositionLocalProvider(LocalDispatch provides inOrder) {
             NotePenBar(
                 state, vertical = !phone,
-                canUndo = if (penLink != null) undoOn != null else book.canUndo,
+                canUndo = pairUndo ?: if (penLink != null) undoOn != null else book.canUndo,
                 undoAction = sharedUndoAction(undoOn),
-                canRedo = if (penLink != null) redoOn != null else book.canRedo,
+                canRedo = pairRedo ?: if (penLink != null) redoOn != null else book.canRedo,
                 redoAction = sharedRedoAction(redoOn),
                 hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
                 modifier = place.padding(horizontal = 8.dp, vertical = if (phone) 8.dp else 0.dp),
@@ -782,11 +917,9 @@ fun BarButton(
 /** The sheet itself, scaled to fit; everything on it is positioned in sheet units. */
 @Composable
 private fun ScrapSheet(
-    book: ScrapbookController, template: String, dispatch: (String) -> Unit, state: UiState, hang: Boolean = false,
+    book: ScrapbookController, template: String, dispatch: (String) -> Unit, state: UiState,
     /** The line around the sheet; beside a book the sheet is the page itself and has none. */
     frame: Boolean = true,
-    /** The sheet takes the pane's whole width, as a page does, and scrolls when it is taller than the pane. */
-    fillWidth: Boolean = false,
     /** The menu is open over the page: nothing is written or moved, and a touch shuts the menu. */
     held: Boolean = false,
     /** A touch on the page that neither writes nor picks anything opens the menu, or shuts it. */
@@ -796,7 +929,8 @@ private fun ScrapSheet(
     // that the pen has just written in the notebook.
     val penLink = LocalNotebookPen.current
     var boxTop by remember { mutableStateOf(0f) }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = if (hang) Alignment.TopCenter else Alignment.Center) {
+    // The sheet lies in its place as a book's page does: fitted, and in the middle of what is left over.
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { boxTop = it.boundsInWindow().top }, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
         val sheetUnitsWide = book.page.width
         val sheetUnitsHigh = book.page.height
@@ -804,7 +938,7 @@ private fun ScrapSheet(
         val heightScale = with(density) { maxHeight.toPx() / sheetUnitsHigh }
         // A short, wide pane (the notebook under a book) would shrink the page to a stamp; there the
         // page takes the width and scrolls instead.
-        val scale = if (fillWidth || heightScale < widthScale * SHEET_SCROLL_RATIO) widthScale else min(widthScale, heightScale)
+        val scale = if (heightScale < widthScale * SHEET_SCROLL_RATIO) widthScale else min(widthScale, heightScale)
         if (scale <= 0f) return@BoxWithConstraints
         val tall = with(density) { sheetUnitsHigh * scale > maxHeight.toPx() + 1f }
         val sheetWidth = with(density) { (sheetUnitsWide * scale).toDp() }
@@ -825,7 +959,7 @@ private fun ScrapSheet(
         val keyboard = WindowInsets.ime.getBottom(density)
         val windowHeight = windowHeightPx()
         val editingItem = book.editing?.let { id -> page.items.firstOrNull { it.id == id } }
-        val sheetTop = if (tall || hang) 0f else with(density) { (maxHeight.toPx() - sheetUnitsHigh * scale) / 2f }
+        val sheetTop = if (tall) 0f else with(density) { (maxHeight.toPx() - sheetUnitsHigh * scale) / 2f }
         val lift = if (keyboard > 0 && editingItem != null && windowHeight > 0) {
             val itemBottom = boxTop + sheetTop + (editingItem.y + editingItem.h) * scale + with(density) { 24.dp.toPx() }
             (itemBottom - (windowHeight - keyboard)).coerceAtLeast(0f)
@@ -1027,10 +1161,16 @@ private fun ScrapSheet(
                 }
             }
         }
-        // Where the page's place is taller than the page, a line marks the sheet's foot; what lies
-        // under it is the plain ground the sheet rests on, not paper to write on.
-        if (hang && !tall && maxHeight - sheetHeight > 8.dp) {
-            Box(Modifier.offset(y = sheetHeight).size(sheetWidth, 1.dp).background(Ink.copy(alpha = 0.35f)).testTag("scrapbook-sheet-foot"))
+        // Where the page's place is taller than the page, a line marks the sheet's head and its
+        // foot; what lies beyond them is the plain ground the sheet rests on, not paper to write on.
+        if (!frame && !tall && maxHeight - sheetHeight > 8.dp) {
+            val edge = Ink.copy(alpha = 0.35f)
+            Box(
+                Modifier.graphicsLayer { translationY = -lift }.size(sheetWidth, sheetHeight).drawBehind {
+                    drawLine(edge, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                    drawLine(edge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                }.testTag("scrapbook-sheet-foot"),
+            )
         }
     }
 }

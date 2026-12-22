@@ -2239,12 +2239,14 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
 
         case "ink", "inksplit", "inkFill", "inkTextCommit", "eraseink", "erasesplit",
              "eraseInkBatch", "eraseInkAt", "undo", "redo", "clearink":
-            if let book = bookById[activeBookUiId], let slot = controller.editInk(action: action) {
-                do {
-                    let strokes = controller.currentState().ink(split: false)
-                    try store.saveInk(strokes, book: book, slot: slot)
-                } catch {
-                    showMessage(error.localizedDescription)
+            if let book = bookById[activeBookUiId] {
+                // A screen that shows two sheets together saves each one that the action changed.
+                for slot in controller.editInk(action: action) {
+                    do {
+                        try store.saveInk(controller.sheetInk(sheet: slot), book: book, slot: slot)
+                    } catch {
+                        showMessage(error.localizedDescription)
+                    }
                 }
             }
             return true

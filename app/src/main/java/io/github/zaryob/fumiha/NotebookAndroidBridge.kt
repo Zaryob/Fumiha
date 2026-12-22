@@ -132,6 +132,30 @@ internal fun ScrapbookPane(
     io.github.zaryob.fumiha.reader.ScrapbookPane(host, state, placement, modifier, dispatch)
 }
 
+/**
+ * Two notebooks side by side, each drawn from its own reader: [first] holds the one the screen
+ * opened with and how the pages are laid, [second] the one beside it. What is asked on either goes
+ * through [dispatchOn] with the reader it was asked on.
+ */
+@Composable
+internal fun NotebookPairPane(
+    first: ReadingModel,
+    second: ReadingModel,
+    modifier: Modifier,
+    dispatchOn: (ReadingModel, String) -> Unit,
+) {
+    val pickCustomFile = LocalPickCustomTemplateFile.current
+    val firstHost = remember(first, pickCustomFile) { ReadingModelNotebookHost(first, pickCustomFile) }
+    val secondHost = remember(second, pickCustomFile) { ReadingModelNotebookHost(second, pickCustomFile) }
+    io.github.zaryob.fumiha.reader.NotebookPair(
+        io.github.zaryob.fumiha.reader.NotebookSide(firstHost, first.notebookFirstState()) { action -> dispatchOn(first, action) },
+        io.github.zaryob.fumiha.reader.NotebookSide(secondHost, first.notebookPairState()) { action -> dispatchOn(second, action) },
+        secondFront = first.notebookFront === second,
+        onTouched = { onSecond -> first.notebookTouched(if (onSecond) second else first) },
+        modifier = modifier,
+    )
+}
+
 private class ReadingModelNotebookHost(
     private val model: ReadingModel,
     private val pickCustomFile: (((String) -> Unit) -> Unit)?,

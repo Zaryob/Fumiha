@@ -289,8 +289,8 @@ internal fun PenBar(
 ) {
     val live = state.catalog != null
     val book = state.i("r.book")
-    val inkPath = "r.ink.$book:${state.inkSheet()}"
-    val hasInk = state.ink().isNotEmpty()
+    val inkPath = io.github.zaryob.fumiha.state.inkPath(book, state.inkSheet())
+    val hasInk = state.hasInk()
     val pageUndo = if (live) state.b("r.inkHistory.$inkPath.undo") else (state.canUndoInk() || hasInk)
     val pageRedo = if (live) state.b("r.inkHistory.$inkPath.redo") else state.canRedoInk()
     // With a page of a book beside this one the pen writes on both. Undo starts from the page

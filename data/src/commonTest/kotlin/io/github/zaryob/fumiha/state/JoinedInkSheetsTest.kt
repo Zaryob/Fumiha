@@ -1,0 +1,147 @@
+package io.github.zaryob.fumiha.state
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** An EPUB screen that shows its own sheet and the one its position shared, as one list. */
+class JoinedInkSheetsTest {
+    private val layout = epubInkLayout("fontSize=1.0|900x2400")
+    private val shared = epubInkSheet(layout, 12)
+    private val own = epubInkSheet(layout, 12, screen = 0)
+    private val joined = inkJoinedSheet(own)
+
+    private fun stroke(pts: String) = DemoStroke(3f, "#1E1D1B", pts, "pen").inkFields()
+
+    private val sharedInk = listOf(stroke("100,100 300,100"), stroke("100,200 300,200"))
+    private val ownInk = listOf(stroke("100,600 300,600"))
+
+    /** The screen as the reader holds it once it has put the two sheets together. */
+    private fun reading() = initialCatalogState().update(
+        "r.book" to 3, "r.epub" to true, "r.page" to 12,
+        inkPath(3, shared) to sharedInk, inkPath(3, own) to ownInk,
+        inkPath(3, joined) to joinInkSheets(sharedInk, ownInk), "r.inkSheet" to joined,
+    )
+
+    private fun UiState.sheets() = splitInkSheets(list(inkPath(3, joined)))
+
+    @Test fun aJoinedSheetIsNeitherSavedNorListed() {
+        assertTrue(joined < 0)
+        assertEquals(12, inkSheetPage(joined))
+        assertEquals("r.inkJoined.3:$own", inkPath(3, joined))
+        assertEquals("r.ink.3:$own", inkPath(3, own))
+        // The saved sheets are the only ones under the key lists and exports read.
+        val listed = (reading().value("r.ink") as Map<*, *>).keys.map(Any?::toString).filter { it.startsWith("3:") }
+        assertEquals(setOf("3:$shared", "3:$own"), listed.toSet())
+    }
+
+    @Test fun bothSheetsShowTogetherAndSplitBackUnchanged() {
+        val state = reading()
+        assertEquals(joined, state.inkSheet())
+        assertEquals(sharedInk + ownInk, state.list(inkPath(3, joined)).filterNot(::isInkSheetBreak))
+        assertEquals(3, state.ink().count { it.pts.isNotEmpty() })
+        assertEquals(sharedInk to ownInk, state.sheets())
+        assertEquals(emptyList<Any?>() to ownInk, splitInkSheets(ownInk))
+    }
+
+    @Test fun aNewStrokeGoesToTheScreensOwnSheet() {
+        val written = reading().reduce("ink:3:#1E1D1B:500,500 600,600:pen")
+        val (onShared, onOwn) = written.sheets()
+        assertEquals(sharedInk, onShared)
+        assertEquals(2, onOwn.size)
+        assertEquals(ownInk.single(), onOwn.first())
+    }
+
+    @Test fun erasingTakesAStrokeFromTheSheetItIsSavedOn() {
+        val state = reading()
+        // By its place in the list the page shows: the first two are the shared sheet's.
+        val first = state.reduce("eraseInkBatch:page:0")
+        assertEquals(sharedInk.drop(1) to ownInk, first.sheets())
+        // The own stroke lies after the mark between the sheets.
+        val last = state.reduce("eraseInkBatch:page:3")
+        assertEquals(sharedInk to emptyList<Any?>(), last.sheets())
+        // The stroke eraser, by where it rubs.
+        val rubbed = state.reduce("eraseInkAt:page:stroke:18:200,200")
+        assertEquals(sharedInk.take(1) to ownInk, rubbed.sheets())
+        // The partial eraser cuts a shared stroke in two; both pieces stay on the shared sheet.
+        val cut = state.reduce("eraseInkAt:page:partial:18:200,100")
+        val (onShared, onOwn) = cut.sheets()
+        assertEquals(3, onShared.size)
+        assertEquals(1, onOwn.size)
+        assertEquals("100,600 300,600", (onOwn.single() as Map<*, *>)["pts"])
+    }
+
+    @Test fun undoAndRedoPutEachStrokeBackOnItsSheet() {
+        val state = reading()
+        val erased = state.reduce("eraseInkBatch:page:0,3")
+        assertEquals(sharedInk.drop(1) to emptyList<Any?>(), erased.sheets())
+        val undone = erased.reduce("undo:page")
+        assertEquals(sharedInk to ownInk, undone.sheets())
+        assertEquals(erased.sheets(), undone.reduce("redo:page").sheets())
+        // Clearing the page empties both sheets, and taking that back fills both again.
+        val cleared = state.reduce("clearink:page")
+        assertEquals(emptyList<Any?>() to emptyList<Any?>(), cleared.sheets())
+        assertEquals(sharedInk to ownInk, cleared.reduce("undo:page").sheets())
+        // What is written on a cleared page is the screen's own.
+        val rewritten = cleared.reduce("ink:3:#1E1D1B:500,500 600,600:pen")
+        assertEquals(0, rewritten.sheets().first.size)
+        assertEquals(1, rewritten.sheets().second.size)
+    }
+
+    @Test fun undoWithNoStepTakesTheLastStrokeNotTheMarkBetweenTheSheets() {
+        val state = initialCatalogState().update(
+            "r.book" to 3, "r.epub" to true, "r.page" to 12,
+            inkPath(3, joined) to joinInkSheets(sharedInk, emptyList()), "r.inkSheet" to joined,
+        )
+        val undone = state.reduce("undo:page")
+        assertEquals(sharedInk.take(1) to emptyList<Any?>(), undone.sheets())
+    }
+
+    @Test fun theSharedSheetIsKnownFromTheScreensOwnNumber() {
+        assertEquals(shared, epubInkSharedSheet(own))
+        assertEquals(shared, epubInkSharedSheet(epubInkSheet(layout, 12, screen = 7)))
+        assertEquals(epubInkSheet(199, 99_999), epubInkSharedSheet(epubInkSheet(199, 99_999, screen = 96)))
+    }
+
+    @Test fun aStrokeInFlightFollowsTheSheetWhenThePageStayed() {
+        val waiting = epubInkWaitingSheet(layout, 12)
+        val state = reading()
+        // The pen came down before the page said which screen it is, or before the sheets were joined.
+        assertEquals(joined, state.inkSheetFor(waiting))
+        assertEquals(joined, state.inkSheetFor(own))
+        assertEquals(joined, state.inkSheetFor(joined))
+        // Another position, or the same one laid out differently, is another page: the stroke is not put there.
+        assertEquals(null, state.inkSheetFor(epubInkSheet(layout, 13, screen = 0)))
+        assertEquals(null, state.inkSheetFor(epubInkSheet(layout + 1, 12, screen = 0)))
+        // A PDF page is only ever itself.
+        val pdf = initialCatalogState().update("r.book" to 3, "r.page" to 7)
+        assertEquals(7, pdf.inkSheetFor(7))
+        assertEquals(null, pdf.inkSheetFor(8))
+    }
+
+    @Test fun theMarkBetweenTheSheetsIsNotInk() {
+        val empty = initialCatalogState().update(
+            "r.book" to 3, "r.epub" to true, "r.page" to 12,
+            inkPath(3, joined) to joinInkSheets(emptyList(), emptyList()), "r.inkSheet" to joined,
+        )
+        assertTrue(!empty.hasInk())
+        assertTrue(reading().hasInk())
+    }
+
+    @Test fun aSheetWrittenOutAnewWithTheSameStrokesIsTheSameInk() {
+        // As read from storage, numbers are doubles and nothing more is kept than was saved.
+        val stored = listOf(mapOf("w" to 3.0, "c" to "#1E1D1B", "pts" to "100,100 300,100", "kind" to "pen"))
+        val rewritten = listOf(DemoStroke(3f, "#1E1D1B", "100,100 300,100", "pen").inkFields())
+        assertTrue(stored != rewritten)
+        assertTrue(sameInk(stored, rewritten))
+        assertTrue(!sameInk(stored, emptyList()))
+        // The partial eraser on a joined page leaves the sheet it did not touch the same ink.
+        val state = initialCatalogState().update(
+            "r.book" to 3, "r.epub" to true, "r.page" to 12,
+            inkPath(3, joined) to joinInkSheets(stored, ownInk), "r.inkSheet" to joined,
+        )
+        val cut = state.reduce("eraseInkAt:page:partial:18:200,600")
+        assertTrue(sameInk(stored, cut.sheets().first))
+        assertTrue(!sameInk(ownInk, cut.sheets().second))
+    }
+}

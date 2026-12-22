@@ -107,7 +107,29 @@ fun epubInkWaitingSheet(layout: Int, position: Int): Int =
     layout * EPUB_INK_LAYOUT_STRIDE + (EPUB_INK_TURNS + 1) * EPUB_INK_TURN_STRIDE + position.coerceIn(1, EPUB_INK_TURN_STRIDE - 1)
 
 /** The page, or the EPUB position, an ink sheet is shown under in lists and exports. */
-fun inkSheetPage(sheet: Int): Int = sheet % EPUB_INK_LAYOUT_STRIDE % EPUB_INK_TURN_STRIDE
+fun inkSheetPage(sheet: Int): Int = kotlin.math.abs(sheet) % EPUB_INK_LAYOUT_STRIDE % EPUB_INK_TURN_STRIDE
+
+/**
+ * The number an EPUB screen writes under while it shows its [own] sheet together with the one its
+ * position shared: the own sheet's number with a minus sign. Nothing is saved under it. Its
+ * strokes are the two sheets joined (see [io.github.zaryob.fumiha.ink.joinInkSheets]), kept apart
+ * from the saved sheets so that lists and exports never meet a stroke twice.
+ */
+fun inkJoinedSheet(own: Int): Int = -own
+
+/**
+ * The sheet every screen of its position shared, for the screen whose [own] sheet this is: the
+ * same layout and position with no turn. It is worked out from the number, so a joined sheet
+ * always knows where its shared strokes are saved.
+ */
+fun epubInkSharedSheet(own: Int): Int = own / EPUB_INK_LAYOUT_STRIDE * EPUB_INK_LAYOUT_STRIDE + inkSheetPage(own)
+
+/** Whether two saved lists hold the same strokes, however their numbers are written. */
+fun sameInk(one: List<Any?>, other: List<Any?>): Boolean =
+    one == other || io.github.zaryob.fumiha.ink.parseInkFieldsList(one) == io.github.zaryob.fumiha.ink.parseInkFieldsList(other)
+
+/** Where the strokes of [sheet] of [book] are kept while the book is open. */
+fun inkPath(book: Int, sheet: Int): String = if (sheet < 0) "r.inkJoined.$book:${-sheet}" else "r.ink.$book:$sheet"
 
 internal data class Fixture(
     val initial: Map<String, Any?>,
@@ -163,15 +185,31 @@ data class UiState internal constructor(
      */
     fun inkSheet(): Int = if (b("r.epub")) {
         // A sheet of another position is left from before a chapter turn and is not this page's.
-        i("r.inkSheet").takeIf { it > 0 && inkSheetPage(it) == i("r.page") } ?: i("r.page")
+        i("r.inkSheet").takeIf { it != 0 && inkSheetPage(it) == i("r.page") } ?: i("r.page")
     } else {
         i("r.page")
     }
 
+    /**
+     * The sheet a stroke aimed at [aimed] is written on now. An EPUB screen's sheet can change
+     * under the pen while the page stays (the page says which screen it is, or saved ink arrives):
+     * the stroke then goes to the sheet in view. Null when the page itself moved away.
+     */
+    fun inkSheetFor(aimed: Int): Int? {
+        val current = inkSheet()
+        if (current == aimed) return current
+        val samePage = b("r.epub") && inkSheetPage(current) == inkSheetPage(aimed) &&
+            kotlin.math.abs(current) / EPUB_INK_LAYOUT_STRIDE == kotlin.math.abs(aimed) / EPUB_INK_LAYOUT_STRIDE
+        return current.takeIf { samePage }
+    }
+
+    /** Whether the page in view has any handwriting; the mark between two joined sheets is none. */
+    fun hasInk(): Boolean = list(inkKey()).any { !isInkSheetBreak(it) }
+
     internal fun inkKey(split: Boolean = false) = if (split) {
         "r.splitInk.${i("r.book")}"
     } else {
-        "r.ink.${i("r.book")}:${inkSheet()}"
+        inkPath(i("r.book"), inkSheet())
     }
 
     fun undoKey(split: Boolean = false) = if (split) {
@@ -192,7 +230,7 @@ data class UiState internal constructor(
 
     fun ink(split: Boolean = false) = inkStrokes(list(inkKey(split)))
 
-    fun pageInk(page: Int) = inkStrokes(list("r.ink.${i("r.book")}:$page"))
+    fun pageInk(page: Int) = inkStrokes(list(inkPath(i("r.book"), page)))
 
     private fun inkStrokes(strokes: List<Any?>) = strokes.mapNotNull { stroke ->
         (stroke as? Map<*, *>)?.let {

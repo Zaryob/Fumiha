@@ -332,11 +332,18 @@ class ReadingActivity : FragmentActivity() {
     private val inkPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         model.finishInkPdfExport(uri)
     }
+    /** The reader whose notebook is being written out to a file: of two notebooks side by side, the one asked. */
+    private var studyExportReader: ReadingModel? = null
+    private fun finishStudyExport(uri: android.net.Uri?) {
+        val reader = studyExportReader?.takeIf { it === primary.notebookBeside } ?: primary
+        studyExportReader = null
+        reader.finishStudyExport(uri)
+    }
     private val studyExportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
-        primary.finishStudyExport(uri)
+        finishStudyExport(uri)
     }
     private val studyPdfPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        primary.finishStudyExport(uri)
+        finishStudyExport(uri)
     }
     private val backupDestination = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) primary.backup(uri, restore = false)
@@ -576,7 +583,11 @@ class ReadingActivity : FragmentActivity() {
                     },
                     LocalNotebookPane provides { modifier, placement ->
                         val reader = notebookReader
-                        ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
+                        val besideNotebook = primary.notebookBeside
+                        // Two notebooks side by side are drawn each from its own reader.
+                        if (placement == "full" && besideNotebook != null) {
+                            NotebookPairPane(primary, besideNotebook, modifier, ::dispatchOnNotebook)
+                        } else ScrapbookPane(reader, reader.state, placement, modifier, ::dispatch)
                     },
                     LocalNativeStylusInput provides nativeStylusActive,
                     io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides (booxDisplay != null),
@@ -605,7 +616,12 @@ class ReadingActivity : FragmentActivity() {
                     // One padding for both: two that follow each other's insets kept each other busy without end.
                     val edges = if (clearOfBars) WindowInsets.displayCutout.union(WindowInsets.systemBars) else WindowInsets.displayCutout
                     Box(Modifier.fillMaxSize().background(aroundCamera).padding(edges.asPaddingValues()).background(Paper)) {
-                        val penSheet = notebookReader.scrapbook.penSheet
+                        // Of two notebooks side by side each sheet is the pen's: the one input writes on both.
+                        val pairReader = primary.notebookBeside?.takeIf { state.s("screen") == "notes" }
+                        val pairSheet = pairReader?.scrapbook?.penSheet
+                        val ownSheet = notebookReader.scrapbook.penSheet
+                        val penSheet = ownSheet ?: pairSheet
+                        val penNotebook = if (ownSheet != null) notebookReader.scrapbook else pairReader?.scrapbook
                         // A notebook stands beside the book: the one raw input belongs to both, so
                         // the notebook's session is given the page too, not just its own sheet.
                         val notebookBeside = io.github.zaryob.fumiha.reader.notebookBesideBook(
@@ -614,10 +630,12 @@ class ReadingActivity : FragmentActivity() {
                         val penModal = model.bookMap != null || model.pdfText != null || model.pdfOcr != null || calibre.visible
                         // The pen engine draws on one surface at a time. Beside a book with its pen
                         // picked, the notebook's sheet has it, even if the book's own pen was out.
-                        if (booxDisplay != null && penSheet != null && (!state.b("r.pen.on") || notebookPenLink.penPicked) &&
-                            state.s("r.tool.mode").isEmpty()) {
+                        if (booxDisplay != null && penSheet != null && penNotebook != null &&
+                            (!state.b("r.pen.on") || notebookPenLink.penPicked) && state.s("r.tool.mode").isEmpty()) {
                             NotebookPenHost(
-                                booxDisplay!!, penSheet,
+                                booxDisplay!!, penNotebook, penSheet,
+                                besideNotebook = pairReader?.scrapbook?.takeIf { ownSheet != null && pairSheet != null },
+                                besideSheet = pairSheet?.takeIf { ownSheet != null },
                                 // Beside the book both surfaces' bars are the engine's to leave free;
                                 // alone, the notebook keeps its pen button and the bar that opens from it.
                                 // The notebook's own pane is one of them for the page's pen; here it is
@@ -634,8 +652,11 @@ class ReadingActivity : FragmentActivity() {
                                     penEngineActive = available
                                 },
                             )
-                        } else if (notebookReader.scrapbook.nativePen) {
-                            androidx.compose.runtime.SideEffect { notebookReader.scrapbook.nativePen = false }
+                        } else if (notebookReader.scrapbook.nativePen || pairReader?.scrapbook?.nativePen == true) {
+                            androidx.compose.runtime.SideEffect {
+                                notebookReader.scrapbook.nativePen = false
+                                pairReader?.scrapbook?.nativePen = false
+                            }
                         }
                         val livePadBounds = liveNotePad.bounds
                         // The pad in front: the live note's, or a highlight's note card over it.
@@ -1259,11 +1280,12 @@ class ReadingActivity : FragmentActivity() {
                     model.report(getString(R.string.tools_notes_export_error))
                 }
             }
-            action == "exportStudyNote" -> primary.beginStudyExport()?.let { filename ->
+            // Of two notebooks side by side, the one the menu is open on is written out.
+            action == "exportStudyNote" -> primary.notebookFront.also { studyExportReader = it }.beginStudyExport()?.let { filename ->
                 try {
                     (if (filename.endsWith(".pdf")) studyPdfPicker else studyExportPicker).launch(filename)
                 } catch (_: ActivityNotFoundException) {
-                    primary.finishStudyExport(null)
+                    finishStudyExport(null)
                     model.report(getString(R.string.tools_study_export_error))
                 }
             }
@@ -1334,6 +1356,8 @@ class ReadingActivity : FragmentActivity() {
                 val reader = model
                 askBeforeLayoutChange { primary.dispatchTo(reader, action) }
             }
+            // Of two notebooks side by side, the one touched last is asked.
+            primary.notebookBeside != null -> primary.dispatchToNotebook(primary.notebookFront, action)
             else -> primary.dispatchTo(model, action)
         }
         if (action == "scrapUndo" || action == "scrapRedo" || action == "scrapClearInk") {
@@ -1350,7 +1374,7 @@ class ReadingActivity : FragmentActivity() {
     /** Whether choosing [value] for the columns would move the pages under ink written on the chapter in view. */
     private fun columnsChangeHidesInk(value: String): Boolean =
         columnsChangeRelaysThePage(value) && model.state.b("r.epub") &&
-            model.state.list("r.ink.${model.state.i("r.book")}:${model.state.inkSheet()}").isNotEmpty()
+            model.state.hasInk()
 
     private fun askBeforeLayoutChange(apply: () -> Unit) {
         android.app.AlertDialog.Builder(this)
@@ -1478,7 +1502,11 @@ class ReadingActivity : FragmentActivity() {
     @Composable
     private fun NotebookPenHost(
         boox: BooxDisplay,
+        notebook: ScrapbookController,
         sheet: androidx.compose.ui.geometry.Rect,
+        /** The second of two notebooks side by side and where its sheet lies; a stroke on it is saved to it alone. */
+        besideNotebook: ScrapbookController?,
+        besideSheet: androidx.compose.ui.geometry.Rect?,
         overlays: List<BooxRect>,
         bookRegion: BooxRect?,
         bookBeside: Boolean,
@@ -1486,7 +1514,6 @@ class ReadingActivity : FragmentActivity() {
         /** Whether the page, as well as the sheet, is under the engine's pen now. */
         onPagePenAvailability: (Boolean) -> Unit,
     ) {
-        val notebook = notebookReader.scrapbook
         val penLink = io.github.zaryob.fumiha.reader.LocalNotebookPen.current
         val bounds = BooxRect(sheet.left.roundToInt(), sheet.top.roundToInt(), sheet.right.roundToInt(), sheet.bottom.roundToInt())
         // The notebook writes with the reader's pen in hand, so a pen set up once writes the same
@@ -1500,12 +1527,23 @@ class ReadingActivity : FragmentActivity() {
         val bookTarget = if (bookBeside && penLink?.penPicked == true) {
             sharedBookPenTarget(model.state, bookRegion, hasModal, pen)
         } else null
-        val targets = listOfNotNull(target, bookTarget)
+        // The second notebook's sheet is a target of its own: the same pen in hand, its own bounds.
+        val besideTarget = if (besideNotebook != null && besideSheet != null) {
+            val besidePen = notePen(model.state, besideSheet, density)
+            io.github.zaryob.fumiha.boox.notebookSheetTarget(
+                NOTEBOOK_BESIDE_PEN_TARGET, besideNotebook.pageIndex,
+                BooxRect(besideSheet.left.roundToInt(), besideSheet.top.roundToInt(), besideSheet.right.roundToInt(), besideSheet.bottom.roundToInt()),
+                besidePen.tool, besidePen.mode, besidePen.color, besidePen.argb, besidePen.widthDp, besidePen.widthPx,
+            )
+        } else null
+        val targets = listOfNotNull(target, besideTarget, bookTarget)
         val currentBookTarget by androidx.compose.runtime.rememberUpdatedState(bookTarget)
+        val currentBeside by androidx.compose.runtime.rememberUpdatedState(besideNotebook)
+        val currentBesideSheet by androidx.compose.runtime.rememberUpdatedState(besideSheet)
         var surface by remember { mutableStateOf<SurfaceView?>(null) }
         AndroidView(factory = { context -> SurfaceView(context).also { surface = it } }, modifier = Modifier.fillMaxSize())
         val host = surface ?: return
-        val session = remember(host, boox) {
+        val session = remember(host, boox, notebook) {
             OnyxPenSession(host, boox, onStroke = { strokeTarget, samples, erasing ->
                 if (strokeTarget.book == NOTEBOOK_PEN_TARGET) {
                     // The width in pixels the engine drew with, so the kept stroke is as thick as the one written.
@@ -1516,6 +1554,19 @@ class ReadingActivity : FragmentActivity() {
                         scribbleErase = model.state.penScribbleErase(),
                     )
                     if (scribbled) notebookPenSession?.requestQuickFlush()
+                } else if (strokeTarget.book == NOTEBOOK_BESIDE_PEN_TARGET) {
+                    // The second notebook's own stroke, measured on its own sheet and saved by its own reader.
+                    val beside = currentBeside
+                    val besideArea = currentBesideSheet
+                    if (beside != null && besideArea != null) {
+                        val current = notePen(model.state, besideArea, density)
+                        val scribbled = beside.commitPenStroke(
+                            samples, current.tool, current.widthPx / besideArea.width * beside.page.width, current.color,
+                            eraseMode = if (erasing) model.state.eraseModeFor(current.tool) else null,
+                            scribbleErase = model.state.penScribbleErase(),
+                        )
+                        if (scribbled) notebookPenSession?.requestQuickFlush()
+                    }
                 } else {
                     // The page's own stroke, saved through the reader's path; the notebook's bar
                     // remembers the page was written on, so undo crosses both surfaces.
@@ -1525,6 +1576,7 @@ class ReadingActivity : FragmentActivity() {
                 }
             }, onAvailabilityChanged = { available ->
                 notebook.nativePen = available
+                currentBeside?.nativePen = available
                 // Beside the book this one input writes on the page as well, so the page's own
                 // layers stand aside for it just as they do when the page's pen is alone.
                 if (currentBookTarget != null) {
@@ -1535,7 +1587,9 @@ class ReadingActivity : FragmentActivity() {
                 // takes the new screen once the pen lifts.
                 onPenDownTarget = { touched ->
                     if (touched.book == NOTEBOOK_PEN_TARGET) penLink?.wrote("notebook")
-                    notebook.penTouches++
+                    // Each sheet counts its own touches: that tells two notebooks side by side which was written on.
+                    val written = currentBeside?.takeIf { touched.book == NOTEBOOK_BESIDE_PEN_TARGET } ?: notebook
+                    written.penTouches++
                 })
         }
         DisposableEffect(session) {
@@ -1552,7 +1606,13 @@ class ReadingActivity : FragmentActivity() {
                 }
                 session.detach()
                 notebook.nativePen = false
+                currentBeside?.nativePen = false
             }
+        }
+        // The second notebook's sheet is the engine's only while it stands beside the first.
+        DisposableEffect(session, besideNotebook) {
+            besideNotebook?.nativePen = session.isPenAvailable()
+            onDispose { besideNotebook?.nativePen = false }
         }
         // Hovering over the page folds the notebook's bar as it does over the sheet: this is the
         // session that owns the pen input while the book stands beside the notebook.
@@ -1575,6 +1635,7 @@ class ReadingActivity : FragmentActivity() {
         // would interrupt the writing. Undo and clearing hand the screen over themselves.
         // The pen panel opening or folding is drawn by the app, so it counts too, as on a book page.
         val revision = listOf(notebook.pageIndex, notebook.page.items, notebook.selection, notebook.penPanel) +
+            (besideNotebook?.let { listOf(it.pageIndex, it.page.items, it.selection, it.penPanel) } ?: emptyList()) +
             if (bookBeside) listOf(penUiRevision) else emptyList()
         LaunchedEffect(session, targets, revision, overlays) { session.configure(targets, overlays, revision, 0) }
         // As on a book page: the engine lets a panel that opens or folds through faint and see-through,
@@ -1866,7 +1927,9 @@ class ReadingActivity : FragmentActivity() {
         erasing: Boolean,
         quickFlush: () -> Unit,
     ): Boolean {
-        if (model.state.i("r.book") != target.book || model.state.inkSheet() != target.page) return false
+        // The sheet may have changed under the pen while the page stayed: the stroke goes to the one in view.
+        if (model.state.i("r.book") != target.book) return false
+        val sheet = model.state.inkSheetFor(target.page) ?: return false
         // A pen touch on the page folds a panel open beside the pen bar, as a finger does. It
         // waits for the lift: changing the bars mid-stroke would interrupt the pen.
         if (model.state.penToolsOpen() && !model.state.b("r.menu")) dispatch("penFold")
@@ -1890,7 +1953,7 @@ class ReadingActivity : FragmentActivity() {
         val dash = if (target.tool == "shapes") model.state.penDash() else ""
         model.commitSnappedPageStroke(
             target.book,
-            target.page,
+            sheet,
             target.tool,
             target.widthDp,
             target.color,
@@ -1904,6 +1967,12 @@ class ReadingActivity : FragmentActivity() {
 
     /** The page of [reader]'s book as a piece of the screen: the one place either of two books side by side is drawn from. */
     private fun bookPage(reader: ReadingModel): @Composable (Modifier) -> Unit = { modifier -> BookPage(reader, modifier) }
+
+    /** What is done on [reader]'s notebook, one of two side by side: that notebook is the one touched last from here on. */
+    private fun dispatchOnNotebook(reader: ReadingModel, action: String) {
+        primary.notebookTouched(reader)
+        dispatch(action)
+    }
 
     /** What is done on [reader]'s own page: that book is the one touched last from here on. */
     private fun dispatchOn(reader: ReadingModel, action: String) {
@@ -2583,7 +2652,8 @@ private const val PEN_FOLD_FLUSH_DELAY_MS = 80L
 // The pen bar and its options panel on a notebook page or in the live note; the pen engine keeps off them.
 private val NOTE_PEN_OVERLAYS = setOf("notePenBar", "penPanel")
 /** The notebook's own surface in the pen engine; a book page carries its book number instead. */
-private const val NOTEBOOK_PEN_TARGET = -1
+private const val NOTEBOOK_PEN_TARGET = io.github.zaryob.fumiha.boox.NOTEBOOK_PEN_TARGET
+private const val NOTEBOOK_BESIDE_PEN_TARGET = io.github.zaryob.fumiha.boox.NOTEBOOK_BESIDE_PEN_TARGET
 
 /** How near to a pen bar or panel the pen may hover and still leave it open, for its buttons. */
 private const val PEN_HOVER_MARGIN_PX = 48
