@@ -25,7 +25,10 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGPoint
 import platform.CoreGraphics.CGRectMake
 import kotlinx.cinterop.ObjCAction
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSSelectorFromString
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIDevice
 import platform.UIKit.UIEvent
 import platform.UIKit.UIGestureRecognizerStateCancelled
@@ -84,6 +87,30 @@ class PencilHoverState {
  * A window root provides one state to both its host and its pages.
  */
 val LocalPencilHover = compositionLocalOf<PencilHoverState?> { null }
+
+/** Whether an Apple Pencil has touched a page in this run of the app. */
+object PencilUse {
+    var seen by mutableStateOf(false)
+}
+
+/**
+ * Whether only the Pencil draws here: the system's "only draw with Apple Pencil" preference is on,
+ * or a Pencil has been used in this run. The book, the notebook and the book beside a notebook all
+ * read this one answer. An iPhone has no Pencil, so there a finger always writes.
+ */
+@Composable
+fun rememberPencilOnlyDrawing(): Boolean {
+    var system by remember { mutableStateOf(UIPencilInteraction.prefersPencilOnlyDrawing) }
+    // The preference is changed in Settings, outside the app: it is read again on coming back.
+    DisposableEffect(Unit) {
+        val center = NSNotificationCenter.defaultCenter
+        val observer = center.addObserverForName(UIApplicationDidBecomeActiveNotification, null, NSOperationQueue.mainQueue) { _ ->
+            system = UIPencilInteraction.prefersPencilOnlyDrawing
+        }
+        onDispose { center.removeObserver(observer) }
+    }
+    return penOnlyDrawing(systemPenOnly = system, penSeen = PencilUse.seen)
+}
 
 /** Capture real Pencil samples without the interop delay for scroll views. Compose draws the same strokes as Android. */
 @Composable
@@ -286,6 +313,7 @@ private class PencilView : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
             onPoint(InkPhase.CANCEL, it.sample())
         }
         active = touch
+        if (touch.type == UITouchTypePencil) PencilUse.seen = true
         onHover(null)
         onPoint(InkPhase.BEGIN, touch.sample())
     }

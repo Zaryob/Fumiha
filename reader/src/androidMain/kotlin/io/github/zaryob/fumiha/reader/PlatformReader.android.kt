@@ -137,6 +137,9 @@ actual fun formatRelativeDayTime(epochMillis: Long): String = DateUtils.getRelat
     DateUtils.FORMAT_ABBREV_RELATIVE,
 ).toString()
 
+// The book view's own style sheet sets two columns from 60em on, which is this many dp.
+internal actual val flowUprightTwoColumnsMinDp: Int? = 960
+
 @Composable
 internal actual fun windowHeightPx(): Int = LocalView.current.rootView.height
 

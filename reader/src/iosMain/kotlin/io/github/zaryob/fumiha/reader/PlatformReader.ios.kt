@@ -153,6 +153,8 @@ actual fun formatRelativeDayTime(epochMillis: Long): String {
     return NSRelativeDateTimeFormatter().localizedStringForDate(date, relativeToDate = NSDate())
 }
 
+internal actual val flowUprightTwoColumnsMinDp: Int? = null
+
 @Composable
 internal actual fun windowHeightPx(): Int = LocalWindowInfo.current.containerSize.height
 

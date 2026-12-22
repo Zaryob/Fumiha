@@ -153,6 +153,22 @@ internal fun UiState.sideAcross(): Boolean = sideSameBook() && b("r.compare.link
 /** A book laid out for the page by the reader's own engine can show two of its pages as two columns. */
 internal fun UiState.flowTakesSpread(): Boolean = catalog != null && b("r.epub")
 
+/**
+ * Whether a flowing book's two columns show in [window]: where it lies wide enough for two pages,
+ * and, on a platform that sets them so, where it stands upright and is still wide enough for two
+ * readable columns (a large tablet held upright). A phone is never that wide.
+ */
+internal fun flowTwoPagesFit(window: io.github.zaryob.fumiha.core.ui.WindowLayout): Boolean =
+    window.canShowTwoPages || (flowUprightTwoColumnsFit(window.exactWidthDp) && !window.usesSideBar)
+
+/**
+ * Whether an upright page [pageWidthDp] wide is set in two columns on this platform. The width is
+ * the book view's own when it fills the window, unrounded: the view decides by it, and a page a fraction short of the
+ * mark stays in one column.
+ */
+internal fun flowUprightTwoColumnsFit(pageWidthDp: Float): Boolean =
+    flowUprightTwoColumnsMinDp?.let { pageWidthDp >= it.toFloat() } == true
+
 /** [book] is showing two of its pages as the two columns of its layout, with nothing else beside it. */
 internal fun UiState.flowSpread(book: DemoBook): Boolean =
     flowTakesSpread() && !book.fixed && sideKind().isEmpty() && s("r.a.cols", "auto") == "2"
@@ -630,6 +646,20 @@ fun SidePageInk(state: UiState, projection: InkProjection, modifier: Modifier = 
     if (!writes && view.ink().isEmpty()) return
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     val backward = if (state.rightToLeft) 1 else -1
+    // The page beside the book follows the one finger rule too: where a finger writes, its tap is
+    // the tool's own, and reaches the reader only to fold an open pen panel.
+    val fingerWrites = fingerWritesWithPen(
+        penOut = writes, nativeStylus = LocalNativeStylusInput.current,
+        penOnly = LocalPenOnlyDrawing.current, touchLock = state.penPalmLock(),
+    )
+    val pageTap: (androidx.compose.ui.geometry.Offset, Int) -> Unit = { _, zone ->
+        when {
+            state.penToolsOpen() -> dispatch("penFold")
+            zone % 3 == 0 -> dispatch("compareTurn:$backward")
+            zone % 3 == 2 -> dispatch("compareTurn:${-backward}")
+            else -> dispatch("sideMenu")
+        }
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDispatch provides { action: String -> dispatch(sideInkAction(action)) },
         LocalNotebookPen provides null,
@@ -638,14 +668,7 @@ fun SidePageInk(state: UiState, projection: InkProjection, modifier: Modifier = 
         InkLayer(
             view,
             modifier.registerOverlayBounds("sideInkViewport").clipToBounds(),
-            onFingerTap = { _, zone ->
-                when {
-                    state.penToolsOpen() -> dispatch("penFold")
-                    zone % 3 == 0 -> dispatch("compareTurn:$backward")
-                    zone % 3 == 2 -> dispatch("compareTurn:${-backward}")
-                    else -> dispatch("sideMenu")
-                }
-            },
+            onFingerTap = fingerTapWithPen(fingerWrites, state.penToolsOpen(), pageTap),
             sharedPen = false,
             bookPen = writes,
         )

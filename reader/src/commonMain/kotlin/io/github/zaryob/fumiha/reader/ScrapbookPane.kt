@@ -205,7 +205,12 @@ fun ScrapbookPane(
         penLink.penPicked = besideBook && book.loaded && book.mode == "pen" && !frame.menu
     }
     DisposableEffect(penLink, besideBook) {
-        onDispose { if (besideBook) penLink?.penPicked = false }
+        onDispose {
+            if (besideBook) {
+                penLink?.penPicked = false
+                penLink?.panelOpen = false
+            }
+        }
     }
     // A quote waiting for its place is the one thing on the page until it has one.
     LaunchedEffect(book.pending != null) { if (book.pending != null) frame.close() }
@@ -683,8 +688,12 @@ private fun NotebookPagePen(
                 hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
                 modifier = barPlace.padding(horizontal = 8.dp, vertical = if (phone) 8.dp else 0.dp),
                 rise = !upper || phone,
-                foldOn = book.penTouches,
-                onPanelChanged = { book.penPanel = it },
+                // A pen touch on the notebook's page folds the panel, and so does a tap on the book beside it.
+                foldOn = book.penTouches + (penLink?.folds ?: 0),
+                onPanelChanged = {
+                    book.penPanel = it
+                    penLink?.panelOpen = it != null
+                },
                 head = {
                     PenBarWordButton("select", stringResource(Res.string.scrap_select), book.mode == "select", "scrapbook-mode-select") { take("select") }
                     PenBarWordButton("keyboard", stringResource(Res.string.scrap_text), book.mode == "text", "scrapbook-mode-text") { take("text") }

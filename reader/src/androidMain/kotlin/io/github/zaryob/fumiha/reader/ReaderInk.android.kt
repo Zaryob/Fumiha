@@ -195,9 +195,16 @@ internal actual fun InkLayer(
     val page = state.inkSheet()
     val tool = state.s("r.pen.tool", "pen")
     val enabled = bookPen || sharedPen
-    // Beside a notebook the shared pen is the stylus's alone: a finger keeps the page's own taps,
-    // swipes and selections. The book's own pen keeps its rule (a finger draws when touch lock is off).
-    val sharedStylusOnly = sharedPenStylusOnly(sharedPen, bookPen, bookPenLetsFingerDraw(state))
+    // Beside a notebook a finger writes with the shared pen as it does with the book's own. Only
+    // where a finger never writes (a device with its own pen, a pen-only setting, the touch lock)
+    // is the shared pen the stylus's alone, and the finger keeps the page's taps, swipes and selections.
+    val sharedStylusOnly = sharedPenStylusOnly(
+        sharedPen, bookPen,
+        fingerMayWrite = sharedPenTakesFinger(
+            deviceStylusOnly = LocalNativeStylusInput.current || LocalPenOnlyDrawing.current,
+            bookPenOn = state.b("r.pen.on"), touchLock = state.penPalmLock(),
+        ),
+    )
     // A tap still folds open pen bars and panels when page taps are otherwise switched off.
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (state.catalog == null) null else state.value("r.inkProjection") as? InkProjection

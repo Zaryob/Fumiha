@@ -1641,6 +1641,7 @@ private fun FumihaIosAppRoot(
         Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalPencilHover provides pencilHover,
+            io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides io.github.zaryob.fumiha.reader.rememberPencilOnlyDrawing(),
             io.github.zaryob.fumiha.reader.LocalNotebookPen provides notebookPenLink,
             LocalCatalogCovers provides covers,
             LocalProfilePhoto provides profilePhoto,

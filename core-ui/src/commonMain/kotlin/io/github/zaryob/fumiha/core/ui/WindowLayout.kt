@@ -80,7 +80,15 @@ data class WindowLayout(
     val sharesScreen: Boolean = false,
     val hasCoverScreen: Boolean = false,
     val folds: List<FoldLine> = emptyList(),
+    /** The measured width before it is rounded to [widthDp]; zero where only whole dp are known. */
+    val measuredWidthDp: Float = 0f,
 ) {
+    /**
+     * The window's width as a view filling it measures its own: unrounded, for the few decisions
+     * a page makes by its exact width, where half a dp short of a mark is short of it.
+     */
+    val exactWidthDp: Float get() = if (measuredWidthDp > 0f) measuredWidthDp else widthDp.toFloat()
+
     /** Whether a real window size has been measured. The platform roots always set one. */
     val isSpecified: Boolean get() = widthDp > 0 && heightDp > 0
 
@@ -322,6 +330,7 @@ fun ProvideWindowLayout(
             hasCoverScreen = hasCoverScreen,
             // A root that only knows one fold still tells the layouts about it.
             folds = folds.ifEmpty { listOfNotNull(fold) },
+            measuredWidthDp = if (measuredWidth > 0) widthPx / density else 0f,
         )
     }
     CompositionLocalProvider(LocalWindowLayout provides layout, content = content)

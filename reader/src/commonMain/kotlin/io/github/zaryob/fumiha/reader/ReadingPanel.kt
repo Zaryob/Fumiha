@@ -683,15 +683,16 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
     val canFace = state.catalog != null && book.fixed && state.b("r.landscape") && state.s("r.pdf.layout", "page") == "page" &&
         state.s("r.pdf.zoom") == "fit" && state.i("r.pdf.grid", 1) == 1
     val facing = kind.isEmpty() && canFace && state.b("r.pdf.spread")
-    val spread = (state.flowSpread(book) && LocalWindowLayout.current.canShowTwoPages) || facing
+    val twoPagesFit = flowTwoPagesFit(LocalWindowLayout.current)
+    val spread = (state.flowSpread(book) && twoPagesFit) || facing
     val same = (kind == "doc" && state.sideSameBook()) || spread
     val other = kind == "other" || (kind == "doc" && !state.sideSameBook())
     CompositionLocalProvider(LocalDispatch provides choose) {
         LabeledChoices(stringResource(Res.string.reader_side_beside)) { modifier ->
             Segment(buildList {
                 add(Choice(stringResource(Res.string.reader_menu_notebook), pick("text", "split:text"), kind == "text"))
-                // Two columns want a window wide enough for two pages; a narrow one cannot show them.
-                if (book.fixed || (state.flowTakesSpread() && LocalWindowLayout.current.canShowTwoPages)) {
+                // Two columns want a window wide enough for two pages, lying or upright; a narrow one cannot show them.
+                if (book.fixed || (state.flowTakesSpread() && twoPagesFit)) {
                     add(Choice(stringResource(Res.string.reader_side_same),
                         if (same) "" else if (canFace) FACING_ON else "compare:same", same))
                 }
@@ -1839,8 +1840,11 @@ private fun LiveTextLayoutControls(state: UiState) {
     // for when it is; chosen where the page is not, it changes nothing yet, and says so instead
     // of seeming broken.
     val window = LocalWindowLayout.current
-    val wideEnough = window.widthDp > window.heightDp && window.widthDp >= io.github.zaryob.fumiha.core.ui.TWO_PAGE_MIN_WIDTH_DP &&
-        window.smallestWidthDp >= TWO_COLUMN_SCREEN_DP && state.s("r.split").isEmpty()
+    val wideEnough = state.s("r.split").isEmpty() && (
+        (window.widthDp > window.heightDp && window.widthDp >= io.github.zaryob.fumiha.core.ui.TWO_PAGE_MIN_WIDTH_DP &&
+            window.smallestWidthDp >= TWO_COLUMN_SCREEN_DP) ||
+            flowUprightTwoColumnsFit(window.exactWidthDp)
+        )
     if (state.catalog != null && state.s("r.a.cols") == "2" && !wideEnough) {
         Caption(stringResource(Res.string.reader_columns_when_wide))
     }

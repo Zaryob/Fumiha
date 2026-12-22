@@ -58,6 +58,12 @@ expect fun formatRelativeDayTime(epochMillis: Long): String
 @Composable
 internal expect fun windowHeightPx(): Int
 
+/**
+ * The narrowest page, in dp, that this platform sets in two columns while it stands taller than
+ * wide, or null where an upright page is always one column.
+ */
+internal expect val flowUprightTwoColumnsMinDp: Int?
+
 @Composable
 internal expect fun PlatformBackHandler(onBack: () -> Unit)
 

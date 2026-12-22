@@ -116,7 +116,15 @@ internal actual fun InkLayer(
     val tool = state.s("r.pen.tool", "pen")
     val enabled = bookPen || sharedPen
     // The notebook's pen writes on the page while a finger keeps the page's own taps and swipes.
-    val sharedStylusOnly = sharedPenStylusOnly(sharedPen, bookPen, bookPenLetsFingerDraw(state))
+    // Beside a notebook a finger writes with the shared pen as with the book's own, unless only
+    // the Pencil draws or the touch lock is on.
+    val sharedStylusOnly = sharedPenStylusOnly(
+        sharedPen, bookPen,
+        fingerMayWrite = sharedPenTakesFinger(
+            deviceStylusOnly = LocalNativeStylusInput.current || LocalPenOnlyDrawing.current,
+            bookPenOn = state.b("r.pen.on"), touchLock = state.penPalmLock(),
+        ),
+    )
     val touch = (state.b("r.touch") && !state.penPalmLock()) || state.penToolsOpen()
     val projection = if (state.catalog == null) null else state.value("r.inkProjection") as? InkProjection
     val penOnly = LocalPenOnlyDrawing.current || sharedStylusOnly
@@ -553,6 +561,7 @@ private fun IosSimpleInkSurface(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val stylus = down.type == PointerType.Stylus || down.type == PointerType.Eraser
+                    if (stylus) PencilUse.seen = true
                     if (!stylus && penOnly) return@awaitEachGesture
                     down.consume()
                     val activeId = down.id

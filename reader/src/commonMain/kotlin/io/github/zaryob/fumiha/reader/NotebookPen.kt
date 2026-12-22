@@ -22,6 +22,17 @@ class NotebookPenLink {
     /** A notebook stands beside the book with its pen picked, so the book writes with that pen too. */
     var penPicked by mutableStateOf(false)
 
+    /** The notebook's bar has a panel open beside it: a tap on the book folds it, as one on the notebook does. */
+    var panelOpen by mutableStateOf(false)
+
+    /** Counts the taps on the book that asked the notebook's bar to fold its panel. */
+    var folds by mutableStateOf(0)
+        private set
+
+    fun foldPanel() {
+        folds++
+    }
+
     /** The notebook's menu, kept here so the reader knows of it while the notebook stands beside a book. */
     val frame = NotebookFrameState()
 
@@ -177,10 +188,14 @@ fun ScrapbookController.putPenAway() {
 }
 
 /**
- * Whether the book's own pen lets a finger draw: its pen is out and its touch lock is off. Beside a
- * notebook that rule stays the book's own; the notebook's bar never overrides it.
+ * Whether a finger writes on a page: one rule for a book alone, two books, a book beside a
+ * notebook and the notebook itself. While a pen is out ([penOut]) the finger is the pen's, and
+ * pages are turned and menus opened once it is put away. A device with a pen engine of its own
+ * ([nativeStylus]), one where only the stylus draws ([penOnly]) and the reader's touch lock
+ * ([touchLock]) leave writing to the stylus, as they always have.
  */
-fun bookPenLetsFingerDraw(state: UiState): Boolean = state.b("r.pen.on") && !state.penPalmLock()
+fun fingerWritesWithPen(penOut: Boolean, nativeStylus: Boolean, penOnly: Boolean, touchLock: Boolean): Boolean =
+    penOut && !nativeStylus && !penOnly && !touchLock
 
 /** The action that undoes on [surface]. */
 fun sharedUndoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "undo:page" else "scrapUndo"
@@ -189,16 +204,41 @@ fun sharedUndoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "un
 fun sharedRedoAction(surface: String?): String = if (surface == PEN_ON_BOOK) "redo:page" else "scrapRedo"
 
 /**
- * Whether the book's page keeps its taps and zone turns. The book's own pen takes them while it is
- * out, unless the device's pen engine leaves a finger the page (then [fingerPage] holds). Beside a
- * notebook the book's own pen is down ([bookPen] false), so a finger still turns the page.
+ * Whether the book's page keeps its taps and zone turns. A pen that is out takes them, the book's
+ * own ([bookPen]) or the notebook's beside it where a finger writes with it ([fingerWrites]),
+ * unless the device's pen engine leaves a finger the page (then [fingerPage] holds).
  */
-fun pageZonesActive(zoneEnabled: Boolean, bookPen: Boolean, fingerPage: Boolean): Boolean =
-    zoneEnabled && (!bookPen || fingerPage)
+fun pageZonesActive(zoneEnabled: Boolean, bookPen: Boolean, fingerPage: Boolean, fingerWrites: Boolean = false): Boolean =
+    zoneEnabled && ((!bookPen && !fingerWrites) || fingerPage)
 
 /**
- * Whether the shared pen writes from the stylus alone. A finger on the book is the page's, unless
- * the book's own rule lets a finger draw ([bookLetsFingerDraw]); then that rule stays the book's.
+ * Whether the pen shared with the notebook beside the book writes from the stylus alone, leaving
+ * a finger the page's own taps and turns. That is so only where a finger does not write
+ * ([fingerMayWrite] false: a device with its own pen, a pen-only setting, the touch lock).
  */
-fun sharedPenStylusOnly(sharedPen: Boolean, bookPen: Boolean, bookLetsFingerDraw: Boolean): Boolean =
-    sharedPen && !bookPen && !bookLetsFingerDraw
+fun sharedPenStylusOnly(sharedPen: Boolean, bookPen: Boolean, fingerMayWrite: Boolean): Boolean =
+    sharedPen && !bookPen && !fingerMayWrite
+
+/**
+ * Whether only the stylus draws on a device that has no pen engine of its own: the system is set
+ * to draw with the pen alone ([systemPenOnly]), or a pen has touched the screen in this run
+ * ([penSeen]), after which a finger or a resting palm is no longer taken for one.
+ */
+fun penOnlyDrawing(systemPenOnly: Boolean, penSeen: Boolean): Boolean = systemPenOnly || penSeen
+
+/**
+ * Whether the pen shared with the notebook takes a finger on the book. Where a finger writes, it
+ * does unless the touch lock is on. On a device where only the stylus draws ([deviceStylusOnly])
+ * nothing is changed: the ink layer holds a finger only while the book's own pen was left out
+ * with its touch lock off, as it always has, and otherwise the finger is the page's.
+ */
+fun sharedPenTakesFinger(deviceStylusOnly: Boolean, bookPenOn: Boolean, touchLock: Boolean): Boolean =
+    if (deviceStylusOnly) bookPenOn && !touchLock else !touchLock
+
+/**
+ * What a finger's tap on a page does while a pen is out there. Where a finger writes, the tap is
+ * the tool's own (a dot), and it reaches the reader only to fold the pen's open panels; the menu
+ * is reached from the status line. Everywhere else the tap is the page's, as it was.
+ */
+fun <T> fingerTapWithPen(fingerWrites: Boolean, penPanelsOpen: Boolean, pageTap: T): T? =
+    if (fingerWrites && !penPanelsOpen) null else pageTap

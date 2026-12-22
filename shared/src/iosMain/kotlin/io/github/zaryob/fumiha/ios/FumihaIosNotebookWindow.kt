@@ -35,7 +35,10 @@ internal fun FumihaIosNotebookWindowRoot(controller: FumihaIosController) {
         dispatch = controller::dispatch,
         motion = motionAllowed(eInk = false, reduceMotion = state.b("opt.reduceMotion")),
     ) {
-        CompositionLocalProvider(LocalPencilHover provides pencilHover) {
+        CompositionLocalProvider(
+            LocalPencilHover provides pencilHover,
+            io.github.zaryob.fumiha.reader.LocalPenOnlyDrawing provides io.github.zaryob.fumiha.reader.rememberPencilOnlyDrawing(),
+        ) {
             // The notebook has no Pencil interactions of its own, but the host scopes the hover this
             // window's pages read; without it the two windows would share one.
             PencilInteractionHost(enabled = false, hoverState = pencilHover) {}
