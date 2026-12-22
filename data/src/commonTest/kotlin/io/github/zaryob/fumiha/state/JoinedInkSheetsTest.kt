@@ -196,4 +196,87 @@ class JoinedInkSheetsTest {
         assertEquals(2, turning.ink().count { it.pts.isNotEmpty() })
         assertEquals(joined, turning.update("r.inkAhead" to null).inkSheet())
     }
+
+    @Test fun aStepTakenBeforeThePageAnsweredLeadsBackOnTheSheetItAnsweredWith() {
+        val early = stroke("500,500 600,600")
+        // The list before the stroke, as the page showed it then, is the step undo takes back to.
+        val guessedRight = epubInkBeforeAnswer(sharedInk, ownInk, emptyList())
+        assertEquals(
+            joinInkSheets(sharedInk, ownInk),
+            epubInkStepAfterAnswer(guessedRight, guessShown = true, guessIsOwn = true, guessed = ownInk, own = ownInk, joined = true),
+        )
+        // And the list with the stroke is the one redo brings: the stroke after the screen's own.
+        assertEquals(
+            joinInkSheets(sharedInk, ownInk + early),
+            epubInkStepAfterAnswer(guessedRight + early, guessShown = true, guessIsOwn = true, guessed = ownInk, own = ownInk, joined = true),
+        )
+        // A position that shared nothing shows the screen's own sheet alone.
+        val alone = epubInkBeforeAnswer(emptyList(), ownInk, emptyList())
+        assertEquals(ownInk, epubInkStepAfterAnswer(alone, guessShown = true, guessIsOwn = true, guessed = ownInk, own = ownInk, joined = false))
+        // No screen could be guessed: the stroke lands after what the screen's own sheet held.
+        val unguessed = epubInkBeforeAnswer(sharedInk, null, emptyList())
+        assertEquals(
+            joinInkSheets(sharedInk, ownInk + early),
+            epubInkStepAfterAnswer(unguessed + early, guessShown = false, guessIsOwn = false, guessed = emptyList(), own = ownInk, joined = true),
+        )
+        // The page could not say which screen it is: what was written stays with the shared strokes.
+        assertEquals(
+            sharedInk + early,
+            epubInkStepAfterAnswer(unguessed + early, guessShown = false, guessIsOwn = false, guessed = emptyList(), own = null, joined = false),
+        )
+    }
+
+    @Test fun aStepThatChangedWhatIsNoLongerShownLeadsNowhere() {
+        val other = listOf(stroke("700,700 800,800"))
+        // The sheet shown for the guessed screen was another screen's, and the step erased on it.
+        val wrongGuess = epubInkBeforeAnswer(sharedInk, other, emptyList())
+        assertEquals(
+            null,
+            epubInkStepAfterAnswer(wrongGuess, guessShown = true, guessIsOwn = false, guessed = emptyList(), own = ownInk, joined = true),
+        )
+        // Left as it was, the wrong guess only goes out of view.
+        assertEquals(
+            joinInkSheets(sharedInk, ownInk),
+            epubInkStepAfterAnswer(wrongGuess, guessShown = true, guessIsOwn = false, guessed = other, own = ownInk, joined = true),
+        )
+        // Shared strokes that the sheet no longer shows cannot come back on it.
+        assertEquals(
+            null,
+            epubInkStepAfterAnswer(epubInkBeforeAnswer(sharedInk, ownInk, emptyList()), guessShown = true, guessIsOwn = true,
+                guessed = ownInk, own = ownInk, joined = false),
+        )
+    }
+
+    @Test fun stepsMovedToAnotherListAreUndoneAndBroughtAgainThere() {
+        val early = stroke("500,500 600,600")
+        val before = epubInkBeforeAnswer(sharedInk, ownInk, emptyList())
+        val history = io.github.zaryob.fumiha.ink.InkEditHistory<Any?>()
+        history.record(before)
+        val moved = history.rewritten { step ->
+            epubInkStepAfterAnswer(step, guessShown = true, guessIsOwn = true, guessed = ownInk, own = ownInk, joined = true)
+        }!!
+        val written = joinInkSheets(sharedInk, ownInk + early)
+        val undone = moved.undo(written)
+        assertEquals(joinInkSheets(sharedInk, ownInk), undone)
+        assertEquals(written, moved.redo(undone!!))
+        assertTrue(moved.canUndo)
+        // One step that cannot be told in the new list leaves none of them.
+        history.record(before + early)
+        assertEquals(null, history.rewritten { step -> step.takeIf { it == before } })
+    }
+
+    @Test fun earlyStepsFollowTheStepsTheSheetAlreadyHad() {
+        val older = stroke("10,10 20,20")
+        val early = stroke("500,500 600,600")
+        val own = io.github.zaryob.fumiha.ink.InkEditHistory<Any?>()
+        own.record(emptyList())
+        val waited = io.github.zaryob.fumiha.ink.InkEditHistory<Any?>()
+        waited.record(listOf(older))
+        own.append(waited)
+        // Undo takes the early stroke first, then the older one; nothing the sheet had is lost.
+        val afterFirst = own.undo(listOf(older, early))
+        assertEquals(listOf(older), afterFirst)
+        assertEquals(emptyList(), own.undo(afterFirst!!))
+        assertEquals(listOf(older), own.redo(emptyList()))
+    }
 }

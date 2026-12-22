@@ -29,7 +29,6 @@
     <string name="tools_pdf_direction">Orientation</string>
     <string name="tools_pdf_portrait">Portrait</string>
     <string name="tools_pdf_landscape">Landscape</string>
-    <string name="tools_pdf_facing">Facing pages in landscape</string>
     <string name="tools_searching">Searching this book…</string>
     <string name="tools_no_results">No matches were found in the text.</string>
     <string name="tools_search_error">Could not search this book.</string>

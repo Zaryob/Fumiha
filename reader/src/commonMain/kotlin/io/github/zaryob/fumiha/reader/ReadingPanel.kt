@@ -328,8 +328,8 @@ internal fun MenuPageHalves(
     val stacked = state.s("r.splitStyle") != "h" || pagesStackOnly()
     @Composable fun half(name: String, place: String, marked: Boolean, modifier: Modifier) {
         PaneStatus(state, modifier.testTag(if (marked) "menu-half-marked" else "menu-half"), marked = marked) {
-            PaneStatusText(state, name, fill = true, bold = marked)
-            if (place.isNotEmpty()) PaneStatusText(state, place, fill = false, bold = marked)
+            PaneStatusText(state, name, fill = true)
+            if (place.isNotEmpty()) PaneStatusText(state, place, fill = false)
         }
     }
     if (stacked) {
@@ -661,15 +661,24 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
     // The choice already in force is not asked for again: taking it twice would close it.
     val stackOnly = pagesStackOnly()
     val choose: (String) -> Unit = { action ->
-        if (action.isNotEmpty()) dispatch(action)
+        if (action == FACING_ON) {
+            // Whatever stands beside the book makes way for its own second page.
+            if (kind.isNotEmpty()) dispatch(sideCloseAction(state))
+            dispatch("set:r.pdf.spread:true")
+        } else if (action.isNotEmpty()) dispatch(action)
         // One above the other, the menu covers the page the books are listed on: it makes way for the list.
         if (action == "compare:choose" && stackOnly) dispatch("set:r.menu:false")
     }
     fun pick(wanted: String, action: String) = if (kind == wanted || (wanted == "other" && kind == "doc" && !state.sideSameBook())) "" else action
     // A book whose text is laid out for the page shows its second page as the second column of
     // the same layout: the two are one setting, here and in the look page.
-    // A book of fixed pages lying across may already show its facing pages: that is this choice too.
-    val facing = kind.isEmpty() && book.fixed && state.b("r.pdf.spread") && state.b("r.landscape")
+    // A book of fixed pages lying across shows its two pages as one spread, kept with the book in
+    // "r.pdf.spread": the value the old "facing pages in landscape" setting saved, so a book set that
+    // way opens as it always did. This choice is the one place that turns it on and off. Upright, or
+    // where the page is not shown whole, the second page stands beside the first as a side page does.
+    val canFace = state.catalog != null && book.fixed && state.b("r.landscape") && state.s("r.pdf.layout", "page") == "page" &&
+        state.s("r.pdf.zoom") == "fit" && state.i("r.pdf.grid", 1) == 1
+    val facing = kind.isEmpty() && canFace && state.b("r.pdf.spread")
     val spread = (state.flowSpread(book) && LocalWindowLayout.current.canShowTwoPages) || facing
     val same = (kind == "doc" && state.sideSameBook()) || spread
     val other = kind == "other" || (kind == "doc" && !state.sideSameBook())
@@ -679,7 +688,8 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
                 add(Choice(stringResource(Res.string.reader_menu_notebook), pick("text", "split:text"), kind == "text"))
                 // Two columns want a window wide enough for two pages; a narrow one cannot show them.
                 if (book.fixed || (state.flowTakesSpread() && LocalWindowLayout.current.canShowTwoPages)) {
-                    add(Choice(stringResource(Res.string.reader_side_same), if (same) "" else "compare:same", same))
+                    add(Choice(stringResource(Res.string.reader_side_same),
+                        if (same) "" else if (canFace) FACING_ON else "compare:same", same))
                 }
                 // With a book already beside, the same choice opens the list again to put another in its place.
                 add(Choice(stringResource(Res.string.reader_side_other), if (kind == "other") "" else "compare:choose", other))
@@ -687,8 +697,9 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
             }, modifier.testTag("reader-side-choices"))
         }
     }
-    // On an upright phone the pages can only stand one above the other, so the question is not put.
-    if (!pagesStackOnly()) {
+    // On an upright phone the pages can only stand one above the other, so the question is not put;
+    // nor for the two pages of one book lying across, which are always side by side.
+    if (!pagesStackOnly() && !facing && !(state.sideAcross() && state.b("r.landscape"))) {
         LabeledSegment(state, stringResource(Res.string.reader_side_direction), "r.splitStyle",
             "h" to stringResource(Res.string.reader_split_side_by_side), "v" to stringResource(Res.string.reader_split_stacked))
     }
@@ -719,6 +730,9 @@ internal fun SplitControls(state: UiState, book: DemoBook) {
             lastRow = true, modifier = Modifier.testTag("reader-side-close"))
     }
 }
+
+/** Asks for the two facing pages of a book of fixed pages; not an action of the reader's own. */
+private const val FACING_ON = "facing:on"
 
 private const val FRONT_LIGHT_DRAG_INTERVAL_MS = 200L
 private const val RAIL_FOLLOW_DELAY_MS = 350L
@@ -2096,7 +2110,6 @@ private fun LayoutPanel(state: UiState) {
             "system" to stringResource(Res.string.tools_device_default), "portrait" to stringResource(Res.string.tools_pdf_portrait),
             "landscape" to stringResource(Res.string.tools_pdf_landscape))
         LabeledSegment(state, "Sayfa yönü", "r.pdf.turn", "auto" to "Otomatik", "ltr" to "Soldan", "rtl" to "Sağdan")
-        Option(stringResource(Res.string.tools_pdf_facing), Modifier.fillMaxWidth()) { Toggle("r.pdf.spread", state.b("r.pdf.spread")) }
         // Resetting also throws away crop boxes and regions drawn by hand, so it asks first; the
         // question takes the buttons' place and is forgotten when the panel is left.
         val resetting = state.s("r.pdf.confirmReset")

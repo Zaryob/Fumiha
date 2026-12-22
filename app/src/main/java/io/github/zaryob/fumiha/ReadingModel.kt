@@ -161,6 +161,7 @@ import io.github.zaryob.fumiha.state.inkFields
 import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.epubInkLayout
 import io.github.zaryob.fumiha.state.epubInkSheet
+import io.github.zaryob.fumiha.state.epubInkStepAfterAnswer
 import io.github.zaryob.fumiha.state.epubInkWaitingSheet
 import io.github.zaryob.fumiha.state.epubInkAfterEdit
 import io.github.zaryob.fumiha.state.epubInkBeforeAnswer
@@ -2445,17 +2446,41 @@ internal class ReadingModel(
         if (screen != null) epubScreenSeen[epubScreenKey(layout, locator)] = screen
         epubAhead = null
         val position = state.i("r.page")
-        val sheet = epubSheet(position) ?: return
         val id = state.i("r.book")
-        // What was written before the page answered moves to the sheet it belongs on.
         val waiting = epubInkWaitingSheet(layout, position)
+        // The sheet the page was written on before it answered, and the one that was guessed for it.
+        val waitingPath = inkPath(id, inkJoinedSheet(waiting))
+        val shownWaiting = state.i("r.inkSheet") == inkJoinedSheet(waiting)
+        val guess = state.i("r.inkGuess").takeIf { it > 0 }
+        val guessed = guess?.let { state.list(inkPath(id, it)) }.orEmpty()
+        val sheet = epubSheet(position) ?: return
+        val path = inkPath(id, sheet)
+        val ownBefore = state.list(inkPath(id, kotlin.math.abs(sheet)))
+        // What was written before the page answered moves to the sheet it belongs on.
         val early = state.list(inkPath(id, waiting))
         if (early.isNotEmpty() && sheet != waiting) {
-            val all = state.list(inkPath(id, sheet)) + early
-            state = state.update(inkPath(id, sheet) to all, inkPath(id, waiting) to emptyList<Any?>())
+            val all = state.list(path) + early
+            state = state.update(path to all, inkPath(id, waiting) to emptyList<Any?>())
             readingBook?.let { book ->
                 persistInk(book, sheet.toString(), all)
                 persistInk(book, waiting.toString(), emptyList())
+            }
+        }
+        // The steps taken in that first moment go along to the list the page shows now, after the
+        // steps that sheet already had: a stroke written then, or one erased or undone then, is
+        // taken back and brought again like any other. Steps that have no list here are let go.
+        if (shownWaiting && path != waitingPath) {
+            val steps = inkHistories.remove(waitingPath)?.rewritten { step ->
+                epubInkStepAfterAnswer(
+                    step, guessShown = guess != null, guessIsOwn = guess == kotlin.math.abs(sheet), guessed = guessed,
+                    own = ownBefore.takeIf { screen != null }, joined = sheet < 0,
+                )
+            }
+            state = state.update("r.inkHistory.$waitingPath.undo" to false, "r.inkHistory.$waitingPath.redo" to false)
+            if (steps != null && (steps.canUndo || steps.canRedo)) {
+                val history = inkHistories.getOrPut(path) { InkEditHistory() }
+                history.append(steps)
+                state = state.update("r.inkHistory.$path.undo" to history.canUndo, "r.inkHistory.$path.redo" to history.canRedo)
             }
         }
         if (sheet != state.i("r.inkSheet")) state = state.update("r.inkSheet" to sheet)
@@ -3312,10 +3337,14 @@ internal class ReadingModel(
             val navigation = when {
                 command == "bookmarkGo" -> "jump:$delta"
                 // A voice reads one page after the other; a hand turns the two that are in view.
-                command == "turn" && (state.pdfSpread() || (pagesLinked() && !following)) -> {
+                command == "turn" && state.pdfSpread() -> {
                     if (delta > 0 && page >= state.document.pages - 1) return
                     "jump:${page + 2 * delta}"
                 }
+                // Two pages of the book beside each other: the last two stay in view together at
+                // its end, so a book of an odd count never shows its last page twice.
+                command == "turn" && pagesLinked() && !following ->
+                    "jump:${(page + 2 * delta).coerceIn(1, (state.document.pages - 1).coerceAtLeast(1))}"
                 else -> action
             }
             val next = state.reduce(navigation)
@@ -7061,7 +7090,10 @@ internal class ReadingModel(
     private fun showSameDocument() {
         val active = document as? FixedPageDocument ?: return
         val book = readingBook ?: return
-        val page = state.i("r.page").coerceIn(1, active.timeline.pages)
+        // Asked for on the last page, the last two pages are shown, never the last one twice.
+        val pages = active.timeline.pages
+        if (pages > 1 && state.i("r.page") >= pages) navigate("jump:${pages - 1}")
+        val page = state.i("r.page").coerceIn(1, pages)
         val menu = sidePageMenuStays()
         closeComparison()
         setComparison(active, book.title, (page + 1).coerceAtMost(active.timeline.pages), state.i("r.book"), menu, linked = true)

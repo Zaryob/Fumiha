@@ -1101,6 +1101,9 @@ class FumihaIosController(internal val platform: FumihaIosPlatform) {
         }
         if (action == "compare:same" && state.s("r.split") == "doc" && state.i("r.compare.book") == state.i("r.book") &&
             !state.b("r.compare.reader")) {
+            // Asked for on the last page, the last two pages are shown, never the last one twice.
+            val total = state.i("r.compare.total")
+            if (total > 1 && state.i("r.page") >= total) performAction("jump:${total - 1}")
             // The second page of this book opens on the page after, and the two turn together.
             state = state.update(
                 "r.compare.linked" to true,
@@ -1615,6 +1618,14 @@ private fun FumihaIosAppRoot(
     val pencilHover = remember { PencilHoverState() }
     // The one pen a book and a notebook beside it share; its bar lives in the notebook.
     val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
+    // Its bar is still open after the two pages are laid out again for a turned or resized window.
+    io.github.zaryob.fumiha.reader.NotebookPenBarLasts(
+        io.github.zaryob.fumiha.reader.notebookPlace(
+            if (notebookReader === front) state else controller.state,
+            io.github.zaryob.fumiha.core.ui.LocalWindowLayout.current.threePanels,
+        ),
+        controller.notebookHost.scrapbook, front.notebookHost.scrapbook, controller.notebookBeside?.notebookHost?.scrapbook,
+    )
     PrototypeTheme(
         labels = state.b("labels"),
         leftHand = state.leftHand,

@@ -44,7 +44,6 @@
     <string name="tools_pdf_direction">Ekran yönü</string>
     <string name="tools_pdf_portrait">Dikey</string>
     <string name="tools_pdf_landscape">Yatay</string>
-    <string name="tools_pdf_facing">Yatayda çift sayfa</string>
     <string name="tools_searching">Kitapta aranıyor…</string>
     <string name="tools_no_results">Metinde eşleşme bulunamadı.</string>
     <string name="tools_search_error">Bu kitapta arama yapılamadı.</string>

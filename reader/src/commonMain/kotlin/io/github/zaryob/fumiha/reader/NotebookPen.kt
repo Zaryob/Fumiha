@@ -1,9 +1,15 @@
 package io.github.zaryob.fumiha.reader
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import io.github.zaryob.fumiha.notebook.ScrapbookController
 import io.github.zaryob.fumiha.state.UiState
 
 /**
@@ -18,6 +24,16 @@ class NotebookPenLink {
 
     /** The notebook's menu, kept here so the reader knows of it while the notebook stands beside a book. */
     val frame = NotebookFrameState()
+
+    /**
+     * Where the pen bar lies in the window while it is open along the foot of a small screen, and
+     * null otherwise. The notebook page under it keeps that much of its foot free, so the bar stands
+     * on the ground below the sheet and no part of the sheet is out of the pen's reach.
+     */
+    var footBar by mutableStateOf<Rect?>(null)
+
+    /** Where the notebook's page beside a book lies in the window; the bar along the foot is that page's. */
+    var besidePane by mutableStateOf<Rect?>(null)
 
     private var written by mutableStateOf(emptyList<String>())
     private var undone by mutableStateOf(emptyList<String>())
@@ -109,6 +125,56 @@ val LocalNotebookPen = staticCompositionLocalOf { null as NotebookPenLink? }
  */
 fun notebookBesideBook(split: String, threePanels: Boolean): Boolean =
     split == "text" || (threePanels && split in listOf("doc", "other"))
+
+/**
+ * Where a notebook stands on screen in [state]: "notes" on its own screen, "over" laid over a
+ * book or "beside" it, with that book's number, and "" when none is shown here.
+ */
+fun notebookPlace(state: UiState, threePanels: Boolean): String = when {
+    // Handed to a window of its own, the notebook is not written on here.
+    state.b("notes.elsewhere") -> ""
+    state.s("screen") == "notes" -> if (state.b("notes.browse")) "" else "notes"
+    state.s("screen") == "reader" -> when {
+        // Another book has another notebook beside it: the place is the book's.
+        state.b("r.scrap.full") -> "over:${state.i("r.book")}"
+        notebookBesideBook(state.s("r.split").let { if (it == "ink") "text" else it }, threePanels) -> "beside:${state.i("r.book")}"
+        else -> ""
+    }
+    else -> ""
+}
+
+/**
+ * The notebook's pen bar and the tool in hand last as long as the notebook keeps its [place] on
+ * screen. The frame around it may be built again, by a turned or resized window, a fold or a new
+ * layout of the two pages, and the bar is still there afterwards. When the notebook leaves its
+ * place the bar goes with it, so it is never found open on a notebook opened later.
+ */
+@Composable
+fun NotebookPenBarLasts(place: String, vararg notebooks: ScrapbookController?) {
+    val held = remember { arrayOf(place) }
+    val all by rememberUpdatedState(notebooks)
+    LaunchedEffect(place) {
+        if (held[0] == place) return@LaunchedEffect
+        held[0] = place
+        all.forEach { it?.putPenAway() }
+    }
+}
+
+/**
+ * How much of its foot a page lying at [page] in the window keeps free for the pen bar at [bar]:
+ * from the bar's top edge down, and nothing where the bar lies on another page or beside this one.
+ */
+fun pageFootRoom(page: Rect, bar: Rect?): Float {
+    if (bar == null || bar.right <= page.left || bar.left >= page.right) return 0f
+    if (bar.top >= page.bottom || bar.bottom <= page.top) return 0f
+    return (page.bottom - bar.top).coerceIn(0f, page.height)
+}
+
+/** Closes the pen bar and lays the pen down; Select is what a notebook opens with. */
+fun ScrapbookController.putPenAway() {
+    penBarOpen = false
+    if (mode == "pen") mode = "select"
+}
 
 /**
  * Whether the book's own pen lets a finger draw: its pen is out and its touch lock is off. Beside a

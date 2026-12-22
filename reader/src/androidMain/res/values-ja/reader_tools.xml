@@ -30,7 +30,6 @@
     <string name="tools_pdf_direction">向き</string>
     <string name="tools_pdf_portrait">縦</string>
     <string name="tools_pdf_landscape">横</string>
-    <string name="tools_pdf_facing">横向きで見開き表示</string>
     <string name="tools_searching">この本を検索しています…</string>
     <string name="tools_no_results">本文に一致する箇所は見つかりませんでした。</string>
     <string name="tools_search_error">この本を検索できませんでした。</string>

@@ -1,7 +1,9 @@
 package io.github.zaryob.fumiha.reader
 
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.engine.DocumentTimeline
 import io.github.zaryob.fumiha.state.initialCatalogState
+import io.github.zaryob.fumiha.state.pdfSpread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -110,5 +112,22 @@ class BesideReaderTest {
         val apart = together.update("r.compare.linked" to false)
         assertTrue(apart.sideSameBook())
         assertFalse(apart.sideAcross())
+    }
+
+    @Test fun aBookKeptAsFacingPagesShowsThemLyingAcrossAsItAlwaysDid() {
+        val base = initialCatalogState()
+        // "r.pdf.spread" is the value the old facing-pages setting saved; "This book" now sets it.
+        val kept = base.withCatalog(library, checkNotNull(base.catalog))
+            .withDocument(DocumentTimeline(pages = 6, chapters = emptyList(), passages = emptyList()))
+            .update("r.book" to 2, "r.page" to 1, "r.pdf.spread" to true, "r.pdf.zoom" to "fit", "r.landscape" to true)
+        assertTrue(kept.pdfSpread())
+        assertFalse(kept.update("r.landscape" to false).pdfSpread())
+        assertFalse(kept.update("r.pdf.spread" to false).pdfSpread())
+        // The pen, a page not shown whole or something beside the page take the facing page away, as before.
+        assertFalse(kept.update("r.pen.on" to true).pdfSpread())
+        assertFalse(kept.update("r.pdf.layout" to "columns").pdfSpread())
+        assertFalse(kept.update("r.split" to "text").pdfSpread())
+        // A book laid out for the page has its two columns instead.
+        assertFalse(kept.update("r.book" to 1).pdfSpread())
     }
 }

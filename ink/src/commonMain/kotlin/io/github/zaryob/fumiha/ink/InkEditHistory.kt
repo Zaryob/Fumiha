@@ -23,6 +23,25 @@ class InkEditHistory<T> {
         return next
     }
 
+    /**
+     * The same steps for a sheet whose strokes are now kept in another list: every list a step
+     * leads to is passed through [rewrite]. Null when one of them cannot be told in the new list;
+     * then none of the steps leads back to it.
+     */
+    fun rewritten(rewrite: (List<T>) -> List<T>?): InkEditHistory<T>? {
+        val moved = InkEditHistory<T>()
+        for (step in undo) moved.undo.addLast(rewrite(step) ?: return null)
+        for (step in redo) moved.redo.addLast(rewrite(step) ?: return null)
+        return moved
+    }
+
+    /** Takes the steps of [later] after its own: they were made after these, on the same list. */
+    fun append(later: InkEditHistory<T>) {
+        for (step in later.undo) pushUndo(step)
+        redo.clear()
+        redo.addAll(later.redo)
+    }
+
     private fun pushUndo(before: List<T>) {
         if (undo.size == INK_HISTORY_STEPS) undo.removeFirst()
         undo.addLast(before)

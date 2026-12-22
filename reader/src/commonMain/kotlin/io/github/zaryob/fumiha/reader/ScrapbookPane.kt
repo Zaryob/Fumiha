@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -186,11 +187,11 @@ fun ScrapbookPane(
         else currentUptimeMillis() + ScrapbookController.PLACEMENT_HOLD_MS
     }
     DisposableEffect(book) { onDispose { book.finishEditing(); book.flush() } }
-    // The pen bar opens from the round button and the menu from a touch; neither outlives the page.
+    // The menu opens from a touch and does not outlive the page. The pen bar is not closed here: this
+    // page is also built again when the window turns or folds, and the bar stays through that. It is
+    // closed when the notebook leaves its place on screen (see [NotebookPenBarLasts]).
     DisposableEffect(book, frame) {
-        if (book.mode == "pen" && !book.penBarOpen) book.mode = "select"
         onDispose {
-            book.penBarOpen = false
             frame.close()
             frame.asked = ""
             frame.highlights = false
@@ -243,8 +244,13 @@ fun ScrapbookPane(
     var topBarHeight by remember { mutableStateOf(0) }
     // No keyboard padding here: it would shrink and move the whole sheet each time the keyboard
     // opens. The sheet lifts the box being typed in clear of the keyboard instead.
+    // Beside a book the pen bar along a small screen's foot is this page's: the pen is told where the page lies.
+    DisposableEffect(penLink, besideBook) {
+        onDispose { if (besideBook) penLink?.besidePane = null }
+    }
     BoxWithConstraints(
-        (if (besideBook) modifier.registerOverlayBounds("splitPane") else modifier)
+        (if (besideBook) modifier.registerOverlayBounds("splitPane").onGloballyPositioned { penLink?.besidePane = it.boundsInRoot() }
+        else modifier)
             .background(Paper).consumeBackgroundTaps().clipToBounds().testTag("scrapbook"),
     ) {
         // The book's highlights, to be placed on the page: beside the sheet where there is room,
@@ -292,15 +298,22 @@ fun ScrapbookPane(
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink))
                     }
+                    // A pen bar lying along the foot of this page stands on ground the sheet leaves free
+                    // for it: the sheet is drawn above the bar, whole, so the pen reaches all of it.
+                    var sheetPlace by remember { mutableStateOf<Rect?>(null) }
+                    val footRoom = with(LocalDensity.current) {
+                        sheetPlace?.let { pageFootRoom(it, penLink?.footBar) }?.takeIf { it > 0f }?.let { it.toDp() + PenBarGap } ?: 0.dp
+                    }
                     Box(
                         // Beside the sheet, where the page is narrower than its place, a touch is a touch on the page.
-                        Modifier.weight(1f).fillMaxWidth().clipToBounds().offset { IntOffset(0, underTopBar) }.pointerInput(Unit) {
+                        Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { sheetPlace = it.boundsInRoot() }
+                            .clipToBounds().offset { IntOffset(0, underTopBar) }.pointerInput(Unit) {
                             // A touch that stays where it fell; a drag here is nothing, never a touch.
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = true)
                                 if (waitForLift(down.id) != null) touchPage()
                             }
-                        },
+                        }.padding(bottom = footRoom),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         if (book.loaded) {
@@ -315,10 +328,7 @@ fun ScrapbookPane(
                     val marked = frame.menu
                     Row(
                         Modifier.fillMaxWidth().height(NotebookStatusHeight + corner)
-                            .drawBehind {
-                                val rule = if (marked) 3.dp.toPx() else 1.dp.toPx()
-                                drawRect(if (marked) Ink else Ink.copy(alpha = 0.35f), Offset.Zero, Size(size.width, rule))
-                            }
+                            .drawBehind { paneStatusRule(marked, Ink) }
                             .padding(start = 6.dp, end = 6.dp, bottom = corner)
                             .semantics { if (marked) selected = true }
                             .testTag("scrapbook-status"),
@@ -351,7 +361,7 @@ fun ScrapbookPane(
                                 Text(
                                     active?.title ?: stringResource(Res.string.scrap_notebook),
                                     Modifier.weight(1f, fill = false),
-                                    color = Ink, fontSize = 13.sp, fontWeight = if (marked) FontWeight.Bold else FontWeight.Normal,
+                                    color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Normal,
                                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                                 )
                                 if (placement != "window") Text(if (choosing) "⌃" else "⌄", color = Ink, fontSize = 13.sp)
@@ -388,7 +398,7 @@ fun ScrapbookPane(
                                     if (frame.menu && frame.panel == "pages") frame.close() else openMenu("pages")
                                 }
                                 .wrapContentHeight(Alignment.CenterVertically),
-                            color = Ink, fontSize = 13.sp, fontWeight = if (marked) FontWeight.Bold else FontWeight.Normal,
+                            color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Normal,
                             maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                         BarButton("right", stringResource(Res.string.scrap_next_page), enabled = book.pageIndex < book.pages.lastIndex, modifier = step) {
                             book.finishEditing(); book.goTo(book.pageIndex + 1)
@@ -540,6 +550,9 @@ fun NotebookPair(
     }
 }
 
+/** The gap a sheet keeps from a pen bar that lies along its page's foot. */
+private val PenBarGap = 8.dp
+
 /** The line under a notebook's page; as high as the one under a book's. */
 internal val NotebookStatusHeight = PaneStatusHeight
 
@@ -570,26 +583,53 @@ private fun NotebookPagePen(
 ) {
     val book = host.scrapbook
     if (!book.loaded || state.b("notes.elsewhere")) return
+    val ground = LocalNotebookPen.current
     // Alone, the notebook has no page under it to undo on.
-    val penLink = LocalNotebookPen.current.takeIf { beside }
+    val penLink = ground.takeIf { beside }
     val right = state.fabSide() == "right"
     val phone = LocalWindowLayout.current.isSmallScreen
+    val density = LocalDensity.current
     fun take(mode: String) {
         book.finishEditing()
         if (mode != "select") book.selection = emptySet()
         book.mode = mode
     }
-    BoxWithConstraints(modifier) {
+    var layer by remember { mutableStateOf<Rect?>(null) }
+    BoxWithConstraints(modifier.onGloballyPositioned { layer = it.boundsInRoot() }) {
         // The button keeps the place the reader's own pen button has; its bar opens above it, or
         // below it when the button stands in the upper half.
         val buttonHeight = PenButtonHeight
+        val buttonWidth = PenButtonWidth
         val buttonTop = (maxHeight - buttonHeight).coerceAtLeast(0.dp) * state.fabY().toFloat()
         val upper = state.fabY() < .5
+        // The button is dragged along the page as the reader's own is, and settles on the nearer side
+        // edge: that is how the bar is moved off what is being written on.
+        val travelX = with(density) { (maxWidth - buttonWidth).coerceAtLeast(1.dp).toPx() }
+        val travelY = with(density) { (maxHeight - buttonHeight).coerceAtLeast(1.dp).toPx() }
+        val restX = if (right) travelX else 0f
+        val restY = with(density) { buttonTop.toPx() }
+        var drag by remember(right, state.fabY()) { mutableStateOf<Offset?>(null) }
         // On a phone the bar lies along the foot of the screen and takes the button's place.
         if (!(phone && book.penBarOpen)) {
             PenRoundButton(
                 stringResource(Res.string.reader_pen_sphere),
-                Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = buttonTop),
+                Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart).offset(y = buttonTop)
+                    .offset { drag?.let { IntOffset((it.x - restX).roundToInt(), (it.y - restY).roundToInt()) } ?: IntOffset.Zero }
+                    .pointerInput(right, state.fabY(), travelX, travelY) {
+                        detectDragGestures(
+                            onDragStart = { drag = Offset(restX, restY) },
+                            onDragEnd = {
+                                val at = drag
+                                drag = null
+                                if (at != null) dispatch("fab:${(at.x / travelX).coerceIn(0f, 1f)}:${(at.y / travelY).coerceIn(0f, 1f)}")
+                            },
+                            onDragCancel = { drag = null },
+                        ) { change, amount ->
+                            change.consume()
+                            val at = (drag ?: Offset(restX, restY)) + amount
+                            drag = Offset(at.x.coerceIn(0f, travelX), at.y.coerceIn(0f, travelY))
+                        }
+                    },
                 active = book.penBarOpen || book.mode == "pen",
             ) {
                 if (book.penBarOpen) book.penBarOpen = false
@@ -612,13 +652,25 @@ private fun NotebookPagePen(
             if (redoOn != null && action == sharedRedoAction(redoOn)) penLink.redid(redoOn)
             dispatch(action)
         }
-        val place = when {
-            phone -> Modifier.align(Alignment.BottomCenter)
+        // Beside a book the bar along the foot is the notebook page's own, above that page's line
+        // wherever the page stands: the notebook can leave it ground, a book's page cannot.
+        val lift = with(density) {
+            val page = ground?.besidePane.takeIf { phone && beside }
+            val here = layer
+            if (page != null && here != null) (here.bottom - (page.bottom - NotebookStatusHeight.toPx())).coerceAtLeast(0f).toDp() else 0.dp
+        }
+        val barPlace = when {
+            phone -> Modifier.align(Alignment.BottomCenter).padding(bottom = lift)
             upper -> Modifier.align(if (right) Alignment.TopEnd else Alignment.TopStart)
                 .padding(top = buttonTop + buttonHeight - 14.dp)
             else -> Modifier.align(if (right) Alignment.BottomEnd else Alignment.BottomStart)
                 .padding(bottom = maxHeight - buttonTop - 14.dp)
         }
+        // The page under a bar along the foot is told where the bar lies, and keeps clear of it.
+        DisposableEffect(ground, phone) {
+            onDispose { ground?.footBar = null }
+        }
+        val barModifier = if (phone && ground != null) Modifier.onGloballyPositioned { ground.footBar = it.boundsInRoot() } else Modifier
         CompositionLocalProvider(LocalDispatch provides inOrder) {
             NotePenBar(
                 state, vertical = !phone,
@@ -627,7 +679,7 @@ private fun NotebookPagePen(
                 canRedo = pairRedo ?: if (penLink != null) redoOn != null else book.canRedo,
                 redoAction = sharedRedoAction(redoOn),
                 hasInk = book.page.strokes.isNotEmpty(), clearAction = "scrapClearInk",
-                modifier = place.padding(horizontal = 8.dp, vertical = if (phone) 8.dp else 0.dp),
+                modifier = barPlace.padding(horizontal = 8.dp, vertical = if (phone) 8.dp else 0.dp),
                 rise = !upper || phone,
                 foldOn = book.penTouches,
                 onPanelChanged = { book.penPanel = it },
@@ -645,6 +697,7 @@ private fun NotebookPagePen(
                 penInHand = book.mode == "pen",
                 onTakePen = { if (book.mode != "pen") take("pen") },
                 panelFirst = !phone && right,
+                barModifier = barModifier,
             )
         }
     }

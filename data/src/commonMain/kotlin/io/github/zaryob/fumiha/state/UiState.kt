@@ -133,6 +133,29 @@ fun epubInkAfterEdit(joined: List<Any?>, guessShown: Boolean): Triple<List<Any?>
     }
 }
 
+/**
+ * A list a page showed before it said which screen it is, as the sheet it turned out to write on
+ * shows the same strokes: [step] is such a list, kept as a step to take back or bring again. What
+ * was written meanwhile goes after the screen's [own] strokes, as it is saved there; with [own]
+ * null the page could not say, and it goes after the shared ones. [joined] tells whether the sheet
+ * shows the shared strokes with its own. A [guessed] sheet that was shown for another screen is no
+ * longer in view, so a step that changed it has no list here, nor has one that changed the shared
+ * strokes of a sheet that shows none: then the answer is null.
+ */
+fun epubInkStepAfterAnswer(
+    step: List<Any?>, guessShown: Boolean, guessIsOwn: Boolean, guessed: List<Any?>, own: List<Any?>?, joined: Boolean,
+): List<Any?>? {
+    val (shared, guess, written) = epubInkAfterEdit(step, guessShown)
+    if (guess != null && !guessIsOwn && !sameInk(guess, guessed)) return null
+    if (own == null) return shared + written
+    val screen = (if (guess != null && guessIsOwn) guess else own) + written
+    return when {
+        joined -> joinInkSheets(shared, screen)
+        shared.isEmpty() -> screen
+        else -> null
+    }
+}
+
 /** The page, or the EPUB position, an ink sheet is shown under in lists and exports. */
 fun inkSheetPage(sheet: Int): Int = kotlin.math.abs(sheet) % EPUB_INK_LAYOUT_STRIDE % EPUB_INK_TURN_STRIDE
 

@@ -535,6 +535,8 @@ fun NotePenBar(
     onTakePen: () -> Unit = {},
     /** The side the panel opens on, away from the screen's edge the bar stands at. */
     panelFirst: Boolean = false,
+    /** Laid on the bar itself, without its panel: for a caller that needs to know where the bar lies. */
+    barModifier: Modifier = Modifier,
 ) {
     val dispatch by rememberUpdatedState(LocalDispatch.current)
     var panel by remember { mutableStateOf<String?>(null) }
@@ -608,7 +610,7 @@ fun NotePenBar(
                 ) { Icon("close", Modifier.size(BarItem * 26 / 48), Ink) }
             }
         }
-        val container = Modifier
+        val container = barModifier
             .registerOverlayBounds("notePenBar")
             .clip(BarShape)
             .background(Paper)
@@ -694,6 +696,9 @@ fun PenRoundButton(label: String, modifier: Modifier = Modifier, active: Boolean
         contentAlignment = Alignment.Center,
     ) { Icon("pen", Modifier.size(28.dp), Ink) }
 }
+
+/** How wide the round pen button stands on the page, its own margin included. */
+val PenButtonWidth: Dp @Composable get() = if (LocalWindowLayout.current.isSmallScreen) 56.dp else 76.dp
 
 /** How much of the page the round pen button takes, its own margin included. */
 val PenButtonHeight: Dp @Composable get() = if (LocalWindowLayout.current.isSmallScreen) 68.dp else 76.dp

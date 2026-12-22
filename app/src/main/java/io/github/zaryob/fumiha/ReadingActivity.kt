@@ -25,6 +25,7 @@ import io.github.zaryob.fumiha.pdf.R as PdfR
 
 import io.github.zaryob.fumiha.reader.R as ReaderR
 import io.github.zaryob.fumiha.reader.PdfOcrView
+import io.github.zaryob.fumiha.reader.ReaderSpreadInk
 import android.Manifest
 import io.github.zaryob.fumiha.core.ui.motionAllowed
 import android.content.ActivityNotFoundException
@@ -134,6 +135,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.zaryob.fumiha.state.notebookInkColor
+import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_BOTTOM_DEFAULT
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_TOP_DEFAULT
 import io.github.zaryob.fumiha.state.PAGE_MARGIN_VERTICAL_MAX
@@ -148,7 +150,6 @@ import io.github.zaryob.fumiha.engine.InkSample
 import io.github.zaryob.fumiha.engine.encodeInkSamples
 import io.github.zaryob.fumiha.state.boundingBoxOfPoints
 import io.github.zaryob.fumiha.state.buildShapeStrokePoints
-import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.penEraseMode
 import io.github.zaryob.fumiha.state.penEraserRadius
 import io.github.zaryob.fumiha.state.penMarkTools
@@ -170,7 +171,6 @@ import io.github.zaryob.fumiha.reader.LocalNativeStrokeRenderer
 import io.github.zaryob.fumiha.reader.LocalNativeStylusInput
 import io.github.zaryob.fumiha.reader.NativeInkPreview
 import io.github.zaryob.fumiha.reader.PrototypeReader
-import io.github.zaryob.fumiha.reader.ReaderSpreadInk
 import io.github.zaryob.fumiha.core.ui.LocalOverlayBounds
 import io.github.zaryob.fumiha.core.ui.Paper
 import io.github.zaryob.fumiha.core.ui.LocalWindowLayout
@@ -556,6 +556,11 @@ class ReadingActivity : FragmentActivity() {
             }
             // The one pen a book and a notebook beside it share; its bar lives in the notebook.
             val notebookPenLink = remember { io.github.zaryob.fumiha.reader.NotebookPenLink() }
+            // Its bar is still open after the activity is made again for a turned or resized window.
+            io.github.zaryob.fumiha.reader.NotebookPenBarLasts(
+                io.github.zaryob.fumiha.reader.notebookPlace(notebookReader.state, window.threePanels),
+                primary.scrapbook, model.scrapbook, primary.notebookBeside?.scrapbook,
+            )
             PrototypeTheme(
                 state.s("labels") == "all",
                 state.leftHand,
@@ -2101,23 +2106,47 @@ class ReadingActivity : FragmentActivity() {
     private fun ComparisonPage(document: FixedPageDocument?, state: UiState, modifier: Modifier) {
         val page = state.i("r.compare.page", 1)
         var size by remember { mutableStateOf(IntSize.Zero) }
-        val frame by produceState<PdfFrame?>(null, document, page, size) {
-            value = null
+        // Another page of the book being read is drawn as the book's own page is: the same crop,
+        // fit and zoom, the same paper and the same tone. A page of another book is shown whole.
+        val sameBook = !state.b("r.compare.reader") && state.i("r.compare.book") == state.i("r.book")
+        val viewport = remember(state, page, size, sameBook) {
+            if (sameBook) {
+                state.update("r.page" to page, "r.pdf.panX" to 0, "r.pdf.panY" to 0, "r.pdf.column" to 0)
+                    .pdfViewport(size.width, size.height)
+            } else PdfViewport(page, size.width, size.height, "fit", 1f, 0, 0)
+        }
+        // The page in view stays until the next one is drawn, so a turn shows no empty page between.
+        val frame by produceState<PdfFrame?>(null, document, viewport) {
             if (document == null || size.width <= 0 || size.height <= 0) return@produceState
-            value = withContext(Dispatchers.IO) {
+            val drawn = withContext(Dispatchers.IO) {
                 try {
-                    document.render(PdfViewport(page, size.width, size.height, "fit", 1f, 0, 0))
+                    document.render(viewport)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     null
                 }
             }
+            value = drawn
+        }
+        fun tone(key: String) = state.i("r.tonePreview.$key", state.i("r.pdf.$key")).coerceIn(0, 100)
+        val contrast = tone("contrast")
+        val enh = tone("enh")
+        val bleach = tone("bleach")
+        val watermark = tone("watermark")
+        val night = state.readingBackground() == "night"
+        val sepia = state.readingBackground() == "sepia"
+        val filter = remember(sameBook, contrast, enh, bleach, watermark, night, sepia) {
+            if (!sameBook) null
+            else buildPdfToneMatrix(contrast, enh, bleach, watermark, invert = night, sepia = sepia)?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
         }
         Box(modifier.onSizeChanged { size = it }) {
+            frame?.let {
+                PdfSurface(primary, this@ReadingActivity::dispatch, state, it, filter, false, Modifier.fillMaxSize(), comparison = true,
+                    sharpen = if (sameBook) tone("sharpen") else 0, bookPaper = sameBook)
+            }
             val shown = frame?.takeIf { it.page == page }
             shown?.let {
-                PdfSurface(primary, this@ReadingActivity::dispatch, state, it, null, false, Modifier.fillMaxSize(), comparison = true)
                 // Where the paper lies inside this page, as the book's own page says it of itself.
                 val projection = InkProjection(it.offsetX, it.offsetY, it.pageWidth * it.scale, it.pageHeight * it.scale)
                 io.github.zaryob.fumiha.reader.SidePageInk(state, projection, Modifier.fillMaxSize())
@@ -2131,11 +2160,13 @@ class ReadingActivity : FragmentActivity() {
     @Composable
     private fun PdfSurface(
         model: ReadingModel, dispatch: (String) -> Unit, state: UiState, frame: PdfFrame, filter: ColorFilter?, spread: Boolean, modifier: Modifier, comparison: Boolean = false, sharpen: Int = 0,
+        /** A page beside the book that is the book's own keeps the book's paper; another book's page is shown as printed. */
+        bookPaper: Boolean = !comparison,
     ) {
         var origin by remember { mutableStateOf(Offset.Zero) }
         val accessibleText = if (comparison) null else model.currentPdfAccessibleText(frame.page)
         val ocrScanLabel = stringResource(R.string.tools_ocr_scan_page)
-        val surfaceBg = when (if (comparison) "doc" else state.readingBackground()) {
+        val surfaceBg = when (if (bookPaper) state.readingBackground() else "doc") {
             "night" -> Color(0xFF121212)
             "sepia" -> Color(0xFFF6EFE2)
             else -> Color.White
@@ -2297,6 +2328,24 @@ class ReadingActivity : FragmentActivity() {
         lifecycleScope.launch { runCatching { model.epubNavigator?.evaluateJavascript(EPUB_PAGE_SCRIPT) } }
     }
 
+    /**
+     * Tells every chapter the book view holds how wide the view is now. The engine's pages take
+     * their width from a value they set themselves when their own body changes size; that body is
+     * as wide as the value says, so a view made wider or narrower alone never changed it, and the
+     * page kept the layout of the old width, cut off at the side of a narrower view. Setting the
+     * value from the view's real width, in the engine's own words, has the page lay itself out and
+     * settle on its place as it does when it is first shown. The chapters before and after are
+     * held ready in views of their own and are told too.
+     */
+    private fun fitEpubPagesToView(host: ViewGroup) {
+        for (index in 0 until host.childCount) {
+            when (val child = host.getChildAt(index)) {
+                is android.webkit.WebView -> child.evaluateJavascript(EPUB_FIT_WIDTH_SCRIPT, null)
+                is ViewGroup -> fitEpubPagesToView(child)
+            }
+        }
+    }
+
     @Composable
     private fun EpubPage(model: ReadingModel, dispatch: (String) -> Unit, document: EpubDocument, state: UiState, modifier: Modifier) {
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -2393,7 +2442,14 @@ class ReadingActivity : FragmentActivity() {
             }
         }
         val layoutKey = preferences.toString()
+        // The size the page's ink was last matched to. A view that changes size while it stands,
+        // under a dragged divider or in a resized window, is taken at the size it comes to rest
+        // at: the page is laid out for that size and its ink is picked for it in the same moment,
+        // so the two never speak for different layouts.
+        var inkSize by remember(document) { mutableStateOf(IntSize.Zero) }
         LaunchedEffect(document, layoutKey, epubSize) {
+            if (inkSize.width != 0 && epubSize.width != 0 && epubSize != inkSize) delay(EPUB_RESIZE_REST_MS)
+            if (epubSize.width != 0) inkSize = epubSize
             model.onEpubLayout(document, layoutKey, epubSize.width, epubSize.height)
         }
         // A page made narrower and then wide again, as beside a notebook, came back a page further on:
@@ -2402,9 +2458,16 @@ class ReadingActivity : FragmentActivity() {
         LaunchedEffect(document, epubSize) {
             val before = settledSize
             if (epubSize.width == 0 || epubSize == before) return@LaunchedEffect
+            if (before.width == 0) {
+                settledSize = epubSize
+                return@LaunchedEffect
+            }
+            val place = document.current
+            // Each step of a drag starts this again, so the page is laid out once, where the view rests.
+            delay(EPUB_RESIZE_REST_MS)
             settledSize = epubSize
-            if (before.width == 0) return@LaunchedEffect
-            val place = document.current ?: return@LaunchedEffect
+            container?.let(::fitEpubPagesToView)
+            if (place == null) return@LaunchedEffect
             delay(EPUB_RESHAPE_MS)
             model.goEpub(place)
             settleEpubMarks(model)
@@ -2644,6 +2707,15 @@ private const val EPUB_SELECTION_SETTLE_MS = 450L
 
 /** How long a book takes to lay its text out again in a page of another size. */
 private const val EPUB_RESHAPE_MS = 600L
+
+/** How long a book view keeps one size before the page is laid out for it; a dragged divider passes through many. */
+private const val EPUB_RESIZE_REST_MS = 200L
+
+/** Sets the width a chapter lays itself out for from the width of its view, as the engine's own page script writes it. */
+private const val EPUB_FIT_WIDTH_SCRIPT =
+    "(function(){if(!window.Android||!Android.getViewportWidth)return;" +
+        "document.documentElement.style.setProperty('--RS__viewportWidth'," +
+        "'calc('+Android.getViewportWidth()+'px / '+window.devicePixelRatio+')','important');})()"
 
 private val FRONT_LIGHT_PANELS = setOf("display", "look", "more")
 

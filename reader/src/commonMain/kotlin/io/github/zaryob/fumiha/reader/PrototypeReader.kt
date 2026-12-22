@@ -96,13 +96,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import io.github.zaryob.fumiha.state.DemoBook
+import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.state.UiState
 import io.github.zaryob.fumiha.state.encodeFormText
 import io.github.zaryob.fumiha.state.minutesLeftInBook
 import io.github.zaryob.fumiha.state.minutesLeftInChapter
 import io.github.zaryob.fumiha.state.readerTabs
 import io.github.zaryob.fumiha.state.touchZoneIndex
-import io.github.zaryob.fumiha.state.pdfSpread
 import io.github.zaryob.fumiha.core.ui.B
 import io.github.zaryob.fumiha.core.ui.CardShape
 import io.github.zaryob.fumiha.core.ui.CitationPill
@@ -190,8 +190,23 @@ internal fun ReaderBookPane(
     viewportHeight: Dp,
     topLeft: Offset = Offset.Zero,
     inkBounds: String = "inkViewport",
+    /** Room kept at the head of the page for the divider's handle, where the page is the lower of two. */
+    headRoom: Dp = 0.dp,
 ) {
     val live = state.catalog != null
+    if (headRoom > 0.dp && live) {
+        // A page of fixed size is drawn that much shorter. A page laid out for the view moves down
+        // instead and keeps its size, so nothing is laid out again and its ink stays where it was;
+        // what slides past the foot is cut off here, and the pen's bounds with it.
+        Box(pageSurface.padding(bottom = pageFooter).clipToBounds()) {
+            ReaderBookPane(
+                state, book, pageContent,
+                Modifier.fillMaxSize().then(if (book.fixed) Modifier.padding(top = headRoom) else Modifier.offset(y = headRoom)),
+                0.dp, bookPen, sharedPen, viewportWidth, viewportHeight, topLeft, inkBounds,
+            )
+        }
+        return
+    }
     val page = state.i("r.page")
     val flow = state.flow(book)
     val menu = state.b("r.menu")
@@ -420,7 +435,8 @@ private fun ReadingScreen(
     val fullNotebook = live && state.b("r.scrap.full")
     val splitNotebook = live && notebook != null && split == "text" && !fullNotebook
     // On an upright phone two pages stand one above the other; there is no room for them side by side.
-    val splitHorizontal = state.s("r.splitStyle") == "h" && !pagesStackOnly()
+    // Two pages of one book lying across are always side by side, as a spread is.
+    val splitHorizontal = (state.s("r.splitStyle") == "h" || (state.sideAcross() && state.b("r.landscape"))) && !pagesStackOnly()
     // Two pages of one book that turn together stand in the order they are read in.
     val splitSwap = if (state.sideAcross()) state.rightToLeft else state.b("r.splitSwap")
     val dispatch by rememberUpdatedState(LocalDispatch.current)
@@ -528,8 +544,12 @@ private fun ReadingScreen(
             // On a tabletop split the pen bar stays along the window's bottom, off the hinge.
             val effectivePenDock = if (tabletopActive) "bottom" else state.penDock()
             // Everything that rides on the reading page, wherever the page is placed.
+            // One above the other, the divider's handle reaches into the head of the lower page: that
+            // page keeps clear of it (see [ReaderBookPane]).
+            val lowerPlace = (if (splitSwap) 0 else 1).takeIf { besidePages && !splitHorizontal && !threePanel }
             val renderPage: @Composable (Modifier, Dp) -> Unit = { pageSurface, pageFooter ->
-                ReaderBookPane(state, book, pageContent, pageSurface, pageFooter, bookPen, sharedPen, viewportWidth, viewportHeight, topLeft)
+                ReaderBookPane(state, book, pageContent, pageSurface, pageFooter, bookPen, sharedPen, viewportWidth, viewportHeight, topLeft,
+                    headRoom = if (lowerPlace == 0) StackedHeadRoom else 0.dp)
             }
             val ownDispatch = LocalDispatch.current
             // Of two books side by side the first reader keeps the book's place on screen and the
@@ -559,6 +579,7 @@ private fun ReadingScreen(
                                 bookPen = reader.state.b("r.pen.on"), sharedPen = false,
                                 viewportWidth = viewportWidth, viewportHeight = viewportHeight,
                                 inkBounds = if (place == 0) "inkViewport" else "sideInkViewport",
+                                headRoom = if (place == lowerPlace) StackedHeadRoom else 0.dp,
                             )
                             if (paneRows) {
                                 ReadingStatus(reader.state, Modifier.align(Alignment.BottomCenter), half = paneBook.t,
@@ -683,6 +704,7 @@ private fun ReadingScreen(
                         ownStatus = !across && (rows || split != "doc"),
                         corner = sideCorner,
                         comparisonContent = comparisonContent,
+                        headRoom = if (lowerPlace == 1) StackedHeadRoom else 0.dp,
                     )
                     }
                 }
@@ -1229,8 +1251,8 @@ private fun ReadingStatus(
     }
     if (half != null) {
         PaneStatus(state, modifier.action("zact:menu"), marked = marked, corner = corner) {
-            PaneStatusText(state, half, fill = true, bold = marked)
-            PaneStatusText(state, "$displayed / $count", fill = false, bold = marked, tag = "reader-page-indicator")
+            PaneStatusText(state, half, fill = true)
+            PaneStatusText(state, "$displayed / $count", fill = false, tag = "reader-page-indicator")
         }
         return
     }

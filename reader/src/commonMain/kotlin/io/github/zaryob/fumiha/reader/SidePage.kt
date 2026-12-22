@@ -200,8 +200,24 @@ internal fun UiState.pageInkColor(): Color = when (readingBackground()) {
 }
 
 /**
- * One half of the status line, under its own page. A hairline keeps it from the page; while the
- * menu is open for this page the line is heavy, so it shows which of the two the menu belongs to.
+ * The rule that keeps a half of the status line from its page. While the menu is open for that page
+ * the rule is drawn in full ink, and that alone shows which of the two the menu belongs to: the
+ * words under it keep the weight and size they have on the single status line, so the two halves
+ * stay alike.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.paneStatusRule(marked: Boolean, ink: Color) {
+    val rule = (if (marked) PaneRuleMarked else PaneRule).toPx()
+    drawRect(if (marked) ink else ink.copy(alpha = 0.35f), Offset.Zero, Size(size.width, rule))
+}
+
+/** How far the lower of two stacked pages stands clear of the divider's handle. */
+internal val StackedHeadRoom = 8.dp
+
+private val PaneRule = 1.dp
+private val PaneRuleMarked = 2.dp
+
+/**
+ * One half of the status line, under its own page, kept from the page by [paneStatusRule].
  * [corner] is the room a rounded screen corner takes under it.
  */
 @Composable
@@ -221,10 +237,7 @@ internal fun PaneStatus(
             .fillMaxWidth()
             .height(PaneStatusHeight + corner)
             .background(ground)
-            .drawBehind {
-                val rule = if (marked) 3.dp.toPx() else 1.dp.toPx()
-                drawRect(if (marked) ink else ink.copy(alpha = 0.35f), Offset.Zero, Size(size.width, rule))
-            }
+            .drawBehind { paneStatusRule(marked, ink) }
             .padding(start = sidePadding, end = sidePadding, bottom = corner)
             .semantics { if (marked) selected = true },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -234,13 +247,13 @@ internal fun PaneStatus(
 
 /** A line of the status row: the page's name on one side, its place on the other. */
 @Composable
-internal fun RowScope.PaneStatusText(state: UiState, text: String, fill: Boolean, bold: Boolean = false, tag: String? = null) {
+internal fun RowScope.PaneStatusText(state: UiState, text: String, fill: Boolean, tag: String? = null) {
     Text(
         text,
         (if (fill) Modifier.weight(1f) else Modifier).then(if (tag != null) Modifier.testTag(tag) else Modifier),
         color = state.pageInkColor(),
         fontSize = 13.sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        fontWeight = FontWeight.Normal,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
@@ -262,6 +275,8 @@ internal fun SidePage(
     ownStatus: Boolean,
     corner: Dp,
     comparisonContent: (@Composable (Modifier) -> Unit)?,
+    /** Room kept at the head of the page for the divider's handle, where the page is the lower of two. */
+    headRoom: Dp = 0.dp,
 ) {
     val kind = state.sideKind()
     Box(
@@ -273,7 +288,7 @@ internal fun SidePage(
             .testTag("reader-split-$kind"),
     ) {
         val statusRoom = if (ownStatus) PaneStatusHeight + corner else 0.dp
-        val page = Modifier.fillMaxSize().padding(bottom = statusRoom)
+        val page = Modifier.fillMaxSize().padding(top = headRoom, bottom = statusRoom)
         when (kind) {
             "doc" -> SideBookPage(state, page, comparisonContent)
             "other" -> SideBookChooser(state, book, page)
@@ -283,10 +298,10 @@ internal fun SidePage(
             val place = Modifier.align(Alignment.BottomCenter)
             when (kind) {
                 "doc" -> PaneStatus(state, place.action("sideMenu").testTag("side-status"), marked = state.menuOnSide(), corner = corner) {
-                    PaneStatusText(state, state.s("r.compare.title"), fill = true, bold = state.menuOnSide())
+                    PaneStatusText(state, state.s("r.compare.title"), fill = true)
                     if (state.sideHasPages()) {
                         PaneStatusText(state, stringResource(Res.string.reader_side_page_of, state.i("r.compare.page", 1),
-                            state.i("r.compare.total")), fill = false, bold = state.menuOnSide(), tag = "side-page-indicator")
+                            state.i("r.compare.total")), fill = false, tag = "side-page-indicator")
                     }
                 }
                 "other" -> PaneStatus(state, place, corner = corner) {
