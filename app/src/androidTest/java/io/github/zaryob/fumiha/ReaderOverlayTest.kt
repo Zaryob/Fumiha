@@ -39,7 +39,7 @@ class ReaderOverlayTest {
     private fun showReader() {
         compose.setContent {
             PrototypeTheme(labels = false, leftHand = false, dispatch = { state = state.reduce(it) }) {
-                PrototypeReader(state, Modifier.size(360.dp, 640.dp)) { Box(it.testTag("paper")) }
+                PrototypeReader(state, Modifier.size(360.dp, 640.dp), pageContent = { Box(it.testTag("paper")) })
             }
         }
     }

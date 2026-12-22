@@ -1709,6 +1709,7 @@ internal class ReadingModel(
             }
             "scrapClose" -> closeScrapbookOverlay()
             "notebookOpen" -> openBookNotebook()
+            "noteBeside" -> payload.toIntOrNull()?.let(::openBookBesideNotebook)
             "noteNewPage" -> addNotebookPage()
             "scrapUndo" -> {
                 scrapbook.finishEditing()
@@ -7293,6 +7294,28 @@ internal class ReadingModel(
             if (id != null && id != state.s("notes.active")) reduce("noteSelect:$id")
             refreshStudyNotebooks(id)
         }
+    }
+
+    /**
+     * Opens a book with the notebook that is on screen beside it: the book in the reader, and in
+     * the side page's place this notebook, not the one the book would open by itself. Asked for
+     * the book the notebook already lies over, the notebook only moves from over the page to beside it.
+     */
+    private fun openBookBesideNotebook(id: Int) {
+        val book = books[id] ?: return
+        val notebookId = scrapbook.notebookId.ifEmpty { state.s("notes.active") }
+        if (notebookId.isEmpty()) return
+        scrapbook.pending = null
+        scrapbook.cancelDrag()
+        scrapbook.finishEditing()
+        scrapbook.flush()
+        state = state.update("r.scrap.full" to false, "r.scrap.highlights" to false)
+        open(book, id, onOpened = {
+            if (state.s("r.split") in COMPARISON_SPLITS) closeComparison()
+            state = state.update("r.split" to "text", "r.scrap.highlights" to false, "r.pen.on" to false,
+                "r.menu" to false, "r.panel" to null, "r.pen.surface" to null)
+            refreshStudyNotebooks(notebookId)
+        })
     }
 
     /** The notebook opens beside the book if it is not there already, with a blank page to write on. */

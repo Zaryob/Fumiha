@@ -679,7 +679,9 @@ class ScrapbookTest {
                     ScrapbookPane(model, model.state, "full", Modifier.size(800.dp, 1000.dp), model::dispatch)
                 }
             }
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-scope-page").assertIsDisplayed()
             compose.onNodeWithTag("scrapbook-template-cornell").performClick()
@@ -691,7 +693,9 @@ class ScrapbookTest {
             compose.waitForIdle()
             assertNull(model.scrapbook.page.template)
 
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-scope-notebook").performClick()
             compose.onNodeWithTag("scrapbook-template-ruled").performClick()
@@ -702,13 +706,17 @@ class ScrapbookTest {
             }
 
             // A page with a paper of its own keeps it, unless every page is asked to change.
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-scope-page").performClick()
             compose.onNodeWithTag("scrapbook-template-cornell").performClick()
             compose.waitForIdle()
             assertEquals("cornell", model.scrapbook.page.template)
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-scope-notebook").performClick()
             compose.onNodeWithTag("template-scope-every-page").performClick()
@@ -922,7 +930,9 @@ class ScrapbookTest {
                 }
             }
 
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-tab-cover").assertIsDisplayed()
             compose.onNodeWithTag("template-scope-notebook").performClick()
@@ -940,13 +950,17 @@ class ScrapbookTest {
             val importedId = checkNotNull(model.scrapbook.page.template)
             importedTemplate = importedId
 
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-reset-page").assertIsDisplayed().performClick()
             compose.waitForIdle()
             assertNull(model.scrapbook.page.template)
 
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-tab-custom").performClick()
             compose.onNodeWithTag("template-custom-delete-$importedId").performClick()
@@ -997,7 +1011,9 @@ class ScrapbookTest {
                     }
                 }
             }
-            compose.onNodeWithTag("scrapbook-more").performClick()
+            // The papers are on the look page of the notebook's menu, which the status line opens.
+            compose.onNodeWithTag("scrapbook-status-menu").performClick()
+            compose.onNodeWithTag("notebook-menu-look").performClick()
             compose.onNodeWithTag("scrapbook-template-button").performClick()
             compose.onNodeWithTag("template-tab-custom").performClick()
             compose.onNodeWithTag("template-custom-add").performClick()

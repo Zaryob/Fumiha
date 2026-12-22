@@ -2010,6 +2010,33 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             ]))
             return true
 
+        case "noteBeside":
+            // A book opened beside the notebook that is on screen: the book in the reader, and in
+            // the side page's place this notebook, not the one the book would open by itself.
+            // Asked for the book the notebook already lies over, the notebook only moves from
+            // over the page to beside it.
+            guard let uiId = Int32(payload), let book = bookById[uiId] else { return true }
+            let besideId = state.s(path: "notes.active", default: "")
+            guard !besideId.isEmpty else { return true }
+            controller.flushScrapbook()
+            let alreadyOpen = state.s(path: "screen", default: "") == "reader" && activeBookUiId == uiId
+            if !alreadyOpen { openBook(uiId: uiId) }
+            guard activeBookUiId == uiId, controller.currentState().s(path: "screen", default: "") == "reader" else { return true }
+            let opened = controller.currentState()
+            if ["doc", "other"].contains(opened.s(path: "r.split", default: "")) { closeComparison(state: opened) }
+            controller.replaceState(next: FumihaIosRootKt.updateFieldsInState(state: controller.currentState(), updates: [
+                "r.split": "text",
+                "r.scrap.full": false,
+                "r.scrap.highlights": false,
+                "r.pen.on": false,
+                "r.menu": false,
+            ]))
+            refreshStudyNotebooks(preferredActiveId: besideId)
+            openNotebookInMain(besideId, reload: false)
+            // The book keeps the notebook it was opened with.
+            defaults.set(besideId, forKey: bookNotebookKey(book))
+            return true
+
         case "notebookOpenWindow":
             Task { @MainActor [weak self] in
                 await self?.openNotebookWindowFromMain()

@@ -461,7 +461,13 @@ private fun ReadingScreen(
     // The bar over the page takes this much of it; the page moves down by as much while the bar is
     // there, so no line shows cut in half under it. The page keeps its size: nothing is laid out again.
     var topBarHeight by remember { mutableStateOf(0) }
-    val topBarShown = !sideBar && menu && !fullNotebook && !(contents && indexStandsInPanel)
+    // The notebook beside the book has a menu of its own, opened by a touch on its page. It is
+    // drawn here, across both pages, in the place of the book's; only one of the two is ever open.
+    val notebookFrame = LocalNotebookPen.current?.frame
+    val notebookMenu = live && notebook != null && !fullNotebook && notebookFrame?.menu == true &&
+        notebookBesideBook(split, window.threePanels)
+    LaunchedEffect(menu) { if (menu) notebookFrame?.close() }
+    val topBarShown = !sideBar && (menu || notebookMenu) && !fullNotebook && !(contents && indexStandsInPanel)
     val pageShift = if (topBarShown) topBarHeight else 0
     ReaderSideBarFrame(
         sideBar = sideBar,
@@ -473,7 +479,9 @@ private fun ReadingScreen(
             showSelection = !menu && !state.liveNoteOpen() && (selection == "bar" || selection == "style"),
             modifier = modifier.then(frame),
             header = {
-                if (topBarShown) {
+                if (topBarShown && notebookMenu) {
+                    notebook?.invoke(Modifier.onSizeChanged { topBarHeight = it.height }, "menuTop")
+                } else if (topBarShown) {
                     ReaderTopBar(
                         state,
                         title = if (state.menuOnSide()) state.s("r.compare.title") else book.t,
@@ -707,6 +715,8 @@ private fun ReadingScreen(
             if (contents && indexInPanel) {
                 // Beside a notebook the three-panel layout already stands the index in its left panel,
                 // so the menu never draws a second list over the page.
+            } else if (notebookMenu) {
+                notebook?.invoke(menuPlace, "menu")
             } else if (menu) {
                 ReadingPanel(state, book, flow, viewportHeight, menuPlace)
             } else {

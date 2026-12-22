@@ -305,10 +305,15 @@ private fun ReadingMenuStrip(state: UiState, book: DemoBook, flow: Boolean, view
  * The two halves of the status line, repeated at the menu's head while it covers the real ones:
  * the page the menu belongs to is under a heavy rule, the other under a hairline. Side by side
  * they keep the order of the pages; one above the other, only the menu's own page is named.
+ * The notebook beside a book has a menu of its own, which marks the notebook's half.
  */
 @Composable
-private fun MenuPageHalves(state: UiState, book: DemoBook) {
-    val onSide = state.menuOnSide()
+internal fun MenuPageHalves(
+    state: UiState, book: DemoBook,
+    /** The menu is the notebook's, standing beside the book: the notebook's half is the marked one. */
+    onNotebook: Boolean = false,
+) {
+    val onSide = onNotebook || state.menuOnSide()
     val sideName = when (state.sideKind()) {
         "text" -> (state.studyNotebooks().firstOrNull { it.id == state.s("notes.active") } ?: state.studyNotebooks().firstOrNull())?.title
             ?: stringResource(Res.string.reader_menu_notebook)
@@ -350,7 +355,7 @@ private fun MenuPageHalves(state: UiState, book: DemoBook) {
 private val lookPanels = setOf("look", "layout", "display", "refresh")
 
 @Composable
-private fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String) {
+internal fun MenuStripButton(icon: String, label: String, action: String, active: Boolean, modifier: Modifier, tag: String) {
     Column(
         modifier
             .fillMaxHeight()
@@ -408,7 +413,7 @@ internal fun MenuListRow(
 }
 
 @Composable
-private fun SubListBackRow(title: String, action: String = "set:r.more:null") {
+internal fun SubListBackRow(title: String, action: String = "set:r.more:null") {
     val backLabel = tr("Geri")
     MirroredRow(
         Modifier
@@ -582,7 +587,7 @@ private fun LookPage(state: UiState, book: DemoBook, flow: Boolean) {
 
 /** What belongs to the screen and not to the book, each row only where the device has it. */
 @Composable
-private fun ScreenSection(state: UiState) {
+internal fun ScreenSection(state: UiState) {
     val epd = state.b("r.epd")
     val light = hasFrontLight(state)
     if (!epd && !light && !readerSleepTimer) return
@@ -605,7 +610,7 @@ private fun ScreenSection(state: UiState) {
 }
 
 @Composable
-private fun DisplayControls(state: UiState) {
+internal fun DisplayControls(state: UiState) {
     if (!hasFrontLight(state)) return
     FrontLightSlider(state, "cold", stringResource(Res.string.reader_front_light))
     FrontLightSlider(state, "warm", stringResource(
@@ -626,7 +631,7 @@ private fun SleepControls(state: UiState) {
 
 /** How the panel redraws: the update mode, and how many page turns pass between full refreshes. */
 @Composable
-private fun RefreshControls(state: UiState) {
+internal fun RefreshControls(state: UiState) {
     LabeledSegment(
         state, tr("Yenileme modu"), "r.rf.mode",
         "regal" to stringResource(Res.string.reader_frame_refresh_clear),
@@ -650,7 +655,7 @@ private fun RefreshControls(state: UiState) {
  * The divider between the pages is dragged to make one larger; let go at an edge, it closes too.
  */
 @Composable
-private fun SplitControls(state: UiState, book: DemoBook) {
+internal fun SplitControls(state: UiState, book: DemoBook) {
     val kind = state.sideKind()
     val dispatch = LocalDispatch.current
     // The choice already in force is not asked for again: taking it twice would close it.
@@ -971,7 +976,7 @@ private fun ReadingControls(state: UiState, book: DemoBook, flow: Boolean) {
 }
 
 @Composable
-private fun ChapterProgressRail(
+internal fun ChapterProgressRail(
     value: Double,
     min: Double,
     max: Double,
@@ -1053,7 +1058,7 @@ private fun ChapterProgressRail(
 
 /** The box a page number is typed in. It takes the keyboard as it appears and gives way again once it is left. */
 @Composable
-private fun RowScope.InlinePageBox(
+internal fun RowScope.InlinePageBox(
     page: Int, maxPage: Int, epub: Boolean, label: String,
     /** Where the number goes, when it is not the book's own page. */
     go: ((Int) -> Unit)? = null,

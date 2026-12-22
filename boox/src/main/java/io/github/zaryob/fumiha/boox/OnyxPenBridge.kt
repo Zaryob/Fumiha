@@ -225,6 +225,18 @@ fun penExcludedAreas(
 }.values.toList()
 
 /**
+ * The areas the pen engine leaves to the app while a notebook is alone on screen and its sheet is
+ * written on: the round pen button, the bar it opens and that bar's panel. Nothing else lies over
+ * the sheet then: the status line stands under it, and while the notebook's menu is open the sheet
+ * is not written on at all. What the reader registered for a book's page under the notebook is
+ * not on screen and is left out.
+ */
+fun notebookAloneExcludedAreas(overlays: Map<String, BooxRect>): List<BooxRect> =
+    overlays.filterKeys { it in NOTEBOOK_ALONE_AREAS }.values.toList()
+
+private val NOTEBOOK_ALONE_AREAS = setOf("notePenBar", "penPanel", "penBar", "notebookMenu", "notebookTopBar")
+
+/**
  * A page's paper as the screen sees it. [paper] is measured inside the page's own [area], which
  * is where the reader draws and writes it; the pen engine works in the screen's measures. For a
  * page whose area begins at the screen's corner the two are the same.

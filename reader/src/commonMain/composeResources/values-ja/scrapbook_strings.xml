@@ -113,4 +113,9 @@
     <string name="scrap_show_window">そのウィンドウを表示</string>
     <string name="scrap_bring_back">ここに戻す</string>
     <string name="scrap_window_choose">ノートを選択</string>
+    <string name="scrap_menu">メニュー</string>
+    <string name="scrap_menu_pages">ページ</string>
+    <string name="scrap_paper">用紙</string>
+    <string name="scrap_beside_linked">このノートの本</string>
+    <string name="scrap_close_notebook">ノートを閉じる</string>
 </resources>

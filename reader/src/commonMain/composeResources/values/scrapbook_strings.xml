@@ -116,4 +116,9 @@
     <string name="scrap_show_window">Show That Window</string>
     <string name="scrap_bring_back">Bring It Back Here</string>
     <string name="scrap_window_choose">Choose a Notebook</string>
+    <string name="scrap_menu">Menu</string>
+    <string name="scrap_menu_pages">Pages</string>
+    <string name="scrap_paper">Paper</string>
+    <string name="scrap_beside_linked">Its book</string>
+    <string name="scrap_close_notebook">Close notebook</string>
 </resources>

@@ -16,6 +16,9 @@ class NotebookPenLink {
     /** A notebook stands beside the book with its pen picked, so the book writes with that pen too. */
     var penPicked by mutableStateOf(false)
 
+    /** The notebook's menu, kept here so the reader knows of it while the notebook stands beside a book. */
+    val frame = NotebookFrameState()
+
     private var written by mutableStateOf(emptyList<String>())
     private var undone by mutableStateOf(emptyList<String>())
 
@@ -43,6 +46,43 @@ class NotebookPenLink {
     fun redid(surface: String) {
         undone = undone.withoutLast(surface)
         written = written + surface
+    }
+}
+
+/**
+ * The menu of the notebook on screen: whether it is open, which of its four pages is shown, and
+ * what it asked the notebook's page to show in the sheet's place. A notebook alone draws the menu
+ * itself; beside a book the reader draws it across both pages, as it draws a book's.
+ */
+class NotebookFrameState {
+    var menu by mutableStateOf(false)
+        private set
+    /** The open page: "" for the place in the notebook, "pages", "look", "split" or "more". */
+    var panel by mutableStateOf("")
+        private set
+    /** A page of its own inside the open page, such as the screen's light; "" for the page itself. */
+    var sub by mutableStateOf("")
+    /** What takes the sheet's place: "template" for the papers, "new" for a new notebook, "" for the sheet. */
+    var asked by mutableStateOf("")
+    /** The book's highlights stand beside a notebook that is alone on screen. */
+    var highlights by mutableStateOf(false)
+
+    fun open(page: String = "") {
+        panel = page
+        sub = ""
+        menu = true
+    }
+
+    /** The page whose button was touched: opened, or shut again if it was the one open. */
+    fun show(page: String) {
+        panel = if (panel == page) "" else page
+        sub = ""
+    }
+
+    fun close() {
+        menu = false
+        panel = ""
+        sub = ""
     }
 }
 

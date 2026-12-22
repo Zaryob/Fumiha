@@ -619,11 +619,11 @@ class ReadingActivity : FragmentActivity() {
                             NotebookPenHost(
                                 booxDisplay!!, penSheet,
                                 // Beside the book both surfaces' bars are the engine's to leave free;
-                                // alone, the notebook keeps the bars it always did.
+                                // alone, the notebook keeps its pen button and the bar that opens from it.
                                 // The notebook's own pane is one of them for the page's pen; here it is
                                 // where this pen writes, so it is never left out.
                                 if (notebookBeside) io.github.zaryob.fumiha.boox.penExcludedAreas(overlayBounds, notebookWritable = true)
-                                else overlayBounds.filterKeys { it in NOTE_PEN_OVERLAYS }.values.toList(),
+                                else io.github.zaryob.fumiha.boox.notebookAloneExcludedAreas(overlayBounds),
                                 bookRegion = overlayBounds["inkViewport"],
                                 bookBeside = notebookBeside,
                                 hasModal = penModal,

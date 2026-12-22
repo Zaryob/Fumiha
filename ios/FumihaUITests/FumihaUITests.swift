@@ -297,9 +297,10 @@ final class FumihaUITests: XCTestCase {
         let sheet = app.otherElements["scrapbook-sheet"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 30), "notebook page")
         sleep(1)
-        let penMode = app.buttons["scrapbook-mode-pen"]
-        XCTAssertTrue(penMode.waitForExistence(timeout: 10), "pen mode")
-        // The tools stand at the page's left edge, so the counted area starts inside them.
+        // The round pen button is the pen's one way in, on a notebook as on a book.
+        let penMode = app.buttons["reader-pen"]
+        XCTAssertTrue(penMode.waitForExistence(timeout: 10), "pen button")
+        // The pen button and its bar stand at the page's edge, so the counted area starts inside them.
         let page = sheet.frame.insetBy(dx: 90, dy: 36)
         XCTAssertGreaterThan(page.width, 100)
         XCTAssertGreaterThan(page.height, 100)
@@ -352,8 +353,8 @@ final class FumihaUITests: XCTestCase {
         XCTAssertFalse(app.otherElements["scrapbook-elsewhere"].exists,
                        "no dead-end line in the main window")
         sleep(1)
-        let penMode = app.buttons["scrapbook-mode-pen"]
-        XCTAssertTrue(penMode.waitForExistence(timeout: 10), "pen mode in the window")
+        let penMode = app.buttons["reader-pen"]
+        XCTAssertTrue(penMode.waitForExistence(timeout: 10), "pen button in the window")
         penMode.tap()
         sleep(1)
 

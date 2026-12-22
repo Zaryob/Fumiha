@@ -116,4 +116,9 @@
     <string name="scrap_show_window">O Pencereyi Göster</string>
     <string name="scrap_bring_back">Buraya Getir</string>
     <string name="scrap_window_choose">Bir Defter Seç</string>
+    <string name="scrap_menu">Menü</string>
+    <string name="scrap_menu_pages">Sayfalar</string>
+    <string name="scrap_paper">Kâğıt</string>
+    <string name="scrap_beside_linked">Bağlı kitap</string>
+    <string name="scrap_close_notebook">Defteri kapat</string>
 </resources>
