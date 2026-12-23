@@ -611,7 +611,7 @@ private fun settingsCategories(state: UiState): List<SettingsCategory> = if (sta
             "Sayfa çevirme hareketi",
             control = options("r.turnAnim", "none" to tr("Yok"), "slide" to tr("Kaydır"), "curl" to tr("Kıvır")),
         ))
-        // A row is only shown where the timer is honoured; iOS leaves sleeping to the system.
+        // A row is only shown where the timer is honoured.
         if (showsSleepTimer(state.catalog)) {
             add(SettingEntry(
                 "Uyku zamanlayıcısı",

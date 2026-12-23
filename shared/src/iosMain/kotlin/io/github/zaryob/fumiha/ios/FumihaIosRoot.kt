@@ -1969,7 +1969,7 @@ private fun decodeCoverBitmap(bytes: ByteArray): ImageBitmap? = runCatching {
 }.getOrNull()
 
 fun initialIosState(): UiState = initialCatalogState()
-    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true, supportsSleepTimer = false))
+    .withCatalog(emptyList(), CatalogView(loading = false, appVersion = "1.0", removeDeletesBook = true))
     // Each of two notebooks side by side has a reader of its own here, so they are offered.
     .update("screen" to "library", "lib.view" to "cover", "r.quick" to false, "notes.pairs" to true)
 
@@ -1987,10 +1987,8 @@ fun applyCatalogSnapshot(
         recent = recent,
         loading = loading,
         appVersion = appVersion,
-        // Removing a book here takes it and its marks away for good, unlike Android's hide; the
-        // system owns sleeping, so the sleep timer has nothing to do here.
+        // Removing a book here takes it and its marks away for good, unlike Android's hide.
         removeDeletesBook = true,
-        supportsSleepTimer = false,
     ),
 )
 

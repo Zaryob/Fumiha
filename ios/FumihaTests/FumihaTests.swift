@@ -4341,9 +4341,9 @@ final class FumihaTests: XCTestCase {
             state: FumihaIosRootKt.initialIosState(),
             books: [], shelves: [], recent: [], loading: false, appVersion: "1"
         )
-        // Removing a book here deletes it for good, and the system owns sleeping.
+        // Removing a book here deletes it for good, and the sleep timer is kept.
         XCTAssertEqual(state.catalog?.removeDeletesBook, true)
-        XCTAssertEqual(state.catalog?.supportsSleepTimer, false)
+        XCTAssertEqual(state.catalog?.supportsSleepTimer, true)
     }
 
     private func makeSamplePDF(

@@ -445,6 +445,62 @@ final class FlowBookTests: XCTestCase {
         }
     }
 
+    // MARK: - The sleep timer
+
+    func testTheScreenIsLetGoOnceTheReaderHasLainUntouched() {
+        var now = 1_000.0, reading = false
+        var screen: [Bool] = []
+        let timer = ReadingSleepTimer(clock: { now }, keepScreenOn: { screen.append($0) })
+        timer.busy = { reading }
+        timer.follow(awake: true, minutes: 15)
+        XCTAssertEqual(screen, [true])
+        now += 14 * 60
+        XCTAssertEqual(try XCTUnwrap(timer.look()), 60, accuracy: 0.01)
+        // Every action asks for the same again; that is not what counts as a touch.
+        timer.follow(awake: true, minutes: 15)
+        now += 59
+        XCTAssertNotNil(timer.look())
+        // A touch or a page turn starts it over.
+        timer.activity()
+        now += 14 * 60
+        XCTAssertNotNil(timer.look())
+        now += 61
+        XCTAssertNil(timer.look())
+        XCTAssertEqual(screen, [true, false])
+        XCTAssertTrue(timer.letGo)
+        // Taken up again, by a touch or by unlocking the device, the screen stays on for as long again.
+        timer.activity()
+        XCTAssertEqual(screen, [true, false, true])
+        XCTAssertNotNil(timer.look())
+        // While the book is read aloud nothing is let go, and the time runs from its end.
+        reading = true
+        now += 3_600
+        XCTAssertNotNil(timer.look())
+        reading = false
+        now += 14 * 60
+        XCTAssertNotNil(timer.look())
+        // Off, it never lets go; out of the book, the screen is the system's.
+        timer.follow(awake: true, minutes: 0)
+        now += 100_000
+        XCTAssertNil(timer.look())
+        XCTAssertEqual(screen.last, true)
+        timer.follow(awake: false, minutes: 15)
+        XCTAssertEqual(screen.last, false)
+    }
+
+    func testTheReadersSleepTimerFollowsItsSetting() async throws {
+        let bridge = try await open(epub(chapters: ["<p>a</p>"]))
+        defer {
+            bridge.controller.dispatch(action: "libDirect")
+            withExtendedLifetime(bridge) {}
+        }
+        XCTAssertEqual(bridge.controller.currentState().i(path: "opt.sleep", default: 0), 30)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        bridge.controller.dispatch(action: "set:opt.awake:false")
+        bridge.persistPreferences()
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+    }
+
     // MARK: - Helpers
 
     /// Runs the reader itself in a window, as the app does, and hands over the page it shows.

@@ -211,6 +211,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     nonisolated(unsafe) private var pageObserver: NSObjectProtocol?
     nonisolated(unsafe) private var selectionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var foregroundObserver: NSObjectProtocol?
     private let icloud = ICloudSync()
     private let drive = DriveSync()
     private var nearbySender: NearbyShare.Sender?
@@ -288,6 +289,12 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         speaker.changed = { [weak self] in self?.syncSpeech() }
         speaker.failed = { [weak self] in self?.showMessage($0) }
         speaker.focus = { [weak self] page, words, range in self?.showSentence(page, words: words, range: range) }
+        // Unlocking the device, or coming back to the app, takes the reader up again.
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.sleepTimer.activity() }
+        }
         backgroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willResignActiveNotification,
             object: nil,
@@ -328,6 +335,9 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         }
         if let backgroundObserver {
             NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        if let foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
         }
     }
 
@@ -1530,6 +1540,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         guard let host = view as? ReaderPageHostView else { return }
         activeHostView = host
         activePdfView = host.pdfView
+        watchTouches(in: host.window)
 
         let bookId = state.i(path: "r.book", default: 0)
         let page = state.i(path: "r.page", default: 1)
@@ -1803,6 +1814,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
     }
 
     private func handleActionOnMain(action: String, state: UiState) -> Bool {
+        sleepTimer.activity()
         if warnBeforeLayoutChange(action: action, state: state) { return true }
         let command = action.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? action
         let payload = action.contains(":") ? String(action.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).last ?? "") : ""
@@ -4230,6 +4242,8 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         bringTextLayoutForward()
         let saved = defaults.dictionary(forKey: Self.prefsStorageKey) ?? [:]
         var updates: [String: Any] = TextLayoutChoice.standard.fields
+        updates["opt.awake"] = true
+        updates["opt.sleep"] = Self.defaultSleepMinutes
         for (key, value) in saved {
             if key.hasPrefix("r.customThemes."), let rawJson = value as? String,
                let data = rawJson.data(using: .utf8),
@@ -4352,7 +4366,7 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
             "opt.awake": state.b(path: "opt.awake", default: true),
             "opt.reduceMotion": state.b(path: "opt.reduceMotion", default: false),
             "r.turnAnim": state.s(path: "r.turnAnim", default: "none"),
-            "opt.sleep": Int(state.i(path: "opt.sleep", default: 15)),
+            "opt.sleep": Int(state.i(path: "opt.sleep", default: Self.defaultSleepMinutes)),
             "opt.goal": stateGoal,
             "opt.sentence": state.b(path: "opt.sentence", default: true),
             "opt.exp": state.s(path: "opt.exp", default: "pdf"),
@@ -4518,8 +4532,31 @@ final class FumihaIosBridge: NSObject, ObservableObject, UIDocumentPickerDelegat
         return "fumiha.pdf.folder.v1.\(dir.isEmpty ? book.format : dir)"
     }
 
+    /// As on Android, a reader who has chosen nothing.
+    private static let defaultSleepMinutes: Int32 = 30
+
+    /// One screen, one timer: two books side by side share the first reader's.
+    private lazy var ownSleepTimer: ReadingSleepTimer = {
+        let timer = ReadingSleepTimer()
+        timer.busy = { [weak self] in self?.speaker.active == true || self?.besideBridge?.speaker.active == true }
+        return timer
+    }()
+    private var sleepTimer: ReadingSleepTimer { besideOf?.ownSleepTimer ?? ownSleepTimer }
+
     private func updateAwakeTimer(inReader: Bool, state: UiState) {
-        UIApplication.shared.isIdleTimerDisabled = inReader && state.b(path: "opt.awake", default: true)
+        sleepTimer.follow(
+            awake: inReader && state.b(path: "opt.awake", default: true),
+            minutes: Int(state.i(path: "opt.sleep", default: Self.defaultSleepMinutes))
+        )
+    }
+
+    /// The window touches are counted in for the sleep timer.
+    private weak var watchedWindow: UIWindow?
+
+    private func watchTouches(in window: UIWindow?) {
+        guard let window, window !== watchedWindow else { return }
+        watchedWindow = window
+        window.addGestureRecognizer(TouchWatch { [weak self] in self?.sleepTimer.activity() })
     }
 
     private func persistGlobalDefaults(from state: UiState) {

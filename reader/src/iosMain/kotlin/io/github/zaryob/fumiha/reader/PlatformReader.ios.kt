@@ -50,7 +50,7 @@ import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIDevice
 import platform.posix.memcpy
 
-internal actual val readerSleepTimer: Boolean = false
+internal actual val readerSleepTimer: Boolean = true
 
 @Composable
 internal actual fun deviceStatusText(): String {

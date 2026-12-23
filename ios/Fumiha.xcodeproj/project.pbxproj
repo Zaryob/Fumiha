@@ -51,6 +51,7 @@
 		6CC2C65945CC9594DA584825 /* ICloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC6AB20B538801A19F341BB8 /* ICloudSync.swift */; };
 		D2A1B2C3D4E5F60718293A4B /* DriveSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2A1B2C3D4E5F60718293A4C /* DriveSync.swift */; };
 		A1B2C3D4E5F60718293A5B01 /* ReadingPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */; };
+		B9F299000000000000000001 /* ReadingSleepTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F299000000000000000002 /* ReadingSleepTimer.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */; };
 		615AAF496A38CFFBE048146C /* FumihaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD1C1CF3287966919AE215B /* FumihaApp.swift */; };
 		7D432790CD2CCD8CA56D95A0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5CAD617420567A52568D6E63 /* Assets.xcassets */; };
@@ -149,6 +150,7 @@
 		AC6AB20B538801A19F341BB8 /* ICloudSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ICloudSync.swift; sourceTree = "<group>"; };
 		D2A1B2C3D4E5F60718293A4C /* DriveSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DriveSync.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadingPosition.swift; sourceTree = "<group>"; };
+		B9F299000000000000000002 /* ReadingSleepTimer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReadingSleepTimer.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CatalogDatabase.swift; sourceTree = "<group>"; };
 		D4C14198C271D63EB70AEBAC /* Fumiha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fumiha.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF5C27AC76BB75E76F2404CE /* FumihaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FumihaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -263,6 +265,7 @@
 				AC6AB20B538801A19F341BB8 /* ICloudSync.swift */,
 				D2A1B2C3D4E5F60718293A4C /* DriveSync.swift */,
 				A1B2C3D4E5F60718293A5B02 /* ReadingPosition.swift */,
+				B9F299000000000000000002 /* ReadingSleepTimer.swift */,
 				B2C3D4E5F60718293A4B5C6D /* CatalogDatabase.swift */,
 				F188B2E5D29080936B1EAC2F /* FumihaIosBridge.swift */,
 				B9F297000000000000000011 /* NotebookWindow.swift */,
@@ -634,6 +637,7 @@
 				6CC2C65945CC9594DA584825 /* ICloudSync.swift in Sources */,
 				D2A1B2C3D4E5F60718293A4B /* DriveSync.swift in Sources */,
 				A1B2C3D4E5F60718293A5B01 /* ReadingPosition.swift in Sources */,
+				B9F299000000000000000001 /* ReadingSleepTimer.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* CatalogDatabase.swift in Sources */,
 				007C0637B9BAA8BA42EF7D05 /* FumihaIosBridge.swift in Sources */,
 				B9F297000000000000000010 /* NotebookWindow.swift in Sources */,
