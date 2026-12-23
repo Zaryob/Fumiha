@@ -5,8 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -16,13 +19,22 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.zaryob.fumiha.core.ui.resources.Res
+import io.github.zaryob.fumiha.core.ui.resources.paper_words_academic
+import io.github.zaryob.fumiha.core.ui.resources.paper_words_five_w
+import io.github.zaryob.fumiha.core.ui.resources.paper_words_notes
+import io.github.zaryob.fumiha.core.ui.resources.paper_words_todo
 import io.github.zaryob.fumiha.engine.CalendarDate
+import io.github.zaryob.fumiha.engine.DatedPlanner
+import io.github.zaryob.fumiha.engine.datedTemplate
 import io.github.zaryob.fumiha.engine.isCustomTemplateId
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.getStringArray
 import platform.Foundation.NSBundle
 import platform.Foundation.NSCalendar
 import platform.Foundation.NSDateComponents
@@ -110,58 +122,35 @@ actual fun percent(value: Int): String = remember(value) {
     formatter.stringFromNumber(NSNumber(double = value / 100.0)) ?: "$value%"
 }
 
-@Composable
-actual fun formatDatedTemplateDate(date: CalendarDate): String = remember(date) {
+private fun NSDateFormatter.write(date: CalendarDate): String? {
     val components = NSDateComponents().apply {
         year = date.year.toLong()
         month = date.month.toLong()
         day = date.day.toLong()
     }
-    val nsDate = NSCalendar.currentCalendar.dateFromComponents(components)
-    if (nsDate != null) {
-        NSDateFormatter().apply {
-            dateStyle = NSDateFormatterMediumStyle
-            timeStyle = NSDateFormatterNoStyle
-        }.stringFromDate(nsDate)
-    } else {
-        date.toString()
-    }
+    return NSCalendar.currentCalendar.dateFromComponents(components)?.let(::stringFromDate)
 }
 
-@Composable
-actual fun formatDatedTemplateFullDate(date: CalendarDate): String = remember(date) {
-    val components = NSDateComponents().apply {
-        year = date.year.toLong()
-        month = date.month.toLong()
-        day = date.day.toLong()
-    }
-    val nsDate = NSCalendar.currentCalendar.dateFromComponents(components)
-    if (nsDate != null) {
-        NSDateFormatter().apply {
-            dateStyle = NSDateFormatterFullStyle
-            timeStyle = NSDateFormatterNoStyle
-        }.stringFromDate(nsDate)
-    } else {
-        date.toString()
-    }
-}
+private fun mediumDate(date: CalendarDate): String = NSDateFormatter().apply {
+    dateStyle = NSDateFormatterMediumStyle
+    timeStyle = NSDateFormatterNoStyle
+}.write(date) ?: date.toString()
+
+private fun fullDate(date: CalendarDate): String = NSDateFormatter().apply {
+    dateStyle = NSDateFormatterFullStyle
+    timeStyle = NSDateFormatterNoStyle
+}.write(date) ?: date.toString()
+
+private fun weekday(date: CalendarDate): String = NSDateFormatter().apply { dateFormat = "EEEE" }.write(date).orEmpty()
 
 @Composable
-actual fun formatDatedTemplateWeekday(date: CalendarDate): String = remember(date) {
-    val components = NSDateComponents().apply {
-        year = date.year.toLong()
-        month = date.month.toLong()
-        day = date.day.toLong()
-    }
-    val nsDate = NSCalendar.currentCalendar.dateFromComponents(components)
-    if (nsDate != null) {
-        NSDateFormatter().apply {
-            dateFormat = "EEEE"
-        }.stringFromDate(nsDate)
-    } else {
-        ""
-    }
-}
+actual fun formatDatedTemplateDate(date: CalendarDate): String = remember(date) { mediumDate(date) }
+
+@Composable
+actual fun formatDatedTemplateFullDate(date: CalendarDate): String = remember(date) { fullDate(date) }
+
+@Composable
+actual fun formatDatedTemplateWeekday(date: CalendarDate): String = remember(date) { weekday(date) }
 
 @Composable
 actual fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier: Modifier, tileUnitPx: Float?) {
@@ -169,29 +158,63 @@ actual fun PaperTemplateBackdrop(template: String, surfaceColor: Color, modifier
     val words = rememberCommonTemplateWords(template)
     val textMeasurer = rememberTextMeasurer()
     Canvas(modifier) {
-        if (customBmp != null && customBmp.width > 0 && customBmp.height > 0 && size.width > 0f && size.height > 0f) {
-            drawRect(surfaceColor)
-            val bw = customBmp.width.toFloat()
-            val bh = customBmp.height.toFloat()
-            val fit = min(size.width / bw, size.height / bh)
-            val dstW = (bw * fit).roundToInt().coerceAtLeast(1)
-            val dstH = (bh * fit).roundToInt().coerceAtLeast(1)
-            val left = ((size.width - dstW) / 2f).roundToInt()
-            val top = ((size.height - dstH) / 2f).roundToInt()
-            drawImage(
-                image = customBmp,
-                dstOffset = IntOffset(left, top),
-                dstSize = IntSize(dstW, dstH),
-            )
-            return@Canvas
-        }
-        drawPaperTemplateCompose(
-            templateId = template,
-            surfaceColor = surfaceColor,
-            tileUnitPx = tileUnitPx ?: 0.5.dp.toPx(),
-            words = words,
-            textMeasurer = textMeasurer,
+        drawBackdrop(template, customBmp, surfaceColor, tileUnitPx ?: 0.5.dp.toPx(), words, textMeasurer, ScreenText)
+    }
+}
+
+private fun DrawScope.drawBackdrop(
+    template: String,
+    customBmp: ImageBitmap?,
+    surfaceColor: Color,
+    tileUnitPx: Float,
+    words: CommonTemplateWords,
+    textMeasurer: TextMeasurer,
+    drawText: DrawText,
+) {
+    if (customBmp != null && customBmp.width > 0 && customBmp.height > 0 && size.width > 0f && size.height > 0f) {
+        drawRect(surfaceColor)
+        val bw = customBmp.width.toFloat()
+        val bh = customBmp.height.toFloat()
+        val fit = min(size.width / bw, size.height / bh)
+        val dstW = (bw * fit).roundToInt().coerceAtLeast(1)
+        val dstH = (bh * fit).roundToInt().coerceAtLeast(1)
+        val left = ((size.width - dstW) / 2f).roundToInt()
+        val top = ((size.height - dstH) / 2f).roundToInt()
+        drawImage(
+            image = customBmp,
+            dstOffset = IntOffset(left, top),
+            dstSize = IntSize(dstW, dstH),
         )
+        return
+    }
+    drawPaperTemplateCompose(
+        templateId = template,
+        surfaceColor = surfaceColor,
+        tileUnitPx = tileUnitPx,
+        words = words,
+        textMeasurer = textMeasurer,
+        drawText = drawText,
+    )
+}
+
+/** The papers named in [templates] for a file, their words read once in the app's language. */
+suspend fun paperPrinter(templates: Set<String>, textMeasurer: TextMeasurer, drawText: DrawText): PaperPrinter {
+    val fiveW = getStringArray(Res.array.paper_words_five_w)
+    val academic = getStringArray(Res.array.paper_words_academic)
+    val todo = getString(Res.string.paper_words_todo)
+    val notes = getString(Res.string.paper_words_notes)
+    val plain = CommonTemplateWords(fiveW, academic, todo, notes)
+    val dated = templates.mapNotNull { id -> datedTemplate(id)?.let { id to it } }.associate { (id, plan) ->
+        id to when (plan.kind) {
+            DatedPlanner.DAY -> plain.copy(dayTitle = fullDate(plan.start))
+            DatedPlanner.WEEK -> plain.copy(
+                weekTitle = "${mediumDate(plan.start)} – ${mediumDate(plan.start.plusDays(6))}",
+                weekDayNames = (0L until 7L).map { weekday(plan.start.plusDays(it)) },
+            )
+        }
+    }
+    return PaperPrinter { template, image, tileUnitPx ->
+        drawBackdrop(template, image, PaperLift, tileUnitPx, dated[template] ?: plain, textMeasurer, drawText)
     }
 }
 

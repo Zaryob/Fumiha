@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -117,6 +116,7 @@ internal fun DrawScope.drawPaperTemplateCompose(
     tileUnitPx: Float?,
     words: CommonTemplateWords,
     textMeasurer: TextMeasurer,
+    drawText: DrawText = ScreenText,
 ) {
     val width = size.width
     val height = size.height
@@ -136,9 +136,9 @@ internal fun DrawScope.drawPaperTemplateCompose(
         val sidewaysPage = abs(width / height - LOGICAL_HEIGHT / LOGICAL_WIDTH) <= PAGE_SHAPE_TOLERANCE
         val step = TILED_STEPS[resolvedId]
         when {
-            pageShaped -> ComposeTemplateViewport(this, width, height, surfaceColor, words, textMeasurer).drawBuiltIn(resolvedId)
+            pageShaped -> ComposeTemplateViewport(this, width, height, surfaceColor, words, textMeasurer, drawText).drawBuiltIn(resolvedId)
             sidewaysPage && step == null && resolvedId !in SQUARE_LAYOUTS ->
-                ComposeTemplateViewport(this, width, height, surfaceColor, words, textMeasurer).drawBuiltIn(resolvedId)
+                ComposeTemplateViewport(this, width, height, surfaceColor, words, textMeasurer, drawText).drawBuiltIn(resolvedId)
             step != null -> drawTiledCompose(width, height, resolvedId, step, tileUnitPx ?: (width / LOGICAL_WIDTH))
             else -> {
                 val fit = min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT)
@@ -150,6 +150,7 @@ internal fun DrawScope.drawPaperTemplateCompose(
                         surfaceColor,
                         words,
                         textMeasurer,
+                        drawText,
                     ).drawBuiltIn(resolvedId)
                 }
             }
@@ -276,6 +277,7 @@ private class ComposeTemplateViewport(
     private val surfaceColor: Color,
     private val words: CommonTemplateWords,
     private val textMeasurer: TextMeasurer,
+    private val drawText: DrawText,
 ) {
     val sx: Float = width / LOGICAL_WIDTH
     val sy: Float = height / LOGICAL_HEIGHT
@@ -347,7 +349,7 @@ private class ComposeTemplateViewport(
             fontWeight = FontWeight.Bold,
         )
         val measured = textMeasurer.measure(text, style = style, maxLines = 1)
-        scope.drawText(measured, topLeft = Offset(x(lx), y(ly) - measured.firstBaseline))
+        scope.drawText(measured, Offset(x(lx), y(ly) - measured.firstBaseline))
     }
 
     fun drawBuiltIn(id: String) {

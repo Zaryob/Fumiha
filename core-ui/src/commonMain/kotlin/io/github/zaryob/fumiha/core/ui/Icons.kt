@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // The line drawing paths come from the standalone Fumiha prototype.
-private val iconPaths = mapOf(
+internal val iconPaths = mapOf(
     "back" to "M11 6l-6 6 6 6M5 12h15",
     "left" to "M15 5l-7 7 7 7",
     "right" to "M9 5l7 7-7 7",
@@ -138,13 +138,17 @@ private val iconPaths = mapOf(
     "textbox" to "M4 5h16v14H4zM8 9h8M12 9v7",
     "translate" to "M4 5h9M8.5 3v2M5 5c0 4 2.5 7 6 8.5M12 5c-1 3.5-3.5 6.5-7 8.5M13 19l4-10l4 10M14.5 16h5",
 )
+/** The square the icons are drawn on, and how thick their lines are on it. */
+internal const val ICON_GRID = 24f
+internal const val ICON_LINE = 1.7f
+
 private val vectors by lazy {
     iconPaths.mapValues { (name, path) ->
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        ImageVector.Builder(name, 24.dp, 24.dp, ICON_GRID, ICON_GRID)
             .addPath(
                 pathData = PathParser().parsePathString(path).toNodes(),
                 stroke = SolidColor(Ink),
-                strokeLineWidth = 1.7f,
+                strokeLineWidth = ICON_LINE,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )

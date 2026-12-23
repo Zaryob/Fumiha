@@ -109,6 +109,22 @@ fun rememberTemplateWords(): TemplateWords {
     }
 }
 
+/** The paper of a notebook's pages for a file, with its words in the language of [resources]. */
+fun paperPrinter(resources: android.content.res.Resources): PaperPrinter {
+    val words = TemplateWords(
+        fiveW = resources.getStringArray(R.array.paper_words_five_w).toList(),
+        academic = resources.getStringArray(R.array.paper_words_academic).toList(),
+        todo = resources.getString(R.string.paper_words_todo),
+        notes = resources.getString(R.string.paper_words_notes),
+        locale = resources.configuration.locales[0] ?: Locale.getDefault(),
+    )
+    return PaperPrinter { template, image, tileUnitPx ->
+        drawIntoCanvas {
+            drawPaperTemplate(it.nativeCanvas, size.width, size.height, template, image?.asAndroidBitmap(), PaperLift.toArgb(), tileUnitPx, words)
+        }
+    }
+}
+
 @Composable
 actual fun formatDatedTemplateDate(date: CalendarDate): String {
     val locale = LocalConfiguration.current.locales[0]
