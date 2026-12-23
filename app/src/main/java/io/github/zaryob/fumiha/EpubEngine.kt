@@ -99,6 +99,9 @@ internal val EpubPlace.words: EpubWords
 /** The words the place picks out, null when it picks none. */
 internal val EpubPlace.picked: String? get() = text.highlight
 
+/** The head of a screen that begins [share] of the way into the same file. */
+internal fun EpubPlace.atShare(share: Double): EpubPlace = copy(locations = Locator.Locations(progression = share), text = Locator.Text())
+
 internal fun EpubPlace.inFileOf(other: EpubPlace): Boolean = href == other.href
 
 /** The same place picking out other words. */

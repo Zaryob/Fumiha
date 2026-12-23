@@ -78,6 +78,9 @@ internal class EpubDocument private constructor(
         .mapTo(hashSetOf()) { it.url() }
     var current: Locator? = null
 
+    /** The first letter the page showed when it last lay at rest; see [EpubFirstLetter]. */
+    var firstLetter: EpubFirstLetter? = null
+
     private val fixed = publication.metadata.presentation.layout == EpubLayout.FIXED
     private val cjk = publication.isCjk()
 

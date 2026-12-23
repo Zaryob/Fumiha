@@ -202,6 +202,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -3455,6 +3456,39 @@ internal class ReadingModel(
         }
         settleEpubPlace(target)
         return true
+    }
+
+    /**
+     * Sends the book, in a [view] now [width] by [height], to the page [letter] is on. False when the
+     * page cannot say which that is, or the book has been taken elsewhere meanwhile.
+     */
+    suspend fun goEpubLetter(document: EpubDocument, view: EpubView, letter: EpubFirstLetter, width: Int, height: Int): Boolean {
+        if (document.vertical || document.rightToLeft) return false
+        val found = epubLetterPlace(withTimeoutOrNull(EPUB_LETTER_WAIT_MS) {
+            runCatching { view.evaluateJavascript(epubLetterScript(letter.letter)) }.getOrNull()
+        }) ?: return false
+        val here = document.current ?: return false
+        if (this.document !== document || here.file != letter.file) return false
+        if (kotlin.math.abs((here.share ?: 0.0) - found.share) > 1e-6 && !goEpub(here.atShare(found.share))) return false
+        document.firstLetter = letter.copy(share = found.share, screen = found.screen, width = width, height = height)
+        return true
+    }
+
+    /**
+     * Keeps the first letter of every page [view] comes to rest on, for as long as it is [width] by
+     * [height]. The page the book was sent to by its letter keeps the letter it was sent by.
+     */
+    suspend fun keepEpubLetter(document: EpubDocument, view: EpubView, width: Int, height: Int) {
+        if (document.vertical || document.rightToLeft) return
+        view.places.collectLatest { place ->
+            delay(EPUB_LETTER_REST_MS)
+            val seen = epubLetterPlace(withTimeoutOrNull(EPUB_LETTER_WAIT_MS) {
+                runCatching { view.evaluateJavascript(EPUB_FIRST_LETTER_SCRIPT) }.getOrNull()
+            }) ?: return@collectLatest
+            val kept = document.firstLetter
+            val letter = kept?.letter?.takeIf { kept.file == place.file && kept.screen == seen.screen && kept.shownAt(width, height) } ?: seen.letter
+            document.firstLetter = EpubFirstLetter(place.file, letter, place.share ?: 0.0, seen.screen, width, height)
+        }
     }
 
     /**
@@ -8008,6 +8042,10 @@ internal class ReadingModel(
     private data class CatalogNoteMatch(val id: String, val bookId: String, val kind: String, val mark: ReaderAnnotation?, val text: String)
     private data class ShownPdf(val viewport: PdfViewport, val frame: PdfFrame)
 }
+
+/** How long a page rests before its first letter is asked for, and how long it is given to answer. */
+private const val EPUB_LETTER_REST_MS = 300L
+private const val EPUB_LETTER_WAIT_MS = 1_500L
 
 /** What the pen does to a page: after one of these, undoing belongs to the page it was done on. */
 private val INK_WRITES = setOf("ink", "inkFill", "inkTextCommit", "eraseink", "eraseInkAt", "eraseInkBatch", "clearink")

@@ -183,6 +183,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONTokener
 import org.readium.r2.navigator.preferences.ColumnCount
@@ -2453,13 +2454,22 @@ class ReadingActivity : FragmentActivity() {
             model.onEpubLayout(document, layoutKey, epubSize.width, epubSize.height)
         }
         // A page made narrower and then wide again, as beside a notebook, came back a page further on:
-        // the book is sent to where it was once it has taken its new shape.
+        // the book is sent to the words it showed once it has taken its new shape. Beside another page
+        // the book gets a view of its own, so where it was is known by the book and not by the view.
         var settledSize by remember(document) { mutableStateOf(IntSize.Zero) }
-        LaunchedEffect(document, epubSize) {
+        val opened = remember(document) { document.current }
+        LaunchedEffect(document, epubSize, navigator) {
             val before = settledSize
-            if (epubSize.width == 0 || epubSize == before) return@LaunchedEffect
-            if (before.width == 0) {
+            val view = navigator
+            if (epubSize.width == 0 || view == null) return@LaunchedEffect
+            if (epubSize == before || before.width == 0) {
                 settledSize = epubSize
+                val letter = document.firstLetter
+                if (before.width == 0 && letter != null && !letter.shownAt(epubSize.width, epubSize.height) && letter.stillAt(opened?.file, opened?.share)) {
+                    withTimeoutOrNull(EPUB_LOADED_WAIT_MS) { while (!view.pageLoaded) delay(30) }
+                    model.goEpubLetter(document, view, letter, epubSize.width, epubSize.height)
+                }
+                model.keepEpubLetter(document, view, epubSize.width, epubSize.height)
                 return@LaunchedEffect
             }
             val place = document.current
@@ -2469,8 +2479,10 @@ class ReadingActivity : FragmentActivity() {
             container?.let(::fitEpubPagesToView)
             if (place == null) return@LaunchedEffect
             delay(EPUB_RESHAPE_MS)
-            model.goEpub(place)
+            val letter = document.firstLetter?.takeIf { it.stillAt(place.file, place.share) }
+            if (letter == null || !model.goEpubLetter(document, view, letter, epubSize.width, epubSize.height)) model.goEpub(place)
             settleEpubMarks(model)
+            model.keepEpubLetter(document, view, epubSize.width, epubSize.height)
         }
         val host = container ?: return
         val customFontName = state.s("r.f.customName")
@@ -2715,6 +2727,9 @@ private const val EPUB_SELECTION_SETTLE_MS = 450L
 
 /** How long a book takes to lay its text out again in a page of another size. */
 private const val EPUB_RESHAPE_MS = 600L
+
+/** How long a chapter is waited for before the book is left where the engine opened it. */
+private const val EPUB_LOADED_WAIT_MS = 10_000L
 
 /** How long a book view keeps one size before the page is laid out for it; a dragged divider passes through many. */
 private const val EPUB_RESIZE_REST_MS = 200L
