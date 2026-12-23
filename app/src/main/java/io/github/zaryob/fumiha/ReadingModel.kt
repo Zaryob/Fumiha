@@ -6361,7 +6361,7 @@ internal class ReadingModel(
             if (afterMs > 0) delay(afterMs)
             var again = inkPlacesUnsettled
             var last: Map<String, EpubAnchorPlace>? = null
-            repeat(INK_PLACES_ASKS) {
+            repeat(INK_PLACES_ASKS) { ask ->
                 if (document !== epub) return@launch
                 val chapter = carriedChapter()?.takeIf { it.found.isNotEmpty() }
                 if (chapter == null) {
@@ -6378,7 +6378,8 @@ internal class ReadingModel(
                 val places = said?.let { placesOf(asked, it) }
                 if (said == null || places == null) {
                     last = null
-                    delay(INK_PLACES_AGAIN_MS)
+                    // Counting its letters takes most chapters a few milliseconds.
+                    delay(if (ask < 5) INK_PLACES_SOON_MS else INK_PLACES_AGAIN_MS)
                 } else if ((inkPlacesUnsettled || chapter.known.isNotEmpty()) && last?.let { sameInkPlaces(it, places) } != true &&
                     !sameInkPlaces(places, chapter.places.filterKeys { it in asked })
                 ) {
@@ -8595,6 +8596,7 @@ private const val INK_ANCHOR_AGAIN_MS = 700L
  */
 private const val INK_PLACES_LAID_MS = 400L
 private const val INK_PLACES_SURE_MS = 200L
+private const val INK_PLACES_SOON_MS = 10L
 private const val INK_PLACES_AGAIN_MS = 60L
 private const val INK_PLACES_ASKS = 60
 /** How far the shape of the page's view may be from the shape of the ink's and still be the same view. */
